@@ -177,6 +177,7 @@ graph TD
     preflight --> remote
     preflight --> theme
     remote --> config
+    remote --> fsprotocol
     run --> cliwiring
     run --> config
     run --> disks
@@ -277,9 +278,10 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   - **Transport primitives** (`run_on_volume`, `check_command_available`) are in
     `remote/dispatch.py`.
   - **Host probes** (sentinels, directories, symlinks, rsync version) are in
-    `preflight/probes.py`. It also holds the reads `snapshots/` shares with
-    preflight: listing an endpoint's `snapshots/` and reading a symlink. Each
-    caller wraps them with its own error policy.
+    `remote/probes.py`, beside the transport primitives. Preflight builds its
+    checks on them, and `snapshots/` uses the same reads to list an endpoint's
+    `snapshots/` and read a symlink. Each caller wraps them with its own error
+    policy.
 - **Core packages are ordered.** From the top:
 
   ```text
@@ -357,8 +359,8 @@ Domain cores:
   and the error reports.
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
-  - observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,
-    `ssh_checks.py`, `snapshot_checks.py`);
+  - observation (`volume_checks.py`, `endpoint_checks.py`, `ssh_checks.py`,
+    `snapshot_checks.py`);
   - interpretation (`status/`, one module per layer);
   - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
     hosts to gather the facts their fixes need (cleartext devices, newest

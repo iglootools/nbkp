@@ -8,10 +8,10 @@ from nbkp.config import (
     SshEndpoint,
     Volume,
 )
-from nbkp.preflight.probes import check_directory_exists, read_symlink
 from nbkp.preflight.snapshot_checks import check_btrfs_subvolume
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.probes import check_directory_exists, read_symlink
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import (
     REMOTE_BACKUP_PATH,

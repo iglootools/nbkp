@@ -883,11 +883,11 @@ accuracy that doesn't depend on how the host happens to be configured.
 
 The preflight check system uses two layers: an **observation layer**
 (`volume_checks.py`, `endpoint_checks.py`, built on the host probes in
-`probes.py`) that probes raw state, and an **error interpretation layer** (the
-`status/` package, one module per layer) that decides what constitutes a problem
-based on config. Not all capabilities are checked for every volume or endpoint —
-probing is selective. This is an intentional design choice driven by three
-categories of conditional logic.
+`remote/probes.py`) that probes raw state, and an **error interpretation layer**
+(the `status/` package, one module per layer) that decides what constitutes a
+problem based on config. Not all capabilities are checked for every volume or
+endpoint — probing is selective. This is an intentional design choice driven by
+three categories of conditional logic.
 
 ##### Physical cascade dependencies
 

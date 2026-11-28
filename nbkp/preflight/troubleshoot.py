@@ -31,7 +31,6 @@ from nbkp.disks import (
 )
 from nbkp.fsprotocol import SNAPSHOTS_DIR, Snapshot
 from nbkp.policy import Severity, Strictness
-from nbkp.preflight.probes import VolumeReadError, list_snapshot_dir
 from nbkp.preflight.severity import (
     PreflightErrorKind,
     PreflightWarningKind,
@@ -49,6 +48,7 @@ from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
+from nbkp.remote.probes import VolumeReadError, list_snapshot_dir
 
 # Cascade errors are pointers to inactive lower layers — they have no
 # actionable fix at their own layer, so troubleshoot skips them.

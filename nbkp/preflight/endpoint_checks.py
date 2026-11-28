@@ -19,13 +19,6 @@ from nbkp.fsprotocol import (
     STAGING_DIR,
     Snapshot,
 )
-from nbkp.preflight.probes import (
-    VolumeReadError,
-    check_directory_exists,
-    check_directory_writable,
-    check_endpoint_sentinel,
-    read_symlink,
-)
 from nbkp.preflight.snapshot_checks import check_btrfs_subvolume, probe_btrfs_readonly
 from nbkp.preflight.status.endpoint import (
     BtrfsStagingSubvolumeDiagnostics,
@@ -38,6 +31,13 @@ from nbkp.preflight.status.ssh import HostToolCapabilities
 from nbkp.preflight.status.volume import VolumeCapabilities
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.probes import (
+    VolumeReadError,
+    check_directory_exists,
+    check_directory_writable,
+    check_endpoint_sentinel,
+    read_symlink,
+)
 
 
 def observe_source_endpoint(

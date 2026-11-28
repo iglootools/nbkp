@@ -30,11 +30,6 @@ from nbkp.disks import (
     probe_mount_tools as _probe_mount_tools,
 )
 from nbkp.fsprotocol import VOLUME_SENTINEL
-from nbkp.preflight.probes import (
-    VolumeReadError,
-    check_file_exists,
-    check_rsync_version,
-)
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
     is_btrfs_filesystem,
@@ -51,6 +46,11 @@ from nbkp.remote.dispatch import (
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, is_auth_error, ssh_connection_errors
+from nbkp.remote.probes import (
+    VolumeReadError,
+    check_file_exists,
+    check_rsync_version,
+)
 
 
 def observe_ssh_endpoint(
