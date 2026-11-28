@@ -16,7 +16,6 @@ from nbkp.disks.auth import (
     generate_auth_rules,
     generate_polkit_rules,
 )
-from nbkp.disks.context import managed_mount, mount_phase
 from nbkp.disks.detection import (
     DeviceProbeError,
     detect_device_present,
@@ -61,7 +60,9 @@ from nbkp.disks.session import (
     MountedSession,
     MountObserver,
     SessionPorts,
+    managed_mount,
     managed_session,
+    mount_phase,
 )
 from nbkp.disks.severity import (
     device_fail_severity,
