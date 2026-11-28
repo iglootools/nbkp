@@ -1074,7 +1074,7 @@ All mount operations go through `udisksctl`, authorized by polkit (no `sudo`);
 
 | Command | Purpose |
 |---|---|
-| `udevadm settle --timeout=10` | Wait for pending udev events before looking for a device, and between `udisksctl` retries (best effort: failures are ignored) |
+| `udevadm settle --timeout=10` | Wait for pending udev events before looking for a device, and between `udisksctl` retries. A timeout with events still queued is ignored; a `udevadm` the host cannot run is an error |
 | `udisksctl unlock -b /dev/disk/by-uuid/<luks-uuid> --key-file /dev/stdin --no-user-interaction` | Unlock LUKS container (passphrase piped via stdin, without a trailing newline) |
 | `lsblk -rno NAME,TYPE /dev/disk/by-uuid/<luks-uuid>` | Discover the unlocked cleartext device (`crypt` child → `/dev/mapper/<name>`) |
 | `udisksctl mount -b <device> --no-user-interaction` | Mount volume (`<device>` = discovered cleartext mapper for encrypted, or `/dev/disk/by-uuid/<fs-uuid>` for unencrypted) |
