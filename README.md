@@ -135,9 +135,9 @@ If you need server-to-server replication:
 - No Windows support -- Haven't used it for decades, so no idea whether Cygwin
   is still a thing, if WSL could work, or if there is a completely different
   rsync-like ecosystem that's the preferred way of performing backups.
-- Snapshot destinations on a remote macOS host are not supported -- nbkp
-  expects a remote host to run GNU coreutils, and BSD `stat` cannot name the
-  filesystem type, so preflight rejects btrfs and hard-link destinations there
+- Snapshot destinations on a remote macOS host are not supported -- nbkp expects
+  a remote host to run GNU coreutils, and BSD `stat` cannot name the filesystem
+  type, so preflight rejects btrfs and hard-link destinations there
   (`vol-fs-type-unknown`). Syncs without snapshots, and snapshots on a local
   macOS volume, are unaffected.
 - No cloud backends -- local and SSH only. Might explore
@@ -223,11 +223,14 @@ for development setup, guidelines, and the documentation of the code.
 
 There are a number of open source backup tools that use rsync, btrfs, or similar
 principles. This section describes how `nbkp` compares to some of the popular
-ones. One difference applies to every tool below that encrypts its backups: they
+ones.
+
+One difference applies to every tool below that encrypts its backups. They
 encrypt on the client, so the storage never sees cleartext. nbkp keeps plain
 directories and relies on disk encryption, so the host holding the drive must be
 trusted (see
 [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption)).
+
 If you believe that the representation is inaccurate or if there are other tools
 that should be included in this list, please submit an issue or PR to update
 this section.

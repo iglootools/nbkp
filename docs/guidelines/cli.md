@@ -28,8 +28,7 @@ Every command takes the `-o/--output human|json` that
 [general.md › Select the output format with `-o/--output`, and write a file with `-f/--file`](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#select-the-output-format-with--o--output-and-write-a-file-with--f--file)
 describes, not only the commands that print a report.
 
-**Why:** a script parses any command's result without scraping the human
-report.
+**Why:** a script parses any command's result without scraping the human report.
 
 #### Exception — `sh` writes its script with `-o/--output-file`
 
@@ -42,8 +41,8 @@ script, rather than the format selector or `-f/--file`.
 break existing invocations and cron entries for no gain in function.
 
 **Retires when:** nbkp's next major release moves the script path to
-`-f/--file`, leaving `-o/--output` to select a format if `sh` gains a
-structured report (such as the list of generated syncs).
+`-f/--file`, leaving `-o/--output` to select a format if `sh` gains a structured
+report (such as the list of generated syncs).
 
 ### Accept a config file on every command
 
@@ -75,8 +74,8 @@ screen, in a log or in a script.
 
 Overrides
 [general.md › Offer `--dry-run` on every command that changes data or runs long](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#offer---dry-run-on-every-command-that-changes-data-or-runs-long):
-the generated script's log lines in a dry run start with `[nbkp] [dry-run]`,
-not with the label.
+the generated script's log lines in a dry run start with `[nbkp] [dry-run]`, not
+with the label.
 
 **Why:** every line the script logs starts with `[nbkp]`, which tells its lines
 apart from rsync's on the same stderr, and a log filter or cron mail rule may
@@ -107,8 +106,8 @@ rather than as a shared `<NAME>_OPTION` constant.
 that command does at each strictness level, or what a dry run skips there, and
 one constant would carry one wording for all of them.
 
-**Retires when:** for a flag, once its commands behave alike; for every flag,
-if Typer lets a shared option take per-command help.
+**Retires when:** for a flag, once its commands behave alike; for every flag, if
+Typer lets a shared option take per-command help.
 
 ## Commands that are exceptions
 

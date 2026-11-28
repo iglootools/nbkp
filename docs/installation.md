@@ -38,11 +38,13 @@ If no Python 3.15 is installed, uv downloads a managed one and builds nbkp's
 environment on it, leaving your system Python untouched.
 
 [pipx](https://pipx.pypa.io/) does the same thing and is a fine alternative if
-you already have it — substitute `pipx install` for `uv tool install` throughout
+you already have it. Substitute `pipx install` for `uv tool install` throughout
 this page, and `pipx upgrade` for `uv tool upgrade`. The one command that
-differs in name is noted below. Unlike uv, pipx does not fetch an interpreter
-for you by default: point it at a Python 3.15 you installed yourself, or the
-install fails on the version requirement:
+differs in name is noted below.
+
+Unlike uv, pipx does not fetch an interpreter for you by default. Point it at a
+Python 3.15 you installed yourself, or the install fails on the version
+requirement:
 
 ```bash
 pipx install --python python3.15 nbkp
@@ -77,10 +79,10 @@ uv tool install nbkp --with keyring
 ```
 
 Note that the `keyring` extra gives *nbkp* access to the Keychain /
-SecretService, but does not put the `keyring` **command** on your PATH — only
-the entry points of the package you installed are exposed, not its
-dependencies'. Storing a passphrase with `keyring set nbkp <id>` needs the CLI
-as well, as its own app:
+SecretService, but does not put the `keyring` **command** on your PATH. Only the
+entry points of the package you installed are exposed, not its dependencies'.
+Storing a passphrase with `keyring set nbkp <id>` needs the CLI as well, as its
+own app:
 
 ```bash
 uv tool install keyring

@@ -38,10 +38,10 @@ behavior.
   source endpoint, syncs are automatically ordered topologically
 - **Failure propagation**: a failed sync cancels all downstream dependents;
   independent syncs continue normally
-- **Dry-run mode**: preview what would happen without making changes; the
-  output is labeled `[dry-run]`, and its JSON carries `"dry_run": true`.
-  `run --dry-run` also lists the rsync and snapshot commands a real run would
-  execute for each active sync
+- **Dry-run mode**: preview what would happen without making changes.
+  - The output is labeled `[dry-run]`; its JSON carries `"dry_run": true`.
+  - `run --dry-run` also lists, for each active sync, the rsync and snapshot
+    commands a real run would execute.
 - **Real-time progress**: four display modes (none, overall, per-file, full)
 - **Per-sync rsync options**: checksum, compression, custom flags, default
   overrides, extra options, and whether files that vanish from a busy source
@@ -61,16 +61,19 @@ incremental history with automatic pruning.
   snapshot with `latest` symlink
 - **Hard-link snapshots**: rsync with `--link-dest` for space-efficient
   incremental snapshots on any filesystem supporting hard links (ext4, xfs,
-  btrfs, etc.). On a remote host, the filesystem type is read with GNU
-  `stat -f`: a remote macOS host's BSD `stat` cannot answer, so snapshot
-  destinations there are reported as `vol-fs-type-unknown` (local macOS
-  volumes are probed with `df` and `mount` instead)
+  btrfs, etc.). How the filesystem type is read:
+  - On a remote host, with GNU `stat -f`. A remote macOS host's BSD `stat`
+    cannot answer, so snapshot destinations there are reported as
+    `vol-fs-type-unknown`.
+  - On a local macOS volume, with `df` and `mount` instead.
 - **Automatic pruning**: configurable `max-snapshots` limit, pruned after each
   run
-- **Safety**: `latest` symlink only updated after successful sync; orphaned
-  snapshot directories cleaned up automatically; one run at a time per machine
-  (a run lock shared by `run`, generated scripts and every command that mounts
-  or umounts drives or deletes snapshots)
+- **Safety**:
+  - The `latest` symlink is only updated after a successful sync.
+  - Orphaned snapshot directories are cleaned up automatically.
+  - One run at a time per machine: a run lock is shared by `run`, generated
+    scripts and every command that mounts or umounts drives or deletes
+    snapshots.
 
 ## SSH and Remote Access
 
@@ -133,44 +136,50 @@ syncing, and umounted and locked (LUKS) afterward. See
 [Mount management with udisks2](./usage.md#mount-management-with-udisks2) for
 the full setup guide.
 
-nbkp does not encrypt anything itself: LUKS provides encryption at rest, SSH
-protection in transit, and mount management only automates the unlock/lock
-routine. Encrypted volumes work without it too, unlocked by hand. What this
-protects against, and what it doesn't: [Encryption](./domain.md#encryption).
+nbkp does not encrypt anything itself. LUKS provides encryption at rest and SSH
+protection in transit. Mount management only automates the unlock/lock routine:
+encrypted volumes work without it too, unlocked by hand. What this protects
+against, and what it doesn't: [Encryption](./domain.md#encryption).
 
 - **udisks-based, single backend**: all unlock/mount/unmount/lock operations go
   through `udisksctl`. There is no `strategy` field and no `sudo` in the mount
   path
 - **LUKS encryption support**: automatic unlock via `udisksctl unlock`, lock via
-  `udisksctl lock`. Passphrases come from the operator's own machine (e.g. the
-  laptop's keyring) and are sent to the server only transiently at unlock time —
-  **no passwords are stored on the server**, which holds only the encrypted
-  drives. The unlocked device is discovered at runtime — no `mapper-name` to
-  configure
+  `udisksctl lock`.
+  - Passphrases come from the operator's own machine (e.g. the laptop's
+    keyring). They are sent to the server only transiently, at unlock time.
+  - **No passwords are stored on the server**, which holds only the encrypted
+    drives.
+  - The unlocked device is discovered at runtime: there is no `mapper-name` to
+    configure.
 - **Hybrid mount-point model**: declare `path` (backed by an `/etc/fstab` entry)
   to mount at a fixed path, or omit it to let udisks mount at
   `/run/media/<user>/<label>`, which nbkp discovers at runtime
 - **Credential providers**: retrieve LUKS passphrases from keyring, interactive
   prompt, environment variable, or external command (e.g. `pass`, 1Password
-  CLI). The keyring provider delegates to the
-  [keyring](https://github.com/jaraco/keyring) library, which supports macOS
-  Keychain, GNOME Keyring / libsecret, KDE Wallet, and Windows Credential
-  Locker. The `keyring` package is an optional dependency
-  (`uv tool install 'nbkp[keyring]'`)
+  CLI).
+  - The keyring provider delegates to the
+    [keyring](https://github.com/jaraco/keyring) library, which supports macOS
+    Keychain, GNOME Keyring / libsecret, KDE Wallet, and Windows Credential
+    Locker.
+  - The `keyring` package is an optional dependency
+    (`uv tool install 'nbkp[keyring]'`).
 - **Idempotent**: skips already-unlocked and already-mounted volumes
 - **Integrated into `run`, `preflight check`, `preflight troubleshoot`,
-  `snapshots show` and `snapshots prune`**: mount before running, umount in
-  `finally` block (even on failure). Controllable via `--mount/--no-mount` and
-  `--umount/--no-umount`
+  `snapshots show` and `snapshots prune`**:
+  - Mount before running, umount in a `finally` block (even on failure).
+  - Controllable via `--mount/--no-mount` and `--umount/--no-umount`.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Polkit-only authorization**: `disks setup-auth` generates a single polkit
-  rule (`/etc/polkit-1/rules.d/50-nbkp.rules`) granting the backup user the
-  udisks actions for passwordless mount/umount — required because nbkp runs over
-  SSH / in inactive sessions
-- **Pre-flight validation**: checks `udisksctl` availability and a running
-  `udisksd`, the polkit rule, fstab mapping for declared paths, and (for btrfs
-  volumes) the `udisks2-btrfs` module, with actionable troubleshoot output
+  rule (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the
+  udisks actions for passwordless mount/umount. This is required because nbkp
+  runs over SSH / in inactive sessions.
+- **Pre-flight validation**, with actionable troubleshoot output. It checks:
+  - `udisksctl` availability and a running `udisksd`
+  - the polkit rule
+  - fstab mapping for declared paths
+  - for btrfs volumes, the `udisks2-btrfs` module
 
 ## Pre-flight Checks
 
@@ -188,9 +197,9 @@ filesystem capabilities match the configured snapshot mode.
 - **Orphan detection**: warns about SSH endpoints, volumes, and sync endpoints
   that are defined but not referenced by anything
 - **Strictness control**: three modes (`ignore-none`, `ignore-inactive`,
-  `ignore-all`) to control how preflight errors affect the run and its exit
-  code, for `run`, `preflight check`, `preflight troubleshoot`, `snapshots show`
-  and `snapshots prune`
+  `ignore-all`) control how preflight errors affect the run and its exit code.
+  Available on `run`, `preflight check`, `preflight troubleshoot`,
+  `snapshots show` and `snapshots prune`.
 
 ## Configuration
 
@@ -208,8 +217,8 @@ time with detailed error messages.
 - **Pydantic validation**: structured errors with context for invalid configs
 - **Config display**: `config show` renders parsed config as tables or JSON
 - **Graph visualization**: `ordering graph -o` displays the backup chain as a
-  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn
-  as ASCII art (`mermaid-ascii`)
+  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn as
+  ASCII art (`mermaid-ascii`)
 - **Cross-reference validation**: circular `extends` and `proxy-jump` chains,
   unique (volume, subdir) per endpoint, unique destination per sync — all
   detected at load time

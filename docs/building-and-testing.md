@@ -120,29 +120,41 @@ mise tasks above do, and a tool mise installs (dprint, rumdl) with
 [python-tooling.md › Invoke tools through `uv run --no-sync <tool>`](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#invoke-tools-through-uv-run---no-sync-tool-in-mise-tasks-not-bare)
 explains.
 
-Dependencies install themselves: `[deps.uv]` in `mise.toml` runs
+Dependencies install themselves. `[deps.uv]` in `mise.toml` runs
 `uv sync --all-extras` before any `mise run` whenever `uv.lock` or
-`pyproject.toml` has changed, or `.venv` has gone missing. So `mise run install`
-is seldom needed explicitly, and `mise run reinstall` is for the case that
-automatic check cannot see — a `.venv` that is *dirty* rather than *stale*, e.g.
-after a manual `uv pip install`. Add or remove dependencies with `uv add` /
-`uv remove`.
+`pyproject.toml` has changed, or `.venv` has gone missing.
+
+- `mise run install` is therefore seldom needed explicitly.
+- `mise run reinstall` is for the case that automatic check cannot see: a
+  `.venv` that is *dirty* rather than *stale*, e.g. after a manual
+  `uv pip install`.
+
+Add or remove dependencies with `uv add` / `uv remove`.
 
 ## Python versions
 
 nbkp supports exactly one Python version, the one pinned in `mise.toml`
-(`[tools] python`): local development, CI and the `requires-python` floor all
-use it, so there is no separate compatibility check. Raising it means moving
-`[tools] python` (then `mise lock`), `requires-python`, ruff's `target-version`,
-pyright's `pythonVersion`, and the base image in
-`nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test` together. That
-Dockerfile's uv pin carries a `# renovate:` comment that makes Renovate track it
-through the same datasource as `mise.toml`'s, so the two move in the same update
-(see `renovate.json`). Its Python base image stays pinned by digest under
-Renovate's dockerfile manager, so its patch release can lag or lead
-`mise.toml`'s by a few days: see the exception in
-[guidelines.md](guidelines.md). See the
+(`[tools] python`). Local development, CI and the `requires-python` floor all
+use it, so there is no separate compatibility check. See the
 [rationale for targeting the latest stable Python](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#target-the-latest-stable-python-unless-others-install-the-package-1).
+
+Raising it means moving these together:
+
+- `[tools] python` (then `mise lock`);
+- `requires-python`;
+- ruff's `target-version`;
+- pyright's `pythonVersion`;
+- the base image in
+  `nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test`.
+
+Renovate keeps that Dockerfile close to `mise.toml`:
+
+- **Its uv pin moves in the same update as `mise.toml`'s.** It carries a
+  `# renovate:` comment that makes Renovate track it through the same datasource
+  (see `renovate.json`).
+- **Its Python base image stays pinned by digest** under Renovate's dockerfile
+  manager, so its patch release can lag or lead `mise.toml`'s by a few days. See
+  the exception in [guidelines.md](guidelines.md).
 
 ## Parallel test execution
 
@@ -160,9 +172,9 @@ per-suite worker counts chosen for what each suite can safely parallelize:
 **How Docker integration parallelizes safely:** session-scoped container
 fixtures are instantiated **once per xdist worker**, so each worker spins up its
 own privileged container. All those containers share the host VM kernel's
-**loop-device pool** and **device-mapper namespace** — naively concurrent
-containers contend on them (loop-device exhaustion, device-mapper name
-collisions, and a global `losetup -D` that would detach siblings' devices). The
+**loop-device pool** and **device-mapper namespace**. Naively concurrent
+containers contend on them: loop-device exhaustion, device-mapper name
+collisions, and a global `losetup -D` that would detach siblings' devices. The
 testkit ([`entrypoint.sh`](../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
 [`setup-luks.sh`](../nbkp/remote/testkit/dockerbuild/setup-luks.sh), and the
 `luks_mapper_name` fixture) keeps them independent:
@@ -176,12 +188,13 @@ testkit ([`entrypoint.sh`](../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
   `mknod`-ed at startup. Without it, once the shared pool is busy `losetup`
   allocates a higher number whose `/dev` node does not exist
   (`device node is lost`).
-- **No loop-device leaks.** File-backed btrfs is mounted with `mount -o loop`
-  (autoclear → frees on container stop). The encrypted-volume LUKS image needs
-  an explicit `losetup` (for a stable `/dev/disk/by-uuid` entry), which is *not*
-  autoclear; the `docker_container` fixture detaches it on teardown — matched by
-  backing-file inode so concurrent siblings are untouched — so loops do not
-  accumulate across runs.
+- **No loop-device leaks.** Loops do not accumulate across runs.
+  - File-backed btrfs is mounted with `mount -o loop` (autoclear → frees on
+    container stop).
+  - The encrypted-volume LUKS image needs an explicit `losetup` (for a stable
+    `/dev/disk/by-uuid` entry), which is *not* autoclear. The `docker_container`
+    fixture detaches it on teardown. It matches the loop by backing-file inode,
+    so concurrent siblings are untouched.
 - **One image build per run.** The image fixture is session-scoped too, and
   concurrent builds of the same tag race inside the Docker daemon
   (`already exists, but accessing it also failed`). The first worker builds
@@ -189,18 +202,18 @@ testkit ([`entrypoint.sh`](../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
   and reuse the image. That directory is new on every run, so each run still
   rebuilds.
 - **Device links can briefly vanish.** Each container runs its own
-  `systemd-udevd` on the shared `/dev`, so with several workers more than one
-  udev daemon handles every lock and unlock, and `/dev/disk/by-uuid` links can
-  be missing for a moment. nbkp itself waits for this (`settle_udev` before
+  `systemd-udevd` on the shared `/dev`. With several workers, more than one udev
+  daemon handles every lock and unlock, and `/dev/disk/by-uuid` links can be
+  missing for a moment. nbkp itself waits for this, because a real drive that
+  has just been plugged in or locked has the same window: `settle_udev` before
   looking for a device, and `run_udisks` retrying while udisks has no object for
-  it), because a real drive that has just been plugged in or locked has the same
-  window.
+  it.
 - **No destructive global cleanup.** Startup never runs a blanket `losetup -D`
   (it would yank live siblings' devices); it only detaches loops whose backing
   file is `(deleted)`, as a best-effort reap of orphans from killed runs.
 
-Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote
-paths between tests, keeping them independent.
+Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote paths
+between tests, keeping them independent.
 
 Keep xdist's default `load` scheduling. `--dist worksteal` moves queued tests
 between workers, which makes `TestLuksLifecycle` fail (`device not plugged in`):
@@ -277,12 +290,15 @@ automatically:
 - Run the tests
 - Tear down the container on completion
 
-Without a running Docker daemon, the Docker tests fail rather than skip: the
-first test to need a container errors with `DockerError` (`unavailable`). The
-Docker suites run through their own mise tasks, where a skip would let a run
-that tested nothing pass. The daemon is probed only when a Docker test first
-needs it, so the unit suite never touches Docker. The local btrfs tests follow
-the same rule when btrfs is missing locally and they would run in Docker.
+Without a running Docker daemon, the Docker tests fail rather than skip. The
+first test to need a container errors with `DockerError` (`unavailable`).
+
+- **Why fail:** the Docker suites run through their own mise tasks, where a skip
+  would let a run that tested nothing pass.
+- **The unit suite never touches Docker:** the daemon is probed only when a
+  Docker test first needs it.
+- **The local btrfs tests follow the same rule** when btrfs is missing locally
+  and they would run in Docker.
 
 ### Known Gaps in Test Coverage
 
@@ -391,15 +407,18 @@ The steps to cut a release are in
     ```
 
 - **Set the `ASCIINEMA_INSTALL_ID` Actions secret.** It ties uploads to the
-  project's asciinema.org account. No workflow uses it today: the `demo`
-  workflow calls the shared `reusable-demo.yml` from
-  [iglootools/common](https://github.com/iglootools/common), which records the
-  demo and keeps the cast as an artifact but never publishes it, because
-  GitHub-hosted runners cannot reach asciinema.org. Uploads go through
-  `mise run demo-upload-latest` from a developer's machine instead. The secret
-  stays set so uploads from a workflow can be re-enabled. Run `asciinema auth`
-  and open the link it prints to tie the local install id to the account, then
-  store it:
+  project's asciinema.org account.
+  - **No workflow uses it today.** The `demo` workflow calls the shared
+    `reusable-demo.yml` from
+    [iglootools/common](https://github.com/iglootools/common). It records the
+    demo and keeps the cast as an artifact, but never publishes it, because
+    GitHub-hosted runners cannot reach asciinema.org.
+  - **Uploads go through `mise run demo-upload-latest`** from a developer's
+    machine instead.
+  - **The secret stays set** so uploads from a workflow can be re-enabled.
+
+  Run `asciinema auth` and open the link it prints to tie the local install id
+  to the account, then store it:
 
     ```bash
     gh secret set ASCIINEMA_INSTALL_ID -R iglootools/nbkp < ~/.local/state/asciinema/install-id
@@ -413,10 +432,10 @@ The steps to cut a release are in
   recorded, with the publisher settings that must match them, in
   [Releasing and Publishing › PyPI Config](releasing-and-publishing.md#pypi-config).
 - **Enable Dependabot security updates.** These are *repository settings*, and
-  [.github/dependabot.yml](../.github/dependabot.yml) cannot switch them on —
-  that file only shapes the resulting PRs and restricts Dependabot to the
-  security half (`open-pull-requests-limit: 0`, because Renovate owns routine
-  version updates and delays them 14 days). A repo with the file committed and
+  [.github/dependabot.yml](../.github/dependabot.yml) cannot switch them on.
+  That file only shapes the resulting PRs and restricts Dependabot to the
+  security half (`open-pull-requests-limit: 0`), because Renovate owns routine
+  version updates and delays them 14 days. A repo with the file committed and
   these settings off looks configured while watching nothing:
 
     ```bash
