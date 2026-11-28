@@ -6,8 +6,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.config import Config, SyncConfig
-from nbkp.config.protocol.sync_endpoint import SyncEndpoint
+from nbkp.config import Config, SyncConfig, SyncEndpoint
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume

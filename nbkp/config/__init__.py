@@ -1,6 +1,7 @@
 """Finding, loading and validating the nbkp config file."""
 
 from nbkp.config.loader import (
+    ConfigDirFn,
     ConfigError,
     ConfigErrorKind,
     find_config_file,
@@ -11,6 +12,7 @@ from nbkp.config.protocol import (
     LOCAL_HOST_SLUG,
     BtrfsSnapshotConfig,
     Config,
+    ConfigModel,
     ConfigValidationErrorKind,
     CredentialProvider,
     EncryptionConfig,
@@ -32,14 +34,17 @@ from nbkp.config.protocol import (
     resolve_endpoint_path,
     sync_predecessors,
 )
+from nbkp.config.xdg import resolve_xdg_dir
 
 __all__ = [
     "DEFAULT_SSH_PORT",
     "LOCAL_HOST_SLUG",
     "BtrfsSnapshotConfig",
     "Config",
+    "ConfigDirFn",
     "ConfigError",
     "ConfigErrorKind",
+    "ConfigModel",
     "ConfigValidationErrorKind",
     "CredentialProvider",
     "EncryptionConfig",
@@ -61,5 +66,6 @@ __all__ = [
     "load_config",
     "passphrase_env_var",
     "resolve_endpoint_path",
+    "resolve_xdg_dir",
     "sync_predecessors",
 ]

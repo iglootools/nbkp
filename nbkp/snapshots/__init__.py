@@ -1,32 +1,9 @@
 """
 Snapshot operations: the btrfs and hard-link backends and their shared helpers.
 
-The ``snapshots show`` and ``snapshots prune`` commands built on them are in
-:mod:`nbkp.backup`.
-
-Re-exports all public names so that external code can import from
-``nbkp.snapshots`` without knowing which submodule provides
-a given symbol.
+A toolkit of independent modules, imported by module rather than through this
+package: :mod:`.common` (listing, ``latest``, the shared steps), :mod:`.btrfs`
+and :mod:`.hardlinks` (each backend), :mod:`.errors` (what a failed operation
+raises). The ``snapshots show`` and ``snapshots prune`` commands built on them are
+in :mod:`nbkp.backup`.
 """
-
-from nbkp.fsprotocol import (
-    DEVNULL_TARGET as DEVNULL_TARGET,
-    LATEST_LINK as LATEST_LINK,
-    SNAPSHOTS_DIR as SNAPSHOTS_DIR,
-    STAGING_DIR as STAGING_DIR,
-)
-from nbkp.snapshots.btrfs import create_snapshot as create_snapshot
-from nbkp.snapshots.common import (
-    list_snapshots as list_snapshots,
-    read_latest_symlink as read_latest_symlink,
-    resolve_dest_path as resolve_dest_path,
-    update_latest_symlink as update_latest_symlink,
-)
-from nbkp.snapshots.errors import (
-    SnapshotOp as SnapshotOp,
-    SnapshotOperationError as SnapshotOperationError,
-)
-from nbkp.snapshots.hardlinks import (
-    cleanup_orphaned_snapshots as cleanup_orphaned_snapshots,
-    create_snapshot_dir as create_snapshot_dir,
-)

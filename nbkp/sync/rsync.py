@@ -21,13 +21,13 @@ from nbkp.config import (
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
-from nbkp.remote import (
+from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.ssh import (
     build_ssh_base_args,
     build_ssh_e_option,
     format_remote_path,
     shell_join,
 )
-from nbkp.remote.endpoints import ResolvedEndpoints
 
 RSYNC_VANISHED_FILES_EXIT = 24
 """rsync's exit code when source files vanished before it could transfer them."""

@@ -9,7 +9,7 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-lazy from nbkp.config.protocol.volume import LocalVolume, Volume
+lazy from nbkp.config import LocalVolume, Volume
 lazy from nbkp.credentials import CredentialError
 
 

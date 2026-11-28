@@ -10,7 +10,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from nbkp.config.protocol import ConfigModel, RemoteVolume, SshEndpoint, Volume
+from nbkp.config import ConfigModel, RemoteVolume, SshEndpoint, Volume
 
 
 class NetworkType(StrEnum):

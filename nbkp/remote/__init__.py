@@ -1,17 +1,9 @@
-"""Remote command execution and SSH utilities."""
+"""
+Running commands on a volume's host, locally or over SSH, and SSH utilities.
 
-from nbkp.remote.ssh import (
-    build_ssh_base_args,
-    build_ssh_e_option,
-    format_remote_path,
-    shell_join,
-)
-lazy from nbkp.remote.fabricssh import run_remote_command as run_remote_command
-
-__all__ = [
-    "build_ssh_base_args",
-    "build_ssh_e_option",
-    "format_remote_path",
-    "run_remote_command",
-    "shell_join",
-]
+A toolkit of independent modules, imported by module rather than through this
+package: :mod:`.dispatch` (run on a volume), :mod:`.probes` (reads on a host),
+:mod:`.endpoints` and :mod:`.resolution` (endpoint selection), :mod:`.ssh`
+(arguments and quoting), :mod:`.fabricssh` (Paramiko connections),
+:mod:`.errors` (classifying transport failures).
+"""

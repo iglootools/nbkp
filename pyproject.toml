@@ -310,6 +310,27 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "Other packages import nbkp.config only through the package"
+type = "forbidden"
+# Its __init__ is its interface; its submodules are implementation details,
+# except the ones ignored below. Every nbkp package is checked, so a new one is
+# covered without being listed; the package's own modules import each other.
+source_modules = ["nbkp.*"]
+forbidden_modules = ["nbkp.config.**"]
+# Importing nbkp.config reaches its submodules through its __init__.
+allow_indirect_imports = true
+ignore_imports = [
+  "nbkp.config -> nbkp.config.**",
+  "nbkp.config.** -> nbkp.config.**",
+  # Its rendering of the config, which the command wiring prints.
+  "** -> nbkp.config.output",
+  # Its sample configs, which the demo and other testkits build on.
+  "** -> nbkp.config.testkit",
+  # The root app mounts the config sub-app.
+  "nbkp.cli.app -> nbkp.config.cli",
+]
+
+[[tool.importlinter.contracts]]
 name = "Other packages import nbkp.disks only through the package"
 type = "forbidden"
 # Its __init__ is its interface; its submodules are implementation details,
