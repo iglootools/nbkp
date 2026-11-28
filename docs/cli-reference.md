@@ -47,7 +47,7 @@ $ nbkp run [OPTIONS]
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-p, --progress <none|overall|per-file|full>`: Progress mode: none, overall, per-file, or full
 * `--prune / --no-prune`: Prune old snapshots after sync  [default: prune]
-* `-S, --strictness <ignore-none|ignore-inactive|ignore-all>`: How to handle preflight errors: ignore-none (all errors fatal), ignore-inactive (skip expected-inactive, default), ignore-all (attempt syncs despite preflight errors)  [default: ignore-inactive]
+* `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (all errors fatal), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
 * `-l, --location <str>`: Prefer endpoints at these locations
 * `-L, --exclude-location <str>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -332,7 +332,7 @@ $ nbkp preflight check [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-S, --strictness <ignore-none|ignore-inactive|ignore-all>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default), ignore-all (none). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
+* `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
 * `-l, --location <str>`: Prefer endpoints at these locations
 * `-L, --exclude-location <str>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -356,7 +356,7 @@ $ nbkp preflight troubleshoot [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-S, --strictness <ignore-none|ignore-inactive|ignore-all>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default), ignore-all (none). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
+* `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
 * `-l, --location <str>`: Prefer endpoints at these locations
 * `-L, --exclude-location <str>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -401,7 +401,7 @@ $ nbkp snapshots prune [OPTIONS]
 * `-s, --sync <str>`: Sync name(s) to include
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-S, --strictness <ignore-none|ignore-inactive|ignore-all>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default), ignore-all (skip syncs with preflight errors)  [default: ignore-inactive]
+* `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
 * `-l, --location <str>`: Prefer endpoints at these locations
 * `-L, --exclude-location <str>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -424,7 +424,7 @@ $ nbkp snapshots show [OPTIONS]
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-s, --sync <str>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-S, --strictness <ignore-none|ignore-inactive|ignore-all>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default), ignore-all (skip syncs with preflight errors)  [default: ignore-inactive]
+* `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
 * `-l, --location <str>`: Prefer endpoints at these locations
 * `-L, --exclude-location <str>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints

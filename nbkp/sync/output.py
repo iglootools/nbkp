@@ -154,8 +154,8 @@ def build_run_preview_sections(
     """
     Return the tables of the commands ``run`` would execute for *sync_statuses*.
 
-    The caller passes the syncs the run attempts, which ``ignore-all`` widens
-    beyond the active ones (see ``PipelineResult.attempted_sync_statuses``). The
+    The caller passes the syncs the run attempts (see
+    ``PipelineResult.attempted_sync_statuses``). The
     rsync commands, then the snapshot commands; a table with no row is left out.
     Shown by ``run --dry-run``, so each title carries the dry-run label.
     """

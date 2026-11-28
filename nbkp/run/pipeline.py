@@ -203,10 +203,9 @@ class PipelineResult:
         """
         Return the preflight statuses of the syncs the run attempted.
 
-        Those that succeeded or failed in a step, whatever preflight said of them:
-        ``ignore-all`` also attempts broken syncs whose presence is proven, and a
-        cancelled or skipped sync runs nothing. ``run --dry-run`` previews the
-        commands of these syncs, the ones a real run would execute.
+        Those that succeeded or failed in a step: a cancelled or skipped sync runs
+        nothing. ``run --dry-run`` previews the commands of these syncs, the ones a
+        real run would execute.
         """
         attempted = {
             r.sync_slug
@@ -240,8 +239,8 @@ def sync_failed(result: SyncResult, strictness: Strictness) -> bool:
 
     Runtime failures, and cancellations caused by one, always do.  Skips
     and cancellations rooted in expected inactivity only do under
-    ``ignore-none``; skips for infrastructure errors do unless
-    ``ignore-all``.  A disabled sync, and what it cancels, never does.
+    ``ignore-none``; skips for infrastructure errors always do.  A disabled
+    sync, and what it cancels, never does.
     """
     return result_severity(result, strictness) is Severity.ERROR
 

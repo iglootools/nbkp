@@ -250,6 +250,24 @@ def _invoke(
 
 
 class TestRunCommand:
+    def test_ignore_all_strictness_is_a_usage_error(
+        self,
+        nas_config_file: str,
+    ) -> None:
+        """The mode that ran syncs despite infrastructure errors is gone."""
+        rsync = FakeRsync()
+
+        exit_code, output = _invoke(
+            nas_config_file,
+            "--strictness",
+            "ignore-all",
+            rsync=rsync,
+        )
+
+        assert exit_code == 2
+        assert "ignore-all" in output
+        assert rsync.calls == []
+
     def test_successful_run(self, nas_config_file: str) -> None:
         rsync = FakeRsync()
 

@@ -417,22 +417,6 @@ class TestCheckLatestColumn:
         assert "✗latest" in output
         assert "✓latest" not in output
 
-    def test_missing_shown_as_warning_under_ignore_all(self) -> None:
-        output = self._output(LatestSymlinkState(exists=False), Strictness.IGNORE_ALL)
-        assert "⚠latest" in output
-        assert "✗latest" not in output
-
-    def test_invalid_target_shown_as_warning_under_ignore_all(self) -> None:
-        output = self._output(
-            LatestSymlinkState(
-                exists=True,
-                raw_target="snapshots/foo",
-                target_valid=False,
-            ),
-            Strictness.IGNORE_ALL,
-        )
-        assert "⚠latest → snapshots/foo" in output
-
 
 class TestCheckLatestSnapshotWritable:
     def test_shown_as_a_warning_with_the_troubleshoot_hint(self) -> None:

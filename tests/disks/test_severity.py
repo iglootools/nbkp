@@ -98,25 +98,3 @@ class TestMountResultSeverityIgnoreNone:
             )
             is Severity.ERROR
         )
-
-
-class TestMountResultSeverityIgnoreAll:
-    """Under IGNORE_ALL, every mount failure is non-fatal."""
-
-    def test_device_not_present_is_warning(self) -> None:
-        assert (
-            mount_result_severity(
-                _result(success=False, reason=MountFailureKind.DEVICE_NOT_PRESENT),
-                Strictness.IGNORE_ALL,
-            )
-            is Severity.WARNING
-        )
-
-    def test_unlock_failure_is_warning(self) -> None:
-        assert (
-            mount_result_severity(
-                _result(success=False, reason=MountFailureKind.UNLOCK_FAILED),
-                Strictness.IGNORE_ALL,
-            )
-            is Severity.WARNING
-        )

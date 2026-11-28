@@ -145,8 +145,8 @@ class TestHardLinkSync:
         """
         A lost ``latest`` is not "no sync yet": orphan cleanup deletes nothing.
 
-        Reached under ``--strictness ignore-all``, which attempts the sync despite
-        the missing link.
+        ``run`` never attempts such a sync, since preflight refuses a missing link;
+        this covers one removed after preflight.
         """
         config = _make_hard_link_config()
         _, statuses = active_statuses(config)

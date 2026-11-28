@@ -38,7 +38,6 @@ _SKIP_REASONS: dict[SnapshotSkipReason, str] = {
     SnapshotSkipReason.NO_SNAPSHOTS: "no snapshots configured",
     SnapshotSkipReason.NO_MAX_SNAPSHOTS: "no max-snapshots limit",
     SnapshotSkipReason.INACTIVE: "inactive",
-    SnapshotSkipReason.PREFLIGHT_ERRORS: "preflight errors ignored",
 }
 
 

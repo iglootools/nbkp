@@ -281,19 +281,6 @@ class TestPrune:
         )
         assert run.calls == []
 
-    def test_infra_errors_skipped_under_ignore_all(self) -> None:
-        run = FakeCommandRunner()
-
-        [result] = _prune(
-            run,
-            infra_error_statuses(_BTRFS),
-            strictness=Strictness.IGNORE_ALL,
-        )
-
-        assert result.skip_reason is SnapshotSkipReason.PREFLIGHT_ERRORS
-        assert result.error is None
-        assert run.calls == []
-
     def test_hard_link_snapshots_are_deleted_with_rm(self) -> None:
         config = nas_config(snapshots="hard-link", max_snapshots=2)
         run = _nas_with((OLD, MID, NEW), (MID, NEW)).on("rm", returns=completed())

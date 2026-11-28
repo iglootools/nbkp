@@ -415,63 +415,20 @@ def _infra_broken_statuses(
     return {k: broken(v) for k, v in statuses.items()}
 
 
-class TestIgnoreAll:
-    def test_attempts_broken_sync_with_proven_presence(self) -> None:
+class TestBrokenSync:
+    @pytest.mark.parametrize(
+        "strictness",
+        [Strictness.IGNORE_INACTIVE, Strictness.IGNORE_NONE],
+    )
+    def test_never_attempted_even_with_its_sentinels_observed(
+        self,
+        strictness: Strictness,
+    ) -> None:
         config = make_local_config()
         statuses = _infra_broken_statuses(config, presence_proven=True)
         rsync = FakeRsync()
 
-        results = run_syncs(
-            config,
-            statuses,
-            rsync=rsync,
-            strictness=Strictness.IGNORE_ALL,
-        )
-
-        assert results[0].outcome == SyncOutcome.SUCCESS
-        assert len(rsync.calls) == 1
-
-    def test_skips_broken_sync_without_proven_presence(self) -> None:
-        config = make_local_config()
-        statuses = _infra_broken_statuses(config, presence_proven=False)
-        rsync = FakeRsync()
-
-        results = run_syncs(
-            config,
-            statuses,
-            rsync=rsync,
-            strictness=Strictness.IGNORE_ALL,
-        )
-
-        assert results[0].failure == SyncFailureKind.PREFLIGHT
-        assert rsync.calls == []
-
-    def test_never_attempts_inactive_sync(self) -> None:
-        config = make_local_config()
-        _, statuses = inactive_statuses(config)
-        rsync = FakeRsync()
-
-        results = run_syncs(
-            config,
-            statuses,
-            rsync=rsync,
-            strictness=Strictness.IGNORE_ALL,
-        )
-
-        assert results[0].failure == SyncFailureKind.INACTIVE
-        assert rsync.calls == []
-
-    def test_broken_sync_skipped_under_ignore_inactive(self) -> None:
-        config = make_local_config()
-        statuses = _infra_broken_statuses(config, presence_proven=True)
-        rsync = FakeRsync()
-
-        results = run_syncs(
-            config,
-            statuses,
-            rsync=rsync,
-            strictness=Strictness.IGNORE_INACTIVE,
-        )
+        results = run_syncs(config, statuses, rsync=rsync, strictness=strictness)
 
         assert results[0].failure == SyncFailureKind.PREFLIGHT
         assert rsync.calls == []
@@ -509,26 +466,6 @@ class TestDryRunPending:
 
         assert results["a"].outcome == SyncOutcome.SUCCESS
         assert results["b"].outcome == SyncOutcome.SKIPPED
-        assert results["b"].failure == SyncFailureKind.DRY_RUN_PENDING
-        assert results["c"].outcome == SyncOutcome.SUCCESS
-        assert rsync.synced == ["a", "c"]
-
-    def test_pending_is_never_attempted_under_ignore_all(self) -> None:
-        """Its sentinels were observed, but there is no snapshot to read yet."""
-        config = _three_chain_config()
-        rsync = FakeRsync()
-
-        results = {
-            r.sync_slug: r
-            for r in run_syncs(
-                config,
-                _pending_middle_statuses(config),
-                dry_run=True,
-                strictness=Strictness.IGNORE_ALL,
-                rsync=rsync,
-            )
-        }
-
         assert results["b"].failure == SyncFailureKind.DRY_RUN_PENDING
         assert results["c"].outcome == SyncOutcome.SUCCESS
         assert rsync.synced == ["a", "c"]

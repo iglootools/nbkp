@@ -14,8 +14,7 @@ STRICTNESS_OPTION = Annotated[
         help=(
             "How to handle preflight errors:"
             " ignore-none (inactive syncs fail),"
-            " ignore-inactive (skip expected-inactive, default),"
-            " ignore-all (skip syncs with preflight errors)"
+            " ignore-inactive (skip expected-inactive, default)"
         ),
     ),
 ]
