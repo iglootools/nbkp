@@ -15,7 +15,7 @@ from pathlib import Path
 from nbkp.config import (
     SshEndpoint,
 )
-from nbkp.disks.context import managed_mount
+from nbkp.disks.session import managed_mount
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync.testkit.seed import build_chain_config

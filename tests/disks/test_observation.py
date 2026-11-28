@@ -6,7 +6,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
 )
-from nbkp.disks.lifecycle import MountFailureKind, MountResult
+from nbkp.disks.mounting import MountFailureKind, MountResult
 from nbkp.disks.observation import (
     MountObservation,
     apply_effective_paths,

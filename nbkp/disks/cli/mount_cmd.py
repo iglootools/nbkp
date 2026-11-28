@@ -24,11 +24,11 @@ from nbkp.config import Config
 from nbkp.disks.cli.common import require_known_names, show_plan, show_volume_statuses
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.cli.options import VOLUME_OPTION
-from nbkp.disks.context import mount_phase
-from nbkp.disks.lifecycle import MountResult, any_failed
 from nbkp.disks.mount_checks import check_mount_status
+from nbkp.disks.mounting import MountResult, any_failed
 from nbkp.disks.output import mount_result_json
 from nbkp.disks.plan import plan_lifecycle
+from nbkp.disks.session import mount_phase
 from nbkp.disks.status import mount_result_statuses, unprobed_volume_statuses
 from nbkp.remote.endpoints import ResolvedEndpoints
 

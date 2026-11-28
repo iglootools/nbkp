@@ -314,9 +314,10 @@ Domain cores:
   and the per-run cache.
 - **`disks/`** — the udisks mount lifecycle: device detection and observation
   (`detection.py`, `observation.py`), unlock/mount/umount/lock (`udisks.py`,
-  `lifecycle.py`, `context.py`), dry-run planning (`plan.py`), mount checks, and
-  polkit rule generation (`auth.py`). `session.py` runs a command's whole mount
-  session: run lock, passphrase prefetch, mount, the command's work, umount.
+  `mounting.py`), dry-run planning (`plan.py`), mount checks, and polkit rule
+  generation (`auth.py`). `session.py` runs a command's whole mount session:
+  run lock, passphrase prefetch, mount, the command's work, umount; below it,
+  the same minus the lock, for callers that bring their own passphrases.
   `check`, `troubleshoot` and `snapshots prune` reach it through
   `cliwiring/mount.py` (`managed_mount_or_exit`), which adds the progress bars
   and the error reports.

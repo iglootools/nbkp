@@ -1,5 +1,5 @@
 """
-Tests for nbkp.disks.lifecycle (udisks2 backend).
+Tests for nbkp.disks.mounting (udisks2 backend).
 
 The lifecycle runs every probe (``test -e``, ``lsblk``, ``findmnt``) and every
 ``udisksctl`` step through the injected command runner, so each test scripts
@@ -26,7 +26,13 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.credentials import CredentialError, CredentialErrorKind
-from nbkp.disks.lifecycle import (
+from nbkp.disks.models import (
+    LifecycleFailure,
+    LifecycleStep,
+    MountCapabilities,
+    UmountFailureKind,
+)
+from nbkp.disks.mounting import (
     MountFailureKind,
     MountResult,
     UmountResult,
@@ -36,12 +42,6 @@ from nbkp.disks.lifecycle import (
     run_udisks,
     umount_volume,
     umount_volumes,
-)
-from nbkp.disks.models import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountCapabilities,
-    UmountFailureKind,
 )
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.remote.endpoints import EndpointFilter, ResolvedEndpoints

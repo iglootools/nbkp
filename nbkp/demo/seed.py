@@ -556,7 +556,7 @@ def encrypted_volume_mounted(
     Mount the demo's encrypted volume around the block, and check the umount.
 
     The umount + lock also runs when mounting fails, as in
-    ``disks/context.py``: the volume may already be unlocked by then.  A
+    ``disks/session.py``: the volume may already be unlocked by then.  A
     failed umount leaves the demo LUKS volume unlocked: it is reported and,
     when the block itself succeeded, turned into a ``SeedError``.  The udisks
     steps run through *run*, unlocking with the demo passphrase

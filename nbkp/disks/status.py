@@ -10,9 +10,9 @@ from enum import StrEnum
 from typing import Protocol
 
 from nbkp.config import Config, MountConfig, Volume
-from nbkp.disks.lifecycle import MountResult, lifecycle_volumes, missing_local_tool
 from nbkp.disks.models import MountFailureKind
 from nbkp.disks.mount_checks import check_mount_status
+from nbkp.disks.mounting import MountResult, lifecycle_volumes, missing_local_tool
 from nbkp.disks.observation import MountObservation, build_mount_observations
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded

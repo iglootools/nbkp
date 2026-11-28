@@ -1,4 +1,12 @@
-"""Mount/umount lifecycle orchestration via udisks2 (``udisksctl``)."""
+"""
+Mount and unmount one volume through udisks2 (``udisksctl``).
+
+Mounting finds the device, unlocks a LUKS container and mounts the filesystem;
+unmounting umounts it and locks the container again. Around them: the retries
+while udisks catches up with udev, how a failed step is classified, and the
+results. :mod:`.udisks` builds the commands, :mod:`.detection` reads the device
+state, and :mod:`.session` runs these steps around a command.
+"""
 
 import subprocess
 import time

@@ -6,8 +6,8 @@ from rich.console import Console, RenderableType
 
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.disks import MountCapabilities
-from nbkp.disks.lifecycle import MountFailureKind, MountResult, UmountResult
 from nbkp.disks.models import LifecycleFailure, LifecycleStep, UmountFailureKind
+from nbkp.disks.mounting import MountFailureKind, MountResult, UmountResult
 from nbkp.disks.observation import MountObservation
 from nbkp.disks.output import (
     build_mount_status_table,

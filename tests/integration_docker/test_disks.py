@@ -27,14 +27,13 @@ from nbkp.config import (
     RemoteVolume,
     SshEndpoint,
 )
-from nbkp.disks.context import managed_mount
 from nbkp.disks.detection import (
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
     resolve_target_device,
 )
-from nbkp.disks.lifecycle import (
+from nbkp.disks.mounting import (
     MountFailureKind,
     mount_volume,
     mount_volumes,
@@ -44,6 +43,7 @@ from nbkp.disks.lifecycle import (
 )
 from nbkp.disks.observation import build_mount_observations
 from nbkp.disks.output import mount_failure_detail
+from nbkp.disks.session import managed_mount
 from nbkp.disks.udisks import (
     build_lock_command,
     build_unlock_command,
