@@ -345,6 +345,77 @@ class TestCrossServerCandidates:
         assert "x" in config.syncs
 
 
+def _remote_to_remote_with(sync: SyncConfig) -> Config:
+    config = _remote_to_remote_config(["lan"], ["lan"])
+    return config.model_copy(update={"syncs": {"x": sync}})
+
+
+class TestRemoteMergeFilters:
+    """A remote-to-remote sync runs rsync on the server: it cannot open local files."""
+
+    @pytest.mark.parametrize(
+        "sync_fields",
+        [
+            {"filter_file": "/etc/nbkp/filters.rules"},
+            {"filters": [{"merge": "~/filters.rules"}]},
+            {"filters": ["merge /etc/nbkp/filters.rules"]},
+            {"filters": ["merge,- /etc/nbkp/excludes"]},
+            {"filters": [". /etc/nbkp/filters.rules"]},
+            {"filters": [".- /etc/nbkp/excludes"]},
+            {"filters": ["merge_/etc/nbkp/filters.rules"]},
+        ],
+    )
+    def test_a_filter_file_is_rejected(self, sync_fields: dict[str, object]) -> None:
+        sync = SyncConfig.model_validate(
+            {"slug": "x", "source": "ep-src", "destination": "ep-dst", **sync_fields},
+        )
+
+        with pytest.raises(pydantic.ValidationError) as excinfo:
+            Config.model_validate(_remote_to_remote_with(sync).model_dump())
+
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.REMOTE_MERGE_FILTER,
+        }
+        assert "Sync 'x' is remote-to-remote" in str(excinfo.value)
+
+    @pytest.mark.parametrize(
+        "rule",
+        ["dir-merge /.rsync-filter", ": /.rsync-filter", "- *.tmp", "+ .config/"],
+    )
+    def test_rules_that_read_no_local_file_are_allowed(self, rule: str) -> None:
+        sync = SyncConfig(
+            slug="x",
+            source="ep-src",
+            destination="ep-dst",
+            filters=[rule],
+        )
+
+        config = Config.model_validate(_remote_to_remote_with(sync).model_dump())
+
+        assert config.syncs["x"].filters == [rule]
+
+    def test_a_filter_file_is_allowed_when_rsync_runs_here(self) -> None:
+        config = _remote_to_remote_config(["lan"], ["lan"])
+        local = LocalVolume(slug="src", path="/s")
+        sync = SyncConfig(
+            slug="x",
+            source="ep-src",
+            destination="ep-dst",
+            filter_file="/etc/nbkp/filters.rules",
+        )
+
+        config = Config.model_validate(
+            config.model_copy(
+                update={
+                    "volumes": {**config.volumes, "src": local},
+                    "syncs": {"x": sync},
+                },
+            ).model_dump(),
+        )
+
+        assert config.syncs["x"].filter_file == "/etc/nbkp/filters.rules"
+
+
 def _encrypted_volumes_config(
     provider: CredentialProvider,
     *passphrase_ids: str,

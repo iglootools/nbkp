@@ -385,7 +385,8 @@ filters:
 **`merge`** reads a file of filter rules once and applies them at the point where they
 appear in the list. Tilde (`~`) is expanded in merge paths. This is similar to
 `filter-file`, but `filter-file` is always appended after all inline filters, while
-`merge` respects its position in the list.
+`merge` respects its position in the list. Neither is accepted on a remote-to-remote
+sync, whose rsync runs on the server: write those rules inline, or use `dir-merge`.
 
 **`dir-merge`** tells rsync to look for the named file in each directory as it walks the
 source tree. Rules from each file apply only to that directory and its subdirectories.
@@ -443,6 +444,11 @@ Checked when the config is loaded, before anything runs:
   `ssh-endpoint` when the list is absent). The run reaches both paths through
   the destination's endpoint, and each volume picks its endpoint from its own
   list, so two different lists could land on two different hosts.
+- A remote-to-remote sync reads no filter file: neither `filter-file` nor a
+  `merge` rule (structured, or a raw `merge`/`.` rule). Its rsync runs on the
+  server, which cannot open a file on the machine running nbkp. Write the rules
+  inline in `filters`, or keep a `dir-merge` file in the source tree, which
+  rsync reads wherever it runs.
 - A volume without a `mount` section must declare `path`.
 - A local volume's `path` must be absolute once `~` is expanded: a relative path
   would resolve against whichever directory nbkp is started from.

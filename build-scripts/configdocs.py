@@ -224,7 +224,8 @@ filters:
 **`merge`** reads a file of filter rules once and applies them at the point where they
 appear in the list. Tilde (`~`) is expanded in merge paths. This is similar to
 `filter-file`, but `filter-file` is always appended after all inline filters, while
-`merge` respects its position in the list.
+`merge` respects its position in the list. Neither is accepted on a remote-to-remote
+sync, whose rsync runs on the server: write those rules inline, or use `dir-merge`.
 
 **`dir-merge`** tells rsync to look for the named file in each directory as it walks the
 source tree. Rules from each file apply only to that directory and its subdirectories.

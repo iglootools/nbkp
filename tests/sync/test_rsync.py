@@ -210,9 +210,10 @@ class TestBuildRsyncCommandRemoteToRemoteSameServer:
         assert "--dry-run" in inner
 
     def test_filters_quoted_when_given(self) -> None:
+        # No filter file: config validation refuses one on a remote-to-remote
+        # sync, whose rsync runs on the server.
         sync, config = self._simple_config(
-            filters=["+ *.jpg", "- *.tmp"],
-            filter_file="/etc/nbkp/filters.rules",
+            filters=["+ *.jpg", "- *.tmp", "dir-merge /.rsync-filter"],
         )
         resolved = resolve_all_endpoints(config)
 
@@ -220,7 +221,7 @@ class TestBuildRsyncCommandRemoteToRemoteSameServer:
         inner = cmd[-1]
         assert "'--filter=+ *.jpg'" in inner
         assert "'--filter=- *.tmp'" in inner
-        assert "'--filter=merge /etc/nbkp/filters.rules'" in inner
+        assert "'--filter=dir-merge /.rsync-filter'" in inner
 
     def test_link_dest_added_when_given(self) -> None:
         sync, config = self._simple_config()

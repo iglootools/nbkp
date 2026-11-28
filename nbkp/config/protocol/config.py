@@ -358,6 +358,7 @@ class Config(ConfigModel):
                 self._shared_destination_errors,
                 self._cyclic_dependency_errors,
                 self._cross_server_errors,
+                self._remote_merge_filter_errors,
                 self._credential_errors,
                 self._passphrase_env_var_errors,
             )
@@ -496,6 +497,28 @@ class Config(ConfigModel):
             if isinstance(src_vol, RemoteVolume)
             and isinstance(dst_vol, RemoteVolume)
             and src_vol.endpoint_candidates != dst_vol.endpoint_candidates
+        )
+
+    def _remote_merge_filter_errors(self) -> Iterator[ValueError]:
+        # A remote-to-remote sync runs rsync on the server, so rsync would open
+        # the merge file there, at a path resolved on the orchestrator (with its
+        # ~ expanded): a file that is missing there, or a different one.
+        return (
+            config_error(
+                ConfigValidationErrorKind.REMOTE_MERGE_FILTER,
+                f"Sync '{sync_slug}' is remote-to-remote and reads a filter file"
+                f" ({', '.join(repr(rule) for rule in rules)}). Its rsync runs on"
+                " the server, which cannot open a file on this machine. Write the"
+                " rules inline in 'filters', or use a 'dir-merge' file kept in the"
+                " source tree.",
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(self.volumes[self.source_endpoint(sync).volume], RemoteVolume)
+            and isinstance(
+                self.volumes[self.destination_endpoint(sync).volume],
+                RemoteVolume,
+            )
+            and (rules := sync.merge_file_rules())
         )
 
     def _passphrase_env_var_errors(self) -> Iterator[ValueError]:

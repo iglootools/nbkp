@@ -1,5 +1,6 @@
 """The config models of a sync and its rsync options and filter rules."""
 
+import re
 from pathlib import Path
 from typing import Any, Literal
 
@@ -187,6 +188,26 @@ class SyncConfig(ConfigModel):
             case _:
                 # Let pydantic report the type mismatch (e.g. null, a number).
                 return v
+
+    def merge_file_rules(self) -> list[str]:
+        """
+        Return the rules that make rsync read a filter file: merge and filter-file.
+
+        rsync opens these files itself, on the host where it runs, so a remote-to-remote
+        sync, whose rsync runs on the server, cannot use them (see
+        ``Config._remote_merge_filter_errors``). ``dir-merge`` rules are left out:
+        rsync reads their files from the tree it transfers, wherever it runs.
+        """
+        return [
+            *(rule for rule in self.filters if _MERGE_RULE.match(rule)),
+            *([f"merge {self.filter_file}"] if self.filter_file else []),
+        ]
+
+
+# A merge rule, long (``merge``, ``merge,-``) or short (``.``, ``.-``), followed by
+# the space or underscore rsync accepts before the file name. No other rule starts
+# with ``merge`` or ``.``, and ``dir-merge`` starts with ``d``.
+_MERGE_RULE = re.compile(r"\s*(?:merge(?:,[^\s_]*)?|\.[^\s_]*)[\s_]")
 
 
 def sync_predecessors(

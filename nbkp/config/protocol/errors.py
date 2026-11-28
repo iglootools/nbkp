@@ -28,6 +28,7 @@ class ConfigValidationErrorKind(StrEnum):
     SHARED_DESTINATION = "shared-destination"
     CYCLIC_DEPENDENCY = "cyclic-dependency"
     CROSS_SERVER_SYNC = "cross-server-sync"
+    REMOTE_MERGE_FILTER = "remote-merge-filter"
     CREDENTIAL_COMMAND_REQUIRED = "credential-command-required"
     CREDENTIAL_COMMAND_PLACEHOLDER = "credential-command-placeholder"
     PASSPHRASE_ENV_VAR_COLLISION = "passphrase-env-var-collision"  # noqa: S105 -- an error kind, not a secret
