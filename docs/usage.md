@@ -172,7 +172,13 @@ running them. Endpoints are resolved once, at generation time (`--location`,
 `--exclude-location` and `--network` apply then): a sync with a remote volume
 whose SSH endpoints are all at an excluded location is generated as always
 inactive, the way `nbkp run` skips it. Volumes with mount management must be
-mounted beforehand (`nbkp disks mount`).
+mounted beforehand (`nbkp disks mount`), and before the script is generated
+when their config omits `path`: the script cannot discover a mountpoint, so `sh`
+writes in the one each such volume has at that moment. If udisks later mounts
+the drive somewhere else, the script reports that volume's syncs inactive until
+you generate it again. A volume set up with a fixed mountpoint (an fstab entry
+plus `path`, see [Mount-point models](#mount-point-models-fstab--crypttab)) has
+no such dependency.
 
 ```bash
 nbkp sh -o backup.sh                    # write an executable script
@@ -286,8 +292,8 @@ nbkp run
 nbkp run --no-mount --no-umount
 
 # Manually mount/umount specific volumes
-nbkp disks mount --name seagate8tb
-nbkp disks umount --name seagate8tb
+nbkp disks mount --volume seagate8tb
+nbkp disks umount --volume seagate8tb
 
 # Diagnose mount issues
 nbkp preflight troubleshoot
@@ -478,8 +484,8 @@ nbkp run
 nbkp run --no-mount --no-umount
 
 # Manually mount/umount specific volumes
-nbkp disks mount --name seagate8tb
-nbkp disks umount --name seagate8tb
+nbkp disks mount --volume seagate8tb
+nbkp disks umount --volume seagate8tb
 
 # Diagnose mount issues (udisksd down, missing polkit rule, fstab mismatch, …)
 nbkp preflight troubleshoot
@@ -495,6 +501,11 @@ nbkp preflight troubleshoot
   on demand and named after the filesystem **label**; an unlabeled filesystem
   falls back to its UUID. If you need a stable, predictable path, use the fstab
   (Option A) model instead.
+- **Generated scripts take the mountpoint of the moment.** `nbkp sh` cannot
+  leave a discovered mountpoint for later, so it writes in where the drive is
+  mounted when the script is generated. Generate the script again if the label,
+  the user or the host changes where udisks mounts it, or use the fstab
+  (Option A) model for a script that never needs regenerating.
 - **Wrong-drive safety comes from UUID + sentinel.** udisks mounts strictly by
   UUID, so the correct physical device is always selected regardless of where it
   lands. The `.nbkp-vol` sentinel then confirms the mounted content is the
@@ -506,12 +517,12 @@ nbkp preflight troubleshoot
   provider configuration.
 - **All passphrases are read up front, even for absent drives.** Before probing
   any device, nbkp retrieves every passphrase-id in the config — including
-  drives that are not plugged in and volumes `--name` excluded. OS secret stores
-  re-prompt for approval after the accessing binary changes (a Python or nbkp
-  upgrade), so reading them all means one interactive run grants approval for
-  every drive and later runs stay unattended. Failures are warnings, not errors:
-  a missing passphrase only breaks a drive that is actually present, and the
-  mount step reports that. The `prompt` provider is not prefetched. Run
+  drives that are not plugged in and volumes `--volume` excluded. OS secret
+  stores re-prompt for approval after the accessing binary changes (a Python or
+  nbkp upgrade), so reading them all means one interactive run grants approval
+  for every drive and later runs stay unattended. Failures are warnings, not
+  errors: a missing passphrase only breaks a drive that is actually present, and
+  the mount step reports that. The `prompt` provider is not prefetched. Run
   `nbkp credentials keyring-status` to trigger the approval pass on demand,
   without mounting anything. See
   [Why prefetch every passphrase](./internals.md#why-prefetch-every-passphrase).

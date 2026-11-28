@@ -328,7 +328,7 @@ prompted once per unique passphrase-id even if multiple volumes share it.
 
 **Passphrase prefetching** — Before the first device is touched, nbkp retrieves
 *every* passphrase-id the config declares — including the ones this run has no
-use for, because their drive is not plugged in or `--name` excluded them. All
+use for, because their drive is not plugged in or `--volume` excluded them. All
 credential-store access therefore happens up front, in one burst. See
 [Why prefetch every passphrase](#why-prefetch-every-passphrase).
 
@@ -359,10 +359,15 @@ sudoers). The `disks setup-auth` command generates a single polkit rule at
 **Shell script limitation** — Mount management is excluded from `sh` script
 generation because credential retrieval depends on Python-specific backends
 (keyring, prompt). Volumes with mount config must be manually mounted/umounted
-before/after running the generated script. They also need a `path`: the script
-cannot discover a mountpoint, so `sh` refuses a volume without one that an
-enabled sync uses, naming it, and exits 1. A volume no enabled sync uses needs
-none: a disabled sync on it is left as a comment.
+before/after running the generated script. The script cannot discover a
+mountpoint either, since every path is written into it. For a volume that omits
+`path`, `sh` uses the mountpoint the drive has when the script is generated,
+found as `run` finds it (`findmnt`), and says so on stderr. If udisks later
+mounts the drive elsewhere, the script finds no sentinel at the old mountpoint
+and reports the volume's syncs inactive until the script is generated again.
+When an enabled sync's volume is not mounted, or its state cannot be read, `sh`
+names the volume and the reason and exits 2. A volume no enabled sync uses is
+not probed: a disabled sync on it is left as a comment.
 
 For a complete end-to-end setup guide, including the fstab × crypttab
 combinations and worked examples, see
@@ -549,7 +554,7 @@ deliberately including the ones it does not need:
   subsequent runs are unattended.
 - **It happens before device probing and mounting**, so the approval prompts
   arrive together at the start rather than interleaved with mount output.
-- **It is not filtered by `--name`.** Narrowing the mount set would defeat the
+- **It is not filtered by `--volume`.** Narrowing the mount set would defeat the
   purpose.
 - **It is best-effort.** A passphrase that cannot be retrieved is reported as a
   warning and skipped, not fatal. Missing credentials only matter for a drive
@@ -1074,7 +1079,7 @@ All mount operations go through `udisksctl`, authorized by polkit (no `sudo`);
 
 | Command | Purpose |
 |---|---|
-| `udevadm settle --timeout=10` | Wait for pending udev events before looking for a device, and between `udisksctl` retries (best effort: failures are ignored) |
+| `udevadm settle --timeout=10` | Wait for pending udev events before looking for a device, and between `udisksctl` retries. A timeout with events still queued is ignored; a `udevadm` the host cannot run is an error |
 | `udisksctl unlock -b /dev/disk/by-uuid/<luks-uuid> --key-file /dev/stdin --no-user-interaction` | Unlock LUKS container (passphrase piped via stdin, without a trailing newline) |
 | `lsblk -rno NAME,TYPE /dev/disk/by-uuid/<luks-uuid>` | Discover the unlocked cleartext device (`crypt` child → `/dev/mapper/<name>`) |
 | `udisksctl mount -b <device> --no-user-interaction` | Mount volume (`<device>` = discovered cleartext mapper for encrypted, or `/dev/disk/by-uuid/<fs-uuid>` for unencrypted) |
