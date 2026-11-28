@@ -60,13 +60,22 @@ def _remote_file_exists(
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner,
 ) -> bool:
-    if run(["test", "-f", path], volume, resolved_endpoints).returncode == 0:
+    if (
+        run(
+            ["test", "-f", path],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 0
+    ):
         return True
     else:
         nearest_dir = run(
             ["sh", "-c", NEAREST_DIR_SEARCHABLE_SCRIPT, "sh", path],
             volume,
             resolved_endpoints,
+            idempotent=True,
         )
         match nearest_dir.returncode:
             case 0:
@@ -120,7 +129,15 @@ def check_directory_writable(
     run: VolumeCommandRunner = run_on_volume,
 ) -> bool:
     """Return whether *path* on *volume* is writable by the user nbkp runs as."""
-    return run(["test", "-w", path], volume, resolved_endpoints).returncode == 0
+    return (
+        run(
+            ["test", "-w", path],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 0
+    )
 
 
 def check_directory_exists(
@@ -135,7 +152,15 @@ def check_directory_exists(
         case LocalVolume():
             return Path(path).is_dir()
         case RemoteVolume():
-            return run(["test", "-d", path], volume, resolved_endpoints).returncode == 0
+            return (
+                run(
+                    ["test", "-d", path],
+                    volume,
+                    resolved_endpoints,
+                    idempotent=True,
+                ).returncode
+                == 0
+            )
 
 
 def list_snapshot_dir(
@@ -151,11 +176,11 @@ def list_snapshot_dir(
     ``[]`` when the directory is absent. A directory that exists but cannot be
     listed raises :class:`VolumeReadError`; transport errors propagate.
     """
-    listing = run(["ls", path], volume, resolved_endpoints)
+    listing = run(["ls", path], volume, resolved_endpoints, idempotent=True)
     if listing.returncode == 0:
         return parse_snapshot_listing(listing.stdout)
     else:
-        exists = run(["test", "-d", path], volume, resolved_endpoints)
+        exists = run(["test", "-d", path], volume, resolved_endpoints, idempotent=True)
         match exists.returncode:
             case 1:
                 return []
@@ -172,10 +197,18 @@ def _read_remote_symlink(
     run: VolumeCommandRunner,
 ) -> str | None:
     """``readlink``; on failure, ``test -L`` tells "absent" from "unreadable"."""
-    result = run(["readlink", path], volume, resolved_endpoints)
+    result = run(["readlink", path], volume, resolved_endpoints, idempotent=True)
     if result.returncode == 0:
         return result.stdout.strip()
-    elif run(["test", "-L", path], volume, resolved_endpoints).returncode == 1:
+    elif (
+        run(
+            ["test", "-L", path],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 1
+    ):
         return None
     else:
         raise VolumeReadError(path, result.stderr or "")
@@ -233,7 +266,7 @@ def check_rsync_version(
 
     openrsync, and output :func:`parse_rsync_version` cannot parse, count as too old.
     """
-    result = run(["rsync", "--version"], volume, resolved_endpoints)
+    result = run(["rsync", "--version"], volume, resolved_endpoints, idempotent=True)
     return (
         result.returncode == 0
         and parse_rsync_version(result.stdout) >= _MIN_RSYNC_VERSION

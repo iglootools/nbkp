@@ -70,6 +70,7 @@ def settle_udev(
         ["udevadm", "settle", f"--timeout={_UDEV_SETTLE_TIMEOUT_S}"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     if result.returncode in _COMMAND_NOT_RUN:
         raise DeviceProbeError(
@@ -97,6 +98,7 @@ def detect_device_present(
         ["test", "-e", f"/dev/disk/by-uuid/{device_uuid}"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     return result.returncode == 0
 
@@ -124,6 +126,7 @@ def discover_cleartext_device(
         ["lsblk", "-rno", "NAME,TYPE", f"/dev/disk/by-uuid/{luks_uuid}"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     match result.returncode:
         case 0:
@@ -197,6 +200,7 @@ def find_mountpoint(
         ["findmnt", "--source", device, "-n", "-o", "TARGET"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     stdout = findmnt_stdout(result)
     target = stdout.strip().splitlines() if stdout is not None else []

@@ -148,4 +148,6 @@ def check_command_available(
             return which(command) is not None
         case RemoteVolume():
             lookup = build_tool_lookup_args(command)
-            return run(lookup, volume, resolved_endpoints).returncode == 0
+            return (
+                run(lookup, volume, resolved_endpoints, idempotent=True).returncode == 0
+            )
