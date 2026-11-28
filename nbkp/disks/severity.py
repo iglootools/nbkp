@@ -88,9 +88,7 @@ def mount_result_severity(
     backs up to removable media), so under the default
     ``IGNORE_INACTIVE`` it renders as a warning.  Under ``IGNORE_NONE``
     every mount failure is fatal, so it renders as an error to stay
-    consistent with the preflight abort that will follow.  Under
-    ``IGNORE_ALL`` every mount failure is non-fatal and renders as a
-    warning.
+    consistent with the preflight abort that will follow.
     """
     return (
         Severity.OK

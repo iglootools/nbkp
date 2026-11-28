@@ -79,7 +79,6 @@ class TestInactiveRootedOutcomes:
         ("strictness", "expected"),
         [
             (Strictness.IGNORE_INACTIVE, Severity.WARNING),
-            (Strictness.IGNORE_ALL, Severity.WARNING),
             (Strictness.IGNORE_NONE, Severity.ERROR),
         ],
     )
@@ -113,13 +112,12 @@ class TestDisabledRootedOutcomes:
 
 
 class TestPreflightSkip:
-    """Skipped for infrastructure errors: only ignore-all tolerates it."""
+    """Skipped for infrastructure errors: an error under every mode."""
 
     @pytest.mark.parametrize(
         ("strictness", "expected"),
         [
             (Strictness.IGNORE_INACTIVE, Severity.ERROR),
-            (Strictness.IGNORE_ALL, Severity.WARNING),
             (Strictness.IGNORE_NONE, Severity.ERROR),
         ],
     )

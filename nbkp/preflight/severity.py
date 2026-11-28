@@ -53,8 +53,8 @@ def severity_for_error(error: PreflightErrorKind, strictness: Strictness) -> Sev
     """
     Classify a single error as fatal (ERROR) or non-fatal (WARNING).
 
-    Under ``IGNORE_NONE`` every error is fatal; under ``IGNORE_ALL``
-    nothing is fatal; under ``IGNORE_INACTIVE`` (default) only the
+    Under ``IGNORE_NONE`` every error is fatal; under ``IGNORE_INACTIVE``
+    (default) only the
     "expected inactive" set is treated as non-fatal.  A disabled sync is a
     warning under every mode, as :func:`~nbkp.preflight.strictness.is_fatal`
     never lets it fail a run.

@@ -105,8 +105,9 @@ Which directories count as orphans depends on `latest`:
   `orphan-cleanup`) before a new snapshot is made. Otherwise the new snapshot
   would move `latest` past the orphan, out of the cleanup's reach, and retention
   and `snapshots show` would count the incomplete tree as a backup.
-- **An absent `latest` is reported by preflight,** so only
-  `--strictness ignore-all` attempts such a sync.
+- **An absent `latest` is reported by preflight** as an infrastructure error, so
+  `run` never attempts such a sync. The cleanup's handling covers a link removed
+  after preflight.
 - **After a failed rsync,** the new snapshot directory is removed straight away.
 - **The generated script does the same:** it removes every snapshot when
   `latest` points to `/dev/null`, fails the sync when a removal fails, and skips
@@ -756,13 +757,13 @@ altogether.
 The `--strictness` flag controls how preflight errors affect the run and its
 exit code:
 
-| | `ignore-inactive` (default) | `ignore-none` | `ignore-all` |
-|---|---|---|---|
-| **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes | Sync is skipped, not fatal |
-| **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal | Sync is attempted when all its sentinels were observed, otherwise skipped; not fatal |
-| **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) | Cancelled, not fatal |
-| **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal | Cancelled, fatal |
-| **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive | 0 unless sync execution itself fails |
+| | `ignore-inactive` (default) | `ignore-none` |
+|---|---|---|
+| **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
+| **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
+| **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
+| **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
+| **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive |
 
 A cancellation inherits the severity of its root cause:
 
@@ -777,32 +778,28 @@ or `upstream-disabled`, plus `cancelled_by`. The cause propagates through a
 chain: in `A → B → C` with `A` inactive, both `B` and `C` are
 `upstream-skipped`.
 
-**`ignore-inactive`** (default) is designed for configs that include syncs which
-are not always runnable — for example, a backup to a USB drive that is only
-connected on weekends, or a remote server that is only reachable from a specific
-network. The run succeeds as long as all *active* syncs complete, and inactive
-ones are skipped without noise.
+**Why these two modes.** Each matches one way nbkp is run:
 
-**`ignore-none`** is useful for scheduled/automated runs where every sync is
-expected to be active. A missing sentinel or unreachable volume likely indicates
-a problem (drive not mounted, server down) rather than an expected absence, and
-the operator wants to be alerted.
+- **`ignore-inactive`** (default) is for the nomad setup nbkp is built for:
+  sources and destinations that come and go. A USB drive connected only on
+  weekends, a laptop away from home, a server reachable only from one network:
+  each is a sync that is not ready *now*, which is normal, not a problem. The
+  run succeeds as long as all *active* syncs complete, and the inactive ones are
+  skipped without noise. A misconfiguration still aborts the run, since it will
+  not fix itself.
+- **`ignore-none`** is for runs that a script or a timer schedules on the
+  expectation that every drive is there. A missing sentinel or an unreachable
+  volume then likely means a problem (a drive not mounted, a server down) rather
+  than an expected absence, and the operator wants to be alerted, not to find
+  out later that a backup was silently skipped.
 
-**`ignore-all`** ignores all preflight errors: only sync execution failures make
-the exit code non-zero. Syncs with infrastructure errors are attempted, and fail
-at execution if the problem is real. This is useful to try a sync despite a
-check you know to be wrong.
-
-The sentinel guarantee holds even here. A sync is attempted only when preflight
-observed all four of its sentinels, so these are still skipped rather than
-written to:
-
-- an absent drive, or an unreachable host;
-- a sync whose volume problems kept preflight from checking its endpoint
-  sentinels.
-
-The generated shell script applies the same rule with its own sentinel checks,
-which always run first.
+**No mode runs a sync with infrastructure errors.** Such a sync would write to a
+destination preflight could not vouch for: a btrfs volume whose pruning will
+fail, a `latest` that orphan cleanup would misread. When the problem is real,
+the sync fails at run time anyway, in a less clear way than preflight reports
+it. And a check that is wrong is a bug to fix, not something to work around on
+every run. An earlier `ignore-all` mode did attempt such syncs, and was removed
+for these reasons.
 
 **Results** — Each sync result carries an `outcome` (`success`, `failed`,
 `skipped`, `cancelled`) and, unless it succeeded, a `failure` saying why:
@@ -844,7 +841,7 @@ Any error makes the command exit 1.
 | without snapshots (or, for prune, without `max-snapshots`) | skipped |
 | disabled | skipped, always |
 | expected-inactive | skipped (an error under `ignore-none`) |
-| with infrastructure errors | an error (a skip under `ignore-all`) |
+| with infrastructure errors | an error |
 
 A sync with infrastructure errors is an error because these commands never read
 or delete snapshots on a destination preflight could not vouch for.

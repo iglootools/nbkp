@@ -19,7 +19,7 @@ def is_fatal(status: SyncStatus, strictness: Strictness) -> bool:
     """
     Whether *status* should abort the run under *strictness*.
 
-    See :class:`Strictness` for the three modes.  Disabled syncs are never
+    See :class:`Strictness` for the two modes.  Disabled syncs are never
     fatal, under any mode: the runner never attempts them, so they cannot
     make a run fail (``enabled: false`` is a choice, not a problem).
     """
@@ -30,8 +30,6 @@ def is_fatal(status: SyncStatus, strictness: Strictness) -> bool:
             return True
         case (False, Strictness.IGNORE_INACTIVE):
             return not status.is_expected_inactive()
-        case (False, Strictness.IGNORE_ALL):
-            return False
 
 
 def has_fatal_errors(

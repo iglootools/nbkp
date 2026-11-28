@@ -49,8 +49,8 @@ def _format_latest(
     Format the ``latest`` symlink item.
 
     A missing ``latest`` is classified as *not_found*, one pointing at no snapshot as
-    *invalid*, one that could not be read as *unreadable*, under *strictness*: an
-    error under the standard modes, a warning under ``ignore-all``.
+    *invalid*, one that could not be read as *unreadable*, its severity set by
+    *strictness*.
     """
     match latest:
         case LatestSymlinkState(unreadable=str()):

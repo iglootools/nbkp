@@ -16,7 +16,7 @@ STRICTNESS_OPTION = Annotated[
         help=(
             "Which sync problems make the command exit non-zero:"
             " ignore-none (any), ignore-inactive (all but expected-inactive,"
-            " default), ignore-all (none). Problems on SSH endpoints or"
+            " default). Problems on SSH endpoints or"
             " volumes no sync uses are shown but never fatal"
         ),
     ),

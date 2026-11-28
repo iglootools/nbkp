@@ -176,72 +176,17 @@ class TestIgnoreInactiveCancellations:
         assert pipeline.has_sync_failures
 
 
-class TestIgnoreAll:
-    def test_attempts_infra_broken_sync(self) -> None:
-        config = _chain_config()
-        statuses = {
-            "a": _infra_broken(_status(config, "a")),
-            "b": _status(config, "b"),
-        }
-        rsync = FakeRsync()
-
-        pipeline = _run(config, statuses, Strictness.IGNORE_ALL, rsync)
-
-        assert [r.outcome for r in pipeline.results] == [
-            SyncOutcome.SUCCESS,
-            SyncOutcome.SUCCESS,
-        ]
-        assert not pipeline.has_preflight_errors
-        assert not pipeline.has_sync_failures
-        assert rsync.synced == ["a", "b"]
-
-    def test_execution_failure_still_fails(self) -> None:
-        config = _chain_config()
-        statuses = {
-            "a": _infra_broken(_status(config, "a")),
-            "b": _status(config, "b"),
-        }
-        rsync = FakeRsync([completed(11, stderr="err")])
-
-        pipeline = _run(config, statuses, Strictness.IGNORE_ALL, rsync)
-
-        assert pipeline.has_sync_failures
-
-    def test_attempted_statuses_include_broken_syncs_ignore_all_runs(self) -> None:
-        """The dry-run preview lists them: a real run executes their commands."""
-        config = _chain_config()
-        statuses = {
-            "a": _infra_broken(_status(config, "a")),
-            "b": _status(config, "b"),
-        }
-
-        pipeline = _run(config, statuses, Strictness.IGNORE_ALL, FakeRsync())
-
-        assert list(pipeline.attempted_sync_statuses()) == ["a", "b"]
-
-    def test_attempted_statuses_leave_out_skipped_and_cancelled(self) -> None:
+class TestAttemptedStatuses:
+    def test_leave_out_skipped_and_cancelled(self) -> None:
         config = _chain_config()
         statuses = {
             "a": _status(config, "a", src_sentinel=False),
             "b": _status(config, "b"),
         }
 
-        pipeline = _run(config, statuses, Strictness.IGNORE_ALL, FakeRsync())
+        pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
 
         assert pipeline.attempted_sync_statuses() == {}
-
-    def test_inactive_skip_is_not_a_failure(self) -> None:
-        config = _chain_config()
-        statuses = {
-            "a": _status(config, "a", src_sentinel=False),
-            "b": _status(config, "b"),
-        }
-
-        rsync = FakeRsync()
-        pipeline = _run(config, statuses, Strictness.IGNORE_ALL, rsync)
-
-        assert not pipeline.has_sync_failures
-        assert rsync.calls == []
 
 
 class TestPreflightAbort:
@@ -250,7 +195,6 @@ class TestPreflightAbort:
         [
             (Strictness.IGNORE_NONE, True),
             (Strictness.IGNORE_INACTIVE, True),
-            (Strictness.IGNORE_ALL, False),
         ],
     )
     def test_infra_errors(self, strictness: Strictness, *, aborts: bool) -> None:

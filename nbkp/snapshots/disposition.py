@@ -33,21 +33,19 @@ def preflight_disposition(
 
     Returns ``(skip_reason, error)``; ``(None, None)`` means "process it".
     A sync is a failure when it would abort ``run`` under *strictness*, and
-    skipped otherwise: under ``ignore-all`` a sync with infrastructure errors
-    is skipped rather than reading or deleting snapshots on a destination
-    preflight could not vouch for.
+    skipped otherwise. Only an expected-inactive sync (a disabled one included)
+    can be non-fatal, so a sync with infrastructure errors is always a failure:
+    these commands never read or delete snapshots on a destination preflight
+    could not vouch for.
     """
-    match (status.active, is_fatal(status, strictness), status.is_expected_inactive()):
-        case (True, _, _):
-            return (None, None)
-        case (False, True, True):
-            return (None, _preflight_error(SnapshotErrorKind.INACTIVE, status))
-        case (False, True, False):
-            return (None, _preflight_error(SnapshotErrorKind.PREFLIGHT_ERRORS, status))
-        case (False, False, True):
-            return (SnapshotSkipReason.INACTIVE, None)
-        case (False, False, False):
-            return (SnapshotSkipReason.PREFLIGHT_ERRORS, None)
+    if status.active:
+        return (None, None)
+    elif not is_fatal(status, strictness):
+        return (SnapshotSkipReason.INACTIVE, None)
+    elif status.is_expected_inactive():
+        return (None, _preflight_error(SnapshotErrorKind.INACTIVE, status))
+    else:
+        return (None, _preflight_error(SnapshotErrorKind.PREFLIGHT_ERRORS, status))
 
 
 def has_errors(results: Sequence[ShowResult | PruneResult]) -> bool:

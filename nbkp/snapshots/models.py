@@ -19,8 +19,6 @@ class SnapshotSkipReason(enum.StrEnum):
     NO_SNAPSHOTS = "no-snapshots"
     NO_MAX_SNAPSHOTS = "no-max-snapshots"
     INACTIVE = "inactive"
-    PREFLIGHT_ERRORS = "preflight-errors"
-    """Infrastructure errors under ``--strictness ignore-all``."""
 
 
 class SnapshotErrorKind(enum.StrEnum):

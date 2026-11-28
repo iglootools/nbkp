@@ -60,15 +60,6 @@ class TestSeverityForError:
             for strictness in Strictness
         } == {Severity.WARNING}
 
-    def test_ignore_all_nothing_fatal(self) -> None:
-        assert (
-            severity_for_error(
-                DestinationEndpointErrorKind.NOT_WRITABLE,
-                Strictness.IGNORE_ALL,
-            )
-            is Severity.WARNING
-        )
-
     def test_each_layer_classifier(self) -> None:
         """Sanity-check that each enum layer routes through correctly."""
         assert (
@@ -135,4 +126,3 @@ class TestSeverityForErrors:
             severity_for_errors(errors, Strictness.IGNORE_INACTIVE) is Severity.WARNING
         )
         assert severity_for_errors(errors, Strictness.IGNORE_NONE) is Severity.ERROR
-        assert severity_for_errors(errors, Strictness.IGNORE_ALL) is Severity.WARNING

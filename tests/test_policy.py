@@ -16,18 +16,6 @@ class TestClassifySeverity:
             is Severity.ERROR
         )
 
-    def test_ignore_all_inactive_is_warning(self) -> None:
-        assert (
-            classify_severity(is_inactive=True, strictness=Strictness.IGNORE_ALL)
-            is Severity.WARNING
-        )
-
-    def test_ignore_all_active_is_warning(self) -> None:
-        assert (
-            classify_severity(is_inactive=False, strictness=Strictness.IGNORE_ALL)
-            is Severity.WARNING
-        )
-
     def test_ignore_inactive_inactive_is_warning(self) -> None:
         assert (
             classify_severity(is_inactive=True, strictness=Strictness.IGNORE_INACTIVE)

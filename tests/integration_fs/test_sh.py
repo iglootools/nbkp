@@ -617,20 +617,6 @@ class TestGeneratedScriptExecution:
 
         assert result.returncode == 1
 
-    def test_ignore_all_attempts_sync_with_infrastructure_errors(
-        self,
-        tmp_path: Path,
-    ) -> None:
-        """Sentinels present, snapshots/ missing: attempted, and mkdir -p heals it."""
-        config = _seeded_chain(tmp_path)
-        (_stage(tmp_path) / SNAPSHOTS_DIR).rmdir()
-
-        result = _run_script(config, tmp_path, "--strictness", "ignore-all")
-
-        assert result.returncode == 0, result.stderr
-        assert "preflight errors ignored (ignore-all), attempting" in result.stderr
-        assert len(_snapshot_names(tmp_path)) == 1
-
     def test_prune_failure_is_a_warning(self, tmp_path: Path) -> None:
         """As in `nbkp run`: the new snapshot stands when pruning fails."""
         config = _seeded_chain(tmp_path, max_snapshots=1)

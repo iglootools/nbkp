@@ -293,25 +293,6 @@ class TestPreflightFailure:
         assert exit_code == 1
         assert _HINT in output
 
-    @pytest.mark.parametrize("command", ["show", "prune"])
-    def test_skipped_under_ignore_all(self, command: str, tmp_path: Path) -> None:
-        _write(tmp_path)
-        no_snapshots_dir = healthy_nas(
-            FakeCommandRunner().on("test", "-d", SNAPSHOTS, returns=FAILS),
-        )
-
-        exit_code, output = _invoke(
-            no_snapshots_dir,
-            command,
-            "-S",
-            "ignore-all",
-            "-o",
-            "json",
-        )
-
-        assert exit_code == 0
-        assert json.loads(output)[0]["skip_reason"] == "preflight-errors"
-
 
 class TestMountStrictness:
     @pytest.mark.parametrize(

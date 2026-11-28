@@ -17,20 +17,23 @@ import enum
 
 class Strictness(enum.StrEnum):
     """
-    Controls how preflight errors affect the exit code.
+    Controls how preflight errors affect the run and its exit code.
 
-    - ``IGNORE_NONE``: All errors are fatal — any inactive sync
-      (including missing sentinels) aborts the run.
-    - ``IGNORE_INACTIVE``: Expected-inactive errors (missing sentinels,
-      unreachable hosts) are silently skipped; infrastructure errors
-      are still fatal.  This is the default.
-    - ``IGNORE_ALL``: All preflight errors are ignored — only sync
-      execution failures cause a non-zero exit.
+    - ``IGNORE_INACTIVE`` (the default): expected-inactive errors (missing
+      sentinels, unreachable hosts) skip the sync; infrastructure errors abort the
+      run. For sources and destinations that come and go, where a drive that is
+      not plugged in is the normal state, not a problem.
+    - ``IGNORE_NONE``: every error aborts the run, an inactive sync included. For
+      a scheduled run that expects every drive to be there, so that one missing is
+      reported rather than skipped.
+
+    No mode runs a sync with infrastructure errors: a wrong check is a bug to
+    fix, and running anyway would write to a destination preflight could not
+    vouch for.
     """
 
     IGNORE_NONE = "ignore-none"
     IGNORE_INACTIVE = "ignore-inactive"
-    IGNORE_ALL = "ignore-all"
 
 
 class Severity(enum.StrEnum):
@@ -56,7 +59,5 @@ def classify_severity(*, is_inactive: bool, strictness: Strictness) -> Severity:
     match strictness:
         case Strictness.IGNORE_NONE:
             return Severity.ERROR
-        case Strictness.IGNORE_ALL:
-            return Severity.WARNING
         case Strictness.IGNORE_INACTIVE:
             return Severity.WARNING if is_inactive else Severity.ERROR

@@ -203,9 +203,7 @@ class TestEndpointHostErrors:
         assert status.active is False
         assert status.is_expected_inactive() is False
         assert has_fatal_errors({"s": status}) is True
-        assert (
-            has_fatal_errors({"s": status}, strictness=Strictness.IGNORE_ALL) is False
-        )
+        assert has_fatal_errors({"s": status}, strictness=Strictness.IGNORE_NONE)
 
     def test_warning_alone_keeps_sync_active(self) -> None:
         ssh = _ssh(

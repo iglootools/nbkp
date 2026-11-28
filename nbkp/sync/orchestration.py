@@ -26,40 +26,6 @@ from nbkp.sync.results import (
 from nbkp.sync.rsync import ProgressMode, run_rsync
 
 
-def _presence_proven(status: SyncStatus) -> bool:
-    """
-    Whether preflight observed every sentinel of an enabled sync.
-
-    Endpoint diagnostics only exist once the volume is reachable and its
-    ``.nbkp-vol`` sentinel present, so both endpoint sentinels being
-    observed proves all four.  A dry-run-pending source has no snapshot to
-    read yet, so it is never attempted.
-    """
-    src = status.source_endpoint_status.diagnostics
-    dst = status.destination_endpoint_status.diagnostics
-    return (
-        status.config.enabled
-        and src is not None
-        and src.sentinel_exists
-        and dst is not None
-        and dst.sentinel_exists
-        and SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING not in status.errors
-    )
-
-
-def _should_attempt(status: SyncStatus, strictness: Strictness) -> bool:
-    """
-    Active syncs run; ``ignore-all`` also attempts broken ones.
-
-    ``ignore-all`` attempts a sync with preflight errors only when its
-    presence is proven: skipping the sentinel guarantee could write a
-    backup onto an unmounted mountpoint or the wrong drive.
-    """
-    return status.active or (
-        strictness is Strictness.IGNORE_ALL and _presence_proven(status)
-    )
-
-
 def _skip_kind(status: SyncStatus) -> SyncFailureKind:
     if SyncErrorKind.DISABLED in status.errors:
         return SyncFailureKind.DISABLED
@@ -129,13 +95,12 @@ def _execute_or_skip(
     status: SyncStatus,
     upstreams: set[str],
     results: dict[str, SyncResult],
-    strictness: Strictness,
     ctx: RunContext,
 ) -> SyncResult:
     cancellation = _cancellation(status.slug, upstreams, results, dry_run=ctx.dry_run)
     if cancellation is not None:
         return cancellation
-    elif _should_attempt(status, strictness):
+    elif status.active:
         return run_single_sync(status, ctx)
     else:
         # With cascade errors, status.errors is self-describing: sync-level
@@ -217,7 +182,6 @@ def run_all_syncs(
             selected[slug],
             predecessors.get(slug, set()),
             results,
-            options.strictness,
             ctx,
         )
         results[slug] = result

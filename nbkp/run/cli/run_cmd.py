@@ -85,8 +85,7 @@ def run_cmd(
             help=(
                 "How to handle preflight errors:"
                 " ignore-none (all errors fatal),"
-                " ignore-inactive (skip expected-inactive, default),"
-                " ignore-all (attempt syncs despite preflight errors)"
+                " ignore-inactive (skip expected-inactive, default)"
             ),
         ),
     ] = Strictness.IGNORE_INACTIVE,
