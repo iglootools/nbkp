@@ -70,22 +70,31 @@ characters.
 ## Volumes
 
 **Path normalization** — Volume paths and sync endpoint subdirectories are
-normalized at load time: trailing slashes are stripped, so `path: /mnt/data/`
-and `path: /mnt/data` are equivalent. A `subdir` also drops its empty and `.`
-segments (`subdir: ./photos//2024/` is `photos/2024`), and one containing a `..`
-segment is rejected: a subdir must name a directory inside its volume. For local
-volumes, `~` is expanded to the current user's home directory (`path: ~/data`
-becomes `/home/user/data`). Remote volume paths are not `~`-expanded: there the
-tilde refers to the remote user's home and is resolved by SSH/rsync on the
-remote side.
+normalized at load time.
+
+- **Trailing slashes are stripped,** so `path: /mnt/data/` and `path: /mnt/data`
+  are equivalent.
+- **A `subdir` drops its empty and `.` segments:** `subdir: ./photos//2024/` is
+  `photos/2024`.
+- **A `subdir` containing a `..` segment is rejected.** A subdir must name a
+  directory inside its volume.
+- **Local volume paths are `~`-expanded** to the current user's home directory:
+  `path: ~/data` becomes `/home/user/data`.
+- **Remote volume paths are not `~`-expanded.** There the tilde refers to the
+  remote user's home, and SSH/rsync resolve it on the remote side.
 
 **`path` and `mount`** — `path` is required unless the volume declares a `mount`
-section. For a mount-managed volume, declare `path` (backed by an `/etc/fstab`
-entry) to mount at a fixed location, or omit it to let udisks mount at
-`/run/media/<user>/<label>`, which nbkp discovers at runtime. There is no
-`strategy` field (udisks is the only backend) and no `mapper-name` (nbkp
-discovers the name udisks chose for the unlocked device). See
-[Volume Mount Management](./internals.md#volume-mount-management) and the
+section. A mount-managed volume can:
+
+- **declare `path`** (backed by an `/etc/fstab` entry) to mount at a fixed
+  location;
+- **omit `path`** to let udisks mount at `/run/media/<user>/<label>`, which nbkp
+  discovers at runtime.
+
+There is no `strategy` field: udisks is the only backend. There is no
+`mapper-name` either: nbkp discovers the name udisks chose for the unlocked
+device. See [Volume Mount Management](./internals.md#volume-mount-management)
+and the
 [udisks2 setup guide](./usage.md#mount-management-with-udisks2).
 
 <!-- rumdl-disable -->
@@ -166,63 +175,82 @@ Providers:
 ## SSH Endpoints
 
 **`extends`** — An endpoint inherits every field of the endpoint it extends and
-overrides only the fields it sets. `connection-options` is merged the same way,
-option by option: a child that sets only `compress` keeps the parent's
-`known-hosts-file` and timeouts. One level only: a child's `disabled-algorithms`
-replaces the parent's. Setting one field of a mutually exclusive pair
-(`proxy-jump` / `proxy-jumps`, `location` / `locations`) drops the inherited
-other half. Circular `extends` chains are rejected at load time.
+overrides only the fields it sets.
+
+- **`connection-options` is merged the same way,** option by option: a child
+  that sets only `compress` keeps the parent's `known-hosts-file` and timeouts.
+- **That merge goes one level only:** a child's `disabled-algorithms` replaces
+  the parent's.
+- **Setting one field of a mutually exclusive pair** (`proxy-jump` /
+  `proxy-jumps`, `location` / `locations`) drops the inherited other half.
+- **Circular `extends` chains** are rejected at load time.
 
 **`proxy-jump` / `proxy-jumps`** — Reference other endpoints by slug to reach
 the host through one bastion (`proxy-jump`) or a multi-hop chain
-(`proxy-jumps`). Hops are traversed in order, like SSH's `-J`, but nbkp does not
-use `-J`: the rsync and generated-script SSH commands nest one
-`-o ProxyCommand=ssh … -W %h:%p <hop>` per hop, so each hop gets its own port,
-key and `connection-options` (with `-J`, a hop's options would come only from
-`~/.ssh/config`), and Fabric/Paramiko opens each hop as a gateway connection.
-See [SSH transport](./internals.md#ssh-transport). A hop may have its own
-`proxy-jump(s)`: nbkp reaches it through its chain first, so `proxy-jump: b1`
-where `b1` jumps through `b2` connects through `b2`, then `b1`. A bastion that
-several hops share is jumped through once, where it is first needed. Circular
-chains are rejected at load time.
+(`proxy-jumps`). Hops are traversed in order, like SSH's `-J`.
+
+- **nbkp does not use `-J`.** The rsync and generated-script SSH commands nest
+  one `-o ProxyCommand=ssh … -W %h:%p <hop>` per hop, so each hop gets its own
+  port, key and `connection-options`. With `-J`, a hop's options would come only
+  from `~/.ssh/config`. Fabric/Paramiko opens each hop as a gateway connection.
+  See [SSH transport](./internals.md#ssh-transport).
+- **A hop may have its own `proxy-jump(s)`.** nbkp reaches it through its chain
+  first: `proxy-jump: b1`, where `b1` jumps through `b2`, connects through `b2`,
+  then `b1`.
+- **A bastion that several hops share** is jumped through once, where it is
+  first needed.
+- **Circular chains** are rejected at load time.
 
 **`location` / `locations`** — Network-context tags (e.g. `home`, `travel`)
 consumed by `--location` / `--exclude-location` at runtime. See
 [Endpoint Filtering](./internals.md#endpoint-filtering).
 
-**`~/.ssh/config` enrichment** — `port`, `user`, and `key` (first
-`IdentityFile`, `~`-expanded) are filled from `~/.ssh/config` when not set.
-Precedence, highest first: explicit value > inherited via `extends` >
-`~/.ssh/config` > default. `proxy-jump` and `connection-options` are never
-enriched. A `Port` there that is not a number, for an endpoint that does not set
-`port`, is a config error: the command exits with code 2, and with
-`--output json` prints `{"error": {"reason": "invalid-ssh-config", ...}}`.
+**`~/.ssh/config` enrichment** — `port`, `user`, and `key` are filled from
+`~/.ssh/config` when not set. `key` comes from the first `IdentityFile`,
+`~`-expanded. `proxy-jump` and `connection-options` are never enriched.
 
-**Connection options** — Typed SSH settings mapped onto the SSH CLI (used by
-rsync) and onto Paramiko/Fabric (used by checks and snapshot operations).
+Precedence, highest first: explicit value > inherited via `extends` >
+`~/.ssh/config` > default.
+
+A `Port` there that is not a number, for an endpoint that does not set `port`,
+is a config error. The command exits with code 2. With `--output json` it prints
+`{"error": {"reason": "invalid-ssh-config", ...}}`.
+
+**Connection options** — Typed SSH settings, mapped onto two paths:
+
+- the SSH CLI, used by rsync;
+- Paramiko/Fabric, used by checks and snapshot operations.
+
 `channel-timeout` and `disabled-algorithms` only apply to the Paramiko/Fabric
-path. **Host key verification** — Both paths verify the host key the same way.
-With `strict-host-key-checking: true` (the default), the host's key must already
-be in `~/.ssh/known_hosts` or in the system-wide `/etc/ssh/ssh_known_hosts`
-(OpenSSH's default `GlobalKnownHostsFile`), or in `known-hosts-file` when it is
-set (it replaces `~/.ssh/known_hosts`, like OpenSSH's `UserKnownHostsFile`; a
-missing file counts as empty). With `known-hosts-file` set, nbkp's own checks
-consult only that file, while OpenSSH, behind rsync, still also trusts the
-system-wide one. nbkp never trusts a new host on first use: an unknown host or a
-changed key is refused, and preflight reports it as
-`ssh authentication or host key verification failed` (`auth-failed` in JSON
-output). Add a new host once with `ssh <host> true`, after checking the
-fingerprint it shows against the host's own
-(`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the host), or with
-`ssh-keyscan` when the fingerprint is checked another way. With
-`strict-host-key-checking: false`, any key is accepted. OpenSSH, behind rsync,
-records a new key in the known-hosts file; nbkp's own checks accept it for the
-run without recording it. Setting `strict-host-key-checking: false` together
-with `known-hosts-file: /dev/null` fully disables host key verification and
-persistence, which suits ephemeral hosts whose keys change on reprovisioning.
-`key` and `known-hosts-file` are `~`-expanded at load time. The resulting SSH
-flags are listed in
-[SSH transport](./internals.md#ssh-transport).
+path. `key` and `known-hosts-file` are `~`-expanded at load time. The resulting
+SSH flags are listed in [SSH transport](./internals.md#ssh-transport).
+
+**Host key verification** — Both paths verify the host key the same way.
+
+- **`strict-host-key-checking: true` (the default):** the host's key must
+  already be in a known-hosts file (see below). nbkp never trusts a new host on
+  first use: an unknown host or a changed key is refused. Preflight reports it
+  as `ssh authentication or host key verification failed` (`auth-failed` in JSON
+  output).
+- **`strict-host-key-checking: false`:** any key is accepted. OpenSSH, behind
+  rsync, records a new key in the known-hosts file. nbkp's own checks accept it
+  for the run without recording it.
+- **`strict-host-key-checking: false` with `known-hosts-file: /dev/null`:** host
+  key verification and persistence are fully disabled. This suits ephemeral
+  hosts whose keys change on reprovisioning.
+
+The known-hosts files that count:
+
+- **Without `known-hosts-file`:** `~/.ssh/known_hosts` and the system-wide
+  `/etc/ssh/ssh_known_hosts` (OpenSSH's default `GlobalKnownHostsFile`).
+- **With `known-hosts-file` set:** it replaces `~/.ssh/known_hosts`, like
+  OpenSSH's `UserKnownHostsFile`. A missing file counts as empty. nbkp's own
+  checks consult only that file. OpenSSH, behind rsync, still also trusts the
+  system-wide one.
+
+To add a new host, run `ssh <host> true` once, after checking the fingerprint it
+shows against the host's own (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+on the host). Or use `ssh-keyscan` when the fingerprint is checked another way.
 
 <!-- rumdl-disable -->
 <!-- BEGIN CONFIGREF:SSH_ENDPOINTS (auto-generated by: mise run configdocs — do not edit manually) -->
@@ -304,15 +332,20 @@ default:
 [Rsync Defaults](./internals.md#rsync-defaults).
 
 **Vanished files** — When a file disappears from the source between rsync's scan
-and its transfer, rsync copies everything else and exits with code 24. By
-default (`vanished-files: fail`) the sync fails like any other rsync error: a
-new hard-link snapshot is discarded, `latest` stays where it was, and downstream
-syncs are cancelled. With `vanished-files: warn` the sync succeeds: its snapshot
-is published, `latest` moves to it, and the result carries a `vanished-files`
-warning. A source that is in use while it is backed up, such as a home
-directory, loses a file this way on many runs; `warn` keeps those runs from
-failing. Any other non-zero rsync exit still fails the sync. The generated `sh`
-script behaves the same way.
+and its transfer, rsync copies everything else and exits with code 24.
+`vanished-files` sets what the sync does then:
+
+- **`fail` (the default):** the sync fails like any other rsync error. A new
+  hard-link snapshot is discarded, `latest` stays where it was, and downstream
+  syncs are cancelled.
+- **`warn`:** the sync succeeds. Its snapshot is published, `latest` moves to
+  it, and the result carries a `vanished-files` warning.
+
+A source that is in use while it is backed up, such as a home directory, loses a
+file this way on many runs. `warn` keeps those runs from failing.
+
+Any other non-zero rsync exit still fails the sync. The generated `sh` script
+handles `vanished-files` and the other rsync exits the same way.
 
 <!-- rumdl-disable -->
 <!-- BEGIN CONFIGREF:SYNCS (auto-generated by: mise run configdocs — do not edit manually) -->
@@ -383,10 +416,13 @@ filters:
 ```
 
 **`merge`** reads a file of filter rules once and applies them at the point where they
-appear in the list. Tilde (`~`) is expanded in merge paths. This is similar to
-`filter-file`, but `filter-file` is always appended after all inline filters, while
-`merge` respects its position in the list. Neither is accepted on a remote-to-remote
-sync, whose rsync runs on the server: write those rules inline, or use `dir-merge`.
+appear in the list. Tilde (`~`) is expanded in merge paths.
+
+`filter-file` is similar, but is always appended after all inline filters, while
+`merge` respects its position in the list.
+
+Neither is accepted on a remote-to-remote sync, whose rsync runs on the server. Write
+those rules inline, or use `dir-merge`.
 
 **`dir-merge`** tells rsync to look for the named file in each directory as it walks the
 source tree. Rules from each file apply only to that directory and its subdirectories.
@@ -426,12 +462,14 @@ Checked when the config is loaded, before anything runs:
   exclusive.
 - Each sync endpoint targets a unique `(volume, subdir)` pair, and no endpoint
   may be nested inside another on the same volume (e.g. `subdir: photos` and
-  `subdir: photos/2024`): sync dependencies cannot be detected between
-  overlapping paths. The check compares subdirs within one volume only: it does
-  not see two volumes whose paths overlap (`/mnt/a` and `/mnt/a/b`, or a remote
-  `~` and an absolute path on the same host), so endpoints on such volumes can
-  overlap undetected. Declare a directory tree as one volume and split it with
-  `subdir`s rather than as nested volumes.
+  `subdir: photos/2024`). Sync dependencies cannot be detected between
+  overlapping paths.
+
+  The check compares subdirs within one volume only. It does not see two volumes
+  whose paths overlap (`/mnt/a` and `/mnt/a/b`, or a remote `~` and an absolute
+  path on the same host), so endpoints on such volumes can overlap undetected.
+  Declare a directory tree as one volume and split it with `subdir`s rather than
+  as nested volumes.
 - A sync endpoint's `subdir` has no `..` segment.
 - At most one of `btrfs-snapshots` and `hard-link-snapshots` is enabled per sync
   endpoint.
@@ -442,8 +480,8 @@ Checked when the config is loaded, before anything runs:
 - A remote-to-remote sync must stay on one server: both volumes must offer the
   same SSH endpoints, in the same order (their `ssh-endpoints` lists, or their
   `ssh-endpoint` when the list is absent). The run reaches both paths through
-  the destination's endpoint, and each volume picks its endpoint from its own
-  list, so two different lists could land on two different hosts.
+  the destination's endpoint. Each volume picks its endpoint from its own list,
+  so two different lists could land on two different hosts.
 - A remote-to-remote sync reads no filter file: neither `filter-file` nor a
   `merge` rule (structured, or a raw `merge`/`.` rule). Its rsync runs on the
   server, which cannot open a file on the machine running nbkp. Write the rules
@@ -469,9 +507,15 @@ instead of the human-readable panel, and exits with code 2:
 {"error": {"reason": ..., "message": ..., "errors": [{"loc": ..., "type": ..., "message": ...}]}}
 ```
 
-A `--location` or `--exclude-location` value that no SSH endpoint declares, a
-`--sync` that names no sync, and a `disks --volume` that names no volume are
-rejected the same way, once the config has loaded: exit code 2, and with
-`--output json` the error object
-`{"error": {"reason": "unknown-location", "message": ..., "names": [...]}}` (or
-`unknown-sync`, `unknown-volume`) on stdout instead of the text on stderr.
+Command-line values that name nothing in the config are rejected the same way,
+once the config has loaded:
+
+| Value | `reason` |
+|---|---|
+| A `--location` or `--exclude-location` value that no SSH endpoint declares | `unknown-location` |
+| A `--sync` that names no sync | `unknown-sync` |
+| A `disks --volume` that names no volume | `unknown-volume` |
+
+The command exits with code 2. With `--output json`, it prints the error object
+`{"error": {"reason": "unknown-location", "message": ..., "names": [...]}}`
+(with the `reason` above) on stdout instead of the text on stderr.
