@@ -23,6 +23,7 @@ graph, see [Architecture](./architecture.md).
   - [Shell Script Generation](#shell-script-generation)
   - [Outputs](#outputs)
   - [Rsync Defaults](#rsync-defaults)
+  - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
@@ -1006,6 +1007,64 @@ Users who need hard-link preservation for a specific sync (e.g. backing up a
 filesystem that heavily uses hard links like a mail spool or package cache) can
 enable it per-sync via `extra-options: ["--hard-links"]`.
 
+### Retries
+
+nbkp retries a command only when running it again cannot do harm, so the first
+question for any command is whether it is idempotent. Commands fall into three
+kinds:
+
+- **Read-only probes**: `test`, `ls`, `readlink`, `stat`, `df`, `mount`,
+  `findmnt`, `lsblk`, `btrfs property get`, `udisksctl status`,
+  `rsync --version`, `udevadm settle`, the remote tool lookup, and the
+  read-only `sh -c` checks of preflight and the mount checks. Running one
+  again changes nothing, so it is always safe to retry. They are most of
+  preflight, device detection and snapshot listing.
+- **Actions whose end state is the same however often they run**: udisks'
+  unlock, mount, unmount and lock. Running one again is safe in effect but not
+  word for word: a second unlock fails with "already unlocked". The retry is
+  therefore not the command but its step, redone from the probe that starts it.
+- **Actions that are not idempotent**: creating or deleting a snapshot,
+  repointing `latest`, rsync. nbkp never retries these after a dropped
+  connection; the next scheduled run is their retry.
+
+A call site declares that its command is safe to retry by passing
+`idempotent=True` to the volume command runner. Nothing else is retried, and
+the test fakes record the flag, so a test can check which commands a run may
+retry.
+
+What is retried, and when:
+
+| What | Retried when | Attempts |
+|---|---|---|
+| A read-only probe on a remote host | Its connection drops, and the host has answered during this run | 3 in all, on a fresh connection, after 1 s then 3 s |
+| A mount or umount step | Its connection drops during an `udisksctl` action | 3 in all, from the device detection, after 1 s then 3 s |
+| Any remote command on a reused connection | The connection proves dead before the command starts | 2 in all, at once, on a new connection |
+| An `udisksctl` action | udisks has not caught up with udev yet ("looking up object", "no such interface", "is not a mountable filesystem") | Up to 20, 0.5 s apart, settling udev before each |
+| A hard-link snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
+
+**Only a host that has answered is retried.** A connection that fails while the
+host has not answered during this run is not retried: that host is most likely
+absent, a laptop away or a drive's server switched off, and absence must stay
+quick to detect, while every retry would cost another `connect-timeout`. A host
+that answered and then dropped points to a flaky network (a Wi-Fi roam, a NAT
+rebinding), which a few seconds can outlast. The connection pool remembers which
+hosts have answered, for the whole `nbkp` invocation.
+
+**A refused authentication is never retried**: the host answered, and asking
+again gets the same answer. A **local command** has no connection to lose and
+runs once.
+
+**A mount step redone after a drop does only what is left.** The steps start
+by reading the device state, so a redo sees what the lost command did: an
+unlock that went through before the connection dropped is not repeated, and the
+redo goes straight to the mount. A host that cannot be reached at all is not
+redone, since its probes have already retried it.
+
+**The cost is bounded.** A probe that keeps failing waits 4 s in all before it
+reports the host unreachable; a mount step that keeps dropping waits 4 s more
+between its attempts. A host that was never reachable costs what it did before:
+one `connect-timeout`.
+
 ## External Commands Reference
 
 This section documents every external command nbkp invokes on local or remote
@@ -1094,10 +1153,11 @@ mount lifecycle) run over Fabric/Paramiko. Within one `nbkp` invocation they
 share a single connection per endpoint and proxy chain: it is opened on first
 use and closed when the command ends, after unmounting. A reused connection
 found dead is replaced, and a command it failed to start is retried once on the
-new connection. A connection lost after the command started is never retried,
-since the command may have done its work; like a connection that fails to open,
-it is reported as an unreachable host, never as the command's answer. rsync
-opens its own `ssh` process for each sync.
+new connection. A connection lost after the command started is retried only for
+a command declared idempotent, on a host that has answered (see
+[Retries](#retries)); otherwise, like a connection that fails to open, it is
+reported as an unreachable host, never as the command's answer. rsync opens its
+own `ssh` process for each sync.
 
 SSH arguments are constructed dynamically per endpoint. Common options:
 
