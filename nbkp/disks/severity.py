@@ -6,8 +6,8 @@ table and the preflight check display, which render the result with their own
 icons.
 """
 
-from nbkp.disks.lifecycle import LUKS_STAGE_FAILURES, MOUNT_STAGE_FAILURES, MountResult
 from nbkp.disks.models import MountFailureKind
+from nbkp.disks.mounting import LUKS_STAGE_FAILURES, MOUNT_STAGE_FAILURES, MountResult
 from nbkp.policy import Severity, Strictness, classify_severity
 
 # Each helper answers "did the action for this column actually attempt and

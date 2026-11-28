@@ -3,8 +3,8 @@
 from dataclasses import dataclass
 
 from nbkp.config import Config, Volume
-from nbkp.disks.lifecycle import MountResult
 from nbkp.disks.models import MountFailureKind
+from nbkp.disks.mounting import MountResult
 
 
 @dataclass(frozen=True)

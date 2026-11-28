@@ -1,8 +1,8 @@
 """Tests for nbkp.disks.status: whether each volume was probed, and why not."""
 
 from nbkp.config import Config, LocalVolume, MountConfig
-from nbkp.disks.lifecycle import MountFailureKind, MountResult
 from nbkp.disks.models import LifecycleFailure
+from nbkp.disks.mounting import MountFailureKind, MountResult
 from nbkp.disks.status import (
     VolumeStatus,
     VolumeStatusKind,

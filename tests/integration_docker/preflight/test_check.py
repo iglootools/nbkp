@@ -17,7 +17,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
 )
-from nbkp.disks.lifecycle import mount_volume, umount_volume
+from nbkp.disks.mounting import mount_volume, umount_volume
 from nbkp.preflight import DestinationEndpointErrorKind
 from nbkp.preflight.endpoint_checks import (
     observe_destination_endpoint,

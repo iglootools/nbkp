@@ -33,7 +33,7 @@ from nbkp.disks.detection import (
     find_mountpoint,
     resolve_target_device,
 )
-from nbkp.disks.lifecycle import (
+from nbkp.disks.mounting import (
     MountFailureKind,
     mount_volume,
     mount_volumes,

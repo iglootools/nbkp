@@ -24,19 +24,6 @@ from nbkp.disks.detection import (
     resolve_effective_path,
     resolve_target_device,
 )
-from nbkp.disks.lifecycle import (
-    MountFailureKind,
-    MountResult,
-    UmountResult,
-    any_failed,
-    mount_count,
-    mount_volume,
-    mount_volumes,
-    refused_by_polkit,
-    umount_volume,
-    umount_volumes,
-    unknown_volume_names,
-)
 from nbkp.disks.models import (
     LifecycleFailure,
     LifecycleStep,
@@ -49,6 +36,19 @@ from nbkp.disks.mount_checks import (
     check_mount_capabilities,
     check_mount_status,
     probe_mount_tools,
+)
+from nbkp.disks.mounting import (
+    MountFailureKind,
+    MountResult,
+    UmountResult,
+    any_failed,
+    mount_count,
+    mount_volume,
+    mount_volumes,
+    refused_by_polkit,
+    umount_volume,
+    umount_volumes,
+    unknown_volume_names,
 )
 from nbkp.disks.observation import (
     MountObservation,

@@ -17,7 +17,7 @@ and reports a lock held elsewhere (:class:`~nbkp.runlock.RunLockError`) its own 
 Below :func:`managed_session` are phases 2 to 5 alone, for callers that bring their
 own passphrase function and take no lock (:func:`managed_mount`), and phases 2 and 3
 alone, for ``disks mount``, which never umounts (:func:`mount_phase`). Mounting one
-volume is :mod:`.lifecycle`'s.
+volume is :mod:`.mounting`'s.
 """
 
 from collections.abc import Callable, Generator, Mapping
@@ -35,7 +35,7 @@ from nbkp.credentials import (
     build_passphrase_fn,
     prefetch_passphrases,
 )
-from nbkp.disks.lifecycle import (
+from nbkp.disks.mounting import (
     MountResult,
     UmountResult,
     mount_volumes,
@@ -283,7 +283,7 @@ def managed_mount(
     # The ``try`` covers prefetch and mounting, not just the body: a Ctrl-C or
     # a callback exception half-way through mounting must still umount/lock
     # the drives that were already unlocked (umount is unconditional and
-    # idempotent, see :func:`lifecycle.umount_volumes`).
+    # idempotent, see :func:`mounting.umount_volumes`).
     try:
         yield (
             _mount_phase(
