@@ -5,6 +5,7 @@ from rich.padding import Padding
 from rich.panel import Panel
 from rich.text import Text
 
+from nbkp.backup.pipeline import PipelineResult, fatal_sync_errors
 from nbkp.config import Config
 from nbkp.disks import UmountResult
 from nbkp.disks.output import umount_result_json
@@ -12,7 +13,6 @@ from nbkp.ordering.output import build_rich_tree_sections
 from nbkp.policy import Strictness
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.run.pipeline import PipelineResult, fatal_sync_errors
 from nbkp.sync import result_severity
 from nbkp.sync.output import (
     build_human_results_sections,

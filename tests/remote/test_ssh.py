@@ -12,16 +12,16 @@ import paramiko
 import pytest
 
 from nbkp.config import LocalVolume, RemoteVolume, SshConnectionOptions, SshEndpoint
-from nbkp.remote import (
+from nbkp.remote.connection_lost import ConnectionLostError
+from nbkp.remote.endpoints import ResolvedEndpoint
+from nbkp.remote.fabricssh import run_remote_command
+from nbkp.remote.pool import connection_scope
+from nbkp.remote.ssh import (
     build_ssh_base_args,
     build_ssh_e_option,
     format_remote_path,
-    run_remote_command,
+    wrap_cmd,
 )
-from nbkp.remote.endpoints import ResolvedEndpoint
-from nbkp.remote.fabricssh import ConnectionLostError
-from nbkp.remote.pool import connection_scope
-from nbkp.remote.ssh import wrap_cmd
 
 _SSH_KEY = str(Path("~/.ssh/key").expanduser())
 

@@ -16,8 +16,8 @@ from nbkp.preflight import (
     SyncErrorKind,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots import SnapshotOp
 from nbkp.snapshots.common import create_snapshot_timestamp
+from nbkp.snapshots.errors import SnapshotOp
 from nbkp.sync.output import (
     build_human_results_sections,
     build_run_preview_sections,

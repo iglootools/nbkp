@@ -16,6 +16,7 @@ from nbkp.disks.auth import (
     generate_auth_rules,
     generate_polkit_rules,
 )
+from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.disks.detection import (
     DeviceProbeError,
     detect_device_present,
@@ -24,31 +25,16 @@ from nbkp.disks.detection import (
     resolve_effective_path,
     resolve_target_device,
 )
-from nbkp.disks.models import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountCapabilities,
-    MountToolCapabilities,
-    UmountFailureKind,
-    display_name,
-)
 from nbkp.disks.mount_checks import (
     check_mount_capabilities,
     check_mount_status,
     probe_mount_tools,
 )
 from nbkp.disks.mounting import (
-    MountFailureKind,
-    MountResult,
-    UmountResult,
-    any_failed,
-    mount_count,
     mount_volume,
     mount_volumes,
-    refused_by_polkit,
     umount_volume,
     umount_volumes,
-    unknown_volume_names,
 )
 from nbkp.disks.observation import (
     MountObservation,
@@ -56,6 +42,17 @@ from nbkp.disks.observation import (
     build_mount_observations,
 )
 from nbkp.disks.plan import VolumePlan, plan_incomplete, plan_json
+from nbkp.disks.results import (
+    LifecycleFailure,
+    LifecycleStep,
+    MountFailureKind,
+    MountResult,
+    UmountFailureKind,
+    UmountResult,
+    any_failed,
+    refused_by_polkit,
+)
+from nbkp.disks.selection import display_name, mount_count, unknown_volume_names
 from nbkp.disks.session import (
     MountedSession,
     MountObserver,

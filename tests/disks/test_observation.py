@@ -6,12 +6,12 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
 )
-from nbkp.disks.mounting import MountFailureKind, MountResult
 from nbkp.disks.observation import (
     MountObservation,
     apply_effective_paths,
     build_mount_observations,
 )
+from nbkp.disks.results import MountFailureKind, MountResult
 
 _ENCRYPTED_VOLUME = LocalVolume(
     slug="enc",

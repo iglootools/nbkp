@@ -21,10 +21,10 @@ from nbkp.fsprotocol import (
     SNAPSHOTS_DIR,
     Snapshot,
 )
-from nbkp.preflight import VolumeReadError, list_snapshot_dir, read_symlink
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
+from nbkp.remote.probes import VolumeReadError, list_snapshot_dir, read_symlink
 from nbkp.snapshots.errors import (
     SnapshotOp,
     SnapshotOperationError,

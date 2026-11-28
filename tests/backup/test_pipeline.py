@@ -16,6 +16,14 @@ from typing import override
 
 import pytest
 
+from nbkp.backup.pipeline import (
+    PipelineResult,
+    RunObserver,
+    fatal_sync_errors,
+    run_backup,
+    run_checked,
+    run_failed,
+)
 from nbkp.config import (
     Config,
     CredentialProvider,
@@ -33,14 +41,6 @@ from nbkp.preflight import (
     SyncStatus,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.run.pipeline import (
-    PipelineResult,
-    RunObserver,
-    fatal_sync_errors,
-    run_backup,
-    run_checked,
-    run_failed,
-)
 from nbkp.runlock import RunLockError, RunLockErrorKind
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome, SyncResult
 from tests.fakes import (

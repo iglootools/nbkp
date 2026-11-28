@@ -1,0 +1,455 @@
+"""
+What every layer's remediation shares.
+
+Nesting levels, line formatting, install recipes, and the fixes more than one
+layer gives.
+
+Every line goes through :func:`format_line` (or :func:`format_command` for
+shell commands), so indentation and styling stay uniform across the layers.
+"""
+
+from dataclasses import dataclass, field
+from textwrap import dedent
+
+from rich.console import RenderableType
+from rich.padding import Padding
+from rich.syntax import Syntax
+from rich.text import Text
+
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    MountConfig,
+    RemoteVolume,
+    SshEndpoint,
+)
+from nbkp.disks import cleartext_mapper_name
+from nbkp.fsprotocol import (
+    DEVNULL_TARGET,
+    LATEST_LINK,
+    SNAPSHOTS_DIR,
+)
+from nbkp.preflight.issues import RemediationFacts
+from nbkp.preflight.output.commands import SuggestedCommands
+from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
+from nbkp.remote.resolution import resolve_proxy_chain
+from nbkp.remote.ssh import (
+    wrap_cmd,
+)
+
+Part = str | tuple[str, str] | Text
+"""A line fragment: plain text, ``(text, style)``, or a ``Text``."""
+
+type Lines = list[RenderableType]
+"""Remediation lines, each already indented to its nesting level."""
+
+_INDENT_WIDTH = 2
+
+# Nesting levels: the error line sits at ERROR, its fix at FIX, numbered
+# sub-steps at STEP and their commands at STEP_CMD.
+HEADER, ERROR, FIX, STEP, STEP_CMD = range(5)
+
+
+@dataclass(frozen=True)
+class TroubleshootContext:
+    """Everything the fixes need besides the error itself."""
+
+    config: Config
+    invocation: SuggestedCommands
+    """Config path and endpoint flags, so suggested commands copy-paste."""
+    resolved_endpoints: ResolvedEndpoints = field(
+        default_factory=dict[str, ResolvedEndpoint],
+    )
+    local_user: str = "<user>"
+    """User the polkit rule authorizes for local volumes (and remote ones
+    whose SSH endpoint sets no user).  Supplied by the CLI."""
+    facts: RemediationFacts = field(default_factory=RemediationFacts)
+    """Probed and generated facts, gathered beforehand by
+    :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact
+    missing here is rendered as unknown."""
+
+
+def format_line(level: int, *parts: Part) -> Padding:
+    """One line at nesting *level*; *parts* are never parsed as markup."""
+    return Padding(Text.assemble(*parts), (0, 0, 0, level * _INDENT_WIDTH))
+
+
+def format_command(cmd: str, level: int = FIX) -> Padding:
+    """Return the shell command *cmd*, bash-highlighted, at nesting *level*."""
+    syntax = Syntax(cmd, "bash", theme="monokai", background_color="default")
+    return Padding(syntax, (0, 0, 0, level * _INDENT_WIDTH))
+
+
+def _format_lines(level: int, block: str) -> Lines:
+    return [format_line(level, line) for line in block.splitlines()]
+
+
+RSYNC_INSTALL = dedent("""\
+    Ubuntu/Debian: sudo apt install rsync
+    Fedora/RHEL:   sudo dnf install rsync
+    macOS:         brew install rsync""")
+
+BTRFS_INSTALL = dedent("""\
+    Ubuntu/Debian: sudo apt install btrfs-progs
+    Fedora/RHEL:   sudo dnf install btrfs-progs""")
+
+COREUTILS_INSTALL = dedent("""\
+    Ubuntu/Debian: sudo apt install coreutils
+    Fedora/RHEL:   sudo dnf install coreutils""")
+
+UTIL_LINUX_INSTALL = dedent("""\
+    Ubuntu/Debian: sudo apt install util-linux
+    Fedora/RHEL:   sudo dnf install util-linux""")
+
+UDISKSCTL_DETAILS = dedent("""\
+    Mount management uses udisks2 (udisksctl).
+    Install: sudo apt install udisks2
+    (add udisks2-btrfs for btrfs volumes)
+    Check: which udisksctl""")
+
+UDISKSD_DETAILS = dedent("""\
+    Mount management talks to udisksd over D-Bus.
+    Start it: sudo systemctl enable --now udisks2
+    On headless hosts ensure dbus and udisksd are up
+    Check: systemctl status udisks2""")
+
+LSBLK_DETAILS = dedent("""\
+    Needed to discover the unlocked device of encrypted volumes.
+    Install: sudo apt install util-linux
+    Check: which lsblk""")
+
+UDISKS_BTRFS_DETAILS = dedent("""\
+    Recommended to mount btrfs volumes via udisks.
+    Install: sudo apt install udisks2-btrfs
+    Then restart udisks2: sudo systemctl restart udisks2""")
+
+_UDISKS_MOUNT_OPTIONS = dedent("""\
+    [defaults]
+    btrfs_allow=user_subvol_rm_allowed
+    btrfs_defaults=user_subvol_rm_allowed""")
+
+
+def titled_lines(title: Part, details: str) -> Lines:
+    """Return *title* as a fix line, then *details* as indented steps."""
+    return [format_line(FIX, title), *_format_lines(STEP, details)]
+
+
+def install_lines(what: str, host: str, recipe: str) -> Lines:
+    """Return the lines telling to install *what* on *host*, with its *recipe*."""
+    return [
+        format_line(FIX, f"Install {what} on ", host, ":"),
+        format_command(recipe, STEP),
+    ]
+
+
+def sentinel_fix(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    sentinel_name: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the commands that create the sentinel *sentinel_name* in *path*."""
+    return [
+        format_line(FIX, "Ensure the volume is mounted, then:"),
+        format_command(wrap_cmd(["mkdir", "-p", path], vol, ctx.resolved_endpoints)),
+        format_command(
+            wrap_cmd(["touch", f"{path}/{sentinel_name}"], vol, ctx.resolved_endpoints),
+        ),
+    ]
+
+
+def sentinel_unreadable_fix(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    sentinel_name: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Explain a sentinel hidden behind a directory nbkp cannot search.
+
+    Not a missing sentinel: creating one could shadow a sentinel that is
+    already there, so the fix is access, not ``touch``.
+    """
+    return [
+        format_line(
+            FIX,
+            "Cannot tell whether ",
+            f"{path}/{sentinel_name}",
+            " exists: a directory on its path is not searchable by the user nbkp"
+            " runs as. Find it with:",
+        ),
+        format_command(wrap_cmd(["ls", "-ld", path], vol, ctx.resolved_endpoints)),
+        format_line(FIX, "Then give that user access to it, for instance:"),
+        *chown_lines(vol, path, ctx),
+    ]
+
+
+def latest_unreadable_fix(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Explain a ``latest`` symlink that is there but could not be read.
+
+    Not a missing one: resetting it blindly could point it away from the
+    snapshot it names, so the fix starts by looking at it.
+    """
+    latest = f"{path}/{LATEST_LINK}"
+    return [
+        format_line(
+            FIX,
+            "The ",
+            latest,
+            " symlink exists but its target could not be read. Inspect it:",
+        ),
+        format_command(wrap_cmd(["ls", "-l", latest], vol, ctx.resolved_endpoints)),
+        format_line(
+            FIX,
+            "Then make it readable by the user nbkp runs as, or replace it"
+            " with a symlink to the newest snapshot.",
+        ),
+    ]
+
+
+_NEWEST_SNAPSHOT_PLACEHOLDER = "<newest-snapshot>"
+
+
+def reset_latest(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    endpoint_slug: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Point ``latest`` at the newest snapshot, or at ``/dev/null`` when there is none.
+
+    Only when there is none: a hard-link sync deletes every snapshot as a leftover of a
+    failed run while ``latest`` points to ``/dev/null``.
+    """
+    newest_snapshots = ctx.facts.newest_snapshots
+    known = endpoint_slug in newest_snapshots
+    newest = newest_snapshots.get(endpoint_slug)
+    target = (
+        DEVNULL_TARGET
+        if known and newest is None
+        else f"{SNAPSHOTS_DIR}/{newest or _NEWEST_SNAPSHOT_PLACEHOLDER}"
+    )
+    command = format_command(
+        wrap_cmd(
+            ["ln", "-sfn", target, f"{path}/{LATEST_LINK}"],
+            vol,
+            ctx.resolved_endpoints,
+        ),
+    )
+    snapshots = f"{path}/{SNAPSHOTS_DIR}/"
+    match (known, newest):
+        case (True, None):
+            return [
+                command,
+                format_line(FIX, snapshots, " holds no snapshot yet, hence /dev/null."),
+            ]
+        case (True, str() as name):
+            return [
+                command,
+                format_line(
+                    FIX,
+                    name,
+                    " is the newest snapshot in ",
+                    snapshots,
+                    ". If a run was interrupted while writing it, pick the one before.",
+                ),
+            ]
+        case _:
+            return [
+                command,
+                format_line(
+                    FIX,
+                    f"Replace {_NEWEST_SNAPSHOT_PLACEHOLDER} with the newest"
+                    " snapshot in ",
+                    snapshots,
+                    ". Use /dev/null only if it holds none: while latest points"
+                    " to /dev/null, the next hard-link sync deletes every"
+                    " snapshot there as a leftover of a failed run.",
+                ),
+            ]
+
+
+def chown_lines(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the command handing *path* over to the user nbkp runs as."""
+    return [
+        format_command(
+            wrap_cmd(
+                ["sudo", "chown", "<user>:<group>", path],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+        ),
+    ]
+
+
+def mkdir_lines(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the command that creates the directory *path*."""
+    return [
+        format_command(wrap_cmd(["mkdir", "-p", path], vol, ctx.resolved_endpoints)),
+    ]
+
+
+def endpoint_proxy_chain(
+    config: Config,
+    server: SshEndpoint,
+) -> list[SshEndpoint] | None:
+    """Return the proxy hops that reach *server*, or ``None`` for a direct one."""
+    return resolve_proxy_chain(config, server) or None
+
+
+def cleartext_device(
+    vol: LocalVolume | RemoteVolume,
+    mount: MountConfig,
+    facts: RemediationFacts,
+) -> tuple[str, bool]:
+    """
+    Cleartext device path to show in a fix, and whether it was discovered.
+
+    ``luks-<uuid>`` is only udisks's default: a LUKS2 header label or an
+    ``/etc/crypttab`` entry renames the mapper, so deriving the name from the
+    container UUID produces an fstab line that never matches on such a host.
+    Prefer the device udisks actually created (gathered into *facts* when the
+    container is unlocked); fall back to the derived default otherwise, and
+    let the caller say so.
+    """
+    discovered = facts.cleartext_devices.get(vol.slug)
+    return (
+        (discovered, True)
+        if discovered is not None
+        else (f"/dev/mapper/{cleartext_mapper_name(mount.device_uuid)}", False)
+    )
+
+
+def mapper_name_caveat(level: int) -> Lines:
+    """Return the warning that a locked container's device name is a default."""
+    return [
+        format_line(
+            level,
+            "The container is locked, so the device above is udisks's default name."
+            "  A LUKS2 header label or crypttab entry renames it — unlock the volume"
+            " and check `lsblk` before writing it into fstab.",
+        ),
+    ]
+
+
+def fstab_line(
+    vol: LocalVolume | RemoteVolume,
+    mount: MountConfig | None,
+    path: str,
+    fs_and_options: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the fstab line that mounts *vol* at *path*, for its kind of device."""
+    match mount:
+        case MountConfig(encryption=None):
+            return [
+                format_command(
+                    f"UUID={mount.device_uuid}  {path}  {fs_and_options}",
+                    STEP,
+                ),
+            ]
+        case MountConfig():
+            device, discovered = cleartext_device(vol, mount, ctx.facts)
+            return [
+                format_command(f"{device}  {path}  {fs_and_options}", STEP),
+                *([] if discovered else mapper_name_caveat(STEP)),
+            ]
+        case None:
+            return [format_command(f"UUID=<fs-uuid>  {path}  {fs_and_options}", STEP)]
+
+
+def user_subvol_rm_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Fix a mount missing the ``user_subvol_rm_allowed`` option.
+
+    The option is required for snapshot pruning.  nbkp does not pass it to
+    udisks at mount time — udisks rejects any non-allowlisted mount option
+    (``OptionNotPermitted``), which would fail the mount — so the option must
+    come from operator config: ``/etc/fstab`` (udisks honors fstab verbatim) or,
+    for the discovered ``/run/media`` model, the udisks mount-options allowlist.
+    """
+    path = vol.path or "<volume-path>"
+    return [
+        format_line(
+            FIX,
+            "The btrfs volume must be mounted with user_subvol_rm_allowed"
+            " (needed for snapshot pruning).  Remount now (ephemeral):",
+        ),
+        format_command(
+            wrap_cmd(
+                ["sudo", "mount", "-o", "remount,user_subvol_rm_allowed", path],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+        ),
+        *_user_subvol_rm_persistence(vol, path, ctx),
+    ]
+
+
+def _user_subvol_rm_persistence(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    match vol.mount:
+        case None:
+            # Externally-mounted volume: fstab is the only persistence mechanism.
+            return [
+                format_line(
+                    FIX,
+                    "To persist, add user_subvol_rm_allowed to the /etc/fstab"
+                    " options for ",
+                    path,
+                    ".",
+                ),
+            ]
+        case MountConfig():
+            return _udisks_persistence(vol, path, ctx)
+
+
+def _udisks_persistence(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    return [
+        format_line(FIX, "To persist (udisks-managed volume), use ONE of:"),
+        format_line(FIX, "Option A — /etc/fstab (udisks honors fstab options):"),
+        *fstab_line(
+            vol,
+            vol.mount,
+            path,
+            "btrfs  noauto,nofail,x-udisks-auth,user_subvol_rm_allowed  0 0",
+            ctx,
+        ),
+        format_line(
+            FIX,
+            "Option B — /etc/udisks2/mount_options.conf, then restart udisksd"
+            " (for the discovered /run/media mountpoint):",
+        ),
+        format_command(_UDISKS_MOUNT_OPTIONS, STEP),
+        format_line(
+            STEP,
+            "Both keys are required: btrfs_allow permits the option, btrfs_defaults"
+            " applies it.  Scope to one device with a [/dev/disk/by-uuid/<uuid>]"
+            " section (the unlocked cleartext device for encrypted volumes);"
+            " see man udisks2.conf.",
+        ),
+    ]

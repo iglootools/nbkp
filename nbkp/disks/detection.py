@@ -1,9 +1,9 @@
 """
 Drive detection and state queries for mount management.
 
-This is morally equivalent to the `nbkp.preflight.probes` module, but the mounting logic
-runs before any preflight checks in the lifecycle, so these functions are separate
-and have no dependencies on preflight code.
+The device-level counterpart of :mod:`nbkp.remote.probes`, which reads files,
+directories and symlinks on a volume: these find a block device, its unlocked
+mapper and its mountpoint.
 """
 
 import subprocess

@@ -35,17 +35,13 @@ from nbkp.credentials import (
     build_passphrase_fn,
     prefetch_passphrases,
 )
-from nbkp.disks.mounting import (
-    MountResult,
-    UmountResult,
-    mount_volumes,
-    umount_volumes,
-)
+from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.observation import (
     MountObservation,
     apply_effective_paths,
     build_mount_observations,
 )
+from nbkp.disks.results import MountResult, UmountResult
 from nbkp.disks.status import managed_volumes
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints

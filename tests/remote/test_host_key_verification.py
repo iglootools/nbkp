@@ -19,9 +19,8 @@ from pytest import MonkeyPatch  # noqa: PT013, TID251 -- (c) HOME, read by Param
 
 from nbkp.config import SshConnectionOptions, SshEndpoint
 from nbkp.preflight.volume_checks import unreachable_diagnostics
-from nbkp.remote import run_remote_command
 from nbkp.remote.errors import UnknownHostKeyError
-from nbkp.remote.fabricssh import configure_host_key_verification
+from nbkp.remote.fabricssh import configure_host_key_verification, run_remote_command
 
 
 class _NoAuthServer(paramiko.ServerInterface):

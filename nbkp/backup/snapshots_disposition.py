@@ -6,15 +6,15 @@ Also what their results mean for the command's outcome.
 
 from collections.abc import Sequence
 
-from nbkp.policy import Strictness
-from nbkp.preflight import SyncStatus, is_fatal
-from nbkp.snapshots.models import (
+from nbkp.backup.snapshots_models import (
     PruneResult,
     ShowResult,
     SnapshotErrorKind,
     SnapshotResultError,
     SnapshotSkipReason,
 )
+from nbkp.policy import Strictness
+from nbkp.preflight import SyncStatus, is_fatal
 
 
 def _preflight_error(

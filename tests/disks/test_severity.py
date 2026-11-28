@@ -1,6 +1,6 @@
 """Tests for mount lifecycle severity mapping."""
 
-from nbkp.disks.mounting import MountFailureKind, MountResult
+from nbkp.disks.results import MountFailureKind, MountResult
 from nbkp.disks.severity import mount_result_severity
 from nbkp.policy import Severity, Strictness
 

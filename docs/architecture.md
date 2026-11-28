@@ -103,6 +103,7 @@ to each for the hard parts:
 Dependencies between top-level modules (auto-generated via `mise run depgraph`):
 ```mermaid
 graph TD
+    backup["backup/"]
     cli["cli/"]
     cliwiring["cliwiring/"]
     config["config/"]
@@ -114,13 +115,25 @@ graph TD
     policy["policy"]
     preflight["preflight/"]
     remote["remote/"]
-    run["run/"]
     runlock["runlock"]
     sh["sh/"]
     snapshots["snapshots/"]
     sync["sync/"]
     theme["theme/"]
 
+    backup --> cliwiring
+    backup --> config
+    backup --> disks
+    backup --> fsprotocol
+    backup --> ordering
+    backup --> policy
+    backup --> preflight
+    backup --> remote
+    backup --> runlock
+    backup --> snapshots
+    backup --> sync
+    backup --> theme
+    cli --> backup
     cli --> cliwiring
     cli --> config
     cli --> credentials
@@ -129,9 +142,7 @@ graph TD
     cli --> ordering
     cli --> preflight
     cli --> remote
-    cli --> run
     cli --> sh
-    cli --> snapshots
     cliwiring --> config
     cliwiring --> credentials
     cliwiring --> disks
@@ -146,6 +157,7 @@ graph TD
     credentials --> config
     credentials --> policy
     credentials --> theme
+    demo --> backup
     demo --> cliwiring
     demo --> config
     demo --> credentials
@@ -154,8 +166,6 @@ graph TD
     demo --> policy
     demo --> preflight
     demo --> remote
-    demo --> run
-    demo --> snapshots
     demo --> sync
     demo --> theme
     disks --> cliwiring
@@ -177,16 +187,7 @@ graph TD
     preflight --> remote
     preflight --> theme
     remote --> config
-    run --> cliwiring
-    run --> config
-    run --> disks
-    run --> ordering
-    run --> policy
-    run --> preflight
-    run --> remote
-    run --> runlock
-    run --> sync
-    run --> theme
+    remote --> fsprotocol
     runlock --> config
     sh --> cliwiring
     sh --> config
@@ -197,13 +198,9 @@ graph TD
     sh --> runlock
     sh --> snapshots
     sh --> sync
-    snapshots --> cliwiring
     snapshots --> config
     snapshots --> fsprotocol
-    snapshots --> policy
-    snapshots --> preflight
     snapshots --> remote
-    snapshots --> theme
     sync --> config
     sync --> fsprotocol
     sync --> ordering
@@ -219,9 +216,9 @@ graph TD
 
 ### Layering
 
-Each domain module (`disks/`, `preflight/`, `snapshots/`, …) keeps three parts
-side by side: its core logic, its presentation (`output.py` / `output/`), and
-its Typer sub-app (`cli/`). The rules below keep them decoupled.
+Each domain module (`disks/`, `preflight/`, `backup/`, …) keeps three parts side
+by side: its core logic, its presentation (`output.py` / `output/`), and its
+Typer sub-app (`cli/`). The rules below keep them decoupled.
 
 `mise run lint-boundaries` (part of `mise run lint`) enforces the rules through
 the [import-linter](https://import-linter.readthedocs.io/) contracts in
@@ -245,7 +242,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   package (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich
   nor Typer. Presentation is imported explicitly from `output` modules.
   - **Core modules import neither `theme/` nor `rich` / `typer`.** Those that
-    judge findings (`sync/`, `run/`, `preflight/`, `disks/`) import `policy`,
+    judge findings (`sync/`, `backup/`, `preflight/`, `disks/`) import `policy`,
     which holds `Strictness`, `Severity` and `classify_severity`, which decides
     whether a finding is fatal.
   - **`theme/`** holds the visual vocabulary those modules share: severity
@@ -277,13 +274,14 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   - **Transport primitives** (`run_on_volume`, `check_command_available`) are in
     `remote/dispatch.py`.
   - **Host probes** (sentinels, directories, symlinks, rsync version) are in
-    `preflight/probes.py`. It also holds the reads `snapshots/` shares with
-    preflight: listing an endpoint's `snapshots/` and reading a symlink. Each
-    caller wraps them with its own error policy.
+    `remote/probes.py`, beside the transport primitives. Preflight builds its
+    checks on them, and `snapshots/` uses the same reads to list an endpoint's
+    `snapshots/` and read a symlink. Each caller wraps them with its own error
+    policy.
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → run | sh → sync → snapshots → preflight → disks → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → preflight → disks | snapshots → credentials | ordering → remote → policy | fsprotocol | runlock → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -292,10 +290,18 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   subpackages sit above all of it (they are constrained by the rules above
   instead). A new core package needs a place in this order, in the `layers`
   contract.
-- **`disks/` and `preflight/` are imported through the package.** Their
-  `__init__` re-exports what other packages use; their other submodules are
-  implementation details, which no other package imports directly. Only their
-  `output`, `cli/` and testkit packages are imported by path.
+- **A package is either an interface or a toolkit.**
+  - **Interface packages** (`config/`, `disks/`, `preflight/`) are imported
+    through the package: their `__init__` re-exports what other packages use,
+    and their other submodules are implementation details that no other package
+    imports directly. Only their `output`, `cli/` and testkit packages are
+    imported by path. A contract holds this for each of them.
+  - **Toolkit packages** (`remote/`, `snapshots/`, `cliwiring/`) are sets of
+    independent modules, imported by module: a caller wants `remote.endpoints`
+    or `snapshots.common`, not the whole package. Their `__init__` re-exports
+    nothing.
+  - The single-module leaves (`policy`, `fsprotocol`, `runlock`) and the
+    remaining packages are imported by whatever they expose.
 - **`theme/` is a presentation leaf.** It imports nothing from nbkp but
   `policy`, and not Typer, since every `output` module imports it.
 - **Test and demo fixtures (`testkit`) follow the same rules as core code.**
@@ -317,7 +323,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `disks/`, `preflight/`, `snapshots/`, `sync/`, `run/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `disks/`, `snapshots/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -345,6 +351,11 @@ Domain cores:
 - **`disks/`** — the udisks mount lifecycle:
   - device detection and observation (`detection.py`, `observation.py`);
   - unlock/mount/umount/lock (`udisks.py`, `mounting.py`);
+  - the data those passes produce and report on: their results and failure kinds
+    (`results.py`), the probed capabilities (`capabilities.py`), and which
+    volumes a command acts on (`selection.py`). These, `observation.py` and
+    `severity.py` never import `mounting.py` or `session.py`, a rule an
+    import-linter contract holds;
   - dry-run planning (`plan.py`);
   - mount checks;
   - polkit rule generation (`auth.py`);
@@ -357,31 +368,42 @@ Domain cores:
   and the error reports.
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
-  - observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,
-    `ssh_checks.py`, `snapshot_checks.py`);
+  - observation (`volume_checks.py`, `endpoint_checks.py`, `ssh_checks.py`,
+    `snapshot_checks.py`), walked layer by layer by `checks.py`. Which SSH
+    endpoints it probes, and through which volume, is decided in
+    `endpoint_scope.py`, which contacts no host;
   - interpretation (`status/`, one module per layer);
   - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
     hosts to gather the facts their fixes need (cleartext devices, newest
-    snapshots, polkit rules);
+    snapshots, polkit rules). The issues and facts themselves are plain data in
+    `issues.py`;
   - `output/` renders `check` and `troubleshoot`, including remediation text,
-    without I/O. It also holds the sentence each problem kind is shown as
-    (`messages.py`).
-- **`snapshots/`** — listing, creation and pruning for both backends
-  (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and the
-  `snapshots show` / `prune` decisions: which syncs are read, skipped or pruned
-  under each strictness (`show.py`, `prune.py`, `disposition.py`).
+    without I/O: it reads `issues.py`, never `troubleshoot.py`. The remediation
+    is one module per layer, as `status/` is (`remediation/ssh.py`, `volume.py`,
+    `endpoint.py`, `sync.py`), with what they share in `remediation/common.py`.
+    It also holds the sentence each problem kind is shown as (`messages.py`).
+- **`snapshots/`** — the snapshot operations: listing, creation and pruning for
+  both backends (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and
+  their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
+  its own: the `snapshots` commands are in `backup/`.
 - **`sync/`** — rsync command building (`rsync.py`), orchestration and results
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
-- **`run/`** — the `nbkp run` pipeline:
-  - `pipeline.py` (`run_backup`) runs it start to end: run lock, passphrase
-    prefetch, mount, preflight, syncs, umount. It is followed through a
-    `RunObserver`. The same module holds the preflight-then-syncs half
+- **`backup/`** — the commands that act on backups once preflight has run:
+  - `pipeline.py` (`run_backup`) runs the `nbkp run` pipeline start to end: run
+    lock, passphrase prefetch, mount, preflight, syncs, umount. It is followed
+    through a `RunObserver`. The same module holds the preflight-then-syncs half
     (`check_and_run`) and how results are judged.
-  - `output.py` holds its presentation: the results panel, the abort message and
-    `run -o json`. `demo output` renders it too.
-  - The `run` command only supplies the live display.
+  - `snapshots_show.py` and `snapshots_prune.py` implement `snapshots show` and
+    `snapshots prune` on the snapshot operations. `snapshots_disposition.py`
+    decides, from preflight and the strictness, which syncs they read, skip or
+    report as errors; `snapshots_models.py` holds their results.
+  - `output/` holds the presentation: `pipeline.py` (the results panel, the
+    abort message and `run -o json`) and `snapshots.py` (the show and prune
+    tables). `demo output` renders both.
+  - `cli/` holds the `run` command, which only supplies the live display, and
+    the `snapshots` command group.
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
   (`quoting.py`), and the `backup.sh.j2` template.

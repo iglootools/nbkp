@@ -17,6 +17,7 @@ from rich.text import Text
 from nbkp.config import (
     SyncConfig,
 )
+from nbkp.preflight.issues import Layer, TroubleshootIssue
 from nbkp.preflight.output.messages import format_problem
 from nbkp.preflight.output.remediation import (
     ERROR,
@@ -48,7 +49,6 @@ from nbkp.preflight.status.ssh import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
-from nbkp.preflight.troubleshoot import Layer, TroubleshootIssue
 
 _HEADERS: dict[Layer, str] = {
     Layer.SSH_ENDPOINT: "SSH Endpoint",

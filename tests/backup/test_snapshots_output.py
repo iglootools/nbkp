@@ -7,21 +7,21 @@ from typing import Any
 import pytest
 from rich.console import Console, RenderableType
 
-from nbkp.fsprotocol import Snapshot
-from nbkp.preflight import SyncErrorKind
-from nbkp.snapshots.errors import SnapshotOp
-from nbkp.snapshots.models import (
+from nbkp.backup.output.snapshots import (
+    format_human_prune_results,
+    format_human_show_results,
+    snapshot_error_text,
+)
+from nbkp.backup.snapshots_models import (
     PruneResult,
     ShowResult,
     SnapshotErrorKind,
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.snapshots.output import (
-    format_human_prune_results,
-    format_human_show_results,
-    snapshot_error_text,
-)
+from nbkp.fsprotocol import Snapshot
+from nbkp.preflight import SyncErrorKind
+from nbkp.snapshots.errors import SnapshotOp
 
 _SNAP = Snapshot.from_name("2026-03-06T14:30:00.000Z")
 # Remote stderr often ends in a bracketed tag that Rich markup would drop.

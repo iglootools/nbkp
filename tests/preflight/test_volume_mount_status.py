@@ -12,7 +12,7 @@ from nbkp.config import (
     MountConfig,
 )
 from nbkp.disks import MountCapabilities
-from nbkp.disks.models import MountFailureKind
+from nbkp.disks.results import MountFailureKind
 from nbkp.preflight.output.formatting import format_mount_status
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (

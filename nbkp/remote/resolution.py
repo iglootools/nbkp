@@ -9,7 +9,7 @@ from pathlib import Path
 
 lazy import paramiko
 
-from nbkp.config.protocol import Config, RemoteVolume, SshEndpoint
+from nbkp.config import Config, RemoteVolume, SshEndpoint
 from nbkp.remote.endpoints import (
     EndpointFilter,
     NetworkType,

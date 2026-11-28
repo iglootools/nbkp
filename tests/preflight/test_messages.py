@@ -2,6 +2,8 @@ from enum import StrEnum
 
 import pytest
 
+from nbkp.backup.output.snapshots import format_skip_reason
+from nbkp.backup.snapshots_models import SnapshotSkipReason
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     SourceEndpointErrorKind,
@@ -13,8 +15,7 @@ from nbkp.preflight.output import format_problem, format_problems
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.ssh import SshEndpointWarningKind
 from nbkp.snapshots.errors import SnapshotOp
-from nbkp.snapshots.models import SnapshotSkipReason
-from nbkp.snapshots.output import format_operation, format_skip_reason
+from nbkp.snapshots.output import format_operation
 
 _PREFLIGHT_KINDS: list[type[StrEnum]] = [
     VolumeErrorKind,

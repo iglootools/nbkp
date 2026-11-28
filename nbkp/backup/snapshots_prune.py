@@ -1,17 +1,20 @@
 """Delete the snapshots beyond each sync's ``max-snapshots`` limit."""
 
-from nbkp.config import Config, SyncConfig
-from nbkp.config.protocol.sync_endpoint import SyncEndpoint
+from nbkp.backup.snapshots_disposition import preflight_disposition
+from nbkp.backup.snapshots_models import (
+    PruneResult,
+    SnapshotResultError,
+    SnapshotSkipReason,
+)
+from nbkp.config import Config, SyncConfig, SyncEndpoint
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.btrfs import prune_snapshots as btrfs_prune_snapshots
 from nbkp.snapshots.common import PruneSnapshotsFn, list_snapshots
-from nbkp.snapshots.disposition import preflight_disposition
 from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
 from nbkp.snapshots.hardlinks import prune_snapshots as hl_prune_snapshots
-from nbkp.snapshots.models import PruneResult, SnapshotResultError, SnapshotSkipReason
 
 
 def _config_skip_reason(dst_ep: SyncEndpoint) -> SnapshotSkipReason | None:

@@ -5,6 +5,8 @@ from typing import Annotated
 
 import typer
 
+from nbkp.backup.cli.run_cmd import run_cmd
+from nbkp.backup.cli.snapshots import app as snapshots_app
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config.cli import app as config_app
 from nbkp.credentials.cli import app as credentials_app
@@ -13,9 +15,7 @@ from nbkp.disks.cli import app as disks_app
 from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
-from nbkp.run.cli.run_cmd import run_cmd
 from nbkp.sh.cli.sh_cmd import sh_cmd
-from nbkp.snapshots.cli import app as snapshots_app
 
 
 def _version_callback(*, value: bool) -> None:

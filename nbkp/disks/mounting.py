@@ -10,8 +10,7 @@ state, and :mod:`.session` runs these steps around a command.
 
 import subprocess
 import time
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable
 from functools import partial
 
 from tenacity import (
@@ -24,7 +23,7 @@ from tenacity import (
     wait_fixed,
 )
 
-from nbkp.config import Config, LocalVolume, MountConfig, Volume
+from nbkp.config import Config, MountConfig, Volume
 from nbkp.credentials import CredentialError, PassphraseFn
 from nbkp.disks.detection import (
     DeviceProbeError,
@@ -34,12 +33,16 @@ from nbkp.disks.detection import (
     resolve_target_device,
     settle_udev,
 )
-from nbkp.disks.models import (
+from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
+    MountResult,
     UmountFailureKind,
+    UmountResult,
+    missing_local_tool,
 )
+from nbkp.disks.selection import lifecycle_volumes
 from nbkp.disks.udisks import (
     build_lock_command,
     build_mount_command,
@@ -48,7 +51,7 @@ from nbkp.disks.udisks import (
     parse_unlocked_device,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
-from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
+from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import (
     describe_error,
     is_connection_lost,
@@ -142,29 +145,6 @@ def _is_transient(result: subprocess.CompletedProcess[str]) -> bool:
     )
 
 
-# Partition of MountFailureKind by lifecycle stage.  Consumed by
-# ``nbkp.disks.output`` to disambiguate "real failure at this stage" (✗)
-# from "no action attempted" (⚠).  ``NOT_AUTHORIZED`` appears in both
-# because polkit can refuse at either the unlock or the mount step; the
-# column that is actually ``False`` is the one that failed, so including it
-# in both colours only the failed cell.
-LUKS_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
-    {
-        MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
-        MountFailureKind.UNLOCK_FAILED,
-        MountFailureKind.NOT_AUTHORIZED,
-    },
-)
-
-
-MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
-    {
-        MountFailureKind.MOUNT_FAILED,
-        MountFailureKind.NOT_AUTHORIZED,
-    },
-)
-
-
 def _classify_udisks_failure[K: (MountFailureKind, UmountFailureKind)](
     result: subprocess.CompletedProcess[str],
     failed: K,
@@ -209,21 +189,6 @@ def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
     )
 
 
-def missing_local_tool(volume: Volume, error: BaseException) -> str | None:
-    """
-    Return the tool an error caught as a connection failure says is not installed.
-
-    Locally, a ``FileNotFoundError`` means ``udisksctl``, ``lsblk`` or
-    ``findmnt`` is not installed; it is only a connection failure for a
-    remote volume.
-    """
-    match volume, error:
-        case LocalVolume(), FileNotFoundError(filename=str() as tool):
-            return tool
-        case _:
-            return None
-
-
 def _connection_failure(
     volume: Volume,
     error: BaseException,
@@ -234,104 +199,6 @@ def _connection_failure(
             return True, LifecycleFailure(command=tool)
         case None:
             return False, LifecycleFailure(message=describe_error(error))
-
-
-@dataclass(frozen=True)
-class MountResult:
-    """
-    Result of attempting to mount a single volume.
-
-    Carries the runtime state observed during the lifecycle so that
-    ``build_mount_observations`` can reuse it without re-probing, and so the
-    effective mountpoint (declared or discovered) can be plumbed downstream.
-    """
-
-    volume_slug: str
-    success: bool
-    failure_reason: MountFailureKind | None = None
-    failure: LifecycleFailure | None = None
-    device_present: bool | None = None
-    luks_unlocked: bool | None = None
-    mounted: bool | None = None
-    cleartext_device: str | None = None
-    effective_path: str | None = None
-
-
-@dataclass(frozen=True)
-class UmountResult:
-    """Result of attempting to unmount (and lock) a single volume."""
-
-    volume_slug: str
-    success: bool
-    failure_reason: UmountFailureKind | None = None
-    failure: LifecycleFailure | None = None
-
-
-def any_failed(results: Sequence[MountResult | UmountResult]) -> bool:
-    """
-    Return whether a mount or umount pass left a volume short of its target state.
-
-    Such a pass fails the command that ran it.
-    """
-    return any(not r.success for r in results)
-
-
-def refused_by_polkit(results: Sequence[MountResult | UmountResult]) -> bool:
-    """
-    Return whether udisks refused a lifecycle step for want of a polkit rule.
-
-    That is the failure ``disks setup-auth`` fixes, for an unlock or mount as for
-    an unmount or lock.
-    """
-    return any(
-        r.failure_reason
-        in (MountFailureKind.NOT_AUTHORIZED, UmountFailureKind.NOT_AUTHORIZED)
-        for r in results
-    )
-
-
-def lifecycle_volumes(
-    config: Config,
-    resolved_endpoints: ResolvedEndpoints,
-    names: list[str] | None = None,
-    *,
-    mounting: bool = True,
-) -> list[tuple[str, Volume, MountConfig]]:
-    """
-    Return the mount-managed volumes a mount (or umount) acts on, in that order.
-
-    Umount walks the mount order backwards. The one selection shared by the
-    lifecycle, its dry-run plan and ``disks status``, so they cannot drift.
-    A remote volume excluded by location has no endpoint to reach it through,
-    so it is left out, as endpoint resolution promises.
-    """
-    volumes = [
-        (slug, vol, vol.mount)
-        for slug, vol in config.volumes.items()
-        if vol.mount is not None
-        and (names is None or slug in names)
-        and not location_excluded(vol, resolved_endpoints)
-    ]
-    return volumes if mounting else list(reversed(volumes))
-
-
-def unknown_volume_names(config: Config, names: list[str] | None) -> list[str]:
-    """
-    Names passed via ``--volume`` that match no volume in *config*.
-
-    Validated up front so that a typo fails loudly instead of silently
-    matching nothing and reporting success.
-    """
-    return [name for name in names or [] if name not in config.volumes]
-
-
-def mount_count(
-    config: Config,
-    resolved_endpoints: ResolvedEndpoints,
-    names: list[str] | None = None,
-) -> int:
-    """Return how many volumes a mount acts on, for progress display."""
-    return len(lifecycle_volumes(config, resolved_endpoints, names))
 
 
 def _redone_on_lost_connection[R](

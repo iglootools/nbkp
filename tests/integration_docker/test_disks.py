@@ -34,7 +34,6 @@ from nbkp.disks.detection import (
     resolve_target_device,
 )
 from nbkp.disks.mounting import (
-    MountFailureKind,
     mount_volume,
     mount_volumes,
     run_udisks,
@@ -43,6 +42,7 @@ from nbkp.disks.mounting import (
 )
 from nbkp.disks.observation import build_mount_observations
 from nbkp.disks.output import mount_failure_detail
+from nbkp.disks.results import MountFailureKind
 from nbkp.disks.session import managed_mount
 from nbkp.disks.udisks import (
     build_lock_command,

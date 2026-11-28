@@ -1,0 +1,171 @@
+"""
+What a mount or umount pass produced: its results, failure kinds and steps.
+
+Plain data and pure functions, which the reporting modules read without
+depending on :mod:`.mounting`, which runs the passes.
+"""
+
+import enum
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+lazy from nbkp.config import LocalVolume, Volume
+lazy from nbkp.credentials import CredentialError
+
+
+class MountFailureKind(enum.StrEnum):
+    """
+    How a mount lifecycle step failed.
+
+    Lives here (not in :mod:`.mounting`) so that ``MountCapabilities`` can carry it
+    as a typed field and preflight can ``match`` on members instead of string
+    literals.
+    """
+
+    DEVICE_NOT_PRESENT = "device-not-present"
+    PASSPHRASE_NOT_AVAILABLE = "passphrase-not-available"  # noqa: S105 -- a failure kind, not a secret
+    UNLOCK_FAILED = "unlock-failed"
+    MOUNT_FAILED = "mount-failed"
+    NOT_AUTHORIZED = "not-authorized"
+    UDISKS_NOT_AVAILABLE = "udisks-not-available"
+    PROBE_FAILED = "probe-failed"
+    """A read-only probe (e.g. ``lsblk``) failed, so the device state is
+    unknown — distinct from "locked" or "not mounted"."""
+    UNREACHABLE = "unreachable"
+
+
+class UmountFailureKind(enum.StrEnum):
+    """How an umount lifecycle step failed."""
+
+    UNMOUNT_FAILED = "unmount-failed"
+    LOCK_FAILED = "lock-failed"
+    """Unmounted (or not mounted) but the LUKS container is still unlocked."""
+    NOT_AUTHORIZED = "not-authorized"
+    """polkit refused the unmount or lock: no rule grants it."""
+    UDISKS_NOT_AVAILABLE = "udisks-not-available"
+    PROBE_FAILED = "probe-failed"
+    UNREACHABLE = "unreachable"
+
+
+class LifecycleStep(enum.StrEnum):
+    """A ``udisksctl`` step of the mount lifecycle."""
+
+    UNLOCK = "unlock"
+    MOUNT = "mount"
+    UNMOUNT = "umount"
+    LOCK = "lock"
+
+
+@dataclass(frozen=True)
+class LifecycleFailure:
+    """
+    The facts behind a failed mount or umount; the reason is on the result.
+
+    Each field is set only when it applies, and holds data, not prose: the
+    message users see is rendered by ``nbkp.disks.output``.
+    """
+
+    step: LifecycleStep | None = None
+    """The udisks step that failed."""
+    exit_code: int | None = None
+    """Exit status of the failed command."""
+    message: str | None = None
+    """The failed command's stderr, or the error's first line."""
+    command: str | None = None
+    """A probe that failed (``lsblk``, ``findmnt``), or a tool not installed."""
+    device_uuid: str | None = None
+    passphrase_id: str | None = None
+    credential_error: CredentialError | None = None
+    """Why the passphrase could not be retrieved (``PASSPHRASE_NOT_AVAILABLE``)."""
+
+
+# Partition of MountFailureKind by lifecycle stage.  Consumed by
+# ``nbkp.disks.output`` to disambiguate "real failure at this stage" (✗)
+# from "no action attempted" (⚠).  ``NOT_AUTHORIZED`` appears in both
+# because polkit can refuse at either the unlock or the mount step; the
+# column that is actually ``False`` is the one that failed, so including it
+# in both colours only the failed cell.
+LUKS_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
+    {
+        MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
+        MountFailureKind.UNLOCK_FAILED,
+        MountFailureKind.NOT_AUTHORIZED,
+    },
+)
+
+
+MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
+    {
+        MountFailureKind.MOUNT_FAILED,
+        MountFailureKind.NOT_AUTHORIZED,
+    },
+)
+
+
+def missing_local_tool(volume: Volume, error: BaseException) -> str | None:
+    """
+    Return the tool an error caught as a connection failure says is not installed.
+
+    Locally, a ``FileNotFoundError`` means ``udisksctl``, ``lsblk`` or
+    ``findmnt`` is not installed; it is only a connection failure for a
+    remote volume.
+    """
+    match volume, error:
+        case LocalVolume(), FileNotFoundError(filename=str() as tool):
+            return tool
+        case _:
+            return None
+
+
+@dataclass(frozen=True)
+class MountResult:
+    """
+    Result of attempting to mount a single volume.
+
+    Carries the runtime state observed during the lifecycle so that
+    ``build_mount_observations`` can reuse it without re-probing, and so the
+    effective mountpoint (declared or discovered) can be plumbed downstream.
+    """
+
+    volume_slug: str
+    success: bool
+    failure_reason: MountFailureKind | None = None
+    failure: LifecycleFailure | None = None
+    device_present: bool | None = None
+    luks_unlocked: bool | None = None
+    mounted: bool | None = None
+    cleartext_device: str | None = None
+    effective_path: str | None = None
+
+
+@dataclass(frozen=True)
+class UmountResult:
+    """Result of attempting to unmount (and lock) a single volume."""
+
+    volume_slug: str
+    success: bool
+    failure_reason: UmountFailureKind | None = None
+    failure: LifecycleFailure | None = None
+
+
+def any_failed(results: Sequence[MountResult | UmountResult]) -> bool:
+    """
+    Return whether a mount or umount pass left a volume short of its target state.
+
+    Such a pass fails the command that ran it.
+    """
+    return any(not r.success for r in results)
+
+
+def refused_by_polkit(results: Sequence[MountResult | UmountResult]) -> bool:
+    """
+    Return whether udisks refused a lifecycle step for want of a polkit rule.
+
+    That is the failure ``disks setup-auth`` fixes, for an unlock or mount as for
+    an unmount or lock.
+    """
+    return any(
+        r.failure_reason
+        in (MountFailureKind.NOT_AUTHORIZED, UmountFailureKind.NOT_AUTHORIZED)
+        for r in results
+    )

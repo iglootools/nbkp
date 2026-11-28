@@ -1,0 +1,65 @@
+"""Fixes for sync errors."""
+
+from nbkp.config import (
+    SyncConfig,
+)
+from nbkp.config.output import endpoint_path
+from nbkp.fsprotocol import (
+    LATEST_LINK,
+)
+from nbkp.preflight.output.remediation.common import (
+    FIX,
+    Lines,
+    TroubleshootContext,
+    format_line,
+)
+from nbkp.preflight.status.sync import SyncErrorKind
+
+
+def format_sync_error_fix(
+    sync: SyncConfig,
+    error: SyncErrorKind,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the fix for the sync-level error *error* on *sync*."""
+    match error:
+        case SyncErrorKind.DISABLED:
+            return [format_line(FIX, "Enable the sync in the configuration file.")]
+        case SyncErrorKind.ENDPOINT_HOST_ERRORS:
+            return [
+                format_line(
+                    FIX,
+                    "A host this sync runs on is missing required tools. Fix the SSH"
+                    " endpoint errors reported above (for local volumes, under"
+                    " 'localhost').",
+                ),
+            ]
+        case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
+            src_ep = ctx.config.source_endpoint(sync)
+            path = endpoint_path(ctx.config.volumes[src_ep.volume], src_ep.subdir)
+            return [
+                format_line(
+                    FIX,
+                    "Source ",
+                    f"{path}/{LATEST_LINK}",
+                    " points to /dev/null but no enabled upstream sync in this run"
+                    " writes to this endpoint. Either run the upstream sync first"
+                    " (or select it too with --sync) or reset the symlink to point"
+                    " to a valid snapshot.",
+                ),
+            ]
+        case SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING:
+            return [
+                format_line(
+                    FIX,
+                    "The source endpoint's latest symlink points to /dev/null (no"
+                    " snapshot yet). In dry-run mode, the upstream sync does not"
+                    " create a real snapshot, so this sync is skipped. Run without"
+                    " --dry-run to execute the full chain.",
+                ),
+            ]
+        case (
+            SyncErrorKind.SOURCE_ENDPOINT_INACTIVE
+            | SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE
+        ):
+            return [format_line(FIX, "Fix the endpoint errors reported above.")]

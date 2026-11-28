@@ -33,6 +33,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from nbkp.backup.pipeline import check_and_run, fatal_sync_errors
 from nbkp.config import (
     SshEndpoint,
 )
@@ -40,7 +41,6 @@ from nbkp.disks.session import managed_mount
 from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
-from nbkp.run.pipeline import check_and_run, fatal_sync_errors
 from nbkp.sync import RunOptions
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config

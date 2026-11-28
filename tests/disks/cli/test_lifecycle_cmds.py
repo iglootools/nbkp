@@ -32,13 +32,9 @@ from nbkp.credentials import PromptFn
 from nbkp.disks import MountResult, UmountResult, any_failed, refused_by_polkit
 from nbkp.disks.auth import generate_polkit_rules
 from nbkp.disks.cli.common import show_plan
-from nbkp.disks.models import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountFailureKind,
-)
 from nbkp.disks.output import format_plan_line
 from nbkp.disks.plan import MountAction, VolumePlan, plan_incomplete
+from nbkp.disks.results import LifecycleFailure, LifecycleStep, MountFailureKind
 from nbkp.runlock import hold_run_lock
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
 from tests.fixtures.cli import runner

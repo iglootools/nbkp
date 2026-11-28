@@ -23,7 +23,7 @@ from collections.abc import Callable, Generator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
-from nbkp.config.xdg import resolve_xdg_dir
+from nbkp.config import resolve_xdg_dir
 
 #: The lock file, relative to the XDG state directory (``$XDG_STATE_HOME``, else
 #: ``~/.local/state``). The generated script renders the same path.
