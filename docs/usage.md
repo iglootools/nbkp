@@ -104,17 +104,21 @@ skipped without failing the run:
 0 * * * * nbkp run -o json >> "$HOME/nbkp-run.log" 2>&1
 ```
 
-Only one run at a time goes ahead on a machine: a run that starts while another
-is still going exits 1 at once, before mounting anything, with
+Only one run at a time goes ahead on a machine. A run that starts while another
+is still going exits 1 at once, before mounting anything, and the next scheduled
+run picks up the work. It prints
 `another nbkp command (a run, a mount, a prune, …) is in progress`
-(`run-in-progress` under `-o json`), and the next scheduled run picks up the
-work. The other commands that mount or umount drives or delete snapshots
-(`disks mount` and `umount`, `snapshots show` and `prune`, `preflight check` and
-`troubleshoot`) take the same lock and fail the same way while a run is going,
-and a run fails while one of them is; dry runs and checks that mount no drive
-(no mount-managed volume in scope, or `--no-mount`) run alongside anything. A
-generated script shares the same lock where `flock` is installed. See
-[The Run Lock](./internals.md#the-run-lock).
+(`run-in-progress` under `-o json`).
+
+- **Commands that mount or umount drives or delete snapshots** take the same
+  lock: `disks mount` and `umount`, `snapshots show` and `prune`,
+  `preflight check` and `troubleshoot`. They fail the same way while a run is
+  going, and a run fails while one of them is.
+- **Dry runs and checks that mount no drive** run alongside anything. They mount
+  no drive when no mount-managed volume is in scope, or with `--no-mount`.
+- **A generated script** shares the same lock where `flock` is installed.
+
+See [The Run Lock](./internals.md#the-run-lock).
 
 ## Config
 
@@ -168,17 +172,22 @@ nbkp sh -o /mnt/usb-backup/backup.sh --relative-dst
 
 `nbkp sh` compiles the config into a bash script with every path and option
 baked in, for hosts without Python or to review the exact commands before
-running them. Endpoints are resolved once, at generation time (`--location`,
-`--exclude-location` and `--network` apply then): a sync with a remote volume
-whose SSH endpoints are all at an excluded location is generated as always
-inactive, the way `nbkp run` skips it. Volumes with mount management must be
-mounted beforehand (`nbkp disks mount`), and before the script is generated when
-their config omits `path`: the script cannot discover a mountpoint, so `sh`
-writes in the one each such volume has at that moment. If udisks later mounts
-the drive somewhere else, the script reports that volume's syncs inactive until
-you generate it again. A volume set up with a fixed mountpoint (an fstab entry
-plus `path`, see [Mount-point models](#mount-point-models-fstab--crypttab)) has
-no such dependency.
+running them.
+
+- **Endpoints are resolved once, at generation time.** `--location`,
+  `--exclude-location` and `--network` apply then. A sync with a remote volume
+  whose SSH endpoints are all at an excluded location is generated as always
+  inactive, the way `nbkp run` skips it.
+- **Volumes with mount management must be mounted beforehand**
+  (`nbkp disks mount`).
+- **A volume whose config omits `path` must be mounted before the script is
+  generated.** The script cannot discover a mountpoint, so `sh` writes in the
+  one each such volume has at that moment. If udisks later mounts the drive
+  somewhere else, the script reports that volume's syncs inactive until you
+  generate it again.
+- **A volume set up with a fixed mountpoint** (an fstab entry plus `path`, see
+  [Mount-point models](#mount-point-models-fstab--crypttab)) has no such
+  dependency.
 
 ```bash
 nbkp sh -o backup.sh                    # write an executable script
@@ -190,21 +199,31 @@ nbkp sh -o /mnt/usb/backup.sh --relative-dst   # paths relative to the script
 ./backup.sh --help                      # the script's options and exit codes
 ```
 
-The script behaves like `nbkp run`: it checks every sync first (sentinels,
-tools, snapshot layout), skips inactive syncs without failing
-(`--strictness ignore-inactive`, the default), aborts on infrastructure errors
-before syncing anything, runs the syncs in dependency order, and cancels syncs
-downstream of a failed or skipped one. Its exit codes are those of `nbkp run`: 1
-when a sync fails or is cancelled because of a failure, or when preflight aborts
-the run, 2 on a usage error (an unknown option or value), 0 otherwise; a
-cancellation caused by an inactive (skipped) upstream sync is no more an error
-than that skip, unless `--strictness ignore-none`. With
-`--strictness ignore-all`, syncs with infrastructure errors are attempted once
-their sentinels are present. Pruning failures are logged as warnings, as in
-`nbkp run`. It also takes the lock `nbkp run` holds, so the script never runs at
-the same time as a run or another command that mounts drives or modifies
-destinations; without `flock` (util-linux, missing on stock macOS) it warns and
-runs unlocked.
+The script behaves like `nbkp run`:
+
+- It checks every sync first (sentinels, tools, snapshot layout).
+- It skips inactive syncs without failing (`--strictness ignore-inactive`, the
+  default).
+- It aborts on infrastructure errors before syncing anything. With
+  `--strictness ignore-all`, syncs with infrastructure errors are attempted once
+  their sentinels are present.
+- It runs the syncs in dependency order, and cancels syncs downstream of a
+  failed or skipped one.
+- It logs pruning failures as warnings.
+- It takes the lock `nbkp run` holds, so it never runs at the same time as a run
+  or another command that mounts drives or modifies destinations. Without
+  `flock` (util-linux, missing on stock macOS) it warns and runs unlocked.
+
+Its exit codes are those of `nbkp run`:
+
+| Exit code | When |
+|---|---|
+| 1 | a sync fails or is cancelled because of a failure, or preflight aborts the run |
+| 2 | a usage error (an unknown option or value) |
+| 0 | otherwise |
+
+A cancellation caused by an inactive (skipped) upstream sync is no more an error
+than that skip, unless `--strictness ignore-none`.
 
 ### Example 2: Multi-hop chained backups
 
@@ -301,10 +320,13 @@ nbkp preflight troubleshoot
 
 With `-o json`, `disks mount` and `disks umount` print one entry per volume with
 its state (`device_present`, `luks_unlocked`, `mounted`). The entry of a volume
-that failed also has a `failure_reason` (e.g. `unlock-failed`, `not-authorized`,
-`lock-failed`), a one-line `detail`, a `failure` object with the facts behind it
-(the failed `step`, its `exit_code` and `message`, a failed probe `command`, …)
-and, for `umount`, a `warning` saying what was left mounted or unlocked.
+that failed also has:
+
+- `failure_reason`: e.g. `unlock-failed`, `not-authorized`, `lock-failed`.
+- `detail`: a one-line description.
+- `failure`: an object with the facts behind it (the failed `step`, its
+  `exit_code` and `message`, a failed probe `command`, …).
+- `warning`, for `umount` only: what was left mounted or unlocked.
 
 In the JSON output of every command, an error, failure or skip reason is a
 kebab-case token (`unlock-failed`, `destination-endpoint-inactive`,
@@ -364,10 +386,12 @@ udisks2 installed and running.
    The rule is the **only** authorization artifact — no sudoers file is
    generated. It grants the backup user the udisks actions
    (`filesystem-mount[-system]`, `filesystem-fstab`,
-   `encrypted-unlock[-system]`, `encrypted-lock-others`, etc.) and is not
-   specific to any device, so one rule covers every mount-managed volume: adding
-   a drive needs no new rule, only a change of `--user` does. The config is read
-   only to check that some volume declares a `mount` section.
+   `encrypted-unlock[-system]`, `encrypted-lock-others`, etc.).
+
+   The rule is not specific to any device, so one rule covers every
+   mount-managed volume. Adding a drive needs no new rule; only a change of
+   `--user` does. The config is read only to check that some volume declares a
+   `mount` section.
 
 ### Mount-point models: fstab × crypttab
 
@@ -375,11 +399,15 @@ For an encrypted volume, two independent and optional system files influence
 where and how it is mounted:
 
 - **crypttab** controls the *name* of the unlocked device mapper — but so does
-  the LUKS2 header label. With neither, udisks names the unlocked device
-  `/dev/mapper/luks-<luks-uuid>`; with a labelled LUKS2 header it uses the label
-  (`/dev/mapper/seagate8tb-luks`); with a crypttab entry
-  (`name UUID=<luks-uuid> none luks,noauto`) it honors the custom name. nbkp
-  **discovers** the actual name at runtime (via `lsblk`), so both work
+  the LUKS2 header label:
+  - With neither, udisks names the unlocked device
+    `/dev/mapper/luks-<luks-uuid>`.
+  - With a labelled LUKS2 header, it uses the label
+    (`/dev/mapper/seagate8tb-luks`).
+  - With a crypttab entry (`name UUID=<luks-uuid> none luks,noauto`), it honors
+    the custom name.
+
+  nbkp **discovers** the actual name at runtime (via `lsblk`), so both work
   transparently — a crypttab entry is never required.
 - **fstab** controls the *mount point*. With an fstab entry mapping the device
   to a fixed path, udisks mounts the volume there. Without one, udisks mounts at
@@ -395,12 +423,19 @@ This gives four valid combinations:
 | `name=X` | yes | `/dev/mapper/X` | declared path | set |
 
 Set `volume.path` **when and only when** there is an fstab entry mapping the
-device to a fixed path; otherwise omit it and let nbkp discover the `/run/media`
-mountpoint. **Consistency rule:** when both files exist, the fstab device must
-reference the mapper's *actual* name — the crypttab `name` if there is one, else
-the LUKS2 header label if the header has one, else `luks-<uuid>`. Check with
-`lsblk` on an unlocked container rather than assuming. For unencrypted volumes
-crypttab is N/A — only the fstab dimension applies.
+device to a fixed path. Otherwise omit it and let nbkp discover the `/run/media`
+mountpoint.
+
+**Consistency rule:** when both files exist, the fstab device must reference the
+mapper's *actual* name. That name is, in order of precedence:
+
+1. the crypttab `name`, if there is one;
+2. else the LUKS2 header label, if the header has one;
+3. else `luks-<uuid>`.
+
+Check with `lsblk` on an unlocked container rather than assuming.
+
+For unencrypted volumes crypttab is N/A — only the fstab dimension applies.
 
 ### Worked examples
 
@@ -516,13 +551,16 @@ nbkp preflight troubleshoot
   passphrase exactly (no newline). This is transparent to the credential
   provider configuration.
 - **All passphrases are read up front, even for absent drives.** Before probing
-  any device, nbkp retrieves every passphrase-id in the config — including
-  drives that are not plugged in and volumes `--volume` excluded. OS secret
-  stores re-prompt for approval after the accessing binary changes (a Python or
-  nbkp upgrade), so reading them all means one interactive run grants approval
-  for every drive and later runs stay unattended. Failures are warnings, not
-  errors: a missing passphrase only breaks a drive that is actually present, and
-  the mount step reports that. The `prompt` provider is not prefetched. Run
-  `nbkp credentials keyring-status` to trigger the approval pass on demand,
-  without mounting anything. See
+  any device, nbkp retrieves every passphrase-id in the config, including drives
+  that are not plugged in and volumes `--volume` excluded.
+  - Why: OS secret stores re-prompt for approval after the accessing binary
+    changes (a Python or nbkp upgrade). Reading them all means one interactive
+    run grants approval for every drive, and later runs stay unattended.
+  - Failures are warnings, not errors. A missing passphrase only breaks a drive
+    that is actually present, and the mount step reports that.
+  - The `prompt` provider is not prefetched.
+  - Run `nbkp credentials keyring-status` to trigger the approval pass on
+    demand, without mounting anything.
+
+  See
   [Why prefetch every passphrase](./internals.md#why-prefetch-every-passphrase).
