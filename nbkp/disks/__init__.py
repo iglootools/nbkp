@@ -57,6 +57,12 @@ from nbkp.disks.observation import (
     build_mount_observations,
 )
 from nbkp.disks.plan import VolumePlan, plan_incomplete, plan_json
+from nbkp.disks.session import (
+    MountedSession,
+    MountObserver,
+    SessionPorts,
+    managed_session,
+)
 from nbkp.disks.severity import (
     device_fail_severity,
     luks_fail_severity,
@@ -87,9 +93,12 @@ __all__ = [
     "MountCapabilities",
     "MountFailureKind",
     "MountObservation",
+    "MountObserver",
     "MountResult",
     "MountToolCapabilities",
+    "MountedSession",
     "ProbeEndFn",
+    "SessionPorts",
     "UmountFailureKind",
     "UmountResult",
     "VolumePlan",
@@ -113,6 +122,7 @@ __all__ = [
     "generate_polkit_rules",
     "luks_fail_severity",
     "managed_mount",
+    "managed_session",
     "managed_volumes",
     "mount_count",
     "mount_phase",

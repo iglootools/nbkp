@@ -1,0 +1,195 @@
+"""
+The mount session around a command: run lock, passphrases, mount, then umount.
+
+The phases every command that touches the drives goes through, in order:
+
+1. take the run lock, when the command writes to a destination or mounts a drive;
+2. retrieve every configured passphrase (see :func:`credentials.prefetch_passphrases`);
+3. unlock and mount the mount-managed volumes;
+4. run the command's own work, inside the ``with`` block;
+5. umount and lock the volumes, however the block ends;
+6. clear the cached passphrases and release the lock.
+
+Display-agnostic: the caller follows the phases through a :class:`MountObserver`,
+and reports a lock held elsewhere (:class:`~nbkp.runlock.RunLockError`) its own way.
+"""
+
+from collections.abc import Callable, Generator, Mapping
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from nbkp.config import Config
+from nbkp.credentials import (
+    CommandFn,
+    PassphrasePrefetch,
+    PromptFn,
+    build_passphrase_fn,
+)
+from nbkp.disks.context import managed_mount
+from nbkp.disks.lifecycle import MountResult, UmountResult
+from nbkp.disks.observation import MountObservation
+from nbkp.disks.status import managed_volumes
+from nbkp.remote.dispatch import VolumeCommandRunner
+from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.runlock import RunLockFn, is_run_lock_needed
+
+
+class SessionPorts(Protocol):
+    """
+    The host I/O a mount session needs.
+
+    ``cliwiring.runtime.Runtime`` provides it, and a test passes fakes.
+    """
+
+    @property
+    def run(self) -> VolumeCommandRunner:
+        """Run a command on the host holding a volume (probes, udisks)."""
+        ...
+
+    @property
+    def environ(self) -> Mapping[str, str]:
+        """Return the environment the ``env`` credential provider reads."""
+        ...
+
+    @property
+    def run_credential_command(self) -> CommandFn:
+        """Run the ``command`` credential provider's command."""
+        ...
+
+    @property
+    def prompt_passphrase(self) -> PromptFn:
+        """Ask the operator for a passphrase (``prompt`` credential provider)."""
+        ...
+
+    @property
+    def run_lock(self) -> RunLockFn:
+        """Hold the run lock at a path."""
+        ...
+
+    def run_lock_path(self) -> Path:
+        """Return where the run lock lives."""
+        ...
+
+
+class MountObserver:
+    """
+    Hooks a caller gets as a mount session advances; each does nothing by default.
+
+    Subclass it and override the hooks you need.
+    """
+
+    def on_prefetch_start(self, passphrase_id: str) -> None:
+        """Note that the passphrase *passphrase_id* is about to be retrieved."""
+
+    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+        """Note how retrieving *passphrase_id* went."""
+
+    def on_mount_start(self, slug: str) -> None:
+        """Note that volume *slug* is about to be unlocked and mounted."""
+
+    def on_mount_end(self, slug: str, result: MountResult) -> None:
+        """Note how mounting volume *slug* went."""
+
+    def on_mounted(
+        self,
+        config: Config,
+        observations: Mapping[str, MountObservation],
+    ) -> None:
+        """
+        Note that the mount phase is over.
+
+        *config* has the discovered mountpoints filled in; *observations* hold what
+        mounting observed per volume.
+        """
+
+    def on_umount_start(self, slug: str) -> None:
+        """Note that volume *slug* is about to be unmounted and locked."""
+
+    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+        """Note how unmounting volume *slug* went."""
+
+
+@dataclass(frozen=True)
+class MountedSession:
+    """What a mount session yields to its block."""
+
+    config: Config
+    """The config with the discovered mountpoints filled in (see
+    :func:`disks.observation.apply_effective_paths`): use it, not the original."""
+    observations: Mapping[str, MountObservation]
+    """What mounting observed per volume, for preflight to reuse."""
+    umount_results: list[UmountResult] = field(default_factory=list[UmountResult])
+    """Filled as the volumes are unmounted, after the block: read it once the
+    ``with`` statement is over."""
+
+
+@contextmanager
+def managed_session(
+    config: Config,
+    resolved: ResolvedEndpoints,
+    ports: SessionPorts,
+    observer: MountObserver | None = None,
+    *,
+    writes: bool,
+    mount: bool = True,
+    umount: bool = True,
+) -> Generator[MountedSession]:
+    """
+    Hold the run lock, mount the drives for the block, then umount them.
+
+    *writes* says whether the block modifies a destination (a sync, a prune). The run
+    lock is held from before the first mount to after the last umount when the block
+    writes, or when it mounts a drive (*mount* is on and a mount-managed volume is in
+    scope). Raises :class:`~nbkp.runlock.RunLockError`, before anything is mounted,
+    when another command holds it.
+
+    *mount* ``False`` skips both mounting and umounting; *umount* ``False`` skips only
+    the umount (``run --no-umount``).
+    """
+    watch = observer if observer is not None else MountObserver()
+    with ExitStack() as stack:
+        if is_run_lock_needed(
+            writes=writes,
+            # Without mount nothing is umounted either, and with no
+            # mount-managed volume in scope nothing is mounted.
+            mounts_drives=mount and bool(managed_volumes(config, resolved)),
+        ):
+            stack.enter_context(ports.run_lock(ports.run_lock_path()))
+        passphrase_fn, cache = build_passphrase_fn(
+            config.credential_provider,
+            config.credential_command,
+            prompt=ports.prompt_passphrase,
+            environ=ports.environ,
+            run=ports.run_credential_command,
+        )
+        stack.callback(cache.clear)
+        umount_results: list[UmountResult] = []
+        with managed_mount(
+            config,
+            resolved,
+            passphrase_fn,
+            mount=mount,
+            umount=umount,
+            on_prefetch_start=watch.on_prefetch_start,
+            on_prefetch_end=watch.on_prefetch_end,
+            on_mount_start=watch.on_mount_start,
+            on_mount_end=watch.on_mount_end,
+            on_umount_start=watch.on_umount_start,
+            on_umount_end=_collecting(umount_results, watch.on_umount_end),
+            run=ports.run,
+        ) as (mounted_config, observations):
+            watch.on_mounted(mounted_config, observations)
+            yield MountedSession(mounted_config, observations, umount_results)
+
+
+def _collecting(
+    results: list[UmountResult],
+    then: Callable[[str, UmountResult], None],
+) -> Callable[[str, UmountResult], None]:
+    def on_umount_end(slug: str, result: UmountResult) -> None:
+        results.append(result)
+        then(slug, result)
+
+    return on_umount_end

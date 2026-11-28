@@ -164,6 +164,7 @@ graph TD
     disks --> credentials
     disks --> policy
     disks --> remote
+    disks --> runlock
     disks --> theme
     ordering --> cliwiring
     ordering --> config
