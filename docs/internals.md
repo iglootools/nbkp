@@ -259,6 +259,12 @@ there is no stale lock to remove. **It is per user and per machine:** commands
 on two machines writing one destination, or run as two users, are not kept
 apart.
 
+**It is one lock for everything nbkp does on the machine,** whatever the config.
+Two commands that touch nothing in common still exclude each other: runs of two
+different config files, or runs on different volumes. A finer-grained lock (per
+config, per destination or per drive) would let those run together, but it is
+left out for simplicity.
+
 The generated script takes the same lock with `flock -n` on the same path
 (resolved on the host that runs the script), so it and the commands above
 exclude each other. Its dry runs, which never mount or modify anything, skip it.
