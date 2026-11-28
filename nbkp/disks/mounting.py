@@ -15,8 +15,10 @@ from dataclasses import dataclass
 from functools import partial
 
 from tenacity import (
+    RetryCallState,
     Retrying,
     retry_if_exception,
+    retry_if_result,
     stop_after_attempt,
     wait_chain,
     wait_fixed,
@@ -108,24 +110,28 @@ def run_udisks(
     number of attempts and how long they spanned, so a timeout reads differently
     from an immediate refusal.
     """
-    result = run(command, volume, resolved_endpoints, stdin=stdin)
-    attempts = 1
-    while _is_transient(result) and attempts < _UDISKS_RETRY_ATTEMPTS:
-        settle_udev(volume, resolved_endpoints, run=run)
-        sleep(_UDISKS_RETRY_DELAY_S)
-        result = run(command, volume, resolved_endpoints, stdin=stdin)
-        attempts += 1
-    if _is_transient(result) and attempts > 1:
-        waited = (attempts - 1) * _UDISKS_RETRY_DELAY_S
-        note = f"(still failing after {attempts} attempts over {waited:g} s)"
-        return subprocess.CompletedProcess(
-            result.args,
-            result.returncode,
-            result.stdout,
-            f"{result.stderr.rstrip()} {note}\n",
-        )
-    else:
-        return result
+    return Retrying(
+        stop=stop_after_attempt(_UDISKS_RETRY_ATTEMPTS),
+        wait=wait_fixed(_UDISKS_RETRY_DELAY_S),
+        retry=retry_if_result(_is_transient),
+        before_sleep=lambda _: settle_udev(volume, resolved_endpoints, run=run),
+        retry_error_callback=_noting_attempts,
+        sleep=sleep,
+    )(partial(run, command, volume, resolved_endpoints, stdin=stdin))
+
+
+def _noting_attempts(state: RetryCallState) -> subprocess.CompletedProcess[str]:
+    """Return the last transient failure, its stderr saying how long it was retried."""
+    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
+    result: subprocess.CompletedProcess[str] = state.outcome.result()
+    waited = (state.attempt_number - 1) * _UDISKS_RETRY_DELAY_S
+    note = f"(still failing after {state.attempt_number} attempts over {waited:g} s)"
+    return subprocess.CompletedProcess(
+        result.args,
+        result.returncode,
+        result.stdout,
+        f"{result.stderr.rstrip()} {note}\n",
+    )
 
 
 def _is_transient(result: subprocess.CompletedProcess[str]) -> bool:
