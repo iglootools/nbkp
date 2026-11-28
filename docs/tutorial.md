@@ -148,18 +148,21 @@ once done, nbkp drives the unlock/mount/lock lifecycle for you.
 > 2. On the Pi, remove each drive's `/etc/fstab` entry (and, optionally, its
 >    `/etc/crypttab` entry — harmless, just no longer needed). udisks will then
 >    mount at `/run/media/ubuntu/<fs-label>`.
-> 3. Make sure each btrfs **filesystem** has a label (it becomes that path). Set
->    one live with `sudo btrfs filesystem label /mnt/<drive> <name>-btrfs`, then
->    unmount + lock the drive. A LUKS label is **not** a substitute — it sits
->    outside the encrypted container and udisks never uses it for the
->    mountpoint, so a drive carrying only a LUKS label still lands on
->    `/run/media/ubuntu/<fs-uuid>`. To label the container too (worth doing —
->    it's the only name readable while the drive is locked):
->    `sudo cryptsetup config /dev/sdX --label <name>-luks`, which needs no
->    passphrase. See [A3](#a3-partitions-luks-containers-and-filesystems) for
->    why the suffixes differ. If your partitions carry a generic GPT name,
->    `sudo parted /dev/sdX name 1 <name>-part` renames them too — cosmetic, but
->    it's what makes `lsblk` identify a drive without unlocking it.
+> 3. Make sure each btrfs **filesystem** has a label. It becomes that path.
+>    - **Set one live** with
+>      `sudo btrfs filesystem label /mnt/<drive> <name>-btrfs`, then unmount +
+>      lock the drive.
+>    - **A LUKS label is not a substitute.** It sits outside the encrypted
+>      container, and udisks never uses it for the mountpoint. A drive carrying
+>      only a LUKS label still lands on `/run/media/ubuntu/<fs-uuid>`.
+>    - **Label the container too.** It's worth doing: it's the only name
+>      readable while the drive is locked. Run
+>      `sudo cryptsetup config /dev/sdX --label <name>-luks`, which needs no
+>      passphrase. See [A3](#a3-partitions-luks-containers-and-filesystems) for
+>      why the suffixes differ.
+>    - **Rename generic GPT partition names** with
+>      `sudo parted /dev/sdX name 1 <name>-part`. It's cosmetic, but it's what
+>      makes `lsblk` identify a drive without unlocking it.
 > 4. In the config, drop `path:` from each remote volume — the LUKS container
 >    UUID is unchanged, so `device-uuid` stays the same.
 > 5. Then install the polkit rule (second half of **A4**) and do **Part B**,
@@ -204,11 +207,11 @@ its bridge — and are not settable. They are how you match a `/dev/sdX` to a
 physical drive on the shelf, which is worth doing before a destructive step.
 
 **Address disks by `/dev/disk/by-id/`, not `/dev/sdX`.** A3 writes a partition
-table, and `/dev/sdX` is assigned in discovery order — a drive that
-re-enumerates between when you write the config and when you run A3 means
-`mklabel` lands on the wrong disk, and confirming the drive *name* won't catch
-it. The `by-id` symlinks encode vendor, model and serial, so they follow the
-physical drive across reboots and ports.
+table, and `/dev/sdX` is assigned in discovery order. If a drive re-enumerates
+between when you write the config and when you run A3, `mklabel` lands on the
+wrong disk. Confirming the drive *name* won't catch it. The `by-id` symlinks
+encode vendor, model and serial, so they follow the physical drive across
+reboots and ports.
 
 A disk usually has several `by-id` names — `usb-…`, `ata-…`, `wwn-…`, `scsi-…` —
 and they are not equivalent. An external drive is two things stacked: the
@@ -303,18 +306,24 @@ instead of deriving it — and why an `/etc/fstab` line, if you write one, has t
 reference the name `lsblk` actually reports.
 
 Give the LUKS and btrfs names *different* strings. `blkid` reports a LUKS2
-header label as `LABEL=` just like a filesystem label, so labelling both
-`seagate8tb` leaves the container partition and the cleartext device competing
-for the same `/dev/disk/by-label/seagate8tb` symlink — which one wins can change
-across unlock/lock cycles. The partition name is exempt: it lives in its own
-`/dev/disk/by-partlabel/` namespace and cannot collide with either, so the
-`-part` suffix is for symmetry rather than necessity.
+header label as `LABEL=`, just like a filesystem label. If you label both
+`seagate8tb`, the container partition and the cleartext device compete for the
+same `/dev/disk/by-label/seagate8tb` symlink. Which one wins can change across
+unlock/lock cycles.
 
-nbkp needs none of the three — it addresses containers by UUID and discovers
-mountpoints at runtime. The `-btrfs` one buys you a readable mountpoint instead
-of a UUID; the other two just make `lsblk` answer "which disk is this?" without
-unlocking anything. Any `LABEL=` line in your own `/etc/fstab` or
-`/etc/crypttab`, though, is exactly what the collision above would break.
+The partition name is exempt. It lives in its own `/dev/disk/by-partlabel/`
+namespace and cannot collide with either. The `-part` suffix is for symmetry
+rather than necessity.
+
+nbkp needs none of the three. It addresses containers by UUID and discovers
+mountpoints at runtime. The names are for you:
+
+- The `-btrfs` one buys you a readable mountpoint instead of a UUID.
+- The other two just make `lsblk` answer "which disk is this?" without unlocking
+  anything.
+
+Any `LABEL=` line in your own `/etc/fstab` or `/etc/crypttab`, though, is
+exactly what the collision above would break.
 
 #### Partitions and LUKS containers
 
@@ -386,15 +395,21 @@ ends up with, and the only one visible without even reading the LUKS header. Set
 it on an existing partition with `sudo parted "$disk" name 1 "${drive}-part"`.
 
 > **Alternative — LUKS directly on the disk.** Skip the parted lines and run
-> `luksFormat` on `"$disk"` itself. nbkp genuinely cannot tell the difference:
-> it finds containers by UUID, and that resolves to a partition or a whole disk
-> equally well, so nothing later in this tutorial changes. The partition is the
-> default here for two reasons. A disk with no partition table reads as *blank*
-> to Windows and macOS, which offer to "initialize" it — one click from
-> overwriting the LUKS header; a GPT with an unrecognized partition type gets
-> left alone. And the type tag makes the layout self-describing under
-> `lsblk -o NAME,PARTTYPENAME`. If you already have whole-disk containers, there
-> is nothing to fix — the two are equivalent as far as nbkp is concerned.
+> `luksFormat` on `"$disk"` itself. nbkp genuinely cannot tell the difference.
+> It finds containers by UUID, and that resolves to a partition or a whole disk
+> equally well, so nothing later in this tutorial changes.
+>
+> The partition is the default here for two reasons:
+>
+> - **Other systems leave it alone.** A disk with no partition table reads as
+>   *blank* to Windows and macOS, which offer to "initialize" it — one click
+>   from overwriting the LUKS header. A GPT with an unrecognized partition type
+>   gets left alone.
+> - **The layout is self-describing.** The type tag shows under
+>   `lsblk -o NAME,PARTTYPENAME`.
+>
+> If you already have whole-disk containers, there is nothing to fix. The two
+> are equivalent as far as nbkp is concerned.
 
 #### Filesystems and the sentinel layout
 
@@ -509,9 +524,9 @@ all.
 #### Mount options for btrfs
 
 nbkp prunes old btrfs snapshots, which needs the `user_subvol_rm_allowed` mount
-option — and nbkp never injects mount options itself (udisks rejects anything
-not on its allowlist). With no fstab line to carry it, you allow it through
-udisks once, for all btrfs volumes:
+option. nbkp never injects mount options itself: udisks rejects anything not on
+its allowlist. With no fstab line to carry it, you allow it through udisks once,
+for all btrfs volumes:
 
 ```ini
 # /etc/udisks2/mount_options.conf
@@ -533,16 +548,19 @@ step for non-btrfs drives.)
 
 > **Scoping it to specific drives.** `[defaults]` grants the option to *every*
 > btrfs filesystem udisks mounts on the host, including an unrelated stick
-> plugged in later. To grant it per drive instead, use a device section keyed on
-> the **cleartext** device — `[/dev/disk/by-uuid/<fs-uuid>]`, the UUID of the
-> btrfs filesystem *inside* the container, not the LUKS container UUID from A3.
-> nbkp is indifferent to which you choose: its check reads the live option
-> string from `findmnt`, so it detects `user_subvol_rm_allowed` however it was
-> granted — fstab, `[defaults]`, or a device section. The tutorial defaults to
-> global because per-device means one more UUID to record per drive,
-> re-collected whenever a filesystem is recreated, and because every btrfs
-> volume here needs the option anyway. On a multi-user host, scope it. See
-> `man udisks2.conf`.
+> plugged in later.
+>
+> - **To grant it per drive,** use a device section keyed on the **cleartext**
+>   device: `[/dev/disk/by-uuid/<fs-uuid>]`. That is the UUID of the btrfs
+>   filesystem *inside* the container, not the LUKS container UUID from A3.
+> - **nbkp is indifferent to which you choose.** Its check reads the live option
+>   string from `findmnt`. It detects `user_subvol_rm_allowed` however it was
+>   granted: fstab, `[defaults]`, or a device section.
+> - **The tutorial defaults to global.** Per-device means one more UUID to
+>   record per drive, re-collected whenever a filesystem is recreated. And every
+>   btrfs volume here needs the option anyway.
+>
+> On a multi-user host, scope it. See `man udisks2.conf`.
 
 <!-- Two separate notes: without a line between them, some renderers merge them. -->
 
@@ -550,9 +568,9 @@ step for non-btrfs drives.)
 > rather pin each drive to a stable path (for other tools, or to avoid
 > `mount_options.conf`), set up `/etc/crypttab` (friendly mapper names) and
 > `/etc/fstab` (carrying `user_subvol_rm_allowed`), and set `path:` on each
-> volume. nbkp supports this fully, but it's more moving parts and the
-> crypttab/fstab correctness is **on you** — nbkp's help for it is limited (it
-> flags a `path` that no fstab entry maps, and little else). The worked examples
+> volume. nbkp supports this fully, but it's more moving parts. The
+> crypttab/fstab correctness is **on you**. nbkp's help for it is limited: it
+> flags a `path` that no fstab entry maps, and little else. The worked examples
 > live in
 > [usage.md → Mount management](./usage.md#mount-management-with-udisks2).
 
@@ -618,7 +636,7 @@ explicitly. See [Endpoint Filtering](./internals.md#endpoint-filtering).
 
 nbkp's default credential provider is `keyring`. The `nbkp[keyring]` extra from
 B1 gives *nbkp* access to the Keychain, but it does not put the
-**`keyring` command** on your PATH — only the entry points of the package you
+**`keyring` command** on your PATH. Only the entry points of the package you
 installed are exposed, not its dependencies'. Install the CLI as its own app:
 
 ```bash
@@ -684,8 +702,8 @@ A few things worth knowing, each with a reference for the full story:
 
 - **The cleartext device is discovered, not declared.** udisks names it after
   the LUKS2 header label, or `luks-<container-uuid>` for an unlabelled header,
-  or a crypttab name if you added one — and nbkp finds whichever at runtime, so
-  the config needs only the LUKS container UUID and the passphrase id. See
+  or a crypttab name if you added one. nbkp finds whichever at runtime, so the
+  config needs only the LUKS container UUID and the passphrase id. See
   [Volume Mount Management](./internals.md#volume-mount-management).
 - **No `path`.** Omitting it selects the discovered `/run/media/<user>/<label>`
   model used throughout this tutorial. Set `path` only if you went the
