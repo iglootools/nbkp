@@ -587,7 +587,14 @@ place. The `preflight check` command runs these validations independently; the
 Checks include:
 
 - **Sentinel files** — `.nbkp-vol`, `.nbkp-src`, `.nbkp-dst` must exist at the
-  expected paths
+  expected paths. A missing sentinel makes the volume or endpoint inactive (an
+  absent drive); a sentinel behind a directory the user cannot search
+  (`SENTINEL_UNREADABLE`) may well be there, so it is an infrastructure error
+  instead. `test -f` cannot tell the two apart, so on a remote host a failed
+  `test -f` is followed by a probe of the nearest existing directory on the
+  sentinel's path (`NEAREST_DIR_SEARCHABLE_SCRIPT`, shared with the `sh`
+  script): absent only when that directory is searchable. When an endpoint's
+  sentinel cannot be read, nothing else in its directory is probed.
 - **SSH connectivity** — Remote endpoints must be reachable; DNS resolution must
   succeed. A connection failure is `UNREACHABLE` (inactive) and records its
   cause; a host that answers but refuses our key, or whose host key is unknown
@@ -602,8 +609,10 @@ Checks include:
   lost later in preflight (each remote command connects anew, so a host can fall
   asleep half-way) makes the volume or sync endpoint being probed unreachable in
   the same way, with its cause, instead of aborting the checks of every other
-  host. Any other exception during the probe is a bug and propagates instead of
-  being reported as an unreachable host.
+  host. The host itself is then reported `UNREACHABLE` in the result, and the
+  volume inactive, so the SSH table and `troubleshoot` show the drop rather than
+  only the cascade it leaves on the syncs. Any other exception during the probe
+  is a bug and propagates instead of being reported as an unreachable host.
 - **Rsync availability** — rsync must be installed and version 3.0+ (macOS
   `openrsync` is rejected). Host tool errors apply to localhost too: a remote
   host's errors cascade to its volumes (`SSH_ENDPOINT_INACTIVE`), while the
@@ -990,9 +999,10 @@ does on their system.
 | Command | Purpose |
 |---|---|
 | `test -f <path>` | Sentinel file existence (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) |
+| `sh -c <script> sh <path>` | After a failed `test -f`, tell a missing sentinel from one behind an unsearchable directory (`NEAREST_DIR_SEARCHABLE_SCRIPT`) |
 | `test -d <path>` | Directory existence |
 | `test -w <path>` | Directory writability |
-| `test -L <path>` | Symlink existence (`latest`) |
+| `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
