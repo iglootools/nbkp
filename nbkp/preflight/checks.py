@@ -18,6 +18,9 @@ Four-phase check hierarchy (each level gates the next):
    (interpretation via ``from_diagnostics``)
 4. **Syncs** — ``SyncStatus`` (interpretation via
    ``SyncStatus.from_diagnostics``)
+
+Which SSH endpoints phase 1 probes, and through which volume, is decided in
+:mod:`.endpoint_scope`.
 """
 
 import shutil
@@ -28,7 +31,6 @@ from functools import partial
 lazy import paramiko
 
 from nbkp.config import (
-    LOCAL_HOST_SLUG,
     Config,
     LocalVolume,
     RemoteVolume,
@@ -41,6 +43,13 @@ from nbkp.disks import MountObservation
 from nbkp.preflight.endpoint_checks import (
     observe_destination_endpoint,
     observe_source_endpoint,
+)
+from nbkp.preflight.endpoint_scope import (
+    excluded_endpoints,
+    ssh_endpoint_slug,
+    standalone_candidates,
+    standalone_endpoints,
+    volumes_by_ssh_endpoint,
 )
 from nbkp.preflight.severity import PreflightErrorKind
 from nbkp.preflight.ssh_checks import observe_standalone_endpoint
@@ -67,7 +76,6 @@ from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.remote.resolution import (
-    endpoint_location_excluded,
     enrich_from_ssh_config,
     resolve_proxy_chain,
 )
@@ -149,7 +157,7 @@ def check_all_syncs(
         needed_volumes,
         syncs,
         resolved,
-        _standalone_candidates(config, needed_volumes, only_syncs, exclude_locations),
+        standalone_candidates(config, needed_volumes, only_syncs, exclude_locations),
         progress=progress,
         host=_Host(run, which, partial(enrich_from_ssh_config, ssh_config=ssh_config)),
     )
@@ -251,14 +259,14 @@ def check_step_count(
     syncs = _selected_syncs(config, only_syncs)
     needed_volumes = _needed_volumes(config, syncs, only_syncs)
     volume_endpoints = {
-        *_volumes_by_ssh_endpoint(config, needed_volumes, resolved),
-        *_excluded_endpoints(config, needed_volumes, resolved),
+        *volumes_by_ssh_endpoint(config, needed_volumes, resolved),
+        *excluded_endpoints(config, needed_volumes, resolved),
     }
     return (
         len(volume_endpoints)
         + len(
-            _standalone_endpoints(
-                _standalone_candidates(
+            standalone_endpoints(
+                standalone_candidates(
                     config,
                     needed_volumes,
                     only_syncs,
@@ -327,7 +335,7 @@ def _check_ssh_endpoints(
     The other *standalone_candidates* (bastions, alternates, orphans) are
     probed for reachability only.
     """
-    by_endpoint = _volumes_by_ssh_endpoint(config, needed_volumes, resolved_endpoints)
+    by_endpoint = volumes_by_ssh_endpoint(config, needed_volumes, resolved_endpoints)
     probed = {
         ssh_slug: progress.track(
             f"ssh:{ssh_slug}",
@@ -345,7 +353,7 @@ def _check_ssh_endpoints(
     }
     excluded = {
         slug: progress.track(f"ssh:{slug}", partial(_excluded_ssh_status, slug))
-        for slug in _excluded_endpoints(config, needed_volumes, resolved_endpoints)
+        for slug in excluded_endpoints(config, needed_volumes, resolved_endpoints)
         if slug not in probed
     }
     volume_endpoints = {**probed, **excluded}
@@ -354,108 +362,12 @@ def _check_ssh_endpoints(
             f"ssh:{slug}",
             partial(_check_standalone_endpoint, config, slug, host),
         )
-        for slug in _standalone_endpoints(
+        for slug in standalone_endpoints(
             standalone_candidates,
             volume_endpoints.keys(),
         )
     }
     return {**volume_endpoints, **standalone}
-
-
-def _standalone_endpoints(
-    candidates: set[str],
-    volume_endpoints: Collection[str],
-) -> list[str]:
-    """SSH endpoints probed for reachability only (sorted)."""
-    return sorted(candidates - set(volume_endpoints))
-
-
-def _standalone_candidates(
-    config: Config,
-    needed_volumes: set[str],
-    only_syncs: list[str] | None,
-    exclude_locations: Collection[str],
-) -> set[str]:
-    """
-    Endpoints worth a reachability probe of their own.
-
-    Every endpoint, or under *only_syncs* those the selected volumes may be
-    reached through (candidates and their proxy hops); never one at an
-    excluded location, which nothing is meant to contact.
-    """
-    scope = (
-        _endpoints_of_volumes(config, needed_volumes)
-        if only_syncs
-        else set(config.ssh_endpoints)
-    )
-    return {
-        slug
-        for slug in scope
-        if not endpoint_location_excluded(config.ssh_endpoints[slug], exclude_locations)
-    }
-
-
-def _endpoints_of_volumes(config: Config, volume_slugs: set[str]) -> set[str]:
-    candidates = {
-        slug
-        for vol in (config.volumes[v] for v in volume_slugs)
-        if isinstance(vol, RemoteVolume)
-        for slug in (vol.ssh_endpoints or [vol.ssh_endpoint])
-    }
-    return _with_proxy_hops(config, candidates)
-
-
-def _with_proxy_hops(config: Config, slugs: set[str]) -> set[str]:
-    """*slugs* plus every bastion they jump through, transitively."""
-    hops = {
-        hop for slug in slugs for hop in config.ssh_endpoints[slug].proxy_jump_chain
-    } - slugs
-    return slugs | _with_proxy_hops(config, hops) if hops else slugs
-
-
-def _volumes_by_ssh_endpoint(
-    config: Config,
-    needed_volumes: set[str],
-    resolved_endpoints: ResolvedEndpoints,
-) -> dict[str, list[str]]:
-    """
-    Group needed, reachable volume slugs by the SSH endpoint resolved for them.
-
-    Sorted, stable.
-    """
-    pairs = sorted(
-        (_ssh_endpoint_slug(config.volumes[v], resolved_endpoints), v)
-        for v in needed_volumes
-        if not location_excluded(config.volumes[v], resolved_endpoints)
-    )
-    return {
-        ssh_slug: [v for s, v in pairs if s == ssh_slug]
-        for ssh_slug in dict.fromkeys(s for s, _ in pairs)
-    }
-
-
-def _excluded_endpoints(
-    config: Config,
-    needed_volumes: set[str],
-    resolved_endpoints: ResolvedEndpoints,
-) -> list[str]:
-    """
-    Candidate endpoints of the needed volumes excluded by location (sorted).
-
-    Resolution excludes a volume only when every candidate is at an excluded
-    location, so each of them is reported as excluded. A primary
-    ``ssh-endpoint`` that ``ssh-endpoints`` leaves out is not a candidate: it
-    stays free for the standalone reachability probe.
-    """
-    return sorted(
-        {
-            slug
-            for vol in (config.volumes[v] for v in needed_volumes)
-            if isinstance(vol, RemoteVolume)
-            and location_excluded(vol, resolved_endpoints)
-            for slug in vol.endpoint_candidates
-        },
-    )
 
 
 def _excluded_ssh_status(slug: str) -> SshEndpointStatus:
@@ -481,7 +393,7 @@ def _volume_ssh_status(
         case RemoteVolume() if location_excluded(volume, resolved_endpoints):
             return _excluded_ssh_status(volume.endpoint_candidates[0])
         case _:
-            return ssh_statuses[_ssh_endpoint_slug(volume, resolved_endpoints)]
+            return ssh_statuses[ssh_endpoint_slug(volume, resolved_endpoints)]
 
 
 def _check_volume_ssh_endpoint(
@@ -519,17 +431,6 @@ def _check_standalone_endpoint(
         slug=slug,
         diagnostics=observe_standalone_endpoint(server, proxy_chain, run=host.run),
     )
-
-
-def _ssh_endpoint_slug(volume: Volume, resolved_endpoints: ResolvedEndpoints) -> str:
-    """Return the endpoint resolution chose for *volume*, else its primary."""
-    match volume:
-        case LocalVolume():
-            return LOCAL_HOST_SLUG
-        case RemoteVolume() if volume.slug in resolved_endpoints:
-            return resolved_endpoints[volume.slug].server.slug
-        case RemoteVolume():
-            return volume.ssh_endpoint
 
 
 def _endpoints_on(
