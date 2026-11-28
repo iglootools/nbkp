@@ -45,6 +45,7 @@ from nbkp.disks.mounting import (
 )
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.remote.endpoints import EndpointFilter, ResolvedEndpoints
+from nbkp.remote.fabricssh import ConnectionLostError
 from nbkp.remote.resolution import resolve_all_endpoints
 from tests.fakes import FakeCommandRunner, completed
 
@@ -835,3 +836,99 @@ class TestLocationExcludedVolumes:
 
         assert [p.volume_slug for p in plans] == ["usb"]
         assert probed == ["usb"]
+
+
+class TestRedoOnLostConnection:
+    """
+    A step whose connection drops mid-command is redone from detection.
+
+    Detection then sees what the lost command did, and the redo does only what is left.
+    """
+
+    def test_an_unlock_that_went_through_is_not_repeated(self) -> None:
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "unlock", returns=ConnectionLostError())
+            # Locked before the unlock; unlocked when the redo looks again.
+            .on("lsblk", returns=[_LOCKED, _UNLOCKED])
+            .on("findmnt", "--source", returns=[_NOT_MOUNTED, _mounted_at("/x")])
+        )
+        waits: list[float] = []
+        vol = _encrypted_vol()
+        assert vol.mount is not None
+
+        result = mount_volume(
+            vol,
+            vol.mount,
+            {},
+            lambda _: "secret",
+            run=run,
+            sleep=waits.append,
+        )
+
+        assert result.success, result
+        assert _udisks_steps(run) == ["unlock", "mount"]
+        assert waits == [1.0]
+
+    def test_a_lock_that_dropped_is_redone(self) -> None:
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "lock", returns=[ConnectionLostError(), completed()])
+            .on("lsblk", returns=_UNLOCKED)
+            .on("findmnt", "--source", returns=[_mounted_at("/x"), _NOT_MOUNTED])
+        )
+        waits: list[float] = []
+
+        result = _umount(_encrypted_vol(), run, sleep=waits.append)
+
+        assert result.success, result
+        # The redo found the filesystem already unmounted, so only locked again.
+        assert _udisks_steps(run) == ["unmount", "lock", "lock"]
+        assert waits == [1.0]
+
+    def test_a_step_that_keeps_dropping_is_tried_three_times(self) -> None:
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "unlock", returns=ConnectionLostError())
+            .on("lsblk", returns=_LOCKED)
+        )
+        waits: list[float] = []
+        vol = _encrypted_vol()
+        assert vol.mount is not None
+
+        result = mount_volume(
+            vol,
+            vol.mount,
+            {},
+            lambda _: "secret",
+            run=run,
+            sleep=waits.append,
+        )
+
+        assert result.failure_reason == MountFailureKind.UNREACHABLE
+        assert _udisks_steps(run) == ["unlock", "unlock", "unlock"]
+        assert waits == [1.0, 3.0]
+
+    def test_an_unreachable_host_is_not_redone(self) -> None:
+        run = FakeCommandRunner().on(
+            "udisksctl",
+            "unlock",
+            returns=OSError("No route to host"),
+        )
+        run.on("lsblk", returns=_LOCKED)
+        waits: list[float] = []
+        vol = _encrypted_vol()
+        assert vol.mount is not None
+
+        result = mount_volume(
+            vol,
+            vol.mount,
+            {},
+            lambda _: "secret",
+            run=run,
+            sleep=waits.append,
+        )
+
+        assert result.failure_reason == MountFailureKind.UNREACHABLE
+        assert _udisks_steps(run) == ["unlock"]
+        assert waits == []
