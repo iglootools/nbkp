@@ -10,7 +10,7 @@ hardcoded into the strings.
 Rendering is pure: facts that take live work to establish — the cleartext
 device udisks created for an unlocked LUKS container, the polkit rule to
 install — are gathered beforehand by :mod:`nbkp.preflight.troubleshoot` and
-handed over as :class:`~nbkp.preflight.troubleshoot.RemediationFacts`.
+handed over as :class:`~nbkp.preflight.issues.RemediationFacts`.
 """
 
 import shlex
@@ -43,6 +43,7 @@ from nbkp.fsprotocol import (
     STAGING_DIR,
     VOLUME_SENTINEL,
 )
+from nbkp.preflight.issues import RemediationFacts, polkit_user
 from nbkp.preflight.output.commands import SuggestedCommands
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointErrorKind,
@@ -57,7 +58,6 @@ from nbkp.preflight.status.ssh import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
-from nbkp.preflight.troubleshoot import RemediationFacts, polkit_user
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
 from nbkp.remote.resolution import resolve_proxy_chain
 from nbkp.remote.ssh import (

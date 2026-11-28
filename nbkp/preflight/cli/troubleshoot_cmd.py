@@ -20,17 +20,14 @@ from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.policy import Strictness
 from nbkp.preflight.cli.options import STRICTNESS_OPTION
+from nbkp.preflight.issues import TroubleshootIssue
 from nbkp.preflight.output import (
     TroubleshootContext,
     format_human_troubleshoot,
     troubleshoot_json,
 )
 from nbkp.preflight.strictness import has_fatal_errors
-from nbkp.preflight.troubleshoot import (
-    TroubleshootIssue,
-    collect_issues,
-    gather_remediation_facts,
-)
+from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 
 
 def troubleshoot_cmd(

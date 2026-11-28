@@ -14,6 +14,7 @@ from nbkp.preflight.endpoint_checks import (
     observe_destination_endpoint,
     observe_source_endpoint,
 )
+from nbkp.preflight.issues import Layer, RemediationFacts, TroubleshootIssue
 from nbkp.preflight.severity import (
     PreflightErrorKind,
     severity_for_error,
@@ -51,13 +52,7 @@ from nbkp.preflight.status import (
     VolumeStatus,
 )
 from nbkp.preflight.strictness import has_fatal_errors, is_fatal
-from nbkp.preflight.troubleshoot import (
-    Layer,
-    RemediationFacts,
-    TroubleshootIssue,
-    collect_issues,
-    gather_remediation_facts,
-)
+from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 from nbkp.preflight.volume_checks import (
     check_volume_capabilities,
     observe_ssh_endpoint,

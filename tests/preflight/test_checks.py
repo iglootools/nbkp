@@ -25,6 +25,7 @@ from nbkp.preflight.checks import (
     check_all_syncs,
     check_step_count,
 )
+from nbkp.preflight.issues import Layer
 from nbkp.preflight.severity import severity_for_error
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
@@ -55,7 +56,7 @@ from nbkp.preflight.status.volume import (
 )
 from nbkp.preflight.strictness import has_fatal_errors
 from nbkp.preflight.testkit import check_sync, check_volume
-from nbkp.preflight.troubleshoot import Layer, collect_issues
+from nbkp.preflight.troubleshoot import collect_issues
 from nbkp.preflight.volume_checks import check_volume_capabilities, observe_ssh_endpoint
 from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.remote.endpoints import EndpointFilter, ResolvedEndpoint, ResolvedEndpoints
