@@ -40,17 +40,18 @@ def run_lock_or_exit(
             try:
                 stack.enter_context(lock(path))
             except RunLockError as e:
-                _print_run_lock_error(e, output, only_mounting=only_mounting)
+                print_run_lock_error(e, output, only_mounting=only_mounting)
                 raise typer.Exit(1) from None
         yield
 
 
-def _print_run_lock_error(
+def print_run_lock_error(
     e: RunLockError,
     output: OutputFormat,
     *,
     only_mounting: bool,
 ) -> None:
+    """Report that the run lock could not be taken, in the command's output format."""
     message = _format_run_lock_error(e, only_mounting=only_mounting)
     match output:
         case OutputFormat.JSON:

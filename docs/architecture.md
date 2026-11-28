@@ -164,6 +164,7 @@ graph TD
     disks --> credentials
     disks --> policy
     disks --> remote
+    disks --> runlock
     disks --> theme
     ordering --> cliwiring
     ordering --> config
@@ -184,6 +185,7 @@ graph TD
     run --> policy
     run --> preflight
     run --> remote
+    run --> runlock
     run --> sync
     run --> theme
     runlock --> config
@@ -313,7 +315,11 @@ Domain cores:
 - **`disks/`** — the udisks mount lifecycle: device detection and observation
   (`detection.py`, `observation.py`), unlock/mount/umount/lock (`udisks.py`,
   `lifecycle.py`, `context.py`), dry-run planning (`plan.py`), mount checks, and
-  polkit rule generation (`auth.py`).
+  polkit rule generation (`auth.py`). `session.py` runs a command's whole mount
+  session: run lock, passphrase prefetch, mount, the command's work, umount.
+  `check`, `troubleshoot` and `snapshots prune` reach it through
+  `cliwiring/mount.py` (`managed_mount_or_exit`), which adds the progress bars
+  and the error reports.
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
   observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,
@@ -331,11 +337,13 @@ Domain cores:
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
-- **`run/`** — the `nbkp run` pipeline (`pipeline.py`): preflight, then the
-  syncs. Credential prefetch, mount and unmount wrap it from
-  `cliwiring/mount.py` (`managed_mount`). Its presentation, the results panel,
-  the abort message and `run -o json`, is in `output.py`, which `demo output`
-  renders too.
+- **`run/`** — the `nbkp run` pipeline, start to end, in `pipeline.py`
+  (`run_backup`): run lock, passphrase prefetch, mount, preflight, syncs,
+  umount, followed through a `RunObserver`. The same module holds its
+  preflight-then-syncs half (`check_and_run`) and how results are judged. Its
+  presentation, the results panel, the abort message and `run -o json`, is in
+  `output.py`, which `demo output` renders too; the `run` command only supplies
+  the live display.
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
   (`quoting.py`), and the `backup.sh.j2` template.

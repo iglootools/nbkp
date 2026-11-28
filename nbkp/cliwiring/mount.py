@@ -1,24 +1,33 @@
-"""Mount and umount drives around a command, under the run lock, with progress."""
+"""
+Mount and umount drives around a command, under the run lock, with progress.
 
-from collections.abc import Generator
-from contextlib import contextmanager
+The phases themselves are :func:`nbkp.disks.managed_session`'s; this module adds
+the progress bars, the run lock's error message and the umount failure report.
+"""
+
+from collections.abc import Generator, Mapping
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+from typing import override
 
 import typer
 from rich.console import Console, Group, RenderableType
 from rich.text import Text
 
-from nbkp.cliwiring.lock import run_lock_or_exit
+from nbkp.cliwiring.lock import print_run_lock_error
 from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config
-from nbkp.credentials import PassphraseFn, build_passphrase_fn
+from nbkp.credentials import PassphraseFn, PassphrasePrefetch, build_passphrase_fn
 from nbkp.disks import (
+    MountedSession,
     MountObservation,
+    MountObserver,
+    MountResult,
     UmountResult,
     any_failed,
-    managed_mount,
-    managed_volumes,
+    managed_session,
 )
 from nbkp.disks.output import (
     build_mount_status_table,
@@ -27,7 +36,7 @@ from nbkp.disks.output import (
 )
 from nbkp.policy import Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.runlock import is_run_lock_needed
+from nbkp.runlock import RunLockError
 
 
 def _format_mount_status(
@@ -89,6 +98,111 @@ def lifecycle_session(
         cache.clear()
 
 
+class MountProgressObserver(MountObserver):
+    """
+    Follow a mount session with the lifecycle progress bars.
+
+    Once mounted, it also prints the mount status table when *show_status* is set
+    (human output).
+    """
+
+    def __init__(self, progress: LifecycleProgress, *, show_status: bool) -> None:
+        """Draw on *progress*'s bars."""
+        self.progress = progress
+        self._show_status = show_status
+
+    @override
+    def on_prefetch_start(self, passphrase_id: str) -> None:
+        """Show the credential being loaded."""
+        self.progress.on_prefetch_start(passphrase_id)
+
+    @override
+    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+        """Record the credential load's outcome."""
+        self.progress.on_prefetch_end(passphrase_id, result)
+
+    @override
+    def on_mount_start(self, slug: str) -> None:
+        """Show the volume being mounted."""
+        self.progress.on_mount_start(slug)
+
+    @override
+    def on_mount_end(self, slug: str, result: MountResult) -> None:
+        """Record the mount's outcome."""
+        self.progress.on_mount_end(slug, result)
+
+    @override
+    def on_mounted(
+        self,
+        config: Config,
+        observations: Mapping[str, MountObservation],
+    ) -> None:
+        """Stop the mount bars, then print the mount status table."""
+        self.progress.stop_mounting()
+        if self._show_status and observations:
+            Console().print(_format_mount_status(self.progress, dict(observations)))
+
+    @override
+    def on_umount_start(self, slug: str) -> None:
+        """Show the volume being unmounted."""
+        self.progress.on_umount_start(slug)
+
+    @override
+    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+        """Record the umount's outcome."""
+        self.progress.on_umount_end(slug, result)
+
+
+def hiding_progress(runtime: Runtime, progress: LifecycleProgress) -> Runtime:
+    """
+    Return *runtime* with its passphrase prompt taking the bars off screen.
+
+    The ``prompt`` provider asks at unlock, under the live mount bar.
+    """
+
+    def prompt(passphrase_id: str) -> str:
+        with progress.hidden():
+            return runtime.prompt_passphrase(passphrase_id)
+
+    return replace(runtime, prompt_passphrase=prompt)
+
+
+@contextmanager
+def managed_session_or_exit(
+    cfg: Config,
+    resolved: ResolvedEndpoints,
+    observer: MountProgressObserver,
+    *,
+    runtime: Runtime,
+    writes: bool,
+    mount: bool,
+    umount: bool,
+    output_format: OutputFormat,
+) -> Generator[MountedSession]:
+    """
+    Run :func:`disks.managed_session` for a command, exiting 1 when the lock is held.
+
+    The bars are stopped however the block ends, and the passphrase prompt hides them.
+    """
+    with ExitStack() as stack:
+        stack.callback(observer.progress.stop_all)
+        session = managed_session(
+            cfg,
+            resolved,
+            hiding_progress(runtime, observer.progress),
+            observer,
+            writes=writes,
+            mount=mount,
+            umount=umount,
+        )
+        try:
+            mounted = stack.enter_context(session)
+        except RunLockError as e:
+            print_run_lock_error(e, output_format, only_mounting=not writes)
+            raise typer.Exit(1) from None
+        yield mounted
+
+
 @contextmanager
 def managed_mount_or_exit(
     cfg: Config,
@@ -100,17 +214,16 @@ def managed_mount_or_exit(
     umount: bool = True,
     output_format: OutputFormat = OutputFormat.HUMAN,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-    umount_results: list[UmountResult] | None = None,
 ) -> Generator[tuple[Config, dict[str, MountObservation]]]:
     """
-    Wrap :func:`disks.context.managed_mount` for the CLI.
+    Wrap :func:`disks.managed_session` for a command that checks or prunes.
 
-    Adds Rich display callbacks, credential management and the run lock.
+    Adds the progress bars, the run lock's error message and the umount report.
 
-    Yields ``(resolved_config, mount_observations)``.  ``resolved_config``
-    is *cfg* with discovered mountpoints filled in for mount-managed volumes
-    that omitted ``path``.  Observations capture the runtime state discovered
-    during mount so that preflight checks can reuse it instead of re-probing.
+    Yields ``(resolved_config, mount_observations)``. ``resolved_config`` is *cfg*
+    with discovered mountpoints filled in for mount-managed volumes that omitted
+    ``path``. Observations capture the runtime state discovered during mount so
+    that preflight checks can reuse it instead of re-probing.
 
     Parameters
     ----------
@@ -123,138 +236,61 @@ def managed_mount_or_exit(
         supplies the credential providers' environment and command runner,
         and the run lock.
     writes:
-        Whether the block modifies a destination (a sync, a prune).  The run
-        lock is held from before the first mount to after the last umount
-        when the block writes, or mounts a drive (*mount* is on and a
-        mount-managed volume is in scope); when another command holds it,
-        the command exits 1 before mounting anything.
+        Whether the block modifies a destination (a prune). The run lock is
+        held from before the first mount to after the last umount when the
+        block writes, or mounts a drive; when another command holds it, the
+        command exits 1 before mounting anything.
     mount:
         When ``False`` (or no volumes have mount config), mounting and
         umounting are both skipped.
     umount:
         When ``False``, the umount phase is skipped even if volumes
-        were mounted.  Useful for debugging (``run --no-umount``).
+        were mounted.
     output_format:
-        Controls whether Rich spinner / result lines are printed.  The
-        credential-prefetch phase gets its own progress bar, shown only when
-        the provider is prefetchable and encrypted volumes are configured.
+        Controls whether Rich spinner / result lines are printed.
     strictness:
         Picks the per-mount severity icon when the operation fails.
         See :func:`nbkp.disks.mount_result_severity`.
-    umount_results:
-        When given, the umount results are appended to it once the block
-        exits, and the caller reports them (``run`` puts them in its
-        output).  Otherwise a failed umount — a drive possibly left mounted
-        or unlocked — is reported on stderr and fails a command that would
-        have succeeded (exit 1).  When the block raises, the failures are
-        reported on stderr either way, since the caller never gets to.
+
+
+    A failed umount (a drive possibly left mounted or unlocked) is reported
+    on stderr. It fails a command that would have succeeded (exit 1); when
+    the block raises, it is reported and the block's error goes on.
 
     """
-    with run_lock_or_exit(
-        runtime.run_lock,
-        runtime.run_lock_path(),
-        output_format,
-        needed=is_run_lock_needed(
-            writes=writes,
-            # As the core lifecycle does: without --mount nothing is umounted
-            # either, and with no mount-managed volume in scope nothing is
-            # mounted.
-            mounts_drives=mount and bool(managed_volumes(cfg, resolved)),
-        ),
-        only_mounting=not writes,
-    ):
-        yield from _managed_mount_reporting_umount_failures(
+    observer = MountProgressObserver(
+        LifecycleProgress.create(
             cfg,
             resolved,
+            enabled=output_format is OutputFormat.HUMAN,
+            strictness=strictness,
+        ),
+        show_status=output_format is OutputFormat.HUMAN,
+    )
+    session: MountedSession | None = None
+    try:
+        with managed_session_or_exit(
+            cfg,
+            resolved,
+            observer,
             runtime=runtime,
+            writes=writes,
             mount=mount,
             umount=umount,
             output_format=output_format,
-            strictness=strictness,
-            umount_results=umount_results,
-        )
-
-
-def _managed_mount_reporting_umount_failures(
-    cfg: Config,
-    resolved: ResolvedEndpoints,
-    *,
-    runtime: Runtime,
-    mount: bool,
-    umount: bool,
-    output_format: OutputFormat,
-    strictness: Strictness,
-    umount_results: list[UmountResult] | None,
-) -> Generator[tuple[Config, dict[str, MountObservation]]]:
-    use_progress = output_format is OutputFormat.HUMAN
-    collected = umount_results if umount_results is not None else []
-    try:
-        yield from _managed_mount_with_progress(
-            cfg,
-            resolved,
-            runtime=runtime,
-            mount=mount,
-            umount=umount,
-            use_progress=use_progress,
-            strictness=strictness,
-            collected=collected,
-        )
+        ) as session:
+            yield session.config, dict(session.observations)
     except BaseException:
         # The body failed (or was interrupted) and exits with its own error,
         # but a drive left mounted or unlocked must still be reported: with
-        # -o json no progress line has shown it. A caller that owns the list
-        # reports it only after the block, which the exception skips.
-        _print_umount_failures(collected, mount_display_names(cfg))
+        # -o json no progress line has shown it.
+        if session is not None:
+            print_umount_failures(session.umount_results, mount_display_names(cfg))
         raise
-    if umount_results is None:
-        _exit_on_umount_failure(collected, mount_display_names(cfg))
+    _exit_on_umount_failure(session.umount_results, mount_display_names(cfg))
 
 
-def _managed_mount_with_progress(
-    cfg: Config,
-    resolved: ResolvedEndpoints,
-    *,
-    runtime: Runtime,
-    mount: bool,
-    umount: bool,
-    use_progress: bool,
-    strictness: Strictness,
-    collected: list[UmountResult],
-) -> Generator[tuple[Config, dict[str, MountObservation]]]:
-    with lifecycle_session(
-        cfg,
-        resolved,
-        runtime=runtime,
-        enabled=use_progress,
-        strictness=strictness,
-    ) as (passphrase_fn, progress):
-
-        def on_umount_end(slug: str, result: UmountResult) -> None:
-            collected.append(result)
-            progress.on_umount_end(slug, result)
-
-        with managed_mount(
-            cfg,
-            resolved,
-            passphrase_fn,
-            mount=mount,
-            umount=umount,
-            on_prefetch_start=progress.on_prefetch_start,
-            on_prefetch_end=progress.on_prefetch_end,
-            on_mount_start=progress.on_mount_start,
-            on_mount_end=progress.on_mount_end,
-            on_umount_start=progress.on_umount_start,
-            on_umount_end=on_umount_end,
-            run=runtime.run,
-        ) as result:
-            progress.stop_mounting()
-            _resolved_config, mount_observations = result
-            if use_progress and mount_observations:
-                Console().print(_format_mount_status(progress, mount_observations))
-            yield result
-
-
-def _print_umount_failures(
+def print_umount_failures(
     results: list[UmountResult],
     display_names: dict[str, str],
 ) -> None:
@@ -273,7 +309,7 @@ def _exit_on_umount_failure(
     display_names: dict[str, str],
 ) -> None:
     """Fail a completed command when a volume stayed mounted or unlocked."""
-    _print_umount_failures(results, display_names)
+    print_umount_failures(results, display_names)
     if any_failed(results):
         raise typer.Exit(1)
 
