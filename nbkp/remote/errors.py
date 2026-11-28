@@ -17,7 +17,7 @@ from functools import cache
 
 lazy import paramiko
 
-lazy from nbkp.remote.fabricssh import ConnectionLostError
+lazy from nbkp.remote.connection_lost import ConnectionLostError
 lazy from nbkp.remote.hostkeys import UnknownHostKeyError
 
 

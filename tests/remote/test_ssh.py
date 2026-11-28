@@ -18,8 +18,8 @@ from nbkp.remote import (
     format_remote_path,
     run_remote_command,
 )
+from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.endpoints import ResolvedEndpoint
-from nbkp.remote.fabricssh import ConnectionLostError
 from nbkp.remote.pool import connection_scope
 from nbkp.remote.ssh import wrap_cmd
 

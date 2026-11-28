@@ -44,8 +44,8 @@ from nbkp.disks.mounting import (
     umount_volumes,
 )
 from nbkp.disks.plan import plan_lifecycle
+from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.endpoints import EndpointFilter, ResolvedEndpoints
-from nbkp.remote.fabricssh import ConnectionLostError
 from nbkp.remote.resolution import resolve_all_endpoints
 from tests.fakes import FakeCommandRunner, completed
 

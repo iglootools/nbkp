@@ -27,24 +27,11 @@ from tenacity import (
 )
 
 from nbkp.config import SshConnectionOptions, SshEndpoint
+from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.errors import is_auth_error, ssh_connection_errors
 from nbkp.remote.hostkeys import UnknownHostKeyError
 from nbkp.remote.pool import ConnectionPool, active_pool
 from nbkp.remote.ssh import shell_join
-
-
-class ConnectionLostError(paramiko.SSHException):
-    """
-    The connection dropped after the command started, so its outcome is unknown.
-
-    A ``paramiko.SSHException``, so :func:`~nbkp.remote.errors.ssh_connection_errors`
-    classifies it as an unreachable host, as for a connection that failed to open.
-    """
-
-    def __init__(self) -> None:
-        """Build the error; it carries no fields, only what happened."""
-        super().__init__("connection lost before the command exited")
-
 
 _NO_EXIT_STATUS = -1
 """What Paramiko's ``recv_exit_status`` returns when the server sent none."""
