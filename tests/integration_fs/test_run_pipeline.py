@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
@@ -17,7 +18,7 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
 from nbkp.policy import Strictness
-from nbkp.run.pipeline import check_and_run
+from nbkp.run.pipeline import run_backup
 from nbkp.sync import (
     RunOptions,
     SyncFailureKind,
@@ -64,7 +65,9 @@ def _run(
     dry_run: bool = False,
     now: datetime = _NOW,
 ) -> list[SyncResult]:
-    pipeline = check_and_run(
+    """Run the whole pipeline as ``nbkp run`` does, its lock under the test dir."""
+    state = Path(config.volumes["dst"].path or "").parent / "state"
+    outcome = run_backup(
         config,
         RunOptions(
             clock=lambda: now,
@@ -73,7 +76,9 @@ def _run(
             strictness=Strictness.IGNORE_INACTIVE,
             dry_run=dry_run,
         ),
+        Runtime(environ={"XDG_STATE_HOME": str(state)}),
     )
+    pipeline = outcome.pipeline
     assert not pipeline.has_preflight_errors, pipeline.preflight.sync_statuses
     return pipeline.results
 

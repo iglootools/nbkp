@@ -12,6 +12,7 @@ from textwrap import dedent
 
 import pytest
 
+from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
@@ -23,7 +24,7 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
 from nbkp.policy import Strictness
-from nbkp.run.pipeline import check_and_run
+from nbkp.run.pipeline import run_backup
 from nbkp.runlock import hold_run_lock, resolve_run_lock_path
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync import RunOptions, SyncFailureKind
@@ -560,14 +561,15 @@ class TestGeneratedScriptExecution:
         config = self._with_step_1_disabled(tmp_path)
 
         result = _run_script(config, tmp_path)
-        pipeline = check_and_run(
+        pipeline = run_backup(
             config,
             RunOptions(
                 clock=lambda: _NOW,
                 platform=sys.platform,
                 resolved_endpoints={},
             ),
-        )
+            Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        ).pipeline
 
         assert "SKIPPED step-1: disabled" in result.stderr
         assert "CANCELLED step-2: upstream sync is disabled" in result.stderr
@@ -588,7 +590,7 @@ class TestGeneratedScriptExecution:
         config = self._with_step_1_disabled(tmp_path)
 
         result = _run_script(config, tmp_path, "--strictness", "ignore-none")
-        pipeline = check_and_run(
+        pipeline = run_backup(
             config,
             RunOptions(
                 clock=lambda: _NOW,
@@ -596,7 +598,8 @@ class TestGeneratedScriptExecution:
                 resolved_endpoints={},
                 strictness=Strictness.IGNORE_NONE,
             ),
-        )
+            Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        ).pipeline
 
         assert result.returncode == 0, result.stderr
         assert not pipeline.has_preflight_errors
