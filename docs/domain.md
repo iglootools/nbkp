@@ -382,12 +382,15 @@ Preflight findings fall into two categories, mirroring the problem space:
 **Strictness** decides what each category does to the run:
 
 - **`ignore-inactive`** (the default): inactive syncs are skipped silently and
-  infrastructure problems are fatal. It is the right setting for configs
-  containing drives that are only sometimes attached.
-- **`ignore-none`**: inactivity is fatal too. It suits scheduled runs where
-  everything is expected to be present.
-- **`ignore-all`**: syncs are attempted despite infrastructure errors, but never
-  one whose sentinels are not all present. Presence must still be proven.
+  infrastructure problems are fatal. It fits sources and destinations that come
+  and go, where a drive not plugged in is the normal state.
+- **`ignore-none`**: inactivity is fatal too. It fits runs a script or a timer
+  schedules expecting every drive to be there, where a missing one should be
+  reported, not skipped.
+
+No mode runs a sync with infrastructure errors: it would write to a destination
+preflight could not vouch for. See
+[Why these two modes](./internals.md#strictness).
 
 A disabled sync is fatal under none of them: nobody asked for it to run. The
 exit-code matrix: [Strictness](./internals.md#strictness).

@@ -204,9 +204,8 @@ The script behaves like `nbkp run`:
 - It checks every sync first (sentinels, tools, snapshot layout).
 - It skips inactive syncs without failing (`--strictness ignore-inactive`, the
   default).
-- It aborts on infrastructure errors before syncing anything. With
-  `--strictness ignore-all`, syncs with infrastructure errors are attempted once
-  their sentinels are present.
+- It aborts on infrastructure errors before syncing anything, under either
+  strictness.
 - It runs the syncs in dependency order, and cancels syncs downstream of a
   failed or skipped one.
 - It logs pruning failures as warnings.

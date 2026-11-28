@@ -196,10 +196,12 @@ filesystem capabilities match the configured snapshot mode.
   structure
 - **Orphan detection**: warns about SSH endpoints, volumes, and sync endpoints
   that are defined but not referenced by anything
-- **Strictness control**: three modes (`ignore-none`, `ignore-inactive`,
-  `ignore-all`) control how preflight errors affect the run and its exit code.
-  Available on `run`, `preflight check`, `preflight troubleshoot`,
-  `snapshots show` and `snapshots prune`.
+- **Strictness control**: two modes control how preflight errors affect the run
+  and its exit code. `ignore-inactive` (the default) skips the syncs whose drive
+  or host is absent, for setups where drives come and go; `ignore-none` makes
+  that fatal too, for scheduled runs that expect every drive. Available on
+  `run`, `preflight check`, `preflight troubleshoot`, `snapshots show` and
+  `snapshots prune`.
 
 ## Configuration
 
