@@ -20,7 +20,7 @@ end in the [Tutorial](tutorial.md).
   - [`sh` — generate a standalone backup shell script](#sh--generate-a-standalone-backup-shell-script)
   - [Example 2: Multi-hop chained backups](#example-2-multi-hop-chained-backups)
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
-  - [Example 4: Sami's Personal Config](#example-4-samis-personal-config)
+  - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
@@ -332,11 +332,16 @@ In the JSON output of every command, an error, failure or skip reason is a
 kebab-case token (`unlock-failed`, `destination-endpoint-inactive`,
 `no-snapshots`); the human output words it.
 
-### Example 4: Sami's Personal Config
+### Example 4: A Raspberry Pi Backup Hub
 
-A real-world example of a complex multi-volume, multi-snapshot backup setup.
+A real-world multi-volume, multi-snapshot setup, built step by step in the
+[Tutorial](tutorial.md): a macOS laptop backs up to a Raspberry Pi hub of
+LUKS-encrypted btrfs drives that nbkp unlocks and mounts, with a relay drive
+that fans the backups out to the hub's other drives. The tutorial explains each
+choice along the way, from labelling the drives to the polkit rule.
 
-See [config-examples/personal-setup.yaml](config-examples/personal-setup.yaml).
+The tutorial mirrors a real config,
+[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml).
 
 ## Mount management with udisks2
 
