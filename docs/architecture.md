@@ -376,8 +376,10 @@ Domain cores:
     snapshots, polkit rules). The issues and facts themselves are plain data in
     `issues.py`;
   - `output/` renders `check` and `troubleshoot`, including remediation text,
-    without I/O: it reads `issues.py`, never `troubleshoot.py`. It also holds
-    the sentence each problem kind is shown as (`messages.py`).
+    without I/O: it reads `issues.py`, never `troubleshoot.py`. The remediation
+    is one module per layer, as `status/` is (`remediation/ssh.py`, `volume.py`,
+    `endpoint.py`, `sync.py`), with what they share in `remediation/common.py`.
+    It also holds the sentence each problem kind is shown as (`messages.py`).
 - **`snapshots/`** — the snapshot operations: listing, creation and pruning for
   both backends (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and
   their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
