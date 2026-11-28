@@ -7,6 +7,7 @@ tunnel through its proxy chain, and are reused inside a
 """
 
 import subprocess
+import time
 from collections.abc import Callable, Hashable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -17,9 +18,16 @@ from typing import cast, override
 
 import paramiko
 from fabric import Connection  # pyright: ignore[reportMissingTypeStubs] -- fabric ships no type hints; retire when it does
+from tenacity import (
+    Retrying,
+    retry_if_exception,
+    stop_after_attempt,
+    wait_chain,
+    wait_fixed,
+)
 
 from nbkp.config import SshConnectionOptions, SshEndpoint
-from nbkp.remote.errors import ssh_connection_errors
+from nbkp.remote.errors import is_auth_error, ssh_connection_errors
 from nbkp.remote.hostkeys import UnknownHostKeyError
 from nbkp.remote.pool import ConnectionPool, active_pool
 from nbkp.remote.ssh import shell_join
@@ -281,14 +289,66 @@ def run_remote_command(
     command: list[str],
     proxy_chain: list[SshEndpoint] | None = None,
     stdin: str | None = None,
+    *,
+    idempotent: bool = False,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *command* on *server*.
 
     Reuses an open connection inside a :func:`~nbkp.remote.pool.connection_scope`, and
     connects just for this command otherwise.
+
+    An *idempotent* command (a read-only probe) whose connection drops is run again
+    on a fresh connection, after 1 s and then 3 s, when the host has answered during
+    this scope: a host that never answered is most likely absent, and absence must
+    stay quick to detect. A refused authentication is never retried, and neither is a
+    command that is not *idempotent*: it may have done its work before the drop. A
+    command that returns, whatever its exit status, is never retried: that is its
+    answer.
     """
-    cmd_string = shell_join(command)
+    attempt = partial(_run_once, server, proxy_chain, shell_join(command), stdin)
+    if not idempotent:
+        return attempt()
+    return Retrying(
+        stop=stop_after_attempt(3),
+        # Long enough for a Wi-Fi roam or a NAT rebinding to settle, short enough
+        # that a host gone for good costs a few seconds, not a run.
+        wait=wait_chain(wait_fixed(1), wait_fixed(3)),
+        retry=retry_if_exception(
+            partial(_worth_retrying, server=server, proxy_chain=proxy_chain),
+        ),
+        reraise=True,
+        sleep=sleep,
+    )(attempt)
+
+
+def _worth_retrying(
+    error: BaseException,
+    *,
+    server: SshEndpoint,
+    proxy_chain: list[SshEndpoint] | None,
+) -> bool:
+    """Tell whether *error* is a dropped connection to a host that has answered."""
+    if not isinstance(error, ssh_connection_errors()):
+        # A programming error, not a transport failure: let it through.
+        return False
+    if is_auth_error(error):
+        # The host answered and refused us: asking again gets the same answer.
+        return False
+    if isinstance(error, ConnectionLostError):
+        # The connection opened, then dropped mid-command.
+        return True
+    pool = active_pool()
+    return pool is not None and pool.has_answered(_pool_key(server, proxy_chain))
+
+
+def _run_once(
+    server: SshEndpoint,
+    proxy_chain: list[SshEndpoint] | None,
+    cmd_string: str,
+    stdin: str | None,
+) -> subprocess.CompletedProcess[str]:
     pool = active_pool()
     if pool is None:
         opened = _open_connection(server, proxy_chain)
@@ -320,7 +380,8 @@ def _run_pooled(
         return _run_on_connection(opened.target, cmd_string, stdin)
     except ConnectionLostError:
         # The command started and may have done its work (an unlock, a delete):
-        # running it again is not safe.
+        # only run_remote_command may run it again, and only when its caller
+        # declared it idempotent.
         pool.discard(key)
         raise
     except OSError, EOFError, paramiko.SSHException:

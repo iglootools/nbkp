@@ -41,6 +41,8 @@ class CommandCall:
     stdin: str | None
     endpoint: ResolvedEndpoint | None
     """Where a remote volume's command was routed (``None`` for a local one)."""
+    idempotent: bool = False
+    """Whether the caller declared the command safe to retry."""
 
 
 @dataclass(frozen=True)
@@ -87,9 +89,16 @@ class FakeCommandRunner:
         resolved_endpoints: ResolvedEndpoints,
         *,
         stdin: str | None = None,
+        idempotent: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append(
-            CommandCall(cmd, volume, stdin, resolved_endpoints.get(volume.slug)),
+            CommandCall(
+                cmd,
+                volume,
+                stdin,
+                resolved_endpoints.get(volume.slug),
+                idempotent,
+            ),
         )
         response = self._response_for(cmd, volume)
         if isinstance(response, Exception):
@@ -193,6 +202,7 @@ def refuse_volume_command(
     resolved_endpoints: ResolvedEndpoints,  # noqa: ARG001 -- likewise
     *,
     stdin: str | None = None,  # noqa: ARG001 -- likewise
+    idempotent: bool = False,  # noqa: ARG001 -- likewise
 ) -> subprocess.CompletedProcess[str]:
     """Fail the test on any command: a VolumeCommandRunner that must not run."""
     raise UnexpectedCommandError(cmd)

@@ -29,11 +29,15 @@ class RemoteCommandRunner(Protocol):
         command: list[str],
         proxy_chain: list[SshEndpoint] | None = None,
         stdin: str | None = None,
+        *,
+        idempotent: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         """
         Run *command* on *server* and return its result.
 
         *stdin* is fed to the command; a non-zero exit is returned, not raised.
+        *idempotent* says the command is safe to run again (a read-only probe), so
+        a dropped connection may be retried.
         """
         ...
 
@@ -44,10 +48,16 @@ def run_on_volume(
     resolved_endpoints: ResolvedEndpoints,
     *,
     stdin: str | None = None,
+    idempotent: bool = False,
     run_remote: RemoteCommandRunner | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd* on the host holding *volume*.
+
+    *idempotent* says *cmd* is safe to run again (a read-only probe): a remote
+    command whose connection drops is then retried (see
+    :func:`~nbkp.remote.fabricssh.run_remote_command`). A local command has no
+    connection to lose, so it runs once either way.
 
     *run_remote* runs a remote volume's command; ``None`` means
     :func:`~nbkp.remote.fabricssh.run_remote_command`, named only when called so that a
@@ -61,6 +71,7 @@ def run_on_volume(
                 cmd,
                 ep.proxy_chain,
                 stdin=stdin,
+                idempotent=idempotent,
             )
         case LocalVolume():
             # stdin=None leaves stdin inherited, as when it is omitted.
@@ -88,11 +99,14 @@ class VolumeCommandRunner(Protocol):
         resolved_endpoints: ResolvedEndpoints,
         *,
         stdin: str | None = None,
+        idempotent: bool = False,
     ) -> subprocess.CompletedProcess[str]:
         """
         Run *cmd* on the host holding *volume* and return its result.
 
         *stdin* is fed to the command; a non-zero exit is returned, not raised.
+        *idempotent* says *cmd* is safe to run again (a read-only probe); only
+        such a command is retried when its connection drops.
         """
         ...
 

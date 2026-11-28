@@ -31,6 +31,7 @@ class _RemoteCall:
     command: list[str]
     proxy_chain: list[SshEndpoint] | None
     stdin: str | None
+    idempotent: bool = False
 
 
 class _RecordingRemote:
@@ -43,8 +44,10 @@ class _RecordingRemote:
         command: list[str],
         proxy_chain: list[SshEndpoint] | None = None,
         stdin: str | None = None,
+        *,
+        idempotent: bool = False,
     ) -> subprocess.CompletedProcess[str]:
-        self.calls.append(_RemoteCall(server, command, proxy_chain, stdin))
+        self.calls.append(_RemoteCall(server, command, proxy_chain, stdin, idempotent))
         return completed(stdout="out")
 
 
@@ -62,6 +65,20 @@ class TestRunOnVolume:
 
         assert result.stdout == "out"
         assert remote.calls == [_RemoteCall(_NAS, ["ls", "/backup"], [_BASTION], "pw")]
+
+    def test_passes_on_that_a_command_is_idempotent(self) -> None:
+        remote = _RecordingRemote()
+
+        run_on_volume(
+            ["ls", "/backup"],
+            _REMOTE,
+            _RESOLVED,
+            idempotent=True,
+            run_remote=remote,
+        )
+
+        [call] = remote.calls
+        assert call.idempotent is True
 
     def test_local_runs_a_subprocess(self) -> None:
         vol = LocalVolume(slug="data", path="/mnt/data")

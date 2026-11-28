@@ -26,6 +26,7 @@ dependencies = [
   "rich>=15.0,<16.0",
   "platformdirs>=4.11.0,<5.0",
   "mermaid-ascii-diagrams>=0.1.1,<0.2",
+  "tenacity>=9.2.1,<10.0",
 ]
 dynamic = ["version"]
 

@@ -46,6 +46,7 @@ class ConnectionPool:
     def __init__(self) -> None:
         """Build an empty pool."""
         self._connections: dict[Hashable, Closeable] = {}
+        self._answered: set[Hashable] = set()
         self._lock = threading.Lock()
 
     def get_or_open(
@@ -66,7 +67,18 @@ class ConnectionPool:
             else:
                 opened = open_()
                 self._connections[key] = opened
+                self._answered.add(key)
                 return (opened, False)
+
+    def has_answered(self, key: Hashable) -> bool:
+        """
+        Return whether a connection for *key* has opened during this scope.
+
+        It stays true after the connection is discarded: the host was reachable once,
+        so a later failure is a dropped connection, not an absent host.
+        """
+        with self._lock:
+            return key in self._answered
 
     def discard(self, key: Hashable) -> None:
         """Close and forget the connection for *key*, if any."""
