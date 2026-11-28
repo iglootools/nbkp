@@ -76,6 +76,9 @@ jobs:
           # renovate: datasource=github-releases depName=jdx/mise
           version: 2026.11.12
           install_args: python uv
+          # No cache in a publishing job: a poisoned entry would build the release
+          # (workflows.md › Turn the mise cache off, in iglootools/common).
+          cache: false
       # Build the release tag, never whatever the branch head has become: a manual re-run
       # from main after a newer merge would otherwise publish that commit under the release's
       # name. A `release` run also completes successfully when it released nothing (a dry run,
