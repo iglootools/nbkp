@@ -9,8 +9,8 @@ among them
 [Build serialized test data from the models](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#build-serialized-test-data-from-the-models)
 and choosing a backend such as the keyring's through the library's own API
 (`keyring.set_keyring`). The patches nbkp allows are listed in
-[docs/guidelines.md › Tests](../guidelines.md#tests); the test suites and
-the testing strategy, which assigns each new behaviour's test to a suite as
+[docs/guidelines.md › Tests](../guidelines.md#tests); the test suites and the
+testing strategy, which assigns each new behaviour's test to a suite as
 [general.md › Give every new behaviour a test](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#give-every-new-behaviour-a-test)
 asks, are in
 [building-and-testing.md](../building-and-testing.md#testing-strategy).
@@ -19,8 +19,8 @@ asks, are in
 
 ### Keep real rsync, ssh and btrfs out of the unit tests
 
-Unit tests run every external call against fakes; the Docker-enabled
-integration tests cover the real interactions.
+Unit tests run every external call against fakes; the Docker-enabled integration
+tests cover the real interactions.
 
 **Why:** the unit suite then runs anywhere, with no external dependencies, and
 fast enough for every commit.

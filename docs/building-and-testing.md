@@ -199,8 +199,8 @@ testkit ([`entrypoint.sh`](../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
   (it would yank live siblings' devices); it only detaches loops whose backing
   file is `(deleted)`, as a best-effort reap of orphans from killed runs.
 
-Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote
-paths between tests, keeping them independent.
+Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote paths
+between tests, keeping them independent.
 
 Keep xdist's default `load` scheduling. `--dist worksteal` moves queued tests
 between workers, which makes `TestLuksLifecycle` fail (`device not plugged in`):

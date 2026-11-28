@@ -49,8 +49,8 @@ duration type.
 OpenSSH and Paramiko option names they map to; the unit is in each field's
 description and the config reference.
 
-**Retires when:** a major release accepts durations with a unit (`10s`),
-keeping a bare number as seconds.
+**Retires when:** a major release accepts durations with a unit (`10s`), keeping
+a bare number as seconds.
 
 ### Keep the btrfs test image's Python on the dockerfile manager
 

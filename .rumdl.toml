@@ -5,6 +5,9 @@
 # Off by default, which leaves every long line a warning only a hand edit can fix. On, `rumdl fmt`
 # rewraps prose to the default 80 columns.
 reflow = true
+# Also join lines that edits left short, not only split long ones: otherwise a paragraph
+# edited a sentence at a time keeps every ragged break it gained.
+reflow-mode = "normalize"
 # A code block cannot be rewrapped without changing what it shows: a command, a config file, a
 # log line.
 code-blocks = false

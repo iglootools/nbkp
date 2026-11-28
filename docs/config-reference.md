@@ -217,11 +217,11 @@ fingerprint it shows against the host's own
 `ssh-keyscan` when the fingerprint is checked another way. With
 `strict-host-key-checking: false`, any key is accepted. OpenSSH, behind rsync,
 records a new key in the known-hosts file; nbkp's own checks accept it for the
-run without recording it. Setting
-`strict-host-key-checking: false` together with `known-hosts-file: /dev/null`
-fully disables host key verification and persistence, which suits ephemeral
-hosts whose keys change on reprovisioning. `key` and `known-hosts-file` are
-`~`-expanded at load time. The resulting SSH flags are listed in
+run without recording it. Setting `strict-host-key-checking: false` together
+with `known-hosts-file: /dev/null` fully disables host key verification and
+persistence, which suits ephemeral hosts whose keys change on reprovisioning.
+`key` and `known-hosts-file` are `~`-expanded at load time. The resulting SSH
+flags are listed in
 [SSH transport](./internals.md#ssh-transport).
 
 <!-- rumdl-disable -->
@@ -299,12 +299,12 @@ activates snapshot creation after each successful sync.
 
 **Rsync options** — `compress` and `checksum` are opt-in flags.
 `default-options-override` replaces the default flags, but never the sentinel
-filters; `extra-options`
-appends flags after them. Why `--hard-links` is not a default:
+filters; `extra-options` appends flags after them. Why `--hard-links` is not a
+default:
 [Rsync Defaults](./internals.md#rsync-defaults).
 
-**Vanished files** — When a file disappears from the source between rsync's
-scan and its transfer, rsync copies everything else and exits with code 24. By
+**Vanished files** — When a file disappears from the source between rsync's scan
+and its transfer, rsync copies everything else and exits with code 24. By
 default (`vanished-files: fail`) the sync fails like any other rsync error: a
 new hard-link snapshot is discarded, `latest` stays where it was, and downstream
 syncs are cancelled. With `vanished-files: warn` the sync succeeds: its snapshot
@@ -412,8 +412,8 @@ Checked when the config is loaded, before anything runs:
   (`slug-mismatch`), since some lookups go by key and others by slug.
 - No SSH endpoint may be named `localhost` (`reserved-slug`): preflight reports
   the machine nbkp runs on under that name, and an endpoint sharing it would be
-  checked as the same host as the local volumes. The endpoint's `host` may
-  still be `localhost`.
+  checked as the same host as the local volumes. The endpoint's `host` may still
+  be `localhost`.
 - Every key must be one this page documents: an unknown key, such as a misspelt
   `max-snapshot` or `hard-link-snapshot`, is rejected (`extra_forbidden`) with
   its location, rather than ignored while its section falls back to the

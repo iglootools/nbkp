@@ -172,8 +172,8 @@ running them. Endpoints are resolved once, at generation time (`--location`,
 `--exclude-location` and `--network` apply then): a sync with a remote volume
 whose SSH endpoints are all at an excluded location is generated as always
 inactive, the way `nbkp run` skips it. Volumes with mount management must be
-mounted beforehand (`nbkp disks mount`), and before the script is generated
-when their config omits `path`: the script cannot discover a mountpoint, so `sh`
+mounted beforehand (`nbkp disks mount`), and before the script is generated when
+their config omits `path`: the script cannot discover a mountpoint, so `sh`
 writes in the one each such volume has at that moment. If udisks later mounts
 the drive somewhere else, the script reports that volume's syncs inactive until
 you generate it again. A volume set up with a fixed mountpoint (an fstab entry
@@ -504,8 +504,8 @@ nbkp preflight troubleshoot
 - **Generated scripts take the mountpoint of the moment.** `nbkp sh` cannot
   leave a discovered mountpoint for later, so it writes in where the drive is
   mounted when the script is generated. Generate the script again if the label,
-  the user or the host changes where udisks mounts it, or use the fstab
-  (Option A) model for a script that never needs regenerating.
+  the user or the host changes where udisks mounts it, or use the fstab (Option
+  A) model for a script that never needs regenerating.
 - **Wrong-drive safety comes from UUID + sentinel.** udisks mounts strictly by
   UUID, so the correct physical device is always selected regardless of where it
   lands. The `.nbkp-vol` sentinel then confirms the mounted content is the

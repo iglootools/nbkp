@@ -72,20 +72,19 @@ special filesystem commands are needed for creation or pruning.
 **Pruning** — When `max-snapshots` is set, old snapshots beyond the limit are
 removed after each `run`. The snapshot that `latest` points to is never pruned:
 if `latest` exists but cannot be read, pruning stops with an error rather than
-proceeding without that protection. Snapshots newer than the one `latest`
-points to are neither counted toward the limit nor pruned: they are left by
-failed syncs, possibly incomplete, and counting them would cost complete
-snapshots their place; orphan cleanup removes the hard-link ones. When a
-deletion fails partway, the snapshots
-already deleted are still reported (`pruned_paths` in `run`, `deleted` in
-`snapshots prune`, whose `kept` is then counted afresh). A count that fails
-after the deletions is the result's error, with `kept` unknown (`null` in JSON,
-`?` in the table), never 0. Pruning can also be
-triggered manually with the `snapshots prune` command. Deleting a btrfs snapshot
-first clears its read-only flag, which `user_subvol_rm_allowed` requires. When
-the delete then fails, nbkp sets the flag again, so a snapshot that stays is
-never left writable; the error's message says whether that worked, and the
-generated script logs a warning when it did not.
+proceeding without that protection. Snapshots newer than the one `latest` points
+to are neither counted toward the limit nor pruned: they are left by failed
+syncs, possibly incomplete, and counting them would cost complete snapshots
+their place; orphan cleanup removes the hard-link ones. When a deletion fails
+partway, the snapshots already deleted are still reported (`pruned_paths` in
+`run`, `deleted` in `snapshots prune`, whose `kept` is then counted afresh). A
+count that fails after the deletions is the result's error, with `kept` unknown
+(`null` in JSON, `?` in the table), never 0. Pruning can also be triggered
+manually with the `snapshots prune` command. Deleting a btrfs snapshot first
+clears its read-only flag, which `user_subvol_rm_allowed` requires. When the
+delete then fails, nbkp sets the flag again, so a snapshot that stays is never
+left writable; the error's message says whether that worked, and the generated
+script logs a warning when it did not.
 
 **Orphan cleanup** — Hard-link syncs detect and clean up orphaned snapshot
 directories before each run. An orphan is a `snapshots/{timestamp}/` directory
@@ -97,18 +96,17 @@ complete one and pass for complete. An orphan that cannot be removed fails the
 sync (`failure`: `orphan-cleanup`) before a new snapshot is made: the new one
 would move `latest` past the orphan, out of the cleanup's reach, and retention
 and `snapshots show` would then count the incomplete tree as a backup. When
-`latest` is absent, the cleanup deletes
-nothing and records an `orphan-cleanup` warning: nbkp never removes the link
-(`init` points it at `/dev/null`), so its absence is outside damage, and the
-snapshots may well be complete. Preflight reports the missing link, so only
-`--strictness ignore-all` attempts such a sync. The generated script does the
-same: it removes every snapshot when `latest` points to `/dev/null`, fails the
-sync when a removal fails, and skips the cleanup when it cannot read `latest`.
-After a failed rsync
-the new snapshot directory is also removed straight away. Btrfs snapshots do not
-need orphan cleanup because snapshots are created atomically from a complete
-sync to `staging/` — a failed sync leaves `staging/` in a partial state but
-never creates a snapshot directory.
+`latest` is absent, the cleanup deletes nothing and records an `orphan-cleanup`
+warning: nbkp never removes the link (`init` points it at `/dev/null`), so its
+absence is outside damage, and the snapshots may well be complete. Preflight
+reports the missing link, so only `--strictness ignore-all` attempts such a
+sync. The generated script does the same: it removes every snapshot when
+`latest` points to `/dev/null`, fails the sync when a removal fails, and skips
+the cleanup when it cannot read `latest`. After a failed rsync the new snapshot
+directory is also removed straight away. Btrfs snapshots do not need orphan
+cleanup because snapshots are created atomically from a complete sync to
+`staging/` — a failed sync leaves `staging/` in a partial state but never
+creates a snapshot directory.
 
 **Snapshots only move forward** — A new snapshot must be named after the one
 `latest` designates. When the clock is behind it (a host whose clock is not yet
@@ -220,14 +218,14 @@ When another command holds the lock, the command stops before mounting,
 prompting for a passphrase or checking anything and exits 1 with
 `another nbkp command (a run, a mount, a prune, …) is in progress` on stderr, or
 a JSON `{"error": ...}` object (reason `run-in-progress`, with `lock_path`)
-under `-o json`: wait for the other command to finish. A command that holds
-the lock only to mount (a dry run, a check, `snapshots show`) also says that
-`--no-mount` lets it run alongside. A lock file that cannot
-be created or locked fails the same way (reason `run-lock-unavailable`) rather
-than running unprotected. The lock goes with the process, so a command that is
-killed releases it; there is no stale lock to remove. The lock is per user and
-per machine: commands on two machines writing one destination, or run as two
-users, are not kept apart.
+under `-o json`: wait for the other command to finish. A command that holds the
+lock only to mount (a dry run, a check, `snapshots show`) also says that
+`--no-mount` lets it run alongside. A lock file that cannot be created or locked
+fails the same way (reason `run-lock-unavailable`) rather than running
+unprotected. The lock goes with the process, so a command that is killed
+releases it; there is no stale lock to remove. The lock is per user and per
+machine: commands on two machines writing one destination, or run as two users,
+are not kept apart.
 
 The generated script takes the same lock with `flock -n` on the same path
 (resolved on the host that runs the script), so it and the commands above
@@ -640,10 +638,10 @@ Checks include:
   have is computed once per host, from every selected sync with an endpoint on
   it: one btrfs-snapshot endpoint makes `btrfs` and `findmnt` required for the
   whole host, so a host missing them fails its plain and hard-link syncs too.
-  This is deliberate. Tool presence is a property of the host, probed once,
-  and a host that cannot serve one of its configured syncs is a setup error to
-  fix rather than a partial success to report. `--sync` narrows the selection,
-  and with it the requirement, to the syncs given.
+  This is deliberate. Tool presence is a property of the host, probed once, and
+  a host that cannot serve one of its configured syncs is a setup error to fix
+  rather than a partial success to report. `--sync` narrows the selection, and
+  with it the requirement, to the syncs given.
 - **Btrfs readiness** — Correct filesystem type, subvolume existence, mount
   options, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
@@ -753,11 +751,11 @@ and suggests the matching `nbkp preflight troubleshoot` command — same config
 file (relative to the current directory), endpoint-selection flags,
 `--strictness` and `--no-mount` — for step-by-step fixes. It cannot carry
 `--sync`, which `troubleshoot` does not take. In JSON mode the command is the
-`hint` field.
-`preflight check`, `snapshots show` / `prune` (when a sync failed preflight)
-and `disks mount` / `umount` (when a volume failed) print the same suggestion,
-carrying the flags each of them takes; the last three in human output only:
-their JSON output is a bare list, with no object to carry a `hint` field.
+`hint` field. `preflight check`, `snapshots show` / `prune` (when a sync failed
+preflight) and `disks mount` / `umount` (when a volume failed) print the same
+suggestion, carrying the flags each of them takes; the last three in human
+output only: their JSON output is a bare list, with no object to carry a `hint`
+field.
 
 **`snapshots show` / `snapshots prune`** — accept the same `--strictness`. A
 sync without snapshots (or, for prune, without `max-snapshots`) is skipped. A
@@ -1015,10 +1013,10 @@ kinds:
 
 - **Read-only probes**: `test`, `ls`, `readlink`, `stat`, `df`, `mount`,
   `findmnt`, `lsblk`, `btrfs property get`, `udisksctl status`,
-  `rsync --version`, `udevadm settle`, the remote tool lookup, and the
-  read-only `sh -c` checks of preflight and the mount checks. Running one
-  again changes nothing, so it is always safe to retry. They are most of
-  preflight, device detection and snapshot listing.
+  `rsync --version`, `udevadm settle`, the remote tool lookup, and the read-only
+  `sh -c` checks of preflight and the mount checks. Running one again changes
+  nothing, so it is always safe to retry. They are most of preflight, device
+  detection and snapshot listing.
 - **Actions whose end state is the same however often they run**: udisks'
   unlock, mount, unmount and lock. Running one again is safe in effect but not
   word for word: a second unlock fails with "already unlocked". The retry is
@@ -1028,9 +1026,8 @@ kinds:
   connection; the next scheduled run is their retry.
 
 A call site declares that its command is safe to retry by passing
-`idempotent=True` to the volume command runner. Nothing else is retried, and
-the test fakes record the flag, so a test can check which commands a run may
-retry.
+`idempotent=True` to the volume command runner. Nothing else is retried, and the
+test fakes record the flag, so a test can check which commands a run may retry.
 
 What is retried, and when:
 
@@ -1054,11 +1051,11 @@ hosts have answered, for the whole `nbkp` invocation.
 again gets the same answer. A **local command** has no connection to lose and
 runs once.
 
-**A mount step redone after a drop does only what is left.** The steps start
-by reading the device state, so a redo sees what the lost command did: an
-unlock that went through before the connection dropped is not repeated, and the
-redo goes straight to the mount. A host that cannot be reached at all is not
-redone, since its probes have already retried it.
+**A mount step redone after a drop does only what is left.** The steps start by
+reading the device state, so a redo sees what the lost command did: an unlock
+that went through before the connection dropped is not repeated, and the redo
+goes straight to the mount. A host that cannot be reached at all is not redone,
+since its probes have already retried it.
 
 **The cost is bounded.** A probe that keeps failing waits 4 s in all before it
 reports the host unreachable; a mount step that keeps dropping waits 4 s more

@@ -81,10 +81,10 @@ to each for the hard parts:
   guard, not an external tool: a sync runs only when all its sentinels are
   present, so an unmounted or wrong drive is skipped rather than written to:
   [Sentinels](./domain.md#sentinels-presence-is-proven).
-- **util-linux / coreutils** (`findmnt`, `lsblk`, `stat`, `test`, …) —
-  the small probes behind preflight and mount discovery: `findmnt` (where a
-  device is mounted + live mount options), `lsblk` (the unlocked cleartext
-  device), `stat` (btrfs detection). Their availability is itself checked:
+- **util-linux / coreutils** (`findmnt`, `lsblk`, `stat`, `test`, …) — the small
+  probes behind preflight and mount discovery: `findmnt` (where a device is
+  mounted + live mount options), `lsblk` (the unlocked cleartext device), `stat`
+  (btrfs detection). Their availability is itself checked:
   [Pre-flight Checks](./internals.md#pre-flight-checks); the full command list
   is in the
   [External Commands Reference](./internals.md#external-commands-reference).
@@ -239,22 +239,21 @@ dependencies; the contracts are what reject a new import that breaks a rule:
 - **Decisions live in core, display in `output` modules.** `policy` holds
   `Strictness`, `Severity` and `classify_severity` — whether a finding is fatal
   — and is what core modules (`sync/`, `run/`, `preflight/`, `disks/`) import.
-  `theme/` holds the visual vocabulary those modules share (severity symbols
-  and styles, and the dry-run labels); core modules import neither it nor
-  `rich` / `typer`. The `prompt` credential
-  provider gets its terminal prompt injected as a `Runtime` port, whose real one
-  is in `cliwiring/credentials.py`. The two-way edges between `cliwiring/` and
-  the modules in the graph above are between a module's `cli/` subpackage and
-  `cliwiring/`, never with the module's core: the sub-apps sit above
-  `cliwiring/`, the module cores below it. Importing a core package
-  (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich nor Typer:
-  presentation is imported explicitly from `output` modules. Those may import
-  Rich and `theme/` but not Typer, `cliwiring/` or any `cli/` package. Core
-  code never imports an `output` module, its own included: the "Only
-  presentation code imports output modules" contract allows only `cli/`
-  packages, `cliwiring/`, `theme/` and other `output` modules to. Likewise
-  "Only the root app imports a CLI sub-app" keeps a core module off its own
-  `cli/` package, an edge the forbidden contract skips because source and target
+  `theme/` holds the visual vocabulary those modules share (severity symbols and
+  styles, and the dry-run labels); core modules import neither it nor `rich` /
+  `typer`. The `prompt` credential provider gets its terminal prompt injected as
+  a `Runtime` port, whose real one is in `cliwiring/credentials.py`. The two-way
+  edges between `cliwiring/` and the modules in the graph above are between a
+  module's `cli/` subpackage and `cliwiring/`, never with the module's core: the
+  sub-apps sit above `cliwiring/`, the module cores below it. Importing a core
+  package (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich
+  nor Typer: presentation is imported explicitly from `output` modules. Those
+  may import Rich and `theme/` but not Typer, `cliwiring/` or any `cli/`
+  package. Core code never imports an `output` module, its own included: the
+  "Only presentation code imports output modules" contract allows only `cli/`
+  packages, `cliwiring/`, `theme/` and other `output` modules to. Likewise "Only
+  the root app imports a CLI sub-app" keeps a core module off its own `cli/`
+  package, an edge the forbidden contract skips because source and target
   overlap. `tests/test_core_imports.py` asserts the outcome as well, by
   importing every core module, testkits and `demo/seed.py` included, in a fresh
   interpreter and checking that neither Rich nor Typer loaded.
@@ -263,8 +262,8 @@ dependencies; the contracts are what reject a new import that breaks a rule:
   models (`remote/endpoints.py`) and the algorithm (`remote/resolution.py`) —
   lives in `remote/`; config's display code takes the selected endpoints through
   a structural protocol rather than importing them. Transport primitives
-  (`run_on_volume`, `check_command_available`) are in `remote/dispatch.py`;
-  host probes (sentinels, directories, symlinks, rsync version) are in
+  (`run_on_volume`, `check_command_available`) are in `remote/dispatch.py`; host
+  probes (sentinels, directories, symlinks, rsync version) are in
   `preflight/probes.py`, which also holds the reads `snapshots/` shares with
   preflight: listing an endpoint's `snapshots/` and reading a symlink. Each
   caller wraps them with its own error policy.
@@ -315,12 +314,11 @@ Domain cores:
 - **`disks/`** — the udisks mount lifecycle: device detection and observation
   (`detection.py`, `observation.py`), unlock/mount/umount/lock (`udisks.py`,
   `mounting.py`), dry-run planning (`plan.py`), mount checks, and polkit rule
-  generation (`auth.py`). `session.py` runs a command's whole mount session:
-  run lock, passphrase prefetch, mount, the command's work, umount; below it,
-  the same minus the lock, for callers that bring their own passphrases.
-  `check`, `troubleshoot` and `snapshots prune` reach it through
-  `cliwiring/mount.py` (`managed_mount_or_exit`), which adds the progress bars
-  and the error reports.
+  generation (`auth.py`). `session.py` runs a command's whole mount session: run
+  lock, passphrase prefetch, mount, the command's work, umount; below it, the
+  same minus the lock, for callers that bring their own passphrases. `check`,
+  `troubleshoot` and `snapshots prune` reach it through `cliwiring/mount.py`
+  (`managed_mount_or_exit`), which adds the progress bars and the error reports.
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
   observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,

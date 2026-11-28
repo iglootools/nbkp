@@ -38,8 +38,8 @@ behavior.
   source endpoint, syncs are automatically ordered topologically
 - **Failure propagation**: a failed sync cancels all downstream dependents;
   independent syncs continue normally
-- **Dry-run mode**: preview what would happen without making changes; the
-  output is labeled `[dry-run]`, and its JSON carries `"dry_run": true`.
+- **Dry-run mode**: preview what would happen without making changes; the output
+  is labeled `[dry-run]`, and its JSON carries `"dry_run": true`.
   `run --dry-run` also lists the rsync and snapshot commands a real run would
   execute for each active sync
 - **Real-time progress**: four display modes (none, overall, per-file, full)
@@ -63,8 +63,8 @@ incremental history with automatic pruning.
   incremental snapshots on any filesystem supporting hard links (ext4, xfs,
   btrfs, etc.). On a remote host, the filesystem type is read with GNU
   `stat -f`: a remote macOS host's BSD `stat` cannot answer, so snapshot
-  destinations there are reported as `vol-fs-type-unknown` (local macOS
-  volumes are probed with `df` and `mount` instead)
+  destinations there are reported as `vol-fs-type-unknown` (local macOS volumes
+  are probed with `df` and `mount` instead)
 - **Automatic pruning**: configurable `max-snapshots` limit, pruned after each
   run
 - **Safety**: `latest` symlink only updated after successful sync; orphaned
@@ -208,8 +208,8 @@ time with detailed error messages.
 - **Pydantic validation**: structured errors with context for invalid configs
 - **Config display**: `config show` renders parsed config as tables or JSON
 - **Graph visualization**: `ordering graph -o` displays the backup chain as a
-  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn
-  as ASCII art (`mermaid-ascii`)
+  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn as
+  ASCII art (`mermaid-ascii`)
 - **Cross-reference validation**: circular `extends` and `proxy-jump` chains,
   unique (volume, subdir) per endpoint, unique destination per sync — all
   detected at load time
