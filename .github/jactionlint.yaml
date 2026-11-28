@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/jactionlint/main/schema/jactionlint-config.json
+# jactionlint's default profile; see workflows.md › Lint every workflow with jactionlint in
+# iglootools/common.
+ignores:
+  - rule: dangerous-triggers
+    file: .github/workflows/publish.yml
+    reason: >-
+      workflow_run names only this repository's own release workflow, which
+      needs write access to start; see pypi-publishing.md in iglootools/common.

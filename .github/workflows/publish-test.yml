@@ -60,6 +60,9 @@ jobs:
         with:
           # renovate: datasource=github-releases depName=jdx/mise
           version: 2026.11.12
+          # No cache in a publishing job: a poisoned entry would build the release
+          # (workflows.md › Turn the mise cache off, in iglootools/common).
+          cache: false
       # A throwaway version, <last release>.dev<UTC time>, since Test PyPI refuses one it has
       # seen; why it starts from the base release is in the command's module,
       # iglootools.python.devversion. UV_DYNAMIC_VERSIONING_BYPASS is consulted before any VCS

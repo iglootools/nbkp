@@ -74,7 +74,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-fmt` | Check that every file is formatted (fix with `mise run fmt`) |
 | `mise run lint-fmt-dprint` | Check that the JSON, TOML, YAML and Dockerfiles are formatted (fix with `mise run fmt-dprint`) |
 | `mise run lint-fmt-ruff` | Check that the Python is formatted (fix with `mise run fmt-ruff`) |
-| `mise run lint-github-actions` | Lint the tracked GitHub Actions workflows with actionlint |
+| `mise run lint-github-actions` | Lint the tracked GitHub Actions workflows with jactionlint |
 | `mise run lint-lock-mise` | Check that mise.lock is up to date with mise.toml |
 | `mise run lint-lock-uv` | Check that uv.lock is up to date with pyproject.toml |
 | `mise run lint-markdown` | Lint the Markdown with rumdl (configured in .rumdl.toml; fix what it can with `mise run fmt-rumdl`) |
