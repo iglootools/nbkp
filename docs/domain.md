@@ -137,15 +137,16 @@ unambiguous:
 
 - **One endpoint per location.** No two sync endpoints may point at the same
   `(volume, subdir)`, nor may one be nested inside another on the same volume.
-  (Only within a volume: two volumes whose paths overlap are not detected, so
-  keep volumes disjoint.) Otherwise two endpoints could disagree about the
-  snapshot layout of one directory, and nbkp could not tell that a sync writing
-  into one feeds a sync reading from the other.
+  Otherwise two endpoints could disagree about the snapshot layout of one
+  directory, and nbkp could not tell that a sync writing into one feeds a sync
+  reading from the other. The check works only within a volume: two volumes
+  whose paths overlap are not detected, so keep volumes disjoint.
 - **Snapshot mode belongs to the location.** It describes how the directory is
-  laid out on disk, so it is configured on the endpoint, and its meaning depends
-  on the role: as a destination, it means "take a snapshot after each successful
-  sync"; as a source, it means "read from the latest snapshot, not from the live
-  directory".
+  laid out on disk, so it is configured on the endpoint. Its meaning depends on
+  the role:
+  - As a destination, it means "take a snapshot after each successful sync".
+  - As a source, it means "read from the latest snapshot, not from the live
+    directory".
 
 ### Sync
 
@@ -169,12 +170,13 @@ Each side of a sync is local or remote, giving four combinations:
 | remote → local | host → orchestrator over SSH |
 | remote → remote, **same host** | entirely on the host; the orchestrator only drives it |
 
-Remote → remote across *different* hosts is rejected: the orchestrator's
+Remote → remote across *different* hosts is rejected. The orchestrator's
 credentials describe how *it* reaches each host, not how hosts reach each other.
-Two syncs through a local volume achieve the same result. Since an endpoint is a
-route rather than a machine, "same host" is checked on routes: both volumes must
-offer the same SSH endpoints in the same order, so that runtime selection cannot
-send each side down a different one.
+Two syncs through a local volume achieve the same result.
+
+"Same host" is checked on routes, since an endpoint is a route rather than a
+machine. Both volumes must offer the same SSH endpoints in the same order. That
+way, runtime selection cannot send each side down a different one.
 
 ## The Backup Graph
 
@@ -228,13 +230,16 @@ endpoint sentinels.
 ### Network Context: Choosing a Route
 
 A remote volume may list several candidate SSH endpoints. At each run, nbkp
-picks one: it discards endpoints whose hostname does not resolve, then narrows
-by the operator's hints — the current **location** (`--location home`,
-`--exclude-location travel`) and **network type** (`--network private` for LAN,
-`public` for WAN). Hints are soft: a filter that would leave a volume with no
-candidate is ignored for that volume rather than failing the run. A location no
-endpoint in the config declares, on the other hand, is rejected as a typo before
-anything runs.
+picks one:
+
+1. It discards endpoints whose hostname does not resolve.
+2. It narrows the rest by the operator's hints:
+   - the current **location** (`--location home`, `--exclude-location travel`)
+   - the **network type** (`--network private` for LAN, `public` for WAN)
+
+Hints are soft. A filter that would leave a volume with no candidate is ignored
+for that volume rather than failing the run. A location no endpoint in the
+config declares, on the other hand, is rejected as a typo before anything runs.
 
 The one hard filter: when *every* candidate endpoint of a volume is in an
 excluded location, the volume is skipped outright, with no SSH attempt, and its
@@ -259,10 +264,10 @@ prefetch passphrases → unlock (LUKS) → mount → … syncs … → unmount �
   `path` and the host's `/etc/fstab` maps the device there, or the path is
   omitted and nbkp discovers wherever the system mounted it.
 - **Passphrases stay with the orchestrator.** A LUKS volume names a
-  `passphrase-id`; the passphrase is fetched from a **credential provider** on
-  the orchestrator (the OS keyring by default; also environment variable,
-  external command such as `pass`, or interactive prompt) and sent to the host
-  only for the unlock. Servers store none.
+  `passphrase-id`. The passphrase is fetched from a **credential provider** on
+  the orchestrator: the OS keyring by default, or an environment variable, an
+  external command such as `pass`, or an interactive prompt. It is sent to the
+  host only for the unlock. Servers store none.
 - **Cleanup is unconditional.** After a run, every mount-managed volume is
   unmounted and locked, whoever mounted it — so a failed or interrupted run
   never leaves a drive unlocked.
@@ -287,9 +292,11 @@ underneath it, and nbkp only automates their routine parts:
   [mount-managed volume](#mount-managed-volumes) with an `encryption` block lets
   nbkp unlock it before a run and lock it after, with a passphrase kept on the
   orchestrator. Without it, encrypted volumes still work: unlock and mount them
-  yourself, as for any other volume. Other at-rest schemes, and encrypted
-  volumes on macOS, are always unlocked outside nbkp. So are LUKS volumes for
-  scripts generated by `nbkp sh`, which leave out mount management.
+  yourself, as for any other volume. These are always unlocked outside nbkp:
+  - other at-rest schemes
+  - encrypted volumes on macOS
+  - LUKS volumes for scripts generated by `nbkp sh`, which leave out mount
+    management
 - **The host that holds the drive sees cleartext.** Unlocking happens on the
   machine the drive is attached to, and rsync reads and writes files there
   unencrypted. While a volume is unlocked, that host — and anyone with root on
@@ -372,15 +379,18 @@ Preflight findings fall into two categories, mirroring the problem space:
   itself: rsync missing or too old, wrong filesystem for the snapshot mode,
   broken `latest` symlink, missing mount authorization.
 
-**Strictness** decides what each category does to the run. By default
-(`ignore-inactive`) inactive syncs are skipped silently and infrastructure
-problems are fatal — the right setting for configs containing drives that are
-only sometimes attached. `ignore-none` also treats inactivity as fatal, for
-scheduled runs where everything is expected to be present; `ignore-all` attempts
-syncs despite infrastructure errors — but never one whose sentinels are not all
-present, since presence must still be proven. A disabled sync is fatal under
-none of them: nobody asked for it to run. The exit-code matrix:
-[Strictness](./internals.md#strictness).
+**Strictness** decides what each category does to the run:
+
+- **`ignore-inactive`** (the default): inactive syncs are skipped silently and
+  infrastructure problems are fatal. It is the right setting for configs
+  containing drives that are only sometimes attached.
+- **`ignore-none`**: inactivity is fatal too. It suits scheduled runs where
+  everything is expected to be present.
+- **`ignore-all`**: syncs are attempted despite infrastructure errors, but never
+  one whose sentinels are not all present. Presence must still be proven.
+
+A disabled sync is fatal under none of them: nobody asked for it to run. The
+exit-code matrix: [Strictness](./internals.md#strictness).
 
 ### Sync Outcomes
 
@@ -393,28 +403,39 @@ Each sync ends a run in one of four states:
 | **skipped** | inactive at preflight, or disabled; never started |
 | **cancelled** | an upstream sync failed, was skipped or is disabled |
 
-A cancellation is as serious as its cause: cancelled behind a skipped (inactive)
-sync, it is an expected non-run that does not fail the run under the default
-strictness; cancelled behind a disabled sync, it never fails the run, as the
-disabled sync does not; cancelled behind a failed sync, it is part of that
-failure.
+A cancellation is as serious as its cause:
 
-Best-effort steps — pruning, removing a half-written snapshot directory, looking
-for orphans when `latest` is absent — never change the outcome: when they fail,
-the sync's result carries a warning instead. Removing an orphan is not
-best-effort: when it fails, the sync fails (`orphan-cleanup`) before making a
-new snapshot, since moving `latest` past the orphan would make the incomplete
-snapshot pass for a complete one.
+| Cancelled behind | The cancellation |
+|---|---|
+| a skipped (inactive) sync | is an expected non-run; it does not fail the run under the default strictness |
+| a disabled sync | never fails the run, as the disabled sync does not |
+| a failed sync | is part of that failure |
+
+Best-effort steps never change the outcome. When one fails, the sync's result
+carries a warning instead. They are:
+
+- pruning
+- removing a half-written snapshot directory
+- looking for orphans when `latest` is absent
+
+Removing an orphan is not best-effort. When it fails, the sync fails
+(`orphan-cleanup`) before making a new snapshot, since moving `latest` past the
+orphan would make the incomplete snapshot pass for a complete one.
 
 ## Beyond `run`
 
 The same model drives the other commands, each acting on part of it:
-`config show` (the model), `ordering graph` (the backup graph), `preflight`
-(availability), `disks mount` / `umount` (the mount lifecycle), `snapshots show`
-/ `prune` (snapshot history), and `sh`, which compiles the config into a
-standalone bash script performing the same syncs, ordering, snapshots and
-failure propagation without Python — minus mount management, whose credential
-providers need Python. See the [CLI Reference](./cli-reference.md).
+
+- `config show`: the model
+- `ordering graph`: the backup graph
+- `preflight`: availability
+- `disks mount` / `umount`: the mount lifecycle
+- `snapshots show` / `prune`: snapshot history
+- `sh`: compiles the config into a standalone bash script performing the same
+  syncs, ordering, snapshots and failure propagation without Python. It leaves
+  out mount management, whose credential providers need Python.
+
+See the [CLI Reference](./cli-reference.md).
 
 ## Glossary
 
