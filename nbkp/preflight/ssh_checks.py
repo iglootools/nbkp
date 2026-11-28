@@ -44,6 +44,7 @@ def observe_standalone_endpoint(
             ["true"],
             host,
             {host.slug: ResolvedEndpoint(server=server, proxy_chain=proxy_chain)},
+            idempotent=True,
         )
         return SshEndpointDiagnostics(ssh_reachable=True)
     except ssh_connection_errors() as e:

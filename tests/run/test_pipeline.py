@@ -52,7 +52,13 @@ from tests.fakes import (
     completed,
     fake_runtime,
 )
-from tests.fixtures.disks import BUSY, LOCK_FAILED, encrypted_volume, mounted_drive_host
+from tests.fixtures.disks import (
+    BUSY,
+    LOCK_FAILED,
+    encrypted_volume,
+    locked_drive_host,
+    mounted_drive_host,
+)
 from tests.fixtures.preflight import (
     dst_ep_status,
     localhost_ssh_status,
@@ -493,3 +499,23 @@ class TestRunBackup:
 
         assert "mount enc" not in observer.events
         assert "umount enc" not in observer.events
+
+
+class TestRetryableCommands:
+    def test_only_the_udisks_actions_are_never_retried(self) -> None:
+        """Every probe a run makes is declared idempotent; udisks' actions are not."""
+        config = _config()
+        run = healthy_nas(locked_drive_host())
+
+        run_backup(
+            config,
+            _options(config, FakeRsync(), run),
+            fake_runtime(run=run, environ=_ENVIRON),
+        )
+
+        assert {tuple(c.cmd[:2]) for c in run.calls if not c.idempotent} == {
+            ("udisksctl", "unlock"),
+            ("udisksctl", "mount"),
+            ("udisksctl", "unmount"),
+            ("udisksctl", "lock"),
+        }

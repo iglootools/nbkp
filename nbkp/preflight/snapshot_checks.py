@@ -30,7 +30,12 @@ def probe_filesystem_type(
     path = resolve_endpoint_path(volume, None)
     if isinstance(volume, LocalVolume) and platform == "darwin":
         return _probe_macos_filesystem_type(volume, path, resolved_endpoints, run=run)
-    result = run(["stat", "-f", "-c", "%T", path], volume, resolved_endpoints)
+    result = run(
+        ["stat", "-f", "-c", "%T", path],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
     return (result.stdout.strip() or None) if result.returncode == 0 else None
 
 
@@ -41,11 +46,11 @@ def _probe_macos_filesystem_type(
     *,
     run: VolumeCommandRunner,
 ) -> str | None:
-    df = run(["df", "-P", path], volume, resolved_endpoints)
+    df = run(["df", "-P", path], volume, resolved_endpoints, idempotent=True)
     mount_point = parse_df_mount_point(df.stdout) if df.returncode == 0 else None
     if mount_point is None:
         return None
-    mounts = run(["mount"], volume, resolved_endpoints)
+    mounts = run(["mount"], volume, resolved_endpoints, idempotent=True)
     return (
         parse_mount_filesystem_type(mounts.stdout, mount_point)
         if mounts.returncode == 0
@@ -113,7 +118,12 @@ def check_btrfs_subvolume(
 ) -> bool:
     """On btrfs, subvolumes always have inode number 256."""
     path = resolve_endpoint_path(volume, subdir)
-    result = run(["stat", "-c", "%i", path], volume, resolved_endpoints)
+    result = run(
+        ["stat", "-c", "%i", path],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
     return result.returncode == 0 and result.stdout.strip() == "256"
 
 
@@ -130,7 +140,12 @@ def probe_btrfs_readonly(
     ``btrfs property get`` prints ``ro=true`` or ``ro=false``; ``None`` when that cannot
     be told.
     """
-    result = run(["btrfs", "property", "get", path, "ro"], volume, resolved_endpoints)
+    result = run(
+        ["btrfs", "property", "get", path, "ro"],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
     match result.stdout.strip() if result.returncode == 0 else None:
         case "ro=true":
             return True
@@ -167,5 +182,6 @@ def check_btrfs_mount_option(
         ["findmnt", "-T", resolve_endpoint_path(volume, None), "-n", "-o", "OPTIONS"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     return result.returncode == 0 and option in result.stdout.strip().split(",")

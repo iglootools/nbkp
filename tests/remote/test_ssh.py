@@ -8,6 +8,7 @@ from functools import partial
 from pathlib import Path
 from unittest.mock import MagicMock, patch  # noqa: TID251 -- (a) Fabric's Connection
 
+import paramiko
 import pytest
 
 from nbkp.config import LocalVolume, RemoteVolume, SshConnectionOptions, SshEndpoint
@@ -951,3 +952,144 @@ class TestRunRemoteCommandInScope:
             refused.close.assert_called_once()
             connected.close.assert_not_called()
         assert result.returncode == 0
+
+
+def _dropped_mid_command() -> _Channel:
+    """Return a channel whose connection drops before the exit status arrives."""
+    return _Channel(exit_status=-1, transport_active=False)
+
+
+class TestIdempotentRetry:
+    """
+    An idempotent command whose connection drops is retried on a fresh connection.
+
+    Only for a host that answered during the scope, after 1 s then 3 s.
+    """
+
+    def test_a_probe_dropped_mid_command_runs_again(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        waits: list[float] = []
+        with connection_scope():
+            run_remote_command(_TARGET, ["true"])
+            (stale,) = _built(mock_conn_cls, "target.example.com")
+            stale.create_session.return_value = _dropped_mid_command()
+
+            result = run_remote_command(
+                _TARGET,
+                ["test", "-e", "/dev/disk/by-uuid/x"],
+                idempotent=True,
+                sleep=waits.append,
+            )
+
+            _, fresh = _built(mock_conn_cls, "target.example.com")
+            fresh.create_session.assert_called_once()
+        assert result.stdout == "ok\n"
+        assert waits == [1.0]
+
+    def test_a_command_that_is_not_idempotent_is_not_retried(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        waits: list[float] = []
+        with connection_scope():
+            run_remote_command(_TARGET, ["true"])
+            (stale,) = _built(mock_conn_cls, "target.example.com")
+            stale.create_session.return_value = _dropped_mid_command()
+
+            with pytest.raises(ConnectionLostError):
+                run_remote_command(
+                    _TARGET,
+                    ["udisksctl", "unlock"],
+                    sleep=waits.append,
+                )
+
+        assert waits == []
+
+    def test_a_host_that_never_answered_fails_at_once(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        def refuse(conn: MagicMock) -> None:
+            conn.open.side_effect = OSError("refused")
+
+        mock_conn_cls.configure = refuse
+        waits: list[float] = []
+        with connection_scope(), pytest.raises(OSError, match="refused"):
+            run_remote_command(_TARGET, ["true"], idempotent=True, sleep=waits.append)
+
+        assert waits == []
+        assert len(_built(mock_conn_cls, "target.example.com")) == 1
+
+    def test_a_host_that_dropped_and_stays_gone_gets_three_attempts(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        waits: list[float] = []
+        with connection_scope():
+            run_remote_command(_TARGET, ["true"])
+            (stale,) = _built(mock_conn_cls, "target.example.com")
+            stale.create_session.return_value = _dropped_mid_command()
+
+            def refuse(conn: MagicMock) -> None:
+                conn.open.side_effect = OSError("unreachable")
+
+            mock_conn_cls.configure = refuse
+            with pytest.raises(OSError, match="unreachable"):
+                run_remote_command(
+                    _TARGET,
+                    ["true"],
+                    idempotent=True,
+                    sleep=waits.append,
+                )
+
+        assert waits == [1.0, 3.0]
+        # The first connection, then one refused reconnection per retry.
+        assert len(_built(mock_conn_cls, "target.example.com")) == 3
+
+    def test_a_refused_authentication_is_not_retried(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        waits: list[float] = []
+        with connection_scope():
+            run_remote_command(_TARGET, ["true"])
+            (stale,) = _built(mock_conn_cls, "target.example.com")
+            stale.create_session.side_effect = paramiko.AuthenticationException("no")
+
+            def deny(conn: MagicMock) -> None:
+                conn.open.side_effect = paramiko.AuthenticationException("no")
+
+            mock_conn_cls.configure = deny
+            with pytest.raises(paramiko.AuthenticationException):
+                run_remote_command(
+                    _TARGET,
+                    ["true"],
+                    idempotent=True,
+                    sleep=waits.append,
+                )
+
+        assert waits == []
+
+    def test_without_a_scope_a_probe_dropped_mid_command_runs_again(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        channels = iter([_dropped_mid_command(), _Channel(stdout="ok\n")])
+
+        def answer_next(conn: MagicMock) -> None:
+            conn.create_session.return_value = next(channels)
+
+        mock_conn_cls.configure = answer_next
+        waits: list[float] = []
+
+        result = run_remote_command(
+            _TARGET,
+            ["true"],
+            idempotent=True,
+            sleep=waits.append,
+        )
+
+        assert result.stdout == "ok\n"
+        assert waits == [1.0]

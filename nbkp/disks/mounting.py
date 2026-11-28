@@ -14,6 +14,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import partial
 
+from tenacity import (
+    RetryCallState,
+    Retrying,
+    retry_if_exception,
+    retry_if_result,
+    stop_after_attempt,
+    wait_chain,
+    wait_fixed,
+)
+
 from nbkp.config import Config, LocalVolume, MountConfig, Volume
 from nbkp.credentials import CredentialError, PassphraseFn
 from nbkp.disks.detection import (
@@ -39,7 +49,11 @@ from nbkp.disks.udisks import (
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
-from nbkp.remote.errors import describe_error, ssh_connection_errors
+from nbkp.remote.errors import (
+    describe_error,
+    is_connection_lost,
+    ssh_connection_errors,
+)
 
 # stderr fragments emitted by udisks/polkit when authorization is refused
 # under ``--no-user-interaction`` (no active session, no polkit rule).
@@ -96,24 +110,28 @@ def run_udisks(
     number of attempts and how long they spanned, so a timeout reads differently
     from an immediate refusal.
     """
-    result = run(command, volume, resolved_endpoints, stdin=stdin)
-    attempts = 1
-    while _is_transient(result) and attempts < _UDISKS_RETRY_ATTEMPTS:
-        settle_udev(volume, resolved_endpoints, run=run)
-        sleep(_UDISKS_RETRY_DELAY_S)
-        result = run(command, volume, resolved_endpoints, stdin=stdin)
-        attempts += 1
-    if _is_transient(result) and attempts > 1:
-        waited = (attempts - 1) * _UDISKS_RETRY_DELAY_S
-        note = f"(still failing after {attempts} attempts over {waited:g} s)"
-        return subprocess.CompletedProcess(
-            result.args,
-            result.returncode,
-            result.stdout,
-            f"{result.stderr.rstrip()} {note}\n",
-        )
-    else:
-        return result
+    return Retrying(
+        stop=stop_after_attempt(_UDISKS_RETRY_ATTEMPTS),
+        wait=wait_fixed(_UDISKS_RETRY_DELAY_S),
+        retry=retry_if_result(_is_transient),
+        before_sleep=lambda _: settle_udev(volume, resolved_endpoints, run=run),
+        retry_error_callback=_noting_attempts,
+        sleep=sleep,
+    )(partial(run, command, volume, resolved_endpoints, stdin=stdin))
+
+
+def _noting_attempts(state: RetryCallState) -> subprocess.CompletedProcess[str]:
+    """Return the last transient failure, its stderr saying how long it was retried."""
+    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
+    result: subprocess.CompletedProcess[str] = state.outcome.result()
+    waited = (state.attempt_number - 1) * _UDISKS_RETRY_DELAY_S
+    note = f"(still failing after {state.attempt_number} attempts over {waited:g} s)"
+    return subprocess.CompletedProcess(
+        result.args,
+        result.returncode,
+        result.stdout,
+        f"{result.stderr.rstrip()} {note}\n",
+    )
 
 
 def _is_transient(result: subprocess.CompletedProcess[str]) -> bool:
@@ -316,6 +334,30 @@ def mount_count(
     return len(lifecycle_volumes(config, resolved_endpoints, names))
 
 
+def _redone_on_lost_connection[R](
+    step: Callable[[], R],
+    sleep: Callable[[float], None],
+) -> R:
+    """
+    Run *step*, and run it again from the start when its connection drops mid-command.
+
+    A dropped connection leaves an ``udisksctl`` action's outcome unknown: the unlock
+    or the mount may have happened. The steps start by reading the device state, so
+    a redo sees what the lost command did and does only what is left. Up to two
+    redos, after 1 s then 3 s, as for an idempotent remote command (see
+    :func:`remote.fabricssh.run_remote_command`). A host that cannot be reached at all
+    is not redone: the probes have already retried it. A step that returns, failed
+    or not, is never redone.
+    """
+    return Retrying(
+        stop=stop_after_attempt(3),
+        wait=wait_chain(wait_fixed(1), wait_fixed(3)),
+        retry=retry_if_exception(is_connection_lost),
+        reraise=True,
+        sleep=sleep,
+    )(step)
+
+
 def mount_volume(
     volume: Volume,
     mount_config: MountConfig,
@@ -329,7 +371,8 @@ def mount_volume(
     Mount a single volume via udisks. Idempotent: skips already mounted.
 
     *sleep* paces the retries while udisks catches up with udev (see
-    :func:`run_udisks`).
+    :func:`run_udisks`), and the redo of a step whose connection dropped (see
+    :func:`_redone_on_lost_connection`).
 
     Connection failures (timeout, DNS, SSH errors) yield a failed
     ``MountResult`` with ``UNREACHABLE`` rather than crashing, and a failed
@@ -337,13 +380,17 @@ def mount_volume(
     error — propagates.
     """
     try:
-        return _mount_volume_inner(
-            volume,
-            mount_config,
-            resolved_endpoints,
-            passphrase_fn,
-            run=run,
-            sleep=sleep,
+        return _redone_on_lost_connection(
+            partial(
+                _mount_volume_inner,
+                volume,
+                mount_config,
+                resolved_endpoints,
+                passphrase_fn,
+                run=run,
+                sleep=sleep,
+            ),
+            sleep,
         )
     except DeviceProbeError as e:
         return MountResult(
@@ -585,17 +632,22 @@ def umount_volume(
 
     Always attempts umount + lock LUKS regardless of who mounted.
     *sleep* paces the retries while udisks catches up with udev (see
-    :func:`run_udisks`).
+    :func:`run_udisks`), and the redo of a step whose connection dropped (see
+    :func:`_redone_on_lost_connection`).
     Connection failures and failed device probes yield a failed
     ``UmountResult`` rather than crashing; programming errors propagate.
     """
     try:
-        return _umount_volume_inner(
-            volume,
-            mount_config,
-            resolved_endpoints,
-            run=run,
-            sleep=sleep,
+        return _redone_on_lost_connection(
+            partial(
+                _umount_volume_inner,
+                volume,
+                mount_config,
+                resolved_endpoints,
+                run=run,
+                sleep=sleep,
+            ),
+            sleep,
         )
     except DeviceProbeError as e:
         return UmountResult(

@@ -17,6 +17,7 @@ from functools import cache
 
 lazy import paramiko
 
+lazy from nbkp.remote.fabricssh import ConnectionLostError
 lazy from nbkp.remote.hostkeys import UnknownHostKeyError
 
 
@@ -43,6 +44,16 @@ def ssh_connection_errors() -> tuple[type[BaseException], ...]:
         EOFError,  # server closed the connection during the handshake
         paramiko.SSHException,  # protocol errors, includes ssh_auth_errors()
     )
+
+
+def is_connection_lost(error: BaseException) -> bool:
+    """
+    Return whether *error* is a connection that dropped after its command started.
+
+    The command's outcome is unknown: it may or may not have done its work. Only
+    raised once a connection is up, so Fabric is already loaded when it is checked.
+    """
+    return isinstance(error, ConnectionLostError)
 
 
 def is_auth_error(error: BaseException) -> bool:

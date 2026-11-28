@@ -16,9 +16,13 @@ def run_remote_command(
     command: list[str],
     proxy_chain: list[SshEndpoint] | None = None,
     stdin: str | None = None,
+    *,
+    idempotent: bool = False,  # noqa: ARG001 -- RemoteCommandRunner's signature
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *command* on *server* through the ``ssh`` CLI and return its result.
+
+    A test fixture: it runs every command once, *idempotent* or not.
 
     Each element of *command* is one argument, quoted for the remote shell as
     production quotes it (``shell_join``: a leading ``~`` stays expandable).

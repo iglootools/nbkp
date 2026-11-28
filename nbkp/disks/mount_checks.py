@@ -64,12 +64,23 @@ def probe_mount_tools(
     has_findmnt = available("findmnt")
     has_lsblk = available("lsblk")
     udisksd_running = (
-        run(["udisksctl", "status"], volume, resolved_endpoints).returncode == 0
+        run(
+            ["udisksctl", "status"],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 0
         if has_udisksctl
         else False
     )
     has_btrfs_module = (
-        run(["sh", "-c", _BTRFS_MODULE_PROBE], volume, resolved_endpoints).returncode
+        run(
+            ["sh", "-c", _BTRFS_MODULE_PROBE],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
         == 0
     )
     return MountToolCapabilities(
@@ -116,6 +127,7 @@ def _check_fstab_entry(
         ["findmnt", "--fstab", "--target", path, "-n", "-P", "-o", "SOURCE,TARGET"],
         volume,
         resolved_endpoints,
+        idempotent=True,
     )
     stdout = findmnt_stdout(result)
     return (
