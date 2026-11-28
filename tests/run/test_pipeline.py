@@ -1,31 +1,58 @@
 """
-Tests for the check-then-run pipeline's strictness semantics.
+Tests for the run pipeline: run_backup's phases, and the strictness semantics.
 
-:func:`run_checked` takes the preflight result :func:`check_and_run` computed,
-so these tests hand it testkit statuses; the CLI tests drive the whole
-pipeline against fake hosts.
+:func:`run_backup` runs against the fake NAS of :mod:`tests.nas`, where the volume
+``enc`` is a LUKS drive found unlocked and mounted, its lock on exit answering what
+each test scripts. :func:`run_checked` takes the preflight result
+:func:`check_and_run` computed, so the strictness tests hand it testkit statuses;
+the CLI tests drive the whole command against fake hosts.
 """
 
+from collections.abc import Mapping
+from contextlib import AbstractContextManager
 from datetime import UTC, datetime
+from pathlib import Path
+from typing import override
 
 import pytest
 
-from nbkp.config import Config, LocalVolume, SyncConfig, SyncEndpoint, Volume
-from nbkp.disks import UmountResult
+from nbkp.config import (
+    Config,
+    CredentialProvider,
+    LocalVolume,
+    SyncConfig,
+    SyncEndpoint,
+    Volume,
+)
+from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
+    PreflightResult,
     SyncErrorKind,
     SyncStatus,
 )
+from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.run.pipeline import (
     PipelineResult,
+    RunObserver,
     fatal_sync_errors,
+    run_backup,
     run_checked,
     run_failed,
 )
-from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
-from tests.fakes import FakeRsync, completed
+from nbkp.runlock import RunLockError, RunLockErrorKind
+from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome, SyncResult
+from tests.fakes import (
+    FIXED_NOW,
+    BodyError,
+    FakeCommandRunner,
+    FakeRsync,
+    FakeRunLock,
+    completed,
+    fake_runtime,
+)
+from tests.fixtures.disks import BUSY, LOCK_FAILED, encrypted_volume, mounted_drive_host
 from tests.fixtures.preflight import (
     dst_ep_status,
     localhost_ssh_status,
@@ -33,6 +60,7 @@ from tests.fixtures.preflight import (
     src_ep_status,
     vol_status,
 )
+from tests.nas import healthy_nas, nas_config
 
 
 def _chain_config() -> Config:
@@ -299,3 +327,169 @@ class TestRunFailed:
     def test_a_volume_left_mounted_fails_a_successful_run(self) -> None:
         stuck = UmountResult("enc", success=False)
         assert run_failed(self._pipeline(), [stuck])
+
+
+_ENVIRON = {"NBKP_PASSPHRASE_ENC": "secret"}
+
+
+def _config() -> Config:
+    config = nas_config()
+    return config.model_copy(
+        update={
+            "volumes": {**config.volumes, "enc": encrypted_volume()},
+            "credential_provider": CredentialProvider.ENV,
+        },
+    )
+
+
+def _options(config: Config, rsync: FakeRsync, run: FakeCommandRunner) -> RunOptions:
+    return RunOptions(
+        clock=lambda: FIXED_NOW,
+        platform="linux",
+        resolved_endpoints=resolve_all_endpoints(config),
+        rsync=rsync,
+        run_command=run,
+    )
+
+
+class _Recorder(RunObserver):
+    def __init__(self) -> None:
+        self.events: list[str] = []
+
+    @override
+    def on_prefetch_start(self, passphrase_id: str) -> None:
+        self.events.append("prefetch")
+
+    @override
+    def on_mount_start(self, slug: str) -> None:
+        self.events.append(f"mount {slug}")
+
+    @override
+    def on_mounted(
+        self,
+        config: Config,
+        observations: Mapping[str, MountObservation],
+    ) -> None:
+        self.events.append("mounted")
+
+    @override
+    def on_check_start(self, label: str) -> None:
+        if not self.events or self.events[-1] != "checks":
+            self.events.append("checks")
+
+    @override
+    def on_checks_done(self, config: Config, preflight: PreflightResult) -> None:
+        self.events.append("checks-done")
+
+    @override
+    def on_sync_start(self, slug: str) -> None:
+        self.events.append(f"sync {slug}")
+
+    @override
+    def on_sync_end(self, slug: str, result: SyncResult) -> None:
+        self.events.append(f"synced {slug} {result.outcome.value}")
+
+    @override
+    def on_umount_start(self, slug: str) -> None:
+        self.events.append(f"umount {slug}")
+
+
+def _held_lock(path: Path) -> AbstractContextManager[None]:
+    """Refuse the run lock, as when another command holds it."""
+    raise RunLockError(RunLockErrorKind.RUN_IN_PROGRESS, path)
+
+
+class TestRunBackup:
+    def test_runs_every_phase_in_order(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(completed()))
+        observer = _Recorder()
+
+        outcome = run_backup(
+            config,
+            _options(config, FakeRsync(), run),
+            fake_runtime(run=run, environ=_ENVIRON),
+            observer,
+        )
+
+        assert observer.events == [
+            "prefetch",
+            "mount enc",
+            "mounted",
+            "checks",
+            "checks-done",
+            "sync photos",
+            "synced photos success",
+            "umount enc",
+        ]
+        assert not outcome.failed
+        assert [r.outcome for r in outcome.pipeline.results] == [SyncOutcome.SUCCESS]
+
+    def test_holds_the_run_lock_for_a_real_run(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(completed()))
+        lock = FakeRunLock()
+        runtime = fake_runtime(run=run, environ=_ENVIRON, run_lock=lock)
+
+        run_backup(config, _options(config, FakeRsync(), run), runtime)
+
+        assert lock.paths == [runtime.run_lock_path()]
+
+    def test_a_held_lock_stops_the_run_before_anything_is_mounted(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(completed()))
+        observer = _Recorder()
+
+        with pytest.raises(RunLockError):
+            run_backup(
+                config,
+                _options(config, FakeRsync(), run),
+                fake_runtime(run=run, environ=_ENVIRON, run_lock=_held_lock),
+                observer,
+            )
+
+        assert observer.events == []
+
+    def test_a_failed_umount_fails_a_successful_run(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(BUSY))
+
+        outcome = run_backup(
+            config,
+            _options(config, FakeRsync(), run),
+            fake_runtime(run=run, environ=_ENVIRON),
+        )
+
+        assert outcome.umount_results == [LOCK_FAILED]
+        assert outcome.failed
+
+    def test_a_run_that_raises_still_umounts(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(completed()))
+        observer = _Recorder()
+
+        with pytest.raises(BodyError):
+            run_backup(
+                config,
+                _options(config, FakeRsync(responses=[BodyError()]), run),
+                fake_runtime(run=run, environ=_ENVIRON),
+                observer,
+            )
+
+        assert observer.events[-1] == "umount enc"
+
+    def test_no_mount_leaves_the_drives_alone(self) -> None:
+        config = _config()
+        run = healthy_nas(mounted_drive_host(completed()))
+        observer = _Recorder()
+
+        run_backup(
+            config,
+            _options(config, FakeRsync(), run),
+            fake_runtime(run=run, environ=_ENVIRON),
+            observer,
+            mount=False,
+        )
+
+        assert "mount enc" not in observer.events
+        assert "umount enc" not in observer.events

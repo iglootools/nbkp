@@ -214,7 +214,6 @@ def managed_mount_or_exit(
     umount: bool = True,
     output_format: OutputFormat = OutputFormat.HUMAN,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-    umount_results: list[UmountResult] | None = None,
 ) -> Generator[tuple[Config, dict[str, MountObservation]]]:
     """
     Wrap :func:`disks.managed_session` for a command that checks or prunes.
@@ -253,12 +252,10 @@ def managed_mount_or_exit(
         Picks the per-mount severity icon when the operation fails.
         See :func:`nbkp.disks.mount_result_severity`.
 
-    umount_results:
-        When given, the umount results are appended to it once the block
-        exits, and the caller reports them. Otherwise a failed umount (a
-        drive possibly left mounted or unlocked) is reported on stderr and
-        fails a command that would have succeeded (exit 1). When the block
-        raises, the failures are reported on stderr either way.
+
+    A failed umount (a drive possibly left mounted or unlocked) is reported
+    on stderr. It fails a command that would have succeeded (exit 1); when
+    the block raises, it is reported and the block's error goes on.
 
     """
     observer = MountProgressObserver(
@@ -288,14 +285,9 @@ def managed_mount_or_exit(
         # but a drive left mounted or unlocked must still be reported: with
         # -o json no progress line has shown it.
         if session is not None:
-            if umount_results is not None:
-                umount_results.extend(session.umount_results)
             print_umount_failures(session.umount_results, mount_display_names(cfg))
         raise
-    if umount_results is not None:
-        umount_results.extend(session.umount_results)
-    else:
-        _exit_on_umount_failure(session.umount_results, mount_display_names(cfg))
+    _exit_on_umount_failure(session.umount_results, mount_display_names(cfg))
 
 
 def print_umount_failures(

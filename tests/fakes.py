@@ -121,10 +121,12 @@ class FakeRsync:
     A :class:`~nbkp.sync.modes.RsyncRunner` returning *responses* in order.
 
     The last response repeats; records each call's sync slug and keyword
-    arguments.
+    arguments. *streamed*, when set, is handed to the ``on_output`` callback, as
+    rsync's live output would be.
     """
 
     responses: list[Response] = field(default_factory=lambda: [completed(0, "done\n")])
+    streamed: str = ""
     calls: list[tuple[str, dict[str, Any]]] = field(
         default_factory=list[tuple[str, dict[str, Any]]],
     )
@@ -136,6 +138,9 @@ class FakeRsync:
         **kwargs: Any,  # noqa: ANN401 -- run_rsync's keywords, recorded as given
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((sync.slug, kwargs))
+        on_output = kwargs.get("on_output")
+        if self.streamed and on_output is not None:
+            on_output(self.streamed)
         response = (
             self.responses.pop(0) if len(self.responses) > 1 else self.responses[0]
         )

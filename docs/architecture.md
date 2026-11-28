@@ -185,6 +185,7 @@ graph TD
     run --> policy
     run --> preflight
     run --> remote
+    run --> runlock
     run --> sync
     run --> theme
     runlock --> config

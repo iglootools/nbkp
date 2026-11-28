@@ -268,14 +268,14 @@ class TestRunCommand:
         self,
         nas_config_file: str,
     ) -> None:
-        rsync = FakeRsync()
+        rsync = FakeRsync(streamed="rsync-live-output\n")
 
         exit_code, output = _invoke(nas_config_file, rsync=rsync)
 
         assert exit_code == 0
         assert output.index("Volumes:") < output.index("Sync Results")
         # Without --progress a spinner stands in for rsync's own output.
-        assert rsync.last_kwargs["on_output"] is None
+        assert "rsync-live-output" not in output
 
     def test_an_exception_during_a_sync_stops_the_spinner(
         self,
@@ -362,13 +362,18 @@ class TestRunCommand:
         assert "Rsync commands:" not in output
 
     def test_progress_streams_rsync_output(self, nas_config_file: str) -> None:
-        rsync = FakeRsync()
+        rsync = FakeRsync(streamed="rsync-live-output\n")
 
-        exit_code, _ = _invoke(nas_config_file, "--progress", "per-file", rsync=rsync)
+        exit_code, output = _invoke(
+            nas_config_file,
+            "--progress",
+            "per-file",
+            rsync=rsync,
+        )
 
         assert exit_code == 0
         assert rsync.last_kwargs["progress"] is ProgressMode.PER_FILE
-        assert callable(rsync.last_kwargs["on_output"])
+        assert "rsync-live-output" in output
 
 
 def _source_sentinel_missing() -> FakeCommandRunner:
@@ -637,6 +642,25 @@ class TestUmountFailure:
         assert umount["success"] is False
         assert umount["failure_reason"] == "lock-failed"
         assert umount["warning"] == "LUKS container still unlocked, manual lock needed"
+
+    def test_a_run_that_raises_still_reports_it(self, tmp_path: Path) -> None:
+        config = nas_config()
+        config = config.model_copy(
+            update={"volumes": {**config.volumes, "enc": encrypted_volume()}},
+        )
+        config_path = write_config(tmp_path, config)
+
+        result = runner.invoke(
+            app,
+            ["run", "-c", str(config_path), "-o", "json"],
+            obj=fake_runtime(
+                run=healthy_nas(mounted_drive_host(BUSY)),
+                rsync=FakeRsync(responses=[BodyError()]),
+            ),
+        )
+
+        assert isinstance(result.exception, BodyError)
+        assert "Umount failed: enc: lock failed (exit 1): busy" in result.stderr
 
 
 class TestPromptProvider:

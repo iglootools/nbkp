@@ -1,18 +1,41 @@
 """
-Check-then-run pipeline: preflight checks followed by sync execution.
+The whole ``nbkp run`` pipeline, start to end: :func:`run_backup`.
 
-Composes ``check_all_syncs`` and ``run_all_syncs`` into a single
-reusable function shared by the CLI ``run`` command and integration
-tests.  Display/output, mount lifecycle, and config loading are the
-caller's responsibility.
+The phases, in order:
+
+1. **Run lock**, when the run writes or mounts a drive (:func:`disks.managed_session`);
+2. **Passphrase prefetch**: every configured passphrase, before any device is touched;
+3. **Mount**: unlock and mount the mount-managed volumes, filling in the
+   mountpoints the config leaves to discovery;
+4. **Preflight**: check every sync, reusing what mounting observed, and abort when
+   an error is fatal under the strictness (:func:`check_and_run`);
+5. **Syncs**, in dependency order, each followed by its snapshot and prune steps
+   (:func:`run_checked`);
+6. **Umount**: umount and lock the volumes, however the run ends, then clear the
+   passphrases and release the lock.
+
+Display-agnostic: a caller follows the phases through a :class:`RunObserver`, and
+turns the :class:`RunOutcome` into output and an exit code. ``nbkp sh`` writes the
+same phases, minus 1 to 3 and 6, into the scripts it generates.
+
+Below :func:`run_backup` are its preflight-then-syncs half, for callers that mount on
+their own terms, and how a run's results are judged.
 """
 
 import shutil
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from nbkp.config import Config
-from nbkp.disks import MountObservation, UmountResult, any_failed
+from nbkp.disks import (
+    MountObservation,
+    MountObserver,
+    SessionPorts,
+    UmountResult,
+    any_failed,
+    managed_session,
+)
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight import (
     PreflightErrorKind,
@@ -28,14 +51,140 @@ from nbkp.sync.orchestration import RunOptions, run_all_syncs
 from nbkp.sync.results import SyncOutcome, SyncResult, result_severity
 
 __all__ = [
+    "BackupPorts",
     "PipelineResult",
+    "RunObserver",
+    "RunOutcome",
     "SyncCallbacks",
     "check_and_run",
     "fatal_sync_errors",
+    "run_backup",
     "run_checked",
     "run_failed",
     "sync_failed",
 ]
+
+
+class BackupPorts(SessionPorts, Protocol):
+    """
+    The host I/O a run needs beyond its mount session's.
+
+    Syncs take theirs (rsync, the clock, the platform) from
+    :class:`~nbkp.sync.RunOptions`.
+    """
+
+    @property
+    def which(self) -> WhichFn:
+        """Find a tool on the orchestrator's ``PATH``."""
+        ...
+
+
+class RunObserver(MountObserver):
+    """
+    Hooks a caller gets as a run advances; each does nothing by default.
+
+    The mount session's hooks, plus preflight's and the syncs'. Subclass it and
+    override the hooks you need.
+    """
+
+    def on_check_start(self, label: str) -> None:
+        """Note that the preflight check *label* (e.g. ``ssh:nas``) is starting."""
+
+    def on_check_end(self, label: str, errors: Sequence[PreflightErrorKind]) -> None:
+        """Note that the check *label* ended, with the errors it found."""
+
+    def on_checks_done(self, config: Config, preflight: PreflightResult) -> None:
+        """
+        Note that preflight is over, whether or not the run goes on.
+
+        *config* is the run's, with the discovered mountpoints filled in.
+        """
+
+    def on_sync_start(self, slug: str) -> None:
+        """Note that the sync *slug* is about to run."""
+
+    def on_rsync_output(self, chunk: str) -> None:
+        """Receive rsync's output as it arrives, in chunks."""
+
+    def on_sync_end(self, slug: str, result: SyncResult) -> None:
+        """Note how the sync *slug* went."""
+
+
+@dataclass(frozen=True)
+class RunOutcome:
+    """What a run did, for the caller to report."""
+
+    config: Config
+    """The run's config, with the discovered mountpoints filled in."""
+    pipeline: PipelineResult
+    """Preflight's result, and the syncs' when preflight let them run."""
+    umount_results: list[UmountResult]
+    """How unmounting and locking each volume went."""
+
+    @property
+    def failed(self) -> bool:
+        """
+        Whether the run exits non-zero.
+
+        Preflight aborted it, a sync failed under its strictness, or a volume could not
+        be unmounted or locked afterwards.
+        """
+        return run_failed(self.pipeline, self.umount_results)
+
+
+def run_backup(
+    config: Config,
+    options: RunOptions,
+    ports: BackupPorts,
+    observer: RunObserver | None = None,
+    *,
+    mount: bool = True,
+    umount: bool = True,
+    exclude_locations: Collection[str] = (),
+) -> RunOutcome:
+    """
+    Run every phase of a backup, from the run lock to the umount.
+
+    *options* carries the run's choices (strictness, dry run, sync selection,
+    resolved endpoints) and the syncs' ports. *mount* ``False`` leaves the drives as
+    they are; *umount* ``False`` leaves mounted what the run mounted
+    (``run --no-umount``). *exclude_locations* are the locations whose endpoints are
+    left out (``--exclude-location``).
+
+    Raises :class:`~nbkp.runlock.RunLockError`, before anything is mounted, when
+    another command holds the run lock. Whatever else a phase raises propagates
+    after the volumes are unmounted; *observer* has seen their umount results.
+    """
+    watch = observer if observer is not None else RunObserver()
+    resolved = options.resolved_endpoints
+    with managed_session(
+        config,
+        resolved,
+        ports,
+        watch,
+        writes=not options.dry_run,
+        mount=mount,
+        umount=umount,
+    ) as session:
+        pipeline = check_and_run(
+            session.config,
+            options,
+            on_check_start=watch.on_check_start,
+            on_check_end=watch.on_check_end,
+            on_checks_done=lambda preflight: watch.on_checks_done(
+                session.config,
+                preflight,
+            ),
+            callbacks=SyncCallbacks(
+                on_rsync_output=watch.on_rsync_output,
+                on_sync_start=watch.on_sync_start,
+                on_sync_end=watch.on_sync_end,
+            ),
+            mount_observations=dict(session.observations),
+            exclude_locations=exclude_locations,
+            which=ports.which,
+        )
+    return RunOutcome(session.config, pipeline, session.umount_results)
 
 
 @dataclass(frozen=True)

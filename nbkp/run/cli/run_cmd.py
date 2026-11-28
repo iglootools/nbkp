@@ -1,9 +1,8 @@
 """The ``nbkp run`` command: preflight, then every active sync, with progress."""
 
-from collections.abc import Sequence
-from contextlib import nullcontext
+from collections.abc import Mapping, Sequence
 from types import TracebackType
-from typing import Annotated, Self
+from typing import Annotated, Self, override
 
 import typer
 from rich.console import Console
@@ -16,8 +15,14 @@ from nbkp.cliwiring.config import (
     resolve_endpoints,
 )
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.cliwiring.mount import format_umount_failures, managed_mount_or_exit
-from nbkp.cliwiring.mount_progress import mount_display_names
+from nbkp.cliwiring.lock import print_run_lock_error
+from nbkp.cliwiring.mount import (
+    MountProgressObserver,
+    format_umount_failures,
+    hiding_progress,
+    print_umount_failures,
+)
+from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     DRY_RUN_OPTION,
@@ -34,7 +39,7 @@ from nbkp.cliwiring.preflight import end_check_step, start_check_step
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import Config
-from nbkp.disks import UmountResult
+from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     PreflightErrorKind,
@@ -44,12 +49,8 @@ from nbkp.preflight import (
 from nbkp.preflight.output import format_human_check
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.run.output import abort_message, build_results_panel, run_json
-from nbkp.run.pipeline import (
-    PipelineResult,
-    SyncCallbacks,
-    check_and_run,
-    run_failed,
-)
+from nbkp.run.pipeline import RunObserver, RunOutcome, run_backup
+from nbkp.runlock import RunLockError
 from nbkp.sync import ProgressMode, RunOptions, SyncResult, result_severity
 from nbkp.theme import severity_style, severity_symbol
 
@@ -122,106 +123,90 @@ def run_cmd(
     # It cannot narrow to the run's --sync selection, which troubleshoot
     # does not take.
     hint = invocation.troubleshoot_command()
-    # Filled when the volumes are unmounted, so the outcome is printed after
-    # the block: a drive left mounted or unlocked is part of the outcome.
-    umount_results: list[UmountResult] = []
-    with (
-        managed_mount_or_exit(
-            cfg,
-            resolved,
-            runtime=runtime,
-            writes=not dry_run,
-            mount=mount,
-            umount=umount,
-            output_format=output,
-            strictness=strictness,
-            umount_results=umount_results,
-        ) as (cfg, mount_observations),
-        (
-            _HumanProgress(
-                cfg,
-                resolved,
-                exclude_location or [],
-                sync,
-                progress,
-                strictness=strictness,
-                invocation=invocation,
-            )
-            if output is OutputFormat.HUMAN
-            else nullcontext()
-        ) as display,
-    ):
-        options = RunOptions(
-            clock=runtime.clock,
-            platform=runtime.platform,
-            strictness=strictness,
-            dry_run=dry_run,
-            only_syncs=sync,
-            progress=progress,
-            prune=prune,
-            resolved_endpoints=resolved,
-            rsync=runtime.rsync,
-            run_command=runtime.run,
-        )
-        pipeline = check_and_run(
-            cfg,
-            options,
-            on_check_start=display.on_check_start if display else None,
-            on_check_end=display.on_check_end if display else None,
-            on_checks_done=display.on_checks_done if display else None,
-            callbacks=display.sync_callbacks() if display else None,
-            mount_observations=mount_observations,
-            exclude_locations=exclude_location or [],
-            which=runtime.which,
-        )
-    _print_outcome(
-        pipeline,
-        cfg,
+    human = output is OutputFormat.HUMAN
+    display = _RunDisplay(
+        LifecycleProgress.create(cfg, resolved, enabled=human, strictness=strictness),
         resolved,
-        output,
-        strictness,
-        dry_run=dry_run,
-        hint=hint,
-        umount_results=umount_results,
+        exclude_location or [],
+        sync,
+        progress,
+        human=human,
+        strictness=strictness,
+        invocation=invocation,
     )
-    if run_failed(pipeline, umount_results):
+    options = RunOptions(
+        clock=runtime.clock,
+        platform=runtime.platform,
+        strictness=strictness,
+        dry_run=dry_run,
+        only_syncs=sync,
+        progress=progress,
+        prune=prune,
+        resolved_endpoints=resolved,
+        rsync=runtime.rsync,
+        run_command=runtime.run,
+    )
+    with display:
+        try:
+            outcome = run_backup(
+                cfg,
+                options,
+                hiding_progress(runtime, display.progress),
+                display,
+                mount=mount,
+                umount=umount,
+                exclude_locations=exclude_location or [],
+            )
+        except RunLockError as e:
+            print_run_lock_error(e, output, only_mounting=dry_run)
+            raise typer.Exit(1) from None
+        except BaseException:
+            # The run failed (or was interrupted) and exits with its own
+            # error, but a drive left mounted or unlocked must still be
+            # reported: with -o json no progress line has shown it.
+            print_umount_failures(display.umount_results, mount_display_names(cfg))
+            raise
+    _print_outcome(outcome, resolved, output, strictness, dry_run=dry_run, hint=hint)
+    if outcome.failed:
         raise typer.Exit(1)
 
 
-class _HumanProgress:
+class _RunDisplay(MountProgressObserver, RunObserver):
     """
-    Live progress display of a human-format run.
+    Live display of a run: the mount session's bars, then preflight's and the syncs'.
 
-    Mutable by necessity: it owns the check progress bar and the sync
-    spinner, which callbacks start and stop as the pipeline advances. Used as a
-    context manager, which stops both however the pipeline ends.
+    Mutable by necessity: it owns the check progress bar and the sync spinner, which
+    the hooks start and stop as the run advances, and it collects the umount
+    results, which are reported even when the run raises. Used as a context manager,
+    which stops every bar however the run ends. Draws nothing but the hidden mount
+    bars when not *human* (JSON output).
     """
 
     def __init__(
         self,
-        cfg: Config,
+        lifecycle: LifecycleProgress,
         resolved: ResolvedEndpoints,
         exclude_locations: list[str],
         only_syncs: list[str] | None,
         progress: ProgressMode | None,
         *,
+        human: bool,
         strictness: Strictness,
         invocation: Invocation,
     ) -> None:
-        total = check_step_count(
-            cfg,
-            resolved_endpoints=resolved,
-            only_syncs=only_syncs,
-            exclude_locations=exclude_locations,
-        )
-        self._cfg = cfg
+        """Show the bars on the console when *human*."""
+        super().__init__(lifecycle, show_status=human)
         self._resolved = resolved
+        self._exclude_locations = exclude_locations
+        self._only_syncs = only_syncs
+        self._human = human
         self._strictness = strictness
         self._invocation = invocation
-        self._check_bar = StepProgressBar(total) if total > 0 else None
         self._use_spinner = progress in (None, ProgressMode.NONE)
         self._console = Console()
+        self._check_bar: StepProgressBar | None = None
         self._spinner: Status | None = None
+        self.umount_results: list[UmountResult] = []
 
     def __enter__(self) -> Self:
         return self
@@ -232,8 +217,9 @@ class _HumanProgress:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> None:
-        # A check or sync that raised leaves its bar or spinner running, and
-        # its refresh thread would keep redrawing over the traceback.
+        # A phase that raised leaves its bar or spinner running, and its
+        # refresh thread would keep redrawing over the traceback.
+        self.progress.stop_all()
         if self._check_bar is not None:
             self._check_bar.stop()
         self._stop_spinner()
@@ -243,47 +229,76 @@ class _HumanProgress:
             self._spinner.stop()
             self._spinner = None
 
+    @override
+    def on_mounted(
+        self,
+        config: Config,
+        observations: Mapping[str, MountObservation],
+    ) -> None:
+        super().on_mounted(config, observations)
+        if not self._human:
+            return
+        total = check_step_count(
+            config,
+            resolved_endpoints=self._resolved,
+            only_syncs=self._only_syncs,
+            exclude_locations=self._exclude_locations,
+        )
+        self._check_bar = StepProgressBar(total) if total > 0 else None
+
+    @override
+    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+        self.umount_results.append(result)
+        super().on_umount_end(slug, result)
+
+    @override
     def on_check_start(self, label: str) -> None:
         if self._check_bar is not None:
             start_check_step(self._check_bar, label)
 
+    @override
     def on_check_end(self, label: str, errors: Sequence[PreflightErrorKind]) -> None:
         if self._check_bar is not None:
             end_check_step(self._check_bar, label, errors, self._strictness)
 
-    def on_checks_done(self, preflight: PreflightResult) -> None:
+    @override
+    def on_checks_done(self, config: Config, preflight: PreflightResult) -> None:
         if self._check_bar is not None:
             self._check_bar.stop()
+        if not self._human:
+            return
         self._console.print(
             format_human_check(
                 preflight.ssh_endpoint_statuses,
                 preflight.volume_statuses,
                 preflight.sync_statuses,
-                self._cfg,
+                config,
                 resolved_endpoints=self._resolved,
                 strictness=self._strictness,
                 invocation=self._invocation,
             ),
         )
 
-    def sync_callbacks(self) -> SyncCallbacks:
-        return SyncCallbacks(
-            on_rsync_output=(
-                None if self._use_spinner else lambda c: typer.echo(c, nl=False)
-            ),
-            on_sync_start=self._on_sync_start,
-            on_sync_end=self._on_sync_end,
-        )
+    @override
+    def on_rsync_output(self, chunk: str) -> None:
+        if self._human and not self._use_spinner:
+            typer.echo(chunk, nl=False)
 
-    def _on_sync_start(self, slug: str) -> None:
+    @override
+    def on_sync_start(self, slug: str) -> None:
+        if not self._human:
+            return
         if self._use_spinner:
             self._spinner = self._console.status(Text(f"Syncing {slug}..."))
             self._spinner.start()
         else:
             self._console.print(Text(f"Syncing {slug}..."))
 
-    def _on_sync_end(self, slug: str, result: SyncResult) -> None:
+    @override
+    def on_sync_end(self, slug: str, result: SyncResult) -> None:
         self._stop_spinner()
+        if not self._human:
+            return
         severity = result_severity(result, self._strictness)
         self._console.print(
             Text.assemble(
@@ -294,23 +309,22 @@ class _HumanProgress:
 
 
 def _print_outcome(
-    pipeline: PipelineResult,
-    cfg: Config,
+    outcome: RunOutcome,
     resolved: ResolvedEndpoints,
     output: OutputFormat,
     strictness: Strictness,
     *,
     dry_run: bool,
     hint: str,
-    umount_results: list[UmountResult],
 ) -> None:
+    pipeline = outcome.pipeline
     match (output, pipeline.has_preflight_errors):
         case (OutputFormat.JSON, aborted):
             echo_json(
                 run_json(
                     pipeline,
                     hint if aborted else None,
-                    umount_results,
+                    outcome.umount_results,
                     dry_run=dry_run,
                 ),
             )
@@ -320,7 +334,7 @@ def _print_outcome(
             Console().print(
                 build_results_panel(
                     pipeline,
-                    cfg,
+                    outcome.config,
                     resolved,
                     strictness,
                     dry_run=dry_run,
@@ -328,5 +342,8 @@ def _print_outcome(
             )
     if output is OutputFormat.HUMAN:
         Console(stderr=True).print(
-            format_umount_failures(umount_results, mount_display_names(cfg)),
+            format_umount_failures(
+                outcome.umount_results,
+                mount_display_names(outcome.config),
+            ),
         )
