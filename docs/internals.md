@@ -69,88 +69,108 @@ directory, using `--link-dest` to hard-link unchanged files from the previous
 snapshot (saving disk space). On success, the `latest` symlink is updated. No
 special filesystem commands are needed for creation or pruning.
 
-**Pruning** — When `max-snapshots` is set, old snapshots beyond the limit are
-removed after each `run`. The snapshot that `latest` points to is never pruned:
-if `latest` exists but cannot be read, pruning stops with an error rather than
-proceeding without that protection. Snapshots newer than the one `latest` points
-to are neither counted toward the limit nor pruned: they are left by failed
-syncs, possibly incomplete, and counting them would cost complete snapshots
-their place; orphan cleanup removes the hard-link ones. When a deletion fails
-partway, the snapshots already deleted are still reported (`pruned_paths` in
-`run`, `deleted` in `snapshots prune`, whose `kept` is then counted afresh). A
-count that fails after the deletions is the result's error, with `kept` unknown
-(`null` in JSON, `?` in the table), never 0. Pruning can also be triggered
-manually with the `snapshots prune` command. Deleting a btrfs snapshot first
-clears its read-only flag, which `user_subvol_rm_allowed` requires. When the
-delete then fails, nbkp sets the flag again, so a snapshot that stays is never
-left writable; the error's message says whether that worked, and the generated
-script logs a warning when it did not.
+**Pruning** — When `max-snapshots` is set, `run` deletes the oldest snapshots
+beyond the limit after each sync. The `snapshots prune` command does the same on
+demand.
 
-**Orphan cleanup** — Hard-link syncs detect and clean up orphaned snapshot
-directories before each run. An orphan is a `snapshots/{timestamp}/` directory
-newer than the snapshot `latest` points to: one left behind by a previously
-failed sync. While `latest` points to `/dev/null`, no sync has completed yet, so
-every snapshot directory is an orphan: a first run interrupted before `latest`
-moved leaves a partial snapshot, which would otherwise sort before the next
-complete one and pass for complete. An orphan that cannot be removed fails the
-sync (`failure`: `orphan-cleanup`) before a new snapshot is made: the new one
-would move `latest` past the orphan, out of the cleanup's reach, and retention
-and `snapshots show` would then count the incomplete tree as a backup. When
-`latest` is absent, the cleanup deletes nothing and records an `orphan-cleanup`
-warning: nbkp never removes the link (`init` points it at `/dev/null`), so its
-absence is outside damage, and the snapshots may well be complete. Preflight
-reports the missing link, so only `--strictness ignore-all` attempts such a
-sync. The generated script does the same: it removes every snapshot when
-`latest` points to `/dev/null`, fails the sync when a removal fails, and skips
-the cleanup when it cannot read `latest`. After a failed rsync the new snapshot
-directory is also removed straight away. Btrfs snapshots do not need orphan
-cleanup because snapshots are created atomically from a complete sync to
-`staging/` — a failed sync leaves `staging/` in a partial state but never
+- **The snapshot `latest` points to is never deleted.** If `latest` exists but
+  cannot be read, pruning stops with an error rather than lose that protection.
+- **Snapshots newer than the one `latest` points to are left alone:** they are
+  neither counted toward the limit nor deleted. Failed syncs leave them behind,
+  possibly incomplete, and counting them would push complete snapshots out.
+  Orphan cleanup removes the hard-link ones.
+- **A deletion that fails partway** still reports the snapshots already deleted:
+  `pruned_paths` in `run`, `deleted` in `snapshots prune`, whose `kept` is then
+  counted afresh.
+- **A count that fails after the deletions** becomes the result's error. The
+  number kept is then unknown (`kept`: `null` in JSON, `?` in the table), never
+  0.
+- **A btrfs snapshot's read-only flag is cleared before it is deleted,** as
+  `user_subvol_rm_allowed` requires. If the delete then fails, nbkp sets the
+  flag again, so a snapshot that stays is never left writable. The error message
+  says whether restoring the flag worked; the generated script logs a warning
+  when it did not.
+
+**Orphan cleanup** — Before each run, a hard-link sync removes its orphans:
+snapshot directories (`snapshots/{timestamp}/`) that a failed sync left behind.
+Which directories count as orphans depends on `latest`:
+
+| `latest` | Orphans | Why |
+|---|---|---|
+| points to a snapshot | the snapshot directories newer than it | a failed sync left them, possibly incomplete |
+| points to `/dev/null` | every snapshot directory | no sync has completed yet; a first run interrupted before `latest` moved leaves a partial snapshot, which would otherwise sort before the next complete one and pass for complete |
+| is absent | none: nothing is deleted, and an `orphan-cleanup` warning is recorded | nbkp never removes the link (`init` points it at `/dev/null`), so its absence is outside damage, and the snapshots may well be complete |
+
+- **An orphan that cannot be removed fails the sync** (`failure`:
+  `orphan-cleanup`) before a new snapshot is made. Otherwise the new snapshot
+  would move `latest` past the orphan, out of the cleanup's reach, and retention
+  and `snapshots show` would count the incomplete tree as a backup.
+- **An absent `latest` is reported by preflight,** so only
+  `--strictness ignore-all` attempts such a sync.
+- **After a failed rsync,** the new snapshot directory is removed straight away.
+- **The generated script does the same:** it removes every snapshot when
+  `latest` points to `/dev/null`, fails the sync when a removal fails, and skips
+  the cleanup when it cannot read `latest`.
+
+Btrfs snapshots need no orphan cleanup. A snapshot is created atomically from a
+complete sync to `staging/`: a failed sync leaves `staging/` partial, but never
 creates a snapshot directory.
 
 **Snapshots only move forward** — A new snapshot must be named after the one
-`latest` designates. When the clock is behind it (a host whose clock is not yet
-set by NTP, a manual change) or the name would equal it (two runs within the
-same name resolution), the sync fails before writing — `failure`: `mkdir` for
-hard-link, `snapshot` for btrfs — and `latest` stays where it was. Otherwise
-`latest` would move back in time, and the next orphan cleanup would remove every
-complete snapshot newer than it. A dry run applies the check too, since it only
-reads `latest`, so it fails where the real run would. The generated script
-applies the same rule.
+`latest` designates. Otherwise `latest` would move back in time, and the next
+orphan cleanup would remove every complete snapshot newer than it.
 
-**Best-effort steps** — Pruning, removal of the snapshot directory after a
-failed rsync, and orphan cleanup when `latest` is absent or the listing fails
-never fail a sync: the snapshot that matters is either complete (pruning runs
-after `latest` moved) or absent, and a leftover directory is removed by the next
-run's orphan cleanup, which fails that run if it cannot. A failure in one of
-these steps is recorded as a warning on the sync's result (`warnings` in JSON, a
-`Warning:` line in the results table) instead of being silently ignored, and the
-remaining syncs carry on.
+- **When the new name would come before it, or equal it,** the sync fails before
+  writing, and `latest` stays where it was. The name comes before it when the
+  clock is behind (a host whose clock NTP has not set yet, a manual change). It
+  equals it when two runs fall within the same name resolution.
+- **The failure** is `mkdir` for hard-link, `snapshot` for btrfs.
+- **A dry run applies the check too,** since it only reads `latest`, so it fails
+  where the real run would. The generated script applies the same rule.
+
+**Best-effort steps** — Three steps never fail a sync:
+
+- pruning;
+- removing the snapshot directory after a failed rsync;
+- orphan cleanup when `latest` is absent or the listing fails.
+
+The snapshot that matters is either complete (pruning runs after `latest` moved)
+or absent. A leftover directory is removed by the next run's orphan cleanup,
+which fails that run if it cannot. A failure in one of these steps is recorded
+as a warning on the sync's result (`warnings` in JSON, a `Warning:` line in the
+results table) instead of being silently ignored, and the remaining syncs carry
+on.
 
 **Dry runs** — `--dry-run` never modifies a destination: no orphan cleanup, no
-snapshot directory, no `latest` update, no pruning. Hard-link rsync previews its
-transfer into the snapshot directory it would create (`snapshots/<timestamp>/`,
-with `--link-dest` to the current `latest`).
+snapshot directory, no `latest` update, no pruning. A hard-link rsync previews
+its transfer into the snapshot directory it would create
+(`snapshots/<timestamp>/`, with `--link-dest` to the current `latest`).
 
-**Listing** — Only entries of `snapshots/` named exactly as nbkp names snapshots
-(`2026-03-06T14:30:00.000Z`, or `2026-03-06T14-30-00.000Z` on macOS local
-volumes) count as snapshots. Anything else (`lost+found` at the root of a
-dedicated filesystem, `.DS_Store`, a stray file, a directory named like a
-shorter timestamp such as `2026-01-01T00`) is ignored: it is neither listed,
-pruned, nor removed as an orphan. A `latest` symlink whose target is not
-`snapshots/<such a name>` is an error rather than a guess, so a hand-edited
-target elsewhere (`../other/snapshots/<timestamp>`) never decides what pruning
-or orphan cleanup keeps. An absent `snapshots/` directory lists as empty; any
-other listing failure is an error, so pruning never acts on a partial listing.
+**Listing** — Only the entries of `snapshots/` named exactly as nbkp names
+snapshots count as snapshots: `2026-03-06T14:30:00.000Z`, or
+`2026-03-06T14-30-00.000Z` on macOS local volumes.
 
-**Errors** — Every failing snapshot operation (a non-zero exit status, a local
-`OSError`, an SSH transport error) is reported as one structured error naming
-the operation (create, mkdir, delete, list, read/update `latest`, …), the path,
-and the underlying message. `run` turns it into a failed sync (`failure`:
-`snapshot`, `mkdir` or `symlink`) or a warning; `snapshots show` / `prune`
-report it in the result's `error` object (`kind`: `operation-failed`, with
-`operation`, `path` and `message`); a sync failed by preflight carries `kind`
-`inactive` or `preflight-errors` and the `preflight_errors` codes instead.
+- **Anything else is ignored:** neither listed, pruned, nor removed as an
+  orphan. That covers `lost+found` at the root of a dedicated filesystem,
+  `.DS_Store`, a stray file, and a directory named like a shorter timestamp such
+  as `2026-01-01T00`.
+- **A `latest` whose target is not `snapshots/<such a name>` is an error,** not
+  a guess. A hand-edited target elsewhere (`../other/snapshots/<timestamp>`)
+  therefore never decides what pruning or orphan cleanup keeps.
+- **An absent `snapshots/` directory lists as empty.** Any other listing failure
+  is an error, so pruning never acts on a partial listing.
+
+**Errors** — Every failing snapshot operation is reported as one structured
+error. Failures include a non-zero exit status, a local `OSError` and an SSH
+transport error. The error names the operation (create, mkdir, delete, list,
+read/update `latest`, …), the path, and the underlying message.
+
+- **`run`** turns it into a failed sync (`failure`: `snapshot`, `mkdir` or
+  `symlink`) or a warning.
+- **`snapshots show` and `snapshots prune`** report it in the result's `error`
+  object: `kind` `operation-failed`, with `operation`, `path` and `message`.
+- **A sync that preflight failed** carries `kind` `inactive` or
+  `preflight-errors`, with the `preflight_errors` codes, instead.
 
 ### The `latest` Symlink
 
@@ -178,12 +198,15 @@ Otherwise, it is flagged as an error during pre-flight checks.
 
 **Repairing `latest`** — When `latest` is missing or does not point to a
 snapshot of the endpoint, `preflight troubleshoot` lists the endpoint's
-`snapshots/` and suggests pointing `latest` at the newest one
-(`ln -sfn snapshots/<newest> latest`), and at `/dev/null` only when there is
-none, since a hard-link sync deletes every snapshot while `latest` points to
-`/dev/null`. When the listing fails, it shows a `<newest-snapshot>` placeholder
-to replace. If the newest snapshot was being written when a run was interrupted,
-point `latest` at the one before it.
+`snapshots/` and suggests a fix:
+
+- **Point `latest` at the newest snapshot**
+  (`ln -sfn snapshots/<newest> latest`). If that snapshot was being written when
+  a run was interrupted, point `latest` at the one before it.
+- **Point it at `/dev/null` only when there is no snapshot,** since a hard-link
+  sync deletes every snapshot while `latest` points to `/dev/null`.
+- **When the listing fails,** the suggestion shows a `<newest-snapshot>`
+  placeholder to replace.
 
 ### The Run Lock
 
@@ -208,24 +231,33 @@ destination, therefore holds an exclusive, non-blocking `flock(2)` on
 | `run --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
 | `disks mount`, `disks umount` | while they unlock and mount, or umount and lock; drives `disks mount` mounted stay mounted after it exits, unlocked |
 
-A command that neither mounts nor writes runs without it, alongside anything
-else: a dry run or a check whose config has no mount-managed volume in scope, or
-that runs with `--no-mount` (which skips the umount too), and
-`disks mount --dry-run` / `disks umount --dry-run`, `disks status`,
-`config show`. A dry run or check that mounts a drive still takes it.
+A command that neither mounts nor writes runs without the lock, alongside
+anything else:
 
-When another command holds the lock, the command stops before mounting,
-prompting for a passphrase or checking anything and exits 1 with
-`another nbkp command (a run, a mount, a prune, …) is in progress` on stderr, or
-a JSON `{"error": ...}` object (reason `run-in-progress`, with `lock_path`)
-under `-o json`: wait for the other command to finish. A command that holds the
-lock only to mount (a dry run, a check, `snapshots show`) also says that
-`--no-mount` lets it run alongside. A lock file that cannot be created or locked
-fails the same way (reason `run-lock-unavailable`) rather than running
-unprotected. The lock goes with the process, so a command that is killed
-releases it; there is no stale lock to remove. The lock is per user and per
-machine: commands on two machines writing one destination, or run as two users,
-are not kept apart.
+- a dry run or a check whose config has no mount-managed volume in scope;
+- a dry run or a check run with `--no-mount`, which skips the umount too;
+- `disks mount --dry-run`, `disks umount --dry-run`, `disks status` and
+  `config show`.
+
+A dry run or a check that mounts a drive still takes it.
+
+**When another command holds the lock,** the command exits 1 before mounting,
+prompting for a passphrase or checking anything. Wait for the other command to
+finish.
+
+- **Its message** is
+  `another nbkp command (a run, a mount, a prune, …) is in progress` on stderr.
+  Under `-o json`, it is a JSON `{"error": ...}` object with reason
+  `run-in-progress` and the `lock_path`.
+- **A command that holds the lock only to mount** (a dry run, a check,
+  `snapshots show`) also says that `--no-mount` lets it run alongside.
+- **A lock file that cannot be created or locked** fails the same way (reason
+  `run-lock-unavailable`), rather than letting the command run unprotected.
+
+**The lock goes with the process,** so a command that is killed releases it:
+there is no stale lock to remove. **It is per user and per machine:** commands
+on two machines writing one destination, or run as two users, are not kept
+apart.
 
 The generated script takes the same lock with `flock -n` on the same path
 (resolved on the host that runs the script), so it and the commands above
@@ -268,38 +300,40 @@ filesystem UUID) is needed. The volume is mounted with
 `udisksctl mount -b /dev/disk/by-uuid/<fs-uuid>` and unmounted with
 `udisksctl unmount -b /dev/disk/by-uuid/<fs-uuid>`.
 
-**Mount options (e.g. `user_subvol_rm_allowed`)** — nbkp invokes
-`udisksctl mount` **without `-o`**: it never injects mount options. udisks
-validates every `-o` option against an allowlist and rejects anything not on it
-(`OptionNotPermitted`), so injecting an option like btrfs's
-`user_subvol_rm_allowed` (needed for snapshot pruning, and not allowlisted by
-default) would fail the mount outright on an un-configured host. Mount options
-must therefore be supplied by operator configuration, through whichever of the
-two mount-point models applies:
+**Mount options (e.g. `user_subvol_rm_allowed`)** — nbkp runs `udisksctl mount`
+**without `-o`**: it never injects mount options. The operator supplies them,
+through the configuration of whichever of the two mount-point models applies
+(below).
 
-- **fstab route (declared `path`)** — include the option directly in the
-  volume's `/etc/fstab` line, for example:
+**Why:** udisks checks every `-o` option against an allowlist and rejects
+anything not on it (`OptionNotPermitted`). Btrfs's `user_subvol_rm_allowed`,
+which snapshot pruning needs, is not on it by default, so injecting it would
+fail the mount outright on a host nobody configured.
+
+- **fstab route (declared `path`)** — Put the option in the volume's
+  `/etc/fstab` line. udisks applies fstab options as written, bypassing the
+  allowlist. This is the simplest and most robust route. For example:
 
   ```text
   /dev/mapper/luks-<uuid>  /mnt/x  btrfs  noauto,nofail,x-udisks-auth,user_subvol_rm_allowed  0 0
   ```
 
-  udisks honors fstab options verbatim, bypassing the allowlist. This is the
-  simplest and most robust route.
-- **discovered route (omitted `path`)** — extend udisks's own allowlist in
-  `/etc/udisks2/mount_options.conf`. The option must appear in **both**
-  `<fstype>_allow` (to *permit* it) **and** `<fstype>_defaults` (to *apply* it
-  by default) — `_defaults` alone still yields `OptionNotPermitted` — and
-  `udisksd` must be restarted to reload the file. udisks then applies it when
-  mounting at `/run/media/<user>/<label>`. The section can be global
-  (`[defaults]`) or per-device (`[/dev/disk/by-uuid/<uuid>]`, matching the
-  *mounted* device — the unlocked cleartext mapper for encrypted volumes).
+- **discovered route (omitted `path`)** — Extend udisks's own allowlist in
+  `/etc/udisks2/mount_options.conf`. udisks then applies the option when it
+  mounts at `/run/media/<user>/<label>`.
+  - The option must appear in **both** `<fstype>_allow`, which *permits* it, and
+    `<fstype>_defaults`, which *applies* it by default. `_defaults` alone still
+    yields `OptionNotPermitted`.
+  - `udisksd` must be restarted to reload the file.
+  - The section can be global (`[defaults]`) or per device
+    (`[/dev/disk/by-uuid/<uuid>]`). A per-device section matches the *mounted*
+    device: for an encrypted volume, the unlocked cleartext mapper.
 
-Regardless of route, nbkp **verifies** the result rather than trusting the
-configuration: a preflight check runs `findmnt -T <path> -n -o OPTIONS` against
-the live mount and flags `VOL_NOT_MOUNTED_USER_SUBVOL_RM` if a btrfs volume is
-missing `user_subvol_rm_allowed`. This route-agnostic verification is the safety
-net — the option is guaranteed present at run time however it was configured.
+Whatever the route, nbkp **verifies** the result rather than trusting the
+configuration. A preflight check runs `findmnt -T <path> -n -o OPTIONS` against
+the live mount, and flags `VOL_NOT_MOUNTED_USER_SUBVOL_RM` when a btrfs volume
+lacks `user_subvol_rm_allowed`. This check is the safety net: however the option
+was configured, it is present at run time.
 
 **Credential providers** — LUKS passphrases are retrieved using the configured
 `credential-provider`:
@@ -309,10 +343,10 @@ net — the option is guaranteed present at run time however it was configured.
   `keyring set nbkp <passphrase-id>`.
 - **prompt**: interactive password prompt via Typer's hidden input, asked at
   unlock time; the progress bar is taken off screen while it asks.
-- **env**: reads `NBKP_PASSPHRASE_<ID>` environment variable (uppercased, every
-  character other than a letter or digit replaced with an underscore, so the
-  name can always be exported; ids that would share a variable are rejected at
-  load time).
+- **env**: reads the `NBKP_PASSPHRASE_<ID>` environment variable. `<ID>` is the
+  passphrase-id uppercased, with every character other than a letter or digit
+  replaced by an underscore, so the name can always be exported. Ids that would
+  share a variable are rejected when the config is loaded.
 - **command**: runs a configurable command template (e.g.
   `["pass", "show", "nbkp/{id}"]`) with `{id}` replaced by the passphrase-id,
   and uses the first line of its output, without the line break, as the
@@ -331,42 +365,50 @@ use for, because their drive is not plugged in or `--volume` excluded them. All
 credential-store access therefore happens up front, in one burst. See
 [Why prefetch every passphrase](#why-prefetch-every-passphrase).
 
-**Lifecycle** — The `run`, `preflight check`, `preflight troubleshoot`,
-`snapshots show` and `snapshots prune` commands prefetch passphrases and mount
-volumes before running, and umount in a `finally` block (even on failure). Mount
-is idempotent: already-unlocked and already-mounted volumes are skipped. A
-remote volume excluded by `--exclude-location` (see
-[Endpoint Filtering](#endpoint-filtering)) is left out of mount, umount and
-their dry runs, and `disks status` lists it as excluded without probing it. With
-`-o json`, each `disks status` and `disks mount` entry names the volume by slug
-and says whether it was probed in `status` (`probed`, `unreachable` with its
-`error`, `tool-not-installed` with its `missing_tool`, `not-managed`,
-`location-excluded`). Umount always attempts to unmount and lock for all volumes
-with mount config, regardless of who mounted them — this avoids fragile action
-tracking across failed/restarted runs. A volume that cannot be unmounted or
-locked fails the command (exit 1), with a `Umount failed:` line on stderr, since
-the drive may have been left mounted or unlocked (a command that failed or was
-interrupted on its own keeps its exit code, and still prints the line);
-`run -o json` also lists every umount under `umount`, each failure with its
-`failure_reason`, `detail` and `warning`.
+**Lifecycle** — `run`, `preflight check`, `preflight troubleshoot`,
+`snapshots show` and `snapshots prune` prefetch the passphrases and mount the
+volumes before they start, and umount in a `finally` block, so even on failure.
+
+- **Mounting is idempotent:** a volume already unlocked is not unlocked again,
+  and one already mounted is skipped.
+- **Umounting always tries to unmount and lock every volume with mount config,**
+  whoever mounted it. This avoids fragile tracking of who did what across failed
+  and restarted runs.
+- **A volume that cannot be unmounted or locked fails the command** (exit 1),
+  with an `Umount failed:` line on stderr, since the drive may have been left
+  mounted or unlocked. A command that failed or was interrupted on its own keeps
+  its exit code, and still prints the line. `run -o json` also lists every
+  umount under `umount`, each failure with its `failure_reason`, `detail` and
+  `warning`.
+- **A remote volume excluded by `--exclude-location`** (see
+  [Endpoint Filtering](#endpoint-filtering)) is left out of mount, umount and
+  their dry runs. `disks status` lists it as excluded without probing it.
+- **With `-o json`,** each `disks status` and `disks mount` entry names the
+  volume by slug and says in `status` whether it was probed: `probed`,
+  `unreachable` (with its `error`), `tool-not-installed` (with its
+  `missing_tool`), `not-managed` or `location-excluded`.
 
 **Authorization** — Mount management is authorized by **polkit only** (no
 sudoers). The `disks setup-auth` command generates a single polkit rule at
 `/etc/polkit-1/rules.d/50-nbkp.rules` for review and manual installation. See
 [Why polkit-only](#why-polkit-only).
 
-**Shell script limitation** — Mount management is excluded from `sh` script
-generation because credential retrieval depends on Python-specific backends
-(keyring, prompt). Volumes with mount config must be manually mounted/umounted
-before/after running the generated script. The script cannot discover a
-mountpoint either, since every path is written into it. For a volume that omits
-`path`, `sh` uses the mountpoint the drive has when the script is generated,
-found as `run` finds it (`findmnt`), and says so on stderr. If udisks later
-mounts the drive elsewhere, the script finds no sentinel at the old mountpoint
-and reports the volume's syncs inactive until the script is generated again.
-When an enabled sync's volume is not mounted, or its state cannot be read, `sh`
-names the volume and the reason and exits 2. A volume no enabled sync uses is
-not probed: a disabled sync on it is left as a comment.
+**Shell script limitation** — The scripts `sh` generates leave mount management
+out: credential retrieval depends on Python backends (keyring, prompt). Mount
+the volumes with mount config before running a generated script, and umount them
+after.
+
+- **A script cannot discover a mountpoint,** since every path is written into
+  it. For a volume that omits `path`, `sh` uses the mountpoint the drive has
+  when the script is generated, found as `run` finds it (`findmnt`), and says so
+  on stderr.
+- **If udisks later mounts the drive elsewhere,** the script finds no sentinel
+  at the old mountpoint and reports the volume's syncs inactive, until the
+  script is generated again.
+- **When an enabled sync's volume is not mounted, or its state cannot be read,**
+  `sh` names the volume and the reason, and exits 2.
+- **A volume that no enabled sync uses is not probed:** a disabled sync on it is
+  left as a comment.
 
 For a complete end-to-end setup guide, including the fstab × crypttab
 combinations and worked examples, see
@@ -602,75 +644,86 @@ place. The `preflight check` command runs these validations independently; the
 
 Checks include:
 
-- **Sentinel files** — `.nbkp-vol`, `.nbkp-src`, `.nbkp-dst` must exist at the
-  expected paths. A missing sentinel makes the volume or endpoint inactive (an
-  absent drive); a sentinel behind a directory the user cannot search
-  (`SENTINEL_UNREADABLE`) may well be there, so it is an infrastructure error
-  instead. `test -f` cannot tell the two apart, so on a remote host a failed
-  `test -f` is followed by a probe of the nearest existing directory on the
-  sentinel's path (`NEAREST_DIR_SEARCHABLE_SCRIPT`, shared with the `sh`
-  script): absent only when that directory is searchable. When an endpoint's
-  sentinel cannot be read, nothing else in its directory is probed.
-- **SSH connectivity** — Remote endpoints must be reachable; DNS resolution must
-  succeed. A connection failure is `UNREACHABLE` (inactive) and records its
-  cause; a host that answers but refuses our key, or whose host key is unknown
-  or changed, is `AUTH_FAILED`, an infrastructure error. The Paramiko/Fabric
-  connections behind checks, snapshot operations and the mount lifecycle verify
-  host keys like OpenSSH does for rsync: with `strict-host-key-checking` on (the
-  default), against `~/.ssh/known_hosts` and the system-wide
-  `/etc/ssh/ssh_known_hosts`, or against `known-hosts-file` alone when it is
-  set, refusing any host not listed there. Fabric's own default trusts every
-  host key, which would let a host impersonating a NAS on an untrusted network
-  receive a LUKS passphrase at unlock time, so nbkp replaces it. A connection
-  lost later in preflight (each remote command connects anew, so a host can fall
-  asleep half-way) makes the volume or sync endpoint being probed unreachable in
-  the same way, with its cause, instead of aborting the checks of every other
-  host. The host itself is then reported `UNREACHABLE` in the result, and the
-  volume inactive, so the SSH table and `troubleshoot` show the drop rather than
-  only the cascade it leaves on the syncs. Any other exception during the probe
-  is a bug and propagates instead of being reported as an unreachable host.
-- **Rsync availability** — rsync must be installed and version 3.0+ (macOS
-  `openrsync` is rejected). Host tool errors apply to localhost too: a remote
-  host's errors cascade to its volumes (`SSH_ENDPOINT_INACTIVE`), while the
-  orchestrator's own errors — localhost is always "reachable" — mark every sync
-  with a side on it `ENDPOINT_HOST_ERRORS`, so a missing local rsync fails
-  preflight instead of failing every sync at run time. Which tools a host must
-  have is computed once per host, from every selected sync with an endpoint on
-  it: one btrfs-snapshot endpoint makes `btrfs` and `findmnt` required for the
-  whole host, so a host missing them fails its plain and hard-link syncs too.
-  This is deliberate. Tool presence is a property of the host, probed once, and
-  a host that cannot serve one of its configured syncs is a setup error to fix
-  rather than a partial success to report. `--sync` narrows the selection, and
-  with it the requirement, to the syncs given.
+- **Sentinel files** — `.nbkp-vol`, `.nbkp-src` and `.nbkp-dst` must exist at
+  the expected paths.
+  - A missing sentinel makes the volume or endpoint inactive: an absent drive.
+  - A sentinel behind a directory the user cannot search may well be there, so
+    it is an infrastructure error instead (`SENTINEL_UNREADABLE`).
+  - `test -f` cannot tell the two apart. On a remote host, a failed `test -f` is
+    therefore followed by a probe of the nearest existing directory on the
+    sentinel's path (`NEAREST_DIR_SEARCHABLE_SCRIPT`, shared with the `sh`
+    script). The sentinel counts as absent only when that directory is
+    searchable.
+  - When an endpoint's sentinel cannot be read, nothing else in its directory is
+    probed.
+- **SSH connectivity** — Remote endpoints must be reachable, and DNS resolution
+  must succeed.
+  - A connection failure is `UNREACHABLE` (inactive), and records its cause.
+  - A host that answers but refuses our key, or whose host key is unknown or
+    changed, is `AUTH_FAILED`, an infrastructure error.
+  - **Host keys are verified as OpenSSH verifies them for rsync,** on the
+    Paramiko/Fabric connections behind checks, snapshot operations and the mount
+    lifecycle. With `strict-host-key-checking` on (the default), keys are
+    checked against `~/.ssh/known_hosts` and the system-wide
+    `/etc/ssh/ssh_known_hosts`, or against `known-hosts-file` alone when it is
+    set, and any host not listed there is refused. Fabric's own default trusts
+    every host key, which would let a host impersonating a NAS on an untrusted
+    network receive a LUKS passphrase at unlock time, so nbkp replaces it.
+  - **A connection lost later in preflight** makes the volume or sync endpoint
+    being probed unreachable in the same way, with its cause, instead of
+    aborting the checks of every other host. (Each remote command connects anew,
+    so a host can fall asleep half-way.) The host itself is then reported
+    `UNREACHABLE` in the result, and the volume inactive, so the SSH table and
+    `troubleshoot` show the drop, not only the cascade it leaves on the syncs.
+  - Any other exception during the probe is a bug, and propagates instead of
+    being reported as an unreachable host.
+- **Rsync availability** — rsync must be installed, in version 3.0 or later.
+  macOS `openrsync` is rejected.
+  - **Tool errors apply to localhost too.** A remote host's errors cascade to
+    its volumes (`SSH_ENDPOINT_INACTIVE`). The orchestrator's own errors mark
+    every sync with a side on it `ENDPOINT_HOST_ERRORS`, since localhost is
+    always "reachable". A missing local rsync therefore fails preflight, instead
+    of failing every sync at run time.
+  - **The tools a host needs are computed once per host,** from every selected
+    sync with an endpoint on it. One btrfs-snapshot endpoint makes `btrfs` and
+    `findmnt` required for the whole host, so a host missing them fails its
+    plain and hard-link syncs too.
+  - This is deliberate. Tool presence is a property of the host, probed once,
+    and a host that cannot serve one of its configured syncs is a setup error to
+    fix, not a partial success to report. `--sync` narrows the selection, and
+    with it the requirement, to the syncs given.
 - **Btrfs readiness** — Correct filesystem type, subvolume existence, mount
   options, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
   structure
-- **`latest` symlink validity** — Must exist and point to `/dev/null` or to an
-  existing snapshot of the endpoint, written `snapshots/<timestamp>` (see
-  [The `latest` Symlink](#the-latest-symlink)). On a btrfs destination, a
-  snapshot `latest` points to that is no longer read-only (left by a delete that
-  failed after clearing the flag, or changed by hand) is a **warning**
-  (`LATEST_SNAPSHOT_WRITABLE`): `check` and `troubleshoot` show it, with the
-  command that sets the flag again, but the sync still runs.
-- **Mount infrastructure** — For volumes with mount config: `udisksctl`
-  availability and a running `udisksd` daemon, `lsblk` and `findmnt`, the
-  `50-nbkp.rules` polkit rule, and (for volumes with a declared `path`) an
-  `/etc/fstab` entry whose mountpoint is that path *and* whose device spec
-  designates the volume's device (`UUID=<device-uuid>` / `/dev/disk/by-uuid/…`,
-  or for encrypted volumes the cleartext mapper — never the LUKS container
-  itself). Specs that cannot be resolved without extra probes (`LABEL=`,
-  `/dev/sdX`, an encrypted volume's inner-filesystem `UUID=`) are accepted. A
-  drive that is plugged in but whose passphrase cannot be retrieved is
-  `PASSPHRASE_NOT_AVAILABLE`, an infrastructure error. For btrfs volumes, a
-  missing `udisks2-btrfs` module is a **warning**: it is shown by `check` and
-  `troubleshoot` but never makes anything inactive or fatal.
+- **`latest` symlink validity** — It must exist and point to `/dev/null` or to
+  an existing snapshot of the endpoint, written `snapshots/<timestamp>` (see
+  [The `latest` Symlink](#the-latest-symlink)).
+  - On a btrfs destination, a snapshot `latest` points to that is no longer
+    read-only is a **warning** (`LATEST_SNAPSHOT_WRITABLE`). A delete that
+    failed after clearing the flag leaves it so, as does a change by hand.
+    `check` and `troubleshoot` show the warning, with the command that sets the
+    flag again, but the sync still runs.
+- **Mount infrastructure** — For volumes with mount config:
+  - `udisksctl`, a running `udisksd` daemon, `lsblk` and `findmnt`;
+  - the `50-nbkp.rules` polkit rule;
+  - for a volume with a declared `path`, an `/etc/fstab` entry whose mountpoint
+    is that path *and* whose device spec designates the volume's device:
+    `UUID=<device-uuid>` or `/dev/disk/by-uuid/…`, or for an encrypted volume
+    the cleartext mapper, never the LUKS container itself. Specs that cannot be
+    resolved without extra probes (`LABEL=`, `/dev/sdX`, an encrypted volume's
+    inner-filesystem `UUID=`) are accepted;
+  - for a drive that is plugged in, its passphrase. One that cannot be retrieved
+    is `PASSPHRASE_NOT_AVAILABLE`, an infrastructure error;
+  - for a btrfs volume, the `udisks2-btrfs` module. A missing one is a
+    **warning**: `check` and `troubleshoot` show it, but it never makes anything
+    inactive or fatal.
 - **Strictness mode** — See below
 
-The `preflight troubleshoot` command runs the same checks and displays
-step-by-step remediation instructions for each failure. It takes `--strictness`
-and exits 1 under the same conditions as `check`, and `-o json` emits each issue
-with its layer, subject, stable `code` (the enum member name), severity, and the
+The `preflight troubleshoot` command runs the same checks, and shows
+step-by-step remediation for each failure. It takes `--strictness`, and exits 1
+under the same conditions as `check`. Its `-o json` output gives each issue with
+its layer, subject, stable `code` (the enum member name), severity, and the
 remediation as plain text.
 
 #### Strictness
@@ -688,7 +741,7 @@ Pre-flight checks distinguish between two categories of errors:
   rule or fstab entry, an unavailable passphrase for a plugged-in drive, an
   unreachable udisks daemon, etc. These indicate real problems that need fixing.
 
-A sync with `enabled: false` is never fatal, under any strictness: the runner
+A sync with `enabled: false` is never fatal, under any strictness. The runner
 never attempts it, its result is `skipped` with `failure: disabled`, and the
 syncs it cancels are never fatal either. Warnings (the missing udisks btrfs
 module, a writable `latest` snapshot) are outside this classification
@@ -705,14 +758,18 @@ exit code:
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal | Cancelled, fatal |
 | **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive | 0 unless sync execution itself fails |
 
-A cancellation inherits the severity of its root cause: a sync cancelled because
-an upstream sync was skipped for inactivity is as expected as that skip, while
-one cancelled because an upstream sync failed is part of that failure. A sync
-cancelled because an upstream sync is disabled is never fatal, as the disabled
-sync is not. Each result records the cause (`failure`: `upstream-failed`,
-`upstream-skipped` or `upstream-disabled`, plus `cancelled_by`), and the cause
-propagates through a chain: in `A → B → C` with `A` inactive, both `B` and `C`
-are `upstream-skipped`.
+A cancellation inherits the severity of its root cause:
+
+| Upstream sync | Its downstream syncs are |
+|---|---|
+| skipped for inactivity | as expected as that skip |
+| failed | part of that failure |
+| disabled | never fatal, as the disabled sync is not |
+
+Each result records the cause: `failure` `upstream-failed`, `upstream-skipped`
+or `upstream-disabled`, plus `cancelled_by`. The cause propagates through a
+chain: in `A → B → C` with `A` inactive, both `B` and `C` are
+`upstream-skipped`.
 
 **`ignore-inactive`** (default) is designed for configs that include syncs which
 are not always runnable — for example, a backup to a USB drive that is only
@@ -725,45 +782,66 @@ expected to be active. A missing sentinel or unreachable volume likely indicates
 a problem (drive not mounted, server down) rather than an expected absence, and
 the operator wants to be alerted.
 
-**`ignore-all`** ignores all preflight errors — only sync execution failures
-cause a non-zero exit. Syncs with infrastructure errors are attempted (and fail
-at execution if the problem is real), which is useful to try a sync despite a
-check you know to be wrong. The sentinel guarantee is kept even here: a sync is
-only attempted when preflight observed all four of its sentinels, so an absent
-drive or unreachable host is still skipped rather than written to, and so is a
-sync whose volume problems kept preflight from checking its endpoint sentinels.
+**`ignore-all`** ignores all preflight errors: only sync execution failures make
+the exit code non-zero. Syncs with infrastructure errors are attempted, and fail
+at execution if the problem is real. This is useful to try a sync despite a
+check you know to be wrong.
+
+The sentinel guarantee holds even here. A sync is attempted only when preflight
+observed all four of its sentinels, so these are still skipped rather than
+written to:
+
+- an absent drive, or an unreachable host;
+- a sync whose volume problems kept preflight from checking its endpoint
+  sentinels.
+
 The generated shell script applies the same rule with its own sentinel checks,
 which always run first.
 
 **Results** — Each sync result carries an `outcome` (`success`, `failed`,
-`skipped`, `cancelled`) and, unless successful, a `failure` saying why: `rsync`,
-`mkdir`, `snapshot`, `symlink` (a step failed), `inactive`, `dry-run-pending`,
-`preflight`, `disabled` (not attempted), `upstream-failed`, `upstream-skipped`,
-`upstream-disabled` (cancelled). `run -o json` exposes them, along with
-`warnings` for best-effort steps and, under `vanished-files: warn`, for files
-that vanished from the source during the transfer (`vanished-files`). Each
-warning gives its `kind` and the facts behind it — the snapshot `op`, `path` and
-`stderr` of a failed best-effort step, rsync's `exit_code` for vanished files —
-and the rendered `message`.
+`skipped`, `cancelled`) and, unless it succeeded, a `failure` saying why:
+
+| `failure` | Meaning |
+|---|---|
+| `rsync`, `mkdir`, `snapshot`, `symlink` | a step failed |
+| `inactive`, `dry-run-pending`, `preflight`, `disabled` | the sync was not attempted |
+| `upstream-failed`, `upstream-skipped`, `upstream-disabled` | the sync was cancelled |
+
+`run -o json` exposes them, along with `warnings`:
+
+- for best-effort steps: the snapshot `op`, `path` and `stderr` of the failed
+  step;
+- under `vanished-files: warn`, for files that vanished from the source during
+  the transfer (`vanished-files`): rsync's `exit_code`.
+
+Each warning gives its `kind`, those facts, and the rendered `message`.
 
 **Aborted runs** — When preflight aborts a run, `run` lists the offending syncs
-and suggests the matching `nbkp preflight troubleshoot` command — same config
-file (relative to the current directory), endpoint-selection flags,
-`--strictness` and `--no-mount` — for step-by-step fixes. It cannot carry
-`--sync`, which `troubleshoot` does not take. In JSON mode the command is the
-`hint` field. `preflight check`, `snapshots show` / `prune` (when a sync failed
-preflight) and `disks mount` / `umount` (when a volume failed) print the same
-suggestion, carrying the flags each of them takes; the last three in human
-output only: their JSON output is a bare list, with no object to carry a `hint`
-field.
+and suggests the matching `nbkp preflight troubleshoot` command for step-by-step
+fixes.
 
-**`snapshots show` / `snapshots prune`** — accept the same `--strictness`. A
-sync without snapshots (or, for prune, without `max-snapshots`) is skipped. A
-disabled sync is always skipped. Otherwise an expected-inactive sync is skipped
-(an error under `ignore-none`), and a sync with infrastructure errors is an
-error, or a skip under `ignore-all` — these commands never read or delete
-snapshots on a destination preflight could not vouch for. Any error makes the
-command exit 1.
+- **The suggested command keeps** the same config file (relative to the current
+  directory), the endpoint-selection flags, `--strictness` and `--no-mount`. It
+  cannot carry `--sync`, which `troubleshoot` does not take.
+- **In JSON mode,** the command is the `hint` field.
+- **Other commands print the same suggestion,** with the flags each takes:
+  `preflight check`; `snapshots show` and `snapshots prune` when a sync failed
+  preflight; `disks mount` and `disks umount` when a volume failed. The last
+  three do so in human output only: their JSON output is a bare list, with no
+  object to carry a `hint` field.
+
+**`snapshots show` / `snapshots prune`** — They accept the same `--strictness`.
+Any error makes the command exit 1.
+
+| Sync | Outcome |
+|---|---|
+| without snapshots (or, for prune, without `max-snapshots`) | skipped |
+| disabled | skipped, always |
+| expected-inactive | skipped (an error under `ignore-none`) |
+| with infrastructure errors | an error (a skip under `ignore-all`) |
+
+A sync with infrastructure errors is an error because these commands never read
+or delete snapshots on a destination preflight could not vouch for.
 
 #### Probe real state, not proxies
 
@@ -870,15 +948,17 @@ When a remote volume declares multiple SSH endpoints, nbkp selects the best
 reachable one at runtime. This enables nomadic usage where the same config works
 across different network contexts (e.g. home LAN vs public internet).
 
-**Volume-level exclusion** — When `--exclude-location` is set and *all*
-candidate endpoints for a volume have a matching location tag, the volume is
-skipped entirely (no SSH connection is attempted). Syncs referencing the skipped
-volume are marked inactive with a `LOCATION_EXCLUDED` reason. This is the only
-hard filter — it prevents slow SSH timeouts when a location is known to be
-unreachable. Preflight's reachability-only probes of the other endpoints
-(bastions, unselected alternates, unused endpoints) likewise skip every endpoint
-tagged with an excluded location, and under `--sync` cover only the endpoints
-the selected syncs' volumes can be reached through.
+**Volume-level exclusion** — When `--exclude-location` is set and *all* of a
+volume's candidate endpoints carry a matching location tag, the volume is
+skipped entirely: no SSH connection is attempted. Syncs that reference it are
+marked inactive, with a `LOCATION_EXCLUDED` reason.
+
+- **This is the only hard filter.** It avoids slow SSH timeouts when a location
+  is known to be unreachable.
+- **Preflight's reachability-only probes** of the other endpoints (bastions,
+  unselected alternates, unused endpoints) likewise skip every endpoint tagged
+  with an excluded location. Under `--sync`, they cover only the endpoints the
+  selected syncs' volumes can be reached through.
 
 **Per-endpoint selection** — For volumes that are not excluded, the best
 endpoint is selected using a soft filter chain:
@@ -891,22 +971,22 @@ endpoint is selected using a soft filter chain:
 5. If `--network` is set, prefer endpoints with matching network type (`private`
    for LAN, `public` for WAN)
 
-Each filter step is a **soft filter**, applied per volume: if it would eliminate
-all of that volume's remaining candidates, it is silently skipped and the
-previous candidate list is preserved. This means filters degrade gracefully —
-`--location office` has no effect on a volume none of whose endpoints is tagged
-`office`, rather than causing a failure. The first remaining candidate is used.
-Step 2 applies even when no flag is given; a volume with a single candidate
-skips it, since no filter could change the choice.
+Each step is a **soft filter**, applied per volume: when it would eliminate all
+of that volume's remaining candidates, it is silently skipped, and the previous
+candidates are kept. The first remaining candidate is used.
 
-**Unknown locations are rejected** — The location *values* themselves are
-checked against the config before any selection: a `--location` or
-`--exclude-location` value that no SSH endpoint in the config declares (via
-`location` / `locations`) is treated as a typo, and the command exits with code
-2 without running anything, with the error on stderr, or as a JSON
-`{"error": ...}` object (reason `unknown-location`) on stdout under `-o json`.
-So `--location office` is only accepted when at least one endpoint somewhere in
-the config is tagged `office`.
+- **Filters degrade gracefully.** `--location office` has no effect on a volume
+  none of whose endpoints is tagged `office`, rather than causing a failure.
+- **Step 2 applies even when no flag is given.** A volume with a single
+  candidate skips it, since no filter could change the choice.
+
+**Unknown locations are rejected** — Before any selection, the location *values*
+are checked against the config. A `--location` or `--exclude-location` value
+that no SSH endpoint declares (in `location` or `locations`) is treated as a
+typo: the command exits with code 2 without running anything. The error goes to
+stderr, or under `-o json` to stdout as a JSON `{"error": ...}` object with
+reason `unknown-location`. So `--location office` is accepted only when at least
+one endpoint somewhere in the config is tagged `office`.
 
 Preflight probes each remote volume through the endpoint selected for it and
 reports the result under that endpoint, so two volumes sharing a primary
@@ -929,49 +1009,62 @@ checks, dependency ordering, and failure propagation. See
 It follows the same run structure as `nbkp run`:
 
 1. **Preflight, for every sync, before any sync starts.** Each sync has a
-   generated `<sync>_preflight` function that classifies it as *active*,
-   *inactive* (missing `.nbkp-vol` / `.nbkp-src` / `.nbkp-dst`, unreachable host
-   — checked first), *broken* (rsync missing or older than 3.0 / openrsync,
-   missing snapshot tools, wrong filesystem, missing `user_subvol_rm_allowed`,
-   staging not a subvolume, FAT/exFAT under hard links, missing or invalid
-   `latest`, unwritable directories), or *pending* (a dry-run whose source
-   snapshot only an upstream sync would create). Like `nbkp preflight`, it also
-   logs a warning, without failing, when the snapshot a btrfs destination's
-   `latest` points to is not read-only.
+   generated `<sync>_preflight` function that classifies it:
+   - *inactive*, checked first: a missing `.nbkp-vol`, `.nbkp-src` or
+     `.nbkp-dst`, or an unreachable host;
+   - *broken*: rsync missing, older than 3.0 or openrsync, missing snapshot
+     tools, a wrong filesystem, a missing `user_subvol_rm_allowed`, staging not
+     a subvolume, FAT/exFAT under hard links, a missing or invalid `latest`, an
+     unwritable directory;
+   - *pending*: a dry run whose source snapshot only an upstream sync would
+     create;
+   - *active* otherwise.
+
+   Like `nbkp preflight`, it also logs a warning, without failing, when the
+   snapshot a btrfs destination's `latest` points to is not read-only.
 2. **Strictness.** `--strictness` (default `ignore-inactive`) decides whether
    those results abort the run, with the same matrix as
    [Strictness](#strictness).
-3. **Syncs in dependency order.** Inactive syncs are skipped without counting as
-   failures; syncs downstream of a failed, skipped or disabled sync are
-   cancelled, as in `run`, and a cancellation caused by a disabled sync never
-   counts as a failure. Each sync function runs in a `set -e` subshell, so any
-   failing step — not only rsync — stops that sync before `latest` moves.
-   (Calling a bash function in a `||` or `if` context silently disables `set -e`
-   inside it, which is why the script never does.)
+3. **Syncs in dependency order:**
+   - Inactive syncs are skipped without counting as failures.
+   - Syncs downstream of a failed, skipped or disabled sync are cancelled, as in
+     `run`. A cancellation caused by a disabled sync never counts as a failure.
+   - Each sync function runs in a `set -e` subshell, so any failing step, not
+     only rsync, stops that sync before `latest` moves. The script never calls a
+     bash function in a `||` or `if` context, since that silently disables
+     `set -e` inside it.
 
 The script takes the run lock `nbkp run` holds, with `flock(1)` where it is
 installed (see [The Run Lock](#the-run-lock)).
 
 Paths are quoted for each shell that interprets them: locally, and once more
-inside the command string sent over SSH. Only the snapshot timestamp and the
-snapshot-name loop variable are expanded at runtime, and snapshot names read
-back from the destination are filtered to timestamp-shaped names before use.
-What `sh` deliberately leaves out of `run` — mount management, endpoint
-re-selection, Rich and JSON output, Paramiko-only SSH options, the
-orchestrator's own coreutils checks — is listed with reasons in the header of
-every generated script.
+inside the command string sent over SSH.
+
+- **Only two things are expanded at runtime:** the snapshot timestamp and the
+  snapshot-name loop variable.
+- **Snapshot names read back from the destination** are filtered to
+  timestamp-shaped names before use.
+
+What `sh` deliberately leaves out of `run` is listed, with the reasons, in the
+header of every generated script: mount management, endpoint re-selection, Rich
+and JSON output, Paramiko-only SSH options, and the orchestrator's own coreutils
+checks.
 
 ### Outputs
 
-Commands print human-readable output (Rich-formatted tables, spinners, progress
-bars), and JSON for scripting on every command but those
-[features.md › Outputs](features.md#outputs) lists. The `run` command
-additionally supports four progress display modes: `none`, `overall`,
-`per-file`, and `full`. In human output with any of them but `none`, rsync's
-output is shown as it streams. Shown or not, a sync's result keeps only the last
-65,536 characters of it, stdout and stderr merged: the whole of it can run to
-hundreds of megabytes over millions of files (JSON output with
-`--progress per-file` included), and rsync's error, when it fails, comes last.
+Commands print human-readable output (Rich tables, spinners, progress bars).
+Every command also prints JSON for scripting, except those
+[features.md › Outputs](features.md#outputs) lists.
+
+`run` also has four progress display modes: `none`, `overall`, `per-file` and
+`full`.
+
+- **In human output with any mode but `none`,** rsync's output is shown as it
+  streams.
+- **Shown or not, a sync's result keeps only the last 65,536 characters of it,**
+  stdout and stderr merged. The whole of it can run to hundreds of megabytes
+  over millions of files (JSON output with `--progress per-file` included), and
+  rsync's error, when it fails, comes last.
 
 ### Rsync Defaults
 
