@@ -67,7 +67,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint` | Run every lint |
 | `mise run lint-boundaries` | Check module boundaries (import-linter contracts in pyproject.toml) |
 | `mise run lint-clidocs` | Check that the CLI reference in docs/cli-reference.md is up to date (fix with `mise run clidocs`) |
-| `mise run lint-common-pins` | Check that every pin on iglootools/common agrees (fix with `iglootools common adopt`) |
+| `mise run lint-common-pins` | Check that every pin on iglootools/common agrees (fix with `iglootools repo adopt-common`) |
 | `mise run lint-configdocs` | Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`) |
 | `mise run lint-dead-code` | Check for unused code (deadcode, configured in pyproject.toml) |
 | `mise run lint-depgraph` | Check that the Module Overview in docs/architecture.md is up to date (fix with `mise run depgraph`) |
