@@ -7,7 +7,7 @@ import pytest
 from nbkp.cli import app
 from nbkp.config.testkit import write_config
 from nbkp.sh.cli.sh_cmd import write_script_file
-from tests.fakes import FIXED_NOW, fake_runtime
+from tests.fakes import FIXED_NOW, FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.fixtures.preflight import sample_config
 from tests.sh.test_sh import mount_managed_config
@@ -118,12 +118,39 @@ class TestShCommand:
         tmp_path: Path,
     ) -> None:
         config_path = write_config(tmp_path, mount_managed_config())
+        # findmnt exits 1, silently, when nothing is mounted from the device.
+        not_mounted = FakeCommandRunner().on("findmnt", returns=completed(returncode=1))
 
-        result = runner.invoke(app, ["sh", "--config", str(config_path)])
+        result = runner.invoke(
+            app,
+            ["sh", "--config", str(config_path)],
+            obj=fake_runtime(run=not_mounted),
+        )
 
         assert result.exit_code == 2
         assert isinstance(result.exception, SystemExit)
         assert "volume 'dst' has no 'path'" in result.output
+        assert "because it is not mounted" in result.output
+
+    def test_volume_without_path_uses_its_current_mountpoint(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        config_path = write_config(tmp_path, mount_managed_config())
+        mounted = FakeCommandRunner().on(
+            "findmnt",
+            returns=completed(stdout="/run/media/backup/usb\n"),
+        )
+
+        result = runner.invoke(
+            app,
+            ["sh", "--config", str(config_path)],
+            obj=fake_runtime(run=mounted),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "/run/media/backup/usb/backup" in result.stdout
+        assert "using its current mountpoint /run/media/backup/usb" in result.stderr
 
     def test_output_file_is_replaced_not_rewritten_in_place(
         self,

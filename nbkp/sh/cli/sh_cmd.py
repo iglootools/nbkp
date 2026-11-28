@@ -18,7 +18,13 @@ from nbkp.cliwiring.options import (
     expand_user_path,
 )
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.sh import ScriptOptions, VolumeWithoutPathError, generate_script
+from nbkp.sh import (
+    DiscoveredMountpoints,
+    ScriptOptions,
+    VolumeWithoutPathError,
+    discover_mountpoints,
+    generate_script,
+)
 
 
 def sh_cmd(
@@ -106,9 +112,10 @@ def sh_cmd(
         network,
         ssh_config_path=runtime.ssh_config_path(),
     )
+    mountpoints = discover_mountpoints(cfg, resolved, run=runtime.run)
     try:
         script = generate_script(
-            cfg,
+            mountpoints.config,
             ScriptOptions(
                 config_path=config,
                 output_file=output_file,
@@ -121,10 +128,16 @@ def sh_cmd(
             resolved_endpoints=resolved,
         )
     except VolumeWithoutPathError as e:
-        # A configuration error: a generated script needs each volume at a
-        # fixed path, which the volume's config does not give.
-        typer.echo(_format_volume_without_path(e), err=True)
+        # A configuration error, as far as sh can tell: the volume has no
+        # path, and no mountpoint was found to stand in for it.
+        typer.echo(_format_volume_without_path(e, mountpoints), err=True)
         raise typer.Exit(2) from e
+    for slug, path in mountpoints.discovered.items():
+        typer.echo(
+            f"Volume '{slug}' has no 'path': using its current mountpoint {path}."
+            " Generate the script again if the drive is mounted elsewhere.",
+            err=True,
+        )
     if output_file is not None:
         try:
             write_script_file(output_file, script)
@@ -161,12 +174,18 @@ def write_script_file(path: Path, script: str) -> None:
         raise
 
 
-def _format_volume_without_path(error: VolumeWithoutPathError) -> str:
+def _format_volume_without_path(
+    error: VolumeWithoutPathError,
+    mountpoints: DiscoveredMountpoints,
+) -> str:
+    reason = mountpoints.unresolved.get(error.volume_slug, "it was not probed")
     return (
-        f"Error: volume '{error.volume_slug}' has no 'path'. Generated scripts"
-        " do not manage mounts, so they need each volume at a fixed mountpoint:"
-        " add an fstab entry that mounts the drive at a fixed path, set 'path'"
-        " to it, and mount it with 'nbkp disks mount' before running the"
-        " script. Setting 'path' alone does not move the mountpoint udisks"
-        " picks. See 'Mount-point models' in the usage guide."
+        f"Error: volume '{error.volume_slug}' has no 'path', and its mountpoint"
+        f" could not be found because {reason}. Generated scripts do not manage"
+        " mounts, so they need each volume's mountpoint when they are generated:"
+        " mount it with 'nbkp disks mount' and generate the script again. For a"
+        " mountpoint that never changes, add an fstab entry that mounts the drive"
+        " at a fixed path and set 'path' to it; setting 'path' alone does not"
+        " move the mountpoint udisks picks. See 'Mount-point models' in the usage"
+        " guide."
     )

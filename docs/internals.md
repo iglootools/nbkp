@@ -359,10 +359,15 @@ sudoers). The `disks setup-auth` command generates a single polkit rule at
 **Shell script limitation** — Mount management is excluded from `sh` script
 generation because credential retrieval depends on Python-specific backends
 (keyring, prompt). Volumes with mount config must be manually mounted/umounted
-before/after running the generated script. They also need a `path`: the script
-cannot discover a mountpoint, so `sh` refuses a volume without one that an
-enabled sync uses, naming it, and exits 1. A volume no enabled sync uses needs
-none: a disabled sync on it is left as a comment.
+before/after running the generated script. The script cannot discover a
+mountpoint either, since every path is written into it. For a volume that omits
+`path`, `sh` uses the mountpoint the drive has when the script is generated,
+found as `run` finds it (`findmnt`), and says so on stderr. If udisks later
+mounts the drive elsewhere, the script finds no sentinel at the old mountpoint
+and reports the volume's syncs inactive until the script is generated again.
+When an enabled sync's volume is not mounted, or its state cannot be read, `sh`
+names the volume and the reason and exits 2. A volume no enabled sync uses is
+not probed: a disabled sync on it is left as a comment.
 
 For a complete end-to-end setup guide, including the fstab × crypttab
 combinations and worked examples, see
