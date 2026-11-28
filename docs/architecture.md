@@ -54,11 +54,10 @@ to each for the hard parts:
   password — required because nbkp runs over SSH or from a timer in an inactive
   session: [Why polkit-only](./internals.md#why-polkit-only).
 - **LUKS / dm-crypt** (`cryptsetup`) — full-volume encryption at rest for backup
-  destinations; nbkp has no encryption of its own
-  ([Encryption](./domain.md#encryption)). At runtime nbkp never calls
-  `cryptsetup` directly: udisks unlocks/locks the container and nbkp discovers
-  the cleartext device, so the operator only uses `cryptsetup` once, to create
-  the LUKS volume:
+  destinations. nbkp has no encryption of its own
+  ([Encryption](./domain.md#encryption)). The operator only uses `cryptsetup`
+  once, to create the LUKS volume. At runtime nbkp never calls it directly:
+  udisks unlocks/locks the container and nbkp discovers the cleartext device:
   [Volume Mount Management → Encrypted volumes](./internals.md#volume-mount-management),
   [Why no `dm-crypt` kernel module check](./internals.md#why-no-dm-crypt-kernel-module-check).
 
@@ -220,53 +219,67 @@ graph TD
 
 ### Layering
 
-Each domain module (`disks/`, `preflight/`, `snapshots/`, …) keeps its core
-logic, its presentation (`output.py` / `output/`), and its Typer sub-app
-(`cli/`) side by side. These rules keep them decoupled, and
-`mise run lint-boundaries` (part of `mise run lint`) enforces them through the
-[import-linter](https://import-linter.readthedocs.io/) contracts in
+Each domain module (`disks/`, `preflight/`, `snapshots/`, …) keeps three parts
+side by side: its core logic, its presentation (`output.py` / `output/`), and
+its Typer sub-app (`cli/`). The rules below keep them decoupled.
+
+`mise run lint-boundaries` (part of `mise run lint`) enforces the rules through
+the [import-linter](https://import-linter.readthedocs.io/) contracts in
 `pyproject.toml` (`[tool.importlinter]`). The generated graph above only *shows*
-dependencies; the contracts are what reject a new import that breaks a rule:
+dependencies. The contracts are what reject a new import that breaks a rule:
 
 - **No module imports another module's `cli/` package.** Wiring that several
-  sub-apps need — the options they share (`options.py`), loading the config
-  (`load_config_or_exit`), resolving endpoints, the managed mount lifecycle and
-  its progress bars, what a command prints when the run lock is held, preflight
-  checks with progress, and the `Runtime` holding the host I/O a command
-  performs — lives in `cliwiring/`, which only `cli/` sub-apps and the root
-  `cli/` app import. Only the root `cli/` app imports the sub-apps, and nothing
-  in nbkp imports the root app: the `nbkp` entry point is its only caller.
-- **Decisions live in core, display in `output` modules.** `policy` holds
-  `Strictness`, `Severity` and `classify_severity` — whether a finding is fatal
-  — and is what core modules (`sync/`, `run/`, `preflight/`, `disks/`) import.
-  `theme/` holds the visual vocabulary those modules share (severity symbols and
-  styles, and the dry-run labels); core modules import neither it nor `rich` /
-  `typer`. The `prompt` credential provider gets its terminal prompt injected as
-  a `Runtime` port, whose real one is in `cliwiring/credentials.py`. The two-way
-  edges between `cliwiring/` and the modules in the graph above are between a
-  module's `cli/` subpackage and `cliwiring/`, never with the module's core: the
-  sub-apps sit above `cliwiring/`, the module cores below it. Importing a core
+  sub-apps need lives in `cliwiring/` instead:
+  - the options they share (`options.py`);
+  - loading the config (`load_config_or_exit`);
+  - resolving endpoints;
+  - the managed mount lifecycle and its progress bars;
+  - what a command prints when the run lock is held;
+  - preflight checks with progress;
+  - the `Runtime` holding the host I/O a command performs.
+
+  Only `cli/` sub-apps and the root `cli/` app import `cliwiring/`. Only the
+  root `cli/` app imports the sub-apps. Nothing in nbkp imports the root app:
+  the `nbkp` entry point is its only caller.
+- **Decisions live in core, display in `output` modules.** Importing a core
   package (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich
-  nor Typer: presentation is imported explicitly from `output` modules. Those
-  may import Rich and `theme/` but not Typer, `cliwiring/` or any `cli/`
-  package. Core code never imports an `output` module, its own included: the
-  "Only presentation code imports output modules" contract allows only `cli/`
-  packages, `cliwiring/`, `theme/` and other `output` modules to. Likewise "Only
-  the root app imports a CLI sub-app" keeps a core module off its own `cli/`
-  package, an edge the forbidden contract skips because source and target
-  overlap. `tests/test_core_imports.py` asserts the outcome as well, by
-  importing every core module, testkits and `demo/seed.py` included, in a fresh
-  interpreter and checking that neither Rich nor Typer loaded.
+  nor Typer. Presentation is imported explicitly from `output` modules.
+  - **Core modules import neither `theme/` nor `rich` / `typer`.** Those that
+    judge findings (`sync/`, `run/`, `preflight/`, `disks/`) import `policy`,
+    which holds `Strictness`, `Severity` and `classify_severity`, which decides
+    whether a finding is fatal.
+  - **`theme/`** holds the visual vocabulary those modules share: severity
+    symbols and styles, and the dry-run labels.
+  - **`output` modules** may import Rich and `theme/`, but not Typer,
+    `cliwiring/` or any `cli/` package.
+  - **Core code never imports an `output` module,** its own included. The "Only
+    presentation code imports output modules" contract allows only `cli/`
+    packages, `cliwiring/`, `theme/` and other `output` modules to.
+  - **A core module never imports its own `cli/` package.** The "Only the root
+    app imports a CLI sub-app" contract enforces this. The forbidden contract
+    skips that edge, because source and target overlap.
+  - **The `prompt` credential provider** gets its terminal prompt injected as a
+    `Runtime` port. The real one is in `cliwiring/credentials.py`.
+
+  The two-way edges between `cliwiring/` and the modules in the graph above are
+  between a module's `cli/` subpackage and `cliwiring/`, never with the module's
+  core. The sub-apps sit above `cliwiring/`, the module cores below it.
+
+  `tests/test_core_imports.py` asserts the outcome as well. It imports every
+  core module, testkits and `demo/seed.py` included, in a fresh interpreter, and
+  checks that neither Rich nor Typer loaded.
 - **`config/` is the base layer.** Its core (models, loader) imports nothing
-  else from nbkp. Endpoint selection — the `EndpointFilter` / `ResolvedEndpoint`
-  models (`remote/endpoints.py`) and the algorithm (`remote/resolution.py`) —
-  lives in `remote/`; config's display code takes the selected endpoints through
-  a structural protocol rather than importing them. Transport primitives
-  (`run_on_volume`, `check_command_available`) are in `remote/dispatch.py`; host
-  probes (sentinels, directories, symlinks, rsync version) are in
-  `preflight/probes.py`, which also holds the reads `snapshots/` shares with
-  preflight: listing an endpoint's `snapshots/` and reading a symlink. Each
-  caller wraps them with its own error policy.
+  else from nbkp. These live outside it:
+  - **Endpoint selection** lives in `remote/`: the `EndpointFilter` /
+    `ResolvedEndpoint` models (`remote/endpoints.py`) and the algorithm
+    (`remote/resolution.py`). Config's display code takes the selected endpoints
+    through a structural protocol rather than importing them.
+  - **Transport primitives** (`run_on_volume`, `check_command_available`) are in
+    `remote/dispatch.py`.
+  - **Host probes** (sentinels, directories, symlinks, rsync version) are in
+    `preflight/probes.py`. It also holds the reads `snapshots/` shares with
+    preflight: listing an endpoint's `snapshots/` and reading a symlink. Each
+    caller wraps them with its own error policy.
 - **Core packages are ordered.** From the top:
 
   ```text
@@ -286,12 +299,14 @@ dependencies; the contracts are what reject a new import that breaks a rule:
 - **`theme/` is a presentation leaf.** It imports nothing from nbkp but
   `policy`, and not Typer, since every `output` module imports it.
 - **Test and demo fixtures (`testkit`) follow the same rules as core code.**
-  They build scenarios for the tests and ship in the wheel for `nbkp demo`,
-  which imports them at runtime, so they sit in their package's layer and import
-  neither Rich nor Typer: a Docker failure is a `DockerError` the demo CLI
-  renders. Only `demo/` and other testkits import them (the "Only the demo and
-  other testkits import a testkit" contract): some need an optional extra, such
-  as `docker`, so an import from runtime code would fail on a plain install.
+  They build scenarios for the tests. They also ship in the wheel for
+  `nbkp demo`, which imports them at runtime.
+  - **They sit in their package's layer and import neither Rich nor Typer.** A
+    Docker failure is a `DockerError` the demo CLI renders.
+  - **Only `demo/` and other testkits import them** (the "Only the demo and
+    other testkits import a testkit" contract). Some need an optional extra,
+    such as `docker`, so an import from runtime code would fail on a plain
+    install.
 
 ### Package Map
 
@@ -303,31 +318,54 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
 | Domain cores | `credentials/`, `ordering/`, `disks/`, `preflight/`, `snapshots/`, `sync/`, `run/`, `sh/` (from the base up) | The behavior of each command, described below |
-| CLI wiring | `cliwiring/` | Wiring shared by sub-apps: shared command-line options, the `--output` formats and JSON printing (`output_format.py`), the step progress bar (`progress.py`), the `Invocation` that echoes the current flags in suggested follow-up commands (`invocation.py`; preflight's reports take it through the `SuggestedCommands` protocol in `preflight/output/commands.py`), config loading, credential prompting, the mount lifecycle and its progress bars, holding the run lock or exiting when another command holds it (`lock.py`), preflight with progress, and the `Runtime` ports (`runtime.py`: host commands, local tools, rsync, clock, credential sources, and the environment, home and platform directories the config search reads) that the root callback installs and tests replace |
+| CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
+
+CLI wiring (`cliwiring/`), shared by sub-apps:
+
+- shared command-line options;
+- the `--output` formats and JSON printing (`output_format.py`);
+- the step progress bar (`progress.py`);
+- the `Invocation` that echoes the current flags in suggested follow-up commands
+  (`invocation.py`). Preflight's reports take it through the `SuggestedCommands`
+  protocol in `preflight/output/commands.py`;
+- config loading and credential prompting;
+- the mount lifecycle and its progress bars;
+- holding the run lock, or exiting when another command holds it (`lock.py`);
+- preflight with progress;
+- the `Runtime` ports (`runtime.py`), which the root callback installs and tests
+  replace: host commands, local tools, rsync, clock, credential sources, and the
+  environment, home and platform directories the config search reads.
 
 Domain cores:
 
 - **`credentials/`** — LUKS passphrase providers (keyring, env, command, prompt)
   and the per-run cache.
-- **`disks/`** — the udisks mount lifecycle: device detection and observation
-  (`detection.py`, `observation.py`), unlock/mount/umount/lock (`udisks.py`,
-  `mounting.py`), dry-run planning (`plan.py`), mount checks, and polkit rule
-  generation (`auth.py`). `session.py` runs a command's whole mount session: run
-  lock, passphrase prefetch, mount, the command's work, umount; below it, the
-  same minus the lock, for callers that bring their own passphrases. `check`,
-  `troubleshoot` and `snapshots prune` reach it through `cliwiring/mount.py`
-  (`managed_mount_or_exit`), which adds the progress bars and the error reports.
+- **`disks/`** — the udisks mount lifecycle:
+  - device detection and observation (`detection.py`, `observation.py`);
+  - unlock/mount/umount/lock (`udisks.py`, `mounting.py`);
+  - dry-run planning (`plan.py`);
+  - mount checks;
+  - polkit rule generation (`auth.py`);
+  - the mount session (`session.py`). It runs a command's whole mount session:
+    run lock, passphrase prefetch, mount, the command's work, umount. Below it
+    is the same minus the lock, for callers that bring their own passphrases.
+
+  `check`, `troubleshoot` and `snapshots prune` reach the mount session through
+  `cliwiring/mount.py` (`managed_mount_or_exit`), which adds the progress bars
+  and the error reports.
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
-  observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,
-  `ssh_checks.py`, `snapshot_checks.py`) and interpretation (`status/`, one
-  module per layer). `troubleshoot.py` collects the issues `troubleshoot`
-  explains and gathers the facts their fixes need (cleartext devices, newest
-  snapshots, polkit rules), probing hosts. `output/` renders `check` and
-  `troubleshoot`, including remediation text, without I/O, and holds the
-  sentence each problem kind is shown as (`messages.py`).
+  - observation (`probes.py`, `volume_checks.py`, `endpoint_checks.py`,
+    `ssh_checks.py`, `snapshot_checks.py`);
+  - interpretation (`status/`, one module per layer);
+  - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
+    hosts to gather the facts their fixes need (cleartext devices, newest
+    snapshots, polkit rules);
+  - `output/` renders `check` and `troubleshoot`, including remediation text,
+    without I/O. It also holds the sentence each problem kind is shown as
+    (`messages.py`).
 - **`snapshots/`** — listing, creation and pruning for both backends
   (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and the
   `snapshots show` / `prune` decisions: which syncs are read, skipped or pruned
@@ -336,20 +374,25 @@ Domain cores:
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
-- **`run/`** — the `nbkp run` pipeline, start to end, in `pipeline.py`
-  (`run_backup`): run lock, passphrase prefetch, mount, preflight, syncs,
-  umount, followed through a `RunObserver`. The same module holds its
-  preflight-then-syncs half (`check_and_run`) and how results are judged. Its
-  presentation, the results panel, the abort message and `run -o json`, is in
-  `output.py`, which `demo output` renders too; the `run` command only supplies
-  the live display.
+- **`run/`** — the `nbkp run` pipeline:
+  - `pipeline.py` (`run_backup`) runs it start to end: run lock, passphrase
+    prefetch, mount, preflight, syncs, umount. It is followed through a
+    `RunObserver`. The same module holds the preflight-then-syncs half
+    (`check_and_run`) and how results are judged.
+  - `output.py` holds its presentation: the results panel, the abort message and
+    `run -o json`. `demo output` renders it too.
+  - The `run` command only supplies the live display.
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
   (`quoting.py`), and the `backup.sh.j2` template.
 
-Outside the runtime layers, `demo/` implements `nbkp demo`: the seeding workflow
-in `seed.py`, which like a core module imports neither Rich nor Typer, and its
-Typer sub-app in `cli/`, which also holds the `nbkp-demo` entry point so that
-importing `nbkp.demo.seed` does not load Typer. The testkits (`remote/testkit/`
-for Docker and SSH fixtures, `sync/testkit/` for seeding and result helpers,
-`config/testkit.py`, `preflight/testkit/`) supply test scenarios.
+Outside the runtime layers, `demo/` implements `nbkp demo`:
+
+- `seed.py` holds the seeding workflow. Like a core module, it imports neither
+  Rich nor Typer.
+- `cli/` holds its Typer sub-app and the `nbkp-demo` entry point. The entry
+  point lives there so that importing `nbkp.demo.seed` does not load Typer.
+
+The testkits supply test scenarios: `remote/testkit/` for Docker and SSH
+fixtures, `sync/testkit/` for seeding and result helpers, `config/testkit.py`,
+and `preflight/testkit/`.
