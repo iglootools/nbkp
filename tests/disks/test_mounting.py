@@ -26,17 +26,8 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.credentials import CredentialError, CredentialErrorKind
-from nbkp.disks.models import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountCapabilities,
-    UmountFailureKind,
-)
+from nbkp.disks.capabilities import MountCapabilities
 from nbkp.disks.mounting import (
-    MountFailureKind,
-    MountResult,
-    UmountResult,
-    mount_count,
     mount_volume,
     mount_volumes,
     run_udisks,
@@ -44,6 +35,15 @@ from nbkp.disks.mounting import (
     umount_volumes,
 )
 from nbkp.disks.plan import plan_lifecycle
+from nbkp.disks.results import (
+    LifecycleFailure,
+    LifecycleStep,
+    MountFailureKind,
+    MountResult,
+    UmountFailureKind,
+    UmountResult,
+)
+from nbkp.disks.selection import mount_count
 from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.endpoints import EndpointFilter, ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints

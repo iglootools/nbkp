@@ -352,6 +352,21 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
+name = "disks' data modules do not import the mount operations"
+type = "forbidden"
+# Results, capabilities, volume selection, observations and severities are
+# plain data and pure functions; mounting runs udisks. Reporting reads the
+# former without depending on the latter.
+source_modules = [
+  "nbkp.disks.results",
+  "nbkp.disks.capabilities",
+  "nbkp.disks.selection",
+  "nbkp.disks.observation",
+  "nbkp.disks.severity",
+]
+forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session"]
+
+[[tool.importlinter.contracts]]
 name = "theme is a presentation leaf"
 type = "forbidden"
 source_modules = ["nbkp.theme"]

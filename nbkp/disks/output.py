@@ -7,14 +7,15 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
-from nbkp.disks.models import (
+from nbkp.disks.plan import VolumePlan
+from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
+    MountResult,
     UmountFailureKind,
+    UmountResult,
 )
-from nbkp.disks.mounting import MountResult, UmountResult
-from nbkp.disks.plan import VolumePlan
 from nbkp.disks.severity import (
     device_fail_severity,
     luks_fail_severity,

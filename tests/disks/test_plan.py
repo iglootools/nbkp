@@ -7,7 +7,7 @@ from nbkp.config import (
     MountConfig,
     Volume,
 )
-from nbkp.disks.models import MountCapabilities
+from nbkp.disks.capabilities import MountCapabilities
 from nbkp.disks.plan import MountAction, MountProbeFn, VolumePlan, plan_lifecycle
 from nbkp.remote.endpoints import ResolvedEndpoints
 

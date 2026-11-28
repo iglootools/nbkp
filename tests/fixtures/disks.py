@@ -4,7 +4,7 @@ import subprocess
 
 from nbkp.config import Config, LocalVolume, LuksEncryptionConfig, MountConfig
 from nbkp.disks import UmountResult
-from nbkp.disks.models import LifecycleFailure, LifecycleStep, UmountFailureKind
+from nbkp.disks.results import LifecycleFailure, LifecycleStep, UmountFailureKind
 from tests.fakes import FakeCommandRunner, completed
 
 UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"

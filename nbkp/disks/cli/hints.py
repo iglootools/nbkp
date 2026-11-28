@@ -6,7 +6,7 @@ from rich.console import Console
 from rich.text import Text
 
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.disks.mounting import MountResult, UmountResult, refused_by_polkit
+from nbkp.disks.results import MountResult, UmountResult, refused_by_polkit
 
 
 def print_auth_hint(

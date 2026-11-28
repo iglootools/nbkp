@@ -343,6 +343,11 @@ Domain cores:
 - **`disks/`** — the udisks mount lifecycle:
   - device detection and observation (`detection.py`, `observation.py`);
   - unlock/mount/umount/lock (`udisks.py`, `mounting.py`);
+  - the data those passes produce and report on: their results and failure kinds
+    (`results.py`), the probed capabilities (`capabilities.py`), and which
+    volumes a command acts on (`selection.py`). These, `observation.py` and
+    `severity.py` never import `mounting.py` or `session.py`, a rule an
+    import-linter contract holds;
   - dry-run planning (`plan.py`);
   - mount checks;
   - polkit rule generation (`auth.py`);
