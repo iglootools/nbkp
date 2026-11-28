@@ -17,6 +17,8 @@ from typing import Any
 import pytest
 from rich.console import Console
 
+from nbkp.backup.output import abort_message, run_json
+from nbkp.backup.pipeline import PipelineResult
 from nbkp.cli import app
 from nbkp.cliwiring.credentials import prompt_passphrase
 from nbkp.cliwiring.output_format import echo_json
@@ -26,8 +28,6 @@ from nbkp.disks import UmountResult
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.remote.dispatch import build_tool_lookup_args
-from nbkp.run.output import abort_message, run_json
-from nbkp.run.pipeline import PipelineResult
 from nbkp.runlock import hold_run_lock
 from nbkp.sync import ProgressMode, SyncFailureKind, SyncResult
 from tests.fakes import (

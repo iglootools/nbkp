@@ -12,6 +12,7 @@ from textwrap import dedent
 
 import pytest
 
+from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
@@ -24,7 +25,6 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
 from nbkp.policy import Strictness
-from nbkp.run.pipeline import run_backup
 from nbkp.runlock import hold_run_lock, resolve_run_lock_path
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync import RunOptions, SyncFailureKind

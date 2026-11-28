@@ -103,6 +103,7 @@ to each for the hard parts:
 Dependencies between top-level modules (auto-generated via `mise run depgraph`):
 ```mermaid
 graph TD
+    backup["backup/"]
     cli["cli/"]
     cliwiring["cliwiring/"]
     config["config/"]
@@ -114,13 +115,23 @@ graph TD
     policy["policy"]
     preflight["preflight/"]
     remote["remote/"]
-    run["run/"]
     runlock["runlock"]
     sh["sh/"]
     snapshots["snapshots/"]
     sync["sync/"]
     theme["theme/"]
 
+    backup --> cliwiring
+    backup --> config
+    backup --> disks
+    backup --> ordering
+    backup --> policy
+    backup --> preflight
+    backup --> remote
+    backup --> runlock
+    backup --> sync
+    backup --> theme
+    cli --> backup
     cli --> cliwiring
     cli --> config
     cli --> credentials
@@ -129,7 +140,6 @@ graph TD
     cli --> ordering
     cli --> preflight
     cli --> remote
-    cli --> run
     cli --> sh
     cli --> snapshots
     cliwiring --> config
@@ -146,6 +156,7 @@ graph TD
     credentials --> config
     credentials --> policy
     credentials --> theme
+    demo --> backup
     demo --> cliwiring
     demo --> config
     demo --> credentials
@@ -154,7 +165,6 @@ graph TD
     demo --> policy
     demo --> preflight
     demo --> remote
-    demo --> run
     demo --> snapshots
     demo --> sync
     demo --> theme
@@ -178,16 +188,6 @@ graph TD
     preflight --> theme
     remote --> config
     remote --> fsprotocol
-    run --> cliwiring
-    run --> config
-    run --> disks
-    run --> ordering
-    run --> policy
-    run --> preflight
-    run --> remote
-    run --> runlock
-    run --> sync
-    run --> theme
     runlock --> config
     sh --> cliwiring
     sh --> config
@@ -246,7 +246,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   package (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich
   nor Typer. Presentation is imported explicitly from `output` modules.
   - **Core modules import neither `theme/` nor `rich` / `typer`.** Those that
-    judge findings (`sync/`, `run/`, `preflight/`, `disks/`) import `policy`,
+    judge findings (`sync/`, `backup/`, `preflight/`, `disks/`) import `policy`,
     which holds `Strictness`, `Severity` and `classify_severity`, which decides
     whether a finding is fatal.
   - **`theme/`** holds the visual vocabulary those modules share: severity
@@ -285,7 +285,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → run | sh → sync → snapshots → preflight → disks → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → snapshots → preflight → disks → credentials | ordering → remote → policy | fsprotocol | runlock → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -319,7 +319,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `disks/`, `preflight/`, `snapshots/`, `sync/`, `run/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `disks/`, `preflight/`, `snapshots/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -376,7 +376,7 @@ Domain cores:
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
-- **`run/`** — the `nbkp run` pipeline:
+- **`backup/`** — the `nbkp run` pipeline:
   - `pipeline.py` (`run_backup`) runs it start to end: run lock, passphrase
     prefetch, mount, preflight, syncs, umount. It is followed through a
     `RunObserver`. The same module holds the preflight-then-syncs half

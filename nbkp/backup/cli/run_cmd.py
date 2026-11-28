@@ -9,6 +9,8 @@ from rich.console import Console
 from rich.status import Status
 from rich.text import Text
 
+from nbkp.backup.output import abort_message, build_results_panel, run_json
+from nbkp.backup.pipeline import RunObserver, RunOutcome, run_backup
 from nbkp.cliwiring.config import (
     load_config_or_exit,
     require_known_syncs,
@@ -48,8 +50,6 @@ from nbkp.preflight import (
 )
 from nbkp.preflight.output import format_human_check
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.run.output import abort_message, build_results_panel, run_json
-from nbkp.run.pipeline import RunObserver, RunOutcome, run_backup
 from nbkp.runlock import RunLockError
 from nbkp.sync import ProgressMode, RunOptions, SyncResult, result_severity
 from nbkp.theme import severity_style, severity_symbol

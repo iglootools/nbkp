@@ -1,5 +1,5 @@
 """
-Backup run orchestration.
+Backup orchestration: the commands that act on backups once preflight has run.
 
 * :mod:`.pipeline` — :func:`~.pipeline.run_backup`, the whole pipeline in one place
   (run lock, passphrase prefetch, mount, preflight, syncs, umount), its

@@ -12,6 +12,8 @@ from rich.console import Console, RenderableType
 from rich.panel import Panel
 from rich.text import Text
 
+from nbkp.backup.output import abort_message, build_results_panel
+from nbkp.backup.pipeline import PipelineResult
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import ConfigError, load_config
@@ -29,8 +31,6 @@ from nbkp.preflight.output import (
     format_human_troubleshoot,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.run.output import abort_message, build_results_panel
-from nbkp.run.pipeline import PipelineResult
 from nbkp.snapshots.output import format_human_prune_results
 from nbkp.sync import SyncOutcome
 lazy from nbkp.config.testkit import config_show_config
