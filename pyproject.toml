@@ -204,24 +204,9 @@ include_external_packages = true
 [[tool.importlinter.contracts]]
 name = "Core modules do not depend on presentation, CLI frameworks or command wiring"
 type = "forbidden"
-# Enumerated: a new core package belongs on this list (and in the layers
-# contract below).
-source_modules = [
-  "nbkp.config",
-  "nbkp.credentials",
-  "nbkp.demo",
-  "nbkp.disks",
-  "nbkp.fsprotocol",
-  "nbkp.ordering",
-  "nbkp.policy",
-  "nbkp.preflight",
-  "nbkp.remote",
-  "nbkp.backup",
-  "nbkp.runlock",
-  "nbkp.sh",
-  "nbkp.snapshots",
-  "nbkp.sync",
-]
+# Every nbkp package, so a new one is covered without being listed; the
+# presentation layers are exempted by the ignores below.
+source_modules = ["nbkp.*"]
 forbidden_modules = [
   "rich",
   "typer",
@@ -231,7 +216,13 @@ forbidden_modules = [
   "nbkp.*.cli",
 ]
 ignore_imports = [
-  # Each module's cli/ sub-app sits above the core.
+  # The presentation layers themselves: the root CLI, the command wiring, the
+  # shared visual vocabulary, and each module's cli/ sub-app.
+  "nbkp.cli -> **",
+  "nbkp.cli.** -> **",
+  "nbkp.cliwiring.** -> **",
+  "nbkp.theme -> **",
+  "nbkp.theme.** -> **",
   "nbkp.*.cli.** -> **",
   "nbkp.*.cli -> **",
   # Output (rendering) modules may use Rich and the shared presentation
@@ -298,8 +289,8 @@ name = "Core packages are layered (config at the base)"
 type = "layers"
 # Highest first: a package may import the layers below it, never one above.
 # `|` separates siblings that must not import each other either.
-# A new core package belongs in one of these layers, and on the source list
-# of the first contract.
+# A new core package belongs in one of these layers: this is the one contract
+# that lists the packages, since their order is the rule.
 layers = [
   "nbkp.demo",
   "nbkp.backup | nbkp.sh",
@@ -322,30 +313,15 @@ ignore_imports = [
 name = "Other packages import nbkp.disks only through the package"
 type = "forbidden"
 # Its __init__ is its interface; its submodules are implementation details,
-# except its output, cli and testkit packages. Every other nbkp package: a new package
-# belongs on this list.
-source_modules = [
-  "nbkp.cli",
-  "nbkp.cliwiring",
-  "nbkp.config",
-  "nbkp.credentials",
-  "nbkp.demo",
-  "nbkp.fsprotocol",
-  "nbkp.ordering",
-  "nbkp.policy",
-  "nbkp.preflight",
-  "nbkp.remote",
-  "nbkp.backup",
-  "nbkp.runlock",
-  "nbkp.sh",
-  "nbkp.snapshots",
-  "nbkp.sync",
-  "nbkp.theme",
-]
+# except the ones ignored below. Every nbkp package is checked, so a new one is
+# covered without being listed; the package's own modules import each other.
+source_modules = ["nbkp.*"]
 forbidden_modules = ["nbkp.disks.**"]
 # Importing nbkp.disks reaches its submodules through its __init__.
 allow_indirect_imports = true
 ignore_imports = [
+  "nbkp.disks -> nbkp.disks.**",
+  "nbkp.disks.** -> nbkp.disks.**",
   # Its rendering of mount and disk results, which the command wiring and demo seed print.
   "** -> nbkp.disks.output",
   # The root app mounts the disks sub-app.
@@ -356,30 +332,15 @@ ignore_imports = [
 name = "Other packages import nbkp.preflight only through the package"
 type = "forbidden"
 # Its __init__ is its interface; its submodules are implementation details,
-# except its output, cli and testkit packages. Every other nbkp package: a new package
-# belongs on this list.
-source_modules = [
-  "nbkp.cli",
-  "nbkp.cliwiring",
-  "nbkp.config",
-  "nbkp.credentials",
-  "nbkp.demo",
-  "nbkp.disks",
-  "nbkp.fsprotocol",
-  "nbkp.ordering",
-  "nbkp.policy",
-  "nbkp.remote",
-  "nbkp.backup",
-  "nbkp.runlock",
-  "nbkp.sh",
-  "nbkp.snapshots",
-  "nbkp.sync",
-  "nbkp.theme",
-]
+# except the ones ignored below. Every nbkp package is checked, so a new one is
+# covered without being listed; the package's own modules import each other.
+source_modules = ["nbkp.*"]
 forbidden_modules = ["nbkp.preflight.**"]
 # Importing nbkp.preflight reaches its submodules through its __init__.
 allow_indirect_imports = true
 ignore_imports = [
+  "nbkp.preflight -> nbkp.preflight.**",
+  "nbkp.preflight.** -> nbkp.preflight.**",
   # Its rendering of preflight results, which the command wiring prints and the sync and
   # snapshot output reuses.
   "** -> nbkp.preflight.output",
@@ -394,26 +355,13 @@ ignore_imports = [
 name = "theme is a presentation leaf"
 type = "forbidden"
 source_modules = ["nbkp.theme"]
-# Every nbkp package except policy: a new package belongs on this list.
-# Typer too: every output module imports theme, and output modules do
-# not load Typer.
-forbidden_modules = [
-  "typer",
-  "nbkp.cli",
-  "nbkp.cliwiring",
-  "nbkp.config",
-  "nbkp.credentials",
-  "nbkp.demo",
-  "nbkp.disks",
-  "nbkp.fsprotocol",
-  "nbkp.ordering",
-  "nbkp.preflight",
-  "nbkp.remote",
-  "nbkp.backup",
-  "nbkp.runlock",
-  "nbkp.sh",
-  "nbkp.snapshots",
-  "nbkp.sync",
+# Every nbkp package but policy, whose severity enum it styles, so a new package
+# is covered without being listed. Typer too: every output module imports
+# theme, and output modules do not load Typer.
+forbidden_modules = ["typer", "nbkp.*"]
+ignore_imports = [
+  "nbkp.theme.** -> nbkp.policy",
+  "nbkp.theme -> nbkp.theme.**",
 ]
 
 # Unused code, enforced by `mise run lint-dead-code` (part of `lint`). Each entry is code
