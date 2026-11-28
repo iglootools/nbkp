@@ -69,6 +69,9 @@ ${{ config_line }}
 #     retrieval depends on keyring/prompt/command backends that don't translate to shell.
 #     Volumes with mount config must be manually mounted/umounted before/after running
 #     this script. Use: nbkp disks mount -c <config> / nbkp disks umount -c <config>
+#     A volume whose config has no path uses the mountpoint it had when this script
+#     was generated; if the drive is mounted elsewhere, its syncs are inactive (no
+#     sentinel there) until the script is generated again.
 
 # Unofficial bash strict mode (http://redsymbol.net/articles/unofficial-bash-strict-mode/)
 set -euo pipefail

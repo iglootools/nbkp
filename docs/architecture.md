@@ -189,6 +189,7 @@ graph TD
     runlock --> config
     sh --> cliwiring
     sh --> config
+    sh --> disks
     sh --> fsprotocol
     sh --> ordering
     sh --> remote
