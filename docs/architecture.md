@@ -124,11 +124,13 @@ graph TD
     backup --> cliwiring
     backup --> config
     backup --> disks
+    backup --> fsprotocol
     backup --> ordering
     backup --> policy
     backup --> preflight
     backup --> remote
     backup --> runlock
+    backup --> snapshots
     backup --> sync
     backup --> theme
     cli --> backup
@@ -141,7 +143,6 @@ graph TD
     cli --> preflight
     cli --> remote
     cli --> sh
-    cli --> snapshots
     cliwiring --> config
     cliwiring --> credentials
     cliwiring --> disks
@@ -165,7 +166,6 @@ graph TD
     demo --> policy
     demo --> preflight
     demo --> remote
-    demo --> snapshots
     demo --> sync
     demo --> theme
     disks --> cliwiring
@@ -198,13 +198,9 @@ graph TD
     sh --> runlock
     sh --> snapshots
     sh --> sync
-    snapshots --> cliwiring
     snapshots --> config
     snapshots --> fsprotocol
-    snapshots --> policy
-    snapshots --> preflight
     snapshots --> remote
-    snapshots --> theme
     sync --> config
     sync --> fsprotocol
     sync --> ordering
@@ -220,9 +216,9 @@ graph TD
 
 ### Layering
 
-Each domain module (`disks/`, `preflight/`, `snapshots/`, …) keeps three parts
-side by side: its core logic, its presentation (`output.py` / `output/`), and
-its Typer sub-app (`cli/`). The rules below keep them decoupled.
+Each domain module (`disks/`, `preflight/`, `backup/`, …) keeps three parts side
+by side: its core logic, its presentation (`output.py` / `output/`), and its
+Typer sub-app (`cli/`). The rules below keep them decoupled.
 
 `mise run lint-boundaries` (part of `mise run lint`) enforces the rules through
 the [import-linter](https://import-linter.readthedocs.io/) contracts in
@@ -285,7 +281,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → backup | sh → sync → snapshots → preflight → disks → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → preflight → disks | snapshots → credentials | ordering → remote → policy | fsprotocol | runlock → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -319,7 +315,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `disks/`, `preflight/`, `snapshots/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `disks/`, `snapshots/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -368,22 +364,28 @@ Domain cores:
   - `output/` renders `check` and `troubleshoot`, including remediation text,
     without I/O. It also holds the sentence each problem kind is shown as
     (`messages.py`).
-- **`snapshots/`** — listing, creation and pruning for both backends
-  (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and the
-  `snapshots show` / `prune` decisions: which syncs are read, skipped or pruned
-  under each strictness (`show.py`, `prune.py`, `disposition.py`).
+- **`snapshots/`** — the snapshot operations: listing, creation and pruning for
+  both backends (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and
+  their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
+  its own: the `snapshots` commands are in `backup/`.
 - **`sync/`** — rsync command building (`rsync.py`), orchestration and results
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
-- **`backup/`** — the `nbkp run` pipeline:
-  - `pipeline.py` (`run_backup`) runs it start to end: run lock, passphrase
-    prefetch, mount, preflight, syncs, umount. It is followed through a
-    `RunObserver`. The same module holds the preflight-then-syncs half
+- **`backup/`** — the commands that act on backups once preflight has run:
+  - `pipeline.py` (`run_backup`) runs the `nbkp run` pipeline start to end: run
+    lock, passphrase prefetch, mount, preflight, syncs, umount. It is followed
+    through a `RunObserver`. The same module holds the preflight-then-syncs half
     (`check_and_run`) and how results are judged.
-  - `output.py` holds its presentation: the results panel, the abort message and
-    `run -o json`. `demo output` renders it too.
-  - The `run` command only supplies the live display.
+  - `snapshots_show.py` and `snapshots_prune.py` implement `snapshots show` and
+    `snapshots prune` on the snapshot operations. `snapshots_disposition.py`
+    decides, from preflight and the strictness, which syncs they read, skip or
+    report as errors; `snapshots_models.py` holds their results.
+  - `output/` holds the presentation: `pipeline.py` (the results panel, the
+    abort message and `run -o json`) and `snapshots.py` (the show and prune
+    tables). `demo output` renders both.
+  - `cli/` holds the `run` command, which only supplies the live display, and
+    the `snapshots` command group.
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
   (`quoting.py`), and the `backup.sh.j2` template.

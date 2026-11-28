@@ -8,6 +8,16 @@ the NAS's answers (``ls``, ``readlink``, ``btrfs``) on a FakeCommandRunner.
 
 import subprocess
 
+from nbkp.backup.snapshots_disposition import failed_in_preflight, has_errors
+from nbkp.backup.snapshots_models import (
+    PruneResult,
+    ShowResult,
+    SnapshotErrorKind,
+    SnapshotResultError,
+    SnapshotSkipReason,
+)
+from nbkp.backup.snapshots_prune import prune_all_syncs
+from nbkp.backup.snapshots_show import show_all_syncs
 from nbkp.config import Config
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -17,16 +27,7 @@ from nbkp.preflight import (
     SyncStatus,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots import prune_all_syncs, show_all_syncs
-from nbkp.snapshots.disposition import failed_in_preflight, has_errors
 from nbkp.snapshots.errors import SnapshotOp
-from nbkp.snapshots.models import (
-    PruneResult,
-    ShowResult,
-    SnapshotErrorKind,
-    SnapshotResultError,
-    SnapshotSkipReason,
-)
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.preflight import (
     local_vol_statuses,

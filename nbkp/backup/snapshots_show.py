@@ -1,14 +1,18 @@
 """List each sync's snapshots and its ``latest`` snapshot."""
 
+from nbkp.backup.snapshots_disposition import preflight_disposition
+from nbkp.backup.snapshots_models import (
+    ShowResult,
+    SnapshotResultError,
+    SnapshotSkipReason,
+)
 from nbkp.config import Config
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.common import list_snapshots, read_latest_symlink
-from nbkp.snapshots.disposition import preflight_disposition
 from nbkp.snapshots.errors import SnapshotOperationError
-from nbkp.snapshots.models import ShowResult, SnapshotResultError, SnapshotSkipReason
 
 
 def _disposition(

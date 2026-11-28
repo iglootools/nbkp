@@ -3,6 +3,14 @@
 import typer
 from rich.console import Console
 
+from nbkp.backup.cli.snapshots.operation import (
+    SnapshotCommandOptions,
+    run_snapshot_operation_or_exit,
+)
+from nbkp.backup.cli.snapshots.options import STRICTNESS_OPTION
+from nbkp.backup.output.snapshots import format_human_prune_results
+from nbkp.backup.snapshots_models import PruneResult
+from nbkp.backup.snapshots_prune import prune_all_syncs
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     DRY_RUN_OPTION,
@@ -16,14 +24,6 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.policy import Strictness
-from nbkp.snapshots import prune_all_syncs
-from nbkp.snapshots.cli.operation import (
-    SnapshotCommandOptions,
-    run_snapshot_operation_or_exit,
-)
-from nbkp.snapshots.cli.options import STRICTNESS_OPTION
-from nbkp.snapshots.models import PruneResult
-from nbkp.snapshots.output import format_human_prune_results
 
 
 def prune_cmd(

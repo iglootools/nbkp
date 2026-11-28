@@ -2,8 +2,8 @@
 
 import typer
 
-from nbkp.snapshots.cli.prune_cmd import prune_cmd
-from nbkp.snapshots.cli.show_cmd import show_cmd
+from nbkp.backup.cli.snapshots.prune_cmd import prune_cmd
+from nbkp.backup.cli.snapshots.show_cmd import show_cmd
 
 app = typer.Typer(
     name="snapshots",

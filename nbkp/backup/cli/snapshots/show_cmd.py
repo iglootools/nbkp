@@ -3,6 +3,14 @@
 import typer
 from rich.console import Console
 
+from nbkp.backup.cli.snapshots.operation import (
+    SnapshotCommandOptions,
+    run_snapshot_operation_or_exit,
+)
+from nbkp.backup.cli.snapshots.options import STRICTNESS_OPTION
+from nbkp.backup.output.snapshots import format_human_show_results
+from nbkp.backup.snapshots_models import ShowResult
+from nbkp.backup.snapshots_show import show_all_syncs
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     EXCLUDE_LOCATION_OPTION,
@@ -15,14 +23,6 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.policy import Strictness
-from nbkp.snapshots import show_all_syncs
-from nbkp.snapshots.cli.operation import (
-    SnapshotCommandOptions,
-    run_snapshot_operation_or_exit,
-)
-from nbkp.snapshots.cli.options import STRICTNESS_OPTION
-from nbkp.snapshots.models import ShowResult
-from nbkp.snapshots.output import format_human_show_results
 
 
 def show_cmd(

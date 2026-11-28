@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 from rich.console import Console
 
-from nbkp.backup.output import abort_message, run_json
+from nbkp.backup.output.pipeline import abort_message, run_json
 from nbkp.backup.pipeline import PipelineResult
 from nbkp.cli import app
 from nbkp.cliwiring.credentials import prompt_passphrase

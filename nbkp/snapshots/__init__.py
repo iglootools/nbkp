@@ -1,5 +1,8 @@
 """
-Snapshot backends (btrfs, hard-link), their shared helpers, and show/prune.
+Snapshot operations: the btrfs and hard-link backends and their shared helpers.
+
+The ``snapshots show`` and ``snapshots prune`` commands built on them are in
+:mod:`nbkp.backup`.
 
 Re-exports all public names so that external code can import from
 ``nbkp.snapshots`` without knowing which submodule provides
@@ -27,5 +30,3 @@ from nbkp.snapshots.hardlinks import (
     cleanup_orphaned_snapshots as cleanup_orphaned_snapshots,
     create_snapshot_dir as create_snapshot_dir,
 )
-from nbkp.snapshots.prune import prune_all_syncs as prune_all_syncs
-from nbkp.snapshots.show import show_all_syncs as show_all_syncs

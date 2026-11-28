@@ -14,6 +14,8 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
+from nbkp.backup.snapshots_disposition import failed_in_preflight, has_errors
+from nbkp.backup.snapshots_models import PruneResult, ShowResult
 from nbkp.cliwiring.config import (
     load_config_or_exit,
     require_known_syncs,
@@ -29,8 +31,6 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import NetworkType, ResolvedEndpoints
-from nbkp.snapshots.disposition import failed_in_preflight, has_errors
-from nbkp.snapshots.models import PruneResult, ShowResult
 
 
 @dataclass(frozen=True)

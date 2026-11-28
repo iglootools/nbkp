@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.status import Status
 from rich.text import Text
 
-from nbkp.backup.output import abort_message, build_results_panel, run_json
+from nbkp.backup.output.pipeline import abort_message, build_results_panel, run_json
 from nbkp.backup.pipeline import RunObserver, RunOutcome, run_backup
 from nbkp.cliwiring.config import (
     load_config_or_exit,
