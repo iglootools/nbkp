@@ -34,4 +34,4 @@ jobs:
     # The job lives in iglootools/common (guidelines/project-setup/shared-workflows.md). Keep
     # this workflow named `release`: publish.yml and demo.yml start on its completion.
     # Rehearse a change with `with: dry-run: true`, which pushes nothing.
-    uses: iglootools/common/.github/workflows/reusable-release.yml@a56f722d9e346b142458a92c16a3d8907bdc61a7 # v4.2.1
+    uses: iglootools/common/.github/workflows/reusable-release.yml@a4c90f01f2f3a0bfd02c564b28d16562f655f885 # v4.3.0
