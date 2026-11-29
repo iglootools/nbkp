@@ -209,6 +209,28 @@ _DOCKERFILE = "nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test"
 _IMAGE_TAG = "nbkp-btrfs-test:latest"
 
 
+def _git_mounts(root: Path) -> dict[str, dict[str, str]]:
+    """
+    Return the volume that lets git work in the container when *root* is a worktree.
+
+    uv-dynamic-versioning runs git to version the editable install. A linked worktree's
+    .git is a file naming the main checkout's .git directory by its host path, outside
+    the bind mount of *root*, so it is mounted too, read-only, at that same path.
+    """
+    common_dir = Path(
+        subprocess.run(
+            ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+            cwd=root,
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip(),
+    )
+    if common_dir.is_relative_to(root):
+        return {}
+    return {str(common_dir): {"bind": str(common_dir), "mode": "ro"}}
+
+
 @pytest.mark.skipif(
     _btrfs_available,
     reason="btrfs available locally, running tests directly",
@@ -254,6 +276,7 @@ class TestBtrfsLocalViaDocker:
                     "bind": "/app",
                     "mode": "rw",
                 },
+                **_git_mounts(_PROJECT_ROOT),
             },
             # The bind mount above exposes the host's macOS .venv inside the
             # container.  UV_PROJECT_ENVIRONMENT=/tmp/venv in the image is what
