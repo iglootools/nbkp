@@ -1,8 +1,9 @@
 # Releasing and Publishing
 
 For maintainers cutting a release: how the version is derived, which workflows
-tag, release and publish to PyPI, and how PyPI is configured. The checks a
-release relies on are in [Building and Testing](building-and-testing.md).
+tag, release and publish to PyPI, and how PyPI is configured. The workflows and
+the checks a release relies on are in
+[Continuous Integration](continuous-integration.md).
 
 The build uses the
 [uv-dynamic-versioning](https://github.com/ninoseki/uv-dynamic-versioning)
@@ -23,30 +24,21 @@ succeeds while producing a mis-versioned artifact. `mise run build-verify`
 That is also why the publish workflows check out with `fetch-depth: 0` and
 `fetch-tags: true`.
 
-The following GitHub workflows are set up to automate the release and publishing
-process:
-
-1. The `release` workflow takes care of pushing a tag based on conventional
-   commits and creating the Github release.
-   - This workflow uses the
-     [github-tag](https://github.com/marketplace/actions/github-tag) action
-   - It is triggered manually using `gh workflow run release.yml`
-2. The `publish` workflow takes care of publishing the package to PyPI
-   - This workflow uses the
-     [pypa/gh-action-pypi-publish](https://github.com/pypa/gh-action-pypi-publish)
-     action
-   - It is triggered automatically when the `release` workflow completes, but it
-     can also be re-triggered manually if needed using
-     `gh workflow run publish.yml --ref <tag>`
-3. The `demo` workflow records the demo for the new tag and keeps it as a
-   workflow artifact. Publishing it to asciinema.org is a manual step on major
-   releases: see the [Release Process](#release-process).
+Three workflows release: `release.yml`, started by hand, tags the next version
+from the conventional commits and creates the GitHub release; `publish.yml` and
+`demo.yml` run when it completes, to upload the package to PyPI and to record
+the demo. What each one runs is in
+[Continuous Integration](continuous-integration.md#workflows).
 
 ## Release Process
 
 - Trigger the `release` workflow: `gh workflow run release.yml`. The `release`,
   `publish` and `demo` workflows take care of the rest — tag, GitHub release,
-  PyPI upload, demo recording; see the workflows above for what each one does.
+  PyPI upload, demo recording; see
+  [Continuous Integration](continuous-integration.md#workflows) for what each
+  one runs.
+- When the release went through but the publish did not, re-run it for the
+  release's tag: `gh workflow run publish.yml -f tag=<tag>`.
 - When this is a major release, manually:
   - include additional demo scenarios in `demo/demo.sh` (before triggering the
     release, so the recording shows them)

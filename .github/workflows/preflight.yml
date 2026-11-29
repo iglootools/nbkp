@@ -1,5 +1,9 @@
 name: preflight
 
+# Runs every lint and test, the Docker suites included, on each pull request, push to main and
+# tag, and checks that the package builds. The `preflight` job waits on the others and is the
+# check the main ruleset requires before a merge.
+
 on:
   # Manually trigger the workflow using
   # gh workflow run preflight.yml # --ref <branch>

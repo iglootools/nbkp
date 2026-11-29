@@ -1,5 +1,9 @@
 name: demo
 
+# Records the demo for each release, once release.yml has tagged it (or when a v* tag is
+# pushed), and keeps the cast as a workflow artifact. Uploading it to asciinema.org is a manual
+# step, `mise run demo-upload-latest`, as runners cannot reach that site.
+
 on:
   push:
     tags:

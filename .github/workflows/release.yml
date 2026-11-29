@@ -1,4 +1,9 @@
 name: release
+
+# Started by hand to cut a release: tags the next version, chosen from the conventional commits
+# since the last tag, and creates the GitHub release. publish.yml and demo.yml run when it
+# completes.
+
 on:
   # Manually trigger the workflow using
   # gh workflow run release.yml # --ref <branch>
