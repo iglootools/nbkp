@@ -54,7 +54,7 @@ jobs:
     # holds the guards publish.yml has: a workflow_run is skipped unless the release run
     # succeeded and its commit carries a v* tag, so a failed or dry-run release records
     # nothing.
-    uses: iglootools/common/.github/workflows/reusable-demo.yml@a4c90f01f2f3a0bfd02c564b28d16562f655f885 # v4.3.0
+    uses: iglootools/common/.github/workflows/reusable-demo.yml@9ffea89d3911dacd5662f25165e27fcccc627e3a # v4.4.0
     with:
       # Pinned here, matching the version mise.lock was generated with; the custom manager in
       # the shared iglootools/common renovate/base preset keeps it current.
