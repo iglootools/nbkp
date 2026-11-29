@@ -1,5 +1,9 @@
 name: renovate-mise-lock
 
+# Regenerates mise.lock (and uv.lock) on each push to a Renovate branch and pushes them back:
+# Renovate bumps the pins in mise.toml but cannot run mise to relock, so its branches would
+# otherwise fail preflight's lock checks.
+
 on:
   push:
     branches:
