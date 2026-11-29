@@ -41,3 +41,6 @@ describes.
 - [docs/config-reference.md](docs/config-reference.md) — look up every config
   field and validation rule; examples in
   [docs/config-examples/](docs/config-examples/)
+- [iglootools-usage.md](https://github.com/iglootools/common/blob/main/guidelines/iglootools-usage.md)
+  — look up what the shared `iglootools` command does, run here as
+  `uv run --no-sync iglootools`

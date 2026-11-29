@@ -11,6 +11,11 @@ uv, Typer; tasks run through mise.
   before review.
 - `mise run fmt` after editing any file.
 - `mise tasks` lists the rest.
+- `uv run --no-sync iglootools --help` lists the shared commands for the jobs
+  every iglootools project has, such as merging a pull request once green or
+  adopting a release of common;
+  [iglootools-usage.md](https://github.com/iglootools/common/blob/main/guidelines/iglootools-usage.md)
+  says what each does.
 - An agent has no mise-activated shell, so run a mise task when one does the
   job, `uv run --no-sync <tool>` for a tool in the project's environment, and
   `mise exec -- <tool>` for one mise installs
