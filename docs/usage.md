@@ -413,6 +413,7 @@ where and how it is mounted:
 
   nbkp **discovers** the actual name at runtime (via `lsblk`), so both work
   transparently — a crypttab entry is never required.
+
 - **fstab** controls the *mount point*. With an fstab entry mapping the device
   to a fixed path, udisks mounts the volume there. Without one, udisks mounts at
   `/run/media/<user>/<label>`.
@@ -536,24 +537,29 @@ nbkp preflight troubleshoot
   `/run/media/<user>/<label>`, where `<user>` is the account running the
   operation — for remote volumes, the **SSH user** on the target host. The same
   drive plugged into a different account lands at a different path.
+
 - **`/run/media` is tmpfs-backed and label-derived.** The mount point is created
   on demand and named after the filesystem **label**; an unlabeled filesystem
   falls back to its UUID. If you need a stable, predictable path, use the fstab
   (Option A) model instead.
+
 - **Generated scripts take the mountpoint of the moment.** `nbkp sh` cannot
   leave a discovered mountpoint for later, so it writes in where the drive is
   mounted when the script is generated. Generate the script again if the label,
   the user or the host changes where udisks mounts it, or use the fstab (Option
   A) model for a script that never needs regenerating.
+
 - **Wrong-drive safety comes from UUID + sentinel.** udisks mounts strictly by
   UUID, so the correct physical device is always selected regardless of where it
   lands. The `.nbkp-vol` sentinel then confirms the mounted content is the
   expected volume. There is no longer any reliance on a pre-configured systemd
   mount unit for this guarantee.
+
 - **The passphrase is piped without a trailing newline.** udisks
   `--key-file /dev/stdin` reads the raw bytes as the key, so nbkp delivers the
   passphrase exactly (no newline). This is transparent to the credential
   provider configuration.
+
 - **All passphrases are read up front, even for absent drives.** Before probing
   any device, nbkp retrieves every passphrase-id in the config, including drives
   that are not plugged in and volumes `--volume` excluded.

@@ -443,23 +443,30 @@ set, inline filters are applied first.
 Checked when the config is loaded, before anything runs:
 
 - Slugs are lowercase alphanumeric with hyphens, at most 50 characters.
+
 - An entry's slug is the key it is declared under. An entry may also write
   `slug`, but only with that same value: a different one is rejected
   (`slug-mismatch`), since some lookups go by key and others by slug.
+
 - No SSH endpoint may be named `localhost` (`reserved-slug`): preflight reports
   the machine nbkp runs on under that name, and an endpoint sharing it would be
   checked as the same host as the local volumes. The endpoint's `host` may still
   be `localhost`.
+
 - Every key must be one this page documents: an unknown key, such as a misspelt
   `max-snapshot` or `hard-link-snapshot`, is rejected (`extra_forbidden`) with
   its location, rather than ignored while its section falls back to the
   defaults.
+
 - Every slug reference (`ssh-endpoint`, `ssh-endpoints`, `proxy-jump(s)`,
   `extends`, `volume`, `source`, `destination`) must name an existing entry.
+
 - No circular `extends` or `proxy-jump` chains. Two hops sharing a bastion (e.g.
   `proxy-jumps: [b1, b2]` where `b1` itself jumps through `b2`) is not a cycle.
+
 - `proxy-jump` / `proxy-jumps` and `location` / `locations` are mutually
   exclusive.
+
 - Each sync endpoint targets a unique `(volume, subdir)` pair, and no endpoint
   may be nested inside another on the same volume (e.g. `subdir: photos` and
   `subdir: photos/2024`). Sync dependencies cannot be detected between
@@ -470,28 +477,39 @@ Checked when the config is loaded, before anything runs:
   path on the same host), so endpoints on such volumes can overlap undetected.
   Declare a directory tree as one volume and split it with `subdir`s rather than
   as nested volumes.
+
 - A sync endpoint's `subdir` has no `..` segment.
+
 - At most one of `btrfs-snapshots` and `hard-link-snapshots` is enabled per sync
   endpoint.
+
 - A sync's `source` and `destination` are different endpoints.
+
 - Each sync endpoint is the destination of at most one sync.
+
 - Syncs must not depend on each other in a cycle (e.g. `a: x → y` and
   `b: y → x`): the backup graph must have a topological order.
+
 - A remote-to-remote sync must stay on one server: both volumes must offer the
   same SSH endpoints, in the same order (their `ssh-endpoints` lists, or their
   `ssh-endpoint` when the list is absent). The run reaches both paths through
   the destination's endpoint. Each volume picks its endpoint from its own list,
   so two different lists could land on two different hosts.
+
 - A remote-to-remote sync reads no filter file: neither `filter-file` nor a
   `merge` rule (structured, or a raw `merge`/`.` rule). Its rsync runs on the
   server, which cannot open a file on the machine running nbkp. Write the rules
   inline in `filters`, or keep a `dir-merge` file in the source tree, which
   rsync reads wherever it runs.
+
 - A volume without a `mount` section must declare `path`.
+
 - A local volume's `path` must be absolute once `~` is expanded: a relative path
   would resolve against whichever directory nbkp is started from.
+
 - `credential-command` is required when `credential-provider` is `command`, and
   must contain the `{id}` placeholder.
+
 - Every field must have its documented type; nothing is silently coerced. An
   unquoted number where a string is expected (e.g. `subdir: 2024`) is rejected
   rather than ignored — quote it (`subdir: "2024"`). `filters` must be a list,
