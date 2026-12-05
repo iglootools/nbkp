@@ -96,6 +96,7 @@ they all gate the merge.
 
   `preflight` must keep running on every pull request (no `paths` filter on
   `preflight.yml`), or a pull request it skips can never be merged.
+
 - **Keep the dependency graph on.** Dependabot security updates (below) read it
   to find vulnerable dependencies. GitHub enables it on every public repository
   and offers no switch to turn it off there, so there is nothing to apply while
@@ -128,10 +129,12 @@ they all gate the merge.
 
   A secret's value cannot be read back, only its name and update date, so
   `gh secret list` is as far as verification goes.
+
 - **The `pypi` and `testpypi` environments**, which the publish workflows run in
   and the PyPI trusted publishers name, are release configuration: they are
   recorded, with the publisher settings that must match them, in
   [Releasing and Publishing › PyPI Config](releasing-and-publishing.md#pypi-config).
+
 - **Enable Dependabot security updates.** These are *repository settings*, and
   [.github/dependabot.yml](../.github/dependabot.yml) cannot switch them on.
   That file only shapes the resulting PRs and restricts Dependabot to the

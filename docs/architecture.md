@@ -238,6 +238,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   Only `cli/` sub-apps and the root `cli/` app import `cliwiring/`. Only the
   root `cli/` app imports the sub-apps. Nothing in nbkp imports the root app:
   the `nbkp` entry point is its only caller.
+
 - **Decisions live in core, display in `output` modules.** Importing a core
   package (`nbkp.disks`, `nbkp.preflight`, `nbkp.sync`, …) loads neither Rich
   nor Typer. Presentation is imported explicitly from `output` modules.
@@ -265,6 +266,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   `tests/test_core_imports.py` asserts the outcome as well. It imports every
   core module, testkits and `demo/seed.py` included, in a fresh interpreter, and
   checks that neither Rich nor Typer loaded.
+
 - **`config/` is the base layer.** Its core (models, loader) imports nothing
   else from nbkp. These live outside it:
   - **Endpoint selection** lives in `remote/`: the `EndpointFilter` /
@@ -278,6 +280,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     checks on them, and `snapshots/` uses the same reads to list an endpoint's
     `snapshots/` and read a symlink. Each caller wraps them with its own error
     policy.
+
 - **Core packages are ordered.** From the top:
 
   ```text
@@ -290,6 +293,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   subpackages sit above all of it (they are constrained by the rules above
   instead). A new core package needs a place in this order, in the `layers`
   contract.
+
 - **A package is either an interface or a toolkit.**
   - **Interface packages** (`config/`, `disks/`, `preflight/`) are imported
     through the package: their `__init__` re-exports what other packages use,
@@ -302,8 +306,10 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     nothing.
   - The single-module leaves (`policy`, `fsprotocol`, `runlock`) and the
     remaining packages are imported by whatever they expose.
+
 - **`theme/` is a presentation leaf.** It imports nothing from nbkp but
   `policy`, and not Typer, since every `output` module imports it.
+
 - **Test and demo fixtures (`testkit`) follow the same rules as core code.**
   They build scenarios for the tests. They also ship in the wheel for
   `nbkp demo`, which imports them at runtime.
@@ -348,6 +354,7 @@ Domain cores:
 
 - **`credentials/`** — LUKS passphrase providers (keyring, env, command, prompt)
   and the per-run cache.
+
 - **`disks/`** — the udisks mount lifecycle:
   - device detection and observation (`detection.py`, `observation.py`);
   - unlock/mount/umount/lock (`udisks.py`, `mounting.py`);
@@ -366,6 +373,7 @@ Domain cores:
   `check`, `troubleshoot` and `snapshots prune` reach the mount session through
   `cliwiring/mount.py` (`managed_mount_or_exit`), which adds the progress bars
   and the error reports.
+
 - **`preflight/`** — the two-layer check system described in
   [Preflight Conditional Probing](./internals.md#preflight-conditional-probing):
   - observation (`volume_checks.py`, `endpoint_checks.py`, `ssh_checks.py`,
@@ -382,14 +390,18 @@ Domain cores:
     is one module per layer, as `status/` is (`remediation/ssh.py`, `volume.py`,
     `endpoint.py`, `sync.py`), with what they share in `remediation/common.py`.
     It also holds the sentence each problem kind is shown as (`messages.py`).
+
 - **`snapshots/`** — the snapshot operations: listing, creation and pruning for
   both backends (`btrfs.py`, `hardlinks.py`, shared code in `common.py`), and
   their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
   its own: the `snapshots` commands are in `backup/`.
+
 - **`sync/`** — rsync command building (`rsync.py`), orchestration and results
   (`orchestration.py`, `results.py`), and one module per snapshot mode in
   `modes/` (`plain`, `btrfs`, `hardlink`).
+
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
+
 - **`backup/`** — the commands that act on backups once preflight has run:
   - `pipeline.py` (`run_backup`) runs the `nbkp run` pipeline start to end: run
     lock, passphrase prefetch, mount, preflight, syncs, umount. It is followed
@@ -404,6 +416,7 @@ Domain cores:
     tables). `demo output` renders both.
   - `cli/` holds the `run` command, which only supplies the live display, and
     the `snapshots` command group.
+
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
   (`quoting.py`), and the `backup.sh.j2` template.

@@ -1025,9 +1025,11 @@ It follows the same run structure as `nbkp run`:
 
    Like `nbkp preflight`, it also logs a warning, without failing, when the
    snapshot a btrfs destination's `latest` points to is not read-only.
+
 2. **Strictness.** `--strictness` (default `ignore-inactive`) decides whether
    those results abort the run, with the same matrix as
    [Strictness](#strictness).
+
 3. **Syncs in dependency order:**
    - Inactive syncs are skipped without counting as failures.
    - Syncs downstream of a failed, skipped or disabled sync are cancelled, as in
