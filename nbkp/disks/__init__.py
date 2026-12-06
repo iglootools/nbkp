@@ -41,7 +41,12 @@ from nbkp.disks.observation import (
     apply_effective_paths,
     build_mount_observations,
 )
-from nbkp.disks.plan import VolumePlan, plan_incomplete, plan_json
+from nbkp.disks.plan import (
+    PlanReason,
+    PlanReasonKind,
+    VolumePlan,
+    plan_incomplete,
+)
 from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -95,6 +100,8 @@ __all__ = [
     "MountResult",
     "MountToolCapabilities",
     "MountedSession",
+    "PlanReason",
+    "PlanReasonKind",
     "ProbeEndFn",
     "SessionPorts",
     "UmountFailureKind",
@@ -129,7 +136,6 @@ __all__ = [
     "mount_volumes",
     "mounted_fail_severity",
     "plan_incomplete",
-    "plan_json",
     "probe_mount_tools",
     "probe_volume_statuses",
     "refused_by_polkit",

@@ -21,13 +21,13 @@ from nbkp.disks import (
     display_name,
     managed_volumes,
     plan_incomplete,
-    plan_json,
     probe_volume_statuses,
     unknown_volume_names,
 )
 from nbkp.disks.output import (
     build_volume_status_table,
     format_plan_line,
+    plan_json,
     umount_result_json,
     volume_status_detail,
     volume_status_json,

@@ -33,7 +33,13 @@ from nbkp.disks import MountResult, UmountResult, any_failed, refused_by_polkit
 from nbkp.disks.auth import generate_polkit_rules
 from nbkp.disks.cli.common import show_plan
 from nbkp.disks.output import format_plan_line
-from nbkp.disks.plan import MountAction, VolumePlan, plan_incomplete
+from nbkp.disks.plan import (
+    MountAction,
+    PlanReason,
+    PlanReasonKind,
+    VolumePlan,
+    plan_incomplete,
+)
 from nbkp.disks.results import LifecycleFailure, LifecycleStep, MountFailureKind
 from nbkp.runlock import hold_run_lock
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
@@ -145,11 +151,23 @@ class TestPlanDecisions:
             == "[dry-run] ✓ Would unmount, lock enc"
         )
         assert (
-            _line(VolumePlan("enc", (), "device not plugged in"))
+            _line(
+                VolumePlan(
+                    "enc",
+                    (),
+                    PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT),
+                ),
+            )
             == "[dry-run] ✓ Nothing to do for enc (device not plugged in)"
         )
         assert (
-            _line(VolumePlan("enc", (), "unreachable: timed out", probe_failed=True))
+            _line(
+                VolumePlan(
+                    "enc",
+                    (),
+                    PlanReason(PlanReasonKind.UNREACHABLE, error="timed out"),
+                ),
+            )
             == "[dry-run] ✗ Cannot plan enc (unreachable: timed out)"
         )
 
@@ -159,7 +177,14 @@ class TestPlanDecisions:
         planned = VolumePlan("usb", (MountAction.MOUNT,))
         assert not plan_incomplete([planned])
         assert plan_incomplete(
-            [planned, VolumePlan("enc", (), "unreachable", probe_failed=True)],
+            [
+                planned,
+                VolumePlan(
+                    "enc",
+                    (),
+                    PlanReason(PlanReasonKind.UNREACHABLE, error="x"),
+                ),
+            ],
         )
 
 
@@ -485,6 +510,7 @@ class TestDryRun:
             {
                 "volume": "enc",
                 "actions": ["unlock", "mount"],
+                "reason": None,
                 "detail": None,
                 "probe_failed": False,
             },
@@ -547,6 +573,7 @@ class TestDryRun:
         assert exit_code == 1
         [plan] = json.loads(output)["volumes"]
         assert plan["probe_failed"] is True
+        assert plan["reason"] == "unreachable"
         assert plan["detail"] == "unreachable: timed out"
 
 
