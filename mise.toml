@@ -272,6 +272,10 @@ run = "uv run --no-sync iglootools repo lint commits"
 description = "Format every file (rewrites files; lint verifies only)"
 run = "uv run --no-sync iglootools repo fmt"
 
+[tasks.fmt-ruff-imports]
+description = "Sort the Python imports with ruff"
+run = "uv run --no-sync iglootools repo fmt ruff-imports"
+
 [tasks.fmt-ruff]
 description = "Format the Python with ruff"
 run = "uv run --no-sync iglootools repo fmt ruff"
