@@ -70,7 +70,7 @@ jobs:
       - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
         with:
           # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.11.12
+          version: 2026.12.2
       # pyyaml publishes no wheel for the pinned Python yet, so every run built it from
       # source (about 5s). `uv cache prune --ci` below keeps exactly such locally built
       # wheels and drops the downloaded ones, which are faster to fetch again than to
@@ -119,7 +119,7 @@ jobs:
       - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
         with:
           # renovate: datasource=github-releases depName=jdx/mise
-          version: 2026.11.12
+          version: 2026.12.2
       # The same uv cache as the other jobs, for the pyyaml wheel built from its sdist.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
