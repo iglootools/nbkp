@@ -233,23 +233,23 @@ description = "Check that uv.lock is up to date with pyproject.toml (fix with `m
 run = "uv run --no-sync iglootools repo lint lock-uv"
 
 [tasks.lint-mise-tasks]
-description = "Check that the iglootools tasks in mise.toml is current (fix with `mise run mise-tasks`)"
+description = "Check that regenerating the iglootools tasks in mise.toml changes nothing (fix with `mise run mise-tasks`)"
 run = "uv run --no-sync iglootools repo lint mise-tasks"
 
 [tasks.lint-clidocs]
-description = "Check that the CLI reference is current (fix with `mise run clidocs`)"
+description = "Check that regenerating the CLI reference changes nothing (fix with `mise run clidocs`)"
 run = "uv run --no-sync iglootools repo lint clidocs"
 
 [tasks.lint-depgraph]
-description = "Check that the module graph in docs/architecture.md is current (fix with `mise run depgraph`)"
+description = "Check that regenerating the module graph in docs/architecture.md changes nothing (fix with `mise run depgraph`)"
 run = "uv run --no-sync iglootools repo lint depgraph"
 
 [tasks.lint-taskdocs]
-description = "Check that the task reference in docs/building-and-testing.md is current (fix with `mise run taskdocs`)"
+description = "Check that regenerating the task reference in docs/building-and-testing.md changes nothing (fix with `mise run taskdocs`)"
 run = "uv run --no-sync iglootools repo lint taskdocs"
 
 [tasks.lint-toc]
-description = "Check that the tables of contents in the Markdown is current (fix with `mise run toc`)"
+description = "Check that regenerating the tables of contents in the Markdown changes nothing (fix with `mise run toc`)"
 run = "uv run --no-sync iglootools repo lint toc"
 
 [tasks.lint-renovate-config]
