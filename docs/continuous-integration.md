@@ -8,7 +8,6 @@ depend on.
 
 - [Workflows](#workflows)
 - [GitHub Config](#github-config)
-- [Renovate](#renovate)
 <!-- tocstop -->
 
 ## Workflows
@@ -39,74 +38,15 @@ they all gate the merge.
 
 ## GitHub Config
 
-- **Protect `main` and the release tags with rulesets.** Configured as the
-  shared
-  [repository conventions](https://github.com/iglootools/common/blob/main/guidelines/project-setup/repository.md#protect-the-default-branch-and-release-tags)
-  describe: `main` cannot be deleted or force-pushed, changes go through a pull
-  request merged with a merge commit, and the `preflight` check must pass first;
-  `v*` tags cannot be deleted or moved, so a published version keeps pointing at
-  the commit it was built from.
+The settings every iglootools repository shares, explained in
+[repository.md](https://github.com/iglootools/common/blob/main/guidelines/project-setup/repository.md#apply-the-shared-github-settings-with-iglootools):
 
-  ```bash
-  gh api --method POST repos/iglootools/nbkp/rulesets --input - <<'JSON'
-  {
-    "name": "main",
-    "target": "branch",
-    "enforcement": "active",
-    "conditions": { "ref_name": { "include": ["~DEFAULT_BRANCH"], "exclude": [] } },
-    "rules": [
-      { "type": "deletion" },
-      { "type": "non_fast_forward" },
-      { "type": "pull_request", "parameters": {
-          "required_approving_review_count": 0,
-          "dismiss_stale_reviews_on_push": false,
-          "require_code_owner_review": false,
-          "require_last_push_approval": false,
-          "required_review_thread_resolution": false,
-          "allowed_merge_methods": ["merge"] } },
-      { "type": "required_status_checks", "parameters": {
-          "strict_required_status_checks_policy": false,
-          "do_not_enforce_on_create": false,
-          "required_status_checks": [{ "context": "preflight", "integration_id": 15368 }] } }
-    ]
-  }
-  JSON
+```text
+uv run --no-sync iglootools repo github-settings -n   # what differs
+uv run --no-sync iglootools repo github-settings      # set it
+```
 
-  gh api --method POST repos/iglootools/nbkp/rulesets --input - <<'JSON'
-  {
-    "name": "release tags",
-    "target": "tag",
-    "enforcement": "active",
-    "conditions": { "ref_name": { "include": ["refs/tags/v*"], "exclude": [] } },
-    "rules": [{ "type": "deletion" }, { "type": "update" }]
-  }
-  JSON
-  ```
-
-  To change an existing ruleset, `PUT` the same payload to
-  `repos/iglootools/nbkp/rulesets/<id>` (ids from
-  `gh api repos/iglootools/nbkp/rulesets`). Verify what GitHub actually enforces
-  — an `active` ruleset with an empty `include` list protects nothing and looks
-  enabled all the same:
-
-  ```bash
-  gh api repos/iglootools/nbkp/rules/branches/main -q '[.[].type]'
-  # expect: ["deletion","non_fast_forward","pull_request","required_status_checks"]
-  ```
-
-  `preflight` must keep running on every pull request (no `paths` filter on
-  `preflight.yml`), or a pull request it skips can never be merged.
-
-- **Keep the dependency graph on.** Dependabot security updates (below) read it
-  to find vulnerable dependencies. GitHub enables it on every public repository
-  and offers no switch to turn it off there, so there is nothing to apply while
-  the repository stays public; on a private one, enable it under Settings >
-  Advanced Security. Verify that GitHub can export it:
-
-    ```bash
-    gh api repos/iglootools/nbkp/dependency-graph/sbom -q '.sbom.name'
-    # expect: com.github.iglootools/nbkp   (a 404 means the graph is off)
-    ```
+The project's own:
 
 - **Set the `ASCIINEMA_INSTALL_ID` Actions secret.** It ties uploads to the
   project's asciinema.org account.
@@ -135,37 +75,6 @@ they all gate the merge.
   recorded, with the publisher settings that must match them, in
   [Releasing and Publishing › PyPI Config](releasing-and-publishing.md#pypi-config).
 
-- **Enable Dependabot security updates.** These are *repository settings*, and
-  [.github/dependabot.yml](../.github/dependabot.yml) cannot switch them on.
-  That file only shapes the resulting PRs and restricts Dependabot to the
-  security half (`open-pull-requests-limit: 0`), because Renovate owns routine
-  version updates and delays them 14 days. A repo with the file committed and
-  these settings off looks configured while watching nothing:
-
-    ```bash
-    gh api -X PUT repos/iglootools/nbkp/vulnerability-alerts
-    gh api -X PUT repos/iglootools/nbkp/automated-security-fixes
-    ```
-
-  Both are required, and they are separate switches: `vulnerability-alerts` is
-  what notices a vulnerable dependency, `automated-security-fixes` is what opens
-  the fix PR. Alerts alone give a Security tab entry and no PR — the easy state
-  to land in by accident, since alerts are the more discoverable of the two.
-
-  Each `PUT` returns `204 No Content` and prints nothing, so verify rather than
-  assume:
-
-    ```bash
-    gh api repos/iglootools/nbkp/vulnerability-alerts -i | head -1   # expect HTTP/2.0 204
-    gh api repos/iglootools/nbkp/automated-security-fixes            # expect "enabled": true
-    ```
-
-  A `404` from the first is the disabled state, not a missing endpoint. Undo
-  with the same two URLs and `-X DELETE`. Needs admin on the repository; the
-  dependency graph is a prerequisite and is on by default for public
-  repositories.
-
-## Renovate
-
-- Added the [iglootools](https://github.com/iglootools) org to
-  [developer.mend.io](https://developer.mend.io/)
+- **Renovate reaches the repository** through the iglootools organization's
+  account on [developer.mend.io](https://developer.mend.io/);
+  `iglootools repo github-settings -n` checks that its apps are installed.

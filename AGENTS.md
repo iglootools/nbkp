@@ -7,8 +7,8 @@ uv, Typer; tasks run through mise.
 ## Commands
 
 - `mise run preflight-quick`: every lint and the unit tests, before each commit.
-- `mise run preflight`: every lint and test CI runs, every few commits and
-  before review.
+- `mise run preflight`: every lint and test CI runs, before review and after a
+  change it might break.
 - `mise run fmt` after editing any file.
 - `mise tasks` lists the rest.
 - `uv run --no-sync iglootools --help` lists the shared commands for the jobs
