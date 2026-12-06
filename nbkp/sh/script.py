@@ -12,6 +12,7 @@ import importlib.resources
 import os
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 
 lazy from jinja2 import Environment, Template
@@ -90,6 +91,27 @@ def generate_script(
     vol_paths = _build_vol_paths(config, options)
     ctx = _build_script_context(config, options, vol_paths, now, resolved)
     return _load_template().render(ctx) + "\n"
+
+
+class _StubKind(StrEnum):
+    """Why a sync's body is not rendered."""
+
+    LOCATION_EXCLUDED = "location-excluded"
+    """A volume's SSH endpoints are all at an excluded location."""
+    NO_PATH = "no-path"
+    """A disabled sync's volume has no path."""
+
+
+def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
+    """Word why the body of a sync using *volumes* is not rendered, for the script."""
+    match kind:
+        case _StubKind.LOCATION_EXCLUDED:
+            return (
+                f"volume {', '.join(volumes)}: all SSH endpoints at an excluded"
+                " location (applied when the script was generated)"
+            )
+        case _StubKind.NO_PATH:
+            return f"volume {', '.join(volumes)} has no 'path'"
 
 
 @dataclass(frozen=True)
@@ -204,10 +226,7 @@ def _build_sync_context(
     ]
     without_path = [v for v in volumes if v not in vol_paths]
     if excluded:
-        reason = (
-            f"volume {', '.join(excluded)}: all SSH endpoints at an excluded"
-            " location (applied when the script was generated)"
-        )
+        reason = _stub_reason(_StubKind.LOCATION_EXCLUDED, excluded)
         return _stub_context(
             slug,
             sync,
@@ -218,7 +237,7 @@ def _build_sync_context(
     if without_path and sync.enabled:
         raise VolumeWithoutPathError(without_path[0])
     if without_path:
-        reason = f"volume {', '.join(without_path)} has no 'path'"
+        reason = _stub_reason(_StubKind.NO_PATH, without_path)
         return _stub_context(slug, sync, predecessors, reason, preflight="")
     spec = build_sync_spec(slug, config, vol_paths, resolved_endpoints, platform)
     return _SyncContext(
