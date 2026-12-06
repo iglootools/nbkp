@@ -36,7 +36,7 @@ jobs:
     # because checkout there resolves to the calling repository. Pinned to a commit SHA for the
     # reason guidelines/project-setup/workflows.md in iglootools/common gives for actions, with
     # the version in the trailing comment so Renovate can raise the update.
-    uses: iglootools/common/.github/workflows/reusable-check-links.yml@695a3dd149ca9db69d63f24d34a49db98d1adef5 # v4.7.0
+    uses: iglootools/common/.github/workflows/reusable-check-links.yml@954efce9e0c823c941f88de7089ebe3150fb357b # v4.8.0
     with:
       # Pinned here, matching the version mise.lock was generated with; the custom manager in
       # the shared iglootools/common renovate/base preset keeps it current.
