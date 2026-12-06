@@ -2,7 +2,7 @@
 
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.config import Config, CredentialProvider, passphrase_env_var
-from nbkp.config.protocol.errors import ConfigValidationErrorKind
+from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.ssh_endpoint import (
     DEFAULT_SSH_PORT,
     LOCAL_HOST_SLUG,
@@ -40,6 +40,7 @@ __all__ = [
     "LocalVolume",
     "LuksEncryptionConfig",
     "MountConfig",
+    "ReferenceKind",
     "RemoteVolume",
     "RsyncOptions",
     "Slug",

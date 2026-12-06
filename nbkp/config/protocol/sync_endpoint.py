@@ -72,8 +72,7 @@ class SyncEndpoint(ConfigModel):
                 if ".." in segments:
                     raise config_error(
                         ConfigValidationErrorKind.INVALID_SUBDIR,
-                        f"subdir {v!r} contains a '..' segment: a subdir must"
-                        " name a directory inside its volume",
+                        subdir=v,
                     )
                 else:
                     return "/".join(segments) or None
@@ -97,7 +96,7 @@ class SyncEndpoint(ConfigModel):
         if self.btrfs_snapshots.enabled and self.hard_link_snapshots.enabled:
             raise config_error(
                 ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE,
-                "btrfs-snapshots and hard-link-snapshots are mutually exclusive",
+                keys=["btrfs-snapshots", "hard-link-snapshots"],
             )
         return self
 

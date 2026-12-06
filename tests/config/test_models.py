@@ -376,7 +376,8 @@ class TestRemoteMergeFilters:
         assert _error_types(excinfo.value) == {
             ConfigValidationErrorKind.REMOTE_MERGE_FILTER,
         }
-        assert "Sync 'x' is remote-to-remote" in str(excinfo.value)
+        [error] = excinfo.value.errors()
+        assert error.get("ctx", {})["sync"] == "x"
 
     @pytest.mark.parametrize(
         "rule",

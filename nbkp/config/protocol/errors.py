@@ -3,8 +3,9 @@ Stable error codes for the config validators nbkp owns.
 
 Validators raise :func:`config_error` instead of a bare ``ValueError`` so that
 each failure surfaces in ``ValidationError.errors()`` with a machine-readable
-``type`` (one of :class:`ConfigValidationErrorKind`). Callers and tests can then
-branch on the code rather than match against the human-readable message.
+``type`` (one of :class:`ConfigValidationErrorKind`) and the facts that explain it
+as its ``ctx``. Callers and tests branch on the code and read the facts; the
+sentence users see is worded by ``nbkp.config.output``.
 """
 
 from enum import StrEnum
@@ -39,12 +40,31 @@ class ConfigValidationErrorKind(StrEnum):
     UNKNOWN_DIR_MERGE_OPTION = "unknown-dir-merge-option"
 
 
-def config_error(code: ConfigValidationErrorKind, message: str) -> PydanticCustomError:
-    """
-    Build a validation error of kind *code* carrying *message*.
+class ReferenceKind(StrEnum):
+    """What an ``unknown-reference`` error's entry refers to by slug."""
 
-    The message travels as a context value behind a fixed ``{message}`` template, so
-    braces in it (e.g. the literal ``{id}`` placeholder) are rendered verbatim rather
-    than read as template fields.
+    EXTENDS = "extends"
+    """An endpoint's ``extends`` parent."""
+    PROXY_JUMP = "proxy-jump"
+    """An SSH endpoint's proxy-jump hop."""
+    SSH_ENDPOINT = "ssh-endpoint"
+    """A remote volume's SSH endpoint."""
+    VOLUME = "volume"
+    """A sync endpoint's volume."""
+    SOURCE = "source"
+    """A sync's source endpoint."""
+    DESTINATION = "destination"
+    """A sync's destination endpoint."""
+
+
+def config_error(
+    code: ConfigValidationErrorKind,
+    **context: object,
+) -> PydanticCustomError:
     """
-    return PydanticCustomError(code.value, "{message}", {"message": message})
+    Build a validation error of kind *code* carrying *context*, the facts behind it.
+
+    The message template is the code itself: ``nbkp.config.output`` words each kind
+    from its context, so ``str()`` of the error is only a fallback.
+    """
+    return PydanticCustomError(code.value, code.value, context)

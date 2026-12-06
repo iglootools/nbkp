@@ -1462,10 +1462,9 @@ class TestLoadConfig:
         )
         [error] = _validation_errors(p)
         assert error["type"] == ConfigValidationErrorKind.NESTED_ENDPOINT
-        # The message names the child first: it is the one to move or drop.
-        assert error["msg"].startswith(
-            "Sync endpoint 'ep-child' is nested inside 'ep-parent'",
-        )
+        # The child is the one to move or drop.
+        assert error.get("ctx", {})["child"] == "ep-child"
+        assert error.get("ctx", {})["parent"] == "ep-parent"
 
     def test_nested_endpoint_root_contains_subdir(self, tmp_path: Path) -> None:
         p = tmp_path / "root_nested.yaml"
@@ -1570,7 +1569,7 @@ class TestLoadConfig:
         )
         [error] = _validation_errors(p)
         assert error["type"] == ConfigValidationErrorKind.CIRCULAR_EXTENDS
-        assert error["msg"] == "Circular extends chain: a -> b -> a"
+        assert error.get("ctx", {})["chain"] == ["a", "b", "a"]
 
     def test_extends_does_not_inherit_parent_slug(self, tmp_path: Path) -> None:
         p = tmp_path / "extends_slug.yaml"

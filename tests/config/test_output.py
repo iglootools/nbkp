@@ -7,10 +7,19 @@ import pytest
 from pydantic import BaseModel, ValidationError
 from rich.console import Console
 
-from nbkp.config import ConfigError, ConfigErrorKind, MountConfig, RemoteVolume
+from nbkp.config import (
+    Config,
+    ConfigError,
+    ConfigErrorKind,
+    ConfigValidationErrorKind,
+    MountConfig,
+    ReferenceKind,
+    RemoteVolume,
+)
 from nbkp.config.output import (
     config_error_json,
     format_config_error,
+    format_validation_problem,
     format_volume_display,
 )
 
@@ -93,3 +102,76 @@ class TestFormatVolumeDisplay:
     def test_remote_volume_with_path(self) -> None:
         vol = RemoteVolume(slug="nas-drive", ssh_endpoint="nas", path="/backup")
         assert format_volume_display(vol, {}) == "nas:/backup"
+
+
+_K = ConfigValidationErrorKind
+
+
+class TestFormatValidationProblem:
+    @pytest.mark.parametrize(
+        ("kind", "ctx", "text"),
+        [
+            (
+                _K.UNKNOWN_REFERENCE,
+                {"reference": ReferenceKind.SOURCE, "referrer": "s", "ref": "x"},
+                "Sync 's' references unknown source endpoint 'x'",
+            ),
+            (
+                _K.UNKNOWN_REFERENCE,
+                {"reference": ReferenceKind.EXTENDS, "referrer": "a", "ref": "b"},
+                "Endpoint 'a' extends unknown endpoint 'b'",
+            ),
+            (
+                _K.MUTUALLY_EXCLUSIVE,
+                {"keys": ["location", "locations"]},
+                "location and locations are mutually exclusive",
+            ),
+            (
+                _K.DUPLICATE_ENDPOINT_LOCATION,
+                {"endpoints": ["a", "b"], "volume": "v", "subdir": "x"},
+                "Sync endpoints 'a' and 'b' both target volume 'v' subdir 'x'",
+            ),
+            (
+                _K.SHARED_DESTINATION,
+                {"syncs": ["a", "b"], "endpoint": "d"},
+                "Syncs 'a' and 'b' share destination endpoint 'd'",
+            ),
+            (
+                _K.CYCLIC_DEPENDENCY,
+                {"cycle": ["a", "b", "a"]},
+                "Cyclic sync dependency: a -> b -> a",
+            ),
+            (
+                _K.FILTERS_NOT_A_LIST,
+                {"shape": "string", "got": "'- *.tmp'"},
+                (
+                    "filters must be a list, not a single string. Write it as a"
+                    " one-item list: filters: ['- *.tmp']"
+                ),
+            ),
+            (
+                _K.CREDENTIAL_COMMAND_PLACEHOLDER,
+                {},
+                "credential-command must contain the '{id}' placeholder",
+            ),
+        ],
+    )
+    def test_each_kind_is_worded_from_its_facts(
+        self,
+        kind: ConfigValidationErrorKind,
+        ctx: dict[str, object],
+        text: str,
+    ) -> None:
+        assert format_validation_problem(kind, ctx) == text
+
+    def test_a_config_validation_error_is_worded_at_the_edge(self) -> None:
+        with pytest.raises(ValidationError) as exc:
+            Config.model_validate(
+                {"syncs": {"s": {"source": "x", "destination": "y"}}},
+            )
+        e = ConfigError(ConfigErrorKind.VALIDATION, path="/c.yaml")
+        e.__cause__ = exc.value
+
+        messages = [err["message"] for err in config_error_json(e)["error"]["errors"]]
+
+        assert "Sync 's' references unknown source endpoint 'x'" in messages
