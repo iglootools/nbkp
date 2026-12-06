@@ -56,24 +56,6 @@ run = "uv run --no-sync iglootools python clean"
 description = "Delete .venv and reinstall dependencies from scratch"
 run = "uv run --no-sync iglootools python reinstall"
 
-[tasks.lint-shell]
-description = "Lint the tracked shell scripts with shellcheck"
-run = "uv run --no-sync iglootools shell lint"
-
-[tasks.lint-github-actions]
-description = "Lint the tracked GitHub Actions workflows with jactionlint"
-run = "uv run --no-sync iglootools github lint"
-
-# Every pin on iglootools/common names the same release, and `iglootools repo adopt-common` would
-# move each one (guidelines/project-setup/iglootools-cli.md in iglootools/common).
-[tasks.lint-common-pins]
-description = "Check that every pin on iglootools/common agrees (fix with `iglootools repo adopt-common`)"
-run = "uv run --no-sync iglootools repo lint-common-pins"
-
-[tasks.lint-lock-mise]
-description = "Check that mise.lock is up to date with mise.toml"
-run = "uv run --no-sync iglootools mise lock-check"
-
 # python-tooling.md, "Keep `install` and `reinstall` as tasks over `mise deps`".
 [tasks.install]
 description = "Sync .venv with uv.lock (rarely needed by hand: the other tasks install dependencies themselves)"
@@ -83,14 +65,6 @@ run = "mise deps install uv"
 # family"): a task that rewrites files is named for what it writes (fmt, toc, clidocs), anything
 # that fails without writing is a lint-*, and preflight runs every lint and test before a push,
 # the lints and the tests in parallel.
-
-[tasks.preflight]
-description = "Run every lint and every test, Docker suites included (what CI runs, across its three jobs)"
-run = [{ tasks = ["lint", "test"] }]
-
-[tasks.preflight-quick]
-description = "Run every lint and the unit tests"
-run = [{ tasks = ["lint", "test-unit"] }]
 
 # CI runs three jobs in parallel, one per ci-* task: the two Docker suites take about a
 # minute each and do not need each other, so running them one after the other only made
@@ -181,93 +155,6 @@ description = "Run filesystem integration tests"
 # don't contend for shared filesystem state.
 run = "uv run --no-sync pytest tests/integration_fs/ -n auto -v"
 
-[tasks.test]
-description = "Run all tests"
-run = [
-  { task = "test-unit" },
-  { task = "test-integration" },
-  { task = "test-e2e" },
-]
-
-# Writers. ruff formats the Python, dprint the JSON, TOML, YAML and Dockerfiles, rumdl the
-# Markdown. See guidelines/project-setup/formatting.md in iglootools/common.
-[tasks.fmt]
-description = "Format every file with ruff, dprint and rumdl (rewrites files; lint-fmt verifies only)"
-run = [
-  { task = "fmt-ruff" },
-  { task = "fmt-dprint" },
-  { task = "fmt-rumdl" },
-]
-
-[tasks.fmt-ruff]
-description = "Format the Python with ruff"
-run = "uv run --no-sync ruff format ."
-
-[tasks.fmt-dprint]
-description = "Format the JSON, TOML, YAML and Dockerfiles with dprint"
-run = "dprint fmt"
-
-[tasks.fmt-rumdl]
-description = "Format the Markdown with rumdl"
-run = "rumdl fmt ."
-
-# Lints: each fails without writing anything.
-[tasks.lint]
-description = "Run every lint"
-run = [
-  { task = "lint-fmt" },
-  { task = "lint-ruff" },
-  { task = "lint-shell" },
-  { task = "lint-github-actions" },
-  { task = "lint-markdown" },
-  { task = "lint-types" },
-  { task = "lint-lock-mise" },
-  { task = "lint-lock-uv" },
-  { task = "lint-toc" },
-  { task = "lint-clidocs" },
-  { task = "lint-configdocs" },
-  { task = "lint-taskdocs" },
-  { task = "lint-depgraph" },
-  { task = "lint-boundaries" },
-  { task = "lint-dead-code" },
-  { task = "lint-renovate" },
-  { task = "lint-common-pins" },
-]
-
-# The formatters exit 0 whether or not they changed anything, so only their check form can gate
-# (guidelines/project-setup/formatting.md, "Gate formatting with `lint-fmt` and `lint-markdown`").
-[tasks.lint-fmt]
-description = "Check that every file is formatted (fix with `mise run fmt`)"
-run = [
-  { task = "lint-fmt-ruff" },
-  { task = "lint-fmt-dprint" },
-]
-
-[tasks.lint-fmt-ruff]
-description = "Check that the Python is formatted (fix with `mise run fmt-ruff`)"
-run = "uv run --no-sync ruff format --check ."
-
-[tasks.lint-fmt-dprint]
-description = "Check that the JSON, TOML, YAML and Dockerfiles are formatted (fix with `mise run fmt-dprint`)"
-run = "dprint check"
-
-[tasks.lint-markdown]
-description = "Lint the Markdown with rumdl (configured in .rumdl.toml; fix what it can with `mise run fmt-rumdl`)"
-run = "rumdl check ."
-
-[tasks.lint-ruff]
-description = "Lint the Python with ruff"
-run = "uv run --no-sync ruff check ."
-
-[tasks.lint-types]
-description = "Type-check with pyright"
-run = "uv run --no-sync pyright"
-
-# python-tooling.md, "Assert the lock in CI with `UV_LOCKED=1` and in `lint` with `uv lock --check`".
-[tasks.lint-lock-uv]
-description = "Check that uv.lock is up to date with pyproject.toml"
-run = "uv lock --check"
-
 [tasks.demo]
 description = "Record the demo and upload to asciinema.org"
 run = [
@@ -302,33 +189,6 @@ run = "asciinema upload demo/demo.cast"
 description = "Download the demo recorded by CI and upload it to asciinema.org"
 run = "uv run --no-sync iglootools demo upload"
 
-# marketing/ holds posts pasted into other sites, Reddit's among them, which a table of contents
-# would only clutter.
-[tasks.toc]
-description = "Add and regenerate the tables of contents in the Markdown docs"
-run = "uv run --no-sync iglootools docs toc --exclude 'marketing/**'"
-
-[tasks.lint-toc]
-description = "Check that every Markdown document has an up-to-date table of contents (fix with `mise run toc`)"
-run = "uv run --no-sync iglootools docs toc --check --exclude 'marketing/**'"
-
-[tasks.reference-doc]
-description = "Regenerate every generated reference: the CLI reference, the config tables, the Module Overview and the task reference"
-run = [
-  { task = "clidocs" },
-  { task = "configdocs" },
-  { task = "taskdocs" },
-  { task = "depgraph" },
-]
-
-[tasks.clidocs]
-description = "Regenerate CLI reference in docs/cli-reference.md"
-run = "uv run --no-sync iglootools docs cli"
-
-[tasks.lint-clidocs]
-description = "Check that the CLI reference in docs/cli-reference.md is up to date (fix with `mise run clidocs`)"
-run = "uv run --no-sync iglootools docs cli --check"
-
 [tasks.configdocs]
 description = "Regenerate config reference tables in docs/config-reference.md"
 run = "uv run --no-sync python build-scripts/configdocs.py"
@@ -336,30 +196,6 @@ run = "uv run --no-sync python build-scripts/configdocs.py"
 [tasks.lint-configdocs]
 description = "Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`)"
 run = "uv run --no-sync python build-scripts/configdocs.py --check"
-
-[tasks.taskdocs]
-description = "Regenerate the task reference in docs/building-and-testing.md from these descriptions"
-run = "uv run --no-sync python build-scripts/taskdocs.py"
-
-[tasks.lint-taskdocs]
-description = "Check that the task reference in docs/building-and-testing.md is up to date (fix with `mise run taskdocs`)"
-run = "uv run --no-sync python build-scripts/taskdocs.py --check"
-
-[tasks.depgraph]
-description = "Regenerate Module Overview in docs/architecture.md"
-run = "uv run --no-sync iglootools docs depgraph"
-
-[tasks.lint-depgraph]
-description = "Check that the Module Overview in docs/architecture.md is up to date (fix with `mise run depgraph`)"
-run = "uv run --no-sync iglootools docs depgraph --check"
-
-[tasks.lint-boundaries]
-description = "Check module boundaries (import-linter contracts in pyproject.toml)"
-run = "uv run --no-sync lint-imports"
-
-[tasks.lint-dead-code]
-description = "Check for unused code (deadcode, configured in pyproject.toml)"
-run = "uv run --no-sync deadcode nbkp tests build-scripts"
 
 [tasks.depgraph-ascii]
 description = "Generate module dependency graph (ASCII art)"
@@ -369,8 +205,174 @@ run = "uv run --no-sync iglootools docs depgraph --format ascii"
 description = "Print module dependency graph (mermaid syntax) to stdout"
 run = "uv run --no-sync iglootools docs depgraph --format mermaid"
 
-# --strict fails on a config Renovate would migrate, which a plain run reports only as a
-# warning. With no argument it validates renovate.json as repository config.
-[tasks.lint-renovate]
-description = "Validate the Renovate config with Renovate's validator, strictly"
-run = "renovate-config-validator --strict"
+# BEGIN IGLOOTOOLS TASKS: generated by `mise run mise-tasks`, do not edit by hand
+
+[tasks.preflight]
+description = "Run every lint and every test (what CI runs)"
+run = "uv run --no-sync iglootools repo preflight"
+
+[tasks.preflight-quick]
+description = "Run every lint and the quick tests (before each commit)"
+run = "uv run --no-sync iglootools repo preflight --quick"
+
+[tasks.lint]
+description = "Run every lint"
+run = "uv run --no-sync iglootools repo lint"
+
+[tasks.lint-fmt]
+description = "Run lint-fmt-ruff, lint-fmt-dprint"
+run = "uv run --no-sync iglootools repo lint fmt"
+
+[tasks.lint-lock]
+description = "Run lint-lock-mise, lint-lock-uv"
+run = "uv run --no-sync iglootools repo lint lock"
+
+[tasks.lint-fmt-ruff]
+description = "Check that the Python is formatted (fix with `mise run fmt-ruff`)"
+run = "uv run --no-sync iglootools repo lint fmt-ruff"
+
+[tasks.lint-fmt-dprint]
+description = "Check that the JSON, TOML, YAML and Dockerfiles are formatted (fix with `mise run fmt-dprint`)"
+run = "uv run --no-sync iglootools repo lint fmt-dprint"
+
+[tasks.lint-ruff]
+description = "Lint the Python with ruff"
+run = "uv run --no-sync iglootools repo lint ruff"
+
+[tasks.lint-shell]
+description = "Lint the tracked shell scripts with shellcheck"
+run = "uv run --no-sync iglootools repo lint shell"
+
+[tasks.lint-github-actions]
+description = "Lint the tracked GitHub Actions workflows"
+run = "uv run --no-sync iglootools repo lint github-actions"
+
+[tasks.lint-markdown]
+description = "Lint the Markdown with rumdl (fix with `mise run fmt-rumdl`)"
+run = "uv run --no-sync iglootools repo lint markdown"
+
+[tasks.lint-docs]
+description = "Check the Markdown against the documentation guidelines"
+run = "uv run --no-sync iglootools repo lint docs"
+
+[tasks.lint-types]
+description = "Type-check the Python with pyright"
+run = "uv run --no-sync iglootools repo lint types"
+
+[tasks.lint-boundaries]
+description = "Check the module boundaries (import-linter, in pyproject.toml)"
+run = "uv run --no-sync iglootools repo lint boundaries"
+
+[tasks.lint-dead-code]
+description = "Check for unused code with deadcode"
+run = "uv run --no-sync iglootools repo lint dead-code"
+
+[tasks.lint-python]
+description = "Check the Python for what the coding guidelines ask and ruff cannot"
+run = "uv run --no-sync iglootools repo lint python"
+
+[tasks.lint-lock-mise]
+description = "Check that mise.lock is up to date with mise.toml (fix with `mise run lock-mise`)"
+run = "uv run --no-sync iglootools repo lint lock-mise"
+
+[tasks.lint-lock-uv]
+description = "Check that uv.lock is up to date with pyproject.toml (fix with `mise run lock-uv`)"
+run = "uv run --no-sync iglootools repo lint lock-uv"
+
+[tasks.lint-mise-tasks]
+description = "Check that the iglootools tasks in mise.toml is current (fix with `mise run mise-tasks`)"
+run = "uv run --no-sync iglootools repo lint mise-tasks"
+
+[tasks.lint-clidocs]
+description = "Check that the CLI reference is current (fix with `mise run clidocs`)"
+run = "uv run --no-sync iglootools repo lint clidocs"
+
+[tasks.lint-depgraph]
+description = "Check that the module graph in docs/architecture.md is current (fix with `mise run depgraph`)"
+run = "uv run --no-sync iglootools repo lint depgraph"
+
+[tasks.lint-taskdocs]
+description = "Check that the task reference in docs/building-and-testing.md is current (fix with `mise run taskdocs`)"
+run = "uv run --no-sync iglootools repo lint taskdocs"
+
+[tasks.lint-toc]
+description = "Check that the tables of contents in the Markdown is current (fix with `mise run toc`)"
+run = "uv run --no-sync iglootools repo lint toc"
+
+[tasks.lint-renovate-config]
+description = "Validate renovate.json with Renovate's validator, strictly"
+run = "uv run --no-sync iglootools repo lint renovate-config"
+
+[tasks.lint-setup]
+description = "Check the project's files against the project-setup guidelines"
+run = "uv run --no-sync iglootools repo lint setup"
+
+[tasks.lint-common-pins]
+description = "Check that the pins on iglootools/common agree"
+run = "uv run --no-sync iglootools repo lint common-pins"
+
+[tasks.lint-commits]
+description = "Check the branch's commit messages against the git guidelines"
+run = "uv run --no-sync iglootools repo lint commits"
+
+[tasks.fmt]
+description = "Format every file (rewrites files; lint verifies only)"
+run = "uv run --no-sync iglootools repo fmt"
+
+[tasks.fmt-ruff]
+description = "Format the Python with ruff"
+run = "uv run --no-sync iglootools repo fmt ruff"
+
+[tasks.fmt-dprint]
+description = "Format the JSON, TOML, YAML and Dockerfiles with dprint"
+run = "uv run --no-sync iglootools repo fmt dprint"
+
+[tasks.fmt-rumdl]
+description = "Format the Markdown with rumdl"
+run = "uv run --no-sync iglootools repo fmt rumdl"
+
+[tasks.gen]
+description = "Regenerate every generated file and section"
+run = "uv run --no-sync iglootools repo gen"
+
+[tasks.mise-tasks]
+description = "Regenerate the iglootools tasks in mise.toml"
+run = "uv run --no-sync iglootools repo gen mise-tasks"
+
+[tasks.clidocs]
+description = "Regenerate the CLI reference"
+run = "uv run --no-sync iglootools repo gen clidocs"
+
+[tasks.depgraph]
+description = "Regenerate the module graph in docs/architecture.md"
+run = "uv run --no-sync iglootools repo gen depgraph"
+
+[tasks.taskdocs]
+description = "Regenerate the task reference in docs/building-and-testing.md"
+run = "uv run --no-sync iglootools repo gen taskdocs"
+
+[tasks.toc]
+description = "Regenerate the tables of contents in the Markdown"
+run = "uv run --no-sync iglootools repo gen toc"
+
+[tasks.lock]
+description = "Regenerate every lock file"
+run = "uv run --no-sync iglootools repo lock"
+
+[tasks.lock-mise]
+description = "Regenerate mise.lock from mise.toml"
+run = "uv run --no-sync iglootools repo lock mise"
+
+[tasks.lock-uv]
+description = "Regenerate uv.lock from pyproject.toml"
+run = "uv run --no-sync iglootools repo lock uv"
+
+[tasks.test]
+description = "Run every test"
+run = "uv run --no-sync iglootools repo test"
+
+[tasks.test-pytest]
+description = "Run the pytest tests: every test"
+run = "uv run --no-sync iglootools repo test pytest"
+
+# END IGLOOTOOLS TASKS
