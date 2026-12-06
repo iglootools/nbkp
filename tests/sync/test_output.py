@@ -14,6 +14,7 @@ from nbkp.config import (
 )
 from nbkp.preflight import (
     SyncErrorKind,
+    SyncStatus,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.common import create_snapshot_timestamp
@@ -24,6 +25,7 @@ from nbkp.sync.output import (
     sync_failure_message,
     sync_result_json,
 )
+from nbkp.sync.plan import SyncPlan, plan_sync
 from nbkp.sync.results import (
     SnapshotFailure,
     SyncFailureKind,
@@ -35,6 +37,10 @@ from tests.fakes import completed
 from tests.fixtures.config import two_volume_config
 from tests.fixtures.preflight import btrfs_config, local_vol_statuses, sync_status
 from tests.sync.runner_helpers import make_local_config, make_snapshot_config
+
+
+def _plans(statuses: dict[str, SyncStatus], config: Config) -> list[SyncPlan]:
+    return [plan_sync(status, config, {}) for status in statuses.values()]
 
 
 def _render_sections(sections: list[RenderableType]) -> str:
@@ -50,7 +56,7 @@ class TestRunPreviewRsyncCommandDisplay:
         config = btrfs_config()
         vol_s = local_vol_statuses(config)
         sync_s = {"btrfs-sync": sync_status(config, vol_s, "btrfs-sync")}
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/staging/" in output
         assert "--link-dest" not in output
@@ -61,7 +67,7 @@ class TestRunPreviewRsyncCommandDisplay:
         )
         vol_s = local_vol_statuses(config)
         sync_s = {"s1": sync_status(config, vol_s, "s1")}
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/snapshots/<timestamp>/" in output
         # No previous snapshot: --link-dest is omitted
@@ -73,7 +79,7 @@ class TestRunPreviewRsyncCommandDisplay:
         )
         vol_s = local_vol_statuses(config)
         sync_s = {"s1": sync_status(config, vol_s, "s1")}
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         # As create_snapshot_dir runs it: an existing snapshot fails the run.
         assert "mkdir '/mnt/dst/snapshots/<timestamp>'" in output
@@ -87,7 +93,7 @@ class TestRunPreviewRsyncCommandDisplay:
         )
         vol_s = local_vol_statuses(config)
         sync_s = {"s1": sync_status(config, vol_s, "s1")}
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert (
             "btrfs subvolume snapshot -r '/mnt/back ups/staging'"
@@ -112,7 +118,7 @@ class TestRunPreviewRsyncCommandDisplay:
                 ),
             ),
         }
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/snapshots/<timestamp>/" in output
         assert "--link-dest" in output
@@ -127,7 +133,7 @@ class TestRunPreviewRsyncCommandDisplay:
         _, config = two_volume_config()
         vol_s = local_vol_statuses(config)
         sync_s = {"s1": sync_status(config, vol_s, "s1")}
-        sections = build_run_preview_sections(sync_s, config, resolved_endpoints={})
+        sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/" in output
         assert "staging" not in output

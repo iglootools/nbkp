@@ -103,15 +103,7 @@ def build_results_panel(
         *build_rich_tree_sections(cfg, sync_severities),
         # The commands a real run would execute. The script sh generates has no
         # such preview: the script is itself the list of commands it runs.
-        *(
-            build_run_preview_sections(
-                pipeline.attempted_sync_statuses(),
-                cfg,
-                resolved,
-            )
-            if dry_run
-            else []
-        ),
+        *(build_run_preview_sections(pipeline.attempted_plans()) if dry_run else []),
         Text(""),
         *build_human_results_sections(
             pipeline.results,
