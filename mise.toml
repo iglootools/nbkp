@@ -11,7 +11,7 @@ shellcheck = "0.11.0"
 jactionlint = "2.6.0"
 dprint = "0.65.0"
 rumdl = "0.3.5"
-# Renovate, for lint-renovate and renovate-dry-run (guidelines/project-setup/dependency-automation.md
+# Renovate, for lint-renovate-config and renovate-dry-run (guidelines/project-setup/dependency-automation.md
 # in iglootools/common, which explains both options). trust_policy_excludes exempts one reviewed
 # release, published by hand without provenance. Drop the exclusion once Renovate no longer
 # resolves to @yarnpkg/libzip@3.2.2; reviewed in iglootools/common's mise.toml. allow_builds lets
@@ -107,53 +107,6 @@ run = [
   { task = "install" },
   { task = "demo-record" },
 ]
-
-[tasks.test-unit]
-description = "Run unit tests (no Docker, no external dependencies)"
-# -n auto: distribute across worker processes (pytest-xdist). Unit tests are fully
-# isolated (tmp_path, injected fakes), so they parallelize cleanly.
-run = "uv run --no-sync pytest tests/ --ignore=tests/e2e_docker/ --ignore=tests/integration_docker/ --ignore=tests/integration_fs/ -n auto -v"
-
-[tasks.test-e2e]
-description = "Run end-to-end sync tests (Docker)"
-run = [
-  { task = "test-e2e-docker" },
-]
-
-[tasks.test-e2e-docker]
-description = "Run end-to-end sync tests (Docker only)"
-# -n 3, one worker per test: each e2e test needs a multi-container topology
-# (backup-server + bastion + proxy-jump), so every worker brings up its own. The
-# Docker network is UUID-named and the testkit isolates the shared kernel resources
-# (see test-integration-docker), so the topologies stay independent. It halves the
-# suite (36s to 18s locally). Raise the count when tests are added: beyond one
-# worker per test it only multiplies container start-up.
-# See docs/building-and-testing.md "Parallel test execution".
-run = "uv run --no-sync pytest tests/e2e_docker/ -n 3 -v"
-
-[tasks.test-integration]
-description = "Run all integration tests (Docker + filesystem)"
-run = [
-  { task = "test-integration-fs" },
-  { task = "test-integration-docker" },
-]
-
-[tasks.test-integration-docker]
-description = "Run the Docker integration tests (tests/integration_docker/; e2e is test-e2e)"
-# -n auto: session-scoped container fixtures are instantiated once per xdist worker,
-# so each worker spins up its own privileged container. Those containers share the
-# host VM kernel's loop-device pool and device-mapper namespace, so the testkit is
-# built to keep them independent under concurrency: per-worker-unique LUKS mapper
-# names, a pre-created loop-node pool with autoclear mounts, and startup cleanup of
-# only stale (deleted-backing) loops. See entrypoint.sh / setup-luks.sh and the
-# luks_mapper_name fixture.
-run = "uv run --no-sync pytest tests/integration_docker/ -n auto -v"
-
-[tasks.test-integration-fs]
-description = "Run filesystem integration tests"
-# -n auto: each test isolates its real-rsync work under a unique tmp_path, so workers
-# don't contend for shared filesystem state.
-run = "uv run --no-sync pytest tests/integration_fs/ -n auto -v"
 
 [tasks.demo]
 description = "Record the demo and upload to asciinema.org"
@@ -371,8 +324,24 @@ run = "uv run --no-sync iglootools repo lock uv"
 description = "Run every test"
 run = "uv run --no-sync iglootools repo test"
 
-[tasks.test-pytest]
-description = "Run the pytest tests: every test"
-run = "uv run --no-sync iglootools repo test pytest"
+[tasks.test-integration]
+description = "Run test-integration-fs, test-integration-docker"
+run = "uv run --no-sync iglootools repo test integration"
+
+[tasks.test-unit]
+description = "Run the unit tests: tests/"
+run = "uv run --no-sync iglootools repo test unit"
+
+[tasks.test-integration-fs]
+description = "Run the integration-fs tests: tests/integration_fs/"
+run = "uv run --no-sync iglootools repo test integration-fs"
+
+[tasks.test-integration-docker]
+description = "Run the integration-docker tests: tests/integration_docker/"
+run = "uv run --no-sync iglootools repo test integration-docker"
+
+[tasks.test-e2e-docker]
+description = "Run the e2e-docker tests: tests/e2e_docker/"
+run = "uv run --no-sync iglootools repo test e2e-docker"
 
 # END IGLOOTOOLS TASKS
