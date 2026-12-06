@@ -57,7 +57,7 @@ class _Rule:
         )
 
 
-@dataclass
+@dataclass(frozen=True)
 class FakeCommandRunner:
     """
     A :class:`~nbkp.remote.dispatch.VolumeCommandRunner` answering from a script.
@@ -124,7 +124,7 @@ class FakeCommandRunner:
         return [c for c in self.commands if tuple(c[: len(prefix)]) == prefix]
 
 
-@dataclass
+@dataclass(frozen=True)
 class FakeRsync:
     """
     A :class:`~nbkp.sync.modes.RsyncRunner` returning *responses* in order.
@@ -219,7 +219,7 @@ def _no_prompt(passphrase_id: str) -> str:
     raise UnexpectedPromptError(passphrase_id)
 
 
-@dataclass
+@dataclass(frozen=True)
 class FakeRunLock:
     """
     A run lock that is always free, recording the path of each lock taken.

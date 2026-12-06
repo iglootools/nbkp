@@ -8,7 +8,13 @@ on:
   # Manually trigger the workflow using
   # gh workflow run release.yml # --ref <branch>
   # gh run list --workflow release.yml
+  # gh workflow run release.yml -f dry-run=true # preview the next version and notes
   workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Print the next version and its release notes; tag and release nothing.
+        type: boolean
+        default: false
   repository_dispatch:
 
 concurrency:
@@ -33,5 +39,6 @@ jobs:
       contents: write
     # The job lives in iglootools/common (guidelines/project-setup/shared-workflows.md). Keep
     # this workflow named `release`: publish.yml and demo.yml start on its completion.
-    # Rehearse a change with `with: dry-run: true`, which pushes nothing.
-    uses: iglootools/common/.github/workflows/reusable-release.yml@536388d5808de49232756aad8322cfed6bb00d2c # v4.5.0
+    uses: iglootools/common/.github/workflows/reusable-release.yml@d1814c2389d190083287dd67c6588a6ed252a7af # v4.6.2
+    with:
+      dry-run: ${{ inputs.dry-run == true }}

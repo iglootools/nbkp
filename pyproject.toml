@@ -56,7 +56,7 @@ dev = [
   "deadcode>=2.7.0,<3.0",
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
-  "iglootools @ git+https://github.com/iglootools/common@v4.5.0",
+  "iglootools @ git+https://github.com/iglootools/common@v4.6.2",
 ]
 
 [build-system]
@@ -320,8 +320,8 @@ forbidden_modules = ["nbkp.config.**"]
 # Importing nbkp.config reaches its submodules through its __init__.
 allow_indirect_imports = true
 ignore_imports = [
-  "nbkp.config -> nbkp.config.**",
-  "nbkp.config.** -> nbkp.config.**",
+  "nbkp.config -> nbkp.config.**", # its __init__ re-exports its submodules
+  "nbkp.config.** -> nbkp.config.**", # its own modules import each other
   # Its rendering of the config, which the command wiring prints.
   "** -> nbkp.config.output",
   # Its sample configs, which the demo and other testkits build on.
@@ -341,8 +341,8 @@ forbidden_modules = ["nbkp.disks.**"]
 # Importing nbkp.disks reaches its submodules through its __init__.
 allow_indirect_imports = true
 ignore_imports = [
-  "nbkp.disks -> nbkp.disks.**",
-  "nbkp.disks.** -> nbkp.disks.**",
+  "nbkp.disks -> nbkp.disks.**", # its __init__ re-exports its submodules
+  "nbkp.disks.** -> nbkp.disks.**", # its own modules import each other
   # Its rendering of mount and disk results, which the command wiring and demo seed print.
   "** -> nbkp.disks.output",
   # The root app mounts the disks sub-app.
@@ -360,8 +360,8 @@ forbidden_modules = ["nbkp.preflight.**"]
 # Importing nbkp.preflight reaches its submodules through its __init__.
 allow_indirect_imports = true
 ignore_imports = [
-  "nbkp.preflight -> nbkp.preflight.**",
-  "nbkp.preflight.** -> nbkp.preflight.**",
+  "nbkp.preflight -> nbkp.preflight.**", # its __init__ re-exports its submodules
+  "nbkp.preflight.** -> nbkp.preflight.**", # its own modules import each other
   # Its rendering of preflight results, which the command wiring prints and the sync and
   # snapshot output reuses.
   "** -> nbkp.preflight.output",
@@ -396,8 +396,8 @@ source_modules = ["nbkp.theme"]
 # theme, and output modules do not load Typer.
 forbidden_modules = ["typer", "nbkp.*"]
 ignore_imports = [
-  "nbkp.theme.** -> nbkp.policy",
-  "nbkp.theme -> nbkp.theme.**",
+  "nbkp.theme.** -> nbkp.policy", # it styles policy's severity enum
+  "nbkp.theme -> nbkp.theme.**", # its __init__ re-exports its submodules
 ]
 
 # Unused code, enforced by `mise run lint-dead-code` (part of `lint`). Each entry is code
@@ -419,3 +419,38 @@ ignore-names = [
   "pytest_*",
   "side_effect", # MagicMock's, set on the documented Connection patch
 ]
+
+# The checks iglootools runs (guidelines/project-setup/mise.md in iglootools/common, "Run
+# the checks through iglootools"). Why each suite runs with its worker count is in
+# docs/building-and-testing.md, "Parallel test execution".
+[tool.iglootools.docs]
+# The marketing posts are published elsewhere, so they link to the repository by URL
+# and keep no table of contents.
+toc-exclude = ["marketing/**"]
+lint-exclude = ["marketing/**"]
+
+[tool.iglootools.test.suites.unit]
+paths = ["tests/"]
+ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/"]
+quick = true
+
+[tool.iglootools.test.suites.integration-fs]
+paths = ["tests/integration_fs/"]
+
+# Each worker brings up its own privileged container; the testkit keeps them independent
+# on the shared kernel (per-worker LUKS mapper names, a loop-node pool).
+[tool.iglootools.test.suites.integration-docker]
+paths = ["tests/integration_docker/"]
+needs = ["docker"]
+
+# One worker per test, each with its own multi-container topology: beyond one per test,
+# more workers only multiply container start-up.
+[tool.iglootools.test.suites.e2e-docker]
+paths = ["tests/e2e_docker/"]
+needs = ["docker"]
+workers = "3"
+
+# The config models are nbkp's own, so their generator is a project script.
+[tool.iglootools.tasks]
+lint = ["lint-configdocs"]
+gen = ["configdocs"]

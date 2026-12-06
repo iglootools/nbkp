@@ -42,3 +42,7 @@ sets. nbkp's are:
   in-process SSH server of `tests/remote/test_host_key_verification.py`.
 - **`chdir`** (`tests/conftest.py`): changes the working directory until the end
   of the test, so relative config paths are predictable.
+
+**Why:** each of them makes a test state what it depends on and run it in memory
+or under `tmp_path`, while a patch ties the test to how the code imports what it
+calls, so a refactor that changes no behaviour breaks it.

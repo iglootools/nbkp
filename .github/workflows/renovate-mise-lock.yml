@@ -22,7 +22,7 @@ jobs:
       # caller allowed, not a grant of its own, so without this the job regenerates mise.lock
       # and then cannot push it.
       contents: write
-    uses: iglootools/common/.github/workflows/reusable-renovate-mise-lock.yml@536388d5808de49232756aad8322cfed6bb00d2c # v4.5.0
+    uses: iglootools/common/.github/workflows/reusable-renovate-mise-lock.yml@d1814c2389d190083287dd67c6588a6ed252a7af # v4.6.2
     # The iglootools GitHub App the lock is pushed as, so the preflight it triggers starts
     # without waiting for approval (guidelines/project-setup/shared-workflows.md in
     # iglootools/common). Named rather than `secrets: inherit`, which would hand the called

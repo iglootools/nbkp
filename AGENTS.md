@@ -20,9 +20,9 @@ uv, Typer; tasks run through mise.
   job, `uv run --no-sync <tool>` for a tool in the project's environment, and
   `mise exec -- <tool>` for one mise installs
   ([why](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#invoke-tools-through-uv-run---no-sync-tool-in-mise-tasks-not-bare)).
-- `mise run reference-doc` regenerates the generated references (the CLI
-  reference, the config tables, the Module Overview and the task reference), and
-  `mise run toc` the tables of contents.
+- `mise run gen` regenerates every generated file and section: the CLI
+  reference, the config tables, the Module Overview, the task reference, the
+  tables of contents and the iglootools tasks in mise.toml.
 
 ## Guidelines
 
