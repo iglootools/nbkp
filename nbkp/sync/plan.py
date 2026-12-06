@@ -1,18 +1,19 @@
 """
-The plan of a sync: the commands a run would execute for it, decided up front.
+The plan of a sync: the steps a run takes for it, decided up front.
 
 :func:`plan_sync` is a decider: from a sync's preflight status and the config it
-returns the steps the run takes, each with its command line, without running
-anything. ``run --dry-run`` shows these plans, so the preview comes from the same
-command builders the run uses and cannot drift from them. The snapshot name the
-clock gives at run time is the placeholder :data:`PLANNED_SNAPSHOT_NAME`.
+returns the steps the run takes, each with its inputs and, when it runs one command,
+its command line, without running anything. ``run --dry-run`` shows these plans, so
+the preview comes from the same command builders the run uses and cannot drift from
+them. The snapshot name the clock gives at run time is the placeholder
+:data:`PLANNED_SNAPSHOT_NAME`.
 """
 
 from dataclasses import dataclass
 from enum import StrEnum
 
 from nbkp.config import Config, SnapshotMode
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR
+from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR, Snapshot
 from nbkp.preflight import SyncStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.btrfs import build_create_snapshot_args
@@ -29,8 +30,10 @@ PLANNED_SNAPSHOT_NAME = "<timestamp>"
 
 
 class SyncStepKind(StrEnum):
-    """A step of a sync's run that executes a command."""
+    """A step of a sync's run."""
 
+    CLEANUP_ORPHANS = "cleanup-orphans"
+    """Delete the hard-link snapshots failed syncs left after ``latest``."""
     MKDIR_SNAPSHOT = "mkdir-snapshot"
     """Create the hard-link snapshot directory rsync writes into."""
     RSYNC = "rsync"
@@ -38,14 +41,44 @@ class SyncStepKind(StrEnum):
     """Snapshot ``staging/`` read-only (btrfs)."""
     UPDATE_LATEST = "update-latest"
     """Point ``latest`` at the new snapshot."""
+    PRUNE = "prune"
+    """Delete the oldest snapshots beyond the destination's ``max-snapshots``."""
+
+
+class RsyncTarget(StrEnum):
+    """Where an ``RSYNC`` step writes on the destination."""
+
+    DESTINATION = "destination"
+    """The destination itself, without snapshots."""
+    STAGING = "staging"
+    """``staging/``, which a btrfs snapshot is taken of."""
+    NEW_SNAPSHOT = "new-snapshot"
+    """The hard-link snapshot directory the ``MKDIR_SNAPSHOT`` step made."""
+
+
+_SNAPSHOT_STEPS = frozenset(
+    {
+        SyncStepKind.MKDIR_SNAPSHOT,
+        SyncStepKind.CREATE_SNAPSHOT,
+        SyncStepKind.UPDATE_LATEST,
+    },
+)
 
 
 @dataclass(frozen=True)
 class SyncStep:
-    """One step of a sync's plan, and the command line it runs."""
+    """
+    One step of a sync's plan, with its inputs.
+
+    *args* is the command line of a step that runs one command, and empty for one that
+    decides its commands on the destination as it runs (``CLEANUP_ORPHANS``,
+    ``PRUNE``). *rsync_target* and *link_dest* are an ``RSYNC`` step's.
+    """
 
     kind: SyncStepKind
-    args: tuple[str, ...]
+    args: tuple[str, ...] = ()
+    rsync_target: RsyncTarget | None = None
+    link_dest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -53,14 +86,16 @@ class SyncPlan:
     """
     The steps a run takes for one sync, in order.
 
-    *max_snapshots* is the retention pruning applies after a new snapshot, ``None``
-    for unlimited or without snapshots.
+    *max_snapshots* is the destination's retention, ``None`` for unlimited or without
+    snapshots; the ``PRUNE`` step applies it. *latest* is the destination's latest
+    snapshot as preflight found it, which a new snapshot must come after.
     """
 
     sync_slug: str
     snapshot_mode: SnapshotMode
     steps: tuple[SyncStep, ...]
     max_snapshots: int | None
+    latest: Snapshot | None = None
 
     @property
     def rsync_args(self) -> tuple[str, ...]:
@@ -70,16 +105,21 @@ class SyncPlan:
     @property
     def snapshot_steps(self) -> tuple[SyncStep, ...]:
         """Return the steps that make and publish the snapshot, in order."""
-        return tuple(step for step in self.steps if step.kind is not SyncStepKind.RSYNC)
+        return tuple(step for step in self.steps if step.kind in _SNAPSHOT_STEPS)
 
 
 def plan_sync(
     status: SyncStatus,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
+    *,
+    prune: bool,
 ) -> SyncPlan:
     """
     Return the steps a run takes for the sync *status* describes.
+
+    *prune* ``False`` leaves out the ``PRUNE`` step (``run --no-prune``), which a
+    destination without ``max-snapshots`` never has.
 
     Raises :class:`KeyError` when a remote volume the sync touches is missing from
     *resolved_endpoints*, as :func:`~nbkp.sync.rsync.build_rsync_command` does: plan
@@ -88,13 +128,23 @@ def plan_sync(
     sync = status.config
     dst = config.destination_endpoint(sync)
     dest_path = resolve_dest_path(sync, config)
+    latest = status.destination_latest_snapshot
     snapshot = f"{SNAPSHOTS_DIR}/{PLANNED_SNAPSHOT_NAME}"
     update_latest = SyncStep(
         SyncStepKind.UPDATE_LATEST,
         tuple(build_update_latest_args(snapshot, f"{dest_path}/{LATEST_LINK}")),
     )
+    prunes = (
+        (SyncStep(SyncStepKind.PRUNE),)
+        if prune and dst.max_snapshots is not None
+        else ()
+    )
 
-    def rsync(dest_suffix: str | None, link_dest: str | None = None) -> SyncStep:
+    def rsync(
+        target: RsyncTarget,
+        dest_suffix: str | None,
+        link_dest: str | None = None,
+    ) -> SyncStep:
         args = build_rsync_command(
             sync,
             config,
@@ -102,7 +152,12 @@ def plan_sync(
             dest_suffix=dest_suffix,
             link_dest=link_dest,
         )
-        return SyncStep(SyncStepKind.RSYNC, tuple(args))
+        return SyncStep(
+            SyncStepKind.RSYNC,
+            tuple(args),
+            rsync_target=target,
+            link_dest=link_dest,
+        )
 
     match dst.snapshot_mode:
         case "btrfs":
@@ -111,21 +166,24 @@ def plan_sync(
                 f"{dest_path}/{snapshot}",
             )
             steps = (
-                rsync(STAGING_DIR),
+                rsync(RsyncTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,
+                *prunes,
             )
         case "hard-link":
-            latest = status.destination_latest_snapshot
             mkdir = build_mkdir_snapshot_args(f"{dest_path}/{snapshot}")
             steps = (
+                SyncStep(SyncStepKind.CLEANUP_ORPHANS),
                 SyncStep(SyncStepKind.MKDIR_SNAPSHOT, tuple(mkdir)),
                 rsync(
+                    RsyncTarget.NEW_SNAPSHOT,
                     hard_link_dest_suffix(PLANNED_SNAPSHOT_NAME),
                     hard_link_link_dest(latest.name if latest else None),
                 ),
                 update_latest,
+                *prunes,
             )
         case "none":
-            steps = (rsync(None),)
-    return SyncPlan(sync.slug, dst.snapshot_mode, steps, dst.max_snapshots)
+            steps = (rsync(RsyncTarget.DESTINATION, None),)
+    return SyncPlan(sync.slug, dst.snapshot_mode, steps, dst.max_snapshots, latest)
