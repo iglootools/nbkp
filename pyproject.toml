@@ -163,6 +163,8 @@ ignore = [
 "tests/**" = ["D1", "PLR2004", "S101", "S105", "S106", "S107"]
 # A directory of scripts mise runs by path, not a package to import.
 "build-scripts/**" = ["INP001"]
+# A refactoring's script (git.md) is a standalone file, not a module of a package.
+"tmp-refactoring/**" = ["INP001"]
 
 [tool.ruff.lint.pylint]
 max-statements = 30
