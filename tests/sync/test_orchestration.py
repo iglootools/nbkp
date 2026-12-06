@@ -74,7 +74,7 @@ class TestRunAllSyncs:
             SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
             SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE,
         )
-        assert result.detail is None
+        assert result.snapshot_failure is None
         assert result.model_dump(mode="json")["preflight_errors"] == [
             e.value for e in result.preflight_errors
         ]
@@ -372,7 +372,6 @@ class TestCancellationCause:
         assert results["a"].failure == SyncFailureKind.DISABLED
         assert results["b"].failure == SyncFailureKind.UPSTREAM_DISABLED
         assert results["b"].cancelled_by == "a"
-        assert results["b"].detail == "Cancelled: upstream sync 'a' is disabled"
         # Transitive: c is cancelled by b, whose root cause is the disabled a.
         assert results["c"].failure == SyncFailureKind.UPSTREAM_DISABLED
         assert results["c"].cancelled_by == "b"

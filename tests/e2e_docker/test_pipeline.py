@@ -95,7 +95,7 @@ class TestChainSync:
                 if s.errors
             }
             for r in pipeline.results:
-                assert r.success, f"{r.sync_slug}: {r.detail}"
+                assert r.success, f"{r.sync_slug}: {r.failure} {r.snapshot_failure}"
 
             slugs = [r.sync_slug for r in pipeline.results]
             for i in range(1, 6):

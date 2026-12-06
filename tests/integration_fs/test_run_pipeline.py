@@ -186,7 +186,9 @@ class TestClockBehindLatest:
         behind = _run(config, dry_run=True, now=datetime(2025, 1, 1, tzinfo=UTC))
 
         assert behind[0].failure == SyncFailureKind.MKDIR
-        assert "is the clock behind?" in (behind[0].detail or "")
+        failure = behind[0].snapshot_failure
+        assert failure is not None
+        assert failure.latest == complete
         assert _snapshots(tmp_path) == [complete]
 
     def test_same_name_as_latest_is_refused(self, tmp_path: Path) -> None:

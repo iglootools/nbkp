@@ -14,7 +14,8 @@ class TestSyncResult:
             output="done",
         )
         assert sr.snapshot_path is None
-        assert sr.detail is None
+        assert sr.snapshot_failure is None
+        assert sr.transport_error is None
 
     def test_construction_full(self) -> None:
         sr = SyncResult(
@@ -24,9 +25,9 @@ class TestSyncResult:
             rsync_exit_code=1,
             output="",
             failure=SyncFailureKind.RSYNC,
-            detail="failed",
+            transport_error="failed",
         )
-        assert sr.detail == "failed"
+        assert sr.transport_error == "failed"
         assert sr.success is False
 
     def test_succeeded_keeps_stderr(self) -> None:

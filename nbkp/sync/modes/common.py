@@ -13,7 +13,13 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.snapshots.common import PruneSnapshotsFn, update_latest_symlink
 from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.sync.results import SyncFailureKind, SyncResult, SyncWarning, SyncWarningKind
+from nbkp.sync.results import (
+    SnapshotFailure,
+    SyncFailureKind,
+    SyncResult,
+    SyncWarning,
+    SyncWarningKind,
+)
 from nbkp.sync.rsync import RSYNC_VANISHED_FILES_EXIT, ProgressMode, run_rsync
 
 
@@ -97,14 +103,13 @@ def rsync_step(
             sync.slug,
             dry_run=ctx.dry_run,
             failure=SyncFailureKind.RSYNC,
-            detail=str(e),
+            transport_error=str(e),
         )
     if not _rsync_accepted(sync, proc.returncode):
         return SyncResult.failed(
             sync.slug,
             dry_run=ctx.dry_run,
             failure=SyncFailureKind.RSYNC,
-            detail=f"rsync exited with code {proc.returncode}",
             rsync_exit_code=proc.returncode,
             output=_rsync_output(proc),
         )
@@ -175,18 +180,18 @@ def failed_after_rsync(
     proc: subprocess.CompletedProcess[str],
     ctx: RunContext,
     failure: SyncFailureKind,
-    detail: str,
+    error: SnapshotOperationError,
 ) -> SyncResult:
     """
     Return the failed result of a step after rsync succeeded, keeping rsync's output.
 
-    *failure* names the step and *detail* describes how it failed.
+    *failure* names the step and *error* is how it failed.
     """
     return SyncResult.failed(
         sync.slug,
         dry_run=ctx.dry_run,
         failure=failure,
-        detail=detail,
+        snapshot_failure=SnapshotFailure.from_error(error),
         rsync_exit_code=proc.returncode,
         output=_rsync_output(proc),
         warnings=_rsync_warnings(proc),
@@ -253,7 +258,7 @@ def publish_snapshot(
             proc,
             ctx,
             SyncFailureKind.SYMLINK,
-            f"Symlink update failed: {e}",
+            e,
         )
     pruned, warnings = _prune(sync, max_snapshots, prune_fn, ctx)
     return rsync_succeeded(
