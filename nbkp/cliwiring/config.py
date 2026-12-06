@@ -2,21 +2,14 @@
 
 from collections.abc import Collection, Sequence
 from pathlib import Path
-from typing import NoReturn
 
-import typer
-from rich.console import Console
-
-from nbkp.cliwiring.output_format import OutputFormat, echo_json
+from nbkp.cliwiring.errors import UnknownNamesError, exit_on_error
+from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, ConfigError, ConfigErrorKind
-from nbkp.config.output import config_error_json, format_config_error
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
-from nbkp.remote.resolution import (
-    SshConfigError,
-    SshConfigErrorKind,
-    resolve_all_endpoints,
-)
+from nbkp.remote.output import format_ssh_config_problem
+from nbkp.remote.resolution import SshConfigError, resolve_all_endpoints
 
 
 def load_config_or_exit(
@@ -36,16 +29,7 @@ def load_config_or_exit(
     try:
         return runtime.load_config(config_path)
     except ConfigError as e:
-        _exit_on_config_error(e, output_format)
-
-
-def _exit_on_config_error(e: ConfigError, output_format: OutputFormat) -> NoReturn:
-    match output_format:
-        case OutputFormat.JSON:
-            echo_json(config_error_json(e))
-        case OutputFormat.HUMAN:
-            Console(stderr=True).print(format_config_error(e))
-    raise typer.Exit(2)
+        exit_on_error(e, output_format)
 
 
 def require_known(
@@ -61,28 +45,10 @@ def require_known(
 
     Without this, a typo (in a timer entry, say) filters everything out and
     the command reports success having done nothing. The error is rendered in
-    the command's output format: text on stderr, or a JSON ``{"error": ...}``
-    object (reason ``unknown-<kind>``) on stdout for ``-o json``.
+    the command's output format by :func:`~.errors.exit_on_error`.
     """
     if unknown:
-        message = (
-            f"unknown {kind} name(s): {', '.join(unknown)}."
-            f" Known {kind}s: {', '.join(sorted(known)) or '(none)'}"
-        )
-        match output_format:
-            case OutputFormat.JSON:
-                echo_json(
-                    {
-                        "error": {
-                            "reason": f"unknown-{kind}",
-                            "message": message,
-                            "names": list(unknown),
-                        },
-                    },
-                )
-            case OutputFormat.HUMAN:
-                typer.echo(f"Error: {message}", err=True)
-        raise typer.Exit(2)
+        exit_on_error(UnknownNamesError(kind, unknown, known), output_format)
 
 
 def require_known_syncs(
@@ -150,11 +116,9 @@ def resolve_endpoints(
     try:
         return resolve_all_endpoints(cfg, ef, ssh_config_path=ssh_config_path)
     except SshConfigError as e:
-        _exit_on_config_error(_ssh_config_error(e, ssh_config_path), output_format)
+        exit_on_error(_ssh_config_error(e, ssh_config_path), output_format)
 
 
 def _ssh_config_error(e: SshConfigError, path: Path) -> ConfigError:
-    match e.kind:
-        case SshConfigErrorKind.INVALID_PORT:
-            detail = f"Port {e.value!r} for host '{e.host}' is not a number"
+    detail = format_ssh_config_problem(e)
     return ConfigError(ConfigErrorKind.INVALID_SSH_CONFIG, path=path, detail=detail)
