@@ -93,7 +93,7 @@ wrote down reads as a bug in one of them.
 
 - A new external tool the sync runs (`stat`, `findmnt`) gets a preflight check,
   as
-  [general.md › Provide preflight checks](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#provide-preflight-checks-and-troubleshooting-commands)
+  [cli.md › Provide preflight checks](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#provide-preflight-checks-and-troubleshooting-commands)
   describes.
 
 ## Tests

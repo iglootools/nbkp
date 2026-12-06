@@ -1,7 +1,7 @@
 # CLI Conventions
 
 What nbkp's commands and options must respect beyond the shared
-[general.md › Command Line](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#command-line)
+[cli.md](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md)
 rules, the helper modules that implement them, and the commands that are
 exceptions. Read it before changing `nbkp/cli/`, any `nbkp/*/cli/`,
 `nbkp/cliwiring/` or `nbkp/theme/`, and before adding a command or an option
@@ -15,7 +15,7 @@ anywhere. The Typer layout and names are
   - [Give every command JSON output](#give-every-command-json-output)
   - [Accept a config file on every command](#accept-a-config-file-on-every-command)
   - [Label a dry run through `nbkp/theme/dryrun.py`](#label-a-dry-run-through-nbkpthemedryrunpy)
-  - [Declare each shared option once](#declare-each-shared-option-once)
+  - [Keep a shared option in the options module of the widest app that shares it](#keep-a-shared-option-in-the-options-module-of-the-widest-app-that-shares-it)
 - [Commands that are exceptions](#commands-that-are-exceptions)
   - [Exception — `demo` takes neither `--output` nor `--config`](#exception--demo-takes-neither---output-nor---config)
 <!-- tocstop -->
@@ -25,7 +25,7 @@ anywhere. The Typer layout and names are
 ### Give every command JSON output
 
 Every command takes the `-o/--output human|json` that
-[general.md › Select the output format with `-o/--output`, and write a file with `-f/--file`](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#select-the-output-format-with--o--output-and-write-a-file-with--f--file)
+[cli.md › Select the output format with `-o/--output`, and write a file with `-f/--file`](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#select-the-output-format-with--o--output-and-write-a-file-with--f--file)
 describes, not only the commands that print a report.
 
 **Why:** a script parses any command's result without scraping the human report.
@@ -33,7 +33,7 @@ describes, not only the commands that print a report.
 #### Exception — `sh` writes its script with `-o/--output-file`
 
 Overrides
-[general.md › Select the output format with `-o/--output`, and write a file with `-f/--file`](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#select-the-output-format-with--o--output-and-write-a-file-with--f--file):
+[cli.md › Select the output format with `-o/--output`, and write a file with `-f/--file`](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#select-the-output-format-with--o--output-and-write-a-file-with--f--file):
 `sh` has no JSON mode, and its `-o` is `--output-file`, where to write the
 script, rather than the format selector or `-f/--file`.
 
@@ -54,26 +54,22 @@ at its own.
 ### Label a dry run through `nbkp/theme/dryrun.py`
 
 Every command that changes data or runs long takes the `--dry-run`/`-n` that
-[general.md › Offer `--dry-run` on every command that changes data or runs long](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#offer---dry-run-on-every-command-that-changes-data-or-runs-long)
+[cli.md › Offer `--dry-run` on every command that changes data or runs long](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#offer---dry-run-on-every-command-that-changes-data-or-runs-long)
 describes, and prints its `[dry-run]` label through `dry_run_labeled` and
 `dry_run_table_title` in `nbkp/theme/dryrun.py`. They build the label as
 `rich.text.Text`, as
 [Wrap text nbkp did not author in `rich.text.Text`](../guidelines.md#wrap-text-nbkp-did-not-author-in-richtexttext)
 explains.
 
-**Why:** one label built in one place reads the same in every command, on
-screen, in a log or in a script.
+**Why:** `Text` keeps the label apart from the user text beside it, which Rich
+would otherwise parse as markup.
 
-- **A command whose JSON is a list** prints an object in a dry run, the list
-  under a key (`{"dry_run": true, "results": [...]}`), as `snapshots prune`
-  does.
-- **Another tool's output**, such as rsync's lines under `rsync --dry-run`, is
-  left as that tool printed it; the label goes on nbkp's own title.
+- `snapshots prune` shows the shared form of a dry run whose JSON is a list.
 
 #### Exception — the label in the script `sh` generates
 
 Overrides
-[general.md › Offer `--dry-run` on every command that changes data or runs long](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#offer---dry-run-on-every-command-that-changes-data-or-runs-long):
+[cli.md › Offer `--dry-run` on every command that changes data or runs long](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#offer---dry-run-on-every-command-that-changes-data-or-runs-long):
 the generated script's log lines in a dry run start with `[nbkp] [dry-run]`, not
 with the label.
 
@@ -83,20 +79,20 @@ match on it.
 
 **Retires when:** the script drops its `[nbkp]` prefix.
 
-### Declare each shared option once
+### Keep a shared option in the options module of the widest app that shares it
 
-An option several commands share is the `<NAME>_OPTION` constant
-[python.md](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#start-a-functions-name-with-the-verb-that-says-what-the-caller-gets)
-names: in `cliwiring/options.py`, or in the sub-app's `cli/options.py` when only
-that sub-app shares it.
+An option several commands share, as
+[cli.md › Declare an option several commands share once](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#declare-an-option-several-commands-share-once-with-the-same-flags-everywhere)
+asks, is in `cliwiring/options.py`, or in the sub-app's `cli/options.py` when
+only that sub-app shares it.
 
-**Why:** one declaration keeps the flag, its short form and its help the same in
-every command.
+**Why:** an option a sub-app alone uses stays inside that sub-app, which the
+other commands never import.
 
 #### Exception — options whose help is per command
 
 Overrides
-[Declare each shared option once](#declare-each-shared-option-once):
+[cli.md › Declare an option several commands share once, with the same flags everywhere](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#declare-an-option-several-commands-share-once-with-the-same-flags-everywhere):
 `--strictness` in `run` (`preflight check` and `preflight troubleshoot` share
 one `STRICTNESS_OPTION`), and the long-only `--dry-run` of `disks mount` and
 `disks umount` and the one of `demo seed`, are written inline in each command
