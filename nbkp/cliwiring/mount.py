@@ -14,7 +14,7 @@ import typer
 from rich.console import Console, Group, RenderableType
 from rich.text import Text
 
-from nbkp.cliwiring.lock import print_run_lock_error
+from nbkp.cliwiring.errors import exit_on_error
 from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
@@ -198,8 +198,7 @@ def managed_session_or_exit(
         try:
             mounted = stack.enter_context(session)
         except RunLockError as e:
-            print_run_lock_error(e, output_format, only_mounting=not writes)
-            raise typer.Exit(1) from None
+            exit_on_error(e, output_format, only_mounting=not writes)
         yield mounted
 
 

@@ -16,8 +16,8 @@ from nbkp.cliwiring.config import (
     require_known_syncs,
     resolve_endpoints,
 )
+from nbkp.cliwiring.errors import exit_on_error
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.cliwiring.lock import print_run_lock_error
 from nbkp.cliwiring.mount import (
     MountProgressObserver,
     format_umount_failures,
@@ -157,8 +157,7 @@ def run_cmd(
                 exclude_locations=exclude_location or [],
             )
         except RunLockError as e:
-            print_run_lock_error(e, output, only_mounting=dry_run)
-            raise typer.Exit(1) from None
+            exit_on_error(e, output, only_mounting=dry_run)
         except BaseException:
             # The run failed (or was interrupted) and exits with its own
             # error, but a drive left mounted or unlocked must still be

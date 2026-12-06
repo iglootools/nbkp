@@ -231,7 +231,8 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   - loading the config (`load_config_or_exit`);
   - resolving endpoints;
   - the managed mount lifecycle and its progress bars;
-  - what a command prints when the run lock is held;
+  - reporting the errors every command can meet (an invalid config, an unknown
+    name, a held run lock) and exiting with their code;
   - preflight checks with progress;
   - the `Runtime` holding the host I/O a command performs.
 
@@ -345,6 +346,8 @@ CLI wiring (`cliwiring/`), shared by sub-apps:
 - config loading and credential prompting;
 - the mount lifecycle and its progress bars;
 - holding the run lock, or exiting when another command holds it (`lock.py`);
+- reporting the errors every command can meet, worded in `output.py`, and
+  exiting with their code (`errors.py`);
 - preflight with progress;
 - the `Runtime` ports (`runtime.py`), which the root callback installs and tests
   replace: host commands, local tools, rsync, clock, credential sources, and the
