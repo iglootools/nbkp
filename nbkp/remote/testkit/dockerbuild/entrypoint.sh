@@ -98,7 +98,19 @@ dbus-daemon --system --fork 2>/dev/null || true
 for ud in /lib/systemd/systemd-udevd /usr/lib/systemd/systemd-udevd; do
     [ -x "$ud" ] && { "$ud" --daemon 2>/dev/null && break; }
 done
-udevadm trigger 2>/dev/null || true
+# Trigger only this container's own loop device, which it attached before its udevd
+# started. /dev and /run/udev are shared with every test container, each running its
+# own udevd, and every udevd receives every kernel event, so the others' devices need
+# no trigger from here. A global `udevadm trigger` queued an event for every device
+# on the VM in every running udevd, each carrying the device's disk sequence at that
+# moment. A udevd that reached one after another container had reattached that loop
+# minor probed the new device under the old sequence, found nothing, and removed its
+# /dev/disk/by-uuid link: the intermittent DEVICE_NOT_PRESENT in the LUKS tests.
+if [ -n "${BTRFS_IMG:-}" ]; then
+    for dev in $(losetup -j "$BTRFS_IMG" -O NAME -n 2>/dev/null); do
+        udevadm trigger "$dev" 2>/dev/null || true
+    done
+fi
 udevadm settle 2>/dev/null || true
 # polkitd / udisksd live under /usr/lib or /usr/libexec depending on distro.
 for p in /usr/lib/polkit-1/polkitd /usr/libexec/polkit-1/polkitd; do

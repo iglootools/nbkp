@@ -70,7 +70,8 @@ if command -v cryptsetup >/dev/null 2>&1; then
 
         # Re-trigger udev so udisksd enumerates the new LUKS loop device —
         # without this udisks has no D-Bus object for it and unlock fails.
-        udevadm trigger "$LOOP_DEV" 2>/dev/null || udevadm trigger 2>/dev/null || true
+        # Never fall back to a global trigger: see entrypoint.sh.
+        udevadm trigger "$LOOP_DEV" 2>/dev/null || true
         udevadm settle 2>/dev/null || true
 
         # Open LUKS under the transient per-worker name, format as btrfs,
