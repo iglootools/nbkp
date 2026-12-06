@@ -17,7 +17,7 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.sync.modes import EXECUTE, PREVIEW, RsyncRunner, RunContext, run_single_sync
+from nbkp.sync.modes import EXECUTE, PREVIEW, RsyncRunner, RunContext, carry_out_plan
 from nbkp.sync.plan import SyncPlan, plan_sync
 from nbkp.sync.results import (
     DISABLED_FAILURES,
@@ -128,9 +128,9 @@ def _attempt(
     """Carry out *plan*, or on a dry run each step's preview, labelling the result."""
     match dry_run:
         case True:
-            return run_single_sync(status, plan, ctx, PREVIEW).as_dry_run()
+            return carry_out_plan(plan, status.config, ctx, PREVIEW).as_dry_run()
         case False:
-            return run_single_sync(status, plan, ctx, EXECUTE)
+            return carry_out_plan(plan, status.config, ctx, EXECUTE)
 
 
 @dataclass(frozen=True)
@@ -208,7 +208,6 @@ def run_all_syncs(
     predecessors = sync_predecessors(selected_syncs)
     ctx = RunContext(
         config=config,
-        dry_run=options.dry_run,
         progress=options.progress,
         prune=options.prune,
         on_rsync_output=on_rsync_output,
