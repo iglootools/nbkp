@@ -47,8 +47,8 @@ from nbkp.preflight import (
     is_fatal,
 )
 from nbkp.remote.dispatch import WhichFn
-from nbkp.sync.orchestration import RunOptions, run_all_syncs, select_syncs
-from nbkp.sync.plan import SyncPlan, plan_sync
+from nbkp.sync.orchestration import RunOptions, plan_syncs, run_all_syncs
+from nbkp.sync.plan import SyncPlan
 from nbkp.sync.results import SyncOutcome, SyncResult, result_severity
 
 __all__ = [
@@ -328,21 +328,13 @@ def run_checked(
             has_sync_failures=False,
         )
     else:
-        plans = tuple(
-            plan_sync(
-                status,
-                config,
-                options.resolved_endpoints,
-                prune=options.prune,
-            )
-            for status in select_syncs(preflight.sync_statuses, options).values()
-            if status.active
-        )
+        plans = plan_syncs(config, preflight.sync_statuses, options)
         cb = callbacks or SyncCallbacks()
         results = run_all_syncs(
             config,
             preflight.sync_statuses,
             options,
+            plans,
             on_rsync_output=cb.on_rsync_output,
             on_sync_start=cb.on_sync_start,
             on_sync_end=cb.on_sync_end,
@@ -352,7 +344,7 @@ def run_checked(
             results=results,
             has_preflight_errors=False,
             has_sync_failures=any(sync_failed(r, strictness) for r in results),
-            plans=plans,
+            plans=tuple(plans.values()),
         )
 
 

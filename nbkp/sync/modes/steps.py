@@ -1,0 +1,381 @@
+"""
+Carry out a sync's plan, step by step.
+
+:func:`carry_out_plan` walks the steps of a :class:`~nbkp.sync.plan.SyncPlan` in order,
+and does each one through a :class:`SyncSteps`: :data:`EXECUTE` runs it, and
+:data:`PREVIEW`, for ``run --dry-run``, runs only its read-only preview (rsync with
+``--dry-run``, and the check that a new snapshot would come after ``latest``). Both
+walk the same plan, so a dry run reports what the run would do. A failed step ends
+the sync with a failed result; nothing is raised.
+"""
+
+import subprocess
+from dataclasses import dataclass, replace
+from typing import Protocol
+
+from nbkp.config import SyncConfig
+from nbkp.fsprotocol import STAGING_DIR, Snapshot
+from nbkp.snapshots.btrfs import prune_snapshots as btrfs_prune_snapshots
+from nbkp.snapshots.common import PruneSnapshotsFn, update_latest_symlink
+from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
+from nbkp.snapshots.hardlinks import prune_snapshots as hl_prune_snapshots
+from nbkp.sync.modes.btrfs import check_btrfs_snapshot, take_btrfs_snapshot
+from nbkp.sync.modes.common import (
+    RunContext,
+    failed_after_rsync,
+    rsync_step,
+    rsync_succeeded,
+)
+from nbkp.sync.plan import RsyncTarget, SyncPlan, SyncStep, SyncStepKind
+from nbkp.sync.results import (
+    SyncFailureKind,
+    SyncResult,
+    SyncWarning,
+    SyncWarningKind,
+)
+from nbkp.sync.rsync import hard_link_dest_suffix
+
+
+class PlanStepOrderError(ValueError):
+    """A plan whose steps come in an order the run cannot carry out: a bug."""
+
+    def __init__(self, sync_slug: str, step: SyncStepKind) -> None:
+        """Note that *step* of *sync_slug*'s plan lacks what an earlier step gives."""
+        super().__init__(f"{sync_slug}: {step} lacks what an earlier step gives")
+        self.sync_slug = sync_slug
+        self.step = step
+
+
+class SyncSteps(Protocol):
+    """How each kind of step is done: carried out (:data:`EXECUTE`) or previewed."""
+
+    def rsync(
+        self,
+        sync: SyncConfig,
+        ctx: RunContext,
+        *,
+        dest_suffix: str | None,
+        link_dest: str | None,
+    ) -> subprocess.CompletedProcess[str] | SyncResult:
+        """Run rsync; a failed :class:`SyncResult` when it does not succeed."""
+        ...
+
+    def create_snapshot(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str | None:
+        """
+        Snapshot ``staging/`` read-only, and return its path; ``None`` when previewed.
+
+        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
+        would not come after *latest*, or cannot be taken.
+        """
+        ...
+
+    def update_latest(
+        self,
+        sync: SyncConfig,
+        snapshot_path: str | None,
+        ctx: RunContext,
+    ) -> bool:
+        """
+        Point ``latest`` at *snapshot_path*; return whether it was.
+
+        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when it fails.
+        """
+        ...
+
+    def prune(
+        self,
+        sync: SyncConfig,
+        plan: SyncPlan,
+        ctx: RunContext,
+    ) -> tuple[tuple[str, ...] | None, tuple[SyncWarning, ...]]:
+        """Return what pruning deleted (``None`` if not run), and its warnings."""
+        ...
+
+
+class _Executing:
+    """Carry out each step."""
+
+    def rsync(
+        self,
+        sync: SyncConfig,
+        ctx: RunContext,
+        *,
+        dest_suffix: str | None,
+        link_dest: str | None,
+    ) -> subprocess.CompletedProcess[str] | SyncResult:
+        return rsync_step(
+            sync,
+            ctx,
+            dest_suffix=dest_suffix,
+            link_dest=link_dest,
+            dry_run=False,
+        )
+
+    def create_snapshot(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str | None:
+        return take_btrfs_snapshot(sync, latest, ctx)
+
+    def update_latest(
+        self,
+        sync: SyncConfig,
+        snapshot_path: str | None,
+        ctx: RunContext,
+    ) -> bool:
+        if snapshot_path is None:
+            raise PlanStepOrderError(sync.slug, SyncStepKind.UPDATE_LATEST)
+        update_latest_symlink(
+            sync,
+            ctx.config,
+            Snapshot.from_path(snapshot_path),
+            resolved_endpoints=ctx.resolved_endpoints,
+            run=ctx.run_command,
+        )
+        return True
+
+    def prune(
+        self,
+        sync: SyncConfig,
+        plan: SyncPlan,
+        ctx: RunContext,
+    ) -> tuple[tuple[str, ...] | None, tuple[SyncWarning, ...]]:
+        """
+        Best-effort retention after a successful snapshot.
+
+        The new snapshot is complete and ``latest`` points to it, so a pruning
+        failure only leaves extra snapshots behind: it becomes a warning, not a
+        failed sync, and never aborts the remaining syncs.
+        """
+        if plan.max_snapshots is None:
+            raise PlanStepOrderError(sync.slug, SyncStepKind.PRUNE)
+        try:
+            pruned = _prune_backend(plan)(
+                sync,
+                ctx.config,
+                plan.max_snapshots,
+                resolved_endpoints=ctx.resolved_endpoints,
+                run=ctx.run_command,
+            )
+            return (tuple(pruned), ())
+        except SnapshotOperationError as e:
+            warning = SyncWarning.snapshot_failed(SyncWarningKind.PRUNE, e)
+            deleted = e.deleted if isinstance(e, SnapshotPruneError) else None
+            return (deleted, (warning,))
+
+
+class _Previewing:
+    """Run each step's read-only preview, and nothing that changes the destination."""
+
+    def rsync(
+        self,
+        sync: SyncConfig,
+        ctx: RunContext,
+        *,
+        dest_suffix: str | None,
+        link_dest: str | None,
+    ) -> subprocess.CompletedProcess[str] | SyncResult:
+        return rsync_step(
+            sync,
+            ctx,
+            dest_suffix=dest_suffix,
+            link_dest=link_dest,
+            dry_run=True,
+        )
+
+    def create_snapshot(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str | None:
+        """Check that the snapshot would come after *latest*: the check only reads."""
+        check_btrfs_snapshot(sync, latest, ctx)
+        return None
+
+    def update_latest(
+        self,
+        sync: SyncConfig,  # noqa: ARG002 -- SyncSteps' signature
+        snapshot_path: str | None,  # noqa: ARG002 -- SyncSteps' signature
+        ctx: RunContext,  # noqa: ARG002 -- SyncSteps' signature
+    ) -> bool:
+        return False
+
+    def prune(
+        self,
+        sync: SyncConfig,  # noqa: ARG002 -- SyncSteps' signature
+        plan: SyncPlan,  # noqa: ARG002 -- SyncSteps' signature
+        ctx: RunContext,  # noqa: ARG002 -- SyncSteps' signature
+    ) -> tuple[tuple[str, ...] | None, tuple[SyncWarning, ...]]:
+        return (None, ())
+
+
+EXECUTE: SyncSteps = _Executing()
+"""Carry out every step of the plan."""
+PREVIEW: SyncSteps = _Previewing()
+"""Run only each step's read-only preview, for ``run --dry-run``."""
+
+
+def _prune_backend(plan: SyncPlan) -> PruneSnapshotsFn:
+    match plan.snapshot_mode:
+        case "btrfs":
+            return btrfs_prune_snapshots
+        case "hard-link":
+            return hl_prune_snapshots
+        case "none":
+            raise PlanStepOrderError(plan.sync_slug, SyncStepKind.PRUNE)
+
+
+@dataclass(frozen=True)
+class _Progress:
+    """What the steps carried out so far gave."""
+
+    proc: subprocess.CompletedProcess[str] | None = None
+    snapshot_path: str | None = None
+    published: bool = False
+    pruned: tuple[str, ...] | None = None
+    warnings: tuple[SyncWarning, ...] = ()
+
+
+def carry_out_plan(
+    plan: SyncPlan,
+    sync: SyncConfig,
+    ctx: RunContext,
+    steps: SyncSteps,
+) -> SyncResult:
+    """
+    Do each step of *plan* through *steps*, and return the sync's result.
+
+    The first step that fails ends the sync with its failed result.
+    """
+    progress = _Progress()
+    # A loop rather than a fold: the first failed step ends the sync.
+    for step in plan.steps:
+        match _carry_out_step(
+            step,
+            progress,
+            plan=plan,
+            sync=sync,
+            steps=steps,
+            ctx=ctx,
+        ):
+            case SyncResult() as failure:
+                return failure
+            case next_progress:
+                progress = next_progress
+    return rsync_succeeded(
+        sync,
+        _rsync_proc(sync, progress, SyncStepKind.RSYNC),
+        snapshot_path=progress.snapshot_path if progress.published else None,
+        pruned_paths=progress.pruned,
+        warnings=progress.warnings,
+    )
+
+
+def _carry_out_step(
+    step: SyncStep,
+    progress: _Progress,
+    *,
+    plan: SyncPlan,
+    sync: SyncConfig,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> _Progress | SyncResult:
+    match step.kind:
+        case SyncStepKind.RSYNC:
+            return _rsync(step, sync, progress, steps, ctx)
+        case SyncStepKind.CREATE_SNAPSHOT:
+            return _create_snapshot(plan, sync, progress, steps, ctx)
+        case SyncStepKind.UPDATE_LATEST:
+            return _update_latest(sync, progress, steps, ctx)
+        case SyncStepKind.PRUNE:
+            pruned, warnings = steps.prune(sync, plan, ctx)
+            return replace(
+                progress,
+                pruned=pruned,
+                warnings=(*progress.warnings, *warnings),
+            )
+        case SyncStepKind.CLEANUP_ORPHANS | SyncStepKind.MKDIR_SNAPSHOT:
+            # Hard-link syncs still run through run_hard_link_sync.
+            raise PlanStepOrderError(sync.slug, step.kind)
+
+
+def _rsync(
+    step: SyncStep,
+    sync: SyncConfig,
+    progress: _Progress,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> _Progress | SyncResult:
+    match steps.rsync(
+        sync,
+        ctx,
+        dest_suffix=_dest_suffix(step, sync, progress),
+        link_dest=step.link_dest,
+    ):
+        case SyncResult() as failure:
+            return failure
+        case proc:
+            return replace(progress, proc=proc)
+
+
+def _dest_suffix(step: SyncStep, sync: SyncConfig, progress: _Progress) -> str | None:
+    """Return where under the destination the ``RSYNC`` *step* writes."""
+    match (step.rsync_target, progress.snapshot_path):
+        case (RsyncTarget.DESTINATION, _):
+            return None
+        case (RsyncTarget.STAGING, _):
+            return STAGING_DIR
+        case (RsyncTarget.NEW_SNAPSHOT, str() as snapshot_path):
+            return hard_link_dest_suffix(Snapshot.from_path(snapshot_path).name)
+        case _:
+            raise PlanStepOrderError(sync.slug, SyncStepKind.RSYNC)
+
+
+def _create_snapshot(
+    plan: SyncPlan,
+    sync: SyncConfig,
+    progress: _Progress,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> _Progress | SyncResult:
+    proc = _rsync_proc(sync, progress, SyncStepKind.CREATE_SNAPSHOT)
+    try:
+        snapshot_path = steps.create_snapshot(sync, plan.latest, ctx)
+    except SnapshotOperationError as e:
+        return failed_after_rsync(sync, proc, SyncFailureKind.SNAPSHOT, e)
+    else:
+        return replace(progress, snapshot_path=snapshot_path)
+
+
+def _update_latest(
+    sync: SyncConfig,
+    progress: _Progress,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> _Progress | SyncResult:
+    proc = _rsync_proc(sync, progress, SyncStepKind.UPDATE_LATEST)
+    try:
+        published = steps.update_latest(sync, progress.snapshot_path, ctx)
+    except SnapshotOperationError as e:
+        return failed_after_rsync(sync, proc, SyncFailureKind.SYMLINK, e)
+    else:
+        return replace(progress, published=published)
+
+
+def _rsync_proc(
+    sync: SyncConfig,
+    progress: _Progress,
+    step: SyncStepKind,
+) -> subprocess.CompletedProcess[str]:
+    """Return rsync's run, which *step* comes after."""
+    if progress.proc is None:
+        raise PlanStepOrderError(sync.slug, step)
+    return progress.proc

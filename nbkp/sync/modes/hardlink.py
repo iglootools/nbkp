@@ -159,12 +159,18 @@ def _rsync_into_snapshot(
     ctx: RunContext,
 ) -> SyncResult:
     suffix = hard_link_dest_suffix(Snapshot.from_path(snapshot_path).name)
-    match rsync_step(sync, ctx, dest_suffix=suffix, link_dest=link_dest):
+    match rsync_step(
+        sync,
+        ctx,
+        dest_suffix=suffix,
+        link_dest=link_dest,
+        dry_run=ctx.dry_run,
+    ):
         case SyncResult() as failure:
             discard = _discard_snapshot_dir(snapshot_path, sync, ctx)
             return failure.with_warnings((*warnings, *discard))
         case proc if ctx.dry_run:
-            return rsync_succeeded(sync, proc, ctx, warnings=warnings)
+            return rsync_succeeded(sync, proc, warnings=warnings)
         case proc:
             result = publish_snapshot(
                 sync,
