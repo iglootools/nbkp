@@ -18,6 +18,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
 from nbkp.snapshots.common import (
+    find_prunable_snapshots,
     list_snapshots,
     read_latest_symlink,
     update_latest_symlink,
@@ -535,11 +536,10 @@ class TestHardLinkPrune:
             3,
         )
 
-        deleted = prune_snapshots(
+        deleted = find_prunable_snapshots(
             sync,
             config,
             1,
-            dry_run=True,
             resolved_endpoints=resolved,
         )
         assert len(deleted) == 2

@@ -16,6 +16,7 @@ from nbkp.config import (
 from nbkp.fsprotocol import Snapshot
 from nbkp.snapshots.common import (
     create_snapshot_timestamp,
+    find_prunable_snapshots,
     list_snapshots,
     update_latest_symlink,
 )
@@ -294,7 +295,10 @@ class TestPruneSnapshots:
         assert len(remaining) == 1
         assert names[-1] == remaining[0].name
 
-    def test_dry_run_returns_paths_without_deleting(self, tmp_path: Path) -> None:
+    def test_finding_the_prunable_snapshots_deletes_nothing(
+        self,
+        tmp_path: Path,
+    ) -> None:
         src = tmp_path / "src"
         dst = tmp_path / "dst"
         src.mkdir()
@@ -303,7 +307,7 @@ class TestPruneSnapshots:
 
         sync, config, _names = self._create_snapshots(src, dst, 4)
 
-        deleted = prune_snapshots(sync, config, 2, dry_run=True, resolved_endpoints={})
+        deleted = find_prunable_snapshots(sync, config, 2, resolved_endpoints={})
         assert len(deleted) == 2
 
         remaining = list_snapshots(sync, config, resolved_endpoints={})

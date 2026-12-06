@@ -14,7 +14,10 @@ from nbkp.config import (
     SyncConfig,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
-from nbkp.snapshots.common import create_snapshot_timestamp
+from nbkp.snapshots.common import (
+    create_snapshot_timestamp,
+    find_prunable_snapshots,
+)
 from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
 from nbkp.snapshots.hardlinks import (
     cleanup_orphaned_snapshots,
@@ -356,7 +359,10 @@ class TestPruneSnapshots:
         assert deleted == []
         assert sorted(p.name for p in snaps.iterdir()) == [_S1, _S2, _S3]
 
-    def test_nothing_deleted_when_dry_run(self, tmp_path: Path) -> None:
+    def test_finding_the_prunable_snapshots_deletes_nothing(
+        self,
+        tmp_path: Path,
+    ) -> None:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
@@ -370,7 +376,7 @@ class TestPruneSnapshots:
         latest = tmp_path / "latest"
         latest.symlink_to(f"snapshots/{_S3}")
 
-        deleted = prune_snapshots(sync, config, 1, dry_run=True, resolved_endpoints={})
+        deleted = find_prunable_snapshots(sync, config, 1, resolved_endpoints={})
         assert len(deleted) == 2
         assert (snaps / _S1).exists()
         assert (snaps / _S2).exists()

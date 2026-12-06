@@ -30,6 +30,7 @@ from nbkp.snapshots.btrfs import (
     prune_snapshots,
 )
 from nbkp.snapshots.common import (
+    find_prunable_snapshots,
     list_snapshots,
     update_latest_symlink,
 )
@@ -461,11 +462,10 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
 
         self._create_snapshots(sync, config, resolved, 3)
 
-        deleted = prune_snapshots(
+        deleted = find_prunable_snapshots(
             sync,
             config,
             max_snapshots=1,
-            dry_run=True,
             resolved_endpoints=resolved,
         )
         assert len(deleted) == 2

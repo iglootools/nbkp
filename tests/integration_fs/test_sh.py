@@ -752,7 +752,7 @@ class TestGeneratedScriptExecution:
         Prune drops latest from the candidates before taking the oldest.
 
         A snapshot sorting after the new one (future-dated) must be the one
-        pruned, as `prune_snapshots` does, not silently kept.
+        pruned, as `plan_prune` does, not silently kept.
         """
         config = _seeded_chain(tmp_path, max_snapshots=1)
         future = "2099-01-01T00-00-00.000Z"

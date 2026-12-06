@@ -321,12 +321,86 @@ class PruneSnapshotsFn(Protocol):
         config: Config,
         max_snapshots: int,
         *,
-        dry_run: bool = ...,
         resolved_endpoints: ResolvedEndpoints,
         run: VolumeCommandRunner = ...,
     ) -> list[str]:
         """Delete the oldest snapshots of *sync* beyond *max_snapshots*."""
         ...
+
+
+def plan_prune(
+    snapshots: list[Snapshot],
+    latest: Snapshot | None,
+    max_snapshots: int,
+) -> list[Snapshot]:
+    """
+    Return the snapshots to delete to keep *max_snapshots*, oldest first.
+
+    *snapshots* are sorted oldest first, as :func:`list_snapshots` returns them.
+    Never selects *latest*, and neither counts nor selects the snapshots newer than
+    it: those are left by failed syncs, possibly incomplete, and orphan cleanup
+    removes them. Counted, each would cost a complete snapshot its place.
+    """
+    counted = [
+        s for s in snapshots if latest is None or s.timestamp <= latest.timestamp
+    ]
+    excess = max(len(counted) - max_snapshots, 0)
+    return [s for s in counted if latest is None or s.name != latest.name][:excess]
+
+
+def find_prunable_snapshots(
+    sync: SyncConfig,
+    config: Config,
+    max_snapshots: int,
+    *,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner = run_on_volume,
+) -> list[str]:
+    """
+    Return the paths of the snapshots pruning down to *max_snapshots* deletes.
+
+    Reads the snapshots and ``latest``, and changes nothing; :func:`plan_prune` picks
+    them. Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the
+    snapshots or ``latest`` cannot be read.
+    """
+    snapshots = list_snapshots(sync, config, resolved_endpoints, run=run)
+    if len(snapshots) <= max_snapshots:
+        return []
+    else:
+        latest = read_latest_symlink(
+            sync,
+            config,
+            resolved_endpoints=resolved_endpoints,
+            run=run,
+        )
+        base = snapshots_dir(sync, config)
+        return [
+            f"{base}/{s.name}" for s in plan_prune(snapshots, latest, max_snapshots)
+        ]
+
+
+def delete_snapshots(
+    sync: SyncConfig,
+    config: Config,
+    paths: list[str],
+    delete_snapshot: DeleteSnapshotFn,
+    *,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner = run_on_volume,
+) -> list[str]:
+    """
+    Delete the snapshots at *paths* of *sync*, in order, and return *paths*.
+
+    Each is deleted with the backend's *delete_snapshot*. A failed deletion raises
+    :class:`~nbkp.snapshots.errors.SnapshotPruneError`, which names the snapshots
+    deleted before it.
+    """
+    dst_vol = destination_volume(sync, config)
+    _delete_in_order(
+        paths,
+        lambda path: delete_snapshot(path, dst_vol, resolved_endpoints, run=run),
+    )
+    return paths
 
 
 def prune_oldest_snapshots(
@@ -335,50 +409,30 @@ def prune_oldest_snapshots(
     max_snapshots: int,
     delete_snapshot: DeleteSnapshotFn,
     *,
-    dry_run: bool = False,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[str]:
     """
-    Delete the oldest snapshots beyond max_snapshots.
+    Delete the oldest snapshots beyond *max_snapshots*, and return their paths.
 
-    Each is deleted with the backend's *delete_snapshot*.
-
-    Never prunes the snapshot that the latest symlink points to, and
-    neither counts nor prunes the snapshots newer than it: those are left
-    by failed syncs, possibly incomplete, and orphan cleanup removes them.
-    Counted, each would cost a complete snapshot its place.
-    Returns list of deleted (or would-be-deleted) paths.  A failed deletion
-    raises :class:`~nbkp.snapshots.errors.SnapshotPruneError`, which names
-    the snapshots deleted before it.
+    :func:`find_prunable_snapshots` selects them, and :func:`delete_snapshots` deletes
+    them with the backend's *delete_snapshot*.
     """
-    resolved = resolved_endpoints
-    snapshots = list_snapshots(sync, config, resolved, run=run)
-    if len(snapshots) <= max_snapshots:
-        return []
-    else:
-        latest = read_latest_symlink(sync, config, resolved_endpoints=resolved, run=run)
-        counted = [
-            s for s in snapshots if latest is None or s.timestamp <= latest.timestamp
-        ]
-        excess = max(len(counted) - max_snapshots, 0)
-        base = snapshots_dir(sync, config)
-
-        # list_snapshots sorts oldest first, so the slice takes the oldest.
-        to_delete = [
-            f"{base}/{s.name}"
-            for s in counted
-            if latest is None or s.name != latest.name
-        ][:excess]
-
-        if not dry_run:
-            dst_vol = destination_volume(sync, config)
-            _delete_in_order(
-                to_delete,
-                lambda path: delete_snapshot(path, dst_vol, resolved, run=run),
-            )
-
-        return to_delete
+    paths = find_prunable_snapshots(
+        sync,
+        config,
+        max_snapshots,
+        resolved_endpoints=resolved_endpoints,
+        run=run,
+    )
+    return delete_snapshots(
+        sync,
+        config,
+        paths,
+        delete_snapshot,
+        resolved_endpoints=resolved_endpoints,
+        run=run,
+    )
 
 
 def _delete_in_order(paths: list[str], delete: Callable[[str], None]) -> None:
