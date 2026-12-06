@@ -186,7 +186,15 @@ class TestAttemptedStatuses:
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
 
-        assert pipeline.attempted_sync_statuses() == {}
+        assert pipeline.attempted_plans() == []
+
+    def test_plan_each_sync_the_run_attempts(self) -> None:
+        config = _chain_config()
+        statuses = {"a": _status(config, "a"), "b": _status(config, "b")}
+
+        pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
+
+        assert [plan.sync_slug for plan in pipeline.attempted_plans()] == ["a", "b"]
 
 
 class TestPreflightAbort:

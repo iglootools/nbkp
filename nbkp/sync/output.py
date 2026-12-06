@@ -1,21 +1,17 @@
-"""Rich rendering of syncs: the commands ``run --dry-run`` previews, and its results."""
+"""Rich rendering of syncs: the plans ``run --dry-run`` previews, and the results."""
 
 import shlex
+from collections.abc import Sequence
 
 from rich.console import RenderableType
 from rich.table import Table
 from rich.text import Text
 
 from nbkp.config import Config, LocalVolume, RemoteVolume
-from nbkp.config.output import endpoint_path
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR
-from nbkp.preflight import SyncStatus
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.btrfs import build_create_snapshot_args
-from nbkp.snapshots.common import build_update_latest_args
-from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.snapshots.output import retention_display as _retention_display
+from nbkp.sync.plan import SyncPlan
 from nbkp.sync.results import (
     SnapshotFailure,
     SyncFailureKind,
@@ -24,121 +20,33 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
-from nbkp.sync.rsync import (
-    build_rsync_command,
-    hard_link_dest_suffix,
-    hard_link_link_dest,
-)
 from nbkp.theme import dry_run_table_title
 
 
-def _resolve_dest_display_path(
-    sync_status: SyncStatus,
-    config: Config,
-) -> str:
-    dst_ep = config.destination_endpoint(sync_status.config)
-    vol = config.volumes[dst_ep.volume]
-    return endpoint_path(vol, dst_ep.subdir)
-
-
-_PREVIEW_SNAPSHOT = f"{SNAPSHOTS_DIR}/<timestamp>"
-
-
-def _snapshot_preview_commands(
-    sync_status: SyncStatus,
-    config: Config,
-) -> tuple[str, list[str], str] | None:
-    """
-    ``(mode, command_lines, retention)``, or ``None`` without snapshots.
-
-    Built with the backends' own command builders, so the preview cannot drift
-    from what the run executes, and joined with ``shlex.join`` so a path with a
-    space copies as one word.
-    """
-    dst_ep = config.destination_endpoint(sync_status.config)
-    dest_path = _resolve_dest_display_path(sync_status, config)
-    snapshot_path = f"{dest_path}/{_PREVIEW_SNAPSHOT}"
-    update_latest = build_update_latest_args(
-        _PREVIEW_SNAPSHOT,
-        f"{dest_path}/{LATEST_LINK}",
-    )
-    match dst_ep.snapshot_mode:
-        case "btrfs":
-            create = build_create_snapshot_args(
-                f"{dest_path}/{STAGING_DIR}",
-                snapshot_path,
-            )
-            return (
-                "btrfs",
-                [shlex.join(create), shlex.join(update_latest)],
-                _retention_display(dst_ep.max_snapshots),
-            )
-        case "hard-link":
-            mkdir = build_mkdir_snapshot_args(snapshot_path)
-            return (
-                "hard-link",
-                [shlex.join(mkdir), shlex.join(update_latest)],
-                _retention_display(dst_ep.max_snapshots),
-            )
-        case "none":
-            return None
-
-
-def _preview_rsync_target(
-    ss: SyncStatus,
-    config: Config,
-) -> tuple[str | None, str | None]:
-    """``(dest_suffix, link_dest)`` that ``run`` would pass to rsync."""
-    match config.destination_endpoint(ss.config).snapshot_mode:
-        case "btrfs":
-            return (STAGING_DIR, None)
-        case "hard-link":
-            latest = ss.destination_latest_snapshot
-            return (
-                hard_link_dest_suffix("<timestamp>"),
-                hard_link_link_dest(latest.name if latest else None),
-            )
-        case _:
-            return (None, None)
-
-
-def _build_rsync_commands_section(
-    sync_statuses: dict[str, SyncStatus],
-    config: Config,
-    resolved_endpoints: ResolvedEndpoints,
-) -> list[RenderableType]:
-    if not sync_statuses:
+def _build_rsync_commands_section(plans: Sequence[SyncPlan]) -> list[RenderableType]:
+    if not plans:
         return []
     table = Table(title=dry_run_table_title("Rsync commands:", dry_run=True))
     table.add_column("Sync", style="bold")
     table.add_column("Command")
 
-    for ss in sync_statuses.values():
-        dest_suffix, link_dest = _preview_rsync_target(ss, config)
-        cmd = build_rsync_command(
-            ss.config,
-            config,
-            resolved_endpoints=resolved_endpoints,
-            dest_suffix=dest_suffix,
-            link_dest=link_dest,
-        )
+    for plan in plans:
         # Text, not str: rsync filter rules and paths may contain "[...]",
         # which Rich would parse as a style tag and drop from the preview.
-        table.add_row(ss.slug, Text(shlex.join(cmd)))
+        table.add_row(plan.sync_slug, Text(shlex.join(plan.rsync_args)))
 
     return [Text(""), table]
 
 
 def _build_snapshot_commands_section(
-    sync_statuses: dict[str, SyncStatus],
-    config: Config,
+    plans: Sequence[SyncPlan],
 ) -> list[RenderableType]:
-    rows = [
-        (ss.slug, preview)
-        for ss in sync_statuses.values()
-        for preview in [_snapshot_preview_commands(ss, config)]
-        if preview is not None
-    ]
+    """
+    Return the table of each plan's snapshot commands, with the plan's retention.
+
+    Joined with ``shlex.join``, so a path with a space copies as one word.
+    """
+    rows = [plan for plan in plans if plan.snapshot_steps]
     if not rows:
         return []
     table = Table(title=dry_run_table_title("Snapshot commands:", dry_run=True))
@@ -147,28 +55,30 @@ def _build_snapshot_commands_section(
     table.add_column("Commands")
     table.add_column("Retention")
 
-    for slug, (mode, cmds, retention) in rows:
-        table.add_row(slug, mode, Text("\n".join(cmds)), retention)
+    for plan in rows:
+        commands = "\n".join(shlex.join(step.args) for step in plan.snapshot_steps)
+        table.add_row(
+            plan.sync_slug,
+            plan.snapshot_mode,
+            Text(commands),
+            _retention_display(plan.max_snapshots),
+        )
 
     return [Text(""), table]
 
 
-def build_run_preview_sections(
-    sync_statuses: dict[str, SyncStatus],
-    config: Config,
-    resolved_endpoints: ResolvedEndpoints,
-) -> list[RenderableType]:
+def build_run_preview_sections(plans: Sequence[SyncPlan]) -> list[RenderableType]:
     """
-    Return the tables of the commands ``run`` would execute for *sync_statuses*.
+    Return the tables of the commands ``run`` would execute, from its *plans*.
 
-    The caller passes the syncs the run attempts (see
-    ``PipelineResult.attempted_sync_statuses``). The
-    rsync commands, then the snapshot commands; a table with no row is left out.
-    Shown by ``run --dry-run``, so each title carries the dry-run label.
+    The caller passes the plans of the syncs the run attempts (see
+    ``PipelineResult.attempted_plans``). The rsync commands, then the snapshot
+    commands; a table with no row is left out. Shown by ``run --dry-run``, so each
+    title carries the dry-run label.
     """
     return [
-        *_build_rsync_commands_section(sync_statuses, config, resolved_endpoints),
-        *_build_snapshot_commands_section(sync_statuses, config),
+        *_build_rsync_commands_section(plans),
+        *_build_snapshot_commands_section(plans),
     ]
 
 

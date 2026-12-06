@@ -399,9 +399,10 @@ Domain cores:
   their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
   its own: the `snapshots` commands are in `backup/`.
 
-- **`sync/`** — rsync command building (`rsync.py`), orchestration and results
-  (`orchestration.py`, `results.py`), and one module per snapshot mode in
-  `modes/` (`plain`, `btrfs`, `hardlink`).
+- **`sync/`** — rsync command building (`rsync.py`), each sync's plan of
+  commands (`plan.py`, which `run --dry-run` previews), orchestration and
+  results (`orchestration.py`, `results.py`), and one module per snapshot mode
+  in `modes/` (`plain`, `btrfs`, `hardlink`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
 

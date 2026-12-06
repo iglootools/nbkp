@@ -138,6 +138,17 @@ class RunOptions:
     run_command: VolumeCommandRunner = run_on_volume
 
 
+def select_syncs(
+    sync_statuses: dict[str, SyncStatus],
+    options: RunOptions,
+) -> dict[str, SyncStatus]:
+    """Return the statuses of the syncs *options* selects (all when none is named)."""
+    only_syncs = options.only_syncs
+    return {
+        s: st for s, st in sync_statuses.items() if not only_syncs or s in only_syncs
+    }
+
+
 def run_all_syncs(
     config: Config,
     sync_statuses: dict[str, SyncStatus],
@@ -152,10 +163,7 @@ def run_all_syncs(
 
     Expects pre-computed sync statuses from ``check_all_syncs``.
     """
-    only_syncs = options.only_syncs
-    selected = {
-        s: st for s, st in sync_statuses.items() if not only_syncs or s in only_syncs
-    }
+    selected = select_syncs(sync_statuses, options)
     selected_syncs = {s: config.syncs[s] for s in selected}
     predecessors = sync_predecessors(selected_syncs)
     ctx = RunContext(

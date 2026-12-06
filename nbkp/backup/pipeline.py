@@ -47,7 +47,8 @@ from nbkp.preflight import (
     is_fatal,
 )
 from nbkp.remote.dispatch import WhichFn
-from nbkp.sync.orchestration import RunOptions, run_all_syncs
+from nbkp.sync.orchestration import RunOptions, run_all_syncs, select_syncs
+from nbkp.sync.plan import SyncPlan, plan_sync
 from nbkp.sync.results import SyncOutcome, SyncResult, result_severity
 
 __all__ = [
@@ -189,7 +190,12 @@ def run_backup(
 
 @dataclass(frozen=True)
 class PipelineResult:
-    """The outcome of :func:`check_and_run`: the preflight result and the syncs'."""
+    """
+    The outcome of :func:`check_and_run`: the preflight result, the plans and results.
+
+    *plans* holds the plan of each selected sync preflight found active, decided
+    before any sync ran.
+    """
 
     preflight: PreflightResult
     results: list[SyncResult]
@@ -198,25 +204,22 @@ class PipelineResult:
     has_sync_failures: bool
     """True when any result is fatal under the strictness (see ``sync_failed``);
     False when preflight aborted the run, as no sync ran."""
+    plans: tuple[SyncPlan, ...] = ()
 
-    def attempted_sync_statuses(self) -> dict[str, SyncStatus]:
+    def attempted_plans(self) -> list[SyncPlan]:
         """
-        Return the preflight statuses of the syncs the run attempted.
+        Return the plans of the syncs the run attempted.
 
         Those that succeeded or failed in a step: a cancelled or skipped sync runs
-        nothing. ``run --dry-run`` previews the commands of these syncs, the ones a
-        real run would execute.
+        nothing. ``run --dry-run`` previews these plans, the commands a real run
+        would execute.
         """
         attempted = {
             r.sync_slug
             for r in self.results
             if r.outcome in {SyncOutcome.SUCCESS, SyncOutcome.FAILED}
         }
-        return {
-            slug: status
-            for slug, status in self.preflight.sync_statuses.items()
-            if slug in attempted
-        }
+        return [plan for plan in self.plans if plan.sync_slug in attempted]
 
 
 @dataclass(frozen=True)
@@ -325,6 +328,11 @@ def run_checked(
             has_sync_failures=False,
         )
     else:
+        plans = tuple(
+            plan_sync(status, config, options.resolved_endpoints)
+            for status in select_syncs(preflight.sync_statuses, options).values()
+            if status.active
+        )
         cb = callbacks or SyncCallbacks()
         results = run_all_syncs(
             config,
@@ -339,6 +347,7 @@ def run_checked(
             results=results,
             has_preflight_errors=False,
             has_sync_failures=any(sync_failed(r, strictness) for r in results),
+            plans=plans,
         )
 
 
