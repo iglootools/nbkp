@@ -59,7 +59,7 @@ jobs:
       # Pinned here, matching the version mise.lock was generated with; the custom manager in
       # the shared iglootools/common renovate/base preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
-      version: 2026.11.12
+      version: 2026.12.2
       # The release to record; empty for a workflow_run or a tag push, which carry their own.
       tag: ${{ inputs.tag || github.event.client_payload.tag }}
       # None: mise.toml pins pv (conda:pv), locked in mise.lock, and the input's default
