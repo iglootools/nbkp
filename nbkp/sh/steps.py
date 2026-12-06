@@ -406,7 +406,7 @@ def _prune_block(spec: SyncSpec, max_snapshots: int) -> str:
     """
     Delete the oldest snapshots beyond *max_snapshots*, never ``latest``.
 
-    Same selection as ``prune_snapshots``: leave out the snapshots newer
+    Same selection as ``plan_prune``: leave out the snapshots newer
     than ``latest`` (failed syncs' leftovers, possibly incomplete) from both
     the count and the candidates, drop the latest target from the candidates,
     then take the oldest ``excess`` of the rest. As there, a ``latest`` that

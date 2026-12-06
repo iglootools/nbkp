@@ -20,6 +20,7 @@ from nbkp.snapshots.btrfs import (
     prune_snapshots,
 )
 from nbkp.snapshots.common import (
+    find_prunable_snapshots,
     list_snapshots,
     update_latest_symlink,
 )
@@ -154,11 +155,10 @@ def run_test_dry_run_preserves_all(env: BtrfsEnv) -> None:
         resolved_endpoints=env.resolved,
     )
 
-    deleted = prune_snapshots(
+    deleted = find_prunable_snapshots(
         env.sync,
         env.config,
         1,
-        dry_run=True,
         resolved_endpoints=env.resolved,
     )
     assert len(deleted) == 2

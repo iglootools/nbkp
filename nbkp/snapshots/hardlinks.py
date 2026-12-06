@@ -265,7 +265,6 @@ def prune_snapshots(
     config: Config,
     max_snapshots: int,
     *,
-    dry_run: bool = False,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[str]:
@@ -275,7 +274,6 @@ def prune_snapshots(
         config,
         max_snapshots,
         delete_snapshot,
-        dry_run=dry_run,
         resolved_endpoints=resolved_endpoints,
         run=run,
     )

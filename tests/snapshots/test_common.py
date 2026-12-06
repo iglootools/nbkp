@@ -19,12 +19,14 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
 )
+from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.common import (
     NoLatestSnapshot,
     create_snapshot_timestamp,
     list_snapshots,
+    plan_prune,
     read_latest_link,
     read_latest_symlink,
     update_latest_symlink,
@@ -463,6 +465,36 @@ class TestListSnapshotsFailures:
             check=lambda e: e.op is SnapshotOp.LIST and "reset" in e.stderr,
         ):
             list_snapshots(sync, config, resolved, run=runner)
+
+
+_PLAN_SNAPSHOTS = [
+    Snapshot.from_name(name)
+    for name in (
+        "2026-01-01T00:00:00.000Z",
+        "2026-01-02T00:00:00.000Z",
+        "2026-01-03T00:00:00.000Z",
+        "2026-01-04T00:00:00.000Z",
+    )
+]
+
+
+class TestPlanPrune:
+    def test_selects_the_oldest_beyond_the_limit(self) -> None:
+        latest = _PLAN_SNAPSHOTS[-1]
+        assert plan_prune(_PLAN_SNAPSHOTS, latest, 2) == _PLAN_SNAPSHOTS[:2]
+
+    def test_selects_nothing_within_the_limit(self) -> None:
+        assert plan_prune(_PLAN_SNAPSHOTS, _PLAN_SNAPSHOTS[-1], 4) == []
+
+    def test_snapshots_newer_than_latest_are_neither_counted_nor_selected(
+        self,
+    ) -> None:
+        latest = _PLAN_SNAPSHOTS[1]
+        assert plan_prune(_PLAN_SNAPSHOTS, latest, 1) == _PLAN_SNAPSHOTS[:1]
+
+    def test_latest_is_never_selected(self) -> None:
+        latest = _PLAN_SNAPSHOTS[0]
+        assert plan_prune(_PLAN_SNAPSHOTS, latest, 0) == []
 
 
 class TestReadLatestSymlinkFailures:

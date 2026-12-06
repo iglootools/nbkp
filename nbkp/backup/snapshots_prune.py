@@ -11,10 +11,15 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.btrfs import prune_snapshots as btrfs_prune_snapshots
-from nbkp.snapshots.common import PruneSnapshotsFn, list_snapshots
+from nbkp.snapshots.btrfs import delete_snapshot as btrfs_delete_snapshot
+from nbkp.snapshots.common import (
+    DeleteSnapshotFn,
+    delete_snapshots,
+    find_prunable_snapshots,
+    list_snapshots,
+)
 from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.snapshots.hardlinks import prune_snapshots as hl_prune_snapshots
+from nbkp.snapshots.hardlinks import delete_snapshot as hl_delete_snapshot
 
 
 def _config_skip_reason(dst_ep: SyncEndpoint) -> SnapshotSkipReason | None:
@@ -28,12 +33,12 @@ def _config_skip_reason(dst_ep: SyncEndpoint) -> SnapshotSkipReason | None:
             return None
 
 
-def _prune_backend(dst_ep: SyncEndpoint) -> PruneSnapshotsFn | None:
+def _delete_backend(dst_ep: SyncEndpoint) -> DeleteSnapshotFn | None:
     match dst_ep.snapshot_mode:
         case "btrfs":
-            return btrfs_prune_snapshots
+            return btrfs_delete_snapshot
         case "hard-link":
-            return hl_prune_snapshots
+            return hl_delete_snapshot
         case _:
             return None
 
@@ -92,7 +97,7 @@ def _skipped(
 def _execute_prune(
     slug: str,
     sync: SyncConfig,
-    prune_fn: PruneSnapshotsFn,
+    delete_fn: DeleteSnapshotFn,
     limit: int,
     config: Config,
     *,
@@ -103,18 +108,28 @@ def _execute_prune(
     """
     Prune *sync*, then count the snapshots left.
 
+    The snapshots to delete are found first; a dry run stops there and reports them.
     The count runs apart from the deletion, so a count that fails never hides the
     snapshots already deleted: it becomes the result's error, with ``kept`` unknown.
     A deletion that fails partway reports the snapshots it removed, and its own
     error, which outranks a failed count.
     """
     try:
+        planned = find_prunable_snapshots(
+            sync,
+            config,
+            limit,
+            resolved_endpoints=resolved,
+            run=run,
+        )
         deleted = tuple(
-            prune_fn(
+            planned
+            if dry_run
+            else delete_snapshots(
                 sync,
                 config,
-                limit,
-                dry_run=dry_run,
+                planned,
+                delete_fn,
                 resolved_endpoints=resolved,
                 run=run,
             ),
@@ -156,12 +171,12 @@ def _process_candidate(
         if config_skip is not None
         else preflight_disposition(status, strictness)
     )
-    match (skip_reason, error, _prune_backend(dst_ep), dst_ep.max_snapshots):
-        case (None, None, prune_fn, int() as limit) if prune_fn is not None:
+    match (skip_reason, error, _delete_backend(dst_ep), dst_ep.max_snapshots):
+        case (None, None, delete_fn, int() as limit) if delete_fn is not None:
             return _execute_prune(
                 slug,
                 status.config,
-                prune_fn,
+                delete_fn,
                 limit,
                 config,
                 resolved=resolved,
