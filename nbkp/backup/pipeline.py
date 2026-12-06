@@ -329,7 +329,12 @@ def run_checked(
         )
     else:
         plans = tuple(
-            plan_sync(status, config, options.resolved_endpoints)
+            plan_sync(
+                status,
+                config,
+                options.resolved_endpoints,
+                prune=options.prune,
+            )
             for status in select_syncs(preflight.sync_statuses, options).values()
             if status.active
         )

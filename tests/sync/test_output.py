@@ -40,7 +40,7 @@ from tests.sync.runner_helpers import make_local_config, make_snapshot_config
 
 
 def _plans(statuses: dict[str, SyncStatus], config: Config) -> list[SyncPlan]:
-    return [plan_sync(status, config, {}) for status in statuses.values()]
+    return [plan_sync(status, config, {}, prune=True) for status in statuses.values()]
 
 
 def _render_sections(sections: list[RenderableType]) -> str:

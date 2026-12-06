@@ -2,7 +2,7 @@
 
 from nbkp.config import BtrfsSnapshotConfig, HardLinkSnapshotConfig
 from nbkp.fsprotocol import Snapshot
-from nbkp.sync.plan import SyncStepKind, plan_sync
+from nbkp.sync.plan import RsyncTarget, SyncStepKind, plan_sync
 from tests.fixtures.config import two_volume_config
 from tests.fixtures.preflight import local_vol_statuses, sync_status
 
@@ -12,26 +12,47 @@ class TestPlanSync:
         _, config = two_volume_config()
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {})
+        plan = plan_sync(status, config, {}, prune=True)
 
         assert [step.kind for step in plan.steps] == [SyncStepKind.RSYNC]
+        assert plan.steps[0].rsync_target is RsyncTarget.DESTINATION
         assert plan.rsync_args[-1] == "/mnt/dst/"
 
-    def test_a_btrfs_sync_snapshots_staging_then_moves_latest(self) -> None:
+    def test_a_btrfs_sync_snapshots_staging_moves_latest_then_prunes(self) -> None:
         _, config = two_volume_config(
             dst_btrfs=BtrfsSnapshotConfig(enabled=True, max_snapshots=3),
         )
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {})
+        plan = plan_sync(status, config, {}, prune=True)
 
         assert [step.kind for step in plan.steps] == [
             SyncStepKind.RSYNC,
             SyncStepKind.CREATE_SNAPSHOT,
             SyncStepKind.UPDATE_LATEST,
+            SyncStepKind.PRUNE,
         ]
+        assert plan.steps[0].rsync_target is RsyncTarget.STAGING
         assert plan.rsync_args[-1] == "/mnt/dst/staging/"
         assert plan.max_snapshots == 3
+
+    def test_a_sync_without_max_snapshots_is_not_pruned(self) -> None:
+        _, config = two_volume_config(dst_btrfs=BtrfsSnapshotConfig(enabled=True))
+        status = sync_status(config, local_vol_statuses(config), "s1")
+
+        plan = plan_sync(status, config, {}, prune=True)
+
+        assert SyncStepKind.PRUNE not in [step.kind for step in plan.steps]
+
+    def test_no_prune_leaves_out_pruning(self) -> None:
+        _, config = two_volume_config(
+            dst_btrfs=BtrfsSnapshotConfig(enabled=True, max_snapshots=3),
+        )
+        status = sync_status(config, local_vol_statuses(config), "s1")
+
+        plan = plan_sync(status, config, {}, prune=False)
+
+        assert SyncStepKind.PRUNE not in [step.kind for step in plan.steps]
 
     def test_a_hard_link_sync_links_against_the_latest_snapshot(self) -> None:
         _, config = two_volume_config(
@@ -45,11 +66,29 @@ class TestPlanSync:
             destination_latest_snapshot=latest,
         )
 
-        plan = plan_sync(status, config, {})
+        plan = plan_sync(status, config, {}, prune=True)
 
         assert [step.kind for step in plan.steps] == [
+            SyncStepKind.CLEANUP_ORPHANS,
             SyncStepKind.MKDIR_SNAPSHOT,
             SyncStepKind.RSYNC,
             SyncStepKind.UPDATE_LATEST,
         ]
+        rsync = plan.steps[2]
+        assert rsync.rsync_target is RsyncTarget.NEW_SNAPSHOT
+        assert rsync.link_dest == f"../{latest.name}"
         assert f"--link-dest=../{latest.name}" in plan.rsync_args
+        assert plan.latest == latest
+
+    def test_the_snapshot_steps_are_those_with_a_snapshot_command(self) -> None:
+        _, config = two_volume_config(
+            dst_hard_link=HardLinkSnapshotConfig(enabled=True, max_snapshots=2),
+        )
+        status = sync_status(config, local_vol_statuses(config), "s1")
+
+        plan = plan_sync(status, config, {}, prune=True)
+
+        assert [step.kind for step in plan.snapshot_steps] == [
+            SyncStepKind.MKDIR_SNAPSHOT,
+            SyncStepKind.UPDATE_LATEST,
+        ]
