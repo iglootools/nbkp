@@ -14,7 +14,9 @@ from nbkp.config import (
     Config,
     ConfigError,
     ConfigErrorKind,
+    ConfigValidationErrorKind,
     LocalVolume,
+    ReferenceKind,
     RemoteVolume,
     SshEndpoint,
     SyncConfig,
@@ -262,7 +264,147 @@ def _syncs_table(config: Config) -> Table:
 
 
 def _validation_message(err: ErrorDetails) -> str:
-    return str(err["msg"]).removeprefix("Value error, ")
+    """
+    Return the sentence for one validation error.
+
+    nbkp's own validators carry a kind and its facts, worded here; pydantic's
+    built-in errors (a missing field, a wrong type) carry their own message.
+    """
+    kinds = {kind.value: kind for kind in ConfigValidationErrorKind}
+    match kinds.get(err["type"]):
+        case ConfigValidationErrorKind() as kind:
+            return format_validation_problem(kind, err.get("ctx", {}))
+        case None:
+            return str(err["msg"]).removeprefix("Value error, ")
+
+
+_REFERENCES: dict[ReferenceKind, tuple[str, str]] = {
+    ReferenceKind.EXTENDS: ("Endpoint", "extends unknown endpoint"),
+    ReferenceKind.PROXY_JUMP: ("Server", "references unknown proxy-jump server"),
+    ReferenceKind.SSH_ENDPOINT: ("Volume", "references unknown ssh-endpoint"),
+    ReferenceKind.VOLUME: ("Sync endpoint", "references unknown volume"),
+    ReferenceKind.SOURCE: ("Sync", "references unknown source endpoint"),
+    ReferenceKind.DESTINATION: ("Sync", "references unknown destination endpoint"),
+}
+
+
+def _unknown_reference(ctx: Mapping[str, Any]) -> str:
+    referrer, relation = _REFERENCES[ReferenceKind(ctx["reference"])]
+    return f"{referrer} '{ctx['referrer']}' {relation} '{ctx['ref']}'"
+
+
+def format_validation_problem(
+    kind: ConfigValidationErrorKind,
+    ctx: Mapping[str, Any],
+) -> str:
+    """Return the sentence for a config validation error of *kind*, from its facts."""
+    match kind:
+        case ConfigValidationErrorKind.UNKNOWN_REFERENCE:
+            return _unknown_reference(ctx)
+        case ConfigValidationErrorKind.SLUG_MISMATCH:
+            return (
+                f"Entry '{ctx['entry']}' declares slug {ctx['declared']}: omit"
+                " 'slug', or make it equal to the key the entry is declared under"
+            )
+        case ConfigValidationErrorKind.RESERVED_SLUG:
+            return (
+                f"SSH endpoint slug '{ctx['slug']}' is reserved for the machine nbkp"
+                f" runs on: rename the endpoint (its host may stay '{ctx['slug']}')"
+            )
+        case ConfigValidationErrorKind.CIRCULAR_EXTENDS:
+            return f"Circular extends chain: {' -> '.join(ctx['chain'])}"
+        case ConfigValidationErrorKind.CIRCULAR_PROXY_JUMP:
+            return (
+                "Circular proxy-jump chain detected starting from server"
+                f" '{ctx['endpoint']}'"
+            )
+        case ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE:
+            return f"{' and '.join(ctx['keys'])} are mutually exclusive"
+        case ConfigValidationErrorKind.DUPLICATE_ENDPOINT_LOCATION:
+            subdir = f" subdir '{ctx['subdir']}'" if ctx.get("subdir") else ""
+            return (
+                f"Sync endpoints {' and '.join(f"'{e}'" for e in ctx['endpoints'])}"
+                f" both target volume '{ctx['volume']}'{subdir}"
+            )
+        case ConfigValidationErrorKind.NESTED_ENDPOINT:
+            return (
+                f"Sync endpoint '{ctx['child']}' is nested inside '{ctx['parent']}'"
+                f" on volume '{ctx['volume']}': overlapping endpoint paths are not"
+                " supported because sync dependencies cannot be detected between them"
+            )
+        case ConfigValidationErrorKind.INVALID_SUBDIR:
+            return (
+                f"subdir {ctx['subdir']!r} contains a '..' segment: a subdir must"
+                " name a directory inside its volume"
+            )
+        case ConfigValidationErrorKind.SELF_SYNC:
+            return (
+                f"Sync '{ctx['sync']}' has endpoint '{ctx['endpoint']}' as both its"
+                " source and its destination"
+            )
+        case ConfigValidationErrorKind.SHARED_DESTINATION:
+            return (
+                f"Syncs {' and '.join(f"'{s}'" for s in ctx['syncs'])} share"
+                f" destination endpoint '{ctx['endpoint']}'"
+            )
+        case ConfigValidationErrorKind.CYCLIC_DEPENDENCY:
+            return f"Cyclic sync dependency: {' -> '.join(ctx['cycle'])}"
+        case ConfigValidationErrorKind.CROSS_SERVER_SYNC:
+            return (
+                f"Sync '{ctx['sync']}' has source on"
+                f" {', '.join(ctx['source_endpoints'])} and destination on"
+                f" {', '.join(ctx['destination_endpoints'])}."
+                " Cross-server remote-to-remote syncs are not supported: both"
+                " volumes must use the same SSH endpoints, in the same order."
+                " Use two separate syncs through the local machine instead."
+            )
+        case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
+            return (
+                f"Sync '{ctx['sync']}' is remote-to-remote and reads a filter file"
+                f" ({', '.join(repr(rule) for rule in ctx['rules'])}). Its rsync"
+                " runs on the server, which cannot open a file on this machine."
+                " Write the rules inline in 'filters', or use a 'dir-merge' file"
+                " kept in the source tree."
+            )
+        case ConfigValidationErrorKind.CREDENTIAL_COMMAND_REQUIRED:
+            return (
+                "credential-command is required when credential-provider is 'command'"
+            )
+        case ConfigValidationErrorKind.CREDENTIAL_COMMAND_PLACEHOLDER:
+            return "credential-command must contain the '{id}' placeholder"
+        case ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION:
+            return (
+                f"passphrase-ids {', '.join(repr(p) for p in ctx['passphrase_ids'])}"
+                f" all read {ctx['env_var']} with credential-provider 'env':"
+                " rename all but one"
+            )
+        case ConfigValidationErrorKind.PATH_REQUIRED:
+            return (
+                f"volume '{ctx['volume']}': 'path' is required for volumes without a"
+                " 'mount' section"
+            )
+        case ConfigValidationErrorKind.RELATIVE_PATH:
+            return f"path must be absolute (or start with ~), got {ctx['path']!r}"
+        case ConfigValidationErrorKind.INVALID_FILTER:
+            return (
+                "Filter must be a string or a dict with exactly one"
+                f" 'include'/'exclude'/'merge'/'dir-merge' key, got: {ctx['got']}"
+            )
+        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST if ctx["shape"] == "mapping":
+            return (
+                "filters must be a list, not a mapping. Add '- ' before each"
+                f" filter rule. Got: {ctx['got']}"
+            )
+        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST:
+            return (
+                "filters must be a list, not a single string. Write it as"
+                f" a one-item list: filters: [{ctx['got']}]"
+            )
+        case ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION:
+            return (
+                f"Unknown dir-merge option(s): {', '.join(ctx['unknown'])}."
+                f" Allowed: {', '.join(ctx['allowed'])}"
+            )
 
 
 def _format_validation_error(err: ErrorDetails) -> str:

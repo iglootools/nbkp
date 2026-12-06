@@ -57,8 +57,8 @@ def _validate_dir_merge_opts(opts: dict[str, Any]) -> None:
     if unknown:
         raise config_error(
             ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION,
-            f"Unknown dir-merge option(s): {', '.join(sorted(unknown))}."
-            f" Allowed: {', '.join(sorted(_DIR_MERGE_OPTS))}",
+            unknown=sorted(unknown),
+            allowed=sorted(_DIR_MERGE_OPTS),
         )
 
 
@@ -111,9 +111,7 @@ def _filter_rules(item: object) -> list[str]:
 def _invalid_filter(item: object) -> PydanticCustomError:
     return config_error(
         ConfigValidationErrorKind.INVALID_FILTER,
-        "Filter must be a string or a dict with exactly one"
-        " 'include'/'exclude'/'merge'/'dir-merge'"
-        f" key, got: {item!r}",
+        got=repr(item),
     )
 
 
@@ -175,15 +173,15 @@ class SyncConfig(ConfigModel):
             case dict():
                 raise config_error(
                     ConfigValidationErrorKind.FILTERS_NOT_A_LIST,
-                    "filters must be a list, not a mapping. Add '- ' before each"
-                    f" filter rule. Got: {v!r}",
+                    shape="mapping",
+                    got=f"{v!r}",
                 )
             case str():
                 # Iterating a string would yield one filter rule per character.
                 raise config_error(
                     ConfigValidationErrorKind.FILTERS_NOT_A_LIST,
-                    "filters must be a list, not a single string. Write it as"
-                    f" a one-item list: filters: [{v!r}]",
+                    shape="string",
+                    got=repr(v),
                 )
             case _:
                 # Let pydantic report the type mismatch (e.g. null, a number).

@@ -142,9 +142,7 @@ class SshEndpoint(ConfigModel):
         if v == LOCAL_HOST_SLUG:
             raise config_error(
                 ConfigValidationErrorKind.RESERVED_SLUG,
-                f"SSH endpoint slug '{LOCAL_HOST_SLUG}' is reserved for the machine"
-                " nbkp runs on: rename the endpoint (its host may stay"
-                f" '{LOCAL_HOST_SLUG}')",
+                slug=LOCAL_HOST_SLUG,
             )
         return v
 
@@ -187,7 +185,7 @@ class SshEndpoint(ConfigModel):
         if self.proxy_jump is not None and self.proxy_jumps is not None:
             raise config_error(
                 ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE,
-                "proxy-jump and proxy-jumps are mutually exclusive",
+                keys=["proxy-jump", "proxy-jumps"],
             )
         return self
 
@@ -197,7 +195,7 @@ class SshEndpoint(ConfigModel):
         if self.location is not None and self.locations is not None:
             raise config_error(
                 ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE,
-                "location and locations are mutually exclusive",
+                keys=["location", "locations"],
             )
         return self
 

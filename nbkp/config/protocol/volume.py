@@ -110,7 +110,7 @@ class LocalVolume(ConfigModel):
         if v is not None and not Path(v).is_absolute():
             raise config_error(
                 ConfigValidationErrorKind.RELATIVE_PATH,
-                f"path must be absolute (or start with ~), got {v!r}",
+                path=v,
             )
         return v
 
@@ -181,7 +181,7 @@ class RemoteVolume(ConfigModel):
         if v is not None and not v.startswith(("/", "~")):
             raise config_error(
                 ConfigValidationErrorKind.RELATIVE_PATH,
-                f"path must be absolute (or start with ~), got {v!r}",
+                path=v,
             )
         return v
 
@@ -209,11 +209,7 @@ def _validate_path_requirement(volume: LocalVolume | RemoteVolume) -> None:
     Externally-mounted volumes must declare ``path``: it is their only locator.
     """
     if volume.mount is None and volume.path is None:
-        msg = (
-            f"volume '{volume.slug}': 'path' is required for volumes without a"
-            " 'mount' section"
-        )
-        raise config_error(ConfigValidationErrorKind.PATH_REQUIRED, msg)
+        raise config_error(ConfigValidationErrorKind.PATH_REQUIRED, volume=volume.slug)
 
 
 Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]

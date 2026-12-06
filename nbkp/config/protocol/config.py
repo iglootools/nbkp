@@ -16,7 +16,11 @@ from typing import Any
 from pydantic import Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
-from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.errors import (
+    ConfigValidationErrorKind,
+    ReferenceKind,
+    config_error,
+)
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import SyncConfig, sync_predecessors
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
@@ -137,13 +141,10 @@ def _resolve_endpoint(
     elif parent_slug in chain:
         raise config_error(
             ConfigValidationErrorKind.CIRCULAR_EXTENDS,
-            f"Circular extends chain: {' -> '.join([*chain, parent_slug])}",
+            chain=[*chain, parent_slug],
         )
     elif parent_slug not in endpoints:
-        raise config_error(
-            ConfigValidationErrorKind.UNKNOWN_REFERENCE,
-            f"Endpoint '{slug}' extends unknown endpoint '{parent_slug}'",
-        )
+        raise _unknown_reference(ReferenceKind.EXTENDS, slug, parent_slug)
     else:
         parent = _resolve_endpoint(endpoints, parent_slug, (*chain, parent_slug))
         return _merge_endpoint(parent, ep) if is_raw_mapping(parent) else ep
@@ -157,8 +158,8 @@ def _inject_slug(slug: str, data: object) -> object:
             # commands for one volume could reach another volume's host.
             raise config_error(
                 ConfigValidationErrorKind.SLUG_MISMATCH,
-                f"Entry '{slug}' declares slug {declared!r}: omit 'slug',"
-                " or make it equal to the key the entry is declared under",
+                entry=slug,
+                declared=repr(declared),
             )
         case _ if is_raw_mapping(data) and "slug" not in data:
             return {**data, "slug": slug}
@@ -174,8 +175,14 @@ def _inject_slugs(entries: object) -> object:
     )
 
 
-def _unknown_reference(message: str) -> ValueError:
-    return config_error(ConfigValidationErrorKind.UNKNOWN_REFERENCE, message)
+def _unknown_reference(reference: ReferenceKind, referrer: str, ref: str) -> ValueError:
+    """Return the error for *referrer*'s *reference* to *ref*, which does not exist."""
+    return config_error(
+        ConfigValidationErrorKind.UNKNOWN_REFERENCE,
+        reference=reference.value,
+        referrer=referrer,
+        ref=ref,
+    )
 
 
 def _raise_first(errors: Iterable[ValueError]) -> None:
@@ -206,11 +213,11 @@ def _location_error(
 ) -> ValueError | None:
     path_a, path_b = ep_a.subdir or "", ep_b.subdir or ""
     if path_a == path_b:
-        subdir_msg = f" subdir '{ep_b.subdir}'" if ep_b.subdir else ""
         return config_error(
             ConfigValidationErrorKind.DUPLICATE_ENDPOINT_LOCATION,
-            f"Sync endpoints '{slug_a}' and '{slug_b}' both target volume"
-            f" '{ep_b.volume}'{subdir_msg}",
+            endpoints=[slug_a, slug_b],
+            volume=ep_b.volume,
+            subdir=ep_b.subdir,
         )
     elif _is_nested(path_a, path_b):
         parent, child = (
@@ -218,9 +225,9 @@ def _location_error(
         )
         return config_error(
             ConfigValidationErrorKind.NESTED_ENDPOINT,
-            f"Sync endpoint '{child}' is nested inside '{parent}' on volume"
-            f" '{ep_a.volume}': overlapping endpoint paths are not supported"
-            " because sync dependencies cannot be detected between them",
+            child=child,
+            parent=parent,
+            volume=ep_a.volume,
         )
     else:
         return None
@@ -368,9 +375,7 @@ class Config(ConfigModel):
 
     def _unknown_proxy_jump_errors(self) -> Iterator[ValueError]:
         return (
-            _unknown_reference(
-                f"Server '{slug}' references unknown proxy-jump server '{hop}'",
-            )
+            _unknown_reference(ReferenceKind.PROXY_JUMP, slug, hop)
             for slug, server in self.ssh_endpoints.items()
             for hop in server.proxy_jump_chain
             if hop not in self.ssh_endpoints
@@ -378,10 +383,7 @@ class Config(ConfigModel):
 
     def _circular_proxy_jump_errors(self) -> Iterator[ValueError]:
         return (
-            config_error(
-                ConfigValidationErrorKind.CIRCULAR_PROXY_JUMP,
-                f"Circular proxy-jump chain detected starting from server '{slug}'",
-            )
+            config_error(ConfigValidationErrorKind.CIRCULAR_PROXY_JUMP, endpoint=slug)
             for slug in self.ssh_endpoints
             if self._has_proxy_cycle(slug, frozenset())
         )
@@ -394,18 +396,14 @@ class Config(ConfigModel):
 
     def _volume_reference_errors(self) -> Iterator[ValueError]:
         yield from (
-            _unknown_reference(
-                f"Volume '{vol_slug}' references unknown ssh-endpoint '{ref}'",
-            )
+            _unknown_reference(ReferenceKind.SSH_ENDPOINT, vol_slug, ref)
             for vol_slug, vol in self.volumes.items()
             if isinstance(vol, RemoteVolume)
             for ref in [vol.ssh_endpoint, *(vol.ssh_endpoints or [])]
             if ref not in self.ssh_endpoints
         )
         yield from (
-            _unknown_reference(
-                f"Sync endpoint '{ep_slug}' references unknown volume '{ep.volume}'",
-            )
+            _unknown_reference(ReferenceKind.VOLUME, ep_slug, ep.volume)
             for ep_slug, ep in self.sync_endpoints.items()
             if ep.volume not in self.volumes
         )
@@ -423,13 +421,11 @@ class Config(ConfigModel):
 
     def _sync_reference_errors(self) -> Iterator[ValueError]:
         return (
-            _unknown_reference(
-                f"Sync '{sync_slug}' references unknown {role} endpoint '{ref}'",
-            )
+            _unknown_reference(role, sync_slug, ref)
             for sync_slug, sync in self.syncs.items()
             for role, ref in (
-                ("source", sync.source),
-                ("destination", sync.destination),
+                (ReferenceKind.SOURCE, sync.source),
+                (ReferenceKind.DESTINATION, sync.destination),
             )
             if ref not in self.sync_endpoints
         )
@@ -438,8 +434,8 @@ class Config(ConfigModel):
         return (
             config_error(
                 ConfigValidationErrorKind.SELF_SYNC,
-                f"Sync '{sync_slug}' has endpoint '{sync.source}' as both its"
-                " source and its destination",
+                sync=sync_slug,
+                endpoint=sync.source,
             )
             for sync_slug, sync in self.syncs.items()
             if sync.source == sync.destination
@@ -449,8 +445,8 @@ class Config(ConfigModel):
         return (
             config_error(
                 ConfigValidationErrorKind.SHARED_DESTINATION,
-                f"Syncs '{slug_a}' and '{slug_b}' share destination endpoint"
-                f" '{sync_a.destination}'",
+                syncs=[slug_a, slug_b],
+                endpoint=sync_a.destination,
             )
             for (slug_a, sync_a), (slug_b, sync_b) in combinations(
                 self.syncs.items(),
@@ -467,7 +463,7 @@ class Config(ConfigModel):
         except CycleError as e:
             yield config_error(
                 ConfigValidationErrorKind.CYCLIC_DEPENDENCY,
-                "Cyclic sync dependency: " + " -> ".join(e.args[1]),
+                cycle=list(e.args[1]),
             )
 
     def _cross_server_errors(self) -> Iterator[ValueError]:
@@ -486,12 +482,9 @@ class Config(ConfigModel):
         return (
             config_error(
                 ConfigValidationErrorKind.CROSS_SERVER_SYNC,
-                f"Sync '{sync_slug}' has source on"
-                f" {', '.join(src_vol.endpoint_candidates)} and destination on"
-                f" {', '.join(dst_vol.endpoint_candidates)}."
-                " Cross-server remote-to-remote syncs are not supported: both"
-                " volumes must use the same SSH endpoints, in the same order."
-                " Use two separate syncs through the local machine instead.",
+                sync=sync_slug,
+                source_endpoints=src_vol.endpoint_candidates,
+                destination_endpoints=dst_vol.endpoint_candidates,
             )
             for sync_slug, src_vol, dst_vol in volume_pairs
             if isinstance(src_vol, RemoteVolume)
@@ -506,11 +499,8 @@ class Config(ConfigModel):
         return (
             config_error(
                 ConfigValidationErrorKind.REMOTE_MERGE_FILTER,
-                f"Sync '{sync_slug}' is remote-to-remote and reads a filter file"
-                f" ({', '.join(repr(rule) for rule in rules)}). Its rsync runs on"
-                " the server, which cannot open a file on this machine. Write the"
-                " rules inline in 'filters', or use a 'dir-merge' file kept in the"
-                " source tree.",
+                sync=sync_slug,
+                rules=list(rules),
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(self.volumes[self.source_endpoint(sync).volume], RemoteVolume)
@@ -536,8 +526,8 @@ class Config(ConfigModel):
         return (
             config_error(
                 ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION,
-                f"passphrase-ids {', '.join(repr(pid) for pid in pids)} all read"
-                f" {var} with credential-provider 'env': rename all but one",
+                passphrase_ids=pids,
+                env_var=var,
             )
             for var, pids in ids_by_var.items()
             if self.credential_provider == CredentialProvider.ENV and len(pids) > 1
@@ -557,8 +547,6 @@ class Config(ConfigModel):
                     [
                         config_error(
                             ConfigValidationErrorKind.CREDENTIAL_COMMAND_REQUIRED,
-                            "credential-command is required when"
-                            " credential-provider is 'command'",
                         ),
                     ]
                     if missing_command
@@ -568,7 +556,6 @@ class Config(ConfigModel):
                     [
                         config_error(
                             ConfigValidationErrorKind.CREDENTIAL_COMMAND_PLACEHOLDER,
-                            "credential-command must contain the '{id}' placeholder",
                         ),
                     ]
                     if missing_placeholder
