@@ -21,8 +21,8 @@ and [CONTRIBUTING.md](../CONTRIBUTING.md) for every other contributor document.
 5. Activate the virtual environment:
 
    ```bash
-   # Install all the tools defined in mise.toml (python, uv, pv for the demo, ...). This does not create
-   # .venv: the first `mise run <task>` does (see below), and mise activates it from then on.
+   # Install all the tools defined in mise.toml (python, uv, pv for the demo, ...), then .venv,
+   # through the postinstall hook in mise.toml. mise activates it from then on.
    mise install
 
    # Usually unnecessary: [deps.uv] in mise.toml runs `uv sync --all-extras` automatically

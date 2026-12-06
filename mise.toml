@@ -40,6 +40,12 @@ python.uv_venv_auto = "source"
 auto = true
 run = "uv sync --all-extras"
 
+# `mise install` creates .venv too, so an editor opened on a fresh clone finds the
+# interpreter (python-tooling.md › Create .venv on mise install with a postinstall hook,
+# in iglootools/common).
+[hooks]
+postinstall = "mise deps install"
+
 [tasks.build-verify]
 description = "Fail if the built wheel carries the 0.0.0 fallback version"
 run = "uv run --no-sync iglootools python verify-version"
