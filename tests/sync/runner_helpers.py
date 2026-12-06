@@ -31,7 +31,9 @@ from nbkp.preflight import (
     VolumeStatus,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import RunOptions, SyncResult, run_all_syncs
+from nbkp.sync.orchestration import plan_syncs
 from tests.fakes import refuse_rsync, refuse_volume_command
 from tests.fixtures.config import two_volume_config
 
@@ -58,16 +60,22 @@ def run_syncs(
         "run_command": refuse_volume_command,
         **{k: v for k, v in kwargs.items() if k not in _CALLBACKS},
     }
-    resolved_endpoints: ResolvedEndpoints = options.pop("resolved_endpoints", {})
+    # Planning builds each sync's rsync command, which needs its remote endpoints.
+    resolved_endpoints: ResolvedEndpoints = options.pop(
+        "resolved_endpoints",
+        resolve_all_endpoints(config),
+    )
+    run_options = RunOptions(
+        clock=lambda: FIXED_NOW,
+        platform="linux",
+        resolved_endpoints=resolved_endpoints,
+        **options,
+    )
     return run_all_syncs(
         config,
         sync_statuses,
-        RunOptions(
-            clock=lambda: FIXED_NOW,
-            platform="linux",
-            resolved_endpoints=resolved_endpoints,
-            **options,
-        ),
+        run_options,
+        plan_syncs(config, sync_statuses, run_options),
         **callbacks,
     )
 

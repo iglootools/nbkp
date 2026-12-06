@@ -43,16 +43,20 @@ class TestBtrfsSync:
         _, sync_statuses = active_statuses(config)
         runner = FakeCommandRunner()
 
+        rsync = FakeRsync()
+
         results = run_syncs(
             config,
             sync_statuses,
             dry_run=True,
-            rsync=FakeRsync(),
+            rsync=rsync,
             run_command=runner,
         )
 
         assert results[0].success is True
+        assert results[0].dry_run is True
         assert results[0].snapshot_path is None
+        assert rsync.last_kwargs["dry_run"] is True
         assert runner.commands == []
 
     def test_btrfs_no_link_dest(self) -> None:

@@ -3,10 +3,11 @@ Sync orchestration: run every selected sync in dependency order.
 
 Decides, per sync, whether to run it, skip it (inactive or broken at
 preflight) or cancel it (an upstream did not succeed), and delegates the run
-itself to the sync's snapshot mode (:mod:`.modes`).
+itself to the sync's snapshot mode (:mod:`.modes`), which carries out the sync's
+plan: every step on a real run, only each step's read-only preview on a dry run.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -16,7 +17,8 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.sync.modes import RsyncRunner, RunContext, run_single_sync
+from nbkp.sync.modes import EXECUTE, PREVIEW, RsyncRunner, RunContext, run_single_sync
+from nbkp.sync.plan import SyncPlan, plan_sync
 from nbkp.sync.results import (
     DISABLED_FAILURES,
     RUNTIME_FAILURES,
@@ -93,24 +95,42 @@ def _cancellation(
 
 def _execute_or_skip(
     status: SyncStatus,
+    plans: Mapping[str, SyncPlan],
     upstreams: set[str],
     results: dict[str, SyncResult],
     ctx: RunContext,
+    *,
+    dry_run: bool,
 ) -> SyncResult:
-    cancellation = _cancellation(status.slug, upstreams, results, dry_run=ctx.dry_run)
+    cancellation = _cancellation(status.slug, upstreams, results, dry_run=dry_run)
     if cancellation is not None:
         return cancellation
     elif status.active:
-        return run_single_sync(status, ctx)
+        return _attempt(status, plans[status.slug], ctx, dry_run=dry_run)
     else:
         # With cascade errors, status.errors is self-describing: sync-level
         # errors plus pointers to the inactive lower layers.
         return SyncResult.skipped(
             status.slug,
-            dry_run=ctx.dry_run,
+            dry_run=dry_run,
             failure=_skip_kind(status),
             preflight_errors=tuple(status.errors),
         )
+
+
+def _attempt(
+    status: SyncStatus,
+    plan: SyncPlan,
+    ctx: RunContext,
+    *,
+    dry_run: bool,
+) -> SyncResult:
+    """Carry out *plan*, or on a dry run each step's preview, labelling the result."""
+    match dry_run:
+        case True:
+            return run_single_sync(status, plan, ctx, PREVIEW).as_dry_run()
+        case False:
+            return run_single_sync(status, plan, ctx, EXECUTE)
 
 
 @dataclass(frozen=True)
@@ -149,10 +169,29 @@ def select_syncs(
     }
 
 
+def plan_syncs(
+    config: Config,
+    sync_statuses: dict[str, SyncStatus],
+    options: RunOptions,
+) -> dict[str, SyncPlan]:
+    """Return the plan of each sync *options* selects and preflight found active."""
+    return {
+        slug: plan_sync(
+            status,
+            config,
+            options.resolved_endpoints,
+            prune=options.prune,
+        )
+        for slug, status in select_syncs(sync_statuses, options).items()
+        if status.active
+    }
+
+
 def run_all_syncs(
     config: Config,
     sync_statuses: dict[str, SyncStatus],
     options: RunOptions,
+    plans: Mapping[str, SyncPlan],
     *,
     on_rsync_output: Callable[[str], None] | None = None,
     on_sync_start: Callable[[str], None] | None = None,
@@ -161,7 +200,8 @@ def run_all_syncs(
     """
     Run all (or selected) syncs in dependency order.
 
-    Expects pre-computed sync statuses from ``check_all_syncs``.
+    Expects pre-computed sync statuses from ``check_all_syncs``, and the plan of each
+    selected active sync from :func:`plan_syncs`, which each carries out.
     """
     selected = select_syncs(sync_statuses, options)
     selected_syncs = {s: config.syncs[s] for s in selected}
@@ -188,9 +228,11 @@ def run_all_syncs(
             on_sync_start(slug)
         result = _execute_or_skip(
             selected[slug],
+            plans,
             predecessors.get(slug, set()),
             results,
             ctx,
+            dry_run=options.dry_run,
         )
         results[slug] = result
         if on_sync_end:

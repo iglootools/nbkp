@@ -401,8 +401,9 @@ Domain cores:
 
 - **`sync/`** — rsync command building (`rsync.py`), each sync's plan of steps
   (`plan.py`, whose commands `run --dry-run` previews), orchestration and
-  results (`orchestration.py`, `results.py`), and one module per snapshot mode
-  in `modes/` (`plain`, `btrfs`, `hardlink`).
+  results (`orchestration.py`, `results.py`), and in `modes/` how a plan is
+  carried out: step by step, or only each step's read-only preview on a dry run
+  (`steps.py`), with the steps of each snapshot mode (`btrfs`, `hardlink`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
 

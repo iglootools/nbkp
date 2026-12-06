@@ -237,7 +237,7 @@ class SyncResult(BaseModel):
     def succeeded(
         slug: str,
         *,
-        dry_run: bool,
+        dry_run: bool = False,
         proc: subprocess.CompletedProcess[str],
         snapshot_path: str | None = None,
         pruned_paths: tuple[str, ...] | None = None,
@@ -263,7 +263,7 @@ class SyncResult(BaseModel):
     def failed(
         slug: str,
         *,
-        dry_run: bool,
+        dry_run: bool = False,
         failure: SyncFailureKind,
         snapshot_failure: SnapshotFailure | None = None,
         transport_error: str | None = None,
@@ -327,6 +327,15 @@ class SyncResult(BaseModel):
             failure=failure,
             cancelled_by=upstream,
         )
+
+    def as_dry_run(self) -> SyncResult:
+        """
+        Return a copy labelled as a dry run's.
+
+        A sync's steps build the result a run gives; the run labels it when it only
+        previewed them.
+        """
+        return self.model_copy(update={"dry_run": True})
 
     def with_warnings(self, warnings: tuple[SyncWarning, ...]) -> SyncResult:
         """Return a copy with *warnings* appended."""

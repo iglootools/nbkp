@@ -77,18 +77,20 @@ def rsync_step(
     *,
     dest_suffix: str | None,
     link_dest: str | None = None,
+    dry_run: bool,
 ) -> subprocess.CompletedProcess[str] | SyncResult:
     """
     Run rsync; a failed :class:`SyncResult` when it does not succeed.
 
-    Exit code 24 (files vanished during the transfer) succeeds when the sync's
-    ``vanished-files`` is ``warn``; :func:`_rsync_warnings` then reports it.
+    *dry_run* runs ``rsync --dry-run``, the step's read-only preview. Exit code 24
+    (files vanished during the transfer) succeeds when the sync's ``vanished-files``
+    is ``warn``; :func:`_rsync_warnings` then reports it.
     """
     try:
         proc = ctx.rsync(
             sync,
             ctx.config,
-            dry_run=ctx.dry_run,
+            dry_run=dry_run,
             link_dest=link_dest,
             progress=ctx.progress,
             on_output=ctx.on_rsync_output,
@@ -101,14 +103,12 @@ def rsync_step(
     except ssh_connection_errors() as e:
         return SyncResult.failed(
             sync.slug,
-            dry_run=ctx.dry_run,
             failure=SyncFailureKind.RSYNC,
             transport_error=str(e),
         )
     if not _rsync_accepted(sync, proc.returncode):
         return SyncResult.failed(
             sync.slug,
-            dry_run=ctx.dry_run,
             failure=SyncFailureKind.RSYNC,
             rsync_exit_code=proc.returncode,
             output=_rsync_output(proc),
@@ -144,7 +144,6 @@ def _rsync_warnings(proc: subprocess.CompletedProcess[str]) -> tuple[SyncWarning
 def rsync_succeeded(
     sync: SyncConfig,
     proc: subprocess.CompletedProcess[str],
-    ctx: RunContext,
     *,
     snapshot_path: str | None = None,
     pruned_paths: tuple[str, ...] | None = None,
@@ -157,7 +156,6 @@ def rsync_succeeded(
     """
     return SyncResult.succeeded(
         sync.slug,
-        dry_run=ctx.dry_run,
         proc=proc,
         snapshot_path=snapshot_path,
         pruned_paths=pruned_paths,
@@ -178,7 +176,6 @@ def _rsync_output(proc: subprocess.CompletedProcess[str]) -> str:
 def failed_after_rsync(
     sync: SyncConfig,
     proc: subprocess.CompletedProcess[str],
-    ctx: RunContext,
     failure: SyncFailureKind,
     error: SnapshotOperationError,
 ) -> SyncResult:
@@ -189,7 +186,6 @@ def failed_after_rsync(
     """
     return SyncResult.failed(
         sync.slug,
-        dry_run=ctx.dry_run,
         failure=failure,
         snapshot_failure=SnapshotFailure.from_error(error),
         rsync_exit_code=proc.returncode,
@@ -256,7 +252,6 @@ def publish_snapshot(
         return failed_after_rsync(
             sync,
             proc,
-            ctx,
             SyncFailureKind.SYMLINK,
             e,
         )
@@ -264,7 +259,6 @@ def publish_snapshot(
     return rsync_succeeded(
         sync,
         proc,
-        ctx,
         snapshot_path=snapshot_path,
         pruned_paths=pruned,
         warnings=warnings,
