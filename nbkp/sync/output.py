@@ -16,7 +16,14 @@ from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.snapshots.output import retention_display as _retention_display
-from nbkp.sync.results import SyncOutcome, SyncResult, SyncWarning, SyncWarningKind
+from nbkp.sync.results import (
+    SnapshotFailure,
+    SyncFailureKind,
+    SyncOutcome,
+    SyncResult,
+    SyncWarning,
+    SyncWarningKind,
+)
 from nbkp.sync.rsync import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -208,7 +215,11 @@ def _result_details(
     resolved_endpoints: ResolvedEndpoints,
 ) -> list[str]:
     return [
-        *([f"Error: {r.detail}"] if r.detail else []),
+        *(
+            [f"Error: {message}"]
+            if (message := sync_failure_message(r)) is not None
+            else []
+        ),
         *([_skip_reason(r)] if r.outcome is SyncOutcome.SKIPPED else []),
         *(
             [
@@ -266,6 +277,58 @@ def build_human_results_sections(
     return [table]
 
 
+def sync_failure_message(result: SyncResult) -> str | None:
+    """
+    Render the sentence that says why a sync failed or was cancelled.
+
+    ``None`` for a sync that succeeded or was skipped: the skip reason is rendered
+    from its preflight errors.
+    """
+    match result.failure:
+        case (
+            None
+            | SyncFailureKind.INACTIVE
+            | SyncFailureKind.DRY_RUN_PENDING
+            | SyncFailureKind.PREFLIGHT
+            | SyncFailureKind.DISABLED
+        ):
+            return None
+        case SyncFailureKind.RSYNC:
+            return (
+                result.transport_error
+                if result.transport_error is not None
+                else f"rsync exited with code {result.rsync_exit_code}"
+            )
+        case SyncFailureKind.MKDIR:
+            return f"Failed to create snapshot dir: {_step_failure(result)}"
+        case SyncFailureKind.SNAPSHOT:
+            return f"Snapshot failed: {_step_failure(result)}"
+        case SyncFailureKind.SYMLINK:
+            return f"Symlink update failed: {_step_failure(result)}"
+        case SyncFailureKind.ORPHAN_CLEANUP:
+            return f"Failed to remove an orphaned snapshot: {_step_failure(result)}"
+        case SyncFailureKind.UPSTREAM_FAILED:
+            return f"Cancelled: upstream sync '{result.cancelled_by}' failed"
+        case SyncFailureKind.UPSTREAM_SKIPPED:
+            return f"Cancelled: upstream sync '{result.cancelled_by}' skipped"
+        case SyncFailureKind.UPSTREAM_DISABLED:
+            return f"Cancelled: upstream sync '{result.cancelled_by}' is disabled"
+
+
+def _step_failure(result: SyncResult) -> str:
+    match result.snapshot_failure:
+        case SnapshotFailure(latest=str() as latest) as failure:
+            name = failure.path.rsplit("/", 1)[-1]
+            return (
+                f"{failure.op} failed for {failure.path}: new snapshot {name} would"
+                f" not be after the latest snapshot {latest}; is the clock behind?"
+            )
+        case SnapshotFailure() as failure:
+            return f"{failure.op} failed for {failure.path}: {failure.stderr}"
+        case None:
+            return "unknown error"
+
+
 def sync_warning_message(warning: SyncWarning) -> str:
     """Render the sentence that says what went wrong without failing the sync."""
     match warning.kind:
@@ -293,10 +356,12 @@ def sync_result_json(result: SyncResult) -> dict[str, object]:
     """
     Return a sync result for ``-o json``.
 
-    Each warning keeps its kind and facts, and gains its rendered ``message``.
+    The result's ``detail`` is its rendered failure (see :func:`sync_failure_message`),
+    and each warning keeps its kind and facts, and gains its rendered ``message``.
     """
     return {
         **result.model_dump(mode="json"),
+        "detail": sync_failure_message(result),
         "warnings": [
             {
                 **w.model_dump(mode="json", exclude_none=True),

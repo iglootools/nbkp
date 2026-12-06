@@ -66,7 +66,7 @@ def _btrfs_dry_run_check(
             proc,
             ctx,
             SyncFailureKind.SNAPSHOT,
-            f"Snapshot failed: {e}",
+            e,
         )
     else:
         return rsync_succeeded(sync, proc, ctx)
@@ -108,7 +108,7 @@ def _btrfs_post_rsync(
             proc,
             ctx,
             SyncFailureKind.SNAPSHOT,
-            f"Snapshot failed: {e}",
+            e,
         )
     return publish_snapshot(
         sync,

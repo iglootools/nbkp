@@ -25,7 +25,7 @@ def _failed() -> SyncResult:
         "s",
         dry_run=False,
         failure=SyncFailureKind.RSYNC,
-        detail="boom",
+        transport_error="boom",
     )
 
 
@@ -162,4 +162,4 @@ class TestSyncResultModel:
     def test_assignment_rejected(self) -> None:
         result = _success()
         with pytest.raises(ValueError, match="frozen"):
-            result.detail = "x"
+            result.transport_error = "x"

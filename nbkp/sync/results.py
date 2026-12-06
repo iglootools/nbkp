@@ -7,7 +7,11 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
 from nbkp.policy import Severity, Strictness, classify_severity
 from nbkp.preflight import SyncErrorKind
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshots.errors import (
+    SnapshotOp,
+    SnapshotOperationError,
+    SnapshotOutOfOrderError,
+)
 
 
 class SyncOutcome(StrEnum):
@@ -145,13 +149,42 @@ class SyncWarning(BaseModel):
         return cls(kind=kind, op=error.op, path=error.path, stderr=error.stderr.strip())
 
 
+class SnapshotFailure(BaseModel):
+    """
+    The facts of the snapshot step that failed a sync.
+
+    *op*, *path* and *stderr* come from the :class:`SnapshotOperationError` the step
+    raised; *latest* is set when the new snapshot would not have come after the latest
+    one, which it names. The message users see is rendered by ``nbkp.sync.output``.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    op: SnapshotOp
+    path: str
+    stderr: str = ""
+    latest: str | None = None
+
+    @classmethod
+    def from_error(cls, error: SnapshotOperationError) -> SnapshotFailure:
+        """Return the facts of the snapshot step that raised *error*."""
+        return cls(
+            op=error.op,
+            path=error.path,
+            stderr=error.stderr.strip(),
+            latest=error.latest if isinstance(error, SnapshotOutOfOrderError) else None,
+        )
+
+
 class SyncResult(BaseModel):
     """
     The result of one sync.
 
-    ``failure`` says why a sync did not succeed and determines ``outcome``; ``detail``
-    describes a failed or cancelled step, and ``preflight_errors`` the errors that kept
-    a skipped sync from running. Prefer the constructors (:meth:`succeeded`,
+    ``failure`` says why a sync did not succeed and determines ``outcome``;
+    ``snapshot_failure`` and ``transport_error`` hold the facts of a failed step,
+    ``cancelled_by`` the upstream of a cancelled sync, and ``preflight_errors`` the
+    errors that kept a skipped sync from running. The message users see is rendered
+    by ``nbkp.sync.output``. Prefer the constructors (:meth:`succeeded`,
     :meth:`failed`, :meth:`skipped`, :meth:`cancelled`), which keep the two consistent.
     """
 
@@ -167,7 +200,12 @@ class SyncResult(BaseModel):
     failure: SyncFailureKind | None = None
     cancelled_by: str | None = None
     """For a cancelled sync, the upstream sync whose result caused it."""
-    detail: str | None = None
+    snapshot_failure: SnapshotFailure | None = None
+    """For a sync failed in a snapshot step (``MKDIR``, ``SNAPSHOT``, ``SYMLINK``,
+    ``ORPHAN_CLEANUP``), what failed and where."""
+    transport_error: str | None = None
+    """For an ``RSYNC`` failure that kept rsync from running (SSH, spawn), the
+    error's message."""
     preflight_errors: tuple[SyncErrorKind, ...] = ()
     """For a skipped sync, its preflight errors (cascade pointers included)."""
     snapshot_path: str | None = None
@@ -227,7 +265,8 @@ class SyncResult(BaseModel):
         *,
         dry_run: bool,
         failure: SyncFailureKind,
-        detail: str,
+        snapshot_failure: SnapshotFailure | None = None,
+        transport_error: str | None = None,
         rsync_exit_code: int = -1,
         output: str = "",
         warnings: tuple[SyncWarning, ...] = (),
@@ -235,8 +274,9 @@ class SyncResult(BaseModel):
         """
         Return the result of a sync that ran and failed at the step *failure* names.
 
-        *detail* describes the failure; *rsync_exit_code* and *output* are rsync's,
-        when rsync ran.
+        *snapshot_failure* holds the facts of a failed snapshot step, and
+        *transport_error* the error that kept rsync from running; *rsync_exit_code*
+        and *output* are rsync's, when rsync ran.
         """
         return SyncResult(
             sync_slug=slug,
@@ -245,7 +285,8 @@ class SyncResult(BaseModel):
             rsync_exit_code=rsync_exit_code,
             output=output,
             failure=failure,
-            detail=detail,
+            snapshot_failure=snapshot_failure,
+            transport_error=transport_error,
             warnings=warnings,
         )
 
@@ -277,23 +318,14 @@ class SyncResult(BaseModel):
         """
         Return the result of a sync cancelled because *upstream* did not succeed.
 
-        *failure* says whether *upstream* failed, was skipped or is disabled; the
-        detail message names it.
+        *failure* says whether *upstream* failed, was skipped or is disabled.
         """
-        match failure:
-            case SyncFailureKind.UPSTREAM_FAILED:
-                reason = "failed"
-            case SyncFailureKind.UPSTREAM_DISABLED:
-                reason = "is disabled"
-            case _:
-                reason = "skipped"
         return SyncResult(
             sync_slug=slug,
             outcome=SyncOutcome.CANCELLED,
             dry_run=dry_run,
             failure=failure,
             cancelled_by=upstream,
-            detail=f"Cancelled: upstream sync '{upstream}' {reason}",
         )
 
     def with_warnings(self, warnings: tuple[SyncWarning, ...]) -> SyncResult:

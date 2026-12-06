@@ -21,14 +21,17 @@ from nbkp.snapshots.errors import SnapshotOp
 from nbkp.sync.output import (
     build_human_results_sections,
     build_run_preview_sections,
+    sync_failure_message,
     sync_result_json,
 )
 from nbkp.sync.results import (
+    SnapshotFailure,
     SyncFailureKind,
     SyncResult,
     SyncWarning,
     SyncWarningKind,
 )
+from tests.fakes import completed
 from tests.fixtures.config import two_volume_config
 from tests.fixtures.preflight import btrfs_config, local_vol_statuses, sync_status
 from tests.sync.runner_helpers import make_local_config, make_snapshot_config
@@ -160,7 +163,6 @@ class TestRunResultsMarkupSafety:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            detail="rsync exited with code 23",
             rsync_exit_code=23,
             output=self.RSYNC_ERROR,
         )
@@ -173,7 +175,11 @@ class TestRunResultsMarkupSafety:
             "s",
             dry_run=False,
             failure=SyncFailureKind.SNAPSHOT,
-            detail="Snapshot failed: mkdir '/mnt/x[1]' failed",
+            snapshot_failure=SnapshotFailure(
+                op=SnapshotOp.CREATE,
+                path="/mnt/x[1]",
+                stderr="failed",
+            ),
         )
         assert "/mnt/x[1]" in self._render_with_markup([result])
 
@@ -205,7 +211,6 @@ class TestRunResultsFailedOutput:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            detail="rsync exited with code 23",
             rsync_exit_code=23,
             output="\n".join([*progress, error]) + "\n",
         )
@@ -251,7 +256,6 @@ class TestRunResultsWarnings:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            detail="rsync exited with code 23",
             warnings=(
                 SyncWarning(
                     kind=SyncWarningKind.SNAPSHOT_DIR_CLEANUP,
@@ -362,3 +366,65 @@ class TestRunResultsSnapshot:
         text = self._render(make_snapshot_config(), self._succeeded())
         assert "Snapshot:" not in text
         assert "Pruned:" not in text
+
+
+class TestSyncFailureMessage:
+    def test_rsync_exit_code_is_worded(self) -> None:
+        result = SyncResult.failed(
+            "s",
+            dry_run=False,
+            failure=SyncFailureKind.RSYNC,
+            rsync_exit_code=23,
+        )
+        assert sync_failure_message(result) == "rsync exited with code 23"
+
+    def test_transport_error_is_shown_as_is(self) -> None:
+        result = SyncResult.failed(
+            "s",
+            dry_run=False,
+            failure=SyncFailureKind.RSYNC,
+            transport_error="Connection refused",
+        )
+        assert sync_failure_message(result) == "Connection refused"
+
+    def test_snapshot_not_after_latest_asks_about_the_clock(self) -> None:
+        result = SyncResult.failed(
+            "s",
+            dry_run=False,
+            failure=SyncFailureKind.SNAPSHOT,
+            snapshot_failure=SnapshotFailure(
+                op=SnapshotOp.CREATE,
+                path="/dst/snapshots/2026-01-01T00:00:00.000Z",
+                latest="2026-01-02T00:00:00.000Z",
+            ),
+        )
+        assert sync_failure_message(result) == (
+            "Snapshot failed: create failed for"
+            " /dst/snapshots/2026-01-01T00:00:00.000Z: new snapshot"
+            " 2026-01-01T00:00:00.000Z would not be after the latest snapshot"
+            " 2026-01-02T00:00:00.000Z; is the clock behind?"
+        )
+
+    def test_cancellation_names_the_upstream(self) -> None:
+        result = SyncResult.cancelled(
+            "b",
+            dry_run=False,
+            failure=SyncFailureKind.UPSTREAM_DISABLED,
+            upstream="a",
+        )
+        assert sync_failure_message(result) == (
+            "Cancelled: upstream sync 'a' is disabled"
+        )
+
+    def test_a_success_has_none(self) -> None:
+        result = SyncResult.succeeded("s", dry_run=False, proc=completed(0))
+        assert sync_failure_message(result) is None
+
+    def test_json_carries_the_rendered_detail(self) -> None:
+        result = SyncResult.failed(
+            "s",
+            dry_run=False,
+            failure=SyncFailureKind.RSYNC,
+            rsync_exit_code=23,
+        )
+        assert sync_result_json(result)["detail"] == "rsync exited with code 23"

@@ -18,7 +18,13 @@ from nbkp.sync.modes.common import (
     rsync_step,
     rsync_succeeded,
 )
-from nbkp.sync.results import SyncFailureKind, SyncResult, SyncWarning, SyncWarningKind
+from nbkp.sync.results import (
+    SnapshotFailure,
+    SyncFailureKind,
+    SyncResult,
+    SyncWarning,
+    SyncWarningKind,
+)
 from nbkp.sync.rsync import hard_link_dest_suffix, hard_link_link_dest
 
 
@@ -91,7 +97,7 @@ def _cleanup_orphans(
                     sync.slug,
                     dry_run=ctx.dry_run,
                     failure=SyncFailureKind.ORPHAN_CLEANUP,
-                    detail=f"Failed to remove an orphaned snapshot: {e}",
+                    snapshot_failure=SnapshotFailure.from_error(e),
                 )
             case _:
                 return (SyncWarning.snapshot_failed(SyncWarningKind.ORPHAN_CLEANUP, e),)
@@ -139,7 +145,7 @@ def _prepare_snapshot_dir(
             sync.slug,
             dry_run=ctx.dry_run,
             failure=SyncFailureKind.MKDIR,
-            detail=f"Failed to create snapshot dir: {e}",
+            snapshot_failure=SnapshotFailure.from_error(e),
         )
 
 

@@ -7,6 +7,7 @@ from tests.fakes import FakeCommandRunner, FakeRsync, completed
 from tests.sync.runner_helpers import (
     NEW_SNAPSHOT_NAME,
     active_statuses,
+    latest_refused,
     make_snapshot_config,
     run_syncs,
 )
@@ -195,7 +196,7 @@ class TestHardLinkSync:
         )
 
         assert results[0].failure == SyncFailureKind.MKDIR
-        assert "is the clock behind?" in (results[0].detail or "")
+        assert latest_refused(results[0]) == NEW_SNAPSHOT_NAME
         assert rsync.calls == []
         assert runner.commands == []
 
@@ -218,7 +219,7 @@ class TestHardLinkSync:
         results = run_syncs(config, statuses, rsync=rsync, run_command=runner)
 
         assert results[0].failure == SyncFailureKind.MKDIR
-        assert "is the clock behind?" in (results[0].detail or "")
+        assert latest_refused(results[0]) == NEW_SNAPSHOT_NAME
         assert runner.commands_starting_with("mkdir") == []
         assert runner.commands_starting_with("ln") == []
         assert rsync.calls == []

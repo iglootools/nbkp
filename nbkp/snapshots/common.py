@@ -28,6 +28,7 @@ from nbkp.remote.probes import VolumeReadError, list_snapshot_dir, read_symlink
 from nbkp.snapshots.errors import (
     SnapshotOp,
     SnapshotOperationError,
+    SnapshotOutOfOrderError,
     SnapshotPruneError,
     local_fs_op,
     run_checked,
@@ -83,7 +84,8 @@ def ensure_after_latest(
     manual change) would move ``latest`` back in time, and the next run
     would delete every complete snapshot taken before as an orphan.  A
     name equal to ``latest``'s would reuse the latest complete snapshot.
-    Either way the sync must fail instead.
+    Either way the sync must fail instead: raises
+    :class:`~nbkp.snapshots.errors.SnapshotOutOfOrderError`.
     """
     snapshot = create_snapshot_timestamp(
         now,
@@ -92,11 +94,7 @@ def ensure_after_latest(
     )
     if latest is not None and snapshot.timestamp <= latest.timestamp:
         path = f"{snapshots_dir(sync, config)}/{snapshot.name}"
-        msg = (
-            f"new snapshot {snapshot.name} would not be after the latest "
-            f"snapshot {latest.name}; is the clock behind?"
-        )
-        raise SnapshotOperationError(op, path, msg)
+        raise SnapshotOutOfOrderError(op, path, latest.name)
 
 
 def list_snapshots(

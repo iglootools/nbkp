@@ -71,7 +71,6 @@ def run_results(config: Config) -> list[SyncResult]:
                 " were not transferred (code 23)\n"
             ),
             failure=SyncFailureKind.RSYNC,
-            detail="rsync exited with code 23",
         ),
     ]
 

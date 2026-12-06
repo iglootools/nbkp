@@ -245,3 +245,9 @@ def inactive_statuses(
         for name, sync in config.syncs.items()
     }
     return {}, sync_statuses
+
+
+def latest_refused(result: SyncResult) -> str | None:
+    """Return the latest snapshot a sync's new one would not have come after."""
+    failure = result.snapshot_failure
+    return failure.latest if failure is not None else None

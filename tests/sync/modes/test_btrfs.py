@@ -7,6 +7,7 @@ from tests.fakes import FakeCommandRunner, FakeRsync, completed
 from tests.sync.runner_helpers import (
     NEW_SNAPSHOT_NAME,
     active_statuses,
+    latest_refused,
     make_remote_same_server_btrfs_config,
     make_snapshot_config,
     run_syncs,
@@ -153,7 +154,7 @@ class TestBtrfsSync:
         )
 
         assert results[0].failure == SyncFailureKind.SNAPSHOT
-        assert "is the clock behind?" in (results[0].detail or "")
+        assert latest_refused(results[0]) == later.name
         assert runner.commands_starting_with("btrfs", "subvolume", "snapshot") == []
         assert runner.commands_starting_with("ln") == []
 

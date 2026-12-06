@@ -48,6 +48,22 @@ class SnapshotOperationError(Exception):
         super().__init__(f"{op.value} failed for {path}: {stderr.strip()}")
 
 
+class SnapshotOutOfOrderError(SnapshotOperationError):
+    """
+    A new snapshot would not sort after the latest one, so it was not taken.
+
+    Snapshot names are timestamps, so this means the clock is behind (or has not
+    moved since the latest snapshot). ``latest`` names the latest snapshot; the
+    message users see is rendered at the edge.
+    """
+
+    def __init__(self, op: SnapshotOp, path: str, latest: str) -> None:
+        """Build the error from the refused operation, its path and the latest name."""
+        super().__init__(op, path, "")
+        self.latest = latest
+        self.args = (f"{op.value} refused for {path}: not after {latest}",)
+
+
 class SnapshotPruneError(SnapshotOperationError):
     """
     A deletion failed partway through pruning.
