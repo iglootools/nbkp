@@ -419,7 +419,9 @@ Domain cores:
 
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting
-  (`quoting.py`), and the `backup.sh.j2` template.
+  (`quoting.py`), the `backup.sh.j2` template, the mountpoints of volumes
+  without a path (`mountpoints.py`), and the messages `nbkp sh` prints
+  (`output.py`).
 
 Outside the runtime layers, `demo/` implements `nbkp demo`:
 

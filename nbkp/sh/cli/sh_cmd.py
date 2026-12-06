@@ -19,11 +19,17 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.sh import (
-    DiscoveredMountpoints,
     ScriptOptions,
     VolumeWithoutPathError,
     discover_mountpoints,
     generate_script,
+)
+from nbkp.sh.output import (
+    format_discovered_mountpoint,
+    format_relative_needs_output_file,
+    format_volume_without_path,
+    format_write_failed,
+    format_written,
 )
 
 
@@ -97,10 +103,7 @@ def sh_cmd(
     actual commands before letting anything touch your data.
     """
     if (relative_src or relative_dst) and output_file is None:
-        typer.echo(
-            "Error: --relative-src/--relative-dst require --output-file",
-            err=True,
-        )
+        typer.echo(format_relative_needs_output_file(), err=True)
         raise typer.Exit(2)
 
     runtime = runtime_of(ctx)
@@ -130,26 +133,17 @@ def sh_cmd(
     except VolumeWithoutPathError as e:
         # A configuration error, as far as sh can tell: the volume has no
         # path, and no mountpoint was found to stand in for it.
-        typer.echo(_format_volume_without_path(e, mountpoints), err=True)
+        typer.echo(format_volume_without_path(e, mountpoints), err=True)
         raise typer.Exit(2) from e
     for slug, path in mountpoints.discovered.items():
-        typer.echo(
-            f"Volume '{slug}' has no 'path': using its current mountpoint {path}."
-            " Generate the script again if the drive is mounted elsewhere.",
-            err=True,
-        )
+        typer.echo(format_discovered_mountpoint(slug, path), err=True)
     if output_file is not None:
         try:
             write_script_file(output_file, script)
         except OSError as e:
-            typer.echo(
-                f"Error: cannot write {display_path(output_file)}:"
-                f" {e.strerror or e}. Make its directory writable, or pick"
-                " another --output-file.",
-                err=True,
-            )
+            typer.echo(format_write_failed(display_path(output_file), e), err=True)
             raise typer.Exit(1) from e
-        typer.echo(f"Written to {display_path(output_file)}", err=True)
+        typer.echo(format_written(display_path(output_file)), err=True)
     else:
         typer.echo(script)
 
@@ -172,20 +166,3 @@ def write_script_file(path: Path, script: str) -> None:
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-
-
-def _format_volume_without_path(
-    error: VolumeWithoutPathError,
-    mountpoints: DiscoveredMountpoints,
-) -> str:
-    reason = mountpoints.unresolved.get(error.volume_slug, "it was not probed")
-    return (
-        f"Error: volume '{error.volume_slug}' has no 'path', and its mountpoint"
-        f" could not be found because {reason}. Generated scripts do not manage"
-        " mounts, so they need each volume's mountpoint when they are generated:"
-        " mount it with 'nbkp disks mount' and generate the script again. For a"
-        " mountpoint that never changes, add an fstab entry that mounts the drive"
-        " at a fixed path and set 'path' to it; setting 'path' alone does not"
-        " move the mountpoint udisks picks. See 'Mount-point models' in the usage"
-        " guide."
-    )

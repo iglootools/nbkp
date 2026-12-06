@@ -1,7 +1,7 @@
 """Tests for finding mount-managed volumes' mountpoints when a script is generated."""
 
 from nbkp.config import Config, LocalVolume, MountConfig, RemoteVolume, SshEndpoint
-from nbkp.sh import discover_mountpoints
+from nbkp.sh import MountpointErrorKind, UnresolvedMountpoint, discover_mountpoints
 from tests.fakes import FakeCommandRunner, completed
 from tests.sh.test_sh import mount_managed_config
 
@@ -31,7 +31,9 @@ class TestDiscoverMountpoints:
         result = discover_mountpoints(mount_managed_config(), {}, run=run)
 
         assert result.config.volumes["dst"].path is None
-        assert result.unresolved == {"dst": "it is not mounted"}
+        assert result.unresolved == {
+            "dst": UnresolvedMountpoint(MountpointErrorKind.NOT_MOUNTED),
+        }
 
     def test_a_failed_probe_is_unresolved_not_unmounted(self) -> None:
         run = FakeCommandRunner().on(
@@ -41,8 +43,14 @@ class TestDiscoverMountpoints:
 
         result = discover_mountpoints(mount_managed_config(), {}, run=run)
 
-        assert result.unresolved["dst"].startswith("its mount state could not be read")
-        assert "permission denied" in result.unresolved["dst"]
+        assert result.unresolved == {
+            "dst": UnresolvedMountpoint(
+                MountpointErrorKind.PROBE_FAILED,
+                command="findmnt",
+                exit_code=1,
+                stderr="findmnt: permission denied",
+            ),
+        }
 
     def test_a_missing_local_tool_is_named(self) -> None:
         run = FakeCommandRunner().on(
@@ -52,14 +60,24 @@ class TestDiscoverMountpoints:
 
         result = discover_mountpoints(mount_managed_config(), {}, run=run)
 
-        assert result.unresolved == {"dst": "findmnt is not installed"}
+        assert result.unresolved == {
+            "dst": UnresolvedMountpoint(
+                MountpointErrorKind.TOOL_NOT_INSTALLED,
+                command="findmnt",
+            ),
+        }
 
     def test_an_unreachable_host_is_unresolved(self) -> None:
         run = FakeCommandRunner().on("findmnt", returns=TimeoutError("timed out"))
 
         result = discover_mountpoints(mount_managed_config(), {}, run=run)
 
-        assert result.unresolved == {"dst": "its host could not be reached: timed out"}
+        assert result.unresolved == {
+            "dst": UnresolvedMountpoint(
+                MountpointErrorKind.UNREACHABLE,
+                error="timed out",
+            ),
+        }
 
     def test_a_volume_with_a_path_is_not_probed(self) -> None:
         run = _mounted_at(_MOUNTPOINT)

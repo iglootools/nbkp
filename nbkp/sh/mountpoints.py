@@ -12,12 +12,44 @@ generated again.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import StrEnum
 
 from nbkp.config import Config, MountConfig, Volume
 from nbkp.disks import DeviceProbeError, resolve_effective_path
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.errors import describe_error, ssh_connection_errors
+
+
+class MountpointErrorKind(StrEnum):
+    """Why no mountpoint was found for a mount-managed volume without a path."""
+
+    NOT_MOUNTED = "not-mounted"
+    PROBE_FAILED = "probe-failed"
+    """The volume's mount state could not be read."""
+    TOOL_NOT_INSTALLED = "tool-not-installed"
+    """A local probe tool (``lsblk``, ``findmnt``) is not installed."""
+    UNREACHABLE = "unreachable"
+
+
+@dataclass(frozen=True)
+class UnresolvedMountpoint:
+    """
+    Why no mountpoint was found for a volume, with the facts that explain it.
+
+    Each field is set only for the kind it applies to; the text users see is
+    rendered by ``nbkp.sh.output``.
+    """
+
+    kind: MountpointErrorKind
+    command: str | None = None
+    """``PROBE_FAILED``: the probe that failed; ``TOOL_NOT_INSTALLED``: the tool."""
+    exit_code: int | None = None
+    """``PROBE_FAILED``: the probe's exit status."""
+    stderr: str | None = None
+    """``PROBE_FAILED``: the probe's stderr."""
+    error: str | None = None
+    """``UNREACHABLE``: the first line of the connection error."""
 
 
 @dataclass(frozen=True)
@@ -27,8 +59,8 @@ class DiscoveredMountpoints:
     config: Config
     discovered: Mapping[str, str]
     """Volume slug to the mountpoint found for it, now its ``path`` in ``config``."""
-    unresolved: Mapping[str, str]
-    """Volume slug to why no mountpoint was found, worded to follow "because"."""
+    unresolved: Mapping[str, UnresolvedMountpoint]
+    """Volume slug to why no mountpoint was found."""
 
 
 def discover_mountpoints(
@@ -50,12 +82,12 @@ def discover_mountpoints(
     ``unresolved`` says why. Generating the script then fails on it as before.
     """
     discovered: dict[str, str] = {}
-    unresolved: dict[str, str] = {}
+    unresolved: dict[str, UnresolvedMountpoint] = {}
     for volume, mount in _volumes_to_probe(config, resolved_endpoints):
         match _probe(volume, mount, resolved_endpoints, run):
             case str() as path:
                 discovered[volume.slug] = path
-            case _Unresolved(reason):
+            case UnresolvedMountpoint() as reason:
                 unresolved[volume.slug] = reason
     return DiscoveredMountpoints(
         config=_with_paths(config, discovered),
@@ -64,27 +96,37 @@ def discover_mountpoints(
     )
 
 
-@dataclass(frozen=True)
-class _Unresolved:
-    reason: str
-
-
 def _probe(
     volume: Volume,
     mount: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner,
-) -> str | _Unresolved:
+) -> str | UnresolvedMountpoint:
     try:
         path = resolve_effective_path(volume, mount, resolved_endpoints, run=run)
     except DeviceProbeError as e:
-        return _Unresolved(f"its mount state could not be read: {e}")
+        return UnresolvedMountpoint(
+            MountpointErrorKind.PROBE_FAILED,
+            command=e.command,
+            exit_code=e.returncode,
+            stderr=e.stderr,
+        )
     except FileNotFoundError as e:
         # A local probe whose tool (lsblk, findmnt) is not installed.
-        return _Unresolved(f"{e.filename or 'a probe tool'} is not installed")
+        return UnresolvedMountpoint(
+            MountpointErrorKind.TOOL_NOT_INSTALLED,
+            command=e.filename,
+        )
     except ssh_connection_errors() as e:
-        return _Unresolved(f"its host could not be reached: {describe_error(e)}")
-    return path if path is not None else _Unresolved("it is not mounted")
+        return UnresolvedMountpoint(
+            MountpointErrorKind.UNREACHABLE,
+            error=describe_error(e),
+        )
+    return (
+        path
+        if path is not None
+        else UnresolvedMountpoint(MountpointErrorKind.NOT_MOUNTED)
+    )
 
 
 def _volumes_to_probe(
