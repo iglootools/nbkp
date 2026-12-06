@@ -1,5 +1,6 @@
 import contextlib
 import os
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NoReturn
@@ -51,7 +52,15 @@ pytest_plugins = ["tests._docker_fixtures"]
 
 def pytest_configure() -> None:
     """
-    Never let a test reach the developer's real OS keyring.
+    Keep the suite apart from the repository and the keyring that launch it.
+
+    `git rebase --exec` in a linked worktree, and git hooks, run their command with
+    GIT_DIR set to the repository being worked on; inherited, it overrides `cwd=`, so a
+    test that runs git would act on that repository instead of under tmp_path. Clear
+    git's repository variables first (python-tooling.md in iglootools/common, "Run the
+    tests apart from the repository that starts them").
+
+    Never let a test reach the developer's real OS keyring either.
 
     The ``keyring`` credential provider is the default, so any command run
     through the CLI on a config with an encrypted volume prefetches its
@@ -61,6 +70,14 @@ def pytest_configure() -> None:
     subprocesses as well as in this process. Tests of the keyring provider
     substitute the ``keyring`` module themselves.
     """
+    names = subprocess.run(
+        ["git", "rev-parse", "--local-env-vars"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    for name in names & os.environ.keys():
+        del os.environ[name]
     os.environ["PYTHON_KEYRING_BACKEND"] = "keyring.backends.fail.Keyring"
     try:
         import keyring  # noqa: PLC0415 -- optional extra
