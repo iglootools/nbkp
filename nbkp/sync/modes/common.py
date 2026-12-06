@@ -1,4 +1,4 @@
-"""The steps every sync mode shares: running rsync, publishing a snapshot."""
+"""What every sync mode shares: the run's context, running rsync, and its results."""
 
 import subprocess
 from collections.abc import Callable
@@ -7,12 +7,10 @@ from datetime import datetime
 from typing import Protocol
 
 from nbkp.config import Config, SyncConfig
-from nbkp.fsprotocol import Snapshot
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
-from nbkp.snapshots.common import PruneSnapshotsFn, update_latest_symlink
-from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
+from nbkp.snapshots.errors import SnapshotOperationError
 from nbkp.sync.results import (
     SnapshotFailure,
     SyncFailureKind,
@@ -60,7 +58,6 @@ class RunContext:
     """
 
     config: Config
-    dry_run: bool
     progress: ProgressMode | None
     prune: bool
     on_rsync_output: Callable[[str], None] | None
@@ -191,75 +188,4 @@ def failed_after_rsync(
         rsync_exit_code=proc.returncode,
         output=_rsync_output(proc),
         warnings=_rsync_warnings(proc),
-    )
-
-
-def _prune(
-    sync: SyncConfig,
-    max_snapshots: int | None,
-    prune_fn: PruneSnapshotsFn,
-    ctx: RunContext,
-) -> tuple[tuple[str, ...] | None, tuple[SyncWarning, ...]]:
-    """
-    Best-effort retention after a successful snapshot.
-
-    The new snapshot is complete and ``latest`` points to it, so a pruning
-    failure only leaves extra snapshots behind: it becomes a warning, not a
-    failed sync, and never aborts the remaining syncs.
-    """
-    if not ctx.prune or max_snapshots is None:
-        return (None, ())
-    try:
-        pruned = prune_fn(
-            sync,
-            ctx.config,
-            max_snapshots,
-            resolved_endpoints=ctx.resolved_endpoints,
-            run=ctx.run_command,
-        )
-        return (tuple(pruned), ())
-    except SnapshotOperationError as e:
-        warning = SyncWarning.snapshot_failed(SyncWarningKind.PRUNE, e)
-        deleted = e.deleted if isinstance(e, SnapshotPruneError) else None
-        return (deleted, (warning,))
-
-
-def publish_snapshot(
-    sync: SyncConfig,
-    proc: subprocess.CompletedProcess[str],
-    snapshot_path: str,
-    max_snapshots: int | None,
-    prune_fn: PruneSnapshotsFn,
-    *,
-    ctx: RunContext,
-) -> SyncResult:
-    """
-    Point ``latest`` at the new snapshot, prune, and return the sync's result.
-
-    A failed symlink update fails the sync (``SYMLINK``); pruning, done with
-    *prune_fn* down to *max_snapshots* when ``ctx.prune`` is set, only ever adds a
-    warning.
-    """
-    try:
-        update_latest_symlink(
-            sync,
-            ctx.config,
-            Snapshot.from_path(snapshot_path),
-            resolved_endpoints=ctx.resolved_endpoints,
-            run=ctx.run_command,
-        )
-    except SnapshotOperationError as e:
-        return failed_after_rsync(
-            sync,
-            proc,
-            SyncFailureKind.SYMLINK,
-            e,
-        )
-    pruned, warnings = _prune(sync, max_snapshots, prune_fn, ctx)
-    return rsync_succeeded(
-        sync,
-        proc,
-        snapshot_path=snapshot_path,
-        pruned_paths=pruned,
-        warnings=warnings,
     )

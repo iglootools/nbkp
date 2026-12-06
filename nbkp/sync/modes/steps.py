@@ -4,7 +4,8 @@ Carry out a sync's plan, step by step.
 :func:`carry_out_plan` walks the steps of a :class:`~nbkp.sync.plan.SyncPlan` in order,
 and does each one through a :class:`SyncSteps`: :data:`EXECUTE` runs it, and
 :data:`PREVIEW`, for ``run --dry-run``, runs only its read-only preview (rsync with
-``--dry-run``, and the check that a new snapshot would come after ``latest``). Both
+``--dry-run``, and the check that a new snapshot would come after ``latest``,
+naming a hard-link snapshot's directory without creating it). Both
 walk the same plan, so a dry run reports what the run would do. A failed step ends
 the sync with a failed result; nothing is raised.
 """
@@ -26,8 +27,15 @@ from nbkp.sync.modes.common import (
     rsync_step,
     rsync_succeeded,
 )
+from nbkp.sync.modes.hardlink import (
+    clean_up_orphans,
+    discard_snapshot_dir,
+    make_snapshot_dir,
+    name_snapshot_dir,
+)
 from nbkp.sync.plan import RsyncTarget, SyncPlan, SyncStep, SyncStepKind
 from nbkp.sync.results import (
+    SnapshotFailure,
     SyncFailureKind,
     SyncResult,
     SyncWarning,
@@ -58,6 +66,37 @@ class SyncSteps(Protocol):
         link_dest: str | None,
     ) -> subprocess.CompletedProcess[str] | SyncResult:
         """Run rsync; a failed :class:`SyncResult` when it does not succeed."""
+        ...
+
+    def clean_up_orphans(
+        self,
+        sync: SyncConfig,
+        ctx: RunContext,
+    ) -> tuple[SyncWarning, ...] | SyncResult:
+        """Remove the snapshots failed syncs left: its warnings, or a failed result."""
+        ...
+
+    def make_snapshot_dir(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str:
+        """
+        Return the new hard-link snapshot's directory, created unless previewed.
+
+        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
+        would not come after *latest*, or cannot be created.
+        """
+        ...
+
+    def discard_snapshot_dir(
+        self,
+        sync: SyncConfig,
+        snapshot_path: str,
+        ctx: RunContext,
+    ) -> tuple[SyncWarning, ...]:
+        """Remove the snapshot directory a failed rsync left; a warning if it stays."""
         ...
 
     def create_snapshot(
@@ -99,6 +138,29 @@ class SyncSteps(Protocol):
 
 class _Executing:
     """Carry out each step."""
+
+    def clean_up_orphans(
+        self,
+        sync: SyncConfig,
+        ctx: RunContext,
+    ) -> tuple[SyncWarning, ...] | SyncResult:
+        return clean_up_orphans(sync, ctx)
+
+    def make_snapshot_dir(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str:
+        return make_snapshot_dir(sync, latest, ctx)
+
+    def discard_snapshot_dir(
+        self,
+        sync: SyncConfig,
+        snapshot_path: str,
+        ctx: RunContext,
+    ) -> tuple[SyncWarning, ...]:
+        return discard_snapshot_dir(snapshot_path, sync, ctx)
 
     def rsync(
         self,
@@ -174,6 +236,30 @@ class _Executing:
 class _Previewing:
     """Run each step's read-only preview, and nothing that changes the destination."""
 
+    def clean_up_orphans(
+        self,
+        sync: SyncConfig,  # noqa: ARG002 -- SyncSteps' signature
+        ctx: RunContext,  # noqa: ARG002 -- SyncSteps' signature
+    ) -> tuple[SyncWarning, ...] | SyncResult:
+        return ()
+
+    def make_snapshot_dir(
+        self,
+        sync: SyncConfig,
+        latest: Snapshot | None,
+        ctx: RunContext,
+    ) -> str:
+        """Name the directory without creating it, so rsync previews into it."""
+        return name_snapshot_dir(sync, latest, ctx)
+
+    def discard_snapshot_dir(
+        self,
+        sync: SyncConfig,  # noqa: ARG002 -- SyncSteps' signature
+        snapshot_path: str,  # noqa: ARG002 -- SyncSteps' signature
+        ctx: RunContext,  # noqa: ARG002 -- SyncSteps' signature
+    ) -> tuple[SyncWarning, ...]:
+        return ()
+
     def rsync(
         self,
         sync: SyncConfig,
@@ -242,6 +328,9 @@ class _Progress:
     published: bool = False
     pruned: tuple[str, ...] | None = None
     warnings: tuple[SyncWarning, ...] = ()
+    """The warnings of the steps after rsync, which follow rsync's own."""
+    cleanup_warnings: tuple[SyncWarning, ...] = ()
+    """Orphan cleanup's warnings, which every result lists last."""
 
 
 def carry_out_plan(
@@ -267,7 +356,12 @@ def carry_out_plan(
             ctx=ctx,
         ):
             case SyncResult() as failure:
-                return failure
+                return failure.with_warnings(
+                    (
+                        *progress.cleanup_warnings,
+                        *_after_failure(step, sync, progress, steps, ctx),
+                    ),
+                )
             case next_progress:
                 progress = next_progress
     return rsync_succeeded(
@@ -276,7 +370,27 @@ def carry_out_plan(
         snapshot_path=progress.snapshot_path if progress.published else None,
         pruned_paths=progress.pruned,
         warnings=progress.warnings,
-    )
+    ).with_warnings(progress.cleanup_warnings)
+
+
+def _after_failure(
+    step: SyncStep,
+    sync: SyncConfig,
+    progress: _Progress,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> tuple[SyncWarning, ...]:
+    """
+    Undo what a failed *step* leaves half-done, and return the warnings of doing so.
+
+    A failed rsync into a new hard-link snapshot discards the directory, so that it
+    never becomes ``latest``.
+    """
+    match (step.rsync_target, progress.snapshot_path):
+        case (RsyncTarget.NEW_SNAPSHOT, str() as snapshot_path):
+            return steps.discard_snapshot_dir(sync, snapshot_path, ctx)
+        case _:
+            return ()
 
 
 def _carry_out_step(
@@ -302,9 +416,14 @@ def _carry_out_step(
                 pruned=pruned,
                 warnings=(*progress.warnings, *warnings),
             )
-        case SyncStepKind.CLEANUP_ORPHANS | SyncStepKind.MKDIR_SNAPSHOT:
-            # Hard-link syncs still run through run_hard_link_sync.
-            raise PlanStepOrderError(sync.slug, step.kind)
+        case SyncStepKind.CLEANUP_ORPHANS:
+            match steps.clean_up_orphans(sync, ctx):
+                case SyncResult() as failure:
+                    return failure
+                case warnings:
+                    return replace(progress, cleanup_warnings=warnings)
+        case SyncStepKind.MKDIR_SNAPSHOT:
+            return _make_snapshot_dir(plan, sync, progress, steps, ctx)
 
 
 def _rsync(
@@ -337,6 +456,25 @@ def _dest_suffix(step: SyncStep, sync: SyncConfig, progress: _Progress) -> str |
             return hard_link_dest_suffix(Snapshot.from_path(snapshot_path).name)
         case _:
             raise PlanStepOrderError(sync.slug, SyncStepKind.RSYNC)
+
+
+def _make_snapshot_dir(
+    plan: SyncPlan,
+    sync: SyncConfig,
+    progress: _Progress,
+    steps: SyncSteps,
+    ctx: RunContext,
+) -> _Progress | SyncResult:
+    try:
+        snapshot_path = steps.make_snapshot_dir(sync, plan.latest, ctx)
+    except SnapshotOperationError as e:
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.MKDIR,
+            snapshot_failure=SnapshotFailure.from_error(e),
+        )
+    else:
+        return replace(progress, snapshot_path=snapshot_path)
 
 
 def _create_snapshot(

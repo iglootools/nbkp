@@ -145,7 +145,10 @@ on.
 **Dry runs** — `--dry-run` never modifies a destination: no orphan cleanup, no
 snapshot directory, no `latest` update, no pruning. A hard-link rsync previews
 its transfer into the snapshot directory it would create
-(`snapshots/<timestamp>/`, with `--link-dest` to the current `latest`).
+(`snapshots/<timestamp>/`, with `--link-dest` to the current `latest`). A dry
+run walks the same plan as a real run (`sync/plan.py`), running only each step's
+read-only preview: rsync with `--dry-run`, and the check that the new snapshot
+would come after `latest`.
 
 **Listing** — Only the entries of `snapshots/` named exactly as nbkp names
 snapshots count as snapshots: `2026-03-06T14:30:00.000Z`, or
