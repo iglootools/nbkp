@@ -7,7 +7,7 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
-from nbkp.disks.plan import VolumePlan
+from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
 from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -365,6 +365,47 @@ def format_plan_line(plan: VolumePlan, name: str) -> Text:
                 if plan.actions
                 else f" Nothing to do for {name}"
             ),
-            *([(f" ({plan.detail})", "dim")] if plan.detail else []),
+            *(
+                [(f" ({plan_reason_text(plan.reason)})", "dim")]
+                if plan.reason is not None
+                else []
+            ),
         ),
     )
+
+
+def plan_reason_text(reason: PlanReason) -> str:
+    """Return the phrase for why a plan holds no (further) action."""
+    match reason.kind:
+        case PlanReasonKind.DEVICE_NOT_PRESENT:
+            return "device not plugged in"
+        case PlanReasonKind.ALREADY_MOUNTED:
+            return f"already mounted at {reason.mounted_at}"
+        case PlanReasonKind.NOT_MOUNTED:
+            return "not mounted"
+        case PlanReasonKind.STATE_UNKNOWN:
+            return "device state unknown"
+        case PlanReasonKind.TOOL_NOT_INSTALLED:
+            return f"{reason.tool} not installed"
+        case PlanReasonKind.UNREACHABLE:
+            return f"unreachable: {reason.error}"
+
+
+def plan_json(plans: Sequence[VolumePlan]) -> list[dict[str, object]]:
+    """
+    Return the plans as JSON-ready dicts for ``--output json``.
+
+    ``reason`` is the reason's kind, and ``detail`` its rendered phrase.
+    """
+    return [
+        {
+            "volume": plan.volume_slug,
+            "actions": [action.value for action in plan.actions],
+            "reason": plan.reason.kind.value if plan.reason is not None else None,
+            "detail": (
+                plan_reason_text(plan.reason) if plan.reason is not None else None
+            ),
+            "probe_failed": plan.probe_failed,
+        }
+        for plan in plans
+    ]

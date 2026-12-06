@@ -36,31 +36,77 @@ class MountAction(enum.StrEnum):
     LOCK = "lock"
 
 
+class PlanReasonKind(enum.StrEnum):
+    """Why a plan holds no (further) action, or cannot say what the run would do."""
+
+    DEVICE_NOT_PRESENT = "device-not-present"
+    ALREADY_MOUNTED = "already-mounted"
+    NOT_MOUNTED = "not-mounted"
+    STATE_UNKNOWN = "state-unknown"
+    """A probe left the device state unknown."""
+    TOOL_NOT_INSTALLED = "tool-not-installed"
+    UNREACHABLE = "unreachable"
+
+
+#: The reasons a volume's state could not be probed.
+PROBE_FAILURES: frozenset[PlanReasonKind] = frozenset(
+    {
+        PlanReasonKind.STATE_UNKNOWN,
+        PlanReasonKind.TOOL_NOT_INSTALLED,
+        PlanReasonKind.UNREACHABLE,
+    },
+)
+
+
+@dataclass(frozen=True)
+class PlanReason:
+    """
+    Why a plan holds no (further) action, with the facts that explain it.
+
+    Each field is set only for the kind it applies to; the text users see is
+    rendered by ``nbkp.disks.output``.
+    """
+
+    kind: PlanReasonKind
+    mounted_at: str | None = None
+    """``ALREADY_MOUNTED``: where the volume is mounted."""
+    tool: str | None = None
+    """``TOOL_NOT_INSTALLED``: the local tool that is missing."""
+    error: str | None = None
+    """``UNREACHABLE``: the first line of the connection error."""
+
+
 @dataclass(frozen=True)
 class VolumePlan:
-    """
-    The lifecycle steps a dry run would take on one volume, in order.
-
-    ``probe_failed`` is set when the volume's state could not be probed, so
-    the plan cannot say what the real run would do.
-    """
+    """The lifecycle steps a dry run would take on one volume, in order."""
 
     volume_slug: str
     actions: tuple[MountAction, ...]
-    detail: str | None = None
+    reason: PlanReason | None = None
     """Why nothing (more) would be done, or why the state is unknown."""
-    probe_failed: bool = False
+
+    @property
+    def probe_failed(self) -> bool:
+        """
+        Return whether the volume's state could not be probed.
+
+        The plan then cannot say what the real run would do.
+        """
+        return self.reason is not None and self.reason.kind in PROBE_FAILURES
 
 
 def _mount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
-) -> tuple[tuple[MountAction, ...], str | None]:
+) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     match (caps.device_present, caps.mounted):
         case (False, _):
-            return (), "device not plugged in"
+            return (), PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT)
         case (_, True):
-            return (), f"already mounted at {caps.effective_path}"
+            return (), PlanReason(
+                PlanReasonKind.ALREADY_MOUNTED,
+                mounted_at=caps.effective_path,
+            )
         case _:
             return (
                 *(
@@ -75,7 +121,7 @@ def _mount_actions(
 def _umount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
-) -> tuple[tuple[MountAction, ...], str | None]:
+) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     actions = (
         *([MountAction.UNMOUNT] if caps.mounted is True else []),
         *(
@@ -84,7 +130,7 @@ def _umount_actions(
             else []
         ),
     )
-    return actions, (None if actions else "not mounted")
+    return actions, (None if actions else PlanReason(PlanReasonKind.NOT_MOUNTED))
 
 
 def _plan_one(
@@ -98,22 +144,17 @@ def _plan_one(
     try:
         caps = probe(volume, mount, resolved)
     except ssh_connection_errors() as e:
-        return VolumePlan(
-            volume.slug,
-            (),
-            probe_error_detail(volume, e),
-            probe_failed=True,
-        )
+        return VolumePlan(volume.slug, (), _probe_error_reason(volume, e))
     if _state_unknown(mount, caps):
-        return VolumePlan(volume.slug, (), "device state unknown", probe_failed=True)
+        return VolumePlan(volume.slug, (), PlanReason(PlanReasonKind.STATE_UNKNOWN))
     else:
-        actions, detail = (
+        actions, reason = (
             _mount_actions(mount, caps) if mounting else _umount_actions(mount, caps)
         )
-        return VolumePlan(volume.slug, actions, detail)
+        return VolumePlan(volume.slug, actions, reason)
 
 
-def probe_error_detail(volume: Volume, error: BaseException) -> str:
+def _probe_error_reason(volume: Volume, error: BaseException) -> PlanReason:
     """
     Return why a volume's state could not be probed.
 
@@ -121,9 +162,9 @@ def probe_error_detail(volume: Volume, error: BaseException) -> str:
     """
     match missing_local_tool(volume, error):
         case str() as tool:
-            return f"{tool} not installed"
+            return PlanReason(PlanReasonKind.TOOL_NOT_INSTALLED, tool=tool)
         case None:
-            return f"unreachable: {describe_error(error)}"
+            return PlanReason(PlanReasonKind.UNREACHABLE, error=describe_error(error))
 
 
 def _state_unknown(mount: MountConfig, caps: MountCapabilities) -> bool:
@@ -167,16 +208,3 @@ def plan_incomplete(plans: Sequence[VolumePlan]) -> bool:
     would do must not report success.
     """
     return any(plan.probe_failed for plan in plans)
-
-
-def plan_json(plans: list[VolumePlan]) -> list[dict[str, object]]:
-    """Return the plans as JSON-ready dicts for ``--output json``."""
-    return [
-        {
-            "volume": plan.volume_slug,
-            "actions": [action.value for action in plan.actions],
-            "detail": plan.detail,
-            "probe_failed": plan.probe_failed,
-        }
-        for plan in plans
-    ]
