@@ -1135,7 +1135,7 @@ What is retried, and when:
 | What | Retried when | Attempts |
 |---|---|---|
 | A read-only probe on a remote host | Its connection drops, and the host has answered during this run | 3 in all, on a fresh connection, after 1 s then 3 s |
-| A mount or umount step | Its connection drops during an `udisksctl` action | 3 in all, from the device detection, after 1 s then 3 s |
+| A mount or umount step | Its connection drops during an `udisksctl` action, or udisksd exits before answering one ("Message recipient disconnected from message bus") | 3 in all, from the device detection, after 1 s then 3 s |
 | Any remote command on a reused connection | The connection proves dead before the command starts | 2 in all, at once, on a new connection |
 | An `udisksctl` action | udisks has not caught up with udev yet ("looking up object", "no such interface", "is not a mountable filesystem") | Up to 20, 0.5 s apart, settling udev before each |
 | A hard-link snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
@@ -1157,6 +1157,18 @@ reading the device state, so a redo sees what the lost command did: an unlock
 that went through before the connection dropped is not repeated, and the redo
 goes straight to the mount. A host that cannot be reached at all is not redone,
 since its probes have already retried it.
+
+**udisksd can exit mid-action, and the bus starts it again.** udisks 2.10 with
+libblockdev 3.3 (Debian 13) mounts and unmounts an fstab entry carrying
+`x-udisks-auth` but not `user` first as the caller, and falls back to root once
+libmount refuses. libblockdev closes the pipe of that refused attempt twice, so
+the second close can hit a descriptor another udisksd thread has just opened,
+and libudev aborts udisksd on it. The `udisksctl` call in flight then fails with
+D-Bus' "NoReply: Message recipient disconnected", and the next call starts a new
+udisksd. Rare on a quiet host, it is more likely while udev events arrive, as
+they do right after an unlock. The step is redone as after a dropped connection.
+A NoReply for a call that timed out is not redone: its action may still be
+running.
 
 **The cost is bounded.** A probe that keeps failing waits 4 s in all before it
 reports the host unreachable; a mount step that keeps dropping waits 4 s more

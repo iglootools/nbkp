@@ -838,12 +838,95 @@ class TestLocationExcludedVolumes:
         assert probed == ["usb"]
 
 
-class TestRedoOnLostConnection:
-    """
-    A step whose connection drops mid-command is redone from detection.
+# Verbatim udisksctl 2.10.1 (Debian 13) stderr, exit code 1, when udisksd aborted
+# during the mount.
+_UDISKSD_GONE = (
+    "Error mounting /dev/dm-0: GDBus.Error:org.freedesktop.DBus.Error.NoReply:"
+    " Message recipient disconnected from message bus without replying"
+)
 
-    Detection then sees what the lost command did, and the redo does only what is left.
+
+class TestRedoWhenInterrupted:
     """
+    A step whose ``udisksctl`` action is cut off is redone from detection.
+
+    Either its connection drops mid-command or udisksd exits before answering.
+    Detection then sees what the interrupted command did, and the redo does only what
+    is left.
+    """
+
+    def test_a_mount_udisksd_died_during_is_not_repeated_once_done(self) -> None:
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "mount", returns=completed(1, stderr=_UDISKSD_GONE))
+            .on("lsblk", returns=_UNLOCKED)
+            # Not mounted before the mount; mounted when the redo looks again.
+            .on("findmnt", "--source", returns=[_NOT_MOUNTED, _mounted_at("/x")])
+        )
+        waits: list[float] = []
+        vol = _encrypted_vol()
+        assert vol.mount is not None
+
+        result = mount_volume(
+            vol,
+            vol.mount,
+            {},
+            lambda _: "secret",
+            run=run,
+            sleep=waits.append,
+        )
+
+        assert result.success, result
+        assert _udisks_steps(run) == ["mount"]
+        assert waits == [1.0]
+
+    def test_a_lock_udisksd_keeps_dying_during_fails_after_three_tries(self) -> None:
+        gone = _UDISKSD_GONE.replace("mounting /dev/dm-0", "locking")
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "lock", returns=completed(1, stderr=gone))
+            .on("lsblk", returns=_UNLOCKED)
+            .on("findmnt", "--source", returns=_NOT_MOUNTED)
+        )
+        waits: list[float] = []
+
+        result = _umount(_encrypted_vol(), run, sleep=waits.append)
+
+        assert result.failure_reason == UmountFailureKind.LOCK_FAILED
+        assert result.failure is not None
+        assert result.failure.message == gone
+        assert _udisks_steps(run) == ["lock", "lock", "lock"]
+        assert waits == [1.0, 3.0]
+
+    def test_a_call_that_timed_out_is_not_redone(self) -> None:
+        # The NoReply of a timeout, not of a daemon that exited: the action may
+        # still be running, so a redo could start it a second time.
+        timed_out = (
+            "Error mounting /dev/dm-0: GDBus.Error:org.freedesktop.DBus.Error.NoReply:"
+            " Did not receive a reply."
+        )
+        run = (
+            FakeCommandRunner()
+            .on("udisksctl", "mount", returns=completed(1, stderr=timed_out))
+            .on("lsblk", returns=_UNLOCKED)
+            .on("findmnt", "--source", returns=_NOT_MOUNTED)
+        )
+        waits: list[float] = []
+        vol = _encrypted_vol()
+        assert vol.mount is not None
+
+        result = mount_volume(
+            vol,
+            vol.mount,
+            {},
+            lambda _: "secret",
+            run=run,
+            sleep=waits.append,
+        )
+
+        assert result.failure_reason == MountFailureKind.MOUNT_FAILED
+        assert _udisks_steps(run) == ["mount"]
+        assert waits == []
 
     def test_an_unlock_that_went_through_is_not_repeated(self) -> None:
         run = (

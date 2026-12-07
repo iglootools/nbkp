@@ -96,6 +96,17 @@ _TRANSIENT_UDISKS_SIGNATURES = (
 _UDISKS_RETRY_ATTEMPTS = 20
 _UDISKS_RETRY_DELAY_S = 0.5
 
+# What the bus answers when udisksd exits during the call, as udisksctl prints it:
+# "GDBus.Error:org.freedesktop.DBus.Error.NoReply: Message recipient disconnected
+# from message bus without replying". It does not cover the NoReply of a call that
+# timed out, whose action may still be running. udisksd 2.10 with libblockdev 3.3
+# can abort during any call: when an fstab entry has x-udisks-auth without `user`,
+# as the one nbkp recommends does, udisks first mounts or unmounts as the caller,
+# and libblockdev closes the pipe of that refused attempt twice, which can close a
+# descriptor another udisksd thread has just opened. libudev then aborts udisksd
+# on the bad descriptor. The bus starts udisksd again on the next call.
+_UDISKSD_GONE_SIGNATURE = "message recipient disconnected from message bus"
+
 
 def run_udisks(
     command: list[str],
@@ -201,28 +212,41 @@ def _connection_failure(
             return False, LifecycleFailure(message=describe_error(error))
 
 
-def _redone_on_lost_connection[R](
+def _redone_when_interrupted[R: (MountResult, UmountResult)](
     step: Callable[[], R],
     sleep: Callable[[float], None],
 ) -> R:
     """
-    Run *step*, and run it again from the start when its connection drops mid-command.
+    Run *step*, and run it again from the start when an ``udisksctl`` action is cut off.
 
-    A dropped connection leaves an ``udisksctl`` action's outcome unknown: the unlock
-    or the mount may have happened. The steps start by reading the device state, so
-    a redo sees what the lost command did and does only what is left. Up to two
-    redos, after 1 s then 3 s, as for an idempotent remote command (see
+    Either its connection drops mid-command, or udisksd exits before answering it.
+    Both leave the action's outcome unknown: the unlock or the mount may have
+    happened. The steps start by reading the device state, so a redo sees what the
+    interrupted command did and does only what is left. Up to two redos, after 1 s
+    then 3 s, as for an idempotent remote command (see
     :func:`remote.fabricssh.run_remote_command`). A host that cannot be reached at all
-    is not redone: the probes have already retried it. A step that returns, failed
-    or not, is never redone.
+    is not redone: the probes have already retried it. Nor is a step that fails for
+    any other reason. After the last attempt, its result or error is the step's.
     """
     return Retrying(
         stop=stop_after_attempt(3),
         wait=wait_chain(wait_fixed(1), wait_fixed(3)),
-        retry=retry_if_exception(is_connection_lost),
-        reraise=True,
+        retry=retry_if_exception(is_connection_lost) | retry_if_result(_udisksd_gone),
+        retry_error_callback=_last_outcome,
         sleep=sleep,
     )(step)
+
+
+def _udisksd_gone(result: MountResult | UmountResult) -> bool:
+    """Tell whether *result* failed because udisksd exited during the call."""
+    message = result.failure.message if result.failure is not None else None
+    return message is not None and _UDISKSD_GONE_SIGNATURE in message.lower()
+
+
+def _last_outcome(state: RetryCallState) -> object:
+    """Return the last attempt's result, or raise its error."""
+    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
+    return state.outcome.result()
 
 
 def mount_volume(
@@ -238,8 +262,8 @@ def mount_volume(
     Mount a single volume via udisks. Idempotent: skips already mounted.
 
     *sleep* paces the retries while udisks catches up with udev (see
-    :func:`run_udisks`), and the redo of a step whose connection dropped (see
-    :func:`_redone_on_lost_connection`).
+    :func:`run_udisks`), and the redo of a step whose ``udisksctl`` action was cut
+    off (see :func:`_redone_when_interrupted`).
 
     Connection failures (timeout, DNS, SSH errors) yield a failed
     ``MountResult`` with ``UNREACHABLE`` rather than crashing, and a failed
@@ -247,7 +271,7 @@ def mount_volume(
     error — propagates.
     """
     try:
-        return _redone_on_lost_connection(
+        return _redone_when_interrupted(
             partial(
                 _mount_volume_inner,
                 volume,
@@ -499,13 +523,13 @@ def umount_volume(
 
     Always attempts umount + lock LUKS regardless of who mounted.
     *sleep* paces the retries while udisks catches up with udev (see
-    :func:`run_udisks`), and the redo of a step whose connection dropped (see
-    :func:`_redone_on_lost_connection`).
+    :func:`run_udisks`), and the redo of a step whose ``udisksctl`` action was cut
+    off (see :func:`_redone_when_interrupted`).
     Connection failures and failed device probes yield a failed
     ``UmountResult`` rather than crashing; programming errors propagate.
     """
     try:
-        return _redone_on_lost_connection(
+        return _redone_when_interrupted(
             partial(
                 _umount_volume_inner,
                 volume,
