@@ -108,8 +108,14 @@ if command -v cryptsetup >/dev/null 2>&1; then
         # `luks-<uuid>` (lowercase, no crypttab), so the fstab device must
         # reference that name.  x-udisks-auth + noauto/nofail mark it as a
         # udisks-managed, non-boot mount.
+        #
+        # `users` departs from the entry nbkp recommends on purpose.  Without
+        # it, udisks first tries each mount and unmount as the caller, and
+        # libblockdev 3.3 closes that refused attempt's pipe twice, which can
+        # abort udisksd and fail the test with "NoReply".  See "Known Gaps in
+        # Test Coverage" in docs/building-and-testing.md.
         LUKS_UUID_LC=$(echo "$LUKS_UUID" | tr '[:upper:]' '[:lower:]')
-        echo "/dev/mapper/luks-${LUKS_UUID_LC} $BTRFS_ENCRYPTED_PATH btrfs user_subvol_rm_allowed,noauto,nofail,x-udisks-auth 0 0" \
+        echo "/dev/mapper/luks-${LUKS_UUID_LC} $BTRFS_ENCRYPTED_PATH btrfs user_subvol_rm_allowed,noauto,nofail,x-udisks-auth,users 0 0" \
             >> /etc/fstab
 
         # Save metadata for tests to read via SSH
@@ -167,7 +173,8 @@ POLKIT
             mount "$UNENC_LOOP" "$UNENC_PATH"
             chown testuser:testuser "$UNENC_PATH"
             umount "$UNENC_PATH"
-            echo "UUID=${UNENC_UUID} $UNENC_PATH ext4 noauto,nofail,x-udisks-auth 0 0" \
+            # `users`: see the encrypted volume's fstab entry above.
+            echo "UUID=${UNENC_UUID} $UNENC_PATH ext4 noauto,nofail,x-udisks-auth,users 0 0" \
                 >> /etc/fstab
             udevadm trigger "$UNENC_LOOP" 2>/dev/null || true
             udevadm settle 2>/dev/null || true
