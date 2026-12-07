@@ -334,6 +334,18 @@ from Docker/integration testing, with reasoning:
 - **Sync ordering** — Pure graph logic with no external commands. Topological
   sort and cycle detection are thoroughly unit-tested. Ordering is implicitly
   validated by the e2e chain sync test which asserts step execution order.
+- **udisks' first attempt as the caller** — The test image's fstab entries add
+  `users` to the `noauto,nofail,x-udisks-auth` entry nbkp recommends.
+  - **Why:** without `user` or `users`, udisks first mounts and unmounts as the
+    caller, and falls back to root once libmount refuses. libblockdev 3.3
+    (Debian 13) closes that refused attempt's pipe twice, which can abort
+    udisksd mid-call. The test then fails with "NoReply: Message recipient
+    disconnected", a failure the containers' load makes more likely.
+  - **Not recommended to users:** `users` lets any local account mount and
+    unmount the volume, and implies `noexec,nosuid,nodev`.
+  - **Coverage:** the redo of a step whose udisksd exited is unit-tested in
+    `tests/disks/test_mounting.py`; see [Retries](internals.md#retries) for the
+    cause.
 - **Shell script generation internals** — The `integration_fs` test suite
   already generates and executes a full backup script against real filesystems,
   validating the end-to-end sh path.
