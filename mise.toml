@@ -1,22 +1,22 @@
 [tools]
 python = "3.15.2"
-uv = "0.13.9"
-github-cli = "2.105.0"
+uv = "0.13.10"
+github-cli = "2.106.0"
 "aqua:asciinema/asciinema" = "3.2.1"
 "aqua:asciinema/agg" = "1.9.0"
 # demo-magic's simulated typing (demo-record). conda-forge is the only mise source with
 # current pv binaries, and it has none for Windows, where the demo does not run anyway.
 "conda:pv" = { version = "1.12.7", os = ["linux", "macos"] }
 shellcheck = "0.11.0"
-jactionlint = "2.6.0"
+jactionlint = "2.7.0"
 dprint = "0.65.0"
-rumdl = "0.3.5"
+rumdl = "0.3.8"
 # Renovate, for lint-renovate-config and renovate-dry-run (guidelines/project-setup/dependency-automation.md
 # in iglootools/common, which explains both options). trust_policy_excludes exempts one reviewed
 # release, published by hand without provenance. Drop the exclusion once Renovate no longer
 # resolves to @yarnpkg/libzip@3.2.2; reviewed in iglootools/common's mise.toml. allow_builds lets
 # re2 build its native module, so the validator checks regexes with RE2, the engine Renovate runs.
-"npm:renovate" = { version = "44.257.9", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"], allow_builds = ["re2"] }
+"npm:renovate" = { version = "45.3.2", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"], allow_builds = ["re2"] }
 node = "26.13.1"
 jq = "1.8.2"
 
