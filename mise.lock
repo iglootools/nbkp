@@ -433,6 +433,9 @@ specifiers = ["45.3.2"]
 allow_builds = '["re2"]'
 trust_policy_excludes = '["@yarnpkg/libzip@3.2.2"]'
 
+[tools."npm:renovate".provenance]
+repository = "github.com/renovatebot/renovate"
+
 [[tools.python]]
 version = "3.15.2"
 backend = "core:python"

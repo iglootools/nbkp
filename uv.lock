@@ -8,10 +8,10 @@ build-constraints = [
     { name = "hatchling", specifier = "==1.33.0" },
     { name = "jinja2", specifier = "==3.1.6" },
     { name = "markupsafe", specifier = "==3.0.4" },
-    { name = "packaging", specifier = "==26.3" },
+    { name = "packaging", specifier = "==26.4" },
     { name = "pathspec", specifier = "==1.1.1" },
     { name = "pluggy", specifier = "==1.7.0" },
-    { name = "tomlkit", specifier = "==0.15.2" },
+    { name = "tomlkit", specifier = "==0.15.3" },
     { name = "trove-classifiers", specifier = "==2026.9.21.13" },
     { name = "uv-dynamic-versioning", specifier = "==0.14.1" },
 ]
