@@ -97,10 +97,10 @@ build-constraint-dependencies = [
   "hatchling==1.33.0",
   "jinja2==3.1.6",
   "markupsafe==3.0.4",
-  "packaging==26.3",
+  "packaging==26.4",
   "pathspec==1.1.1",
   "pluggy==1.7.0",
-  "tomlkit==0.15.2",
+  "tomlkit==0.15.3",
   "trove-classifiers==2026.9.21.13",
   "uv-dynamic-versioning==0.14.1",
 ]
