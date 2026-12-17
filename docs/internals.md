@@ -322,7 +322,8 @@ fail the mount outright on a host nobody configured.
 
 - **fstab route (declared `path`)** — Put the option in the volume's
   `/etc/fstab` line. udisks applies fstab options as written, bypassing the
-  allowlist. This is the simplest and most robust route. For example:
+  allowlist. This is the simplest route, and the allowlist cannot refuse it. For
+  example:
 
   ```text
   /dev/mapper/luks-<uuid>  /mnt/x  btrfs  noauto,nofail,x-udisks-auth,user_subvol_rm_allowed  0 0
