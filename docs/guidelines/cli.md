@@ -58,7 +58,7 @@ Every command that changes data or runs long takes the `--dry-run`/`-n` that
 describes, and prints its `[dry-run]` label through `dry_run_labeled` and
 `dry_run_table_title` in `nbkp/theme/dryrun.py`. They build the label as
 `rich.text.Text`, as
-[Wrap text nbkp did not author in `rich.text.Text`](../guidelines.md#wrap-text-nbkp-did-not-author-in-richtexttext)
+[Wrap text nbkp did not author in `rich.text.Text`](README.md#wrap-text-nbkp-did-not-author-in-richtexttext)
 explains.
 
 **Why:** `Text` keeps the label apart from the user text beside it, which Rich
