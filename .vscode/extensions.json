@@ -1,7 +1,7 @@
 {
   "recommendations": [
     "ms-python.python",
-    "ms-python.vscode-pylance",
+    "astral-sh.ty",
     "ms-python.vscode-python-envs",
     "charliermarsh.ruff",
     "hverlin.mise-vscode",

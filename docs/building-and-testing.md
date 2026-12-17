@@ -90,7 +90,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-shell` | Lint the tracked shell scripts with shellcheck |
 | `mise run lint-taskdocs` | Check that regenerating the task reference in docs/building-and-testing.md changes nothing (fix with `mise run taskdocs`) |
 | `mise run lint-toc` | Check that regenerating the tables of contents in the Markdown changes nothing (fix with `mise run toc`) |
-| `mise run lint-types` | Type-check the Python with pyright |
+| `mise run lint-types` | Type-check the Python with ty |
+| `mise run lint-workflows` | Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`) |
 | `mise run lock` | Regenerate every lock file |
 | `mise run lock-mise` | Regenerate mise.lock from mise.toml |
 | `mise run lock-uv` | Regenerate uv.lock from pyproject.toml |
@@ -107,6 +108,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-integration-fs` | Run the integration-fs tests: tests/integration\_fs/ |
 | `mise run test-unit` | Run the unit tests: tests/ |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
+| `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
 
 <!-- END TASKS -->
 
