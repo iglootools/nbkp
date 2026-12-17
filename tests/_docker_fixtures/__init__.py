@@ -16,6 +16,7 @@ import tempfile
 import uuid
 from collections.abc import Generator
 from pathlib import Path
+from typing import cast
 
 import docker as dockerlib
 import docker.errors as docker_errors
@@ -85,17 +86,17 @@ def assert_sentinels_after_sync(
     vol_path = dst_vol.path
     subdir = dst_ep.subdir
 
-    if dest_suffix:
-        if subdir:
+    if dest_suffix is not None:
+        if subdir is not None:
             rsync_target = f"{vol_path}/{subdir}/{dest_suffix}"
         else:
             rsync_target = f"{vol_path}/{dest_suffix}"
-    elif subdir:
+    elif subdir is not None:
         rsync_target = f"{vol_path}/{subdir}"
     else:
         rsync_target = vol_path
 
-    sentinel_dir = f"{vol_path}/{subdir}" if subdir else vol_path
+    sentinel_dir = f"{vol_path}/{subdir}" if subdir is not None else vol_path
 
     def _remote_exists(path: str) -> bool:
         r = ssh_run(ssh_endpoint, ["test", "-f", path], check=False)
@@ -185,7 +186,9 @@ def docker_network() -> Generator[Network]:
     name = f"nbkp-test-{uuid.uuid4().hex[:8]}"
     network = client.networks.create(name, driver="bridge")
 
-    yield network
+    # docker leaves create() unannotated, and pyright rejects a cast as
+    # unnecessary; retire the ignore when either changes.
+    yield network  # ty: ignore[unsound-yield]
 
     with contextlib.suppress(docker_errors.APIError):
         network.remove()
@@ -230,7 +233,7 @@ def _start_test_container(
     )
     # with_bind_ports takes a port, not an address: set the binding Docker's SDK
     # receives as is, so sshd is on loopback, as the demo publishes it.
-    container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # pyright: ignore[reportArgumentType] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
+    container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
     for host, (path, mode) in spec.binds.items():
         container = container.with_volume_mapping(host, path, mode)
     for key, value in spec.environment.items():
@@ -591,8 +594,8 @@ def cleanup_remote(
     if "docker_ssh_endpoint" not in request.fixturenames:
         return
 
-    server: SshEndpoint = request.getfixturevalue("docker_ssh_endpoint")
+    server = cast("SshEndpoint", request.getfixturevalue("docker_ssh_endpoint"))
     # luks_mapper_name is a cheap session-scoped string; requesting it
     # never triggers container/LUKS setup, so it is safe to resolve here.
-    mapper: str = request.getfixturevalue("luks_mapper_name")
+    mapper = str(request.getfixturevalue("luks_mapper_name"))
     ssh_exec(server, _build_cleanup_script(mapper), check=False)

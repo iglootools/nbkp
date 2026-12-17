@@ -29,7 +29,7 @@ def parse_unlocked_device(stdout: str) -> str | None:
     prompt ``lsblk`` can miss the crypt child.
     """
     match = _UNLOCKED_AS_RE.search(stdout)
-    return match.group(1) if match else None
+    return str(match.group(1)) if match else None
 
 
 def cleartext_mapper_name(luks_uuid: str) -> str:

@@ -165,7 +165,9 @@ def select_syncs(
     """Return the statuses of the syncs *options* selects (all when none is named)."""
     only_syncs = options.only_syncs
     return {
-        s: st for s, st in sync_statuses.items() if not only_syncs or s in only_syncs
+        s: st
+        for s, st in sync_statuses.items()
+        if only_syncs is None or s in only_syncs
     }
 
 

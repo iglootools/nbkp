@@ -45,17 +45,17 @@ from nbkp.remote.ssh import (
 
 
 def _ssh_copy_id_cmd(server: SshEndpoint, proxy_chain: list[SshEndpoint] | None) -> str:
-    user_host = f"{server.user}@{server.host}" if server.user else server.host
+    user_host = server.destination
     return shlex.join(
         [
             "ssh-copy-id",
             *(
                 ["-o", f"ProxyJump={format_proxy_jump_chain(proxy_chain)}"]
-                if proxy_chain
+                if proxy_chain is not None and len(proxy_chain) > 0
                 else []
             ),
             *(["-p", str(server.port)] if server.port != DEFAULT_SSH_PORT else []),
-            *(["-i", server.key] if server.key else []),
+            *(["-i", server.key] if server.key is not None else []),
             user_host,
         ],
     )
@@ -69,11 +69,13 @@ def _ssh_auth_steps(
     return [
         format_line(
             STEP,
-            "1. Ensure the key exists:" if server.key else "1. Generate a key:",
+            "1. Ensure the key exists:"
+            if server.key is not None
+            else "1. Generate a key:",
         ),
         format_command(
             shlex.join(["ls", "-l", server.key])
-            if server.key
+            if server.key is not None
             else "ssh-keygen -t ed25519",
             STEP_CMD,
         ),
@@ -146,7 +148,7 @@ def _ssh_auth_failed(status: SshEndpointStatus, ctx: TroubleshootContext) -> Lin
             shlex.join(
                 [
                     "ssh-keygen",
-                    *(["-f", known_hosts_file] if known_hosts_file else []),
+                    *(["-f", known_hosts_file] if known_hosts_file is not None else []),
                     "-R",
                     known_hosts_name,
                 ],
@@ -189,7 +191,7 @@ def _unknown_host_key_steps(
                     ssh[0],
                     *(
                         ["-o", format_known_hosts_option(known_hosts_file)]
-                        if known_hosts_file
+                        if known_hosts_file is not None
                         else []
                     ),
                     *ssh[1:],

@@ -170,10 +170,12 @@ def config_show_config() -> Config:
 
 def config_to_yaml(config: Config) -> str:
     """Serialize ``config`` to the YAML the loader reads back as an equal config."""
-    return yaml.safe_dump(
-        config.model_dump(by_alias=True, mode="json"),
-        default_flow_style=False,
-        sort_keys=False,
+    return str(
+        yaml.safe_dump(
+            config.model_dump(by_alias=True, mode="json"),
+            default_flow_style=False,
+            sort_keys=False,
+        ),
     )
 
 

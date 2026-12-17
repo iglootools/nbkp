@@ -198,7 +198,7 @@ class SyncConfig(ConfigModel):
         """
         return [
             *(rule for rule in self.filters if _MERGE_RULE.match(rule)),
-            *([f"merge {self.filter_file}"] if self.filter_file else []),
+            *([f"merge {self.filter_file}"] if self.filter_file is not None else []),
         ]
 
 

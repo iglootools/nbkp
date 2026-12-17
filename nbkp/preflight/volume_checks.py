@@ -314,7 +314,7 @@ def check_volume_capabilities(
     hardlink_supported = supports_hard_links(fs_type)
     btrfs_user_subvol_rm = (
         check_btrfs_mount_option(volume, "user_subvol_rm_allowed", resolved, run=run)
-        if host_tools.has_findmnt and is_btrfs
+        if host_tools.has_findmnt and is_btrfs is True
         else False
     )
 

@@ -88,9 +88,8 @@ def _require_known_locations(
     The option is ``--location`` or ``--exclude-location``.
     """
     known = cfg.known_locations()
-    values: dict[str, None] = dict.fromkeys(
-        [*(locations or []), *(exclude_locations or [])],
-    )
+    requested: list[str] = [*(locations or []), *(exclude_locations or [])]
+    values = list(dict.fromkeys(requested))
     unknown = [value for value in values if value not in known]
     require_known("location", unknown, known, output_format)
 

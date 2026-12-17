@@ -287,7 +287,7 @@ def start_container(
     )
 
     network = client.networks.get(network_name)
-    aliases = [network_alias] if network_alias else None
+    aliases = [network_alias] if network_alias is not None else None
     # docker leaves connect()'s *args and **kwargs unannotated; retire when it
     # annotates them.
     network.connect(container, aliases=aliases)  # pyright: ignore[reportUnknownMemberType]

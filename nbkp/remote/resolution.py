@@ -33,9 +33,9 @@ class SshConfigError(ValueError):
     def __init__(self, kind: SshConfigErrorKind, host: str, value: str) -> None:
         """Build the error from its kind, the config ``Host`` and the bad value."""
         super().__init__(f"{kind}: Host {host}: {value!r}")
-        self.kind = kind
-        self.host = host
-        self.value = value
+        self.kind: SshConfigErrorKind = kind
+        self.host: str = host
+        self.value: str = value
 
 
 def default_ssh_config_path() -> Path:
@@ -51,8 +51,11 @@ def load_ssh_config(path: Path | None = None) -> paramiko.SSHConfig:
     queried hostname — the same as having no config at all.
     """
     config_path = path if path is not None else default_ssh_config_path()
+    # ty reads SSHConfig.from_path as returning Unknown, since paramiko leaves it
+    # unannotated, and pyright rejects a cast as unnecessary, since it infers
+    # the type. Retire the ignore when paramiko annotates it, or pyright goes.
     return (
-        paramiko.SSHConfig.from_path(str(config_path))
+        paramiko.SSHConfig.from_path(str(config_path))  # ty: ignore[unsound-return]
         if config_path.exists()
         else paramiko.SSHConfig()
     )
@@ -81,7 +84,7 @@ def resolve_hostname(
     ssh_config: paramiko.SSHConfig | None = None,
 ) -> str:
     """Apply the SSH config's ``HostName`` for *hostname*, if it has one."""
-    return _or_default(ssh_config).lookup(hostname).get("hostname", hostname)
+    return str(_or_default(ssh_config).lookup(hostname).get("hostname", hostname))
 
 
 def resolve_host(

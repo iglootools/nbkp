@@ -29,7 +29,9 @@ _NO_SSH_CONFIG = paramiko.SSHConfig()
 
 
 def _ssh_config(text: str) -> paramiko.SSHConfig:
-    return paramiko.SSHConfig.from_text(text)
+    # paramiko leaves from_text unannotated, and pyright rejects a cast as
+    # unnecessary; retire the ignore when either changes.
+    return paramiko.SSHConfig.from_text(text)  # ty: ignore[unsound-return]
 
 
 def _fixed_lookup(table: dict[str, set[str]]) -> AddressLookupFn:

@@ -79,11 +79,15 @@ def mount_capability_items(
     return [
         (
             mount.effective_path is not None,
-            f"mount:{mount.effective_path}" if mount.effective_path else None,
+            f"mount:{mount.effective_path}"
+            if mount.effective_path is not None
+            else None,
         ),
         (
             mount.cleartext_device is not None,
-            f"cleartext:{mount.cleartext_device}" if mount.cleartext_device else None,
+            f"cleartext:{mount.cleartext_device}"
+            if mount.cleartext_device is not None
+            else None,
         ),
     ]
 
@@ -105,7 +109,7 @@ def format_capabilities(caps: VolumeCapabilities | None) -> Text:
             (caps.btrfs_user_subvol_rm, "user_subvol_rm"),
             *(mount_capability_items(caps.mount) if caps.mount is not None else []),
         ]
-        if flag and label is not None
+        if flag is True and label is not None
     ]
     return Text(", ".join(items) if items else "none")
 

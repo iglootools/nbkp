@@ -84,6 +84,6 @@ def polkit_user(
     match vol:
         case RemoteVolume():
             ep = resolved_endpoints.get(vol.slug)
-            return ep.server.user if ep and ep.server.user else local_user
+            return (ep.server.user if ep is not None else None) or local_user
         case LocalVolume():
             return local_user

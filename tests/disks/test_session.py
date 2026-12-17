@@ -136,7 +136,9 @@ class TestPhases:
         ):
             raise BodyError
 
-        assert session.umount_results == [LOCK_FAILED]
+        # Only the body raises BodyError, so session is bound once pytest.raises
+        # swallows it; ty cannot tell that entering the session does not.
+        assert session.umount_results == [LOCK_FAILED]  # ty: ignore[possibly-unresolved-reference]
 
     def test_no_umount_leaves_the_drives_mounted(self) -> None:
         observer = _Recorder()

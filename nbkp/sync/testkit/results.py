@@ -18,7 +18,7 @@ def snapshots_path(config: Config, sync_slug: str) -> str:
     dst_ep = config.destination_endpoint(sync)
     vol = config.volumes[dst_ep.volume]
     base = vol.path
-    if dst_ep.subdir:
+    if dst_ep.subdir is not None:
         base = f"{base}/{dst_ep.subdir}"
     return f"{base}/{SNAPSHOTS_DIR}"
 

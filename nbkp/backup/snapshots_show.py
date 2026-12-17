@@ -99,5 +99,5 @@ def show_all_syncs(
     return [
         _process_candidate(slug, status, config, resolved, strictness, run=run)
         for slug, status in sync_statuses.items()
-        if not only_syncs or slug in only_syncs
+        if only_syncs is None or slug in only_syncs
     ]

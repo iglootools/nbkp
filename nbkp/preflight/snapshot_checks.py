@@ -70,7 +70,7 @@ def parse_df_mount_point(output: str) -> str | None:
     """
     rows = output.splitlines()[1:2]
     match = _DF_ROW.match(rows[0]) if rows else None
-    return match.group("mount_point") if match else None
+    return str(match.group("mount_point")) if match else None
 
 
 def parse_mount_filesystem_type(output: str, mount_point: str) -> str | None:
@@ -82,7 +82,8 @@ def parse_mount_filesystem_type(output: str, mount_point: str) -> str | None:
     marker = f" on {mount_point} ("
     return next(
         (
-            re.split(r"[,)]", line.split(marker, 1)[1], maxsplit=1)[0].strip() or None
+            str(re.split(r"[,)]", line.split(marker, 1)[1], maxsplit=1)[0]).strip()
+            or None
             for line in output.splitlines()
             if marker in line
         ),

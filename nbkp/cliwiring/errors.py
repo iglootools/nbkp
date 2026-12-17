@@ -98,7 +98,7 @@ def _print_human(e: CommonError, *, only_mounting: bool) -> None:
 def _error_json(e: CommonError, *, only_mounting: bool) -> dict[str, object]:
     match e:
         case ConfigError():
-            return config_error_json(e)
+            return dict(config_error_json(e))
         case UnknownNamesError():
             return {
                 "error": {
