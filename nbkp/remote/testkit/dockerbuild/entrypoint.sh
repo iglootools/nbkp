@@ -13,43 +13,21 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     BACKUP_PATH="${NBKP_BACKUP_PATH:-/srv/backups}"
     BTRFS_PATH="${NBKP_BTRFS_PATH:-/srv/btrfs-backups}"
 
-    # Persist the LUKS mapper name for setup-luks.sh. That script is
-    # invoked later via `sudo` over SSH, where the container's
-    # environment is NOT available: sudo strips it, and SSH sessions do
-    # not inherit PID 1's environment. The mapper name is per-worker
-    # unique (so concurrent privileged containers don't collide on the
-    # shared /dev/mapper namespace), so it must be threaded through this
-    # file rather than relying on the env reaching setup-luks.
+    # Persist the per-worker LUKS mapper name for setup-luks.sh, which runs
+    # through sudo over SSH and so never sees this environment.
+    # See "Parallel test execution" in docs/guidelines/testing.md.
     mkdir -p /srv
     echo "${NBKP_LUKS_MAPPER_NAME:-test-encrypted}" > /srv/luks-mapper-name
 
-    # Detach ONLY stale loop devices left behind by previously-removed
-    # containers. We must NOT run a global `losetup -D`: Docker Desktop
-    # shares the kernel (and loop-device pool) across all containers, so
-    # detaching every loop would yank the backing devices out from under
-    # sibling containers running concurrently (e.g. under pytest-xdist).
-    # A removed container's overlay filesystem is gone, so its loop's
-    # backing file shows as "(deleted)"; live siblings back existing
-    # files. Detaching only the deleted-backing loops reclaims the pool
-    # without touching any live container, and self-heals leaks.
+    # Detach only the loops of removed containers, never all of them: the loop
+    # pool is shared with live sibling containers.
+    # See "Parallel test execution" in docs/guidelines/testing.md.
     losetup -ln -O NAME,BACK-FILE 2>/dev/null \
         | awk '/\(deleted\)/ {print $1}' \
         | while read -r dev; do losetup -d "$dev" 2>/dev/null || true; done
 
-    # Pre-create a generous pool of loop-device nodes. The loop driver's
-    # device pool is shared across all containers on the host VM kernel,
-    # but Docker only pre-populates /dev/loop0..14 in each container's
-    # private /dev, and there is no udev inside the container to create
-    # nodes on demand. Under pytest-xdist, N concurrent containers each
-    # need their own loop device(s); once the global pool exhausts the
-    # pre-created nodes, losetup allocates a higher number (e.g. loop15)
-    # whose /dev node does not exist -> "device node is lost". Creating
-    # the nodes up front lets losetup --find allocate freely: opening a
-    # node auto-instantiates the kernel device for that minor. The pool
-    # is sized well above any realistic concurrency (each worker uses a
-    # handful of loops) so that even leaked loops accumulated across many
-    # local runs cannot exhaust the addressable node range before the
-    # stale-loop cleanup above reclaims them. mknod is essentially free.
+    # Create loop nodes up front: no udev creates them in this /dev.
+    # See "Parallel test execution" in docs/guidelines/testing.md.
     for n in $(seq 0 255); do
         [ -e "/dev/loop$n" ] || mknod "/dev/loop$n" b 7 "$n" 2>/dev/null || true
     done
@@ -58,15 +36,9 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     truncate -s 256M "$BTRFS_IMG"
     mkfs.btrfs -f "$BTRFS_IMG"
     mkdir -p "$BTRFS_PATH"
-    # Use mount's implicit `-o loop` rather than an explicit
-    # `losetup --find` + `mount <dev>`: `mount -o loop` sets the loop
-    # device's LO_FLAGS_AUTOCLEAR flag, so the device is automatically
-    # detached when the filesystem is unmounted (i.e. when this container
-    # stops). An explicit losetup does NOT set autoclear, which leaks one
-    # loop device per container run on the shared VM kernel and, across
-    # many pytest-xdist runs, eventually exhausts the global pool. The
-    # pre-created node pool above gives the implicit allocator enough
-    # free nodes to avoid contention at high concurrency.
+    # `-o loop`, not an explicit losetup, so the loop is freed when the container
+    # stops.
+    # See "Parallel test execution" in docs/guidelines/testing.md.
     mount -o loop -o user_subvol_rm_allowed "$BTRFS_IMG" "$BTRFS_PATH"
 
     mkdir -p "$BACKUP_PATH"
@@ -98,14 +70,9 @@ dbus-daemon --system --fork 2>/dev/null || true
 for ud in /lib/systemd/systemd-udevd /usr/lib/systemd/systemd-udevd; do
     [ -x "$ud" ] && { "$ud" --daemon 2>/dev/null && break; }
 done
-# Trigger only this container's own loop device, which it attached before its udevd
-# started. /dev and /run/udev are shared with every test container, each running its
-# own udevd, and every udevd receives every kernel event, so the others' devices need
-# no trigger from here. A global `udevadm trigger` queued an event for every device
-# on the VM in every running udevd, each carrying the device's disk sequence at that
-# moment. A udevd that reached one after another container had reattached that loop
-# minor probed the new device under the old sequence, found nothing, and removed its
-# /dev/disk/by-uuid link: the intermittent DEVICE_NOT_PRESENT in the LUKS tests.
+# Trigger only this container's own loop device, which it attached before its
+# udevd started; a global trigger made other containers' by-uuid links vanish.
+# See "Parallel test execution" in docs/guidelines/testing.md.
 if [ -n "${BTRFS_IMG:-}" ]; then
     for dev in $(losetup -j "$BTRFS_IMG" -O NAME -n 2>/dev/null); do
         udevadm trigger "$dev" 2>/dev/null || true

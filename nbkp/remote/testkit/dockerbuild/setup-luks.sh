@@ -9,14 +9,9 @@
 # startup when NBKP_LUKS_ENABLED=1.
 set -e
 
-# Disable device-mapper udev synchronization for every cryptsetup/dmsetup call
-# in this script.  cryptsetup normally waits on a udev "cookie" after open/close
-# so udev can create/remove the /dev/mapper node; when the container shares the
-# host /dev (needed so udisks can probe filesystems at runtime) that wait can
-# deadlock against the shared udevd, hanging `cryptsetup close` indefinitely.
-# We create the format device node by hand (mknod, below), so udev sync is
-# unnecessary here.  This affects only this script — the runtime udisks daemon
-# manages its own devices independently.
+# No device-mapper udev sync for this script's cryptsetup and dmsetup calls:
+# against the shared udevd it can hang `cryptsetup close`.
+# See "Parallel test execution" in docs/guidelines/testing.md.
 export DM_DISABLE_UDEV=1
 
 if [ -f /srv/luks-available ] && [ "$(cat /srv/luks-available)" = "1" ]; then
@@ -32,23 +27,13 @@ trap 'echo "${NBKP_LUKS_AVAILABLE:-0}" > /srv/luks-available; exit 0' ERR
 
 BTRFS_ENCRYPTED_PATH="${NBKP_BTRFS_ENCRYPTED_PATH:-/srv/btrfs-encrypted-backups}"
 LUKS_PASSPHRASE="${NBKP_LUKS_PASSPHRASE:-test-passphrase}"
-# Per-worker-unique mapper name. This script is usually invoked via `sudo`
-# over SSH, where NBKP_LUKS_MAPPER_NAME is NOT in the environment (sudo
-# strips it; SSH sessions don't inherit PID 1's env), so fall back to the
-# file persisted by entrypoint.sh at startup.  It is used only as the
-# transient name under which we open the container to create the btrfs
-# filesystem below; nbkp re-opens it at runtime via udisks as
-# `luks-<uuid>` (the real cleartext device — see the fstab entry).  Being
-# per-worker-unique, it never collides in the shared kernel dm table with
-# the concurrent containers pytest-xdist spins up.
+# The per-worker mapper name, from the file entrypoint.sh wrote when sudo
+# stripped the environment.
+# See "Parallel test execution" in docs/guidelines/testing.md.
 LUKS_MAPPER="${NBKP_LUKS_MAPPER_NAME:-$(cat /srv/luks-mapper-name 2>/dev/null || echo test-encrypted)}"
 
-# Close only THIS worker's own (per-worker-unique) mapper, in case a prior
-# run by the same worker left it behind.  Must NOT blanket-close every
-# `luks-*` mapper via `dmsetup ls`: the kernel dm table is shared across
-# containers, so that would tear down sibling workers' live devices under
-# pytest-xdist.  Stale-loop reclamation is handled once, safely, in
-# entrypoint.sh before anything is mounted.
+# Close only this worker's mapper, left by an earlier run, never every luks-*
+# one: the dm table is shared with live sibling containers.
 cryptsetup close "$LUKS_MAPPER" 2>/dev/null || true
 
 NBKP_LUKS_AVAILABLE=0
@@ -102,18 +87,12 @@ if command -v cryptsetup >/dev/null 2>&1; then
         cryptsetup close "$LUKS_MAPPER" 2>/dev/null \
             || dmsetup remove -f "$LUKS_MAPPER" 2>/dev/null || true
 
-        # Add an fstab entry so udisks mounts the volume at the fixed path
-        # (Option A — fixed-path model).  When nbkp unlocks the container
-        # via `udisksctl unlock`, udisks names the cleartext device
-        # `luks-<uuid>` (lowercase, no crypttab), so the fstab device must
-        # reference that name.  x-udisks-auth + noauto/nofail mark it as a
-        # udisks-managed, non-boot mount.
+        # Add an fstab entry so udisks mounts the volume at the fixed path. udisks
+        # names the device it unlocks `luks-<uuid>` (lowercase, no crypttab), so the
+        # entry names that.
         #
-        # `users` departs from the entry nbkp recommends on purpose.  Without
-        # it, udisks first tries each mount and unmount as the caller, and
-        # libblockdev 3.3 closes that refused attempt's pipe twice, which can
-        # abort udisksd and fail the test with "NoReply".  See "Known Gaps in
-        # Test Coverage" in docs/building-and-testing.md.
+        # `users` departs from the entry nbkp recommends on purpose, so that udisksd
+        # does not abort mid-call (see "Known gaps" in docs/guidelines/testing.md).
         LUKS_UUID_LC=$(echo "$LUKS_UUID" | tr '[:upper:]' '[:lower:]')
         echo "/dev/mapper/luks-${LUKS_UUID_LC} $BTRFS_ENCRYPTED_PATH btrfs user_subvol_rm_allowed,noauto,nofail,x-udisks-auth,users 0 0" \
             >> /etc/fstab
