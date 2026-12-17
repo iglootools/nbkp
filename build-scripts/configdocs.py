@@ -272,8 +272,8 @@ def _constraints_str(info: FieldInfo) -> str:
 
 
 # Plain bool and a TypeIs to a known type: an inline isinstance() check would
-# narrow the value to list[Unknown] or type[Unknown], which strict pyright
-# rejects wherever the value is used next.
+# narrow the value to list[Unknown] or type[Unknown] wherever the value is used
+# next.
 def _is_empty_list(value: object) -> bool:
     return isinstance(value, list) and not value
 

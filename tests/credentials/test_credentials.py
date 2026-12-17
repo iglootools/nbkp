@@ -37,7 +37,7 @@ class _StoreKeyring(KeyringBackend):
 
     # keyring types priority as a read-only class property, yet its own
     # backends, and its documentation, override it with a plain number.
-    priority = 1  # pyright: ignore[reportAssignmentType]  # noqa: DC06 -- keyring reads it
+    priority = 1  # noqa: DC06 -- keyring reads it
 
     def __init__(
         self,

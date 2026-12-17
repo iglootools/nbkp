@@ -6,6 +6,7 @@ from collections.abc import Callable, Collection
 from enum import StrEnum
 from functools import cache, partial, reduce
 from pathlib import Path
+from typing import cast
 
 lazy import paramiko
 
@@ -51,11 +52,10 @@ def load_ssh_config(path: Path | None = None) -> paramiko.SSHConfig:
     queried hostname — the same as having no config at all.
     """
     config_path = path if path is not None else default_ssh_config_path()
-    # ty reads SSHConfig.from_path as returning Unknown, since paramiko leaves it
-    # unannotated, and pyright rejects a cast as unnecessary, since it infers
-    # the type. Retire the ignore when paramiko annotates it, or pyright goes.
+    # paramiko leaves SSHConfig.from_path unannotated; retire the cast when it
+    # annotates it.
     return (
-        paramiko.SSHConfig.from_path(str(config_path))  # ty: ignore[unsound-return]
+        cast("paramiko.SSHConfig", paramiko.SSHConfig.from_path(str(config_path)))
         if config_path.exists()
         else paramiko.SSHConfig()
     )

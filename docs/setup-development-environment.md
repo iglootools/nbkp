@@ -57,18 +57,18 @@ The repository is already configured; what is left is per-machine installation.
   [.vscode/extensions.json](../.vscode/extensions.json).
   [What each one is for, and which committed settings silently stop working without it][vscode].
 - **Interpreter** — nothing to select. `.vscode/settings.json` and
-  `[tool.pyright]` already point at `.venv`.
-  [What those settings do, and why a reload is needed after changing them][pyright].
+  `[tool.ty.environment]` already point at `.venv`.
+  [What those settings do, and why a reload is needed after changing them][ty].
 - **Plugins** — `.claude/settings.json` enables `iglootools` for the shared
-  guidelines and `pyright-lsp` so Claude resolves symbols instead of grepping
-  for them. A plugin the project enables still installs once per machine:
+  guidelines and `ty-lsp` so Claude resolves symbols instead of grepping for
+  them. A plugin the project enables still installs once per machine:
   [install per project][install], then [update one][update-one] or
-  [all at once][update-all] on each release. For `pyright-lsp` see
+  [all at once][update-all] on each release. For `ty-lsp` see
   [Claude Code setup][claude-code] — it needs the virtualenv step above done
   first.
 
 [vscode]: https://github.com/iglootools/common/blob/main/guidelines/project-setup/ide.md#vscode
-[pyright]: https://github.com/iglootools/common/blob/main/guidelines/project-setup/ide.md#pin-the-venv-for-pyright-in-toolpyright
+[ty]: https://github.com/iglootools/common/blob/main/guidelines/project-setup/ide.md#pin-the-venv-for-ty-in-tooltyenvironment
 [claude-code]: https://github.com/iglootools/common/blob/main/guidelines/project-setup/claude-code.md
 [install]: https://github.com/iglootools/common/blob/main/docs/installation.md#install-it-per-project-not-per-user
 [update-one]: https://github.com/iglootools/common/blob/main/docs/installation.md#updating-one-project

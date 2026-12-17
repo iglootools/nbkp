@@ -186,9 +186,8 @@ def docker_network() -> Generator[Network]:
     name = f"nbkp-test-{uuid.uuid4().hex[:8]}"
     network = client.networks.create(name, driver="bridge")
 
-    # docker leaves create() unannotated, and pyright rejects a cast as
-    # unnecessary; retire the ignore when either changes.
-    yield network  # ty: ignore[unsound-yield]
+    # docker leaves create() unannotated; retire the cast when it annotates it.
+    yield cast("Network", network)
 
     with contextlib.suppress(docker_errors.APIError):
         network.remove()
@@ -233,16 +232,14 @@ def _start_test_container(
     )
     # with_bind_ports takes a port, not an address: set the binding Docker's SDK
     # receives as is, so sshd is on loopback, as the demo publishes it.
-    container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
+    container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
     for host, (path, mode) in spec.binds.items():
         container = container.with_volume_mapping(host, path, mode)
     for key, value in spec.environment.items():
         container = container.with_env(key, value)
     container.start()
 
-    # docker leaves connect()'s *args and **kwargs unannotated; retire when it
-    # annotates them.
-    network.connect(container.get_wrapped_container(), aliases=aliases)  # pyright: ignore[reportUnknownMemberType]
+    network.connect(container.get_wrapped_container(), aliases=aliases)
     return container
 
 

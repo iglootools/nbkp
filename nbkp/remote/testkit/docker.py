@@ -103,9 +103,7 @@ def check_docker() -> None:
     """Raise :class:`DockerError` (``UNAVAILABLE``) unless the Docker daemon answers."""
     try:
         client = dockerlib.from_env()
-        # docker leaves ping()'s *args and **kwargs unannotated; retire when it
-        # annotates them.
-        client.ping()  # pyright: ignore[reportUnknownMemberType]
+        client.ping()
     except docker_errors.DockerException as exc:
         raise DockerError(DockerErrorKind.UNAVAILABLE, str(exc)) from exc
 
@@ -288,9 +286,7 @@ def start_container(
 
     network = client.networks.get(network_name)
     aliases = [network_alias] if network_alias is not None else None
-    # docker leaves connect()'s *args and **kwargs unannotated; retire when it
-    # annotates them.
-    network.connect(container, aliases=aliases)  # pyright: ignore[reportUnknownMemberType]
+    network.connect(container, aliases=aliases)
 
     container.reload()
     port_info = container.attrs["NetworkSettings"]["Ports"][SSH_PORT]

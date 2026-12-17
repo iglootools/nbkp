@@ -183,7 +183,7 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
-# pyright's extraPaths below does the same for type checking.
+# [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
 
 # Type-checked with ty, every rule an error (iglootools/common's

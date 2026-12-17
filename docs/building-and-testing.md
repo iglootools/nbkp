@@ -111,7 +111,7 @@ uv run --no-sync pytest tests/integration_docker/ -n auto -v         # Docker in
 uv run --no-sync pytest tests/ -v                                    # All tests
 uv run --no-sync ruff format .                                       # formatting
 uv run --no-sync ruff check .                                        # linting
-uv run --no-sync pyright                                             # type-checking (strict; paths in [tool.pyright])
+uv run --no-sync ty check                                            # type-checking (every rule an error; paths in [tool.ty.src])
 uv run --no-sync pytest tests/remote/test_ssh.py::TestBuildSshBaseArgs::test_full -v  # run a single test
 ```
 
@@ -147,7 +147,6 @@ Raising it means moving these together:
 - `[tools] python` (then `mise lock`);
 - `requires-python`;
 - ruff's `target-version`;
-- pyright's `pythonVersion`;
 - the base image in
   `nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test`.
 

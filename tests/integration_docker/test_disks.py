@@ -14,7 +14,7 @@ pass against a real container, the image at
 to run ``udisksd`` + polkit and carry the ``50-nbkp.rules`` polkit grant plus
 an fstab entry mapping ``/dev/mapper/luks-<uuid>`` to the mount path.  See the
 ``tests/_docker_fixtures`` module docstring for the full container checklist.
-These files are made import-clean / pyright-clean and internally consistent
+These files are made import-clean / type-clean and internally consistent
 here; their actual execution requires that updated container.
 """
 
