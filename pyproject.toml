@@ -33,7 +33,7 @@ dynamic = ["version"]
 [project.optional-dependencies]
 # cryptography generates the demo's SSH key (nbkp/remote/testkit/docker.py). paramiko
 # brings it in anyway, but it is imported directly, so its major is bounded here.
-docker = ["docker>=7.2.0,<8.0", "cryptography>=51,<51.1"]
+docker = ["docker>=7.2.0,<8.0", "cryptography>=51.0,<52.0"]
 keyring = ["keyring>=25.0,<26.0"]
 
 [project.scripts]

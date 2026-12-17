@@ -582,7 +582,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", marker = "extra == 'docker'", specifier = ">=51,<51.1" },
+    { name = "cryptography", marker = "extra == 'docker'", specifier = ">=51.0,<52.0" },
     { name = "docker", marker = "extra == 'docker'", specifier = ">=7.2.0,<8.0" },
     { name = "fabric", specifier = ">=3.0,<4.0" },
     { name = "jinja2", specifier = ">=3.0,<4.0" },
