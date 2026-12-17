@@ -119,10 +119,10 @@ target-version = "py315"
 # does nothing. That nbkp.cli stays free of the heavy imports is asserted by
 # tests/test_startup_imports.py; this catches the per-statement mistake.
 #
-# TID251: tests inject fakes through parameters instead of patching (docs/guidelines.md,
-# Tests). unittest.mock is banned, and so is pytest.MonkeyPatch: tests/conftest.py
-# replaces the monkeypatch fixture with one that fails, so the class is the only way
-# left to patch. Each documented exception carries `# noqa: TID251` on its import, and RUF100
+# TID251: tests inject fakes through parameters instead of patching
+# (docs/guidelines/testing.md, Patches). unittest.mock is banned, and so is
+# pytest.MonkeyPatch: tests/conftest.py replaces the monkeypatch fixture with one that
+# fails, so the class is the only way left to patch. Each documented exception carries `# noqa: TID251` on its import, and RUF100
 # reports a noqa that is no longer needed.
 preview = true
 explicit-preview-rules = true
@@ -173,8 +173,8 @@ max-statements = 30
 ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"unittest.mock".msg = "Inject a fake through a parameter instead of patching (docs/guidelines.md, Tests)."
-"pytest.MonkeyPatch".msg = "Inject a fake through a parameter instead of patching (docs/guidelines.md, Tests)."
+"unittest.mock".msg = "Inject a fake through a parameter instead of patching (docs/guidelines/testing.md, Patches)."
+"pytest.MonkeyPatch".msg = "Inject a fake through a parameter instead of patching (docs/guidelines/testing.md, Patches)."
 
 [tool.ruff.lint.isort]
 # Keep aliased re-imports in the same `from x import (a, b as c)` block instead of
@@ -431,7 +431,7 @@ ignore-names = [
 
 # The checks iglootools runs (guidelines/project-setup/mise.md in iglootools/common, "Run
 # the checks through iglootools"). Why each suite runs with its worker count is in
-# docs/building-and-testing.md, "Parallel test execution".
+# docs/guidelines/testing.md, "Parallel test execution".
 [tool.iglootools.docs]
 # The marketing posts are published elsewhere, so they link to the repository by URL
 # and keep no table of contents.

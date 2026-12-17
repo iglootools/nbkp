@@ -111,13 +111,13 @@ def monkeypatch() -> NoReturn:
     """
     Replace pytest's fixture for every test: tests do not patch.
 
-    Inject a fake through a parameter instead (docs/guidelines.md, Tests).
+    Inject a fake through a parameter instead (docs/guidelines/testing.md, Patches).
     The documented exceptions use ``pytest.MonkeyPatch``, which ruff bans
     everywhere else (TID251).
     """
     pytest.fail(
         "The monkeypatch fixture is disabled: inject a fake through a parameter"
-        " instead (docs/guidelines.md, Tests).",
+        " instead (docs/guidelines/testing.md, Patches).",
         pytrace=False,
     )
 

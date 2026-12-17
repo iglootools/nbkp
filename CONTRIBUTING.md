@@ -6,8 +6,7 @@
   — follow to set up the toolchain, the editor, and the iglootools Claude Code
   plugin
 - [docs/building-and-testing.md](docs/building-and-testing.md) — follow to
-  build, test, format and lint, and look up the test suites (unit, filesystem,
-  Docker, end-to-end) and the testing strategy
+  build, test, format and lint
 - [docs/continuous-integration.md](docs/continuous-integration.md) — look up
   what each workflow runs, and the GitHub settings the repository depends on
 - [docs/releasing-and-publishing.md](docs/releasing-and-publishing.md) — follow

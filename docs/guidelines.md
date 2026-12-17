@@ -3,9 +3,8 @@
 What every change to nbkp must respect beyond the shared
 [iglootools guidelines](https://github.com/iglootools/common/blob/main/guidelines/README.md):
 where the conventions for particular areas live, where nbkp departs from the
-shared rules, the rules it adds, the patches its tests make, and which documents
-each kind of change updates. Read it before any change; it overrides the shared
-guidelines as
+shared rules, the rules it adds, and which documents each kind of change
+updates. Read it before any change; it overrides the shared guidelines as
 [applying-the-guidelines.md › Precedence](https://github.com/iglootools/common/blob/main/guidelines/applying-the-guidelines.md#precedence)
 describes.
 
@@ -19,7 +18,6 @@ describes.
 - [Rules](#rules)
   - [Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
   - [Mirror a change to `run` or the sync logic in `sh`](#mirror-a-change-to-run-or-the-sync-logic-in-sh)
-- [Tests](#tests)
 - [Documentation](#documentation)
 <!-- tocstop -->
 
@@ -30,7 +28,7 @@ Read the linked document in full before changing files under these paths.
 | Paths | Conventions |
 |-------|-------------|
 | `nbkp/cli/`, `nbkp/*/cli/`, `nbkp/cliwiring/`, `nbkp/theme/` — and adding a command or option anywhere | [cli.md](guidelines/cli.md) — the rules nbkp adds to the shared CLI rules, the helper modules, and the exceptions |
-| `tests/`, `nbkp/*/testkit/` | [testing.md](guidelines/testing.md) — what unit tests may call, the deciders, fakes and resources to test with |
+| `tests/`, `nbkp/*/testkit/` | [testing.md](guidelines/testing.md) — the test suites, what unit tests may call, the deciders, fakes and resources to test with, the patches, the known gaps and the manual checks |
 
 [nbkp/preflight/guidelines.md](../nbkp/preflight/guidelines.md) holds the
 checklist for adding a preflight error, or a config field a check validates.
@@ -96,23 +94,6 @@ wrote down reads as a bug in one of them.
   [cli.md › Provide preflight checks](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#provide-preflight-checks-and-troubleshooting-commands)
   describes.
 
-## Tests
-
-Tests patch only in the cases
-[general.md › Patch only in the three documented cases](https://github.com/iglootools/common/blob/main/guidelines/coding/general.md#patch-only-in-the-three-documented-cases-and-list-each-one)
-allows, enforced as
-[python-tooling.md › Enforce the patching rule](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#enforce-the-patching-rule)
-sets up. Each patch nbkp has:
-
-| File | What it replaces | Category | Why | Retires when |
-|---|---|---|---|---|
-| `tests/remote/test_ssh.py` | Fabric's `Connection` class (`patch`, `MagicMock` connections) | (a) | `run_remote_command` is the wrapper under test: argument mapping, hop closing, connection reuse and retry. A real connection needs an SSH server that authenticates and runs commands. | the in-process SSH server gains public-key auth and an exec channel, or `run_remote_command` takes a connection factory |
-| `tests/remote/test_docker_testkit.py` | `docker.from_env` (`patch`, `MagicMock` client) | (a) | Checks the port binding handed to the Docker SDK, and how a failed network cleanup is reported, without a Docker daemon. | the container starters take the client as a parameter |
-| `tests/snapshots/test_common.py` | `Path.symlink_to` raising | (b) | The failure must strike after nothing has been removed and before the new `latest` exists. A read-only directory would also block the removal, so it could not catch an update that deletes `latest` before creating the new link, which this test does. | `update_latest_symlink` takes the link-creating operation as a parameter |
-| `tests/credentials/test_credentials.py` | `sys.modules["keyring"] = None` | (b) | The test environment installs every extra, so the missing `keyring` package can only be simulated. | the keyring backend is loaded through a parameter that the test can give a failing loader |
-| `tests/conftest.py` | `nbkp.remote.resolution.default_ssh_config_path` | (c) | Endpoint resolution falls back to `~/.ssh/config` when no SSH config is passed, so every test would otherwise read the developer's. | every caller passes its SSH config explicitly |
-| `tests/remote/test_host_key_verification.py` | `HOME` | (c) | Paramiko reads `~/.ssh/known_hosts` from the home directory, below any seam of nbkp's. | the connection setup takes the `known_hosts` path as a parameter instead of letting Paramiko read the home directory |
-
 ## Documentation
 
 | A change to | Updates |
@@ -122,4 +103,4 @@ sets up. Each patch nbkp has:
 | an entity, an invariant, or a rule about ordering, availability or snapshots | `domain.md` |
 | a module or the layering | `architecture.md` and the import-linter contracts, as [python.md › Module Boundaries](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#module-boundaries) describes; `mise run depgraph` |
 | a workflow job | its `ci-*` task, as [mise.md › Give each workflow job one `ci-*` task](https://github.com/iglootools/common/blob/main/guidelines/project-setup/mise.md#give-each-workflow-job-one-ci--task) describes |
-| a patch in a test | the [table above](#tests) |
+| a patch in a test | the Patches table in [testing.md](guidelines/testing.md#patches) |
