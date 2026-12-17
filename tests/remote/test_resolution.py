@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import paramiko
 import pytest
@@ -29,9 +30,8 @@ _NO_SSH_CONFIG = paramiko.SSHConfig()
 
 
 def _ssh_config(text: str) -> paramiko.SSHConfig:
-    # paramiko leaves from_text unannotated, and pyright rejects a cast as
-    # unnecessary; retire the ignore when either changes.
-    return paramiko.SSHConfig.from_text(text)  # ty: ignore[unsound-return]
+    # paramiko leaves from_text unannotated; retire the cast when it annotates it.
+    return cast("paramiko.SSHConfig", paramiko.SSHConfig.from_text(text))
 
 
 def _fixed_lookup(table: dict[str, set[str]]) -> AddressLookupFn:

@@ -9,24 +9,14 @@ workflow runs, and the GitHub settings they depend on, are in
 
 The unit tests cover the core logic of the tool. Integration and end-to-end
 tests exercise the real rsync/SSH/btrfs pipeline against Docker containers and
-local filesystems. See [Testing Strategy](#testing-strategy) for details on each
-test category.
-
-Additionally, `nbkp demo` (or `nbkp-demo`) provides helpers for manual
-testing/QA. The `seed --docker` command requires the `docker` extra:
-`uv tool install 'nbkp[docker]'`. In dev, run it from the project environment:
-`uv run --no-sync nbkp demo seed` (or `uv run --no-sync nbkp demo output`).
+local filesystems. What each suite holds, how they run in parallel, the known
+gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 
 <!-- toc -->
 **On this page**
 
 - [Tasks](#tasks)
 - [Python versions](#python-versions)
-- [Parallel test execution](#parallel-test-execution)
-- [Testing Strategy](#testing-strategy)
-  - [Manual Testing](#manual-testing)
-  - [Automated tests](#automated-tests)
-  - [Known Gaps in Test Coverage](#known-gaps-in-test-coverage)
 <!-- tocstop -->
 
 ## Tasks
@@ -90,7 +80,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-shell` | Lint the tracked shell scripts with shellcheck |
 | `mise run lint-taskdocs` | Check that regenerating the task reference in docs/building-and-testing.md changes nothing (fix with `mise run taskdocs`) |
 | `mise run lint-toc` | Check that regenerating the tables of contents in the Markdown changes nothing (fix with `mise run toc`) |
-| `mise run lint-types` | Type-check the Python with pyright |
+| `mise run lint-types` | Type-check the Python with ty |
+| `mise run lint-workflows` | Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`) |
 | `mise run lock` | Regenerate every lock file |
 | `mise run lock-mise` | Regenerate mise.lock from mise.toml |
 | `mise run lock-uv` | Regenerate uv.lock from pyproject.toml |
@@ -107,6 +98,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-integration-fs` | Run the integration-fs tests: tests/integration\_fs/ |
 | `mise run test-unit` | Run the unit tests: tests/ |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
+| `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
 
 <!-- END TASKS -->
 
@@ -119,7 +111,7 @@ uv run --no-sync pytest tests/integration_docker/ -n auto -v         # Docker in
 uv run --no-sync pytest tests/ -v                                    # All tests
 uv run --no-sync ruff format .                                       # formatting
 uv run --no-sync ruff check .                                        # linting
-uv run --no-sync pyright                                             # type-checking (strict; paths in [tool.pyright])
+uv run --no-sync ty check                                            # type-checking (every rule an error; paths in [tool.ty.src])
 uv run --no-sync pytest tests/remote/test_ssh.py::TestBuildSshBaseArgs::test_full -v  # run a single test
 ```
 
@@ -138,6 +130,9 @@ Dependencies install themselves. `[deps.uv]` in `mise.toml` runs
   `.venv` that is *dirty* rather than *stale*, e.g. after a manual
   `uv pip install`.
 
+To debug a flaky test in isolation, run a single process by passing `-n0` (or
+omitting `-n`).
+
 Add or remove dependencies with `uv add` / `uv remove`.
 
 ## Python versions
@@ -152,7 +147,6 @@ Raising it means moving these together:
 - `[tools] python` (then `mise lock`);
 - `requires-python`;
 - ruff's `target-version`;
-- pyright's `pythonVersion`;
 - the base image in
   `nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test`.
 
@@ -164,188 +158,3 @@ Renovate keeps that Dockerfile close to `mise.toml`:
 - **Its Python base image stays pinned by digest** under Renovate's dockerfile
   manager, so its patch release can lag or lead `mise.toml`'s by a few days. See
   the exception in [guidelines.md](guidelines.md).
-
-## Parallel test execution
-
-Tests run under [pytest-xdist](https://pytest-xdist.readthedocs.io/), with
-per-suite worker counts chosen for what each suite can safely parallelize. Each
-suite, with its worker count, is a `[tool.iglootools.test.suites]` table in
-[pyproject.toml](../pyproject.toml):
-
-| Suite | mise task | Workers | Why |
-|---|---|---|---|
-| Unit | `test-unit` | `-n auto` | Fully isolated (`tmp_path`, injected fakes); no external state. |
-| Filesystem integration | `test-integration-fs` | `-n auto` | Each test isolates real-rsync work under a unique `tmp_path`. |
-| Docker integration | `test-integration-docker` | `-n auto` | One privileged container per worker; testkit isolates shared kernel resources — see below. |
-| Local btrfs (privileged) | part of `test-integration-docker` | serial | `test_btrfs_local.py` re-runs itself in a single privileged container when btrfs is missing locally; real btrfs ops share one loopback mount. |
-| End-to-end | `test-e2e-docker` | `-n 3` | One worker per test, each with its own multi-container topology (UUID-named network); halves the suite. Raise the count with the number of tests. |
-
-**How Docker integration parallelizes safely:** session-scoped container
-fixtures are instantiated **once per xdist worker**, so each worker spins up its
-own privileged container. All those containers share the host VM kernel's
-**loop-device pool** and **device-mapper namespace**. Naively concurrent
-containers contend on them: loop-device exhaustion, device-mapper name
-collisions, and a global `losetup -D` that would detach siblings' devices. The
-testkit ([`entrypoint.sh`](../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
-[`setup-luks.sh`](../nbkp/remote/testkit/dockerbuild/setup-luks.sh), and the
-`luks_mapper_name` fixture) keeps them independent:
-
-- **Per-worker-unique LUKS mapper names.** Each worker's container gets a unique
-  `/dev/mapper/<name>` (passed via env, persisted to a file because `sudo`/SSH
-  strip the environment, and read by `setup-luks.sh`). Avoids "device already
-  exists" collisions on the shared dm namespace.
-- **Pre-created loop-node pool.** The VM pre-populates only `/dev/loop0..14` and
-  there is no udev in the container to create more, so a pool of nodes is
-  `mknod`-ed at startup. Without it, once the shared pool is busy `losetup`
-  allocates a higher number whose `/dev` node does not exist
-  (`device node is lost`).
-- **No loop-device leaks.** Loops do not accumulate across runs.
-  - File-backed btrfs is mounted with `mount -o loop` (autoclear → frees on
-    container stop).
-  - The encrypted-volume LUKS image needs an explicit `losetup` (for a stable
-    `/dev/disk/by-uuid` entry), which is *not* autoclear. The `docker_container`
-    fixture detaches it on teardown. It matches the loop by backing-file inode,
-    so concurrent siblings are untouched.
-- **One image build per run.** The image fixture is session-scoped too, and
-  concurrent builds of the same tag race inside the Docker daemon
-  (`already exists, but accessing it also failed`). The first worker builds
-  under a file lock in the run's shared basetemp directory, and the rest wait
-  and reuse the image. That directory is new on every run, so each run still
-  rebuilds.
-- **Device links can briefly vanish.** Each container runs its own
-  `systemd-udevd` on the shared `/dev`. With several workers, more than one udev
-  daemon handles every lock and unlock, and `/dev/disk/by-uuid` links can be
-  missing for a moment. nbkp itself waits for this, because a real drive that
-  has just been plugged in or locked has the same window: `settle_udev` before
-  looking for a device, and `run_udisks` retrying while udisks has no object for
-  it.
-- **No destructive global cleanup.** Startup never runs a blanket `losetup -D`
-  (it would yank live siblings' devices); it only detaches loops whose backing
-  file is `(deleted)`, as a best-effort reap of orphans from killed runs.
-
-Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote paths
-between tests, keeping them independent.
-
-Keep xdist's default `load` scheduling. `--dist worksteal` moves queued tests
-between workers, which makes `TestLuksLifecycle` fail (`device not plugged in`):
-the containers share the host's `/dev` and udev, so LUKS lifecycle tests on
-different workers interfere with each other.
-
-To debug a flaky test in isolation, run a single process by passing `-n0` (or
-omitting `-n`).
-
-## Testing Strategy
-
-### Manual Testing
-
-In addition to the automated tests, the `nbkp demo seed --docker` command can be
-used for manual testing and debugging. It generates:
-
-1. a similar environment as the one used in the Docker-enabled tests
-2. a set of pre-configured test data.
-
-`mise run demo-record` is a great way to iterate quickly on test scenarios: it
-runs the `demo seed` command as well as a few test scenarios exercising
-different features of the tool. It needs Docker, plus `pv` for the simulated
-typing; `mise install` provides `pv`, from conda-forge, on Linux and macOS.
-`mise run demo-preflight` checks these dependencies and says how to fix what is
-missing; `demo-record` runs it first.
-
-The demo uses the same real udisks path as production: the Docker harness runs
-`dbus-daemon`, `polkitd`, and `udisksd`, installs the generated `50-nbkp.rules`
-polkit rule, and connects as the non-root backup user, so the demo exercises the
-actual `udisksctl unlock/mount/unmount/lock` lifecycle and the polkit grant —
-not a bypassed simplified setup.
-
-### Automated tests
-
-Automated tests are organized into 4 categories based on what they test and what
-infrastructure they require:
-
-1. **Unit tests** (`tests/`, `tests/sync/`, `tests/remote/`, `tests/disks/`, …)
-   — Run every external call (rsync, SSH, host commands) against fakes rather
-   than patches; see [Testing](guidelines/testing.md) in the project guidelines.
-   Test logic and command building. No external dependencies.
-
-2. **E2E (Docker)** (`tests/e2e_docker/`) — Full pipeline tests against Docker
-   containers. The chain sync test exercises a 6-hop pipeline covering all four
-   sync direction combinations (local→local, local→remote, remote→remote,
-   remote→local), both snapshot modes (hard-link and btrfs), bastion/proxy-jump,
-   LUKS-encrypted volumes, filter exclusion, topological ordering, and failure
-   propagation. The shell script test generates and executes the equivalent
-   standalone bash script.
-
-3. **Integration (Docker)** (`tests/integration_docker/`) — Component-level
-   tests against real infrastructure in Docker. Tests individual module
-   functions (preflight observations, btrfs snapshot operations, hard-link
-   snapshots, mount lifecycle, SSH connectivity, subdir endpoint mapping) via
-   SSH. Includes the local btrfs tests (`test_btrfs_local.py`), which run
-   natively on Linux with btrfs-progs and otherwise re-run themselves inside a
-   privileged Docker container.
-
-4. **Integration (filesystem)** (`tests/integration_fs/`) — Component-level
-   tests using real local filesystem operations (local-to-local syncs with real
-   rsync, hard-link snapshots, symlinks, inode verification, shell script
-   generation). Runs on any OS that supports hard links.
-
-The Docker-based test suites use
-[testcontainers](https://testcontainers-python.readthedocs.io/) and
-automatically:
-
-- Generate an ephemeral SSH key pair
-- Build and start a Docker container with SSH, rsync, and a btrfs filesystem
-- Run the tests
-- Tear down the container on completion
-
-Without a running Docker daemon, the Docker tests fail rather than skip. The
-first test to need a container errors with `DockerError` (`unavailable`).
-
-- **Why fail:** the Docker suites run through their own mise tasks, where a skip
-  would let a run that tested nothing pass.
-- **The unit suite never touches Docker:** the daemon is probed only when a
-  Docker test first needs it.
-- **The local btrfs tests follow the same rule** when btrfs is missing locally
-  and they would run in Docker.
-
-### Known Gaps in Test Coverage
-
-The following functionality is covered by unit tests but intentionally excluded
-from Docker/integration testing, with reasoning:
-
-- **Credential providers** (keyring, prompt, env, command) — Keyring requires
-  OS-level secret store setup (macOS Keychain, GNOME Keyring) unavailable in
-  Docker. Prompt is interactive. Env and command providers are trivial wrappers.
-  The passphrase delivery path is exercised end-to-end through LUKS mount tests,
-  which pipe a real passphrase via stdin.
-- **SSH agent authentication** — Requires managing an `ssh-agent` process in the
-  test environment. All integration tests use explicit key files. The
-  `allow_agent=False` parameter is validated via unit tests.
-- **Paramiko-specific timeouts** (`banner_timeout`, `auth_timeout`,
-  `channel_timeout`) — Would require a deliberately slow or broken SSH server.
-  Correct flag generation is unit-tested.
-- **`disabled_algorithms`** — Would require a server configured to require
-  specific algorithms. Correct option mapping is unit-tested.
-- **SSH `compress` / `server_alive_interval` behavior** — Verifying actual
-  compression or keepalive behavior over the wire is impractical. Correct flag
-  generation is unit-tested.
-- **Per-hop connection options** — Multi-hop proxy tests use identical options
-  on all hops. Per-hop option variation is covered by unit tests (each hop
-  generates options independently).
-- **Sync ordering** — Pure graph logic with no external commands. Topological
-  sort and cycle detection are thoroughly unit-tested. Ordering is implicitly
-  validated by the e2e chain sync test which asserts step execution order.
-- **udisks' first attempt as the caller** — The test image's fstab entries add
-  `users` to the `noauto,nofail,x-udisks-auth` entry nbkp recommends.
-  - **Why:** without `user` or `users`, udisks first mounts and unmounts as the
-    caller, and falls back to root once libmount refuses. libblockdev 3.3
-    (Debian 13) closes that refused attempt's pipe twice, which can abort
-    udisksd mid-call. The test then fails with "NoReply: Message recipient
-    disconnected", a failure the containers' load makes more likely.
-  - **Not recommended to users:** `users` lets any local account mount and
-    unmount the volume, and implies `noexec,nosuid,nodev`.
-  - **Coverage:** the redo of a step whose udisksd exited is unit-tested in
-    `tests/disks/test_mounting.py`; see [Retries](internals.md#retries) for the
-    cause.
-- **Shell script generation internals** — The `integration_fs` test suite
-  already generates and executes a full backup script against real filesystems,
-  validating the end-to-end sh path.

@@ -3,15 +3,17 @@
   // ide.md › Never let hverlin.mise-vscode write .vscode/settings.json, in iglootools/common.
   "mise.enable": true,
   "mise.configureExtensionsAutomatically": false,
-  // The in-project venv, which [tool.pyright] in pyproject.toml also points at. Both Python
+  // The in-project venv, which [tool.ty.environment] in pyproject.toml also points at. Both Python
   // extensions would find .venv on their own; the pin also wins over a user-level setting.
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  // ty's extension serves Python: the Python extension's own server stays off.
+  "python.languageServer": "None",
   // "packageManager" is deliberately omitted: ms-python.vscode-python-envs registers
   // only conda, pip, pipenv, poetry, pyenv, system and venv — there is no
   // "ms-python.python:uv". Naming ":poetry" would point at a tool this project no longer
   // uses, so the key is left to default to python-envs.defaultPackageManager (":pip"),
   // which is inaccurate but inert: it affects only the extension's own install/uninstall
-  // UI, not interpreter resolution or type checking ([tool.pyright] covers those).
+  // UI, not interpreter resolution or type checking ([tool.ty.environment] covers those).
   // Re-add it once the extension registers a uv package manager.
   "python-envs.pythonProjects": [
     {

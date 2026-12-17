@@ -215,7 +215,7 @@ description = "Check the Markdown against the documentation guidelines"
 run = "uv run --no-sync iglootools repo lint docs"
 
 [tasks.lint-types]
-description = "Type-check the Python with pyright"
+description = "Type-check the Python with ty"
 run = "uv run --no-sync iglootools repo lint types"
 
 [tasks.lint-boundaries]
@@ -241,6 +241,10 @@ run = "uv run --no-sync iglootools repo lint lock-uv"
 [tasks.lint-mise-tasks]
 description = "Check that regenerating the iglootools tasks in mise.toml changes nothing (fix with `mise run mise-tasks`)"
 run = "uv run --no-sync iglootools repo lint mise-tasks"
+
+[tasks.lint-workflows]
+description = "Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`)"
+run = "uv run --no-sync iglootools repo lint workflows"
 
 [tasks.lint-clidocs]
 description = "Check that regenerating the CLI reference changes nothing (fix with `mise run clidocs`)"
@@ -301,6 +305,10 @@ run = "uv run --no-sync iglootools repo gen"
 [tasks.mise-tasks]
 description = "Regenerate the iglootools tasks in mise.toml"
 run = "uv run --no-sync iglootools repo gen mise-tasks"
+
+[tasks.workflows]
+description = "Regenerate the workflows generated from iglootools/common's templates"
+run = "uv run --no-sync iglootools repo gen workflows"
 
 [tasks.clidocs]
 description = "Regenerate the CLI reference"

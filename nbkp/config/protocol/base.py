@@ -9,9 +9,9 @@ def _to_kebab(name: str) -> str:
     return name.replace("_", "-")
 
 
-# ``isinstance`` narrows a raw config value to ``dict[Unknown, Unknown]``, which
-# strict pyright rejects wherever it is used. These narrow to ``Any`` items
-# instead: the values are unvalidated input until pydantic checks them.
+# ``isinstance`` narrows a raw config value to ``dict[Unknown, Unknown]``. These
+# narrow to ``Any`` items instead: the values are unvalidated input until
+# pydantic checks them.
 def is_raw_mapping(value: object) -> TypeIs[dict[Any, Any]]:
     """Return whether a raw, unvalidated config value is a ``dict``."""
     return isinstance(value, dict)

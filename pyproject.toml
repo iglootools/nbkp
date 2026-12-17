@@ -43,7 +43,7 @@ nbkp-demo = "nbkp.demo.cli:main"
 [dependency-groups]
 dev = [
   "ruff>=0.17,<0.18",
-  "pyright>=1.1,<2.0",
+  "ty>=1.4,<2.0",
   "pytest>=9.1.1,<10.0",
   "pytest-xdist>=3.5.0,<4.0",
   "testcontainers>=4.15.0,<5.0",
@@ -56,7 +56,7 @@ dev = [
   "deadcode>=2.7.0,<3.0",
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
-  "iglootools @ git+https://github.com/iglootools/common@v4.8.0",
+  "iglootools @ git+https://github.com/iglootools/common@v5.0.0",
 ]
 
 [build-system]
@@ -119,10 +119,10 @@ target-version = "py315"
 # does nothing. That nbkp.cli stays free of the heavy imports is asserted by
 # tests/test_startup_imports.py; this catches the per-statement mistake.
 #
-# TID251: tests inject fakes through parameters instead of patching (docs/guidelines.md,
-# Tests). unittest.mock is banned, and so is pytest.MonkeyPatch: tests/conftest.py
-# replaces the monkeypatch fixture with one that fails, so the class is the only way
-# left to patch. Each documented exception carries `# noqa: TID251` on its import, and RUF100
+# TID251: tests inject fakes through parameters instead of patching
+# (docs/guidelines/testing.md, Patches). unittest.mock is banned, and so is
+# pytest.MonkeyPatch: tests/conftest.py replaces the monkeypatch fixture with one that
+# fails, so the class is the only way left to patch. Each documented exception carries `# noqa: TID251` on its import, and RUF100
 # reports a noqa that is no longer needed.
 preview = true
 explicit-preview-rules = true
@@ -173,8 +173,8 @@ max-statements = 30
 ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"unittest.mock".msg = "Inject a fake through a parameter instead of patching (docs/guidelines.md, Tests)."
-"pytest.MonkeyPatch".msg = "Inject a fake through a parameter instead of patching (docs/guidelines.md, Tests)."
+"unittest.mock".msg = "Inject a fake through a parameter instead of patching (docs/guidelines/testing.md, Patches)."
+"pytest.MonkeyPatch".msg = "Inject a fake through a parameter instead of patching (docs/guidelines/testing.md, Patches)."
 
 [tool.ruff.lint.isort]
 # Keep aliased re-imports in the same `from x import (a, b as c)` block instead of
@@ -183,19 +183,26 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
-# pyright's extraPaths below does the same for type checking.
+# [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
 
-[tool.pyright]
+# Type-checked with ty, every rule an error (iglootools/common's
+# guidelines/project-setup/python-tooling.md › Type-check with ty).
+[tool.ty.environment]
+python = ".venv"
+extra-paths = ["build-scripts"]
+
+[tool.ty.src]
 include = ["nbkp", "tests", "build-scripts"]
-extraPaths = ["build-scripts"]
-pythonVersion = "3.15"
-typeCheckingMode = "strict"
-reportUnnecessaryTypeIgnoreComment = "error"
-# uv creates the project venv at .venv; restating it here is what lets editors and
-# language servers resolve imports against it, since they inherit no shell activation.
-venvPath = "."
-venv = ".venv"
+
+[tool.ty.rules]
+all = "error"
+
+[tool.ty.analysis]
+respect-type-ignore-comments = false
+
+[tool.ty.terminal]
+error-on-warning = true
 
 # Module layering rules, enforced by `mise run lint-boundaries` (part of `lint`).
 # The rationale for each rule is in docs/architecture.md#layering.
@@ -424,12 +431,17 @@ ignore-names = [
 
 # The checks iglootools runs (guidelines/project-setup/mise.md in iglootools/common, "Run
 # the checks through iglootools"). Why each suite runs with its worker count is in
-# docs/building-and-testing.md, "Parallel test execution".
+# docs/guidelines/testing.md, "Parallel test execution".
 [tool.iglootools.docs]
 # The marketing posts are published elsewhere, so they link to the repository by URL
 # and keep no table of contents.
 toc-exclude = ["marketing/**"]
 lint-exclude = ["marketing/**"]
+
+# The generated demo.yml installs no apt package: mise.toml pins pv (conda:pv), locked
+# in mise.lock, and an apt copy, unlocked, could come first on PATH.
+[tool.iglootools.demo]
+apt-packages = []
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
