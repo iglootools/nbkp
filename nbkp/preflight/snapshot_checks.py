@@ -168,17 +168,9 @@ def check_btrfs_mount_option(
 
     Reads the live mount options with ``findmnt``; ``False`` when it fails.
     """
-    # This is the one mount query udisks2 cannot answer, which is why findmnt
-    # stays the tool for all of them. udisks exposes mountpoints
-    # (Filesystem.MountPoints) and *configured* fstab/crypttab options
-    # (Block.Configuration), but NOT the live mount-option string of a mounted
-    # filesystem. Worse, Block.Configuration only reflects fstab-supplied options,
-    # so an option granted via /etc/udisks2/mount_options.conf would be invisible
-    # there — breaking this check's route-agnostic guarantee (it must detect
-    # user_subvol_rm_allowed however it was supplied: fstab OR mount_options.conf).
-    # findmnt reads /proc/self/mountinfo (the kernel's live truth), so it sees the
-    # option regardless of how it got applied. (See find_mountpoint and
-    # _check_fstab_entry, which udisks *could* answer but use findmnt for symmetry.)
+    # The live options, which udisks cannot report, so the option is found
+    # whether fstab or mount_options.conf supplied it.
+    # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
     result = run(
         ["findmnt", "-T", resolve_endpoint_path(volume, None), "-n", "-o", "OPTIONS"],
         volume,

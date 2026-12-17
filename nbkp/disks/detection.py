@@ -189,13 +189,8 @@ def find_mountpoint(
     when ``findmnt`` itself fails, so that a failed probe is not mistaken for
     "not mounted" (which would make umount skip the unmount).
     """
-    # udisks2 could answer this via the Filesystem.MountPoints property
-    # (``udisksctl info -b <device>``), but we use findmnt for every mount query:
-    # it reads the kernel mount table directly (one source of truth, not udisks's
-    # cached view), yields clean ``-o``-selected columns, and behaves the same
-    # locally and over SSH. The query that forces the choice — the live mount
-    # option string — has no udisks equivalent; see
-    # preflight.snapshot_checks.check_btrfs_mount_option.
+    # findmnt, not udisks' Filesystem.MountPoints.
+    # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
     result = run(
         ["findmnt", "--source", device, "-n", "-o", "TARGET"],
         volume,
