@@ -141,10 +141,14 @@ def _result_details(
                     resolved_endpoints,
                 ),
             ]
-            if r.snapshot_path
+            if r.snapshot_path is not None
             else []
         ),
-        *([f"Pruned: {len(r.pruned_paths)} snapshot(s)"] if r.pruned_paths else []),
+        *(
+            [f"Pruned: {len(r.pruned_paths)} snapshot(s)"]
+            if r.pruned_paths is not None and len(r.pruned_paths) > 0
+            else []
+        ),
         *(f"Warning: {sync_warning_message(w)}" for w in r.warnings),
         *(
             r.output.strip().split("\n")[-_FAILED_OUTPUT_LINES:]

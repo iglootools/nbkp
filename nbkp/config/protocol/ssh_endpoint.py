@@ -222,7 +222,7 @@ class SshEndpoint(ConfigModel):
     @property
     def destination(self) -> str:
         """``user@host``, or ``host`` when no user is set: ssh's destination."""
-        return f"{self.user}@{self.host}" if self.user else self.host
+        return f"{self.user}@{self.host}" if self.user not in (None, "") else self.host
 
     @property
     def host_label(self) -> str:

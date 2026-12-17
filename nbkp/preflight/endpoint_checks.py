@@ -160,7 +160,7 @@ def observe_destination_endpoint(
             )
             if endpoint.btrfs_snapshots.enabled
             and host_tools.has_btrfs
-            and capabilities.is_btrfs_filesystem
+            and capabilities.is_btrfs_filesystem is True
             and latest is not None
             and latest.snapshot is not None
             else None
@@ -181,12 +181,14 @@ def _check_btrfs_diagnostics(
     if not (
         endpoint.btrfs_snapshots.enabled
         and host_tools.has_stat
-        and capabilities.is_btrfs_filesystem
+        and capabilities.is_btrfs_filesystem is True
     ):
         return None
 
     staging_subdir = (
-        f"{endpoint.subdir}/{STAGING_DIR}" if endpoint.subdir else STAGING_DIR
+        f"{endpoint.subdir}/{STAGING_DIR}"
+        if endpoint.subdir is not None
+        else STAGING_DIR
     )
     staging_path = f"{dst_ep}/{STAGING_DIR}"
     staging_exists = check_directory_exists(

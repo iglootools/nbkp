@@ -125,7 +125,7 @@ def format_mount_summary(mount: MountConfig | None) -> str:
 
 def sync_endpoint_display(endpoint: SyncEndpoint) -> str:
     """Return a sync endpoint as ``volume`` or ``volume:/subdir``, for display."""
-    if endpoint.subdir:
+    if endpoint.subdir is not None:
         return f"{endpoint.volume}:/{endpoint.subdir}"
     else:
         return endpoint.volume
@@ -153,7 +153,7 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     return ", ".join(
         opt
         for opt in [
-            "rsync-filter" if sync.filters or sync.filter_file else "",
+            "rsync-filter" if sync.filters or sync.filter_file is not None else "",
             f"src-snapshots:{src_ep.snapshot_mode}"
             if src_ep.snapshot_mode != "none"
             else "",

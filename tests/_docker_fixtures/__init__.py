@@ -85,17 +85,17 @@ def assert_sentinels_after_sync(
     vol_path = dst_vol.path
     subdir = dst_ep.subdir
 
-    if dest_suffix:
-        if subdir:
+    if dest_suffix is not None:
+        if subdir is not None:
             rsync_target = f"{vol_path}/{subdir}/{dest_suffix}"
         else:
             rsync_target = f"{vol_path}/{dest_suffix}"
-    elif subdir:
+    elif subdir is not None:
         rsync_target = f"{vol_path}/{subdir}"
     else:
         rsync_target = vol_path
 
-    sentinel_dir = f"{vol_path}/{subdir}" if subdir else vol_path
+    sentinel_dir = f"{vol_path}/{subdir}" if subdir is not None else vol_path
 
     def _remote_exists(path: str) -> bool:
         r = ssh_run(ssh_endpoint, ["test", "-f", path], check=False)

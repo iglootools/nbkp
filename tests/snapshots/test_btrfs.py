@@ -300,7 +300,9 @@ class TestDeleteSnapshot:
 
 def _listing(stdout: str, latest: str | None = None) -> FakeCommandRunner:
     """Script a remote destination listing *stdout*, with ``latest`` → *latest*."""
-    readlink = completed(0, f"snapshots/{latest}\n") if latest else completed(1)
+    readlink = (
+        completed(0, f"snapshots/{latest}\n") if latest is not None else completed(1)
+    )
     return (
         FakeCommandRunner()
         .on("ls", returns=completed(0, stdout))

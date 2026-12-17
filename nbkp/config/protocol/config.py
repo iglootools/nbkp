@@ -326,7 +326,10 @@ class Config(ConfigModel):
         } | {
             ref
             for ep in self.ssh_endpoints.values()
-            for ref in [*ep.proxy_jump_chain, *([ep.extends] if ep.extends else [])]
+            for ref in [
+                *ep.proxy_jump_chain,
+                *([ep.extends] if ep.extends is not None else []),
+            ]
         }
         return sorted(set(self.ssh_endpoints) - used)
 

@@ -45,7 +45,7 @@ def standalone_candidates(
     """
     scope = (
         _endpoints_of_volumes(config, needed_volumes)
-        if only_syncs
+        if only_syncs is not None
         else set(config.ssh_endpoints)
     )
     return {

@@ -68,7 +68,7 @@ class AuthRules:
 
     def polkit_block(self) -> AuthRuleBlock | None:
         """Return the polkit rules file to install, or None when there is none."""
-        if self.polkit:
+        if self.polkit is not None:
             return AuthRuleBlock("polkit rules", POLKIT_RULES_PATH, self.polkit)
         return None
 

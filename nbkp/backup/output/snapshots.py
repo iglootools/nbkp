@@ -36,7 +36,9 @@ def snapshot_error_text(error: SnapshotResultError) -> str:
             return f"preflight errors: {errors}"
         case SnapshotErrorKind.OPERATION_FAILED:
             operation = (
-                format_operation(error.operation) if error.operation else "operation"
+                format_operation(error.operation)
+                if error.operation is not None
+                else "operation"
             )
             return f"{operation} failed for {error.path}: {error.message}"
 

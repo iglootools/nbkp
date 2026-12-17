@@ -85,8 +85,12 @@ class StepProgressBar:
                 Text.assemble(
                     (severity_symbol(severity), severity_style(severity)),
                     f" {label}",
-                    *([f" ({detail})"] if detail else []),
-                    *([(f" warning: {warning}", "yellow")] if warning else []),
+                    *([f" ({detail})"] if detail not in (None, "") else []),
+                    *(
+                        [(f" warning: {warning}", "yellow")]
+                        if warning not in (None, "")
+                        else []
+                    ),
                 ),
             )
             progress.advance(task_id)

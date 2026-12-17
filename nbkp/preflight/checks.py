@@ -287,7 +287,7 @@ def _selected_syncs(
 ) -> dict[str, SyncConfig]:
     return (
         {s: sc for s, sc in config.syncs.items() if s in only_syncs}
-        if only_syncs
+        if only_syncs is not None
         else config.syncs
     )
 
@@ -301,7 +301,7 @@ def _needed_volumes(
     return (
         {config.source_endpoint(sc).volume for sc in syncs.values()}
         | {config.destination_endpoint(sc).volume for sc in syncs.values()}
-        if only_syncs
+        if only_syncs is not None
         else set(config.volumes.keys())
     )
 

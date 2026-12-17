@@ -368,7 +368,9 @@ def _fstab_check(
     An entry whose SOURCE names another device counts as no matching entry:
     udisks would not mount *this* device there.
     """
-    if volume.path is None or (mount_tools is not None and not mount_tools.has_findmnt):
+    if volume.path is None or (
+        mount_tools is not None and mount_tools.has_findmnt is not True
+    ):
         return None, None
     else:
         try:

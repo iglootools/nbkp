@@ -193,7 +193,7 @@ class RemoteVolume(ConfigModel):
         ``ssh-endpoints`` when set (``ssh-endpoint`` is then not a candidate), else the
         primary alone.
         """
-        return list(self.ssh_endpoints) if self.ssh_endpoints else [self.ssh_endpoint]
+        return list(self.ssh_endpoints or [self.ssh_endpoint])
 
     @model_validator(mode="after")
     def _require_path_without_mount(self) -> RemoteVolume:
@@ -217,7 +217,7 @@ Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]
 
 def join_subdir(base: str, subdir: str | None) -> str:
     """Return *base* with *subdir* appended after a ``/``, or *base* if no subdir."""
-    return f"{base}/{subdir}" if subdir else base
+    return f"{base}/{subdir}" if subdir is not None else base
 
 
 def resolve_endpoint_path(

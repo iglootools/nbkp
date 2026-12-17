@@ -190,7 +190,7 @@ def _resolve_vol_path(
             should_relativize = (slug in src_slugs and options.relative_src) or (
                 slug in dst_slugs and options.relative_dst
             )
-            if should_relativize and options.output_file:
+            if should_relativize and options.output_file is not None:
                 output_dir = Path(options.output_file).parent
                 return f"{SCRIPT_DIR}/{os.path.relpath(path, output_dir)}"
             else:

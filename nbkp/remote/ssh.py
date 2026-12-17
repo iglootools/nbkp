@@ -72,7 +72,7 @@ def _ssh_o_options(opts: SshConnectionOptions) -> list[str]:
 def _port_and_key_args(endpoint: SshEndpoint) -> list[str]:
     return [
         *(["-p", str(endpoint.port)] if endpoint.port != DEFAULT_SSH_PORT else []),
-        *(["-i", endpoint.key] if endpoint.key else []),
+        *(["-i", endpoint.key] if endpoint.key is not None else []),
     ]
 
 
@@ -103,7 +103,11 @@ def _build_proxy_hop(proxy: SshEndpoint, inner_cmd: str | None) -> str:
     parts = [
         "ssh",
         *map(_escape_percent, _ssh_endpoint_args(proxy)),
-        *(["-o", f"ProxyCommand={_escape_percent(inner_cmd)}"] if inner_cmd else []),
+        *(
+            ["-o", f"ProxyCommand={_escape_percent(inner_cmd)}"]
+            if inner_cmd is not None
+            else []
+        ),
         "-W",
         "%h:%p",
         _escape_percent(proxy.destination),
@@ -136,7 +140,7 @@ def _build_ssh_core_args(
         *_ssh_endpoint_args(server),
         *(
             ["-o", f"ProxyCommand={_build_proxy_command(proxy_chain)}"]
-            if proxy_chain
+            if proxy_chain is not None and len(proxy_chain) > 0
             else []
         ),
     ]
@@ -194,7 +198,11 @@ def ssh_prefix(
     return [
         "ssh",
         *_port_and_key_args(server),
-        *(["-J", format_proxy_jump_chain(proxy_chain)] if proxy_chain else []),
+        *(
+            ["-J", format_proxy_jump_chain(proxy_chain)]
+            if proxy_chain is not None and len(proxy_chain) > 0
+            else []
+        ),
         server.destination,
     ]
 

@@ -127,14 +127,18 @@ def _base_rsync_args(
         *rsync_opts.extra_options,
         *_progress_args(progress),
         *(["--dry-run"] if dry_run else []),
-        *([f"--link-dest={link_dest}"] if link_dest else []),
+        *([f"--link-dest={link_dest}"] if link_dest is not None else []),
     ]
 
 
 def _filter_args(sync: SyncConfig) -> list[str]:
     return [
         *[f"--filter={rule}" for rule in sync.filters],
-        *([f"--filter=merge {sync.filter_file}"] if sync.filter_file else []),
+        *(
+            [f"--filter=merge {sync.filter_file}"]
+            if sync.filter_file is not None
+            else []
+        ),
     ]
 
 
@@ -150,7 +154,7 @@ def hard_link_link_dest(latest_name: str | None) -> str | None:
     ``None`` before the first one. rsync resolves a relative ``--link-dest`` against the
     destination directory, which is the new snapshot's sibling.
     """
-    return f"../{latest_name}" if latest_name else None
+    return f"../{latest_name}" if latest_name is not None else None
 
 
 # Before rsync 3.2.4 (preflight accepts 3.0.0 and later) the remote shell
@@ -177,7 +181,7 @@ def _protected_remote_path(path: str) -> str:
 
 
 def _dest_target(base: str, dest_suffix: str | None) -> str:
-    return f"{base}/{dest_suffix}/" if dest_suffix else f"{base}/"
+    return f"{base}/{dest_suffix}/" if dest_suffix is not None else f"{base}/"
 
 
 def build_rsync_command(
