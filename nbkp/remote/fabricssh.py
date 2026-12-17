@@ -72,7 +72,7 @@ def _build_single_connection(
     # fabric declares ``client = None`` on the class, so pyright infers it as
     # optional, but ``Connection.__init__`` always sets an SSHClient. Retire
     # both fabric ignores below when fabric ships type hints.
-    configure_host_key_verification(conn.client, opts)  # pyright: ignore[reportArgumentType]
+    configure_host_key_verification(cast("paramiko.SSHClient", conn.client), opts)
     return conn
 
 
@@ -191,7 +191,7 @@ def _open_connection(
         if server.connection_options.server_alive_interval is not None:
             # fabric declares ``transport = None`` on the class; open() above
             # has just set it.
-            conn.transport.set_keepalive(  # pyright: ignore[reportOptionalMemberAccess]
+            cast("paramiko.Transport", conn.transport).set_keepalive(
                 server.connection_options.server_alive_interval,
             )
     except BaseException:
@@ -243,7 +243,7 @@ def _exit_status(channel: paramiko.Channel) -> int:
     not plugged in. A command killed by a signal also sends no exit status, but on
     a transport that is still up, so only a closed transport is a lost connection.
     """
-    status = channel.recv_exit_status()
+    status = int(channel.recv_exit_status())
     if status == _NO_EXIT_STATUS and not channel.get_transport().is_active():
         raise ConnectionLostError
     return status

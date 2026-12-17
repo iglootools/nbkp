@@ -110,9 +110,9 @@ def _mount_actions(
         case _:
             return (
                 *(
-                    [MountAction.UNLOCK]
+                    (MountAction.UNLOCK,)
                     if mount.encryption is not None and caps.luks_unlocked is not True
-                    else []
+                    else ()
                 ),
                 MountAction.MOUNT,
             ), None

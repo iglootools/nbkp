@@ -11,7 +11,9 @@ state, and :mod:`.session` runs these steps around a command.
 import subprocess
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from functools import partial
+from typing import cast
 
 from tenacity import (
     RetryCallState,
@@ -137,7 +139,7 @@ def run_udisks(
 def _noting_attempts(state: RetryCallState) -> subprocess.CompletedProcess[str]:
     """Return the last transient failure, its stderr saying how long it was retried."""
     assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
-    result: subprocess.CompletedProcess[str] = state.outcome.result()
+    result = cast("subprocess.CompletedProcess[str]", state.outcome.result())
     waited = (state.attempt_number - 1) * _UDISKS_RETRY_DELAY_S
     note = f"(still failing after {state.attempt_number} attempts over {waited:g} s)"
     return subprocess.CompletedProcess(
@@ -173,10 +175,12 @@ def _classify_udisks_failure[K: (MountFailureKind, UmountFailureKind)](
     failure = _command_failure(step, result)
     lowered = (failure.message or "").lower()
     kind = type(failed)
+    # ty reads a member looked up through ``type[K]`` as ``str``; calling the
+    # class on it gives the member back as ``K``.
     if any(sig in lowered for sig in _NOT_AUTHORIZED_SIGNATURES):
-        return kind.NOT_AUTHORIZED, failure
+        return kind(kind.NOT_AUTHORIZED), failure
     elif any(sig in lowered for sig in _UDISKS_UNAVAILABLE_SIGNATURES):
-        return kind.UDISKS_NOT_AVAILABLE, failure
+        return kind(kind.UDISKS_NOT_AVAILABLE), failure
     else:
         return failed, failure
 
@@ -473,16 +477,16 @@ def _mount_device(
     sleep: Callable[[float], None],
 ) -> MountResult:
     encrypted = mount_config.encryption is not None
-    result_for = partial(
-        MountResult,
+    present = MountResult(
         volume_slug=volume.slug,
+        success=True,
         device_present=True,
         luks_unlocked=True if encrypted else None,
         cleartext_device=device if encrypted else None,
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
     if existing is not None:
-        return result_for(success=True, mounted=True, effective_path=existing)
+        return replace(present, mounted=True, effective_path=existing)
     result = run_udisks(
         build_mount_command(device),
         volume,
@@ -496,15 +500,16 @@ def _mount_device(
             MountFailureKind.MOUNT_FAILED,
             LifecycleStep.MOUNT,
         )
-        return result_for(
+        return replace(
+            present,
             success=False,
             failure_reason=reason,
             failure=failure,
             mounted=False,
         )
     else:
-        return result_for(
-            success=True,
+        return replace(
+            present,
             mounted=True,
             effective_path=find_mountpoint(volume, device, resolved_endpoints, run=run),
         )

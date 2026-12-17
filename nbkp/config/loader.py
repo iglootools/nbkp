@@ -5,11 +5,12 @@ import stat
 from collections.abc import Callable, Mapping
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 import yaml
 from platformdirs import site_config_dir, user_config_dir
 from pydantic import ValidationError
+from yaml.constructor import ConstructorError
 
 from nbkp.config.protocol import Config
 from nbkp.config.xdg import resolve_xdg_dir
@@ -62,7 +63,7 @@ class ConfigError(Exception):
         )
 
 
-class _DuplicateKeyError(yaml.constructor.ConstructorError):
+class _DuplicateKeyError(ConstructorError):
     """A key repeated within one YAML mapping, with the marks of both."""
 
     def __init__(self, mapping: yaml.MappingNode, key: yaml.ScalarNode) -> None:
@@ -85,10 +86,11 @@ class _UniqueKeyLoader(yaml.SafeLoader):
     brings in may still be overridden, as YAML intends.
     """
 
+    @override
     def construct_mapping(
         self,
         node: yaml.MappingNode,
-        deep: bool = False,  # noqa: FBT001, FBT002 -- PyYAML's signature
+        deep: bool = False,
     ) -> dict[Any, Any]:
         """Raise ``ConstructorError`` on a repeated key, else build the mapping."""
         scalar_keys = [
