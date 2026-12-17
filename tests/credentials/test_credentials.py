@@ -2,6 +2,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import override
 
 import keyring
 import pytest
@@ -47,11 +48,13 @@ class _StoreKeyring(KeyringBackend):
         self._passwords = passwords or {}
         self._error = error
 
+    @override
     def get_password(self, service: str, username: str) -> str | None:
         if self._error is not None:
             raise self._error
         return self._passwords.get((service, username))
 
+    @override
     def set_password(  # noqa: DC04 -- abstract in KeyringBackend
         self,
         service: str,

@@ -35,7 +35,7 @@ class TestLocalVolume:
     def test_assignment_rejected(self) -> None:
         vol = LocalVolume(slug="data", path="/mnt/data")
         with pytest.raises((AttributeError, pydantic.ValidationError)):
-            vol.slug = "other"
+            vol.slug = "other"  # ty: ignore[invalid-assignment] -- the write must be refused
 
 
 class TestSshEndpoint:
@@ -103,7 +103,7 @@ class TestRemoteVolume:
             path="/backup",
         )
         with pytest.raises((AttributeError, pydantic.ValidationError)):
-            vol.path = "other"
+            vol.path = "other"  # ty: ignore[invalid-assignment] -- the write must be refused
 
     def test_empty_path_rejected_not_turned_into_root(self) -> None:
         with pytest.raises(pydantic.ValidationError) as excinfo:

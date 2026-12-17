@@ -162,4 +162,4 @@ class TestSyncResultModel:
     def test_assignment_rejected(self) -> None:
         result = _success()
         with pytest.raises(ValueError, match="frozen"):
-            result.transport_error = "x"
+            result.transport_error = "x"  # ty: ignore[invalid-assignment] -- the write must be refused

@@ -608,7 +608,7 @@ def mock_conn_cls() -> Iterator[MagicMock]:
 
     ``configure`` adjusts each one as it is built.
     """
-    with patch("nbkp.remote.fabricssh.Connection") as cls:
+    with patch("nbkp.remote.fabricssh.Connection", new_callable=MagicMock) as cls:
         cls.built = []
         cls.configure = _leave_as_built
 

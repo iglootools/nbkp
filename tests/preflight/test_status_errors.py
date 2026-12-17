@@ -141,7 +141,7 @@ class TestSshEndpointErrors:
     def test_statuses_are_frozen(self) -> None:
         status = _ssh(SshEndpointDiagnostics(host_tools=_TOOLS))
         with pytest.raises(pydantic.ValidationError):
-            status.errors = [SshEndpointErrorKind.UNREACHABLE]
+            status.errors = [SshEndpointErrorKind.UNREACHABLE]  # ty: ignore[invalid-assignment] -- the write must be refused
 
 
 def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:

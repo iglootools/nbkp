@@ -1,7 +1,7 @@
 """Shared builders for the sync runner tests: statuses, configs, a fixed clock."""
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from nbkp.config import (
     BtrfsSnapshotConfig,
@@ -61,9 +61,9 @@ def run_syncs(
         **{k: v for k, v in kwargs.items() if k not in _CALLBACKS},
     }
     # Planning builds each sync's rsync command, which needs its remote endpoints.
-    resolved_endpoints: ResolvedEndpoints = options.pop(
-        "resolved_endpoints",
-        resolve_all_endpoints(config),
+    resolved_endpoints = cast(
+        "ResolvedEndpoints",
+        options.pop("resolved_endpoints", resolve_all_endpoints(config)),
     )
     run_options = RunOptions(
         clock=lambda: FIXED_NOW,
