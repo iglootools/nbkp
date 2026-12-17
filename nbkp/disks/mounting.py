@@ -101,12 +101,8 @@ _UDISKS_RETRY_DELAY_S = 0.5
 # What the bus answers when udisksd exits during the call, as udisksctl prints it:
 # "GDBus.Error:org.freedesktop.DBus.Error.NoReply: Message recipient disconnected
 # from message bus without replying". It does not cover the NoReply of a call that
-# timed out, whose action may still be running. udisksd 2.10 with libblockdev 3.3
-# can abort during any call: when an fstab entry has x-udisks-auth without `user`,
-# as the one nbkp recommends does, udisks first mounts or unmounts as the caller,
-# and libblockdev closes the pipe of that refused attempt twice, which can close a
-# descriptor another udisksd thread has just opened. libudev then aborts udisksd
-# on the bad descriptor. The bus starts udisksd again on the next call.
+# timed out, whose action may still be running. Why udisksd exits.
+# See "Retries" in docs/internals.md.
 _UDISKSD_GONE_SIGNATURE = "message recipient disconnected from message bus"
 
 

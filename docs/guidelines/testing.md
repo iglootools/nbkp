@@ -16,6 +16,7 @@ and choosing a backend such as the keyring's through the library's own API
 
 - [Suites](#suites)
   - [Parallel test execution](#parallel-test-execution)
+  - [The local btrfs container](#the-local-btrfs-container)
 - [Building blocks](#building-blocks)
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
@@ -102,15 +103,22 @@ testkit ([`entrypoint.sh`](../../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
 - **Per-worker-unique LUKS mapper names.** Each worker's container gets a unique
   `/dev/mapper/<name>` (passed via env, persisted to a file because `sudo`/SSH
   strip the environment, and read by `setup-luks.sh`). Avoids "device already
-  exists" collisions on the shared dm namespace.
+  exists" collisions on the shared dm namespace. It is only the transient name
+  under which `setup-luks.sh` opens the container to create its btrfs
+  filesystem: nbkp opens it again through udisks, as `luks-<uuid>`.
 - **Pre-created loop-node pool.** The VM pre-populates only `/dev/loop0..14` and
   there is no udev in the container to create more, so a pool of nodes is
   `mknod`-ed at startup. Without it, once the shared pool is busy `losetup`
   allocates a higher number whose `/dev` node does not exist
-  (`device node is lost`).
+  (`device node is lost`). Opening a node creates the kernel device for its
+  minor, so `losetup --find` can then allocate freely. The pool holds 256 nodes,
+  well above any realistic concurrency, so loops leaked by killed runs cannot
+  exhaust it before the stale-loop cleanup reclaims them.
 - **No loop-device leaks.** Loops do not accumulate across runs.
-  - File-backed btrfs is mounted with `mount -o loop` (autoclear → frees on
-    container stop).
+  - File-backed btrfs is mounted with `mount -o loop`, which sets the loop's
+    autoclear flag, so it is freed when the container stops. An explicit
+    `losetup` would not set it, and would leak one loop per run until the shared
+    pool ran out.
   - The encrypted-volume LUKS image needs an explicit `losetup` (for a stable
     `/dev/disk/by-uuid` entry), which is *not* autoclear. The `docker_container`
     fixture detaches it on teardown. It matches the loop by backing-file inode,
@@ -128,9 +136,35 @@ testkit ([`entrypoint.sh`](../../nbkp/remote/testkit/dockerbuild/entrypoint.sh),
   has just been plugged in or locked has the same window: `settle_udev` before
   looking for a device, and `run_udisks` retrying while udisks has no object for
   it.
+- **Shared `/dev` and `/run/udev`.** Each container bind-mounts the host's
+  `/dev` and `/run/udev`. udisks mounts a device only once udev has probed its
+  filesystem (the `ID_FS_TYPE` property). With a private `/dev`, the container's
+  udevd sees another devtmpfs than the one the kernel creates dm-crypt devices
+  on. After btrfs or loop activity it then sometimes never probes a freshly
+  unlocked device, and udisks refuses to mount it
+  (`is not a mountable filesystem`). These two are the minimal set:
+  `--network host` and a shared `/run/dbus` also work, but break the
+  multi-container bastion topology with port and bus conflicts.
+- **Each container triggers udev for its own loop device only.** Every udevd
+  receives every kernel event, so the other containers' devices need no trigger.
+  A global `udevadm trigger` queued an event for every device on the VM in every
+  udevd, each carrying the device's disk sequence at that moment. A udevd that
+  reached one after another container had reattached that loop minor probed the
+  new device under the old sequence, found nothing, and removed its
+  `/dev/disk/by-uuid` link: an intermittent `DEVICE_NOT_PRESENT` in the LUKS
+  tests.
+- **No device-mapper udev sync in `setup-luks.sh`** (`DM_DISABLE_UDEV=1`).
+  cryptsetup waits on a udev cookie after open and close, so udev can create or
+  remove the `/dev/mapper` node. Against the shared udevd that wait can
+  deadlock, and hang `cryptsetup close`. The script creates the node it formats
+  by hand (`mknod`), so it needs no sync. The udisks daemon manages its own
+  devices and is not affected.
 - **No destructive global cleanup.** Startup never runs a blanket `losetup -D`
   (it would yank live siblings' devices); it only detaches loops whose backing
-  file is `(deleted)`, as a best-effort reap of orphans from killed runs.
+  file is `(deleted)`, as a best-effort reap of orphans from killed runs. A
+  removed container's overlay filesystem is gone, so its loop's backing file
+  shows as deleted, while live siblings back existing files. For the same reason
+  `setup-luks.sh` closes only its own worker's mapper, never every `luks-*` one.
 
 Within a worker, the autouse `cleanup_remote` fixture scrubs shared remote paths
 between tests, keeping them independent.
@@ -139,6 +173,34 @@ Keep xdist's default `load` scheduling. `--dist worksteal` moves queued tests
 between workers, which makes `TestLuksLifecycle` fail (`device not plugged in`):
 the containers share the host's `/dev` and udev, so LUKS lifecycle tests on
 different workers interfere with each other.
+
+### The local btrfs container
+
+Where btrfs is missing locally, `test_btrfs_local.py` runs again inside a
+privileged container built from
+[`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test),
+with the host checkout bind-mounted read-write at `/app`. Every write uv makes
+is kept off that checkout:
+
+- **`UV_PROJECT_ENVIRONMENT=/tmp/venv`**: the container's venv never replaces
+  the host's `.venv`, which on macOS holds macOS binaries.
+- **`UV_FROZEN=1`, and `uv sync --frozen` in the entrypoint**: `uv sync` would
+  otherwise lock again, and rewrite the host's `uv.lock` from inside Linux.
+- **`UV_CACHE_DIR` and `UV_LINK_MODE`**: the cache, and the files uv installs
+  from it, stay on the container's filesystem.
+- **`UV_PYTHON` and `UV_PYTHON_DOWNLOADS`**: uv uses the image's interpreter,
+  never a downloaded one.
+- **`UV_NO_SYNC=1`**: the entrypoint's `uv sync` is the only sync, so `uv run`
+  cannot sync again and install the packages it skips.
+- **An anonymous volume over `/app/.venv`** hides the host's venv and its
+  `__pycache__` from the container's imports. It is a second line of defence:
+  were `UV_PROJECT_ENVIRONMENT` dropped, the damage would stay in a venv removed
+  with the container.
+
+The variables are set in the image, so they travel with it. The test runs
+`uv run --frozen pytest` directly rather than a mise task: the image has no
+mise, so neither `python.uv_venv_auto` nor `[deps.uv]` exists there. Keep it
+that way rather than matching the host-side tasks.
 
 ## Building blocks
 

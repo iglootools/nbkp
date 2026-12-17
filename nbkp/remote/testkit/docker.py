@@ -222,19 +222,8 @@ def storage_container_spec(
         },
         binds={
             str(pub_key): (SSH_AUTHORIZED_KEYS_PATH, "ro"),
-            # Share the host's /dev and udev runtime.  udisks mounts a device
-            # only once udev has probed its filesystem (it reads the ID_FS_TYPE
-            # udev property).  With a *private* container /dev, the container's
-            # udevd sees a different devtmpfs than the kernel creates dm-crypt
-            # devices on, so after btrfs/loop activity (which shares the kernel
-            # across all containers on Docker Desktop's LinuxKit VM) it
-            # intermittently never probes a freshly-unlocked cleartext device —
-            # udisks then refuses to mount it ("… is not a mountable filesystem")
-            # and the encrypted-volume mount fails.  Sharing /dev lets udevd
-            # operate on the same devtmpfs the kernel uses, and sharing /run/udev
-            # gives udisks the resulting db.  This is the minimal set: --network
-            # host and a shared /run/dbus also work but break the multi-container
-            # bastion topology (port and bus conflicts).
+            # So that udev probes the devices udisks mounts.
+            # See "Parallel test execution" in docs/guidelines/testing.md.
             "/dev": ("/dev", "rw"),
             "/run/udev": ("/run/udev", "rw"),
         },

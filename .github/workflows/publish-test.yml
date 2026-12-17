@@ -2,15 +2,10 @@ name: publish-test
 
 # This workflow is used to test the publish workflow without actually publishing to PyPI.
 
-# Differences with the publish workflow:
-# - It is triggered manually instead of being triggered by the release workflow and/or tags.
-# - It publishes to https://test.pypi.org/ instead of https://pypi.org/,
-#   which is a separate instance of the Python Package Index that allows trying distribution tools and processes without affecting the real index
-# - It enables verbose: true in the pypa/gh-action-pypi-publish action to get more detailed logs for debugging
-# - It derives the version from the latest tag and adds a .devYYYYMMDDHHMMSS suffix (iglootools python dev-version) to avoid version clashes on repeated publishes to Test PyPI, whereas the publish workflow relies on the tag name for the version and thus does not need a timestamp suffix
-#
-# Also keep in mind that OIDC authentication does not work with shared workflows,
-# so the code essentially needs to be duplicated in the `publish.yml` and `publish-test.yml` workflows.
+# A copy of publish.yml that runs by hand, uploads to https://test.pypi.org/ with
+# verbose logs, and publishes a throwaway .dev version (pypi-publishing.md › Rehearse on
+# Test PyPI with a throwaway version, in iglootools/common). OIDC trusted publishing does
+# not work from a shared workflow, so a change to one is made to the other.
 
 on:
   # Triggered manually using
@@ -20,15 +15,9 @@ on:
   repository_dispatch:
 
 concurrency:
-  # Deliberately unlike preflight.yml: this workflow mutates state outside the repository and is
-  # neither idempotent nor reversible, so it must never be cancelled part-way through. A
-  # second run queues behind the one in flight instead of killing it.
-  #
-  # The key is the workflow name alone, with no ref or sha, so that two runs can never
-  # overlap even when they carry different refs — a manual `gh workflow run` and an automatic
-  # trigger can both aim at the same version, and a half-finished or doubled release costs far
-  # more than a short wait. GitHub keeps at most one run pending per group, so a third arrival
-  # supersedes the *pending* run, never the running one.
+  # Queued, never cancelled: a half-finished publish cannot be redone
+  # (workflows.md › Queue runs whose partial state cannot be redone, in
+  # iglootools/common).
   group: ${{ github.workflow }}
   cancel-in-progress: false
 

@@ -12,9 +12,9 @@ mount -o user_subvol_rm_allowed /srv/btrfs-backups.img /srv/btrfs-backups
 # for Mac, where bind-mounted files present as owned by the container user.
 git config --global --add safe.directory /app
 
-# Install project dependencies into UV_PROJECT_ENVIRONMENT (/tmp/venv, set in the Dockerfile),
-# never the host's bind-mounted .venv. --frozen so the container cannot rewrite the host's
-# uv.lock; --all-extras to match the host-side [deps.uv] command.
+# Install into /tmp/venv, never the host's .venv or uv.lock; --all-extras to match
+# the host-side [deps.uv] command.
+# See "The local btrfs container" in docs/guidelines/testing.md.
 #
 # import-linter and grimp are skipped: only the host-side lint-boundaries uses them, and
 # grimp publishes no linux-aarch64 wheel for Python 3.15, which this image (no C toolchain)

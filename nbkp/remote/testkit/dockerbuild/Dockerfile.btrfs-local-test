@@ -23,16 +23,9 @@ RUN apt-get update && \
 # renovate: datasource=github-releases depName=astral-sh/uv
 COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /usr/local/bin/
 
-# /app is a rw bind mount of the host checkout, so every uv write has to be kept off it:
-#  - UV_PROJECT_ENVIRONMENT: the venv lands in /tmp instead of clobbering the host's macOS
-#    .venv. This replaces the POETRY_VIRTUALENVS_IN_PROJECT/PATH pair that used to be set
-#    on the test side; keeping it in the image means the escape hatch travels with it.
-#  - UV_FROZEN: `uv sync` re-locks by default and would rewrite the host's uv.lock from
-#    inside a Linux container. This exposure is new relative to poetry.
-#  - UV_CACHE_DIR / UV_LINK_MODE: keep the cache and hardlink target on the container fs.
-#  - UV_PYTHON / UV_PYTHON_DOWNLOADS: use this image's interpreter, never a downloaded one.
-#  - UV_NO_SYNC: the entrypoint's `uv sync` is the only sync, so a `uv run` command cannot
-#    re-sync and undo the packages it deliberately skips (see btrfs-local-entrypoint.sh).
+# /app is a read-write bind mount of the host checkout, so every uv write is kept
+# off it.
+# See "The local btrfs container" in docs/guidelines/testing.md.
 ENV UV_PROJECT_ENVIRONMENT=/tmp/venv \
     UV_FROZEN=1 \
     UV_NO_SYNC=1 \

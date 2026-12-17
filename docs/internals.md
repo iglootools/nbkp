@@ -883,6 +883,32 @@ real operation would be destructive or premature." The cost is that detection
 does real work (and real SSH round-trips) during preflight, in exchange for
 accuracy that doesn't depend on how the host happens to be configured.
 
+##### Why findmnt for every mount query, not udisks
+
+nbkp asks three questions about mounts, and runs `findmnt` for each of them:
+
+| Question | Command | What udisks offers |
+|---|---|---|
+| Where is this device mounted? | `findmnt --source <device> -n -o TARGET` | `Filesystem.MountPoints` |
+| Which device does the fstab entry for this path name? | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | `Block.Configuration` |
+| Which options is this filesystem mounted with? | `findmnt -T <path> -n -o OPTIONS` | nothing |
+
+The third question decides it. udisks reports the options fstab and crypttab
+configure (`Block.Configuration`), but not the live option string of a mounted
+filesystem. `Block.Configuration` also shows only the options fstab supplies, so
+a `user_subvol_rm_allowed` applied through `/etc/udisks2/mount_options.conf`
+would be invisible there, and the check would miss one of the two
+[mount option routes](#volume-mount-management). `findmnt` reads
+`/proc/self/mountinfo`, the kernel's live mount table, so it sees the option
+however it was applied.
+
+udisks could answer the other two questions, but `findmnt` answers them too:
+
+- **One source of truth:** the kernel's mount table, not udisks' cached view of
+  it.
+- **Clean output:** `-o` selects exactly the columns nbkp reads.
+- **The same locally and over SSH.**
+
 #### Preflight Conditional Probing
 
 The preflight check system uses two layers: an **observation layer**

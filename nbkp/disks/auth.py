@@ -19,18 +19,8 @@ from nbkp.config import Config
 
 POLKIT_RULES_PATH = "/etc/polkit-1/rules.d/50-nbkp.rules"
 
-# udisks polkit actions nbkp needs.  The ``-system`` variants cover
-# non-removable devices; ``-other-seat`` / ``-others`` cover devices a
-# different session unlocked/mounted (e.g. a crypttab boot unlock); the
-# ``fstab`` action covers entries carrying ``x-udisks-auth``.
-#
-# The mount and unlock halves are deliberately symmetric: udisks checks a
-# *separate* action for each device class, so granting
-# ``filesystem-mount-other-seat`` without ``encrypted-unlock-other-seat`` would
-# authorize mounting a drive from an inactive session but not unlocking it.
-# ``encrypted-unlock-crypttab`` is likewise its own action — ``filesystem-fstab``
-# does not cover it, so a container listed in ``/etc/crypttab`` fails to unlock
-# without it (which includes hosts mid-migration off the crypttab/fstab model).
+# The udisks polkit actions nbkp needs. Why each one, and why the mount and
+# unlock halves stay symmetric: see "Why polkit-only" in docs/internals.md.
 UDISKS_ACTIONS = [
     "org.freedesktop.udisks2.filesystem-mount",
     "org.freedesktop.udisks2.filesystem-mount-system",

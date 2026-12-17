@@ -117,12 +117,8 @@ def _check_fstab_entry(
     unreadable fstab, for one), so that a failed probe is not mistaken for a
     missing entry.
     """
-    # udisks2 could answer this via the Block.Configuration property (the
-    # device's tracked fstab/crypttab entries, ``udisksctl info -b <device>``),
-    # but we use findmnt --fstab for symmetry with the other mount queries (see
-    # detection.find_mountpoint). The query that rules out dropping findmnt
-    # entirely — the live mount option string — has no udisks equivalent; see
-    # preflight.snapshot_checks.check_btrfs_mount_option.
+    # findmnt --fstab, not udisks' Block.Configuration.
+    # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
     result = run(
         ["findmnt", "--fstab", "--target", path, "-n", "-P", "-o", "SOURCE,TARGET"],
         volume,

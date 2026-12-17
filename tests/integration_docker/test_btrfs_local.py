@@ -255,12 +255,9 @@ class TestBtrfsLocalViaDocker:
         client = dockerlib.from_env()
         container = client.containers.run(
             _IMAGE_TAG,
-            # `uv run` rather than a bare `pytest`, and --frozen so the container cannot
-            # rewrite the host's bind-mounted uv.lock. This is the one place that keeps
-            # an explicit `uv run` and syncs directly (in the entrypoint) rather than
-            # going through `mise deps`: there is no mise in the image, so neither
-            # python.uv_venv_auto nor [deps.uv] exists there. Do not "harmonize" it
-            # with the host-side tasks.
+            # `uv run --frozen`, not a mise task: the image has no mise. Do not
+            # "harmonize" it with the host-side tasks.
+            # See "The local btrfs container" in docs/guidelines/testing.md.
             command=[
                 "uv",
                 "run",
@@ -278,13 +275,8 @@ class TestBtrfsLocalViaDocker:
                 },
                 **_git_mounts(_PROJECT_ROOT),
             },
-            # The bind mount above exposes the host's macOS .venv inside the
-            # container.  UV_PROJECT_ENVIRONMENT=/tmp/venv in the image is what
-            # actually keeps the container's sync off it; this anonymous volume is
-            # defence in depth — it hides the macOS venv and its __pycache__ from the
-            # container's import machinery entirely, and bounds the blast radius to
-            # an ephemeral container venv, removed with the container, if that
-            # variable is ever dropped.
+            # Hides the host's .venv, a second guard after UV_PROJECT_ENVIRONMENT.
+            # See "The local btrfs container" in docs/guidelines/testing.md.
             mounts=[Mount(target="/app/.venv", source=None, type="volume")],
             # The venv environment variables are set in Dockerfile.btrfs-local-test,
             # so they travel with the image.

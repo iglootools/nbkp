@@ -357,11 +357,9 @@ def mount_phase(
     mounted when it is interrupted: a caller that needs that wraps it in a
     ``try``/``finally``, as :func:`managed_mount` does.
     """
-    # Retrieve *every* configured passphrase before touching a device, not
-    # just the ones this run needs.  Unfiltered by *names* on purpose: the
-    # point is that one approval pass covers every drive, so a later run with
-    # a different drive attached needs no operator.
-    # See :func:`credentials.prefetch_passphrases`.
+    # Every configured passphrase, not only those *names* selects, so one
+    # approval pass covers every drive.
+    # See "Why prefetch every passphrase" in docs/internals.md.
     prefetch_passphrases(
         config,
         passphrase_fn,
