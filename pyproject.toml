@@ -438,6 +438,11 @@ ignore-names = [
 toc-exclude = ["marketing/**"]
 lint-exclude = ["marketing/**"]
 
+# The generated demo.yml installs no apt package: mise.toml pins pv (conda:pv), locked
+# in mise.lock, and an apt copy, unlocked, could come first on PATH.
+[tool.iglootools.demo]
+apt-packages = []
+
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
 ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/"]
