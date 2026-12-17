@@ -31,9 +31,9 @@ through the `iglootools` plugin. Other agents: read `coding/general.md`,
 `coding/python.md` and `coding/git.md` before any change, and the guideline
 whose trigger matches the files you are changing, using
 [iglootools/common's index](https://github.com/iglootools/common/blob/main/guidelines/README.md).
-Read [docs/guidelines.md](docs/guidelines.md) before any change too: it holds
-nbkp's deviations and its own rules, and links to the project's other guidelines
-files.
+Read [docs/guidelines/README.md](docs/guidelines/README.md) before any change
+too: it holds nbkp's deviations and its own rules, and links to the project's
+other guidelines files.
 
 ## Where things are
 

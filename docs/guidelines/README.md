@@ -27,10 +27,10 @@ Read the linked document in full before changing files under these paths.
 
 | Paths | Conventions |
 |-------|-------------|
-| `nbkp/cli/`, `nbkp/*/cli/`, `nbkp/cliwiring/`, `nbkp/theme/` — and adding a command or option anywhere | [cli.md](guidelines/cli.md) — the rules nbkp adds to the shared CLI rules, the helper modules, and the exceptions |
-| `tests/`, `nbkp/*/testkit/` | [testing.md](guidelines/testing.md) — the test suites, what unit tests may call, the deciders, fakes and resources to test with, the patches, the known gaps and the manual checks |
+| `nbkp/cli/`, `nbkp/*/cli/`, `nbkp/cliwiring/`, `nbkp/theme/` — and adding a command or option anywhere | [cli.md](cli.md) — the rules nbkp adds to the shared CLI rules, the helper modules, and the exceptions |
+| `tests/`, `nbkp/*/testkit/` | [testing.md](testing.md) — the test suites, what unit tests may call, the deciders, fakes and resources to test with, the patches, the known gaps and the manual checks |
 
-[nbkp/preflight/guidelines.md](../nbkp/preflight/guidelines.md) holds the
+[nbkp/preflight/guidelines.md](../../nbkp/preflight/guidelines.md) holds the
 checklist for adding a preflight error, or a config field a check validates.
 
 ## Exceptions
@@ -98,9 +98,9 @@ wrote down reads as a bug in one of them.
 
 | A change to | Updates |
 |---|---|
-| a command or option | `docs/cli-reference.md` (`mise run clidocs`), `features.md`, `usage.md`, and [cli.md](guidelines/cli.md) when it adds or retires an exception |
+| a command or option | `docs/cli-reference.md` (`mise run clidocs`), `features.md`, `usage.md`, and [cli.md](cli.md) when it adds or retires an exception |
 | a config field or the config schema | `docs/config-reference.md` (`mise run configdocs`, then what `build-scripts/configdocs.py` cannot derive from the models), `features.md`, `usage.md` |
 | an entity, an invariant, or a rule about ordering, availability or snapshots | `domain.md` |
 | a module or the layering | `architecture.md` and the import-linter contracts, as [python.md › Module Boundaries](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#module-boundaries) describes; `mise run depgraph` |
 | a workflow job | its `ci-*` task, as [mise.md › Give each workflow job one `ci-*` task](https://github.com/iglootools/common/blob/main/guidelines/project-setup/mise.md#give-each-workflow-job-one-ci--task) describes |
-| a patch in a test | the Patches table in [testing.md](guidelines/testing.md#patches) |
+| a patch in a test | the Patches table in [testing.md](testing.md#patches) |
