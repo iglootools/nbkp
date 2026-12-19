@@ -21,7 +21,7 @@ RUN apt-get update && \
 # renovate.json). No digest: that datasource cannot refresh one, so a bump would leave a
 # stale digest pulling the old uv.
 # renovate: datasource=github-releases depName=astral-sh/uv
-COPY --from=ghcr.io/astral-sh/uv:0.13.12 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /usr/local/bin/
 
 # /app is a read-write bind mount of the host checkout, so every uv write is kept
 # off it.
