@@ -37,4 +37,4 @@ jobs:
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
-      version: 2026.12.2
+      version: 2026.12.3

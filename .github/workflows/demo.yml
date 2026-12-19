@@ -48,7 +48,7 @@ jobs:
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
-      version: 2026.12.2
+      version: 2026.12.3
       # The release to record; empty for a workflow_run or a tag push, which carry their own.
       tag: ${{ inputs.tag || github.event.client_payload.tag }}
       # The system packages the demo calls beyond mise's tools ([tool.iglootools.demo]
