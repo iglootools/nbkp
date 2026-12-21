@@ -20,7 +20,7 @@ dependencies = [
   # re-export), so its major is bounded here. pydantic pins the exact release it needs.
   "pydantic-core>=2.50,<3.0",
   "pyyaml>=6.0,<7.0",
-  "typer>=0.27.0,<1.0.0",
+  "typer>=0.29.5,<1.0.0",
   # Imported directly for all output, not only through typer, which may leave it unbounded
   # or make it optional.
   "rich>=15.0,<16.0",
