@@ -43,13 +43,13 @@ $ nbkp run [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-n, --dry-run`: Perform a dry run
-* `-s, --sync <str>`: Sync name(s) to include
+* `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-p, --progress <none|overall|per-file|full>`: Progress mode: none, overall, per-file, or full
 * `--prune / --no-prune`: Prune old snapshots after sync  [default: prune]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (all errors fatal), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
@@ -77,8 +77,8 @@ $ nbkp sh [OPTIONS]
 * `-o, --output-file <file>`: Write script to file (made executable)
 * `--relative-src`: Make source paths relative to script location (requires --output-file)
 * `--relative-dst`: Make destination paths relative to script location (requires --output-file)
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--portable / --no-portable`: Generate bash 3.2-compatible script  [default: portable]
 * `--platform <str>`: Target platform for snapshot timestamp format and for how a local volume&#x27;s filesystem type is read (e.g. &#x27;darwin&#x27;, &#x27;linux&#x27;). Defaults to the current OS.
@@ -195,9 +195,9 @@ $ nbkp disks mount [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-v, --volume <str>`: Volume name(s) to include
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `-n, --dry-run`: Report what would be unlocked and mounted without changing anything (no passphrase retrieval, no udisksctl unlock/mount).
 * `--help`: Show this message and exit.
@@ -218,9 +218,9 @@ $ nbkp disks umount [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-v, --volume <str>`: Volume name(s) to include
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `-n, --dry-run`: Report what would be unmounted and locked without changing anything (no udisksctl unmount/lock).
 * `--help`: Show this message and exit.
@@ -239,9 +239,9 @@ $ nbkp disks status [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `-v, --volume <str>`: Volume name(s) to include
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
@@ -333,8 +333,8 @@ $ nbkp preflight check [OPTIONS]
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
@@ -357,8 +357,8 @@ $ nbkp preflight troubleshoot [OPTIONS]
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal  [default: ignore-inactive]
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
@@ -398,12 +398,12 @@ $ nbkp snapshots prune [OPTIONS]
 **Options**:
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-s, --sync <str>`: Sync name(s) to include
+* `-s, --sync <list[str]>`: Sync name(s) to include
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
@@ -422,11 +422,11 @@ $ nbkp snapshots show [OPTIONS]
 **Options**:
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-s, --sync <str>`: Sync name(s) to include
+* `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)  [default: ignore-inactive]
-* `-l, --location <str>`: Prefer endpoints at these locations
-* `-L, --exclude-location <str>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
@@ -482,6 +482,6 @@ $ nbkp demo seed [OPTIONS]
 * `--luks / --no-luks`: Use LUKS-encrypted btrfs volume (requires --docker and dm-crypt kernel module).  [default: luks]
 * `--bandwidth-limit <int>`: Rsync bandwidth limit in KiB/s (e.g. 100 for ~100 KiB/s). Set to 0 to disable.  [default: 250]
 * `--credential-provider <keyring|prompt|env|command>`: How LUKS passphrases are retrieved at runtime. Only relevant when --luks is enabled.  [default: keyring]
-* `--base-dir <directory>`: Use a fixed directory instead of a random temp folder. Created if it does not exist.
+* `--base-dir <dir>`: Use a fixed directory instead of a random temp folder. Created if it does not exist.
 * `-n, --dry-run`: List the steps without creating directories or containers.
 * `--help`: Show this message and exit.
