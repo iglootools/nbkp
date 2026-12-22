@@ -18,13 +18,13 @@ from rich.text import Text
 from nbkp.policy import Strictness
 
 
-def format_path(path: Path, cwd: Path | None = None) -> str:
+def relative_path(path: Path, cwd: Path | None = None) -> Path:
     """*path* relative to *cwd* (default: the working directory) when under it."""
     base = cwd if cwd is not None else Path.cwd()
     try:
-        return str(path.relative_to(base))
+        return path.relative_to(base)
     except ValueError:
-        return str(path)
+        return path
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class Invocation:
     def config_args(self) -> list[str]:
         """``-c <config>`` when an explicit config file was given."""
         return (
-            ["-c", format_path(self.config_path, self.cwd)]
+            ["-c", str(relative_path(self.config_path, self.cwd))]
             if self.config_path is not None
             else []
         )
