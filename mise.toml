@@ -28,6 +28,9 @@ UV_PYTHON_DOWNLOADS = "never"
 UV_PYTHON_PREFERENCE = "only-system"
 
 [settings]
+# guidelines/project-setup/mise.md in iglootools/common, "Hold mise's version
+# resolution 14 days with minimum_release_age".
+minimum_release_age = "14d"
 lockfile = true
 # [deps.uv] installs the environment and mise only sources it (python-tooling.md, "Let
 # `[deps.uv]` install the environment, and mise only source it").

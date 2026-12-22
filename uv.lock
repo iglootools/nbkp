@@ -6,6 +6,14 @@ resolution-markers = [
     "platform_python_implementation == 'PyPy'",
 ]
 
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer-span = "P14D"
+
+[options.exclude-newer-package]
+ty = "2026-12-11T00:00:00Z"
+typer = "2026-12-19T00:00:00Z"
+
 [manifest]
 build-constraints = [
     { name = "dunamai", specifier = "==1.26.5" },
