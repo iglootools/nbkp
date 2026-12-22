@@ -1,5 +1,7 @@
 """The messages ``nbkp sh`` prints on stderr while it writes a script."""
 
+from pathlib import Path
+
 from nbkp.sh.mountpoints import (
     DiscoveredMountpoints,
     MountpointErrorKind,
@@ -61,14 +63,14 @@ def format_discovered_mountpoint(slug: str, path: str) -> str:
     )
 
 
-def format_write_failed(format_path: str, error: OSError) -> str:
-    """Return the error for a script that could not be written to *format_path*."""
+def format_write_failed(path: Path, error: OSError) -> str:
+    """Return the error for a script that could not be written to *path*."""
     return (
-        f"Error: cannot write {format_path}: {error.strerror or error}. Make its"
+        f"Error: cannot write {path}: {error.strerror or error}. Make its"
         " directory writable, or pick another --output-file."
     )
 
 
-def format_written(format_path: str) -> str:
-    """Return the note that the script was written to *format_path*."""
-    return f"Written to {format_path}"
+def format_written(path: Path) -> str:
+    """Return the note that the script was written to *path*."""
+    return f"Written to {path}"

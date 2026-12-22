@@ -9,7 +9,7 @@ from typing import Annotated
 import typer
 
 from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
-from nbkp.cliwiring.invocation import format_path
+from nbkp.cliwiring.invocation import relative_path
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     EXCLUDE_LOCATION_OPTION,
@@ -141,9 +141,9 @@ def sh_cmd(
         try:
             write_script_file(output_file, script)
         except OSError as e:
-            typer.echo(format_write_failed(format_path(output_file), e), err=True)
+            typer.echo(format_write_failed(relative_path(output_file), e), err=True)
             raise typer.Exit(1) from e
-        typer.echo(format_written(format_path(output_file)), err=True)
+        typer.echo(format_written(relative_path(output_file)), err=True)
     else:
         typer.echo(script)
 
