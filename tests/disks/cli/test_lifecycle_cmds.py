@@ -31,7 +31,7 @@ from nbkp.config.testkit import write_config
 from nbkp.credentials import PromptFn
 from nbkp.disks import MountResult, UmountResult, any_failed, refused_by_polkit
 from nbkp.disks.auth import generate_polkit_rules
-from nbkp.disks.cli.common import show_plan
+from nbkp.disks.cli.common import print_plan
 from nbkp.disks.output import format_plan_line
 from nbkp.disks.plan import (
     MountAction,
@@ -559,7 +559,7 @@ class TestDryRun:
         self,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        show_plan([], {}, OutputFormat.HUMAN)
+        print_plan([], {}, OutputFormat.HUMAN)
 
         assert capsys.readouterr().out == "[dry-run] No volumes found.\n"
 

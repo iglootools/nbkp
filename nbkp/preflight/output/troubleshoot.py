@@ -179,7 +179,7 @@ def format_human_troubleshoot(
     )
 
 
-def _render_plain(lines: Lines) -> str:
+def _format_plain(lines: Lines) -> str:
     buf = StringIO()
     Console(file=buf, width=100, color_system=None, highlight=False).print(
         Group(*lines),
@@ -214,7 +214,7 @@ def troubleshoot_json(
                 "code": issue.error.name,
                 "message": format_problem(issue.error),
                 "severity": issue.severity.value,
-                "remediation": _render_plain(format_issue_fix(issue, ctx)),
+                "remediation": _format_plain(format_issue_fix(issue, ctx)),
             }
             for issue in issues
         ],

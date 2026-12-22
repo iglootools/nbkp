@@ -18,7 +18,7 @@ from nbkp.disks import (
     UmountResult,
     VolumePlan,
     VolumeStatus,
-    display_name,
+    format_volume_name,
     managed_volumes,
     plan_incomplete,
     probe_volume_statuses,
@@ -38,7 +38,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import dry_run_labeled
 
 
-def show_volume_statuses(
+def print_volume_statuses(
     cfg: Config,
     statuses: Sequence[VolumeStatus],
     output_format: OutputFormat,
@@ -62,7 +62,7 @@ def show_volume_statuses(
         case OutputFormat.HUMAN:
             if statuses:
                 display_names = {
-                    slug: display_name(vol) for slug, vol in cfg.volumes.items()
+                    slug: format_volume_name(vol) for slug, vol in cfg.volumes.items()
                 }
                 Console().print(build_volume_status_table(statuses, display_names))
             else:
@@ -77,7 +77,7 @@ def _status_line(volume: Volume) -> str:
     same console prints (``disks umount`` runs the umount step and then this probe
     back-to-back).
     """
-    return f"status {display_name(volume)}"
+    return f"status {format_volume_name(volume)}"
 
 
 def _on_probe_end(bar: StepProgressBar) -> ProbeEndFn:
@@ -133,7 +133,7 @@ def probe_and_show_status(
     *umount_results* are the umounts just attempted: under ``-o json`` the
     entry of a volume whose umount failed also says why (``disks umount``).
     """
-    show_volume_statuses(
+    print_volume_statuses(
         cfg,
         _probe_with_progress(cfg, resolved, names, output_format, run),
         output_format,
@@ -155,7 +155,7 @@ def require_known_names(
     )
 
 
-def show_plan(
+def print_plan(
     plans: list[VolumePlan],
     display_names: dict[str, str],
     output_format: OutputFormat,

@@ -83,7 +83,7 @@ def format_human_prune_results(results: list[PruneResult], *, dry_run: bool) -> 
     return table
 
 
-def _show_row(r: ShowResult) -> tuple[str, str, str, str, str, Text]:
+def _format_row(r: ShowResult) -> tuple[str, str, str, str, str, Text]:
     """Table cells for one show result; ``--`` when snapshots are off."""
     status = _status_text(r.skip_reason, r.error)
     match r.snapshot_mode:
@@ -111,6 +111,6 @@ def format_human_show_results(results: list[ShowResult]) -> Table:
     table.add_column("Status")
 
     for r in results:
-        table.add_row(*_show_row(r))
+        table.add_row(*_format_row(r))
 
     return table
