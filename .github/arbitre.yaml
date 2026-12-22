@@ -1,5 +1,5 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/jactionlint/main/schema/jactionlint-config.json
-# jactionlint's default profile; see workflows.md › Lint every workflow with jactionlint in
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/arbitre/main/schema/arbitre-config.json
+# arbitre's default profile; see workflows.md › Lint every workflow with arbitre in
 # iglootools/common.
 ignores:
   - rule: dangerous-triggers
