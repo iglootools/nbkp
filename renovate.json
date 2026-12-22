@@ -11,13 +11,13 @@
   "separateMajorMinor": false,
   "customManagers": [
     {
-      "description": "A Dockerfile pin that copies a mise.toml [tools] pin carries a `# renovate: datasource=… depName=…` comment naming the datasource Renovate's mise manager uses for that tool, and this manager reads it, so both copies become eligible on the same day and land in the same update (guidelines/project-setup/dependency-automation.md, Give every copy of a pin the same datasource). The version is the first X.Y.Z after the image name's colon; extractVersionTemplate drops a leading v.",
+      "description": "A Dockerfile pin that copies a mise.toml [tools] pin carries a `# renovate: datasource=… depName=…` comment naming the datasource Renovate's mise manager uses for that tool, and this manager reads it, so both copies become eligible on the same day and land in the same update (guidelines/project-setup/dependency-automation.md, Give every copy of a pin the same datasource). The version is the first X.Y.Z after the image name's colon; extractVersionTemplate drops a leading v. One `# iglootools: ignore=` line may sit between the marker and the image, since lint-setup reads an ignore comment only on the line above the image it silences.",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)Dockerfile[^/]*$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n(?:FROM|COPY --from=)\\s*[^:\\s]+:(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n(?:# iglootools: ignore=.*\\n)?(?:FROM|COPY --from=)\\s*[^:\\s]+:(?<currentValue>\\d+\\.\\d+\\.\\d+)"
       ],
       "extractVersionTemplate": "^v?(?<version>.+)$"
     }
