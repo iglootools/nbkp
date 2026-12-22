@@ -186,7 +186,7 @@ description = "Run lint-fmt-ruff, lint-fmt-dprint"
 run = "uv run --no-sync iglootools repo lint fmt"
 
 [tasks.lint-lock]
-description = "Run lint-lock-mise, lint-lock-uv"
+description = "Run lint-lock-mise, lint-lock-uv, lint-lock-build"
 run = "uv run --no-sync iglootools repo lint lock"
 
 [tasks.lint-fmt-ruff]
@@ -240,6 +240,10 @@ run = "uv run --no-sync iglootools repo lint lock-mise"
 [tasks.lint-lock-uv]
 description = "Check that uv.lock is up to date with pyproject.toml (fix with `mise run lock-uv`)"
 run = "uv run --no-sync iglootools repo lint lock-uv"
+
+[tasks.lint-lock-build]
+description = "Check that build-constraints.txt is up to date with pyproject.toml (fix with `mise run lock-build`)"
+run = "uv run --no-sync iglootools repo lint lock-build"
 
 [tasks.lint-mise-tasks]
 description = "Check that regenerating the iglootools tasks in mise.toml changes nothing (fix with `mise run mise-tasks`)"
@@ -340,6 +344,10 @@ run = "uv run --no-sync iglootools repo lock mise"
 [tasks.lock-uv]
 description = "Regenerate uv.lock from pyproject.toml"
 run = "uv run --no-sync iglootools repo lock uv"
+
+[tasks.lock-build]
+description = "Regenerate build-constraints.txt from pyproject.toml"
+run = "uv run --no-sync iglootools repo lock build"
 
 [tasks.test]
 description = "Run every test"
