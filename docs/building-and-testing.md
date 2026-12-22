@@ -68,7 +68,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-fmt-dprint` | Check that the JSON, TOML, YAML and Dockerfiles are formatted (fix with `mise run fmt-dprint`) |
 | `mise run lint-fmt-ruff` | Check that the Python is formatted (fix with `mise run fmt-ruff`) |
 | `mise run lint-github-actions` | Lint the workflows, Dependabot config and actions with arbitre |
-| `mise run lint-lock` | Run lint-lock-mise, lint-lock-uv |
+| `mise run lint-lock` | Run lint-lock-mise, lint-lock-uv, lint-lock-build |
+| `mise run lint-lock-build` | Check that build-constraints.txt is up to date with pyproject.toml (fix with `mise run lock-build`) |
 | `mise run lint-lock-mise` | Check that mise.lock is up to date with mise.toml (fix with `mise run lock-mise`) |
 | `mise run lint-lock-uv` | Check that uv.lock is up to date with pyproject.toml (fix with `mise run lock-uv`) |
 | `mise run lint-markdown` | Lint the Markdown with rumdl (fix with `mise run fmt-rumdl`) |
@@ -83,6 +84,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-types` | Type-check the Python with ty |
 | `mise run lint-workflows` | Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`) |
 | `mise run lock` | Regenerate every lock file |
+| `mise run lock-build` | Regenerate build-constraints.txt from pyproject.toml |
 | `mise run lock-mise` | Regenerate mise.lock from mise.toml |
 | `mise run lock-uv` | Regenerate uv.lock from pyproject.toml |
 | `mise run mise-tasks` | Regenerate the iglootools tasks in mise.toml |
