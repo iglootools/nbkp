@@ -8,10 +8,7 @@ github-cli = "2.106.1"
 # current pv binaries, and it has none for Windows, where the demo does not run anyway.
 "conda:pv" = { version = "1.12.7", os = ["linux", "macos"] }
 shellcheck = "0.12.0"
-# arbitre (formerly jactionlint) through its GitHub releases: the bare name needs mise
-# 2026.12.11, newer than the version the workflows pin. Use the bare name once they pin it
-# (iglootools/common's workflows.md › Lint every workflow with arbitre).
-"github:jdx/arbitre" = { version = "3.1.0", version_prefix = "v" }
+arbitre = "3.1.0"
 dprint = "0.66.2"
 rumdl = "0.3.11"
 # Renovate, for lint-renovate-config and renovate-dry-run (guidelines/project-setup/dependency-automation.md
