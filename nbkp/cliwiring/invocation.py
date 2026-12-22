@@ -18,7 +18,7 @@ from rich.text import Text
 from nbkp.policy import Strictness
 
 
-def display_path(path: Path, cwd: Path | None = None) -> str:
+def format_path(path: Path, cwd: Path | None = None) -> str:
     """*path* relative to *cwd* (default: the working directory) when under it."""
     base = cwd if cwd is not None else Path.cwd()
     try:
@@ -66,7 +66,7 @@ class Invocation:
     def config_args(self) -> list[str]:
         """``-c <config>`` when an explicit config file was given."""
         return (
-            ["-c", display_path(self.config_path, self.cwd)]
+            ["-c", format_path(self.config_path, self.cwd)]
             if self.config_path is not None
             else []
         )

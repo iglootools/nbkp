@@ -21,7 +21,7 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config
-from nbkp.disks.cli.common import require_known_names, show_plan, show_volume_statuses
+from nbkp.disks.cli.common import print_plan, print_volume_statuses, require_known_names
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.cli.options import VOLUME_OPTION
 from nbkp.disks.mount_checks import check_mount_status
@@ -72,7 +72,7 @@ def mount_cmd(
     )
 
     if dry_run:
-        show_plan(
+        print_plan(
             plan_lifecycle(
                 cfg,
                 resolved,
@@ -86,7 +86,7 @@ def mount_cmd(
         return
 
     results = _mount_with_progress(cfg, resolved, volume, output, runtime)
-    _show_results(cfg, resolved, results, volume, output)
+    _print_results(cfg, resolved, results, volume, output)
     invocation = Invocation.of(config, location, exclude_location, network)
     if output is OutputFormat.HUMAN:
         print_auth_hint(results, invocation)
@@ -130,7 +130,7 @@ def _mount_with_progress(
         )
 
 
-def _show_results(
+def _print_results(
     cfg: Config,
     resolved: ResolvedEndpoints,
     results: list[MountResult],
@@ -143,7 +143,7 @@ def _show_results(
     The JSON entries of the volumes acted on also carry why a mount failed,
     not only the state it left.
     """
-    show_volume_statuses(
+    print_volume_statuses(
         cfg,
         [
             *mount_result_statuses(results),

@@ -57,7 +57,7 @@ from nbkp.disks.results import (
     any_failed,
     refused_by_polkit,
 )
-from nbkp.disks.selection import display_name, mount_count, unknown_volume_names
+from nbkp.disks.selection import format_volume_name, mount_count, unknown_volume_names
 from nbkp.disks.session import (
     MountedSession,
     MountObserver,
@@ -121,8 +121,8 @@ __all__ = [
     "detect_device_present",
     "device_fail_severity",
     "discover_cleartext_device",
-    "display_name",
     "find_mountpoint",
+    "format_volume_name",
     "generate_auth_rules",
     "generate_polkit_rules",
     "luks_fail_severity",

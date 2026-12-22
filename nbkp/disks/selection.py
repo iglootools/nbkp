@@ -53,7 +53,7 @@ def mount_count(
     return len(lifecycle_volumes(config, resolved_endpoints, names))
 
 
-def display_name(vol: LocalVolume | RemoteVolume) -> str:
+def format_volume_name(vol: LocalVolume | RemoteVolume) -> str:
     """Return a volume's display name: ``ssh-endpoint:slug``, or ``slug`` if local."""
     return (
         f"{vol.ssh_endpoint}:{vol.slug}" if isinstance(vol, RemoteVolume) else vol.slug

@@ -65,14 +65,14 @@ def format_volume_display(
         case RemoteVolume():
             ep = resolved_endpoints.get(vol.slug)
             if ep is None:
-                return f"{vol.ssh_endpoint}:{_display_path(vol)}"
+                return f"{vol.ssh_endpoint}:{_format_volume_path(vol)}"
             else:
-                return f"{ep.server.host_label}:{_display_path(vol)}"
+                return f"{ep.server.host_label}:{_format_volume_path(vol)}"
         case LocalVolume():
-            return _display_path(vol)
+            return _format_volume_path(vol)
 
 
-def _display_path(vol: LocalVolume | RemoteVolume) -> str:
+def _format_volume_path(vol: LocalVolume | RemoteVolume) -> str:
     return vol.path if vol.path is not None else "(discovered at runtime)"
 
 
@@ -104,7 +104,7 @@ def endpoint_path(
     Unlike :func:`resolve_endpoint_path`, a volume whose path is not yet known
     shows a placeholder instead of raising.
     """
-    return join_subdir(_display_path(vol), subdir)
+    return join_subdir(_format_volume_path(vol), subdir)
 
 
 def format_mount_summary(mount: MountConfig | None) -> str:

@@ -2,17 +2,17 @@
 
 from pathlib import Path
 
-from nbkp.cliwiring.invocation import Invocation, display_path
+from nbkp.cliwiring.invocation import Invocation, format_path
 from nbkp.policy import Strictness
 
 
 class TestDisplayPath:
     def test_under_cwd_is_relative(self) -> None:
-        assert display_path(Path("/w/conf/c.yaml"), Path("/w")) == "conf/c.yaml"
+        assert format_path(Path("/w/conf/c.yaml"), Path("/w")) == "conf/c.yaml"
 
     def test_outside_cwd_stays_absolute(self) -> None:
         assert (
-            display_path(Path("/etc/nbkp/config.yaml"), Path("/home/u"))
+            format_path(Path("/etc/nbkp/config.yaml"), Path("/home/u"))
             == "/etc/nbkp/config.yaml"
         )
 

@@ -46,7 +46,12 @@ lazy from nbkp.sync.testkit.results import dry_run_results, run_results
 _console = Console()
 
 
-def _show(title: str, renderable: RenderableType, *, markup: bool = True) -> None:
+def _print_sample(
+    title: str,
+    renderable: RenderableType,
+    *,
+    markup: bool = True,
+) -> None:
     """Render *renderable* in a panel titled after the function that built it."""
     buf = StringIO()
     Console(file=buf, force_terminal=True, width=_console.width - 4).print(
@@ -66,39 +71,39 @@ def _show(title: str, renderable: RenderableType, *, markup: bool = True) -> Non
 
 def output_cmd(ctx: typer.Context) -> None:
     """Render all human output functions with fake data."""
-    _show_config_show()
-    _show_config_graph()
-    _show_check()
-    _show_run()
-    _show_prune()
-    _show_troubleshoot(runtime_of(ctx))
-    _show_config_errors()
+    _print_config_show()
+    _print_config_graph()
+    _print_check()
+    _print_run()
+    _print_prune()
+    _print_troubleshoot(runtime_of(ctx))
+    _print_config_errors()
 
 
-def _show_config_show() -> None:
+def _print_config_show() -> None:
     config = config_show_config()
     resolved = resolve_all_endpoints(config)
-    _show(
+    _print_sample(
         "format_human_config",
         format_human_config(config, resolved_endpoints=resolved),
     )
 
 
-def _show_config_graph() -> None:
+def _print_config_graph() -> None:
     config = config_show_config()
-    _show("format_rich_tree_graph", format_rich_tree_graph(config))
-    _show("format_mermaid_ascii_graph", format_mermaid_ascii_graph(config))
-    _show(
+    _print_sample("format_rich_tree_graph", format_rich_tree_graph(config))
+    _print_sample("format_mermaid_ascii_graph", format_mermaid_ascii_graph(config))
+    _print_sample(
         "build_mermaid_graph (mermaid syntax)",
         build_mermaid_graph(config),
         markup=False,
     )
 
 
-def _show_check() -> None:
+def _print_check() -> None:
     config = check_config()
     preflight = check_data(config)
-    _show(
+    _print_sample(
         "format_human_check",
         format_human_check(
             preflight.ssh_endpoint_statuses,
@@ -112,7 +117,7 @@ def _show_check() -> None:
     )
 
 
-def _show_run() -> None:
+def _print_run() -> None:
     """Show ``nbkp run``'s output: its results panel, real and dry, and its abort."""
     config = check_config()
     preflight = check_data(config)
@@ -127,7 +132,7 @@ def _show_run() -> None:
             has_preflight_errors=False,
             has_sync_failures=any(r.outcome is SyncOutcome.FAILED for r in results),
         )
-        _show(
+        _print_sample(
             f"build_results_panel ({'--dry-run' if dry_run else 'run'})",
             build_results_panel(
                 pipeline,
@@ -143,7 +148,7 @@ def _show_run() -> None:
         has_preflight_errors=True,
         has_sync_failures=False,
     )
-    _show(
+    _print_sample(
         "abort_message",
         abort_message(
             aborted,
@@ -153,19 +158,19 @@ def _show_run() -> None:
     )
 
 
-def _show_prune() -> None:
+def _print_prune() -> None:
     config = config_show_config()
-    _show(
+    _print_sample(
         "format_human_prune_results (prune)",
         format_human_prune_results(prune_results(config), dry_run=False),
     )
-    _show(
+    _print_sample(
         "format_human_prune_results (--dry-run)",
         format_human_prune_results(prune_dry_run_results(config), dry_run=True),
     )
 
 
-def _show_troubleshoot(runtime: Runtime) -> None:
+def _print_troubleshoot(runtime: Runtime) -> None:
     config = troubleshoot_config()
     preflight = troubleshoot_data(config)
     issues = collect_issues(
@@ -185,7 +190,7 @@ def _show_troubleshoot(runtime: Runtime) -> None:
         ctx.local_user,
         run=runtime.run,
     )
-    _show(
+    _print_sample(
         "format_human_troubleshoot",
         format_human_troubleshoot(issues, replace(ctx, facts=facts)),
     )
@@ -218,7 +223,7 @@ def _load_error(name: str, text: str | None) -> ConfigError:
     raise _DemoConfigLoadsError(text)
 
 
-def _show_config_errors() -> None:
+def _print_config_errors() -> None:
     invalid_configs: list[tuple[str, str | None]] = [
         ("file not found", None),
         ("invalid YAML", "not_a_list:\n  - [invalid"),
@@ -254,4 +259,4 @@ def _show_config_errors() -> None:
     ):
         for title, text in invalid_configs:
             error = _load_error(title.lower().replace(" ", "-"), text)
-            _show(f"format_config_error ({title})", format_config_error(error))
+            _print_sample(f"format_config_error ({title})", format_config_error(error))

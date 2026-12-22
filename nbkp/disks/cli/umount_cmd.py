@@ -20,7 +20,7 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config
-from nbkp.disks.cli.common import probe_and_show_status, require_known_names, show_plan
+from nbkp.disks.cli.common import print_plan, probe_and_show_status, require_known_names
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.cli.options import VOLUME_OPTION
 from nbkp.disks.mount_checks import check_mount_status
@@ -69,7 +69,7 @@ def umount_cmd(
     )
 
     if dry_run:
-        show_plan(
+        print_plan(
             plan_lifecycle(
                 cfg,
                 resolved,

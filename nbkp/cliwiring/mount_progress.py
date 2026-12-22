@@ -17,7 +17,7 @@ from nbkp.credentials.output import credential_error_message
 from nbkp.disks import (
     MountResult,
     UmountResult,
-    display_name,
+    format_volume_name,
     mount_count,
     mount_result_severity,
 )
@@ -33,7 +33,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 def mount_display_names(cfg: Config) -> dict[str, str]:
     """Return the display name of each mount-managed volume, keyed by slug."""
     return {
-        slug: display_name(vol)
+        slug: format_volume_name(vol)
         for slug, vol in cfg.volumes.items()
         if vol.mount is not None
     }
