@@ -203,7 +203,7 @@ description = "Lint the tracked shell scripts with shellcheck"
 run = "uv run --no-sync iglootools repo lint shell"
 
 [tasks.lint-github-actions]
-description = "Lint the tracked GitHub Actions workflows"
+description = "Lint the workflows, Dependabot config and actions with arbitre"
 run = "uv run --no-sync iglootools repo lint github-actions"
 
 [tasks.lint-markdown]

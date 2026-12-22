@@ -67,7 +67,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-fmt` | Run lint-fmt-ruff, lint-fmt-dprint |
 | `mise run lint-fmt-dprint` | Check that the JSON, TOML, YAML and Dockerfiles are formatted (fix with `mise run fmt-dprint`) |
 | `mise run lint-fmt-ruff` | Check that the Python is formatted (fix with `mise run fmt-ruff`) |
-| `mise run lint-github-actions` | Lint the tracked GitHub Actions workflows |
+| `mise run lint-github-actions` | Lint the workflows, Dependabot config and actions with arbitre |
 | `mise run lint-lock` | Run lint-lock-mise, lint-lock-uv |
 | `mise run lint-lock-mise` | Check that mise.lock is up to date with mise.toml (fix with `mise run lock-mise`) |
 | `mise run lint-lock-uv` | Check that uv.lock is up to date with pyproject.toml (fix with `mise run lock-uv`) |
