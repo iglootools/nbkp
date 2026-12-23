@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "The shared rules (digest pinning, the 14-day minimumReleaseAge with timestamp-optional, and the managers for the mise version in workflows and for [tool.uv] build-constraint-dependencies) come from the iglootools presets, pinned to a release tag: see guidelines/project-setup/dependency-automation.md in iglootools/common. What is here is nbkp's own."
+    "The shared rules (digest pinning, the 14-day minimumReleaseAge with timestamp-optional, and the managers for the mise version in workflows, for [tool.uv] build-constraint-dependencies and for a release asset a Dockerfile adds by checksum) come from the iglootools presets, pinned to a release tag: see guidelines/project-setup/dependency-automation.md in iglootools/common. What is here is nbkp's own."
   ],
   "extends": [
     "config:recommended",
@@ -9,19 +9,6 @@
     "github>iglootools/common//renovate/python#v6.2.0"
   ],
   "separateMajorMinor": false,
-  "customManagers": [
-    {
-      "description": "A Dockerfile pin that copies a mise.toml [tools] pin carries a `# renovate: datasource=… depName=…` comment naming the datasource Renovate's mise manager uses for that tool, and this manager reads it, so both copies become eligible on the same day and land in the same update (guidelines/project-setup/dependency-automation.md, Give every copy of a pin the same datasource). The version is the first X.Y.Z after the image name's colon; extractVersionTemplate drops a leading v. One `# iglootools: ignore=` line may sit between the marker and the image, since lint-setup reads an ignore comment only on the line above the image it silences.",
-      "customType": "regex",
-      "managerFilePatterns": [
-        "/(^|/)Dockerfile[^/]*$/"
-      ],
-      "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n(?:# iglootools: ignore=.*\\n)?(?:FROM|COPY --from=)\\s*[^:\\s]+:(?<currentValue>\\d+\\.\\d+\\.\\d+)"
-      ],
-      "extractVersionTemplate": "^v?(?<version>.+)$"
-    }
-  ],
   "packageRules": [
     {
       "groupName": "all dependencies",
@@ -32,16 +19,6 @@
         "at any time"
       ],
       "automerge": false
-    },
-    {
-      "description": "Dockerfile.btrfs-local-test copies mise.toml's uv pin, and the custom manager above tracks that copy through the mise manager's datasource (github-releases astral-sh/uv). The dockerfile manager is off for it: a ghcr.io tag has no release date, so under timestamp-optional its updates skipped the 14-day hold and drifted ahead of mise.toml's uv.",
-      "matchManagers": [
-        "dockerfile"
-      ],
-      "matchDepNames": [
-        "ghcr.io/astral-sh/uv"
-      ],
-      "enabled": false
     }
   ],
   "dependencyDashboard": {
