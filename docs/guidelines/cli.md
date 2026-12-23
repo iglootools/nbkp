@@ -51,6 +51,8 @@ Every command takes `--config`.
 **Why:** a user keeps more than one configuration, and a test points a command
 at its own.
 
+**Not checked:** not written yet.
+
 ### Label a dry run through `nbkp/theme/dryrun.py`
 
 Every command that changes data or runs long takes the `--dry-run`/`-n` that

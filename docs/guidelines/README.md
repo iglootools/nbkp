@@ -81,6 +81,8 @@ not `rich.markup.escape`.
 **Why:** most values nbkp prints also feed its JSON output, which must be
 markup-free, and `str(text)` yields the plain content for it.
 
+**Not checked:** judgement.
+
 ### Mirror a change to `run` or the sync logic in `sh`
 
 A change to the `run` command or to `nbkp/sync/` is mirrored in the script `sh`
@@ -88,6 +90,8 @@ generates, or the code says why `sh` drops it.
 
 **Why:** `sh` is the same backup as a standalone script, and a difference nobody
 wrote down reads as a bug in one of them.
+
+**Not checked:** judgement.
 
 - A new external tool the sync runs (`stat`, `findmnt`) gets a preflight check,
   as
