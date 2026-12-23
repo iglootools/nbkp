@@ -179,8 +179,10 @@ different workers interfere with each other.
 Where btrfs is missing locally, `test_btrfs_local.py` runs again inside a
 privileged container built from
 [`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test),
-with the host checkout bind-mounted read-write at `/app`. Every write uv makes
-is kept off that checkout:
+with the host checkout bind-mounted read-write at `/app`. The test builds it
+with the `docker build` command rather than the Docker SDK, whose legacy builder
+sets no `TARGETARCH` and rejects `ADD --checksum`, which the image's uv stages
+need. Every write uv makes is kept off that checkout:
 
 - **`UV_PROJECT_ENVIRONMENT=/tmp/venv`**: the container's venv never replaces
   the host's `.venv`, which on macOS holds macOS binaries.

@@ -15,7 +15,6 @@ describes.
 - [Exceptions](#exceptions)
   - [Keep the SSH timeout keys in plain seconds](#keep-the-ssh-timeout-keys-in-plain-seconds)
   - [Keep the btrfs test image's Python on the dockerfile manager](#keep-the-btrfs-test-images-python-on-the-dockerfile-manager)
-  - [Pin the btrfs test image's uv by tag, held through mise.toml's datasource](#pin-the-btrfs-test-images-uv-by-tag-held-through-misetomls-datasource)
 - [Rules](#rules)
   - [Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
   - [Mirror a change to `run` or the sync logic in `sh`](#mirror-a-change-to-run-or-the-sync-logic-in-sh)
@@ -68,24 +67,6 @@ not need the same Python patch release as local development.
 
 **Retires when:** Renovate can update a digest-pinned image through the
 datasource of its `mise.toml` twin.
-
-### Pin the btrfs test image's uv by tag, held through mise.toml's datasource
-
-Overrides
-[containers.md › Pin every image by digest, with its tag in front](https://github.com/iglootools/common/blob/main/guidelines/project-setup/containers.md#pin-every-image-by-digest-with-its-tag-in-front):
-`nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test` copies uv from
-`ghcr.io/astral-sh/uv:<version>` by tag alone, with an `image-digest` ignore
-comment.
-
-**Why:** the copy follows `mise.toml`'s uv pin through Renovate's regex manager,
-which waits out the 14-day hold but cannot refresh a digest, so a digest would
-go stale on the next bump and keep pulling the old uv. Moved to the dockerfile
-manager, which can, it would skip the hold instead: ghcr.io tags carry no
-release date. Only the btrfs test suite runs this image.
-
-**Retires when:** Renovate can refresh a digest through a regex manager, or
-dates ghcr.io tags, or the image installs uv from a release it checks against a
-checksum.
 
 ## Rules
 

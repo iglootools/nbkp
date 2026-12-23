@@ -20,9 +20,6 @@ import docker as dockerlib
 import pytest
 from docker.types import Mount
 
-# Deferred: only the Docker proxy test builds an image.
-lazy from testcontainers.core.image import DockerImage
-
 from nbkp.config import (
     BtrfsSnapshotConfig,
     Config,
@@ -245,12 +242,14 @@ class TestBtrfsLocalViaDocker:
 
     def test_all_pass_in_docker(self) -> None:
         check_docker()
-        image = DockerImage(
-            path=str(_PROJECT_ROOT),
-            tag=_IMAGE_TAG,
-            dockerfile_path=_DOCKERFILE,
+        # The docker CLI, not the SDK, whose legacy builder neither sets TARGETARCH
+        # nor supports `ADD --checksum`, both of which the Dockerfile's uv stages use.
+        subprocess.run(
+            ["docker", "build", "--quiet", "-f", _DOCKERFILE, "-t", _IMAGE_TAG, "."],
+            cwd=_PROJECT_ROOT,
+            check=True,
+            stdout=subprocess.DEVNULL,
         )
-        image.build()
 
         client = dockerlib.from_env()
         container = client.containers.run(

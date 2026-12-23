@@ -1,3 +1,16 @@
+# uv comes from its GitHub release, by checksum, one stage per architecture: its image is on
+# ghcr.io, whose tags Renovate cannot date, so an image pin could not be both held 14 days and
+# pinned by digest (containers.md › Take a tool from its GitHub release by checksum when its
+# registry does not date tags, in iglootools/common). The shared preset's manager moves the
+# version and both checksums together, through the GitHub release mise.toml's uv pin is read
+# through too, so both copies wait out the same hold. BuildKit builds only the stage
+# TARGETARCH names.
+FROM scratch AS uv-amd64
+ADD --checksum=sha256:f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz /uv.tar.gz
+FROM scratch AS uv-arm64
+ADD --checksum=sha256:0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz /uv.tar.gz
+FROM uv-${TARGETARCH} AS uv
+
 # The base image is pinned by digest, as the other Dockerfile's is, so a repointed tag cannot
 # change what the btrfs tests run on without a diff here; Renovate's dockerfile manager
 # refreshes tag and digest together. Its Python patch release can differ from mise.toml's
@@ -13,16 +26,12 @@ RUN apt-get update && \
     rsync \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned uv binary rather than pip-installing the build tool: no PyPI resolution at image
+# A pinned uv binary rather than pip-installing the build tool: no PyPI resolution at image
 # build time. `git` above stays needed — uv-dynamic-versioning shells out to it to resolve
-# the editable install's version. The tag copies mise.toml's [tools] uv pin, and the
-# `# renovate:` comment makes Renovate track it through the same datasource as mise.toml's,
-# so both copies wait out the same 14-day hold and move in the same update (see
-# renovate.json). No digest: that datasource cannot refresh one, so a bump would leave a
-# stale digest pulling the old uv.
-# renovate: datasource=github-releases depName=astral-sh/uv
-# iglootools: ignore=image-digest held 14 days through mise.toml's datasource instead (docs/guidelines/README.md › Exceptions)
-COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /uvx /usr/local/bin/
+# the editable install's version. Its version copies mise.toml's [tools] uv pin.
+COPY --from=uv /uv.tar.gz /tmp/uv.tar.gz
+RUN tar -xzf /tmp/uv.tar.gz --strip-components=1 -C /usr/local/bin \
+    && rm /tmp/uv.tar.gz
 
 # /app is a read-write bind mount of the host checkout, so every uv write is kept
 # off it.
