@@ -14,6 +14,8 @@ change a check validates, updates **all** of the following.
 **Why:** the fix printers end in a catch-all `case _`, so a member without its
 own case renders an empty or generic fix and nothing else fails.
 
+**Checked by:** `test-unit`. **Not checked:** judgement.
+
 - **Troubleshoot output** (`nbkp/preflight/output/remediation.py`): add a `case`
   in the per-layer fix printer, with actionable remediation text. Fix printers
   are pure rendering: a fix that needs a probed or generated fact (like the

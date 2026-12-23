@@ -236,6 +236,8 @@ tests cover the real interactions.
 **Why:** the unit suite then runs anywhere, with no external dependencies, and
 fast enough for every commit.
 
+**Not checked:** not written yet.
+
 ## Patches
 
 Tests patch only in the cases
