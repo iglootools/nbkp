@@ -55,6 +55,11 @@ behavior.
     token if you prefer
   - Patterns leave repositories out, and forks can be
   - Mirrors work as those of git syncs
+- **rclone syncs**: copy an endpoint to cloud storage, or cloud storage into an
+  endpoint (`type: rclone`), with any provider rclone supports
+  - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
+    password that opens it
+  - Two exports cannot overlap, and an import that finds nothing deletes nothing
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -67,7 +72,8 @@ behavior.
     would execute.
   - A command sync's command is shown but not run, unless its `dry-run-args` say
     how to make it preview its own work.
-  - A git or GitHub sync lists the repositories it would mirror.
+  - A git or GitHub sync lists the repositories it would mirror, and an rclone
+    sync the files it would copy or delete.
 - **Real-time progress**: four display modes (none, overall, per-file, full)
 - **Per-sync rsync options**: checksum, compression, custom flags, default
   overrides, extra options, and whether files that vanish from a busy source
@@ -216,12 +222,12 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
   macOS openrsync)
-- **Programs of command, git and GitHub syncs**: checks that they are installed
-  on the host. A missing one, or a missing rsync, blocks only the syncs that
-  need it
-- **Services that syncs depend on**: checks that a git server or GitHub answers,
-  or runs a command of yours for a command sync (`available-when`), and skips
-  the sync when it does not
+- **Programs of command, git, GitHub and rclone syncs**: checks that they are
+  installed on the host. A missing one, or a missing rsync, blocks only the
+  syncs that need it
+- **Services that syncs depend on**: checks that a git server, GitHub or cloud
+  storage answers, or runs a command of yours for a command sync
+  (`available-when`), and skips the sync when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory

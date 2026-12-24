@@ -2,6 +2,8 @@
 
 import shlex
 
+from rich.padding import Padding
+
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
@@ -9,6 +11,7 @@ from nbkp.config import (
     GithubSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
+    RcloneSyncConfig,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
@@ -30,6 +33,7 @@ from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
+from nbkp.syncengine.rclone.engine import remote_path
 
 
 def format_sync_error_fix(
@@ -148,6 +152,8 @@ def format_sync_error_fix(
 
 def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     ids = ctx.config.credential_ids_of(sync)
+    if isinstance(sync, RcloneSyncConfig):
+        return _rclone_refused_fix(sync, ids, ctx)
     new_token = (
         [
             format_line(STEP, "create one, for all of the owner's repositories: "),
@@ -201,6 +207,39 @@ def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
     )
 
 
+def _rclone_refused_fix(
+    sync: RcloneSyncConfig,
+    credential_ids: tuple[str, ...],
+    ctx: TroubleshootContext,
+) -> Lines:
+    def on_host(*cmd: str) -> Padding:
+        volume = host_volume(sync, ctx.config)
+        return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
+
+    return [
+        format_line(FIX, "See what rclone says where the sync runs:"),
+        on_host("rclone", "listremotes"),
+        on_host(*_list_remote_command(sync, ctx)),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "rclone's configuration must be encrypted, with the password that"
+                    " nbkp has. To encrypt it, or change its password:",
+                ),
+                on_host("rclone", "config", "encryption", "set"),
+                *credential_lines(credential_ids, ctx),
+            ]
+            if credential_ids
+            else []
+        ),
+    ]
+
+
+def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> list[str]:
+    return ["rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)]
+
+
 def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
 
@@ -228,6 +267,8 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 if sync.protocol == "ssh"
                 else [on_host(sync, curl)]
             )
+        case RcloneSyncConfig():
+            checks = [on_host(sync, _list_remote_command(sync, ctx))]
         case _:
             return []
     return [

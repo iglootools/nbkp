@@ -6,6 +6,7 @@ from nbkp.config import (
     Config,
     GithubSyncConfig,
     GitSyncConfig,
+    RcloneSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
@@ -15,6 +16,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.git import mirror
 from nbkp.syncengine.github import engine as github
+from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 
 
@@ -31,6 +33,8 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
             return mirror.required_programs(sync)
         case GithubSyncConfig():
             return github.required_programs(sync)
+        case RcloneSyncConfig():
+            return (rclone.PROGRAM,)
         case RsyncSyncConfig():
             return ()
 
@@ -47,7 +51,7 @@ def has_service_check(sync: SyncConfig) -> bool:
             return bool(sync.available_when)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
-        case GithubSyncConfig():
+        case GithubSyncConfig() | RcloneSyncConfig():
             return True
         case RsyncSyncConfig():
             return False
@@ -80,6 +84,14 @@ def check_service(
             return mirror.check_service(sync, config, resolved_endpoints, run=run)
         case GithubSyncConfig():
             return github.check_service(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=credential_fn,
+                run=run,
+            )
+        case RcloneSyncConfig():
+            return rclone.check_service(
                 sync,
                 config,
                 resolved_endpoints,

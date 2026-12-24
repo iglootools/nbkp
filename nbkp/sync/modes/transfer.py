@@ -8,6 +8,7 @@ from nbkp.config import (
     CommandSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
+    RcloneSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
@@ -26,6 +27,7 @@ from nbkp.syncengine.command.command import run_command
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
 from nbkp.syncengine.github.engine import GithubListingError, mirror_accounts
+from nbkp.syncengine.rclone import engine as rclone
 
 
 def transfer_step(
@@ -57,6 +59,23 @@ def transfer_step(
             return Transfer(None, (SyncWarning(kind=SyncWarningKind.NOT_PREVIEWED),))
         case CommandSyncConfig():
             return _command_step(sync, ctx, dry_run=dry_run)
+        case RcloneSyncConfig():
+            return _step_keeping_sentinels(
+                sync,
+                ctx,
+                partial(
+                    rclone.transfer,
+                    sync,
+                    ctx.config,
+                    dry_run=dry_run,
+                    dest_suffix=dest_suffix,
+                    on_output=ctx.on_sync_output,
+                    resolved_endpoints=ctx.resolved_endpoints,
+                    credential_fn=ctx.credential_fn,
+                    run_process=ctx.run_process,
+                ),
+                SyncFailureKind.RCLONE,
+            )
         case GitSyncConfig() | GithubSyncConfig():
             return _mirror_step(
                 sync,

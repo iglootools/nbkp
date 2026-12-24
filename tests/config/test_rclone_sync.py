@@ -1,0 +1,158 @@
+"""Tests for rclone syncs and services in the config."""
+
+from typing import Any
+
+import pydantic
+import pytest
+
+from nbkp.config import Config, ConfigValidationErrorKind
+from nbkp.config.output import format_validation_problem
+
+
+def _raw(*syncs: dict[str, Any], **endpoint: object) -> dict[str, Any]:
+    """Return a config with *syncs*, named ``s0`` and on, and ``out``'s *endpoint*."""
+    return {
+        "ssh-endpoints": {"nas": {"host": "nas.local"}},
+        "volumes": {
+            "here": {"type": "local", "path": "/here"},
+            "there": {"type": "remote", "ssh-endpoint": "nas", "path": "/there"},
+        },
+        "services": {
+            "b2": {"type": "rclone", "remote": "b2", "credential-id": "rclone"},
+            "same": {"type": "rclone", "remote": "b2"},
+            "other": {"type": "rclone", "remote": "my drive"},
+            "hub": {"type": "github", "credential-id": "t"},
+        },
+        "sync-endpoints": {
+            "in": {"volume": "here", "subdir": "in"},
+            "in2": {"volume": "here", "subdir": "in2"},
+            "out": {"volume": "here", "subdir": "out", **endpoint},
+            "nas-in": {"volume": "there"},
+        },
+        "syncs": {
+            f"s{i}": {"type": "rclone", "service": "b2", "path": "bucket", **sync}
+            for i, sync in enumerate(syncs)
+        },
+    }
+
+
+def _problem(raw: dict[str, Any]) -> tuple[str, str]:
+    with pytest.raises(pydantic.ValidationError) as caught:
+        Config.model_validate(raw)
+    [error] = caught.value.errors()
+    if error["type"] not in {kind.value for kind in ConfigValidationErrorKind}:
+        return error["type"], error["msg"]
+    kind = ConfigValidationErrorKind(error["type"])
+    return kind, format_validation_problem(kind, error.get("ctx", {}))
+
+
+@pytest.mark.parametrize("sync", [{"source": "in"}, {"destination": "out"}])
+def test_it_exports_or_imports(sync: dict[str, Any]) -> None:
+    config = Config.model_validate(_raw(sync))
+    assert config.credential_ids_of(config.syncs["s0"]) == ("rclone",)
+
+
+@pytest.mark.parametrize("sync", [{}, {"source": "in", "destination": "out"}])
+def test_it_does_not_do_both_or_neither(sync: dict[str, Any]) -> None:
+    kind, message = _problem(_raw(sync))
+    assert kind == ConfigValidationErrorKind.RCLONE_DIRECTION
+    assert "'s0'" in message
+
+
+def test_the_path_must_be_given() -> None:
+    """An export deletes what is in its way: the root must be asked for."""
+    raw = _raw({"source": "in"})
+    del raw["syncs"]["s0"]["path"]
+    assert _problem(raw)[0] == "missing"
+    Config.model_validate(_raw({"source": "in", "path": ""}))
+
+
+@pytest.mark.parametrize("path", ["..", "a/../b", "./a", "a\nb"])
+def test_a_path_that_hides_where_it_goes_is_refused(path: str) -> None:
+    kind, _ = _problem(_raw({"source": "in", "path": path}))
+    assert kind == ConfigValidationErrorKind.INVALID_RCLONE_PATH
+
+
+@pytest.mark.parametrize("remote", ["b2:", "b2,env_auth=true", ":local", "-b2", ""])
+def test_a_remote_is_only_a_name(remote: str) -> None:
+    raw = _raw({"source": "in"})
+    raw["services"]["b2"]["remote"] = remote
+    assert _problem(raw)[0] == "string_pattern_mismatch"
+
+
+def test_the_service_must_be_of_the_syncs_type() -> None:
+    kind, message = _problem(_raw({"source": "in", "service": "hub"}))
+    assert kind == ConfigValidationErrorKind.SERVICE_TYPE
+    assert "'hub' has type 'github'" in message
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("bucket", "bucket"), ("bucket", "/bucket//photos/"), ("", "bucket")],
+)
+@pytest.mark.parametrize("service", ["b2", "same"])
+def test_two_exports_cannot_overlap(first: str, second: str, service: str) -> None:
+    kind, message = _problem(
+        _raw(
+            {"source": "in", "path": first},
+            {"source": "in2", "path": second, "service": service},
+        ),
+    )
+    assert kind == ConfigValidationErrorKind.RCLONE_SHARED_PATH
+    assert "'s0' and 's1'" in message
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        {"source": "in2", "path": "bucket-2"},
+        {"source": "in2", "service": "other"},
+        # Reading what another sync writes deletes nothing there.
+        {"destination": "out"},
+    ],
+)
+def test_exports_that_do_not_overlap_are_accepted(second: dict[str, Any]) -> None:
+    assert Config.model_validate(_raw({"source": "in"}, second)).syncs
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        "--delete-excluded",
+        "--include=*",
+        "--filter=!",
+        "--files-from=/list",
+        "--config=/other",
+        "--dry-run",
+    ],
+)
+def test_an_option_that_undoes_a_protection_is_refused(option: str) -> None:
+    kind, message = _problem(_raw({"source": "in", "options": [option]}))
+    assert kind == ConfigValidationErrorKind.RESERVED_RCLONE_OPTION
+    assert option.partition("=")[0] in message
+
+
+@pytest.mark.parametrize("option", ["-n", "/etc", "--bwlimit 1M", "--"])
+def test_anything_but_a_whole_option_is_refused(option: str) -> None:
+    kind, _ = _problem(_raw({"source": "in", "options": [option]}))
+    assert kind == ConfigValidationErrorKind.INVALID_RCLONE_OPTION
+
+
+@pytest.mark.parametrize("rule", ["!", "*.tmp", "- "])
+def test_a_filter_can_only_add_a_rule(rule: str) -> None:
+    """``!`` would drop the rules before it, the one on the sentinels included."""
+    raw = _raw({"source": "in", "filters": [rule]})
+    assert _problem(raw)[0] == "string_pattern_mismatch"
+
+
+def test_an_import_into_hard_link_snapshots_is_refused() -> None:
+    raw = _raw({"destination": "out"}, **{"hard-link-snapshots": {"enabled": True}})
+    assert _problem(raw)[0] == ConfigValidationErrorKind.HARD_LINK_DESTINATION
+
+
+def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
+    kind, _ = _problem(_raw({"source": "nas-in"}))
+    assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
+    Config.model_validate(_raw({"source": "nas-in", "allow-remote": True}))
+    # The host opens its own configuration.
+    Config.model_validate(_raw({"source": "nas-in", "service": "same"}))

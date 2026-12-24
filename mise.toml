@@ -17,6 +17,9 @@ rumdl = "0.4.1"
 # resolves to @yarnpkg/libzip@3.2.2; reviewed in iglootools/common's mise.toml. allow_builds lets
 # re2 build its native module, so the validator checks regexes with RE2, the engine Renovate runs.
 "npm:renovate" = { version = "45.28.0", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"], allow_builds = ["re2"] }
+# The engine of rclone syncs, for its tests. The test container has the older one of its
+# distribution, so both are covered.
+rclone = "1.76.1"
 node = "26.15.0"
 jq = "1.8.2"
 

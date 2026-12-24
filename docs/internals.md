@@ -25,6 +25,7 @@ graph, see [Architecture](./architecture.md).
   - [Command Syncs](#command-syncs)
   - [Git Syncs](#git-syncs)
   - [GitHub Syncs](#github-syncs)
+  - [rclone Syncs](#rclone-syncs)
   - [Rsync Defaults](#rsync-defaults)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
@@ -32,6 +33,7 @@ graph, see [Architecture](./architecture.md).
   - [Rsync synchronization](#rsync-synchronization)
   - [Command syncs](#command-syncs-1)
   - [Git syncs](#git-syncs-1)
+  - [rclone syncs](#rclone-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
@@ -1250,6 +1252,37 @@ from GitHub's API.
 - **An empty list is a failure.** Success would hide a typo in an owner, or a
   token that lost its access.
 
+### rclone Syncs
+
+An rclone sync (`type: rclone`) runs `rclone sync` on the host that holds its
+endpoint, through a script (`transfer.sh`). It is tested with rclone 1.60, the
+version in Debian 13, and with a current one.
+
+- **rclone owns the accounts.** nbkp passes the password of its configuration
+  file in `RCLONE_CONFIG_PASS`, and rclone never prompts
+  (`--ask-password=false`). rclone writes refreshed sign-ins back to that file,
+  so nbkp could not hold them itself.
+- **An unencrypted file is refused** when there is a `credential-id`, as rclone
+  ignores a password it does not need. `check.sh` looks for the marker in the
+  file, since `rclone config encryption check` only exists from version 1.69.
+- **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
+  keeps an import from deleting them. The options that could undo it, such as
+  `--delete-excluded` or `--include`, are refused when the config is loaded.
+- **Symlinks need `--links`.** Without it, rclone leaves them out and still
+  succeeds. With it, rclone refuses to start from a symlink, so the script
+  resolves `latest` first.
+- **An import lists its folder first** and fails when that is empty. On most
+  cloud storage a folder that does not exist looks like an empty one, and
+  matching it would delete the whole copy.
+- **No hard-link destination.** When only the modification time of a file
+  differs, rclone changes it in place, in the older snapshots too.
+- **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
+  and no retries. rclone has one exit code for most failures, so its message
+  tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
+  `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
+  only an import needs it.
+- **Generated scripts** do not support rclone syncs yet.
+
 ### Rsync Defaults
 
 #### Why `--hard-links` is not enabled by default
@@ -1412,6 +1445,14 @@ All run by `mirror.sh`, on the host of the volumes:
 | `git clone --mirror --local <previous> <mirror>` | Start a hard-link snapshot from the previous mirrors |
 | `git fetch --prune origin` | Update a mirror |
 | `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
+
+### rclone syncs
+
+| Command | Purpose |
+|---|---|
+| `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
+| `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
+| `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 
 ### Btrfs snapshot operations
 

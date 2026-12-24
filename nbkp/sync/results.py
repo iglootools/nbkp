@@ -40,8 +40,10 @@ class SyncFailureKind(StrEnum):
     """A git or GitHub sync could not mirror a repository, or could not start git."""
     LISTING = "listing"
     """The repositories of a GitHub sync could not be listed, so nothing ran."""
+    RCLONE = "rclone"
+    """rclone exited non-zero, or could not be started."""
     SENTINEL_LOST = "sentinel-lost"
-    """A command sync's command deleted an endpoint's sentinel."""
+    """The tool of a command or rclone sync deleted an endpoint's sentinel."""
     CREDENTIAL = "credential"
     """A credential the sync needs could not be retrieved, so nothing ran."""
     MKDIR = "mkdir"
@@ -78,6 +80,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.COMMAND: SyncOutcome.FAILED,
     SyncFailureKind.GIT: SyncOutcome.FAILED,
     SyncFailureKind.LISTING: SyncOutcome.FAILED,
+    SyncFailureKind.RCLONE: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
@@ -101,6 +104,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.COMMAND,
         SyncFailureKind.GIT,
         SyncFailureKind.LISTING,
+        SyncFailureKind.RCLONE,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,
         SyncFailureKind.MKDIR,

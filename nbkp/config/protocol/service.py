@@ -1,6 +1,6 @@
 """The config models of services: what holds data outside nbkp's volumes."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -36,3 +36,31 @@ class GithubService(BaseService):
             " are allowed"
         ),
     )
+
+
+class RcloneService(BaseService):
+    """A remote of rclone's configuration, which holds the account's credentials."""
+
+    type: Literal["rclone"] = Field(
+        ...,
+        description="Any storage that rclone supports",
+    )
+    remote: str = Field(
+        ...,
+        # The names rclone accepts. A colon or a comma would add options to it.
+        pattern=r"^[\w.+@]([\w.+@ -]*[\w.+@-])?$",
+        description="Name of the remote, as `rclone listremotes` shows it, without `:`",
+    )
+    credential_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Id that the password of rclone's configuration has in the"
+            " `credential-provider`. Without it, rclone must be able to open its"
+            " configuration by itself"
+        ),
+    )
+
+
+Service = Annotated[GithubService | RcloneService, Field(discriminator="type")]
+"""Any service."""

@@ -10,7 +10,8 @@ from nbkp.config.protocol.config import (
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
-from nbkp.config.protocol.service import GithubService
+from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.service import GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import (
     DEFAULT_SSH_PORT,
     LOCAL_HOST_SLUG,
@@ -67,6 +68,8 @@ __all__ = [
     "LocalVolume",
     "LuksEncryptionConfig",
     "MountConfig",
+    "RcloneService",
+    "RcloneSyncConfig",
     "ReferenceKind",
     "RemoteVolume",
     "RsyncOptions",

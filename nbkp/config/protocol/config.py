@@ -22,7 +22,8 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.github import GithubSyncConfig
-from nbkp.config.protocol.service import BaseService, GithubService
+from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.service import BaseService, RcloneService, Service
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -289,7 +290,7 @@ class Config(ConfigModel):
 
     ssh_endpoints: dict[str, SshEndpoint] = Field(default_factory=dict)
     volumes: dict[str, Volume] = Field(default_factory=dict)
-    services: dict[str, GithubService] = Field(default_factory=dict)
+    services: dict[str, Service] = Field(default_factory=dict)
     sync_endpoints: dict[str, SyncEndpoint] = Field(default_factory=dict)
     syncs: dict[str, SyncConfig] = Field(default_factory=dict)
 
@@ -464,13 +465,15 @@ class Config(ConfigModel):
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
                 self._service_reference_errors,
+                self._service_type_errors,
                 self._github_owner_errors,
                 self._self_sync_errors,
                 self._shared_destination_errors,
+                self._shared_rclone_path_errors,
                 self._cyclic_dependency_errors,
                 self._cross_server_errors,
                 self._sync_across_hosts_errors,
-                self._command_hard_link_errors,
+                self._hard_link_destination_errors,
                 self._credentials_on_remote_errors,
                 self._remote_merge_filter_errors,
                 self._credential_errors,
@@ -544,6 +547,20 @@ class Config(ConfigModel):
             if isinstance(sync, ServiceSyncConfig) and sync.service not in self.services
         )
 
+    def _service_type_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.SERVICE_TYPE,
+                sync=sync_slug,
+                sync_type=sync.type,
+                service=sync.service,
+                service_type=service.type,
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, ServiceSyncConfig)
+            and (service := self.services[sync.service]).type != sync.type
+        )
+
     def _github_owner_errors(self) -> Iterator[ValueError]:
         return (
             config_error(
@@ -581,6 +598,28 @@ class Config(ConfigModel):
             )
             if sync_a.destination is not None
             and sync_a.destination == sync_b.destination
+        )
+
+    def _shared_rclone_path_errors(self) -> Iterator[ValueError]:
+        # Each run deletes what its source lacks, so two exports into one folder, or
+        # into one below the other, would keep deleting each other's files.
+        exports = [
+            (sync, self.service_of(sync, RcloneService).remote)
+            for sync in self.syncs.values()
+            if isinstance(sync, RcloneSyncConfig) and sync.source is not None
+        ]
+        return (
+            config_error(
+                ConfigValidationErrorKind.RCLONE_SHARED_PATH,
+                syncs=[sync_a.slug, sync_b.slug],
+                paths=[f"{remote}:{sync.path}" for sync in (sync_a, sync_b)],
+            )
+            for (sync_a, remote), (sync_b, remote_b) in combinations(exports, 2)
+            if remote == remote_b
+            and _is_nested(
+                "/".join(sync_a.path_segments),
+                "/".join(sync_b.path_segments),
+            )
         )
 
     def _cyclic_dependency_errors(self) -> Iterator[ValueError]:
@@ -640,17 +679,18 @@ class Config(ConfigModel):
             else ()
         )
 
-    def _command_hard_link_errors(self) -> Iterator[ValueError]:
+    def _hard_link_destination_errors(self) -> Iterator[ValueError]:
         # A hard-link snapshot shares its unchanged files with the older ones, so a
-        # command that edits a file in place would change them too.
+        # command that edits a file in place would change them too. rclone does it when
+        # only the modification time of a file differs.
         return (
             config_error(
-                ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION,
+                ConfigValidationErrorKind.HARD_LINK_DESTINATION,
                 sync=sync_slug,
                 endpoint=destination.slug,
             )
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, CommandSyncConfig)
+            if isinstance(sync, CommandSyncConfig | RcloneSyncConfig)
             and (destination := self.destination_endpoint(sync)) is not None
             and destination.snapshot_mode == "hard-link"
         )

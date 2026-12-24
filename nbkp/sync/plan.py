@@ -18,6 +18,8 @@ from nbkp.config import (
     Config,
     GithubSyncConfig,
     GitSyncConfig,
+    RcloneService,
+    RcloneSyncConfig,
     RsyncSyncConfig,
     SnapshotMode,
     SyncConfig,
@@ -31,6 +33,7 @@ from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.syncengine.command.command import build_command
 from nbkp.syncengine.git import mirror as git
 from nbkp.syncengine.github import engine as github
+from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -243,6 +246,13 @@ def _transfer_summary(
                 resolved_endpoints=resolved_endpoints,
                 dest_suffix=dest_suffix,
             )
+        case RcloneSyncConfig():
+            return rclone.describe_transfer(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
+            )
         case _:
             return ()
 
@@ -258,6 +268,13 @@ def _planned_credentials(sync: SyncConfig, config: Config) -> Mapping[str, str]:
             token_id = config.services[service].credential_id
             return dict[str, str](
                 [("the token", token_id)] if token_id is not None else [],
+            )
+        case RcloneSyncConfig():
+            password_id = config.service_of(sync, RcloneService).credential_id
+            return dict[str, str](
+                [("the password of rclone's configuration", password_id)]
+                if password_id is not None
+                else [],
             )
         case _:
             return dict[str, str]()
@@ -282,6 +299,6 @@ def _transfer_args(
             )
         case CommandSyncConfig():
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
-        case GitSyncConfig() | GithubSyncConfig():
+        case GitSyncConfig() | GithubSyncConfig() | RcloneSyncConfig():
             args = list[str]()
     return tuple(args)

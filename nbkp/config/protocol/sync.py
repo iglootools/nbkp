@@ -12,6 +12,7 @@ from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequen
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
@@ -131,7 +132,8 @@ class RsyncSyncConfig(BaseSyncConfig):
     type: Literal["rsync"] = Field(
         default="rsync",
         description=(
-            "What moves the data: `rsync`, the default, `git`, `github` or `command`"
+            "What moves the data: `rsync`, the default, `git`, `github`, `rclone` or"
+            " `command`"
         ),
     )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
@@ -318,7 +320,11 @@ class CommandSyncConfig(HostSyncConfig):
 
 
 SyncConfig = Annotated[
-    RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | CommandSyncConfig,
+    RsyncSyncConfig
+    | GitSyncConfig
+    | GithubSyncConfig
+    | RcloneSyncConfig
+    | CommandSyncConfig,
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""

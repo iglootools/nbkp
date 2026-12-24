@@ -1,0 +1,355 @@
+"""Integration tests: rclone syncs with the real rclone, on local directories."""
+
+import socket
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from contextlib import suppress
+from pathlib import Path
+
+import pytest
+
+from nbkp.config import (
+    Config,
+    HardLinkSnapshotConfig,
+    LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
+    SyncEndpoint,
+    Volume,
+)
+from nbkp.remote.dispatch import run_on_volume
+from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.process import (
+    NO_SECRETS,
+    Secrets,
+    StopMethod,
+    run_local_process,
+)
+from nbkp.syncengine.rclone.engine import check_service, transfer
+from nbkp.syncengine.service import ServiceAnswer, ServiceState
+from tests.rclone_config import PASSWORD, write_config
+
+_EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
+_IMPORT = RcloneSyncConfig(
+    slug="s",
+    service="cloud",
+    destination="data",
+    path="bucket/a b",
+)
+
+
+@pytest.fixture
+def cloud(tmp_path: Path) -> Path:
+    """Return the folder on the service that the syncs use, not made yet."""
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "cloud"))
+    return tmp_path / "cloud" / "bucket" / "a b"
+
+
+@pytest.fixture
+def data(tmp_path: Path) -> Path:
+    """Return the directory of the sync endpoint."""
+    path = tmp_path / "v" / "data dir"
+    path.mkdir(parents=True)
+    return path
+
+
+def _config(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    *,
+    password: bool = True,
+    snapshots: bool = False,
+) -> Config:
+    return Config(
+        volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
+        services={
+            "cloud": RcloneService(
+                slug="cloud",
+                type="rclone",
+                remote="cloud",
+                credential_id="p" if password else None,
+            ),
+        },
+        sync_endpoints={
+            "data": SyncEndpoint(
+                slug="data",
+                volume="v",
+                subdir="data dir",
+                hard_link_snapshots=HardLinkSnapshotConfig(enabled=snapshots),
+            ),
+        },
+        syncs={"s": sync},
+    )
+
+
+def _with_config(tmp_path: Path, cmd: list[str], **variables: str) -> list[str]:
+    environment = {"RCLONE_CONFIG": str(tmp_path / "rclone.conf"), **variables}
+    return ["env", *(f"{name}={value}" for name, value in environment.items()), *cmd]
+
+
+def _run(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    *,
+    dry_run: bool = False,
+    snapshots: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
+    ) -> subprocess.CompletedProcess[str]:
+        assert PASSWORD not in " ".join(cmd)
+        return run_local_process(
+            _with_config(tmp_path, cmd),
+            on_output,
+            stop=stop,
+            secrets=secrets,
+        )
+
+    return transfer(
+        sync,
+        _config(tmp_path, sync, snapshots=snapshots),
+        dry_run=dry_run,
+        resolved_endpoints={},
+        credential_fn=lambda _: PASSWORD,
+        run_process=run_process,
+    )
+
+
+def _tree(directory: Path) -> list[str]:
+    return sorted(str(p.relative_to(directory)) for p in directory.rglob("*"))
+
+
+def test_an_export_makes_the_service_match(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    (data / ".nbkp-src").touch()
+    (data / "kept").write_text("1")
+    (data / "gone").write_text("2")
+    first = _run(tmp_path, _EXPORT)
+    assert first.returncode == 0, first.stdout
+    assert _tree(cloud) == ["gone", "kept"]
+
+    (data / "gone").unlink()
+    second = _run(tmp_path, _EXPORT)
+
+    assert second.returncode == 0, second.stdout
+    assert _tree(cloud) == ["kept"]
+
+
+def test_an_export_reads_the_latest_snapshot(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    """``latest`` is a symlink, which rclone does not take for a directory."""
+    snapshot = data / "snapshots" / "1"
+    snapshot.mkdir(parents=True)
+    (snapshot / "a").touch()
+    (data / "latest").symlink_to("snapshots/1")
+
+    result = _run(tmp_path, _EXPORT, snapshots=True)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(cloud) == ["a"]
+
+
+def test_an_import_makes_the_destination_match(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    cloud.mkdir(parents=True)
+    (cloud / "a").touch()
+    (data / ".nbkp-dst").touch()
+    (data / "old").touch()
+
+    result = _run(tmp_path, _IMPORT)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(data) == [".nbkp-dst", "a"]
+
+
+@pytest.fixture
+def web_cloud(tmp_path: Path) -> Iterator[Path]:
+    """Serve a folder over WebDAV, as storage that knows no symlink does."""
+    folder = tmp_path / "web"
+    folder.mkdir()
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = webdav\nurl = http://127.0.0.1:{port}\n",
+    )
+    address = ("--addr", f"127.0.0.1:{port}")
+    with subprocess.Popen(["rclone", "serve", "webdav", *address, folder]) as server:
+        for _ in range(100):
+            with (
+                suppress(OSError),
+                socket.create_connection(("127.0.0.1", port), timeout=1),
+            ):
+                break
+            time.sleep(0.05)
+        yield folder
+        server.terminate()
+
+
+def test_a_symlink_comes_back_from_storage_that_has_none(
+    tmp_path: Path,
+    web_cloud: Path,
+    data: Path,
+) -> None:
+    """By default rclone would leave it out, and succeed."""
+    (data / "a").write_text("1")
+    (data / "link").symlink_to("a")
+
+    exported = _run(tmp_path, _EXPORT)
+    assert exported.returncode == 0, exported.stdout
+    assert _tree(web_cloud / "bucket" / "a b") == ["a", "link.rclonelink"]
+
+    (data / "link").unlink()
+    imported = _run(tmp_path, _IMPORT)
+
+    assert imported.returncode == 0, imported.stdout
+    assert (data / "link").readlink() == Path("a")
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_an_import_of_nothing_deletes_nothing(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+    *,
+    exists: bool,
+) -> None:
+    if exists:
+        cloud.mkdir(parents=True)
+    (data / "precious").touch()
+
+    result = _run(tmp_path, _IMPORT)
+
+    assert result.returncode != 0
+    assert "Nothing was found at cloud:bucket/a b" in result.stdout
+    assert _tree(data) == ["precious"]
+
+
+def test_a_dry_run_changes_nothing(tmp_path: Path, cloud: Path, data: Path) -> None:
+    (data / "a").touch()
+    result = _run(tmp_path, _EXPORT, dry_run=True)
+    assert result.returncode == 0, result.stdout
+    assert "a: Skipped" in result.stdout
+    assert not cloud.exists()
+
+
+def test_filters_and_options_reach_rclone(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    for name in ("a.tmp", "keep.tmp", "b"):
+        (data / name).write_text("text")
+    (data / "link").symlink_to("b")
+    sync = _EXPORT.model_copy(
+        update={
+            "filters": ["+ keep.*", "- *.tmp", "+ .nbkp-*"],
+            "options": ["--copy-links"],
+        },
+    )
+    (data / ".nbkp-src").touch()
+
+    result = _run(tmp_path, sync)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(cloud) == ["b", "keep.tmp", "link"]
+
+
+def _check(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    password: str | None = PASSWORD,
+    **variables: str,
+) -> ServiceAnswer:
+    def run(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        assert PASSWORD not in " ".join(cmd)
+        return run_on_volume(
+            _with_config(tmp_path, cmd, **variables),
+            volume,
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    return check_service(
+        sync,
+        _config(tmp_path, sync, password=password is not None),
+        {},
+        credential_fn=lambda _: password or "",
+        run=run,
+    )
+
+
+def test_an_export_is_ready_before_its_folder_exists(
+    tmp_path: Path,
+    cloud: Path,
+) -> None:
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer()
+    assert _check(tmp_path, _IMPORT) == ServiceAnswer(
+        ServiceState.REFUSED,
+        "Failed to lsf with 2 errors: last error was: error in ListJSON:"
+        " directory not found",
+    )
+    cloud.mkdir(parents=True)
+    assert _check(tmp_path, _IMPORT) == ServiceAnswer()
+
+
+@pytest.mark.usefixtures("cloud")
+@pytest.mark.parametrize(
+    ("sync", "password", "detail"),
+    [
+        (_EXPORT, "wrong", "unable to decrypt configuration"),
+        (_EXPORT, None, "not allowed to ask for password"),
+    ],
+)
+def test_a_configuration_that_does_not_open_is_a_refusal(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    password: str | None,
+    detail: str,
+) -> None:
+    answer = _check(tmp_path, sync, password)
+    assert answer.state is ServiceState.REFUSED
+    assert detail in answer.detail
+
+
+def test_a_password_for_a_configuration_in_clear_is_a_refusal(tmp_path: Path) -> None:
+    """By itself rclone ignores the password, and the user would never know."""
+    write_config(tmp_path / "rclone.conf", str(tmp_path), encrypted=False)
+    answer = _check(tmp_path, _EXPORT)
+    assert answer.state is ServiceState.REFUSED
+    assert "is not encrypted" in answer.detail
+    assert _check(tmp_path, _EXPORT, None) == ServiceAnswer()
+
+
+def test_a_remote_that_is_not_set_up_is_a_refusal(tmp_path: Path) -> None:
+    (tmp_path / "rclone.conf").touch()
+    answer = _check(tmp_path, _EXPORT, None)
+    assert answer.state is ServiceState.REFUSED
+    assert "didn't find section in config file" in answer.detail
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:1", "http://nowhere.invalid"])
+def test_being_offline_is_no_answer(tmp_path: Path, url: str) -> None:
+    (tmp_path / "rclone.conf").write_text(f"[cloud]\ntype = webdav\nurl = {url}\n")
+    assert _check(tmp_path, _EXPORT, None).state is ServiceState.NO_ANSWER
