@@ -20,7 +20,6 @@ from nbkp.preflight.status.endpoint import (
 )
 from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
-from nbkp.syncengine.engines import required_programs
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
 
@@ -205,6 +204,7 @@ class SyncStatus(BaseModel):
         dst_ep_status: DestinationEndpointStatus | None,
         selected_syncs: Mapping[str, SyncConfig],
         *,
+        programs: Sequence[str],
         dry_run: bool,
         service: ServiceDiagnostics | None = None,
     ) -> SyncStatus:
@@ -213,11 +213,12 @@ class SyncStatus(BaseModel):
 
         A disabled sync gets only ``DISABLED``. *selected_syncs* are the syncs of this
         run: only one of them can replace a source ``latest`` that points to
-        ``/dev/null``, and under *dry_run* not even that. *service* is what
-        checking its needs outside the volumes found, if it has any.
+        ``/dev/null``, and under *dry_run* not even that. *programs* are those the
+        sync needs on its host, and *service* is what checking its needs outside the
+        volumes found, if it has any.
         """
         dst_diag = dst_ep_status.diagnostics if dst_ep_status is not None else None
-        missing = missing_programs(sync, _present(src_ep_status, dst_ep_status))
+        missing = missing_programs(programs, _present(src_ep_status, dst_ep_status))
         return SyncStatus(
             slug=sync.slug,
             config=sync,
@@ -269,11 +270,11 @@ def _present(
 
 
 def missing_programs(
-    sync: SyncConfig,
+    programs: Sequence[str],
     endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
 ) -> tuple[str, ...]:
     """
-    Return the programs *sync* needs that its host lacks.
+    Return those of the *programs* a sync needs that its host lacks.
 
     None when its host was not probed: the errors that kept it from being say so.
     """
@@ -281,7 +282,7 @@ def missing_programs(
         ep.volume_status.ssh_endpoint_status.diagnostics.host_tools for ep in endpoints
     ]
     missing = {p for tools in probed if tools for p in tools.missing_programs}
-    return tuple(p for p in required_programs(sync) if p in missing)
+    return tuple(p for p in programs if p in missing)
 
 
 def _host_errors(

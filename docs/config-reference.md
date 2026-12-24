@@ -650,7 +650,7 @@ syncs:
 | `destination` | string | `null` | Sync endpoint to copy the service's files into |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | **required** | Slug of the `services` entry the sync reads from or writes to |
+| `service` | string | **required** | Slug of the `services` entry to write to or read from |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |

@@ -863,7 +863,7 @@ def _check_service(
         else ()
     )
     runnable = all(ep.active for ep in endpoints) and not missing_programs(
-        sync,
+        required_programs(sync),
         endpoints,
     )
     return (
@@ -926,6 +926,7 @@ def _sync_statuses(
                 else None
             ),
             selected_syncs=syncs,
+            programs=required_programs(sync),
             dry_run=dry_run,
             service=services.get(slug),
         )

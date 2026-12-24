@@ -1,6 +1,6 @@
 """The config model of a GitHub sync."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, override
 
 from pydantic import Field
 
@@ -50,3 +50,8 @@ class GithubSyncConfig(ServiceSyncConfig):
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",
     )
+
+    @property
+    @override
+    def service_types(self) -> tuple[str, ...]:
+        return ("github",)

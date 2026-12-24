@@ -357,7 +357,9 @@ class Config(ConfigModel):
     def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
         """Return the ids of the credentials *sync* needs, its service's included."""
         service = (
-            self.services[sync.service] if isinstance(sync, ServiceSyncConfig) else None
+            self.services[sync.service]
+            if isinstance(sync, ServiceSyncConfig) and sync.service is not None
+            else None
         )
         return tuple(
             dict.fromkeys(
@@ -389,11 +391,12 @@ class Config(ConfigModel):
         """
         Return the service of *sync*, which validation made sure is a *service_type*.
 
-        Raises :class:`TypeError` for a config that was not validated.
+        Raises :class:`TypeError` for a sync without a service, or a config that was
+        not validated.
         """
-        service = self.services[sync.service]
+        service = self.services[sync.service] if sync.service is not None else None
         if not isinstance(service, service_type):
-            raise TypeError(service.slug)
+            raise TypeError(sync.service)
         return service
 
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
@@ -438,7 +441,7 @@ class Config(ConfigModel):
         used = {
             sync.service
             for sync in self.syncs.values()
-            if isinstance(sync, ServiceSyncConfig)
+            if isinstance(sync, ServiceSyncConfig) and sync.service is not None
         }
         return sorted(set(self.services) - used)
 
@@ -544,7 +547,9 @@ class Config(ConfigModel):
         return (
             _unknown_reference(ReferenceKind.SERVICE, sync_slug, sync.service)
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, ServiceSyncConfig) and sync.service not in self.services
+            if isinstance(sync, ServiceSyncConfig)
+            and sync.service is not None
+            and sync.service not in self.services
         )
 
     def _service_type_errors(self) -> Iterator[ValueError]:
@@ -558,7 +563,8 @@ class Config(ConfigModel):
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, ServiceSyncConfig)
-            and (service := self.services[sync.service]).type != sync.type
+            and sync.service is not None
+            and (service := self.services[sync.service]).type not in sync.service_types
         )
 
     def _github_owner_errors(self) -> Iterator[ValueError]:

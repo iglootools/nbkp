@@ -54,10 +54,15 @@ class HostSyncConfig(BaseSyncConfig):
 
 
 class ServiceSyncConfig(HostSyncConfig):
-    """What the syncs that read or write a service have in common."""
+    """What the syncs that can read or write a service have in common."""
 
-    service: str = Field(
-        ...,
+    service: str | None = Field(
+        default=None,
         min_length=1,
         description="Slug of the `services` entry the sync reads from or writes to",
     )
+
+    @property
+    def service_types(self) -> tuple[str, ...]:
+        """Return the types its service may have."""
+        return ()

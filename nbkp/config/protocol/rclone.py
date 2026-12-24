@@ -1,7 +1,7 @@
 """The config model of an rclone sync."""
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Literal, override
 
 from pydantic import AfterValidator, Field, model_validator
 
@@ -51,6 +51,11 @@ class RcloneSyncConfig(ServiceSyncConfig):
         default="rclone",
         description="What moves the data: rclone",
     )
+    service: str = Field(
+        ...,
+        min_length=1,
+        description="Slug of the `services` entry to write to or read from",
+    )
     source: str | None = Field(
         default=None,
         min_length=1,
@@ -84,6 +89,11 @@ class RcloneSyncConfig(ServiceSyncConfig):
             ' `["--bwlimit=2M", "--fast-list"]`'
         ),
     )
+
+    @property
+    @override
+    def service_types(self) -> tuple[str, ...]:
+        return ("rclone",)
 
     @property
     def path_segments(self) -> tuple[str, ...]:
