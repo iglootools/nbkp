@@ -36,10 +36,12 @@ class SyncFailureKind(StrEnum):
     """rsync exited non-zero, or could not be started (SSH, spawn)."""
     COMMAND = "command"
     """A command sync's command exited non-zero, or could not be started."""
+    GIT = "git"
+    """A git sync could not mirror a repository, or git could not be started."""
     SENTINEL_LOST = "sentinel-lost"
     """A command sync's command deleted an endpoint's sentinel."""
     CREDENTIAL = "credential"
-    """A credential a command sync needs could not be retrieved, so nothing ran."""
+    """A credential the sync needs could not be retrieved, so nothing ran."""
     MKDIR = "mkdir"
     """The hard-link snapshot directory could not be created."""
     SNAPSHOT = "snapshot"
@@ -72,6 +74,7 @@ class SyncFailureKind(StrEnum):
 _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.RSYNC: SyncOutcome.FAILED,
     SyncFailureKind.COMMAND: SyncOutcome.FAILED,
+    SyncFailureKind.GIT: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
@@ -93,6 +96,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
     {
         SyncFailureKind.RSYNC,
         SyncFailureKind.COMMAND,
+        SyncFailureKind.GIT,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,
         SyncFailureKind.MKDIR,
@@ -132,6 +136,8 @@ class SyncWarningKind(StrEnum):
     VANISHED_FILES = "vanished-files"
     """Files vanished from the source during the transfer, which the sync's
     ``vanished-files: warn`` accepts."""
+    MIRROR_KEPT = "mirror-kept"
+    """A git sync kept mirrors whose repository is no longer among those it mirrors."""
     NOT_PREVIEWED = "not-previewed"
     """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
 
@@ -142,7 +148,8 @@ class SyncWarning(BaseModel):
 
     A best-effort snapshot step sets *op*, *path* and *stderr* from the
     :class:`SnapshotOperationError` it caught; ``VANISHED_FILES`` sets *exit_code*,
-    rsync's. The message users see is rendered by ``nbkp.sync.output``.
+    rsync's, and ``MIRROR_KEPT`` the *mirrors* it is about. The message users see is
+    rendered by ``nbkp.sync.output``.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -152,6 +159,7 @@ class SyncWarning(BaseModel):
     path: str | None = None
     stderr: str | None = None
     exit_code: int | None = None
+    mirrors: tuple[str, ...] | None = None
 
     @classmethod
     def snapshot_failed(
@@ -218,8 +226,8 @@ class SyncResult(BaseModel):
     """For a sync failed in a snapshot step (``MKDIR``, ``SNAPSHOT``, ``SYMLINK``,
     ``ORPHAN_CLEANUP``), what failed and where."""
     transport_error: str | None = None
-    """For an ``RSYNC`` or ``COMMAND`` failure that kept the engine from running (SSH,
-    spawn), the error's message."""
+    """For an ``RSYNC``, ``COMMAND`` or ``GIT`` failure that kept the engine from
+    running (SSH, spawn), the error's message."""
     lost_sentinel: str | None = None
     """For a ``SENTINEL_LOST`` failure, the endpoint and the sentinel it lost."""
     missing_credential: str | None = None

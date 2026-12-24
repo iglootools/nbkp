@@ -59,7 +59,7 @@ sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <RsyncSyncConfig | CommandSyncConfig>
+  <slug>: <RsyncSyncConfig | GitSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -152,11 +152,12 @@ during a single run.
 ---
 
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
-encrypted volume, or a value of a command sync's `credentials`:
+encrypted volume, a git sync's `credential-id`,
+or a value of a command sync's `credentials`:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of command syncs, are retrieved |
+| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of syncs, are retrieved |
 | `credential-command` | list of strings | `null` | Command template for `command` provider. Must contain `{id}` placeholder (e.g. `["pass", "show", "nbkp/{id}"]`). A leading `~` in the program (the first item) is expanded |
 
 Providers:
@@ -357,7 +358,7 @@ handles `vanished-files` and the other rsync exits the same way.
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, or `command` |
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git` or `command` |
 | `rsync-options` | object | see below | Rsync flag configuration |
 | `filters` | list of strings | `[]` | Rsync filter rules (see below) |
 | `filter-file` | string | `null` | Path to external rsync filter file |
@@ -437,6 +438,63 @@ Each structured rule is a mapping with exactly one key: `{include: "*.jpg", excl
 
 Filters are applied in order as `--filter=RULE` arguments. When `filter-file` is also
 set, inline filters are applied first.
+
+---
+
+#### `syncs.<slug>` — Git Sync
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `source` | string | `null` | Sync endpoint whose repositories are mirrored, wherever they are below it. Give this or `repositories` |
+| `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
+| `enabled` | boolean | `true` | Whether this sync is active |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `type` | `"git"` | `"git"` | What moves the data: git |
+| `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
+| `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
+| `username` | string | `"git"` | User name sent with the credential. Most servers accept any with a token |
+
+A git sync has `type: git`, and keeps a mirror of each repository: a bare repository
+with all of its branches, tags and other refs, and their whole history.
+
+```yaml
+syncs:
+  forge:
+    type: git
+    repositories:
+      - https://git.example.com/me/notes.git
+      - https://git.example.com/me/recipes.git
+    credential-id: git-example-token
+    destination: git-mirrors
+  projects:
+    type: git
+    source: laptop-projects
+    destination: project-mirrors
+```
+
+- **Mirrors are filed by server and path**, such as
+  `git.example.com/me/notes.git`. Those of a `source` keep their place below it:
+  `work/app` becomes `work/app.git`. To restore one, `git clone` it.
+- **A `source` gives what is committed.** Changes that are not, and all stashes but the
+  last, are left out: use an rsync sync if they matter. It finds the working copies, and
+  the bare repositories whose name ends in `.git`. Linked worktrees and submodules are
+  not looked for.
+- **A mirror follows its repository**, deleted branches and rewritten history included.
+  Use a destination with snapshots, btrfs or hard-link, to keep what was there before.
+- **The mirror of a repository that is gone is kept**, and the run says so: delete it
+  yourself once you do not want it.
+- **One repository that fails does not stop the others**, but the sync then fails.
+- **It is skipped when none of its servers answers**, like a sync whose drive is absent.
+  When only some do, it runs and fails: use a sync for each server that comes and goes.
+- **Signing in is up to git** and your setup: an SSH key, a credential helper, or none.
+  Where there is none, `credential-id` names a password or a token that nbkp retrieves
+  and gives to that server only, over HTTPS. It is never written to the mirror. nbkp
+  never lets git ask, so a key with a passphrase needs an SSH agent.
+- **It runs on the host that holds the endpoints**, which needs `git`. That host talks
+  to the servers itself, with its own SSH keys. A credential is only sent there with
+  `allow-remote: true`.
+- **Git LFS files are not mirrored**: a mirror has only the pointers to them.
+- `nbkp sh` does not support git syncs yet.
 
 ---
 

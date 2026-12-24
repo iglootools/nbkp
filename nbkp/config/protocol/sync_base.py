@@ -1,0 +1,53 @@
+"""What every sync has in common, whichever engine moves its data."""
+
+from pydantic import Field
+
+from nbkp.config.protocol.base import ConfigModel, Slug
+
+
+class BaseSyncConfig(ConfigModel):
+    """
+    What every sync has, whichever engine moves its data.
+
+    A sync has a source, a destination or both; its engine says which.
+    """
+
+    slug: Slug
+    source: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Source sync endpoint slug",
+    )
+    destination: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Destination sync endpoint slug",
+    )
+    enabled: bool = Field(default=True, description="Whether this sync is active")
+
+    @property
+    def endpoint_slugs(self) -> tuple[str, ...]:
+        """Return the slugs of the sync endpoints this sync uses, source first."""
+        return tuple(s for s in (self.source, self.destination) if s is not None)
+
+    @property
+    def credential_ids(self) -> tuple[str, ...]:
+        """Return the ids of the credentials the engine needs, each once."""
+        return ()
+
+
+class HostSyncConfig(BaseSyncConfig):
+    """
+    What the syncs whose engine is not rsync have in common.
+
+    The engine runs on one host, the one that holds the endpoints, and may need
+    credentials for something outside the volumes.
+    """
+
+    allow_remote: bool = Field(
+        default=False,
+        description=(
+            "Allow the sync's credentials to be sent to a remote host, when that is"
+            " where its volumes are. Without it, such a sync is refused"
+        ),
+    )

@@ -269,7 +269,7 @@ class Config(ConfigModel):
     credential_provider: CredentialProvider = Field(
         default=CredentialProvider.KEYRING,
         description=(
-            "How the LUKS passphrases, and the credentials of command syncs, are"
+            "How the LUKS passphrases, and the credentials of syncs, are"
             " retrieved."
             " Options: keyring, prompt, env, command."
         ),

@@ -336,9 +336,9 @@ type = "layers"
 containers = ["nbkp.syncengine"]
 layers = [
   "engines",
-  "rsync | command",
+  "rsync | command | git",
   "bounded | host",
-  "paths | process",
+  "paths | process | script",
   "masking",
 ]
 exhaustive = true

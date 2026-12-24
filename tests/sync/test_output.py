@@ -24,6 +24,7 @@ from nbkp.sync.output import (
     build_run_preview_sections,
     sync_failure_message,
     sync_result_json,
+    sync_warning_message,
 )
 from nbkp.sync.plan import SyncPlan, plan_sync
 from nbkp.sync.results import (
@@ -303,6 +304,15 @@ class TestRunResultsWarnings:
                 ),
             },
         ]
+
+
+def test_a_long_list_of_kept_mirrors_is_cut_short() -> None:
+    warning = SyncWarning(
+        kind=SyncWarningKind.MIRROR_KEPT,
+        mirrors=tuple(f"{name}.git" for name in "abcdefg"),
+    )
+    message = sync_warning_message(warning)
+    assert "a.git, b.git, c.git, d.git, e.git and 2 more" in message
 
 
 class TestRunResultsSnapshot:

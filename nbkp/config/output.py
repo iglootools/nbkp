@@ -16,6 +16,7 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
+    GitSyncConfig,
     LocalVolume,
     ReferenceKind,
     RemoteVolume,
@@ -181,6 +182,8 @@ def _engine_summary(sync: SyncConfig) -> str:
     match sync:
         case CommandSyncConfig():
             return f"command:{sync.command[0]}"
+        case GitSyncConfig():
+            return "git"
         case RsyncSyncConfig(filters=[], filter_file=None):
             return ""
         case RsyncSyncConfig():
@@ -352,6 +355,45 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
             )
 
 
+type _GitSyncErrorKind = Literal[
+    ConfigValidationErrorKind.INVALID_GIT_URL,
+    ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD,
+    ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR,
+    ConfigValidationErrorKind.GIT_SHARED_MIRROR,
+    ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
+]
+
+
+def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule that only a git sync can break."""
+    match kind:
+        case ConfigValidationErrorKind.INVALID_GIT_URL:
+            return (
+                f"{ctx['url']!r} is not the URL of a git repository: use https://,"
+                " http://, ssh://, git:// or file://, or the forms"
+                " user@host:path and /absolute/path"
+            )
+        case ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD:
+            return (
+                f"a repository URL on '{ctx['host']}' has a password in it: store it"
+                " as a credential, and name it in 'credential-id'"
+            )
+        case ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR:
+            return "a git sync needs either 'repositories' or a 'source'"
+        case ConfigValidationErrorKind.GIT_SHARED_MIRROR:
+            return (
+                "several repositories would have the same mirror"
+                f" ({', '.join(repr(path) for path in ctx['paths'])}): list each once,"
+                " or put them in syncs with different destinations"
+            )
+        case ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER:
+            return (
+                "'credential-id' needs 'repositories' that are all https:// and on"
+                " one server, the only one to get the credential: use a sync for each"
+                " server"
+            )
+
+
 def format_validation_problem(
     kind: ConfigValidationErrorKind,
     ctx: Mapping[str, Any],
@@ -426,6 +468,14 @@ def format_validation_problem(
             | ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
         ):
             return _command_sync_problem(kind, ctx)
+        case (
+            ConfigValidationErrorKind.INVALID_GIT_URL
+            | ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD
+            | ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR
+            | ConfigValidationErrorKind.GIT_SHARED_MIRROR
+            | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
+        ):
+            return _git_sync_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
             return (
                 f"Sync '{ctx['sync']}' is remote-to-remote and reads a filter file"

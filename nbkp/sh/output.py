@@ -7,7 +7,7 @@ from nbkp.sh.mountpoints import (
     MountpointErrorKind,
     UnresolvedMountpoint,
 )
-from nbkp.sh.script import CommandSyncError, VolumeWithoutPathError
+from nbkp.sh.script import UnsupportedEngineError, VolumeWithoutPathError
 
 
 def format_relative_needs_output_file() -> str:
@@ -32,12 +32,12 @@ def format_unresolved_mountpoint(reason: UnresolvedMountpoint) -> str:
             return f"its host could not be reached: {reason.error}"
 
 
-def format_command_sync(error: CommandSyncError) -> str:
-    """Return the error for a sync that runs a command."""
+def format_unsupported_engine(error: UnsupportedEngineError) -> str:
+    """Return the error for a sync whose engine is not rsync."""
     return (
-        f"Error: sync '{error.sync_slug}' runs a command, which generated scripts do"
-        " not support yet. Run it with 'nbkp run', or set 'enabled: false' on it in a"
-        " copy of the configuration file to generate a script without it."
+        f"Error: sync '{error.sync_slug}' has type '{error.sync_type}', which generated"
+        " scripts do not support yet. Run it with 'nbkp run', or set 'enabled: false'"
+        " on it in a copy of the configuration file to generate a script without it."
     )
 
 

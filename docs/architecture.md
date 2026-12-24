@@ -91,8 +91,8 @@ to each for the hard parts:
 ### Credentials
 
 - **keyring** (OS secret stores: macOS Keychain, Linux SecretService, …) — the
-  default source for LUKS passphrases and the credentials of command syncs. They
-  stay on the operator's machine. A passphrase is delivered to the server only
+  default source for LUKS passphrases and the credentials of syncs. They stay on
+  the operator's machine. A passphrase is delivered to the server only
   transiently at unlock time, never stored server-side, and a sync's credential
   only when the sync allows it:
   [Why keyring as the default credential provider](./internals.md#why-keyring-as-the-default-credential-provider).
@@ -367,7 +367,7 @@ CLI wiring (`cliwiring/`), shared by sub-apps:
 Domain cores:
 
 - **`credentials/`** — credential providers (keyring, env, command, prompt), for
-  LUKS passphrases and the credentials of command syncs, and the per-run cache.
+  LUKS passphrases and the credentials of syncs, and the per-run cache.
 
 - **`disks/`** — the udisks mount lifecycle:
   - device detection and observation (`detection.py`, `observation.py`);
@@ -423,6 +423,10 @@ Domain cores:
     that a host's rsync is recent enough (`health.py`).
   - `command/` builds and runs the command of a command sync (`command.py`), and
     its `available-when` (`availability.py`).
+  - `git/` mirrors git repositories (`mirror.py`) with a shell script that runs
+    on the volumes' host (`mirror.sh`), and asks their servers whether they
+    answer (`reachable.sh`). `script.py`, beside the engines, sends such a
+    script to the host.
 
   `preflight/`, `sync/` and `sh/` build on it.
 

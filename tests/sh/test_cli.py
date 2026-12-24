@@ -229,7 +229,7 @@ class TestCommandSync:
         )
 
         assert result.exit_code == 2
-        assert "sync 'export' runs a command" in result.output
+        assert "sync 'export' has type 'command'" in result.output
         assert not out.exists()
 
     def test_a_disabled_one_is_left_as_a_comment(self, tmp_path: Path) -> None:

@@ -8,8 +8,10 @@ from typing import Annotated, Any, Literal, override
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from nbkp.config.protocol.base import ConfigModel, Slug, is_raw_mapping, is_raw_sequence
+from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.git import GitSyncConfig
+from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
 """What a sync does when files vanish from its source while rsync transfers it."""
@@ -116,37 +118,6 @@ def _invalid_filter(item: object) -> PydanticCustomError:
     )
 
 
-class BaseSyncConfig(ConfigModel):
-    """
-    What every sync has, whichever engine moves its data.
-
-    A sync has a source, a destination or both; its engine says which.
-    """
-
-    slug: Slug
-    source: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Source sync endpoint slug",
-    )
-    destination: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Destination sync endpoint slug",
-    )
-    enabled: bool = Field(default=True, description="Whether this sync is active")
-
-    @property
-    def endpoint_slugs(self) -> tuple[str, ...]:
-        """Return the slugs of the sync endpoints this sync uses, source first."""
-        return tuple(s for s in (self.source, self.destination) if s is not None)
-
-    @property
-    def credential_ids(self) -> tuple[str, ...]:
-        """Return the ids of the credentials the engine needs, each once."""
-        return ()
-
-
 class RsyncSyncConfig(BaseSyncConfig):
     """
     A sync that runs rsync from a source to a destination sync endpoint.
@@ -158,7 +129,7 @@ class RsyncSyncConfig(BaseSyncConfig):
 
     type: Literal["rsync"] = Field(
         default="rsync",
-        description="What moves the data: `rsync`, the default, or `command`",
+        description="What moves the data: `rsync`, the default, `git` or `command`",
     )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
     destination: str = Field(
@@ -247,23 +218,6 @@ DESTINATION_PLACEHOLDER = "{destination}"
 
 
 _EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
-
-
-class HostSyncConfig(BaseSyncConfig):
-    """
-    What the syncs whose engine is not rsync have in common.
-
-    The engine runs on one host, the one that holds the endpoints, and may need
-    credentials for something outside the volumes.
-    """
-
-    allow_remote: bool = Field(
-        default=False,
-        description=(
-            "Allow the sync's credentials to be sent to a remote host, when that is"
-            " where its volumes are. Without it, such a sync is refused"
-        ),
-    )
 
 
 class CommandSyncConfig(HostSyncConfig):
@@ -361,7 +315,7 @@ class CommandSyncConfig(HostSyncConfig):
 
 
 SyncConfig = Annotated[
-    RsyncSyncConfig | CommandSyncConfig,
+    RsyncSyncConfig | GitSyncConfig | CommandSyncConfig,
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""

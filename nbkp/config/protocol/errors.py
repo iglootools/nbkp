@@ -31,6 +31,11 @@ class ConfigValidationErrorKind(StrEnum):
     SYNC_ACROSS_HOSTS = "sync-across-hosts"
     CREDENTIALS_ON_REMOTE = "credentials-on-remote"
     COMMAND_HARD_LINK_DESTINATION = "command-hard-link-destination"
+    INVALID_GIT_URL = "invalid-git-url"
+    GIT_URL_WITH_PASSWORD = "git-url-with-password"  # noqa: S105 -- an error kind, not a secret
+    GIT_WHAT_TO_MIRROR = "git-what-to-mirror"
+    GIT_SHARED_MIRROR = "git-shared-mirror"
+    GIT_CREDENTIAL_SERVER = "git-credential-server"
     SHARED_DESTINATION = "shared-destination"
     CYCLIC_DEPENDENCY = "cyclic-dependency"
     CROSS_SERVER_SYNC = "cross-server-sync"

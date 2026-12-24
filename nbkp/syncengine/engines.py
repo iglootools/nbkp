@@ -1,9 +1,16 @@
 """What nbkp asks of an engine before a run, whichever engine it is."""
 
-from nbkp.config import CommandSyncConfig, Config, RsyncSyncConfig, SyncConfig
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    GitSyncConfig,
+    RsyncSyncConfig,
+    SyncConfig,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
+from nbkp.syncengine.git import mirror
 
 
 def required_programs(sync: SyncConfig) -> tuple[str, ...]:
@@ -15,6 +22,8 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
     match sync:
         case CommandSyncConfig():
             return command.required_programs(sync)
+        case GitSyncConfig():
+            return mirror.required_programs(sync)
         case RsyncSyncConfig():
             return ()
 
@@ -24,6 +33,8 @@ def has_availability_check(sync: SyncConfig) -> bool:
     match sync:
         case CommandSyncConfig():
             return bool(sync.available_when)
+        case GitSyncConfig():
+            return bool(mirror.server_urls(sync))
         case RsyncSyncConfig():
             return False
 
@@ -44,5 +55,7 @@ def is_available(
                 resolved_endpoints,
                 run=run,
             )
+        case GitSyncConfig():
+            return mirror.is_available(sync, config, resolved_endpoints, run=run)
         case RsyncSyncConfig():
             return True

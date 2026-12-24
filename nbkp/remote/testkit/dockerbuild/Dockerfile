@@ -11,6 +11,7 @@ FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a456
 # to *create* the encrypted btrfs volume that udisks later unlocks/mounts.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
+    git \
     openssh-server \
     rsync \
     btrfs-progs \
