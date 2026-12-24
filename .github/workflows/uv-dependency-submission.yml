@@ -43,4 +43,4 @@ jobs:
     # that grant. The action is pinned by commit SHA in iglootools/common, so a bump of this
     # pin is not a routine dependency update: read the shared workflow's header before
     # approving one.
-    uses: iglootools/common/.github/workflows/reusable-uv-dependency-submission.yml@012598766c478c2c860b7af38639ec41a616d423 # v6.4.0
+    uses: iglootools/common/.github/workflows/reusable-uv-dependency-submission.yml@7ab2fb0f0e4fc3d935f319bca8394f03e84ff9e2 # v6.5.0
