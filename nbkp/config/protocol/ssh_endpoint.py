@@ -133,7 +133,12 @@ class SshEndpoint(ConfigModel):
     host: str = Field(..., min_length=1, description="Hostname or SSH config alias")
     port: int = Field(default=DEFAULT_SSH_PORT, ge=1, le=65535, description="SSH port")
     user: str | None = Field(default=None, description="SSH username")
-    key: str | None = Field(default=None, description="Path to private key file")
+    key: str | None = Field(
+        default=None,
+        description=(
+            "Path to private key file. When set here, the only key offered to the host"
+        ),
+    )
 
     @field_validator("slug")
     @classmethod

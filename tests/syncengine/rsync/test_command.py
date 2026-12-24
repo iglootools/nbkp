@@ -105,7 +105,10 @@ class TestBuildRsyncCommandLocalToRemote:
             "--filter=P .nbkp-*",
             "--protect-args",
             "-e",
-            f"ssh -o ConnectTimeout=10 -o BatchMode=yes -p 5022 -i {_SSH_KEY}",
+            (
+                "ssh -o ConnectTimeout=10 -o BatchMode=yes -p 5022"
+                f" -o IdentitiesOnly=yes -i {_SSH_KEY}"
+            ),
             "/mnt/src/photos/",
             "backup@nas.local:/backup/photos/",
         ]
@@ -534,7 +537,7 @@ class TestBuildRsyncCommandProxyJump:
             "-e",
             (
                 "ssh -o ConnectTimeout=10 -o BatchMode=yes"
-                f" -p 5022 -i {_SSH_KEY}"
+                f" -p 5022 -o IdentitiesOnly=yes -i {_SSH_KEY}"
                 f" -o {quoted}"
             ),
             "/mnt/src/",
@@ -645,7 +648,7 @@ class TestBuildRsyncCommandMultiHopProxy:
             "-e",
             (
                 "ssh -o ConnectTimeout=10 -o BatchMode=yes"
-                f" -p 5022 -i {_SSH_KEY}"
+                f" -p 5022 -o IdentitiesOnly=yes -i {_SSH_KEY}"
                 f" -o {quoted}"
             ),
             "/mnt/src/",

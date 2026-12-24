@@ -69,9 +69,22 @@ def _ssh_o_options(opts: SshConnectionOptions) -> list[str]:
     ]
 
 
+def only_offers_its_key(endpoint: SshEndpoint) -> bool:
+    """
+    Tell whether nbkp's own config names the key of *endpoint*, the only one to offer.
+
+    A server hangs up after a few keys, six by default, and ``ssh`` offers those of the
+    agent before a key that is only in a file. A key that comes from ``~/.ssh/config``
+    is left to ``ssh``, whose ``IdentitiesOnly`` the user can set there: it may be a
+    default for every host that this one does not accept.
+    """
+    return endpoint.key is not None and "key" in endpoint.model_fields_set
+
+
 def _port_and_key_args(endpoint: SshEndpoint) -> list[str]:
     return [
         *(["-p", str(endpoint.port)] if endpoint.port != DEFAULT_SSH_PORT else []),
+        *(["-o", "IdentitiesOnly=yes"] if only_offers_its_key(endpoint) else []),
         *(["-i", endpoint.key] if endpoint.key is not None else []),
     ]
 

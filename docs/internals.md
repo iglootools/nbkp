@@ -28,6 +28,7 @@ graph, see [Architecture](./architecture.md).
   - [rclone Syncs](#rclone-syncs)
   - [Database Syncs](#database-syncs)
   - [Rsync Defaults](#rsync-defaults)
+  - [How the SSH key is chosen](#how-the-ssh-key-is-chosen)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
@@ -1373,6 +1374,37 @@ Users who need hard-link preservation for a specific sync (e.g. backing up a
 filesystem that heavily uses hard links like a mail spool or package cache) can
 enable it per-sync via `extra-options: ["--hard-links"]`.
 
+### How the SSH key is chosen
+
+A server hangs up after six wrong keys by default (`MaxAuthTries`), and an SSH
+agent can hold more. So the key that the user chose for a host has to be offered
+early, on both paths:
+
+| The key is named in | Checks and snapshots (Paramiko) | rsync's `ssh` |
+|---|---|---|
+| nbkp's config (`key`) | that key only | that key only, with `IdentitiesOnly=yes` |
+| `~/.ssh/config` (`IdentityFile`) | that key, then the agent's others, then `~/.ssh/id_*` | that key if the agent holds it, then the agent's others, then that key from its file |
+| neither | the agent's keys, then `~/.ssh/id_*` | the same |
+
+- **A key with a passphrase is used through the agent.** Paramiko cannot open
+  its file, and on its own would go through the agent in the agent's order. So
+  nbkp finds the key there by its fingerprint, and hands it over as the first to
+  try. The passphrase is never asked for, and the agent does the signing.
+- **`ssh-keygen -l` reads that fingerprint** without the passphrase. OpenSSH's
+  format holds the public half in clear. An older format does not, and needs the
+  `.pub` file next to the key. Without it, the key is not recognised.
+- **Why only that key, for nbkp's `key`.** `ssh` offers a key that is only in a
+  file after all of the agent's, and only `IdentitiesOnly` changes that. The
+  checks follow the same rule. Otherwise they could sign in with another key of
+  the agent, and rsync then be refused.
+- **Why not for `~/.ssh/config`.** Its `IdentityFile` may be a default for every
+  host, which this one does not accept. The user can add `IdentitiesOnly yes`
+  there for `ssh`. nbkp's own connections ignore that option.
+- **The connection to the agent is closed with the SSH connection it signs for**,
+  or at once when that one fails to open.
+- **`allow-agent: false`** also keeps nbkp from looking for the key in the
+  agent, so its file must then open without a passphrase.
+
 ### Retries
 
 nbkp retries a command only when running it again cannot do harm, so the first
@@ -1575,7 +1607,8 @@ a command declared idempotent, on a host that has answered (see
 reported as an unreachable host, never as the command's answer. rsync opens its
 own `ssh` process for each sync.
 
-SSH arguments are constructed dynamically per endpoint. Common options:
+SSH arguments are constructed dynamically per endpoint
+([how the key is chosen](#how-the-ssh-key-is-chosen)). Common options:
 
 | Option | Purpose |
 |---|---|
@@ -1589,4 +1622,5 @@ SSH arguments are constructed dynamically per endpoint. Common options:
 | `-o ForwardAgent=yes` | Forward SSH agent |
 | `-p PORT` | Custom SSH port |
 | `-i KEY_FILE` | SSH identity file |
+| `-o IdentitiesOnly=yes` | Offer no other key, when nbkp's config names one |
 | `-o ProxyCommand=ssh [hop options] -W %h:%p <hop>` | Proxy jump chains: one nested `ProxyCommand` per hop rather than `-J`, so each hop carries its own port, key and connection options |

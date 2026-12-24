@@ -530,14 +530,20 @@ On macOS, the Keychain can hold the passphrase, so that it survives a restart:
    /usr/bin/ssh-add --apple-load-keychain
    ```
 
-**If a server refuses you with several keys in the agent**, for example with
-`Too many authentication failures`, the right key may have come too late: most
-servers accept six tries, and `ssh-add -l` lists what is offered.
+**If a server refuses you with `Too many authentication failures`**, the agent
+holds many keys, listed by `ssh-add -l`, and most servers hang up after six
+wrong ones. Name the right key, with or without a passphrase:
 
-- For git, name the key under the server's `Host` in `~/.ssh/config`, with
-  `IdentityFile ~/.ssh/id_ed25519`.
-- For a remote host of nbkp, that is not enough when the key has a passphrase:
-  keep at most six keys in the agent.
+- For a remote host of nbkp, set `key: ~/.ssh/id_ed25519` in its
+  [SSH endpoint](config-reference.md#ssh-endpoints): nbkp then offers no other.
+
+- For git, name it under the server's `Host` in `~/.ssh/config`:
+
+  ```text
+  Host git.example.com
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+  ```
 
 ### Git over HTTPS
 

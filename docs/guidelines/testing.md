@@ -150,7 +150,6 @@ The integration and end-to-end suites leave these out on purpose:
 | Not covered | Why | Covered instead by |
 |---|---|---|
 | Credential providers (keyring, prompt, env, command) | Docker has no OS secret store, a prompt is interactive, and the other two are trivial | unit tests; the LUKS mount tests pipe a real passphrase through stdin |
-| SSH agent authentication | it needs an `ssh-agent` process; the tests use key files | unit tests of `allow_agent=False` |
 | Paramiko timeouts (`banner_timeout`, `auth_timeout`, `channel_timeout`) | they need a slow or broken SSH server | unit tests of the options |
 | `disabled_algorithms` | it needs a server that requires specific algorithms | unit tests of the options |
 | SSH `compress` and `server_alive_interval` | their effect on the wire is impractical to observe | unit tests of the options |

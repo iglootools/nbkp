@@ -10,7 +10,7 @@ import subprocess
 import time
 from collections.abc import Callable, Hashable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from functools import partial, reduce
 from pathlib import Path
@@ -27,11 +27,12 @@ from tenacity import (
 )
 
 from nbkp.config import SshConnectionOptions, SshEndpoint
+from nbkp.remote.agentkeys import agent_keys, find_key
 from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.errors import is_auth_error, ssh_connection_errors
 from nbkp.remote.hostkeys import UnknownHostKeyError
 from nbkp.remote.pool import ConnectionPool, active_pool
-from nbkp.remote.ssh import shell_join
+from nbkp.remote.ssh import only_offers_its_key, shell_join
 
 _NO_EXIT_STATUS = -1
 """What Paramiko's ``recv_exit_status`` returns when the server sent none."""
@@ -39,12 +40,14 @@ _NO_EXIT_STATUS = -1
 
 def _build_single_connection(
     server: SshEndpoint,
+    keys: tuple[paramiko.PKey, ...],
     gateway: Connection | None = None,
 ) -> Connection:
     opts = server.connection_options
+    only_its_key = only_offers_its_key(server)
     connect_kwargs: dict[str, object] = {
-        "allow_agent": opts.allow_agent,
-        "look_for_keys": opts.look_for_keys,
+        "allow_agent": opts.allow_agent and not only_its_key,
+        "look_for_keys": opts.look_for_keys and not only_its_key,
         "compress": opts.compress,
         **{
             k: v
@@ -54,6 +57,12 @@ def _build_single_connection(
                 "channel_timeout": opts.channel_timeout,
                 "disabled_algorithms": opts.disabled_algorithms,
                 "key_filename": server.key,
+                # Paramiko tries this one before any other.
+                "pkey": (
+                    find_key(server.key, keys)
+                    if server.key is not None and opts.allow_agent
+                    else None
+                ),
             }.items()
             if v is not None
         },
@@ -142,50 +151,64 @@ def configure_host_key_verification(
 
 
 def _build_hops(
-    server: SshEndpoint,
-    proxy_chain: list[SshEndpoint] | None = None,
+    endpoints: list[SshEndpoint],
+    keys: tuple[paramiko.PKey, ...],
 ) -> tuple[Connection, ...]:
     """
-    Build the connections from the first proxy to *server*.
+    Build the connections to *endpoints*, from the first proxy to the target.
 
     Each is the next one's gateway.
     """
-    return reduce(_add_hop, [*(proxy_chain or []), server], ())
+    return reduce(partial(_add_hop, keys), endpoints, ())
 
 
 def _add_hop(
+    keys: tuple[paramiko.PKey, ...],
     hops: tuple[Connection, ...],
     endpoint: SshEndpoint,
 ) -> tuple[Connection, ...]:
-    return (*hops, _build_single_connection(endpoint, hops[-1] if hops else None))
+    gateway = hops[-1] if hops else None
+    return (*hops, _build_single_connection(endpoint, keys, gateway))
 
 
 @dataclass(frozen=True)
 class _OpenConnection:
-    """An open connection to a host and the proxy hops it tunnels through."""
+    """An open connection to a host, and all that it holds open."""
 
-    hops: tuple[Connection, ...]
-
-    @property
-    def target(self) -> Connection:
-        return self.hops[-1]
+    target: Connection
+    resources: ExitStack
 
     def close(self) -> None:
-        # Fabric's close() leaves a connection's gateway open, so every hop is
-        # closed, the target first. A hop that is already gone has nothing
-        # left to release.
-        for hop in reversed(self.hops):
-            with suppress(*ssh_connection_errors()):
-                hop.close()
+        # Closes each one, even when closing another raises.
+        self.resources.close()
+
+
+def _close_hop(hop: Connection) -> None:
+    # A hop that is already gone has nothing left to release.
+    with suppress(*ssh_connection_errors()):
+        hop.close()
 
 
 def _open_connection(
     server: SshEndpoint,
     proxy_chain: list[SshEndpoint] | None = None,
 ) -> _OpenConnection:
-    opened = _OpenConnection(_build_hops(server, proxy_chain))
-    conn = opened.target
-    try:
+    endpoints = [*(proxy_chain or []), server]
+    # Everything opened is registered here at once. An error closes it all, a failed
+    # authentication included, which leaves the transport connected.
+    with ExitStack() as resources:
+        # Kept as long as the connection, since Fabric may sign in again with the key.
+        keys = (
+            resources.enter_context(agent_keys())
+            if any(e.key and e.connection_options.allow_agent for e in endpoints)
+            else ()
+        )
+        hops = _build_hops(endpoints, keys)
+        # Fabric's close() leaves a connection's gateway open, so every hop is
+        # closed. The last one registered, the target, is the first closed.
+        for hop in hops:
+            resources.callback(_close_hop, hop)
+        conn = hops[-1]
         # Fabric connects lazily: the transport only exists once open.
         conn.open()
         if server.connection_options.server_alive_interval is not None:
@@ -194,11 +217,7 @@ def _open_connection(
             cast("paramiko.Transport", conn.transport).set_keepalive(
                 server.connection_options.server_alive_interval,
             )
-    except BaseException:
-        # A failed authentication leaves the transport connected.
-        opened.close()
-        raise
-    return opened
+        return _OpenConnection(conn, resources.pop_all())
 
 
 def _run_on_connection(
