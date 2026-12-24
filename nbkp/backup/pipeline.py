@@ -24,7 +24,7 @@ their own terms, and how a run's results are judged.
 
 import shutil
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Protocol
 
 from nbkp.config import Config
@@ -168,7 +168,7 @@ def run_backup(
     ) as session:
         pipeline = check_and_run(
             session.config,
-            options,
+            replace(options, credential_fn=session.credential_fn),
             on_check_start=watch.on_check_start,
             on_check_end=watch.on_check_end,
             on_checks_done=lambda preflight: watch.on_checks_done(
@@ -297,6 +297,7 @@ def check_and_run(
         dry_run=options.dry_run,
         mount_observations=mount_observations,
         exclude_locations=exclude_locations,
+        credential_fn=options.credential_fn,
         platform=options.platform,
         run=options.run_command,
         which=which,

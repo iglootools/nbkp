@@ -137,14 +137,15 @@ $ nbkp credentials [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `keyring-status`: Check whether LUKS passphrases are...
+* `keyring-status`: Check whether the secrets nbkp needs are...
 
 ### `nbkp credentials keyring-status`
 
-Check whether LUKS passphrases are available in the credential store.
+Check whether the secrets nbkp needs are available in the credential store.
 
-Exits 1 when a passphrase the provider was asked for is missing, so a
-setup script can check the store before scheduling a run.
+They are LUKS passphrases and the credentials of command syncs. Exits 1 when
+one the provider was asked for is missing, so a setup script can check the
+store before scheduling a run.
 
 **Usage**:
 

@@ -9,7 +9,8 @@ them. The snapshot name the clock gives at run time is the placeholder
 :data:`PLANNED_SNAPSHOT_NAME`.
 """
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from nbkp.config import (
@@ -97,7 +98,9 @@ class SyncPlan:
 
     *max_snapshots* is the destination's retention, ``None`` for unlimited or without
     snapshots; the ``PRUNE`` step applies it. *latest* is the destination's latest
-    snapshot as preflight found it, which a new snapshot must come after.
+    snapshot as preflight found it, which a new snapshot must come after. *credentials*
+    are the environment variables the transfer gets, each with the id of its secret:
+    never the secret, so that a plan can be shown.
     """
 
     sync_slug: str
@@ -105,6 +108,7 @@ class SyncPlan:
     steps: tuple[SyncStep, ...]
     max_snapshots: int | None
     latest: Snapshot | None = None
+    credentials: Mapping[str, str] = field(default_factory=dict[str, str])
 
     @property
     def transfer_args(self) -> tuple[str, ...]:
@@ -139,6 +143,7 @@ def plan_sync(
     """
     sync = status.config
     dst = config.destination_endpoint(sync)
+    credentials = sync.credentials if isinstance(sync, CommandSyncConfig) else {}
 
     def transfer(
         target: TransferTarget,
@@ -154,7 +159,7 @@ def plan_sync(
 
     if dst is None or dst.snapshot_mode == "none":
         steps = (transfer(TransferTarget.DESTINATION, None),)
-        return SyncPlan(sync.slug, "none", steps, None)
+        return SyncPlan(sync.slug, "none", steps, None, credentials=credentials)
     dest_path = resolve_dest_path(sync, config)
     latest = status.destination_latest_snapshot
     snapshot = f"{SNAPSHOTS_DIR}/{PLANNED_SNAPSHOT_NAME}"
@@ -193,7 +198,14 @@ def plan_sync(
                 update_latest,
                 *prunes,
             )
-    return SyncPlan(sync.slug, dst.snapshot_mode, steps, dst.max_snapshots, latest)
+    return SyncPlan(
+        sync.slug,
+        dst.snapshot_mode,
+        steps,
+        dst.max_snapshots,
+        latest,
+        credentials,
+    )
 
 
 def _transfer_args(

@@ -34,12 +34,15 @@ from nbkp.config.protocol.volume import RemoteVolume, Volume
 
 
 class CredentialProvider(enum.StrEnum):
-    """How LUKS passphrases are retrieved."""
+    """Where nbkp gets the secrets it uses, LUKS passphrases among them."""
 
     KEYRING = "keyring"
     PROMPT = "prompt"
     ENV = "env"
     COMMAND = "command"
+
+
+PASSPHRASE_ENV_PREFIX = "NBKP_PASSPHRASE_"  # noqa: S105 -- a variable name
 
 
 def passphrase_env_var(passphrase_id: str) -> str:
@@ -50,7 +53,7 @@ def passphrase_env_var(passphrase_id: str) -> str:
     POSIX shell can ``export``; distinct ids can then share a name, which
     config validation rejects.
     """
-    return "NBKP_PASSPHRASE_" + re.sub(r"[^A-Z0-9]", "_", passphrase_id.upper())
+    return PASSPHRASE_ENV_PREFIX + re.sub(r"[^A-Z0-9]", "_", passphrase_id.upper())
 
 
 # Key pairs where setting one half in a child endpoint must drop the other
@@ -265,7 +268,8 @@ class Config(ConfigModel):
     credential_provider: CredentialProvider = Field(
         default=CredentialProvider.KEYRING,
         description=(
-            "How LUKS passphrases are retrieved."
+            "How the LUKS passphrases, and the credentials of command syncs, are"
+            " retrieved."
             " Options: keyring, prompt, env, command."
         ),
     )
@@ -273,7 +277,7 @@ class Config(ConfigModel):
         default=None,
         description=(
             "Command template for the ``command`` credential provider."
-            " ``{id}`` is replaced with the passphrase-id, and a leading ``~`` in"
+            " ``{id}`` is replaced with the id of the secret, and a leading ``~`` in"
             " the program (the first item) is expanded."
             ' Example: ``["pass", "show", "nbkp/{id}"]``.'
         ),
@@ -408,6 +412,7 @@ class Config(ConfigModel):
                 self._cross_server_errors,
                 self._command_across_hosts_errors,
                 self._command_hard_link_errors,
+                self._command_credentials_errors,
                 self._remote_merge_filter_errors,
                 self._credential_errors,
                 self._passphrase_env_var_errors,
@@ -571,6 +576,22 @@ class Config(ConfigModel):
             and destination.snapshot_mode == "hard-link"
         )
 
+    def _command_credentials_errors(self) -> Iterator[ValueError]:
+        # A password or a token opens something that is not on that host, so whoever
+        # breaks into the host must not gain it unless the user accepted that.
+        return (
+            config_error(
+                ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE,
+                sync=sync_slug,
+                credential_ids=sorted(set(sync.credentials.values())),
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, CommandSyncConfig)
+            and sync.credentials
+            and not sync.allow_remote
+            and any(self._host_key(ep) for ep in self.endpoints_of(sync))
+        )
+
     def _remote_merge_filter_errors(self) -> Iterator[ValueError]:
         # A remote-to-remote sync runs rsync on the server, so rsync would open
         # the merge file there, at a path resolved on the orchestrator (with its
@@ -595,25 +616,33 @@ class Config(ConfigModel):
         )
 
     def _passphrase_env_var_errors(self) -> Iterator[ValueError]:
-        passphrase_ids = sorted(
+        credential_ids = sorted(
             {
-                vol.mount.encryption.passphrase_id
-                for vol in self.volumes.values()
-                if vol.mount is not None and vol.mount.encryption is not None
+                *(
+                    vol.mount.encryption.passphrase_id
+                    for vol in self.volumes.values()
+                    if vol.mount is not None and vol.mount.encryption is not None
+                ),
+                *(
+                    credential_id
+                    for sync in self.syncs.values()
+                    if isinstance(sync, CommandSyncConfig)
+                    for credential_id in sync.credentials.values()
+                ),
             },
         )
         ids_by_var = {
-            var: [pid for pid in passphrase_ids if passphrase_env_var(pid) == var]
-            for var in dict.fromkeys(map(passphrase_env_var, passphrase_ids))
+            var: [cid for cid in credential_ids if passphrase_env_var(cid) == var]
+            for var in dict.fromkeys(map(passphrase_env_var, credential_ids))
         }
         return (
             config_error(
                 ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION,
-                passphrase_ids=pids,
+                credential_ids=ids,
                 env_var=var,
             )
-            for var, pids in ids_by_var.items()
-            if self.credential_provider == CredentialProvider.ENV and len(pids) > 1
+            for var, ids in ids_by_var.items()
+            if self.credential_provider == CredentialProvider.ENV and len(ids) > 1
         )
 
     def _credential_errors(self) -> Iterator[ValueError]:

@@ -152,23 +152,24 @@ Multiple volumes can share the same `passphrase-id` — the passphrase is cached
 during a single run."""
 
 _CREDENTIAL_PROVIDER_NOTES = """\
-Top-level config fields for credential retrieval:
+Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
+encrypted volume, or a value of a command sync's `credentials`:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `credential-provider` | `"keyring"` \\| `"prompt"` \\| `"env"` \\| `"command"` | `"keyring"` | How LUKS passphrases are retrieved |
+| `credential-provider` | `"keyring"` \\| `"prompt"` \\| `"env"` \\| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of command syncs, are retrieved |
 | `credential-command` | list of strings | `null` | Command template for `command` provider. Must contain `{id}` placeholder (e.g. `["pass", "show", "nbkp/{id}"]`). A leading `~` in the program (the first item) is expanded |
 
 Providers:
 - **keyring**: `keyring.get_password("nbkp", passphrase_id)` — uses macOS Keychain or
   Linux SecretService. Requires `uv tool install 'nbkp[keyring]'`.
 - **prompt**: interactive hidden input prompt.
-- **env**: reads `NBKP_PASSPHRASE_<ID>`: the passphrase-id uppercased, with every
+- **env**: reads `NBKP_PASSPHRASE_<ID>`: the id uppercased, with every
   character other than a letter or digit replaced by `_` (`nas.disk-1` →
-  `NBKP_PASSPHRASE_NAS_DISK_1`). Two passphrase-ids that map to the same variable
+  `NBKP_PASSPHRASE_NAS_DISK_1`). Two ids that map to the same variable
   (`usb-drive` and `usb_drive`) are rejected when the config loads.
-- **command**: runs command template with `{id}` replaced by passphrase-id. The first
-  line of its output, without the line break, is the passphrase (the `pass` convention:
+- **command**: runs command template with `{id}` replaced by the id. The first
+  line of its output, without the line break, is the secret (the `pass` convention:
   later lines hold metadata); spaces are kept."""  # noqa: E501 -- a Markdown table row cannot wrap
 
 _SYNC_ENDPOINT_NOTES = """\
@@ -196,6 +197,13 @@ syncs:
     destination: archive
     command: [archiver, create, --into, "{destination}", "{source}"]
     dry-run-args: [--dry-run]
+  calendar:
+    type: command
+    destination: calendar
+    command: [vdirsyncer, sync]
+    available-when: [nc, -z, dav.example.com, "443"]
+    credentials:
+      DAV_PASSWORD: dav-password
 ```
 
 - **It runs on the host that holds the endpoints**, over SSH when that is a remote
@@ -214,8 +222,17 @@ syncs:
   fails the sync is skipped, along with those that depend on it. Dry runs and
   `preflight check` run it too, so it must change nothing. Test only that the service
   answers: one that refuses a password is a problem to report, not to skip.
-- **Do not put a password in `command`.** It is stored in clear in the configuration
-  file, and visible to the other users of the host while the command runs.
+- **Do not put a password in `command`.** It would be stored in clear in the
+  configuration file, and visible to the other users of the host while the command runs.
+  Use `credentials`.
+- **`credentials` gives the command secrets as environment variables.** Store each
+  with `keyring set nbkp <id>`, or as your `credential-provider` expects. Only that
+  command gets it, and it is replaced by `***` if the command prints it. A program that
+  wants a file or an argument can be wrapped, still without showing the secret, in
+  `[sh, -c, "…"]`.
+- **A secret does not leave this machine** unless the sync has `allow-remote: true`:
+  on a remote host, whoever controls the host could read it. Prefer a token that can
+  only read what is backed up. `available-when` never gets the secrets.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has
   an enabled one."""
 

@@ -5,8 +5,8 @@ The phases themselves are :func:`nbkp.disks.managed_session`'s; this module adds
 the progress bars, the run lock's error message and the umount failure report.
 """
 
-from collections.abc import Generator, Mapping
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable, Generator, Mapping
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import replace
 from typing import override
 
@@ -153,15 +153,19 @@ class MountProgressObserver(MountObserver):
         self.progress.on_umount_end(slug, result)
 
 
-def hiding_progress(runtime: Runtime, progress: LifecycleProgress) -> Runtime:
+def hiding_progress(
+    runtime: Runtime,
+    hidden: Callable[[], AbstractContextManager[None]],
+) -> Runtime:
     """
-    Return *runtime* with its passphrase prompt taking the bars off screen.
+    Return *runtime* with its credential prompt taking the progress off screen.
 
-    The ``prompt`` provider asks at unlock, under the live mount bar.
+    *hidden* does, for the block. The ``prompt`` provider asks at unlock, under the live
+    mount bar, or before a command sync runs, under the run's spinner.
     """
 
     def prompt(passphrase_id: str) -> str:
-        with progress.hidden():
+        with hidden():
             return runtime.prompt_credential(passphrase_id)
 
     return replace(runtime, prompt_credential=prompt)
@@ -189,7 +193,7 @@ def managed_session_or_exit(
         session = managed_session(
             cfg,
             resolved,
-            hiding_progress(runtime, observer.progress),
+            hiding_progress(runtime, observer.progress.hidden),
             observer,
             writes=writes,
             mount=mount,

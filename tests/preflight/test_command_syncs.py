@@ -8,12 +8,21 @@ import pytest
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    CredentialProvider,
     LocalVolume,
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
 )
-from nbkp.preflight import SshEndpointErrorKind, SyncErrorKind
+from nbkp.credentials import CredentialError, CredentialErrorKind, CredentialFn
+from nbkp.policy import Strictness
+from nbkp.preflight import (
+    SshEndpointErrorKind,
+    SyncErrorKind,
+    SyncStatus,
+    aborts_run,
+    is_fatal,
+)
 from nbkp.preflight.checks import check_all_syncs, check_step_count
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.sync.testkit.seed import create_seed_sentinels
@@ -181,3 +190,72 @@ def test_the_step_count_matches_the_steps(
         resolved_endpoints={},
         with_services=with_services,
     ) == len(labels)
+
+
+_WITH_CREDENTIALS = _COMMAND.model_copy(update={"credentials": {"A": "a", "B": "b"}})
+
+
+def _retrieve_all_but(*missing: str) -> tuple[CredentialFn, list[str]]:
+    """Return a credential function, and the list of the ids it was asked for."""
+    asked: list[str] = []
+
+    def credential_fn(credential_id: str) -> str:
+        asked.append(credential_id)
+        if credential_id in missing:
+            raise CredentialError(CredentialErrorKind.NOT_FOUND)
+        return "secret"
+
+    return credential_fn, asked
+
+
+def _check_credentials(config: Config, credential_fn: CredentialFn) -> SyncStatus:
+    result = check_all_syncs(
+        config,
+        resolved_endpoints={},
+        credential_fn=credential_fn,
+        run=healthy_host(),
+        which=local_tools(),
+        platform="linux",
+    )
+    return result.sync_statuses["command"]
+
+
+def test_a_missing_credential_blocks_the_sync_alone(tmp_path: Path) -> None:
+    credential_fn, _ = _retrieve_all_but("b")
+
+    status = _check_credentials(_config(tmp_path, _WITH_CREDENTIALS), credential_fn)
+
+    assert status.errors == [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
+    assert status.missing_credentials == ("b",)
+    assert is_fatal(status, Strictness.IGNORE_INACTIVE)
+    assert not aborts_run(status, Strictness.IGNORE_INACTIVE)
+
+
+def test_credentials_that_are_there_leave_the_sync_active(tmp_path: Path) -> None:
+    credential_fn, asked = _retrieve_all_but()
+    config = _config(tmp_path, _WITH_CREDENTIALS)
+    assert _check_credentials(config, credential_fn).active
+    assert asked == ["a", "b"]
+
+
+def test_an_absent_endpoint_makes_a_missing_credential_no_problem_yet(
+    tmp_path: Path,
+) -> None:
+    """It is still asked for, so that the store's approval does not wait."""
+    config = _config(tmp_path, _WITH_CREDENTIALS)
+    (tmp_path / "a" / ".nbkp-src").unlink()
+    credential_fn, asked = _retrieve_all_but("a", "b")
+
+    status = _check_credentials(config, credential_fn)
+
+    assert status.errors == [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE]
+    assert asked == ["a", "b"]
+
+
+def test_a_check_never_prompts(tmp_path: Path) -> None:
+    config = _config(tmp_path, _WITH_CREDENTIALS).model_copy(
+        update={"credential_provider": CredentialProvider.PROMPT},
+    )
+    credential_fn, asked = _retrieve_all_but("a", "b")
+    assert _check_credentials(config, credential_fn).active
+    assert asked == []

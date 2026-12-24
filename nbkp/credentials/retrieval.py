@@ -14,7 +14,12 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
-from nbkp.config import Config, CredentialProvider, passphrase_env_var
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    CredentialProvider,
+    passphrase_env_var,
+)
 
 
 class CredentialErrorKind(StrEnum):
@@ -112,6 +117,23 @@ def _from_keyring(credential_id: str) -> str:
 
 type CredentialFn = Callable[[str], str]
 """Returns the secret of a credential id, raising :class:`CredentialError`."""
+
+
+class CredentialFnNotSuppliedError(RuntimeError):
+    """
+    A sync with credentials was run without a way to retrieve them.
+
+    A wiring bug, not a user error: a mount session has the function to pass.
+    """
+
+    def __init__(self, credential_id: str) -> None:
+        """Build the error; its message names the credential."""
+        super().__init__(f"no credential function to retrieve '{credential_id}' with")
+
+
+def no_credential_fn(credential_id: str) -> str:
+    """Refuse to retrieve anything: the default where no sync should need it."""
+    raise CredentialFnNotSuppliedError(credential_id)
 
 
 type PromptFn = Callable[[str], str]
@@ -277,8 +299,8 @@ def build_credential_fn(
     def credential_fn(credential_id: str) -> str:
         return cache.get_or_retrieve(
             credential_id,
-            lambda pid: retrieve_credential(
-                pid,
+            lambda wanted: retrieve_credential(
+                wanted,
                 provider,
                 command_template,
                 environ,
@@ -290,21 +312,40 @@ def build_credential_fn(
     return credential_fn, cache
 
 
-def collect_credential_uses(config: Config) -> dict[str, list[str]]:
-    """
-    Map each configured passphrase-id to the volume slugs that use it.
+@dataclass(frozen=True)
+class CredentialUses:
+    """What needs a credential, by slug and in the config's order."""
 
-    Covers *every* encrypted mount-managed volume in the config, whether or
-    not its drive is currently plugged in.
+    volumes: tuple[str, ...] = ()
+    """The volumes it unlocks."""
+    syncs: tuple[str, ...] = ()
+    """The syncs whose command gets it."""
+
+
+def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
     """
-    encrypted = [
+    Map each configured credential id to what uses it.
+
+    Covers *every* encrypted mount-managed volume, whether or not its drive is
+    currently plugged in, and every enabled sync.
+    """
+    volumes = [
         (vol.mount.encryption.passphrase_id, vol.slug)
         for vol in config.volumes.values()
         if vol.mount is not None and vol.mount.encryption is not None
     ]
+    syncs = [
+        (credential_id, sync.slug)
+        for sync in config.syncs.values()
+        if isinstance(sync, CommandSyncConfig) and sync.enabled
+        for credential_id in dict.fromkeys(sync.credentials.values())
+    ]
     return {
-        pid: [slug for other_pid, slug in encrypted if other_pid == pid]
-        for pid in dict.fromkeys(pid for pid, _ in encrypted)
+        credential_id: CredentialUses(
+            volumes=tuple(slug for used, slug in volumes if used == credential_id),
+            syncs=tuple(slug for used, slug in syncs if used == credential_id),
+        )
+        for credential_id in dict.fromkeys(used for used, _ in [*volumes, *syncs])
     }
 
 
@@ -322,20 +363,20 @@ _PREFETCHABLE_PROVIDERS: frozenset[CredentialProvider] = frozenset(
 
 
 def is_prefetchable(provider: CredentialProvider) -> bool:
-    """Whether :func:`prefetch_credentials` retrieves passphrases for ``provider``."""
+    """Whether :func:`prefetch_credentials` retrieves anything from ``provider``."""
     return provider in _PREFETCHABLE_PROVIDERS
 
 
 @dataclass(frozen=True)
 class CredentialPrefetch:
     """
-    The outcome of prefetching one passphrase-id, and the volumes that use it.
+    The outcome of prefetching one credential, and what uses it.
 
-    On failure, *error* says why the passphrase could not be retrieved.
+    On failure, *error* says why it could not be retrieved.
     """
 
     credential_id: str
-    volumes: tuple[str, ...]
+    uses: CredentialUses
     success: bool
     error: CredentialError | None = None
 
@@ -348,7 +389,7 @@ def prefetch_credentials(
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
 ) -> list[CredentialPrefetch]:
     """
-    Warm the passphrase cache with *every* configured passphrase-id.
+    Warm the cache with *every* configured credential.
 
     Called once before the mount phase so that all credential-store access
     happens up front, in a single burst.  OS secret stores (macOS Keychain,
@@ -359,15 +400,15 @@ def prefetch_credentials(
     including the ones this run has no use for, means one approval pass covers
     every drive and subsequent runs are unattended.
 
-    Retrieval is **best-effort**: a passphrase that cannot be retrieved is
-    reported and skipped rather than aborting.  A missing passphrase only
-    matters for a drive that is actually present, and that case surfaces at
-    unlock time with the same error.  Failures are not cached, so the unlock
-    path retries retrieval.
+    Retrieval is **best-effort**: a credential that cannot be retrieved is
+    reported and skipped rather than aborting.  A missing one only matters for a
+    drive that is actually present, or a sync that could run, and surfaces with
+    the same error at unlock time or in preflight.  Failures are not cached, so
+    both retry retrieval.
 
-    Returns one :class:`CredentialPrefetch` per configured passphrase-id, in
-    id order.  Returns an empty list when the provider is not prefetchable
-    (see ``_PREFETCHABLE_PROVIDERS``) or no encrypted volume is configured.
+    Returns one :class:`CredentialPrefetch` per configured credential, in id
+    order.  Returns an empty list when the provider is not prefetchable (see
+    ``_PREFETCHABLE_PROVIDERS``) or nothing needs a credential.
     """
     if not is_prefetchable(config.credential_provider):
         return []
@@ -375,42 +416,42 @@ def prefetch_credentials(
     uses = collect_credential_uses(config)
     return [
         _prefetch_one(
-            pid,
-            tuple(sorted(uses[pid])),
+            credential_id,
+            uses[credential_id],
             credential_fn,
             on_prefetch_start,
             on_prefetch_end,
         )
-        for pid in sorted(uses)
+        for credential_id in sorted(uses)
     ]
 
 
 def _prefetch_one(
-    pid: str,
-    volumes: tuple[str, ...],
+    credential_id: str,
+    uses: CredentialUses,
     credential_fn: CredentialFn,
     on_prefetch_start: Callable[[str], None] | None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
 ) -> CredentialPrefetch:
     if on_prefetch_start is not None:
-        on_prefetch_start(pid)
+        on_prefetch_start(credential_id)
     try:
-        credential_fn(pid)
-        result = CredentialPrefetch(pid, volumes, success=True)
+        credential_fn(credential_id)
+        result = CredentialPrefetch(credential_id, uses, success=True)
     except CredentialError as e:
         result = CredentialPrefetch(
-            pid,
-            volumes,
+            credential_id,
+            uses,
             success=False,
             error=e,
         )
     if on_prefetch_end is not None:
-        on_prefetch_end(pid, result)
+        on_prefetch_end(credential_id, result)
     return result
 
 
 def prefetch_count(config: Config) -> int:
-    """Count the passphrase-ids :func:`prefetch_credentials` would retrieve."""
+    """Count the credentials :func:`prefetch_credentials` would retrieve."""
     return (
         len(collect_credential_uses(config))
         if is_prefetchable(config.credential_provider)

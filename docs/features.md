@@ -36,6 +36,9 @@ behavior.
   yours instead (`type: command`), between two endpoints of one host, or from or
   to somewhere nbkp does not manage. It takes part in availability checks,
   ordering, btrfs snapshots and reports like any other sync
+  - Passwords and tokens it needs come from the credential provider, such as the
+    system keyring (`credentials`). They reach only that command, are never on a
+    command line, and are masked in its output
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -161,9 +164,9 @@ against, and what it doesn't: [Encryption](./domain.md#encryption).
 - **Hybrid mount-point model**: declare `path` (backed by an `/etc/fstab` entry)
   to mount at a fixed path, or omit it to let udisks mount at
   `/run/media/<user>/<label>`, which nbkp discovers at runtime
-- **Credential providers**: retrieve LUKS passphrases from keyring, interactive
-  prompt, environment variable, or external command (e.g. `pass`, 1Password
-  CLI).
+- **Credential providers**: retrieve LUKS passphrases, and the credentials of
+  command syncs, from keyring, interactive prompt, environment variable, or
+  external command (e.g. `pass`, 1Password CLI).
   - The keyring provider delegates to the
     [keyring](https://github.com/jaraco/keyring) library, which supports macOS
     Keychain, GNOME Keyring / libsecret, KDE Wallet, and Windows Credential

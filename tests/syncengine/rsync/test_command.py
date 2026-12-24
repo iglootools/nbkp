@@ -18,7 +18,12 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.common import create_snapshot_timestamp
-from nbkp.syncengine.process import StopMethod, stoppable_remote_command
+from nbkp.syncengine.process import (
+    NO_SECRETS,
+    Secrets,
+    StopMethod,
+    stoppable_remote_command,
+)
 from nbkp.syncengine.rsync.command import (
     ProgressMode,
     build_rsync_command,
@@ -990,6 +995,7 @@ class _RecordingProcessRunner:
         on_output: Callable[[str], None] | None,
         *,
         stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,  # noqa: ARG002 -- ProcessRunner's
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((cmd, on_output, stop))
         return completed(stdout="done")

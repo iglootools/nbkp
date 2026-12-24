@@ -22,7 +22,13 @@ from nbkp.backup.pipeline import PipelineResult
 from nbkp.cli import app
 from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.cliwiring.output_format import echo_json
-from nbkp.config import Config, CredentialProvider
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    CredentialProvider,
+    LocalVolume,
+    SyncEndpoint,
+)
 from nbkp.config.testkit import write_config
 from nbkp.disks import UmountResult
 from nbkp.policy import Strictness
@@ -30,6 +36,7 @@ from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.runlock import hold_run_lock
 from nbkp.sync import ProgressMode, SyncFailureKind, SyncResult
+from nbkp.sync.testkit.seed import create_seed_sentinels
 from tests.fakes import (
     BodyError,
     FakeCommandRunner,
@@ -58,7 +65,28 @@ from tests.fixtures.preflight import (
     sample_vol_statuses,
 )
 from tests.nas import healthy_nas, nas_config
-from tests.preflight.fake_hosts import FAILS
+from tests.preflight.fake_hosts import FAILS, healthy_host
+
+
+def _login_config(tmp_path: Path) -> Path:
+    """Write a config with one local command sync, whose credential is prompted for."""
+    config = Config(
+        credential_provider=CredentialProvider.PROMPT,
+        volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
+        sync_endpoints={"in": SyncEndpoint(slug="in", volume="v")},
+        syncs={
+            "login": CommandSyncConfig(
+                slug="login",
+                source="in",
+                command=["sh", "-c", 'test -n "$TOKEN"'],
+                credentials={"TOKEN": "a-token"},
+            ),
+        },
+    )
+    (tmp_path / "v").mkdir()
+    create_seed_sentinels(config)
+    return write_config(tmp_path, config)
+
 
 _DONE = subprocess.CompletedProcess(args=[], returncode=0, stdout="done", stderr="")
 _HINT = "nbkp preflight troubleshoot -c conf/nbkp.yaml -N private"
@@ -315,6 +343,39 @@ class TestRunCommand:
         for thread in left:
             thread.join(timeout=1)
         assert not [t for t in left if t.is_alive()]
+
+    def test_a_prompt_during_a_sync_hides_the_spinner(self, tmp_path: Path) -> None:
+        """The spinner's redraws would garble what the user types."""
+        config_path = _login_config(tmp_path)
+        threads_before = set(threading.enumerate())
+        drawing: list[threading.Thread] = []
+
+        def prompt(_credential_id: str) -> str:
+            # A stopped spinner's refresh thread exits on its next tick.
+            for thread in set(threading.enumerate()) - threads_before:
+                thread.join(timeout=1)
+                drawing.extend([thread] if thread.is_alive() else [])
+            return "s3cret"
+
+        result = runner.invoke(
+            app,
+            ["run", "-c", str(config_path)],
+            obj=fake_runtime(run=healthy_host(), prompt_credential=prompt),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert drawing == []
+        assert "s3cret" not in result.output
+
+    def test_human_dry_run_names_the_credentials(self, tmp_path: Path) -> None:
+        result = runner.invoke(
+            app,
+            ["run", "--dry-run", "-c", str(_login_config(tmp_path))],
+            obj=fake_runtime(run=healthy_host()),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert "with TOKEN from the credential 'a-token'" in result.output
 
     def test_failed_rsync_fails_the_run(self, nas_config_file: str) -> None:
         rsync = FakeRsync([completed(23, stderr="partial transfer")])
@@ -730,7 +791,7 @@ class TestPromptProvider:
         )
 
         assert result.exit_code == 0, result.output
-        assert "LUKS passphrase for enc: " in result.output
+        assert "Secret for enc: " in result.output
         assert "typed-secret" not in result.output
         [unlock] = [c for c in run.calls if c.cmd[:2] == ["udisksctl", "unlock"]]
         assert unlock.stdin == "typed-secret"

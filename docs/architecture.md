@@ -91,9 +91,10 @@ to each for the hard parts:
 ### Credentials
 
 - **keyring** (OS secret stores: macOS Keychain, Linux SecretService, …) — the
-  default source for LUKS passphrases. They stay on the operator's machine and
-  are delivered to the server only transiently at unlock time, never stored
-  server-side:
+  default source for LUKS passphrases and the credentials of command syncs. They
+  stay on the operator's machine. A passphrase is delivered to the server only
+  transiently at unlock time, never stored server-side, and a sync's credential
+  only when the sync allows it:
   [Why keyring as the default credential provider](./internals.md#why-keyring-as-the-default-credential-provider).
 
 <!-- rumdl-disable -->
@@ -183,6 +184,7 @@ graph TD
     ordering --> theme
     preflight --> cliwiring
     preflight --> config
+    preflight --> credentials
     preflight --> disks
     preflight --> fsprotocol
     preflight --> policy
@@ -205,6 +207,7 @@ graph TD
     snapshots --> fsprotocol
     snapshots --> remote
     sync --> config
+    sync --> credentials
     sync --> fsprotocol
     sync --> ordering
     sync --> policy
@@ -214,6 +217,7 @@ graph TD
     sync --> syncengine
     sync --> theme
     syncengine --> config
+    syncengine --> credentials
     syncengine --> fsprotocol
     syncengine --> remote
     theme --> policy
@@ -362,8 +366,8 @@ CLI wiring (`cliwiring/`), shared by sub-apps:
 
 Domain cores:
 
-- **`credentials/`** — LUKS passphrase providers (keyring, env, command, prompt)
-  and the per-run cache.
+- **`credentials/`** — credential providers (keyring, env, command, prompt), for
+  LUKS passphrases and the credentials of command syncs, and the per-run cache.
 
 - **`disks/`** — the udisks mount lifecycle:
   - device detection and observation (`detection.py`, `observation.py`);
@@ -409,11 +413,13 @@ Domain cores:
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other:
   what they share sits beside them: running a command, streaming its output and
-  stopping it, on a host included (`process.py`), and where an engine reads a
-  source that has snapshots (`paths.py`). `rsync/` builds the rsync command and
-  runs it (`command.py`), and checks that a host's rsync is recent enough
-  (`health.py`). `command/` builds and runs the command of a command sync.
-  `preflight/`, `sync/` and `sh/` build on it.
+  stopping it, on a host included, and handing it secrets (`process.py`), which
+  its output is cleared of (`masking.py`), and where an engine reads a source
+  that has snapshots (`paths.py`). `rsync/` builds the rsync command and runs it
+  (`command.py`), and checks that a host's rsync is recent enough (`health.py`).
+  `command/` builds and runs the command of a command sync (`command.py`), and
+  its `available-when` (`availability.py`). `preflight/`, `sync/` and `sh/`
+  build on it.
 
 - **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
   `run --dry-run` previews), orchestration and results (`orchestration.py`,

@@ -56,7 +56,7 @@ nbkp ships with optional extras that pull in additional dependencies:
 
 | Extra | Pulls in | When you need it |
 |---|---|---|
-| `keyring` | `keyring` | Default `credential-provider: keyring` (LUKS passphrases from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
+| `keyring` | `keyring` | Default `credential-provider: keyring` (LUKS passphrases and credentials from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
 | `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container. |
 
 Install with a single extra:

@@ -23,7 +23,12 @@ from nbkp.syncengine.command.command import (
     required_programs,
     run_command,
 )
-from nbkp.syncengine.process import StopMethod, stoppable_remote_command
+from nbkp.syncengine.process import (
+    NO_SECRETS,
+    Secrets,
+    StopMethod,
+    stoppable_remote_command,
+)
 from tests.fakes import completed
 
 _HERE = LocalVolume(slug="v", path="/here")
@@ -105,7 +110,7 @@ def test_a_remote_command_is_quoted_for_the_remote_shell() -> None:
     ("volume", "stop"),
     [(_HERE, StopMethod.SIGNAL), (_THERE, StopMethod.END_OF_INPUT)],
 )
-def test_the_command_can_be_stopped_where_it_runs(
+def test_the_command_gets_its_secrets_and_can_be_stopped_where_it_runs(
     volume: Volume,
     stop: StopMethod,
 ) -> None:
@@ -117,18 +122,24 @@ def test_the_command_can_be_stopped_where_it_runs(
         on_output: Callable[[str], None] | None,  # noqa: ARG001 -- ProcessRunner's
         *,
         stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
     ) -> subprocess.CompletedProcess[str]:
+        assert {k: v.get_secret_value() for k, v in secrets.items()} == {
+            "TOKEN": "secret of a-token",
+        }
         runs.append((cmd, stop))
         return completed()
 
     run_command(
-        _SYNC,
+        _SYNC.model_copy(update={"credentials": {"TOKEN": "a-token"}}),
         config,
         resolved_endpoints=resolve_all_endpoints(config),
+        credential_fn=lambda credential_id: f"secret of {credential_id}",
         run_process=run_process,
     )
 
     [(cmd, used)] = runs
+    assert not any("secret of" in arg for arg in cmd)
     assert used is stop
     wrapper = stoppable_remote_command(["tool"]).removesuffix("tool")
     assert cmd[-1].startswith(wrapper) is (stop is StopMethod.END_OF_INPUT)

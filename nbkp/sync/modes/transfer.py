@@ -1,6 +1,7 @@
 """The transfer of a sync: running its engine, whichever it is."""
 
 from nbkp.config import CommandSyncConfig, RsyncSyncConfig, SyncConfig
+from nbkp.credentials import CredentialError
 from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.remote.probes import VolumeReadError, check_endpoint_sentinel
@@ -59,9 +60,17 @@ def _command_step(
             dry_run=dry_run,
             on_output=ctx.on_sync_output,
             resolved_endpoints=ctx.resolved_endpoints,
+            credential_fn=ctx.credential_fn,
             run_process=ctx.run_process,
         )
         lost = _lost_sentinel(sync, ctx) if proc.returncode == 0 else None
+    except CredentialError as e:
+        # Preflight retrieved it, unless the provider asks for it only now.
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.CREDENTIAL,
+            missing_credential=e.credential_id,
+        )
     except (VolumeReadError, *ssh_connection_errors()) as e:
         return SyncResult.failed(
             sync.slug,

@@ -6,9 +6,11 @@ import time
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.syncengine.process import (
     StopMethod,
+    child_environment,
     run_local_process,
     run_streaming,
     stoppable_remote_command,
@@ -222,3 +224,84 @@ class TestStoppableRemoteCommand:
         forwarded = "".join(chunks)
         assert forwarded == "".join(f"{i}\n" for i in range(10_000))
         assert result.stdout == forwarded[-20:]
+
+
+class TestSecrets:
+    """Both ways a command gets them: its environment, and the input of an ``ssh``."""
+
+    @staticmethod
+    def _run(
+        cmd: list[str],
+        stop: StopMethod,
+        secrets: dict[str, str],
+    ) -> tuple[int, str]:
+        result = run_local_process(
+            cmd
+            if stop is StopMethod.SIGNAL
+            else ["sh", "-c", stoppable_remote_command(cmd)],
+            stop=stop,
+            secrets={name: SecretStr(value) for name, value in secrets.items()},
+        )
+        return result.returncode, result.stdout
+
+    @pytest.mark.parametrize("stop", StopMethod)
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "plain",
+            " it's $HOME `id` \\n %s \" * ",
+            "+=two\n\nlines\n",
+            "é" * 5_000,
+        ],
+    )
+    def test_the_command_gets_the_exact_value(
+        self,
+        stop: StopMethod,
+        value: str,
+        tmp_path: Path,
+    ) -> None:
+        # Compared in a file: the output would be masked.
+        got = tmp_path / "got"
+        code = (
+            "import os, pathlib, sys;"
+            "got = '|'.join(os.environ[name] for name in 'AB');"
+            "pathlib.Path(sys.argv[1]).write_text(got, encoding='utf-8')"
+        )
+
+        self._run(
+            [sys.executable, "-c", code, str(got)],
+            stop,
+            {"A": value, "B": "other"},
+        )
+
+        assert got.read_text(encoding="utf-8") == f"{value}|other"
+
+    @pytest.mark.parametrize("stop", StopMethod)
+    def test_a_printed_secret_is_masked(self, stop: StopMethod) -> None:
+        cmd = ["sh", "-c", 'echo "login with $TOKEN"; exit 3']
+        assert self._run(cmd, stop, {"TOKEN": "s3cret"}) == (3, "login with ***\n")
+
+    @pytest.mark.parametrize("stop", StopMethod)
+    def test_the_secret_is_on_no_command_line(self, stop: StopMethod) -> None:
+        """One on the command's or its wrapper's would show, masked, in the output."""
+        listing = ["sh", "-c", "ps -o args= -p $$ -p $PPID; true"]
+        _, output = self._run(listing, stop, {"TOKEN": "s3cret"})
+        assert "ps -o args=" in output
+        assert "***" not in output
+
+    def test_the_other_credentials_are_kept_from_the_command(self) -> None:
+        """The ``env`` provider reads every secret from nbkp's own environment."""
+        environ = {"NBKP_PASSPHRASE_DISK1": "disk", "HOME": "/home/me"}
+        assert child_environment({"TOKEN": SecretStr("s3cret")}, environ) == {
+            "HOME": "/home/me",
+            "TOKEN": "s3cret",
+        }
+
+    def test_a_command_that_ends_at_once_reports_its_own_error(self) -> None:
+        """An ``ssh`` that cannot connect never reads the secrets."""
+        result = run_local_process(
+            ["sh", "-c", "exec <&-; echo refused; exit 255"],
+            stop=StopMethod.END_OF_INPUT,
+            secrets={"TOKEN": SecretStr("x" * 200_000)},
+        )
+        assert (result.returncode, result.stdout) == (255, "refused\n")

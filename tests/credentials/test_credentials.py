@@ -11,11 +11,13 @@ from keyring.backend import KeyringBackend
 from pytest import MonkeyPatch  # noqa: PT013, TID251 -- (b) the keyring extra, simulated as missing
 
 from nbkp.config import (
+    CommandSyncConfig,
     Config,
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    SyncEndpoint,
     Volume,
     passphrase_env_var,
 )
@@ -24,6 +26,7 @@ from nbkp.credentials import (
     CredentialCache,
     CredentialError,
     CredentialErrorKind,
+    CredentialUses,
     PromptNotSuppliedError,
     collect_credential_uses,
     prefetch_count,
@@ -386,11 +389,37 @@ def _cfg(
 class TestCollectCredentialUses:
     def test_groups_volumes_sharing_an_id(self) -> None:
         cfg = _cfg(encrypted={"a": "shared", "b": "shared", "c": "own"})
-        assert collect_credential_uses(cfg) == {"shared": ["a", "b"], "own": ["c"]}
+        assert collect_credential_uses(cfg) == {
+            "shared": CredentialUses(volumes=("a", "b")),
+            "own": CredentialUses(volumes=("c",)),
+        }
 
     def test_ignores_unencrypted_and_unmanaged_volumes(self) -> None:
         cfg = _cfg(encrypted={"a": "only"}, plain=["b"])
-        assert collect_credential_uses(cfg) == {"only": ["a"]}
+        assert collect_credential_uses(cfg) == {"only": CredentialUses(volumes=("a",))}
+
+    def test_covers_the_enabled_syncs(self) -> None:
+        cfg = _cfg(encrypted={"a": "shared"})
+        syncs = [
+            CommandSyncConfig(
+                slug=slug,
+                source="in",
+                command=["tool"],
+                credentials={"A": "shared", "B": "shared", "C": own},
+                enabled=enabled,
+            )
+            for slug, own, enabled in [("on", "own", True), ("off", "unused", False)]
+        ]
+        cfg = Config(
+            volumes=cfg.volumes,
+            sync_endpoints={"in": SyncEndpoint(slug="in", volume="a")},
+            syncs={sync.slug: sync for sync in syncs},
+        )
+
+        assert collect_credential_uses(cfg) == {
+            "shared": CredentialUses(volumes=("a",), syncs=("on",)),
+            "own": CredentialUses(syncs=("on",)),
+        }
 
     def test_empty_without_encrypted_volumes(self) -> None:
         assert collect_credential_uses(_cfg(plain=["a"])) == {}
@@ -410,7 +439,7 @@ class TestPrefetchCredentials:
         assert seen == ["own", "shared"]
         assert [r.credential_id for r in results] == ["own", "shared"]
         assert all(r.success for r in results)
-        assert [r.volumes for r in results] == [("c",), ("a", "b")]
+        assert [r.uses.volumes for r in results] == [("c",), ("a", "b")]
 
     def test_failure_is_reported_not_raised(self) -> None:
         cfg = _cfg(encrypted={"a": "present", "b": "absent"})

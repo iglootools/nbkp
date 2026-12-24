@@ -18,7 +18,7 @@ class TestPromptPassphrase:
         result = CliRunner().invoke(_app, input="typed-secret\n")
 
         assert result.exit_code == 0, result.output
-        assert result.output.startswith("LUKS passphrase for disk1: ")
+        assert result.output.startswith("Secret for disk1: ")
         assert "got typed-secret" in result.output
         # A visible prompt would echo the typed input as well.
         assert result.output.count("typed-secret") == 1

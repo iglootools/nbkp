@@ -77,6 +77,7 @@ def troubleshoot_cmd(
             mount_observations=dict(session.observations),
             strictness=strictness,
             exclude_locations=exclude_location or [],
+            credential_fn=session.credential_fn,
             runtime=runtime,
         )
         issues = collect_issues(

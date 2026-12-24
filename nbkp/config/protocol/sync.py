@@ -241,6 +241,9 @@ SOURCE_PLACEHOLDER = "{source}"
 DESTINATION_PLACEHOLDER = "{destination}"
 
 
+_EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
+
+
 class CommandSyncConfig(BaseSyncConfig):
     """
     A sync that runs a command of the user's, for a tool nbkp has no engine for.
@@ -288,6 +291,21 @@ class CommandSyncConfig(BaseSyncConfig):
             "Program and arguments that succeed when what `command` talks to can be"
             ' reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or'
             " takes over 30 seconds, the sync is inactive, as when a drive is absent"
+        ),
+    )
+    credentials: dict[_EnvVarName, Annotated[str, Field(min_length=1)]] = Field(
+        default_factory=dict,
+        description=(
+            "Secrets `command` gets as environment variables: the name of each"
+            " variable, and the id its secret has in the `credential-provider`, such as"
+            " `{DAV_PASSWORD: dav-password}`"
+        ),
+    )
+    allow_remote: bool = Field(
+        default=False,
+        description=(
+            "Allow `credentials` to be sent to a remote host, when that is where the"
+            " command runs. Without it, such a sync is refused"
         ),
     )
     dry_run_args: list[str] = Field(

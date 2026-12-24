@@ -99,3 +99,38 @@ def test_a_hard_link_destination_is_refused() -> None:
 def test_a_hard_link_source_is_accepted() -> None:
     raw = _raw({"source": "out"}, **{"hard-link-snapshots": {"enabled": True}})
     assert Config.model_validate(raw).syncs["s"].source == "out"
+
+
+_CREDENTIALS = {"credentials": {"TOKEN": "a-token"}}
+
+
+def test_credentials_are_refused_on_a_remote_host() -> None:
+    [(kind, message)] = _problems(_raw({"source": "nas-in", **_CREDENTIALS}))
+    assert kind == ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE
+    assert "'a-token'" in message
+    assert "'allow-remote: true'" in message
+
+
+@pytest.mark.parametrize(
+    "sync",
+    [{"source": "in"}, {"source": "nas-in", "allow-remote": True}],
+)
+def test_credentials_are_accepted_here_or_when_allowed(sync: dict[str, Any]) -> None:
+    config = Config.model_validate(_raw({**sync, **_CREDENTIALS}))
+    sync_config = config.syncs["s"]
+    assert isinstance(sync_config, CommandSyncConfig)
+    assert sync_config.credentials == {"TOKEN": "a-token"}
+
+
+@pytest.mark.parametrize("name", ["", "1ST", "A-B", "A=B", "A\nB"])
+def test_a_credential_needs_the_name_of_a_variable(name: str) -> None:
+    raw = _raw({"source": "in", "credentials": {name: "a-token"}})
+    with pytest.raises(pydantic.ValidationError):
+        Config.model_validate(raw)
+
+
+def test_credentials_that_share_a_variable_of_the_env_provider_are_refused() -> None:
+    raw = _raw({"source": "in", "credentials": {"A": "a-token", "B": "a_token"}})
+    [(kind, message)] = _problems({"credential-provider": "env", **raw})
+    assert kind == ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION
+    assert "NBKP_PASSPHRASE_A_TOKEN" in message

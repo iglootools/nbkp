@@ -362,14 +362,16 @@ the live mount, and flags `VOL_NOT_MOUNTED_USER_SUBVOL_RM` when a btrfs volume
 lacks `user_subvol_rm_allowed`. This check is the safety net: however the option
 was configured, it is present at run time.
 
-**Credential providers** — LUKS passphrases are retrieved using the configured
+**Credential providers** — LUKS passphrases, and the credentials of
+[command syncs](#command-syncs), are retrieved using the configured
 `credential-provider`:
 
 - **keyring** (default): `keyring.get_password("nbkp", passphrase_id)` — uses
   macOS Keychain or Linux SecretService. Store via
   `keyring set nbkp <passphrase-id>`.
 - **prompt**: interactive password prompt via Typer's hidden input, asked at
-  unlock time; the progress bar is taken off screen while it asks.
+  unlock time, or just before a command sync that needs the secret runs. The
+  progress display is taken off screen while it asks.
 - **env**: reads the `NBKP_PASSPHRASE_<ID>` environment variable. `<ID>` is the
   passphrase-id uppercased, with every character other than a letter or digit
   replaced by an underscore, so the name can always be exported. Ids that would
@@ -387,9 +389,10 @@ Passphrases are cached in memory during a single run, so the user is only
 prompted once per unique passphrase-id even if multiple volumes share it.
 
 **Passphrase prefetching** — Before the first device is touched, nbkp retrieves
-*every* passphrase-id the config declares — including the ones this run has no
-use for, because their drive is not plugged in or `--volume` excluded them. All
-credential-store access therefore happens up front, in one burst. See
+*every* credential the config declares, those of command syncs too — including
+the ones this run has no use for, because their drive is not plugged in or
+`--volume` excluded them. All credential-store access therefore happens up
+front, in one burst. See
 [Why prefetch every passphrase](#why-prefetch-every-passphrase).
 
 **Lifecycle** — `run`, `preflight check`, `preflight troubleshoot`,
@@ -783,15 +786,15 @@ exit code:
 |---|---|---|
 | **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
 | **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
-| **rsync missing or too old on a host** | Fatal, but only the syncs that use that host are skipped; the others run first | Fatal — aborts the entire run |
+| **rsync, or a command sync's program or credential, missing** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
 | **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive |
 
-**Why a missing rsync does not abort the run.** It only says that some syncs
-cannot run, not that the rest of the setup is wrong. The host's volumes are
-still checked, and the other syncs run. The run exits 1 at the end, so the
-problem is not missed.
+**Why a missing program or credential does not abort the run.** It only says
+that some syncs cannot run, not that the rest of the setup is wrong. The host's
+volumes are still checked, and the other syncs run. The run exits 1 at the end,
+so the problem is not missed.
 
 A cancellation inherits the severity of its root cause:
 
@@ -834,7 +837,7 @@ for these reasons.
 
 | `failure` | Meaning |
 |---|---|
-| `rsync`, `mkdir`, `snapshot`, `symlink` | a step failed |
+| `rsync`, `command`, `sentinel-lost`, `credential`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
 | `inactive`, `dry-run-pending`, `preflight`, `disabled` | the sync was not attempted |
 | `upstream-failed`, `upstream-skipped`, `upstream-disabled` | the sync was cancelled |
 
@@ -1155,6 +1158,24 @@ the user nbkp runs as there, without a shell.
     check that tests nothing but reachability.
   - `snapshots show` and `snapshots prune` skip the check: they only touch what
     earlier syncs wrote.
+- **Credentials.** The command gets each secret in its environment, which only
+  the same user and root can read. It is never on a command line, in a file, in
+  a plan or in a result.
+  - **On a remote host,** the secrets are the first lines of the `ssh`'s
+    standard input. The `sh` script that runs the command reads and exports them
+    with shell builtins, so they are on no command line there either.
+  - **Its output is masked:** a secret it prints becomes `***`, on screen and in
+    the result. One that it transforms first, such as in base64, is not
+    recognized.
+  - **It gets no other secret.** The `NBKP_PASSPHRASE_*` variables, which hold
+    them all for the `env` provider, are removed from the environment of every
+    transfer.
+  - **A missing one** gives the sync `CREDENTIAL_UNAVAILABLE`, which blocks that
+    sync alone, as a missing program does. If its drive is absent too, it is
+    only inactive: the credential is still asked for, so that the approval a
+    credential store wants is not left to the day the drive is there.
+  - **The `prompt` provider** is not asked during preflight, but just before the
+    command runs.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.

@@ -234,7 +234,7 @@ class TestMount:
         assert result.exit_code == 1
         [entry] = json.loads(result.stdout)
         assert entry["failure_reason"] == "passphrase-not-available"
-        assert "returned an empty passphrase for id 'enc'" in entry["detail"]
+        assert "returned an empty secret for id 'enc'" in entry["detail"]
         assert _udisks_steps(run) == []
 
     def test_failure_is_reported_in_json(self) -> None:
@@ -390,7 +390,7 @@ class TestPromptProvider:
         )
 
         assert exit_code == 0, output
-        assert "LUKS passphrase for enc: " in output
+        assert "Secret for enc: " in output
         assert "typed-secret" not in output
         [unlock] = [c for c in run.calls if c.cmd[:2] == ["udisksctl", "unlock"]]
         assert unlock.stdin == "typed-secret"

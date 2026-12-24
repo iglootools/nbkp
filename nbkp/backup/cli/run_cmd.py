@@ -1,6 +1,7 @@
 """The ``nbkp run`` command: preflight, then every active sync, with progress."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from types import TracebackType
 from typing import Annotated, Self, override
 
@@ -150,7 +151,7 @@ def run_cmd(
             outcome = run_backup(
                 cfg,
                 options,
-                hiding_progress(runtime, display.progress),
+                hiding_progress(runtime, display.hidden),
                 display,
                 mount=mount,
                 umount=umount,
@@ -221,6 +222,19 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         if self._check_bar is not None:
             self._check_bar.stop()
         self._stop_spinner()
+
+    @contextmanager
+    def hidden(self) -> Generator[None]:
+        """Take the bars and the spinner off screen for the block, as a prompt needs."""
+        spinner = self._spinner
+        if spinner is not None:
+            spinner.stop()
+        try:
+            with self.progress.hidden():
+                yield
+        finally:
+            if spinner is not None:
+                spinner.start()
 
     def _stop_spinner(self) -> None:
         if self._spinner is not None:

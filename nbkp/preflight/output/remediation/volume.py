@@ -10,7 +10,6 @@ from nbkp.config import (
     LocalVolume,
     MountConfig,
     RemoteVolume,
-    passphrase_env_var,
 )
 from nbkp.config.output import host_label
 from nbkp.fsprotocol import (
@@ -23,6 +22,7 @@ from nbkp.preflight.output.remediation.common import (
     Lines,
     TroubleshootContext,
     cleartext_device,
+    credential_lines,
     format_command,
     format_line,
     fstab_line,
@@ -164,34 +164,12 @@ def _passphrase_not_available_fix(
     mount: MountConfig | None,
     ctx: TroubleshootContext,
 ) -> Lines:
-    pid = _passphrase_id(mount)
     return [
         format_line(
             FIX,
             "The drive is plugged in but its passphrase could not be retrieved.",
         ),
-        format_line(FIX, "Check credential status:"),
-        format_command(
-            ctx.invocation.command(
-                "credentials",
-                "keyring-status",
-                endpoint_flags=False,
-            ),
-            STEP,
-        ),
-        format_line(
-            FIX,
-            "Configure it for your credential provider (",
-            ctx.config.credential_provider.value,
-            "):",
-        ),
-        format_line(STEP, "keyring: ", shlex.join(["keyring", "set", "nbkp", pid])),
-        format_line(STEP, "env: export ", passphrase_env_var(pid), "=..."),
-        format_line(
-            STEP,
-            "command: ensure the credential-command prints it for id ",
-            pid,
-        ),
+        *credential_lines((_passphrase_id(mount),), ctx),
     ]
 
 

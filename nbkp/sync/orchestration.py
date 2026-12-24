@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from nbkp.config import Config, sync_predecessors
+from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.ordering.graph import sort_syncs
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind, SyncStatus
@@ -144,8 +145,9 @@ class RunOptions:
     *resolved_endpoints* maps each remote volume to its endpoint (``{}`` for a
     local-only config).  *only_syncs* selects syncs (all when ``None``).  *rsync*,
     *run_process* and *run_command* run the transfers and the commands on the volume
-    hosts;
-    tests replace them with fakes instead of patching the transport.
+    hosts; tests replace them with fakes instead of patching the transport.
+    *credential_fn* retrieves the credentials of the syncs that have some:
+    :func:`~nbkp.backup.pipeline.run_backup` sets its session's.
     """
 
     clock: Callable[[], datetime]
@@ -159,6 +161,7 @@ class RunOptions:
     rsync: RsyncRunner = run_rsync
     run_process: ProcessRunner = run_local_process
     run_command: VolumeCommandRunner = run_on_volume
+    credential_fn: CredentialFn = no_credential_fn
 
 
 def select_syncs(
@@ -222,6 +225,7 @@ def run_all_syncs(
         rsync=options.rsync,
         run_process=options.run_process,
         run_command=options.run_command,
+        credential_fn=options.credential_fn,
     )
 
     # An explicit loop rather than a comprehension: each sync's

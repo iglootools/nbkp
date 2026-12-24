@@ -1,6 +1,7 @@
 """Integration tests: command syncs through the run pipeline, on local directories."""
 
 import sys
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,11 +12,13 @@ from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    CredentialProvider,
     LocalVolume,
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
 )
+from nbkp.credentials import PromptFn
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind
 from nbkp.sync import (
@@ -64,12 +67,18 @@ def _command(
     )
 
 
+def _no_prompt(credential_id: str) -> str:
+    pytest.fail(f"asked for {credential_id}")
+
+
 def _run(
     config: Config,
     tmp_path: Path,
     *,
     dry_run: bool = False,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
+    environ: Mapping[str, str] | None = None,
+    prompt: PromptFn = _no_prompt,
 ) -> RunOutcome:
     return run_backup(
         config,
@@ -80,7 +89,10 @@ def _run(
             dry_run=dry_run,
             strictness=strictness,
         ),
-        Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        Runtime(
+            environ={"XDG_STATE_HOME": str(tmp_path / "state"), **(environ or {})},
+            prompt_credential=prompt,
+        ),
     )
 
 
@@ -216,3 +228,72 @@ def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
     assert results["copy"].outcome is SyncOutcome.CANCELLED
     assert not outcome.failed
     assert _run(config, tmp_path, strictness=Strictness.IGNORE_NONE).failed
+
+
+def _login_config(tmp_path: Path, provider: CredentialProvider) -> Config:
+    """Return a sync that saves the length of its token and prints the token."""
+    script = 'printf %s "${#TOKEN}" > "$1/length"; echo "token: $TOKEN"'
+    login = _command("sh", "-c", script, "sh", "{destination}", destination="b")
+    config = _config(
+        tmp_path,
+        login.model_copy(update={"credentials": {"TOKEN": "a-token"}}),
+        RsyncSyncConfig(slug="other", source="a", destination="c"),
+    )
+    return config.model_copy(update={"credential_provider": provider})
+
+
+def test_a_command_gets_its_credentials_and_cannot_show_them(tmp_path: Path) -> None:
+    config = _login_config(tmp_path, CredentialProvider.ENV)
+
+    outcome = _run(config, tmp_path, environ={"NBKP_PASSPHRASE_A_TOKEN": "s3cret"})
+
+    result = _results(outcome)["s"]
+    assert result.success
+    assert (tmp_path / "v" / "b" / "length").read_text() == "6"
+    assert result.output == "token: ***\n"
+    assert "s3cret" not in repr(outcome)
+
+
+def test_a_missing_credential_fails_the_run_after_the_other_syncs(
+    tmp_path: Path,
+) -> None:
+    outcome = _run(_login_config(tmp_path, CredentialProvider.ENV), tmp_path)
+
+    status = outcome.pipeline.preflight.sync_statuses["s"]
+    assert status.errors == [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
+    results = _results(outcome)
+    assert results["s"].outcome is SyncOutcome.SKIPPED
+    assert results["other"].success
+    assert outcome.failed
+
+
+@pytest.mark.parametrize(
+    ("typed", "failure"),
+    [("s3cret", None), ("", SyncFailureKind.CREDENTIAL)],
+)
+def test_the_prompt_provider_asks_when_the_command_is_about_to_run(
+    tmp_path: Path,
+    typed: str,
+    failure: SyncFailureKind | None,
+) -> None:
+    asked: list[str] = []
+
+    def prompt(credential_id: str) -> str:
+        asked.append(credential_id)
+        return typed
+
+    config = _login_config(tmp_path, CredentialProvider.PROMPT)
+    result = _results(_run(config, tmp_path, prompt=prompt))["s"]
+
+    assert asked == ["a-token"]
+    assert result.failure is failure
+    assert result.missing_credential == (None if failure is None else "a-token")
+
+
+def test_a_dry_run_that_only_shows_the_command_never_prompts(tmp_path: Path) -> None:
+    config = _login_config(tmp_path, CredentialProvider.PROMPT)
+
+    outcome = _run(config, tmp_path, dry_run=True)
+
+    [plan] = [p for p in outcome.pipeline.attempted_plans() if p.sync_slug == "s"]
+    assert plan.credentials == {"TOKEN": "a-token"}

@@ -34,7 +34,14 @@ def _build_sync_commands_section(plans: Sequence[SyncPlan]) -> list[RenderableTy
     for plan in plans:
         # Text, not str: rsync filter rules and paths may contain "[...]",
         # which Rich would parse as a style tag and drop from the preview.
-        table.add_row(plan.sync_slug, Text(shlex.join(plan.transfer_args)))
+        lines = [
+            shlex.join(plan.transfer_args),
+            *(
+                f"with {name} from the credential '{credential_id}'"
+                for name, credential_id in plan.credentials.items()
+            ),
+        ]
+        table.add_row(plan.sync_slug, Text("\n".join(lines)))
 
     return [Text(""), table]
 
@@ -223,6 +230,11 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 f"The command deleted a sentinel ({result.lost_sentinel}). Create it"
                 " again, and keep the command from deleting it: without it, nbkp takes"
                 " the endpoint for one that is not there, and skips its syncs"
+            )
+        case SyncFailureKind.CREDENTIAL:
+            return (
+                f"The credential '{result.missing_credential}' could not be retrieved,"
+                " so the command was not run"
             )
         case SyncFailureKind.MKDIR:
             return f"Failed to create snapshot dir: {_step_failure(result)}"

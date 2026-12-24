@@ -24,10 +24,11 @@ def keyring_status_cmd(
     output: OUTPUT_OPTION = OutputFormat.HUMAN,
 ) -> None:
     """
-    Check whether LUKS passphrases are available in the credential store.
+    Check whether the secrets nbkp needs are available in the credential store.
 
-    Exits 1 when a passphrase the provider was asked for is missing, so a
-    setup script can check the store before scheduling a run.
+    They are LUKS passphrases and the credentials of command syncs. Exits 1 when
+    one the provider was asked for is missing, so a setup script can check the
+    store before scheduling a run.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output)
@@ -55,11 +56,11 @@ def keyring_status_cmd(
 
 def _print_human_status(cfg: Config, results: list[CredentialPrefetch]) -> None:
     if not collect_credential_uses(cfg):
-        typer.echo("No encrypted volumes found.", err=True)
+        typer.echo("No volume or sync needs a credential.", err=True)
     elif not is_prefetchable(cfg.credential_provider):
         typer.echo(
             f"Credential provider '{cfg.credential_provider.value}' asks for each"
-            " passphrase interactively at unlock time; there is nothing to check"
+            " secret interactively, when it is needed; there is nothing to check"
             " ahead of a run.",
             err=True,
         )

@@ -132,6 +132,8 @@ class MountedSession:
     :func:`disks.observation.apply_effective_paths`): use it, not the original."""
     observations: Mapping[str, MountObservation]
     """What mounting observed per volume, for preflight to reuse."""
+    credential_fn: CredentialFn
+    """Retrieves a credential, from the session's cache once it was retrieved."""
     umount_results: list[UmountResult] = field(default_factory=list[UmountResult])
     """Filled as the volumes are unmounted, after the block: read it once the
     ``with`` statement is over."""
@@ -169,7 +171,7 @@ def managed_session(
             mounts_drives=mount and bool(managed_volumes(config, resolved)),
         ):
             stack.enter_context(ports.run_lock(ports.run_lock_path()))
-        passphrase_fn, cache = build_credential_fn(
+        credential_fn, cache = build_credential_fn(
             config.credential_provider,
             config.credential_command,
             prompt=ports.prompt_credential,
@@ -181,7 +183,7 @@ def managed_session(
         with managed_mount(
             config,
             resolved,
-            passphrase_fn,
+            credential_fn,
             mount=mount,
             umount=umount,
             on_prefetch_start=watch.on_prefetch_start,
@@ -193,7 +195,12 @@ def managed_session(
             run=ports.run,
         ) as (mounted_config, observations):
             watch.on_mounted(mounted_config, observations)
-            yield MountedSession(mounted_config, observations, umount_results)
+            yield MountedSession(
+                mounted_config,
+                observations,
+                credential_fn,
+                umount_results,
+            )
 
 
 def _collecting(

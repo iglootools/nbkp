@@ -101,7 +101,13 @@ def format_issue_fix(issue: TroubleshootIssue, ctx: TroubleshootContext) -> Line
             error=SyncErrorKind() as error,
             sync=BaseSyncConfig() as sync,
         ):
-            return format_sync_error_fix(sync, error, ctx, issue.missing_programs)
+            return format_sync_error_fix(
+                sync,
+                error,
+                ctx,
+                missing_programs=issue.missing_programs,
+                missing_credentials=issue.missing_credentials,
+            )
         case _:
             return []
 
