@@ -15,6 +15,7 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -136,7 +137,7 @@ class TestSyncStatus:
             diagnostics=None,
             errors=[],
         )
-        sc = SyncConfig(
+        sc = RsyncSyncConfig(
             slug="s1",
             source="ep-src",
             destination="ep-dst",
@@ -171,7 +172,7 @@ class TestSyncStatus:
             diagnostics=None,
             errors=[],
         )
-        sc = SyncConfig(
+        sc = RsyncSyncConfig(
             slug="s1",
             source="ep-src",
             destination="ep-dst",
@@ -385,7 +386,7 @@ class TestUnreadableSentinel:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst", subdir="backup"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
 
@@ -782,7 +783,12 @@ def _local_sync(
 
     With btrfs snapshots at the destination when *dst_btrfs*.
     """
-    sync = SyncConfig(slug="s1", source="ep-src", destination="ep-dst", enabled=enabled)
+    sync = RsyncSyncConfig(
+        slug="s1",
+        source="ep-src",
+        destination="ep-dst",
+        enabled=enabled,
+    )
     config = Config(
         volumes={
             "src": LocalVolume(slug="src", path=str(src)),
@@ -935,12 +941,12 @@ class TestCheckSync:
                 ),
             },
             syncs={
-                "plain": SyncConfig(
+                "plain": RsyncSyncConfig(
                     slug="plain",
                     source="ep-src",
                     destination="ep-plain",
                 ),
-                "old-btrfs": SyncConfig(
+                "old-btrfs": RsyncSyncConfig(
                     slug="old-btrfs",
                     source="ep-old-src",
                     destination="ep-btrfs",
@@ -1202,7 +1208,7 @@ def _sync_with_remote(
     )
     (local_root / local_subdir).mkdir()
     (local_root / local_subdir / sentinel_name).touch()
-    sync = SyncConfig(slug="s1", source="ep-src", destination="ep-dst")
+    sync = RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst")
     config = Config(
         ssh_endpoints={server: SshEndpoint(slug=server, host=f"{remote}.local")},
         volumes={
@@ -1500,7 +1506,7 @@ class TestCheckAllSyncs:
 
         src_vol = LocalVolume(slug="src", path=str(src))
         dst_vol = LocalVolume(slug="dst", path=str(dst))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-all-src",
             destination="ep-all-dst",
@@ -1547,12 +1553,12 @@ class TestCheckAllSyncs:
                 "ep-s2-dst": SyncEndpoint(slug="ep-s2-dst", volume="dst2"),
             },
             syncs={
-                "s1": SyncConfig(
+                "s1": RsyncSyncConfig(
                     slug="s1",
                     source="ep-s1-src",
                     destination="ep-s1-dst",
                 ),
-                "s2": SyncConfig(
+                "s2": RsyncSyncConfig(
                     slug="s2",
                     source="ep-s2-src",
                     destination="ep-s2-dst",
@@ -1587,8 +1593,8 @@ class TestCheckAllSyncs:
                 "ep-c": SyncEndpoint(slug="ep-c", volume="c"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-a", destination="ep-b"),
-                "s2": SyncConfig(slug="s2", source="ep-b", destination="ep-c"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-a", destination="ep-b"),
+                "s2": RsyncSyncConfig(slug="s2", source="ep-b", destination="ep-c"),
             },
         )
         started: list[str] = []
@@ -1637,7 +1643,7 @@ class TestStandaloneEndpointProbing:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="remote"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
 
@@ -1728,7 +1734,7 @@ class TestStandaloneEndpointProbing:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="remote"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
 
@@ -1774,7 +1780,7 @@ class TestStandaloneEndpointProbing:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
         run = FakeCommandRunner()
@@ -1808,7 +1814,7 @@ class TestStandaloneEndpointProbing:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="remote"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
         run = FakeCommandRunner()
@@ -1864,7 +1870,11 @@ class TestStandaloneEndpointProbing:
             },
             syncs={
                 **config.syncs,
-                "s2": SyncConfig(slug="s2", source="ep-src", destination="ep-other"),
+                "s2": RsyncSyncConfig(
+                    slug="s2",
+                    source="ep-src",
+                    destination="ep-other",
+                ),
             },
         )
 
@@ -1949,7 +1959,7 @@ def _alternate_endpoint_config(laptop: Path, archive: str, photos: str) -> Confi
             "ep-photos": SyncEndpoint(slug="ep-photos", volume=photos),
         },
         syncs={
-            "to-archive": SyncConfig(
+            "to-archive": RsyncSyncConfig(
                 slug="to-archive",
                 source="ep-src",
                 destination="ep-archive",
@@ -2027,7 +2037,7 @@ class TestExcludedVolumeEndpoints:
                 "ep-nas": SyncEndpoint(slug="ep-nas", volume="nas"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-nas"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-nas"),
             },
         )
 
@@ -2068,7 +2078,7 @@ class TestCheckHardLinkDest:
     ) -> tuple[Config, SyncConfig]:
         src_vol = LocalVolume(slug="src", path=str(tmp_src))
         dst_vol = LocalVolume(slug="dst", path=str(tmp_dst))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-hl-src",
             destination="ep-hl-dst",
@@ -2243,7 +2253,7 @@ class TestCheckHardLinkDest:
             ssh_endpoint="dst-server",
             path="/backup",
         )
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-rhl-src",
             destination="ep-rhl-dst",
@@ -2308,7 +2318,7 @@ class TestCheckSourceLatest:
                 hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
             )
         )
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-srclatest-src",
             destination="ep-srclatest-dst",
@@ -2430,7 +2440,7 @@ class TestCheckSourceLatest:
 
         src_vol = LocalVolume(slug="src", path=str(src))
         dst_vol = LocalVolume(slug="dst", path=str(dst))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-nsnap-src",
             destination="ep-nsnap-dst",
@@ -2488,7 +2498,7 @@ class TestCheckSourceSnapshots:
                 hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
             )
         )
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-srcsnap-src",
             destination="ep-srcsnap-dst",
@@ -2576,7 +2586,7 @@ class TestCheckSourceSnapshots:
 
         src_vol = LocalVolume(slug="src", path=str(src))
         dst_vol = LocalVolume(slug="dst", path=str(dst))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-nsnap2-src",
             destination="ep-nsnap2-dst",
@@ -2633,7 +2643,7 @@ class TestCheckDevnullLatest:
                 btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
             )
         )
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s1",
             source="ep-devnull-src",
             destination="ep-devnull-dst",
@@ -2700,12 +2710,12 @@ class TestCheckDevnullLatest:
                 ),
             },
             syncs={
-                "s1": SyncConfig(
+                "s1": RsyncSyncConfig(
                     slug="s1",
                     source="ep-up-src",
                     destination="ep-up-dst",
                 ),
-                "upstream": SyncConfig(
+                "upstream": RsyncSyncConfig(
                     slug="upstream",
                     source="ep-up-usrc",
                     destination="ep-up-src",
@@ -2923,8 +2933,12 @@ def _nas_and_local_config(tmp_path: Path) -> Config:
             "ep-c": SyncEndpoint(slug="ep-c", volume="c"),
         },
         syncs={
-            "remote": SyncConfig(slug="remote", source="ep-nas", destination="ep-a"),
-            "local": SyncConfig(slug="local", source="ep-b", destination="ep-c"),
+            "remote": RsyncSyncConfig(
+                slug="remote",
+                source="ep-nas",
+                destination="ep-a",
+            ),
+            "local": RsyncSyncConfig(slug="local", source="ep-b", destination="ep-c"),
         },
     )
 
@@ -3014,7 +3028,7 @@ class TestConnectionLostDuringPreflight:
                 ),
             },
             syncs={
-                "push": SyncConfig(
+                "push": RsyncSyncConfig(
                     slug="push",
                     source="ep-b",
                     destination="ep-nas-dst",

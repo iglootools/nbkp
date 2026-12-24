@@ -13,7 +13,7 @@ from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
 )
 from nbkp.config.testkit import write_config
@@ -52,8 +52,16 @@ def _two_sync_chain_config() -> Config:
             "ep-c": SyncEndpoint(slug="ep-c", volume="vol", subdir="c"),
         },
         syncs={
-            "sync-ab": SyncConfig(slug="sync-ab", source="ep-a", destination="ep-b"),
-            "sync-bc": SyncConfig(slug="sync-bc", source="ep-b", destination="ep-c"),
+            "sync-ab": RsyncSyncConfig(
+                slug="sync-ab",
+                source="ep-a",
+                destination="ep-b",
+            ),
+            "sync-bc": RsyncSyncConfig(
+                slug="sync-bc",
+                source="ep-b",
+                destination="ep-c",
+            ),
         },
     )
 
@@ -149,17 +157,17 @@ def _chain_config() -> Config:
             ),
         },
         syncs={
-            "laptop-to-server": SyncConfig(
+            "laptop-to-server": RsyncSyncConfig(
                 slug="laptop-to-server",
                 source="laptop-docs",
                 destination="server-docs",
             ),
-            "server-to-usb": SyncConfig(
+            "server-to-usb": RsyncSyncConfig(
                 slug="server-to-usb",
                 source="server-docs",
                 destination="usb-docs",
             ),
-            "laptop-to-offsite": SyncConfig(
+            "laptop-to-offsite": RsyncSyncConfig(
                 slug="laptop-to-offsite",
                 source="laptop-docs",
                 destination="offsite-docs",

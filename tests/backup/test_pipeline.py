@@ -28,7 +28,7 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -80,8 +80,8 @@ def _chain_config() -> Config:
             f"ep-v{i}": SyncEndpoint(slug=f"ep-v{i}", volume=f"v{i}") for i in range(3)
         },
         syncs={
-            "a": SyncConfig(slug="a", source="ep-v0", destination="ep-v1"),
-            "b": SyncConfig(slug="b", source="ep-v1", destination="ep-v2"),
+            "a": RsyncSyncConfig(slug="a", source="ep-v0", destination="ep-v1"),
+            "b": RsyncSyncConfig(slug="b", source="ep-v1", destination="ep-v2"),
         },
     )
 

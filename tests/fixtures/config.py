@@ -9,6 +9,7 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -46,7 +47,12 @@ def two_volume_config(
     must be named ``src`` and ``dst``. *ssh_endpoints* are the SSH endpoints the
     remote volumes and their proxies name.
     """
-    sync = SyncConfig(slug=slug, source="ep-src", destination="ep-dst", **sync_fields)
+    sync = RsyncSyncConfig(
+        slug=slug,
+        source="ep-src",
+        destination="ep-dst",
+        **sync_fields,
+    )
     config = Config(
         ssh_endpoints={ep.slug: ep for ep in ssh_endpoints},
         volumes={

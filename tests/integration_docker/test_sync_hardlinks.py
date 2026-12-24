@@ -9,6 +9,7 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -50,7 +51,7 @@ def _make_hl_config(
 ) -> tuple[SyncConfig, Config, ResolvedEndpoints]:
     """Build hard-link config and create seed sentinels."""
     src_vol = LocalVolume(slug="src", path=src_path)
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",
         destination="ep-dst",

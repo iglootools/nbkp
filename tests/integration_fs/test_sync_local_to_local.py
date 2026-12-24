@@ -7,6 +7,7 @@ from nbkp.config import (
     BtrfsSnapshotConfig,
     Config,
     LocalVolume,
+    RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
 )
@@ -35,7 +36,7 @@ def _make_local_config(
     if btrfs_snapshots is not None:
         ep_dst_kwargs["btrfs_snapshots"] = btrfs_snapshots
     ep_dst = SyncEndpoint(**ep_dst_kwargs)
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",
         destination="ep-dst",
@@ -130,7 +131,7 @@ class TestLocalToLocal:
         excluded.mkdir()
         (excluded / "cache.tmp").write_text("should not sync")
 
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="test-sync",
             source="ep-src",
             destination="ep-dst",

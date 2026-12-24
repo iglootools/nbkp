@@ -10,8 +10,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.policy import Strictness
@@ -169,7 +169,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             subdir="backup",
             btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
         )
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="btrfs-sync",
             source="ep-src",
             destination="ep-dst",

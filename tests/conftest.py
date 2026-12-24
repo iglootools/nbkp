@@ -12,8 +12,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.config.testkit import write_config
@@ -165,7 +165,7 @@ def _sample_config() -> Config:
             ),
         },
         syncs={
-            "photos-to-nas": SyncConfig(
+            "photos-to-nas": RsyncSyncConfig(
                 slug="photos-to-nas",
                 source="local-photos",
                 destination="nas-photos",
@@ -188,7 +188,7 @@ def _sample_minimal_config() -> Config:
             "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
         },
         syncs={
-            "s1": SyncConfig(
+            "s1": RsyncSyncConfig(
                 slug="s1",
                 source="ep-src",
                 destination="ep-dst",

@@ -24,6 +24,7 @@ from nbkp.config import (
     BtrfsSnapshotConfig,
     Config,
     LocalVolume,
+    RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
 )
@@ -65,7 +66,7 @@ def _make_btrfs_config(
             ),
         },
         syncs={
-            "test-sync": SyncConfig(
+            "test-sync": RsyncSyncConfig(
                 slug="test-sync",
                 source="ep-src",
                 destination="ep-dst",

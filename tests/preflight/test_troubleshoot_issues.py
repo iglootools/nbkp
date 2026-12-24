@@ -5,7 +5,7 @@ Cascade errors only point at a lower layer, so they are skipped; an endpoint
 several syncs share is explained once, with the first sync as fix context.
 """
 
-from nbkp.config import LocalVolume, SyncConfig
+from nbkp.config import LocalVolume, RsyncSyncConfig
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     Layer,
@@ -49,7 +49,7 @@ def _sync(
 ) -> SyncStatus:
     return SyncStatus(
         slug=slug,
-        config=SyncConfig(
+        config=RsyncSyncConfig(
             slug=slug,
             source=source.endpoint_slug,
             destination=destination.endpoint_slug,

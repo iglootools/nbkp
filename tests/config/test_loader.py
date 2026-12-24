@@ -19,6 +19,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
     SyncConfig,
@@ -525,7 +526,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -555,7 +556,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1037,7 +1038,7 @@ class TestLoadConfig:
                 ),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1069,7 +1070,7 @@ class TestLoadConfig:
                 ),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1244,7 +1245,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1276,7 +1277,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1335,7 +1336,7 @@ class TestLoadConfig:
             Config(
                 volumes={"v": LocalVolume(slug="v", path="/x")},
                 sync_endpoints={"ep": SyncEndpoint(slug="ep", volume="v")},
-                syncs={"s": SyncConfig(slug="s", source="ep", destination="ep")},
+                syncs={"s": RsyncSyncConfig(slug="s", source="ep", destination="ep")},
             )
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.SELF_SYNC}
 
@@ -1713,7 +1714,7 @@ class TestPathNormalization:
         assert ep.subdir is None
 
     def test_filter_file_tilde_expansion(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",
@@ -1724,7 +1725,7 @@ class TestPathNormalization:
         )
 
     def test_filter_file_no_tilde(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",
@@ -1733,7 +1734,7 @@ class TestPathNormalization:
         assert sync.filter_file == "/etc/nbkp/filters.rules"
 
     def test_filter_file_none(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",

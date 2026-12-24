@@ -20,6 +20,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
 )
@@ -89,14 +90,14 @@ def _build_chain_config(
         "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
     }
     syncs: dict[str, SyncConfig] = {
-        "step-1": SyncConfig(
+        "step-1": RsyncSyncConfig(
             slug="step-1",
             source="ep-src",
             destination="ep-stage",
             filters=SEED_EXCLUDE_FILTERS,
             rsync_options=step_1_options or RsyncOptions(),
         ),
-        "step-2": SyncConfig(
+        "step-2": RsyncSyncConfig(
             slug="step-2",
             source="ep-stage",
             destination="ep-dst",

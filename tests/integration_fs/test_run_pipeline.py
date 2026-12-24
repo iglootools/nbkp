@@ -13,7 +13,7 @@ from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -48,7 +48,7 @@ def _config(tmp_path: Path, max_snapshots: int | None = None) -> Config:
                 ),
             ),
         },
-        syncs={"s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst")},
+        syncs={"s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst")},
     )
     create_seed_sentinels(config)
     (tmp_path / "src" / "data.txt").write_text("hello")

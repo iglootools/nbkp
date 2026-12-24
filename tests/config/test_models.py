@@ -14,6 +14,7 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
     SyncConfig,
@@ -142,7 +143,7 @@ class TestSyncEndpoint:
 
 class TestSyncConfig:
     def test_construction_defaults(self) -> None:
-        sc = SyncConfig(
+        sc = RsyncSyncConfig(
             slug="sync1",
             source="ep-src",
             destination="ep-dst",
@@ -168,7 +169,7 @@ class TestSyncConfig:
             RsyncOptions.model_validate({"vanished-files": "ignore"})
 
     def test_construction_full(self) -> None:
-        sc = SyncConfig(
+        sc = RsyncSyncConfig(
             slug="sync1",
             source="ep-src",
             destination="ep-dst",
@@ -210,7 +211,7 @@ class TestConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst-vol"),
             },
             syncs={
-                "s1": SyncConfig(
+                "s1": RsyncSyncConfig(
                     slug="s1",
                     source="ep-src",
                     destination="ep-dst",
@@ -251,7 +252,7 @@ class TestCrossServerValidation:
                     "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
                 },
                 syncs={
-                    "x": SyncConfig(
+                    "x": RsyncSyncConfig(
                         slug="x",
                         source="ep-src",
                         destination="ep-dst",
@@ -281,7 +282,7 @@ class TestCrossServerValidation:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "x": SyncConfig(
+                "x": RsyncSyncConfig(
                     slug="x",
                     source="ep-src",
                     destination="ep-dst",
@@ -318,7 +319,7 @@ def _remote_to_remote_config(
             "ep-src": SyncEndpoint(slug="ep-src", volume="src"),
             "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
         },
-        syncs={"x": SyncConfig(slug="x", source="ep-src", destination="ep-dst")},
+        syncs={"x": RsyncSyncConfig(slug="x", source="ep-src", destination="ep-dst")},
     )
 
 
@@ -384,7 +385,7 @@ class TestRemoteMergeFilters:
         ["dir-merge /.rsync-filter", ": /.rsync-filter", "- *.tmp", "+ .config/"],
     )
     def test_rules_that_read_no_local_file_are_allowed(self, rule: str) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="x",
             source="ep-src",
             destination="ep-dst",
@@ -398,7 +399,7 @@ class TestRemoteMergeFilters:
     def test_a_filter_file_is_allowed_when_rsync_runs_here(self) -> None:
         config = _remote_to_remote_config(["lan"], ["lan"])
         local = LocalVolume(slug="src", path="/s")
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="x",
             source="ep-src",
             destination="ep-dst",
@@ -495,7 +496,7 @@ class TestSlugValidation:
 
 
 def _sync_between(slug: str, source: str, destination: str) -> SyncConfig:
-    return SyncConfig(slug=slug, source=source, destination=destination)
+    return RsyncSyncConfig(slug=slug, source=source, destination=destination)
 
 
 class TestSyncPredecessors:

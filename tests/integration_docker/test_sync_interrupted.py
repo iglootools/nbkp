@@ -15,6 +15,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -33,7 +34,7 @@ def _slow_config(
     name: str,
 ) -> tuple[SyncConfig, Config]:
     """Return a sync of ``<name>-src`` that would take about a minute."""
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="slow",
         source="src",
         destination="dst",

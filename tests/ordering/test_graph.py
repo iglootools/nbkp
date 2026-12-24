@@ -2,7 +2,7 @@ from graphlib import CycleError
 
 import pytest
 
-from nbkp.config import SyncConfig
+from nbkp.config import RsyncSyncConfig, SyncConfig
 from nbkp.ordering.graph import sort_syncs
 
 
@@ -11,7 +11,7 @@ def _sync(
     src_ep: str,
     dst_ep: str,
 ) -> SyncConfig:
-    return SyncConfig(
+    return RsyncSyncConfig(
         slug=slug,
         source=src_ep,
         destination=dst_ep,

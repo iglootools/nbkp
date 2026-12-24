@@ -5,8 +5,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -266,7 +266,7 @@ def btrfs_config() -> Config:
         volume="dst",
         btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
     )
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="btrfs-sync",
         source="ep-src",
         destination="ep-dst",
@@ -293,7 +293,7 @@ def sample_config() -> Config:
     )
     ep_src = SyncEndpoint(slug="ep-src", volume="local-data", subdir="photos")
     ep_dst = SyncEndpoint(slug="ep-dst", volume="nas", subdir="photos-backup")
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="photos-to-nas",
         source="ep-src",
         destination="ep-dst",
@@ -433,7 +433,7 @@ def config_with_locations() -> Config:
     )
     ep_src = SyncEndpoint(slug="ep-src", volume="local-data")
     ep_dst = SyncEndpoint(slug="ep-dst", volume="nas")
-    sync = SyncConfig(slug="backup", source="ep-src", destination="ep-dst")
+    sync = RsyncSyncConfig(slug="backup", source="ep-src", destination="ep-dst")
     return Config(
         ssh_endpoints={"nas-home": server_home, "nas-travel": server_travel},
         volumes={"local-data": src, "nas": dst},

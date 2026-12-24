@@ -24,9 +24,9 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.preflight import SshEndpointErrorKind
@@ -281,7 +281,7 @@ class TestHostKeyVerification:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="test-remote"),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -375,7 +375,7 @@ class TestExplicitKeyOnly:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="test-remote"),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",

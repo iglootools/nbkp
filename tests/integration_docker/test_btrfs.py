@@ -17,6 +17,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -66,7 +67,7 @@ def _make_btrfs_config(
             ),
         },
         syncs={
-            "test-sync": SyncConfig(
+            "test-sync": RsyncSyncConfig(
                 slug="test-sync",
                 source="ep-src",
                 destination="ep-dst",
@@ -163,7 +164,7 @@ def _make_btrfs_sync_config(
 ) -> tuple[SyncConfig, Config, ResolvedEndpoints]:
     """Build btrfs config with seed sentinels for sync-flow tests."""
     src_vol = LocalVolume(slug="src", path=src_path)
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",
         destination="ep-dst",

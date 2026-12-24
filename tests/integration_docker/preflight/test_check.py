@@ -13,8 +13,8 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.disks.mounting import mount_volume, umount_volume
@@ -112,7 +112,7 @@ class TestSyncCheck:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -279,7 +279,7 @@ class TestSyncCheckBtrfs:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -421,7 +421,7 @@ class TestObserveEndpoints:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -469,7 +469,7 @@ class TestObserveEndpoints:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",

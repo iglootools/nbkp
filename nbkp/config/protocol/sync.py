@@ -115,7 +115,7 @@ def _invalid_filter(item: object) -> PydanticCustomError:
     )
 
 
-class SyncConfig(ConfigModel):
+class RsyncSyncConfig(ConfigModel):
     """
     One sync: rsync from a source sync endpoint to a destination sync endpoint.
 
@@ -206,6 +206,10 @@ class SyncConfig(ConfigModel):
 # the space or underscore rsync accepts before the file name. No other rule starts
 # with ``merge`` or ``.``, and ``dir-merge`` starts with ``d``.
 _MERGE_RULE = re.compile(r"\s*(?:merge(?:,[^\s_]*)?|\.[^\s_]*)[\s_]")
+
+
+SyncConfig = RsyncSyncConfig
+"""Any sync, whichever engine moves its data."""
 
 
 def sync_predecessors(
