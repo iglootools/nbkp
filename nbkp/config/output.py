@@ -16,6 +16,7 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
+    GithubSyncConfig,
     GitSyncConfig,
     LocalVolume,
     ReferenceKind,
@@ -184,6 +185,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return f"command:{sync.command[0]}"
         case GitSyncConfig():
             return "git"
+        case GithubSyncConfig():
+            return f"github:{sync.service}"
         case RsyncSyncConfig(filters=[], filter_file=None):
             return ""
         case RsyncSyncConfig():
@@ -204,6 +207,7 @@ def format_human_config(
     tables = [
         *([_ssh_endpoints_table(config)] if config.ssh_endpoints else []),
         _volumes_table(config, resolved),
+        *([_services_table(config)] if config.services else []),
         _syncs_table(config),
     ]
     return Group(*tables[:1], *(part for t in tables[1:] for part in (Text(""), t)))
@@ -229,6 +233,22 @@ def _ssh_endpoints_table(config: Config) -> Table:
             Text(server.key or ""),
             ", ".join(server.proxy_jump_chain) or "",
             Text(", ".join(server.location_list)),
+        )
+    return table
+
+
+def _services_table(config: Config) -> Table:
+    table = Table(title="Services:")
+    table.add_column("Name", style="bold")
+    table.add_column("Type")
+    table.add_column("Address")
+    table.add_column("Credential")
+    for service in config.services.values():
+        table.add_row(
+            service.slug,
+            service.type,
+            Text(service.url),
+            Text(service.credential_id or ""),
         )
     return table
 
@@ -305,6 +325,7 @@ _REFERENCES: dict[ReferenceKind, tuple[str, str]] = {
     ReferenceKind.PROXY_JUMP: ("Server", "references unknown proxy-jump server"),
     ReferenceKind.SSH_ENDPOINT: ("Volume", "references unknown ssh-endpoint"),
     ReferenceKind.VOLUME: ("Sync endpoint", "references unknown volume"),
+    ReferenceKind.SERVICE: ("Sync", "references unknown service"),
     ReferenceKind.SOURCE: ("Sync", "references unknown source endpoint"),
     ReferenceKind.DESTINATION: ("Sync", "references unknown destination endpoint"),
 }
@@ -362,11 +383,12 @@ type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE,
     ConfigValidationErrorKind.GIT_SHARED_MIRROR,
     ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
+    ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES,
 ]
 
 
 def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
-    """Return the sentence for a rule that only a git sync can break."""
+    """Return the sentence for a rule that only a git or GitHub sync can break."""
     match kind:
         case ConfigValidationErrorKind.INVALID_GIT_URL:
             return (
@@ -391,6 +413,12 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
                 "several repositories would have the same mirror"
                 f" ({', '.join(repr(path) for path in ctx['paths'])}): list each once,"
                 " or put them in syncs with different destinations"
+            )
+        case ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES:
+            return (
+                f"Sync '{ctx['sync']}' does not say whose repositories to mirror: list"
+                f" 'owners', or give the service '{ctx['service']}' a 'credential-id'"
+                " to mirror those of its account"
             )
         case ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER:
             return (
@@ -481,6 +509,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE
             | ConfigValidationErrorKind.GIT_SHARED_MIRROR
             | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
+            | ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
         ):
             return _git_sync_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:

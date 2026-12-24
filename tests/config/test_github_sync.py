@@ -1,0 +1,101 @@
+"""Tests for GitHub syncs and services in the config."""
+
+from typing import Any
+
+import pydantic
+import pytest
+
+from nbkp.config import Config, ConfigValidationErrorKind
+from nbkp.config.output import format_validation_problem
+
+
+def _raw(
+    sync: dict[str, Any] | None = None,
+    service: dict[str, Any] | None = None,
+    volume: str = "here",
+) -> dict[str, Any]:
+    return {
+        "ssh-endpoints": {"nas": {"host": "nas.local"}},
+        "volumes": {
+            "here": {"type": "local", "path": "/here"},
+            "there": {"type": "remote", "ssh-endpoint": "nas", "path": "/there"},
+        },
+        "services": {
+            "hub": {"type": "github", "credential-id": "t", **(service or {})},
+        },
+        "sync-endpoints": {"mirrors": {"volume": volume}},
+        "syncs": {
+            "s": {
+                "type": "github",
+                "service": "hub",
+                "destination": "mirrors",
+                **(sync or {}),
+            },
+        },
+    }
+
+
+def _problem(raw: dict[str, Any]) -> tuple[str, str]:
+    with pytest.raises(pydantic.ValidationError) as caught:
+        Config.model_validate(raw)
+    [error] = caught.value.errors()
+    if error["type"] not in {kind.value for kind in ConfigValidationErrorKind}:
+        return error["type"], error["msg"]
+    kind = ConfigValidationErrorKind(error["type"])
+    return kind, format_validation_problem(kind, error.get("ctx", {}))
+
+
+def test_the_credential_is_the_services() -> None:
+    config = Config.model_validate(_raw())
+    assert config.credential_ids_of(config.syncs["s"]) == ("t",)
+
+
+def test_an_unknown_service_is_refused() -> None:
+    kind, message = _problem(_raw({"service": "typo"}))
+    assert kind == ConfigValidationErrorKind.UNKNOWN_REFERENCE
+    assert "unknown service 'typo'" in message
+
+
+def test_without_a_token_the_owners_must_be_named() -> None:
+    kind, _ = _problem(_raw(service={"credential-id": None}))
+    assert kind == ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
+    Config.model_validate(_raw({"owners": ["a"]}, service={"credential-id": None}))
+
+
+def test_the_token_reaches_a_remote_host_only_when_allowed() -> None:
+    https = {"protocol": "https"}
+    kind, message = _problem(_raw(https, volume="there"))
+    assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
+    assert "'t'" in message
+    Config.model_validate(_raw({**https, "allow-remote": True}, volume="there"))
+
+
+def test_over_ssh_the_token_stays_here() -> None:
+    config = Config.model_validate(_raw(volume="there"))
+    assert config.credential_ids_of(config.syncs["s"]) == ("t",)
+    assert config.host_credential_ids_of(config.syncs["s"]) == ()
+
+
+@pytest.mark.parametrize(
+    ("sync", "service"),
+    [
+        ({"source": "mirrors"}, {}),
+        ({"owners": ["../a"]}, {}),
+        ({"protocol": "http"}, {}),
+        # The token would travel in clear, or elsewhere than the server.
+        ({}, {"url": "http://github.example.com"}),
+        ({}, {"url": "https://me:secret@github.example.com"}),
+        ({}, {"url": "https://github.example.com/path"}),
+    ],
+)
+def test_a_wrong_field_is_refused(
+    sync: dict[str, Any],
+    service: dict[str, Any],
+) -> None:
+    _problem(_raw(sync, service))
+
+
+def test_a_service_no_sync_uses_is_reported() -> None:
+    raw = _raw()
+    raw["services"]["spare"] = {"type": "github"}
+    assert Config.model_validate(raw).orphan_services() == ["spare"]

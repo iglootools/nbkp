@@ -25,6 +25,19 @@ def host_volume(sync: HostSyncConfig, config: Config) -> Volume:
     return config.volumes[config.endpoints_of(sync)[0].volume]
 
 
+def host_suffix(
+    sync: HostSyncConfig,
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+) -> str:
+    """Return `` on <host>`` for a sync that runs on a remote one, else nothing."""
+    match host_volume(sync, config):
+        case RemoteVolume(slug=slug):
+            return f" on {resolved_endpoints[slug].server.host}"
+        case _:
+            return ""
+
+
 def host_command(
     cmd: list[str],
     volume: Volume,

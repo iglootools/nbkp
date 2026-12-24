@@ -1,12 +1,21 @@
 """Fixes for sync errors."""
 
-from nbkp.config import BaseSyncConfig, CommandSyncConfig, GitSyncConfig
+import shlex
+
+from nbkp.config import (
+    BaseSyncConfig,
+    CommandSyncConfig,
+    GithubSyncConfig,
+    GitSyncConfig,
+    HostSyncConfig,
+)
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
     LATEST_LINK,
 )
 from nbkp.preflight.output.remediation.common import (
     FIX,
+    STEP,
     Lines,
     TroubleshootContext,
     credential_lines,
@@ -16,7 +25,9 @@ from nbkp.preflight.output.remediation.common import (
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.ssh import wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
+from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
+from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 
 
@@ -27,12 +38,14 @@ def format_sync_error_fix(
     *,
     missing_programs: tuple[str, ...] = (),
     missing_credentials: tuple[str, ...] = (),
+    service_refusal: str = "",
 ) -> Lines:
     """
     Return the fix for the sync-level error *error* on *sync*.
 
-    *missing_programs* are those its host lacks, and *missing_credentials* the ids the
-    credential provider gives no secret for.
+    *missing_programs* are those its host lacks, *missing_credentials* the ids the
+    credential provider gives no secret for, and *service_refusal* what the service it
+    talks to said.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -76,6 +89,25 @@ def format_sync_error_fix(
                 ),
                 *credential_lines(missing_credentials, ctx),
             ]
+        case SyncErrorKind.SERVICE_REFUSED:
+            return [
+                format_line(
+                    FIX,
+                    "The service this sync talks to answers, but refuses: ",
+                    service_refusal or "it gave no reason",
+                ),
+                *_service_refused_fix(sync, ctx),
+            ]
+        case SyncErrorKind.ENGINE_EXTRA_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "Install nbkp with the package this sync needs. Name the extras you"
+                    " already use too, or they are removed. Until then, `nbkp run`"
+                    " skips this sync and fails once the others have run:",
+                ),
+                format_command(f"uv tool install 'nbkp[{required_extra(sync)}]'"),
+            ]
         case SyncErrorKind.SERVICE_UNAVAILABLE:
             return _service_unavailable_fix(sync, ctx)
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
@@ -113,15 +145,88 @@ def format_sync_error_fix(
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
 
 
+def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    ids = ctx.config.credential_ids_of(sync)
+    new_token = (
+        [
+            format_line(STEP, "create one, for all of the owner's repositories: "),
+            format_command(new_token_url(sync, ctx.config), STEP),
+        ]
+        if isinstance(sync, GithubSyncConfig)
+        else []
+    )
+    return [
+        *_ssh_key_fix(sync, ctx),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "If it refused the token, check that it has not expired and may"
+                    " read what is backed up. Store a new one under the same id:",
+                ),
+                *new_token,
+                *credential_lines(ids, ctx),
+            ]
+            if ids
+            else []
+        ),
+    ]
+
+
+def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    if not isinstance(sync, GithubSyncConfig) or sync.protocol != "ssh":
+        return []
+    return [
+        format_line(
+            FIX,
+            "If it refused the SSH key, or its own is not known yet, sign in once by"
+            " hand on the host that runs git:",
+        ),
+        format_command(_ssh_sign_in(sync, ctx)),
+        format_line(
+            STEP,
+            "nbkp cannot answer a prompt: load a key that has a passphrase in an SSH"
+            " agent. To use the token instead of a key, set `protocol: https`.",
+        ),
+    ]
+
+
+def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
+    """Return the command that signs in to GitHub from the host of *sync*."""
+    return wrap_cmd(
+        ["ssh", "-T", ssh_address(ctx.config.services[sync.service])],
+        host_volume(sync, ctx.config),
+        ctx.resolved_endpoints,
+    )
+
+
 def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
+
+    def on_host(sync: HostSyncConfig, check: list[str]) -> str:
+        return wrap_cmd(
+            check,
+            host_volume(sync, ctx.config),
+            ctx.resolved_endpoints,
+        )
+
     match sync:
         case CommandSyncConfig():
-            volume = host_volume(sync, ctx.config)
-            checks = [fill_placeholders(sync.available_when, sync, ctx.config)]
+            command = fill_placeholders(sync.available_when, sync, ctx.config)
+            checks = [on_host(sync, command)]
         case GitSyncConfig():
-            volume = host_volume(sync, ctx.config)
-            checks = [["git", "ls-remote", url, "HEAD"] for url in server_urls(sync)]
+            checks = [
+                on_host(sync, ["git", "ls-remote", url, "HEAD"])
+                for url in server_urls(sync)
+            ]
+        case GithubSyncConfig():
+            curl = ["curl", "-sSI", ctx.config.services[sync.service].url]
+            checks = (
+                # From here, which lists the repositories, then from where git runs.
+                [shlex.join(curl), _ssh_sign_in(sync, ctx)]
+                if sync.protocol == "ssh"
+                else [on_host(sync, curl)]
+            )
         case _:
             return []
     return [
@@ -130,8 +235,5 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             "Nothing to do if what this sync talks to is expected to be away: it runs"
             " once that answers. Otherwise, see why it does not:",
         ),
-        *(
-            format_command(wrap_cmd(check, volume, ctx.resolved_endpoints))
-            for check in checks
-        ),
+        *map(format_command, checks),
     ]

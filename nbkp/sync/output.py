@@ -231,6 +231,8 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 if result.transport_error is not None
                 else "Some repositories could not be mirrored"
             )
+        case SyncFailureKind.LISTING:
+            return f"Could not list the repositories: {result.transport_error}"
         case SyncFailureKind.SENTINEL_LOST:
             return (
                 f"The command deleted a sentinel ({result.lost_sentinel}). Create it"

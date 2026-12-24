@@ -1,33 +1,25 @@
-"""Mirroring repositories with ``git``, on the host of the volumes."""
+"""The mirrors of a git sync: from its config to the repositories to mirror."""
 
-import posixpath
 import subprocess
 from collections.abc import Callable
 
 from pydantic import SecretStr
 
-from nbkp.config import (
-    Config,
-    GitSyncConfig,
-    RemoteVolume,
-    SyncEndpoint,
-    resolve_endpoint_path,
-)
+from nbkp.config import Config, GitSyncConfig
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.syncengine.bounded import succeeds_in_time
-from nbkp.syncengine.host import host_volume, run_on_host
-from nbkp.syncengine.paths import resolve_source_path
+from nbkp.syncengine.git.repositories import (
+    Repository,
+    SignIn,
+    SourceDirectory,
+    a_server_answers,
+    mirror_repositories,
+)
+from nbkp.syncengine.host import host_suffix, host_volume
+from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
-from nbkp.syncengine.script import script_command
-
-_PACKAGE = "nbkp.syncengine.git"
-_PASSWORD_VARIABLE = "NBKP_GIT_PASSWORD"  # noqa: S105 -- a variable's name
-
-
-def _destination(sync: GitSyncConfig, config: Config) -> SyncEndpoint:
-    return config.sync_endpoints[sync.destination]
+from nbkp.syncengine.service import ServiceAnswer
 
 
 def _source_path(sync: GitSyncConfig, config: Config) -> str | None:
@@ -39,17 +31,11 @@ def _source_path(sync: GitSyncConfig, config: Config) -> str | None:
     )
 
 
-def _destination_path(
-    sync: GitSyncConfig,
-    config: Config,
-    dest_suffix: str | None,
-) -> str:
-    destination = _destination(sync, config)
-    base = resolve_endpoint_path(
-        config.volumes[destination.volume],
-        destination.subdir,
-    )
-    return posixpath.join(base, dest_suffix) if dest_suffix is not None else base
+def _repositories(sync: GitSyncConfig) -> list[Repository]:
+    return [
+        Repository(url=url, mirror_path=parsed.mirror_path)
+        for url, parsed in zip(sync.repositories, sync.urls, strict=True)
+    ]
 
 
 def describe_mirroring(
@@ -64,21 +50,16 @@ def describe_mirroring(
 
     The command itself carries a whole script, and would tell nobody anything.
     """
-    volume = host_volume(sync, config)
-    host = (
-        f" on {resolved_endpoints[volume.slug].server.host}"
-        if isinstance(volume, RemoteVolume)
-        else ""
-    )
-    destination = _destination_path(sync, config, dest_suffix)
+    host = host_suffix(sync, config, resolved_endpoints)
+    destination = resolve_destination_path(sync.destination, config, dest_suffix)
     source = _source_path(sync, config)
     but = f", except {', '.join(sync.exclude)}," if sync.exclude else ""
     return (
         (f"mirror the git repositories below {source}{but} into {destination}{host}",)
         if source is not None
         else tuple(
-            f"mirror {url} into {destination}/{parsed.mirror_path}{host}"
-            for url, parsed in zip(sync.repositories, sync.urls, strict=True)
+            f"mirror {repository.url} into {destination}/{repository.mirror_path}{host}"
+            for repository in _repositories(sync)
         )
     )
 
@@ -98,59 +79,36 @@ def mirror(
     """
     Mirror the repositories of *sync* into its destination.
 
-    A repository that fails does not keep the others from being mirrored, and the
-    result is then a non-zero exit. *dry_run* only says what would be mirrored.
-    *dest_suffix* and *link_dest* are where a snapshot mode has it write, and the
-    previous snapshot relative to that, as for rsync.
+    See :func:`~nbkp.syncengine.git.repositories.mirror_repositories`. *dest_suffix* and
+    *link_dest* are where a snapshot mode has it write, and the previous snapshot
+    relative to that, as for rsync.
 
     Raises the :class:`~nbkp.credentials.CredentialError` of a credential that cannot
     be retrieved, before anything runs.
     """
-    destination = _destination_path(sync, config, dest_suffix)
     # A preview signs in to nothing.
     credential_id = None if dry_run else sync.credential_id
-    return run_on_host(
-        script_command(
-            _PACKAGE,
-            "mirror.sh",
-            "preview" if dry_run else "run",
-            destination,
-            posixpath.normpath(posixpath.join(destination, link_dest))
-            if link_dest is not None
-            else "",
-            sync.urls[0].origin if credential_id is not None else "",
-            sync.username,
-            _source_path(sync, config) or "",
-            *sync.exclude,
-            *(
-                arg
-                for url, parsed in zip(sync.repositories, sync.urls, strict=True)
-                for arg in (url, parsed.mirror_path)
-            ),
-        ),
+    source = _source_path(sync, config)
+    return mirror_repositories(
+        SourceDirectory(source, sync.exclude)
+        if source is not None
+        else _repositories(sync),
         host_volume(sync, config),
+        resolve_destination_path(sync.destination, config, dest_suffix),
+        dry_run=dry_run,
+        link_dest=link_dest,
+        sign_in=(
+            SignIn(
+                server=sync.urls[0].origin,
+                username=sync.username,
+                password=SecretStr(credential_fn(credential_id)),
+            )
+            if credential_id is not None
+            else None
+        ),
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,
-        secrets=(
-            {_PASSWORD_VARIABLE: SecretStr(credential_fn(credential_id))}
-            if credential_id is not None
-            else {}
-        ),
         run_process=run_process,
-    )
-
-
-# As mirror.sh words it, in lines of their own.
-_KEPT_PREFIX = "kept "
-_KEPT_SUFFIX = ", which the sync no longer mirrors"
-
-
-def kept_mirrors(output: str) -> tuple[str, ...]:
-    """Return the mirrors that the *output* of :func:`mirror` says it only kept."""
-    return tuple(
-        line.removeprefix(_KEPT_PREFIX).removesuffix(_KEPT_SUFFIX)
-        for line in output.splitlines()
-        if line.startswith(_KEPT_PREFIX) and line.endswith(_KEPT_SUFFIX)
     )
 
 
@@ -172,13 +130,13 @@ def server_urls(sync: GitSyncConfig) -> tuple[str, ...]:
     return tuple(reversed(first.values()))
 
 
-def is_available(
+def check_service(
     sync: GitSyncConfig,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
-) -> bool:
+) -> ServiceAnswer:
     """
     Return whether a git server of *sync* answers, as seen from its host.
 
@@ -187,9 +145,12 @@ def is_available(
     and say nothing.
     """
     urls = server_urls(sync)
-    return not urls or succeeds_in_time(
-        script_command(_PACKAGE, "reachable.sh", *urls),
-        host_volume(sync, config),
-        resolved_endpoints,
-        run=run,
+    return ServiceAnswer.reachable(
+        answers=not urls
+        or a_server_answers(
+            urls,
+            host_volume(sync, config),
+            resolved_endpoints,
+            run=run,
+        ),
     )

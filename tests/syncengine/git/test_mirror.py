@@ -12,10 +12,10 @@ from nbkp.config import (
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.syncengine.git.mirror import (
     describe_mirroring,
-    kept_mirrors,
     required_programs,
     server_urls,
 )
+from nbkp.syncengine.git.repositories import kept_mirrors
 
 
 def _sync(*repositories: str) -> GitSyncConfig:

@@ -16,6 +16,7 @@ from enum import StrEnum
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    GithubSyncConfig,
     GitSyncConfig,
     RsyncSyncConfig,
     SnapshotMode,
@@ -28,7 +29,8 @@ from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args, resolve_dest_path
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.syncengine.command.command import build_command
-from nbkp.syncengine.git.mirror import describe_mirroring
+from nbkp.syncengine.git import mirror as git
+from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -153,7 +155,7 @@ def plan_sync(
     """
     sync = status.config
     dst = config.destination_endpoint(sync)
-    credentials = _planned_credentials(sync)
+    credentials = _planned_credentials(sync, config)
 
     def transfer(
         target: TransferTarget,
@@ -165,16 +167,7 @@ def plan_sync(
             _transfer_args(sync, config, resolved_endpoints, dest_suffix, link_dest),
             transfer_target=target,
             link_dest=link_dest,
-            summary=(
-                describe_mirroring(
-                    sync,
-                    config,
-                    resolved_endpoints=resolved_endpoints,
-                    dest_suffix=dest_suffix,
-                )
-                if isinstance(sync, GitSyncConfig)
-                else ()
-            ),
+            summary=_transfer_summary(sync, config, resolved_endpoints, dest_suffix),
         )
 
     if dst is None or dst.snapshot_mode == "none":
@@ -228,13 +221,44 @@ def plan_sync(
     )
 
 
-def _planned_credentials(sync: SyncConfig) -> Mapping[str, str]:
+def _transfer_summary(
+    sync: SyncConfig,
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+    dest_suffix: str | None,
+) -> tuple[str, ...]:
+    """Return what the sync's engine does; nothing when its command line tells."""
+    match sync:
+        case GitSyncConfig():
+            return git.describe_mirroring(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
+            )
+        case GithubSyncConfig():
+            return github.describe_mirroring(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
+            )
+        case _:
+            return ()
+
+
+def _planned_credentials(sync: SyncConfig, config: Config) -> Mapping[str, str]:
     """Return the name of each secret the engine gets, with its id."""
     match sync:
         case CommandSyncConfig():
             return sync.credentials
         case GitSyncConfig(credential_id=str() as credential_id):
             return {"the password": credential_id}
+        case GithubSyncConfig(service=service):
+            token_id = config.services[service].credential_id
+            return dict[str, str](
+                [("the token", token_id)] if token_id is not None else [],
+            )
         case _:
             return dict[str, str]()
 
@@ -258,6 +282,6 @@ def _transfer_args(
             )
         case CommandSyncConfig():
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
-        case GitSyncConfig():
+        case GitSyncConfig() | GithubSyncConfig():
             args = list[str]()
     return tuple(args)

@@ -83,8 +83,8 @@ from nbkp.remote.resolution import (
     resolve_proxy_chain,
 )
 from nbkp.syncengine.engines import (
-    has_availability_check,
-    is_available,
+    check_service,
+    has_service_check,
     required_programs,
 )
 
@@ -802,7 +802,8 @@ def _syncs_with_a_check(
         for slug, sync in syncs.items()
         if sync.enabled
         and (
-            has_availability_check(sync) or (sync.credential_ids and checks_credentials)
+            has_service_check(sync)
+            or (config.credential_ids_of(sync) and checks_credentials)
         )
     }
 
@@ -855,9 +856,10 @@ def _check_service(
     credential store may ask for is not left to the day the drive is there. One that is
     missing is then no problem yet, as a LUKS passphrase is not.
     """
+    retrieve = credential_fn if is_prefetchable(config.credential_provider) else None
     missing = (
-        _missing_credentials(sync, credential_fn)
-        if credential_fn is not None and is_prefetchable(config.credential_provider)
+        _missing_credentials(config.credential_ids_of(sync), retrieve)
+        if retrieve is not None
         else ()
     )
     runnable = all(ep.active for ep in endpoints) and not missing_programs(
@@ -866,7 +868,13 @@ def _check_service(
     )
     return (
         ServiceDiagnostics(
-            answers=is_available(sync, config, resolved_endpoints, run=run),
+            answer=check_service(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=retrieve if not missing else None,
+                run=run,
+            ),
             missing_credentials=missing,
         )
         if runnable
@@ -875,13 +883,13 @@ def _check_service(
 
 
 def _missing_credentials(
-    sync: SyncConfig,
+    credential_ids: Sequence[str],
     credential_fn: CredentialFn,
 ) -> tuple[str, ...]:
-    """Return the ids of the credentials of *sync* that cannot be retrieved."""
+    """Return those of *credential_ids* that cannot be retrieved."""
     return tuple(
         credential_id
-        for credential_id in sync.credential_ids
+        for credential_id in credential_ids
         if not _is_retrievable(credential_id, credential_fn)
     )
 

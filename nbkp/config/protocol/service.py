@@ -1,0 +1,28 @@
+"""The config models of services: what holds data outside nbkp's volumes."""
+
+from typing import Literal
+
+from pydantic import Field
+
+from nbkp.config.protocol.base import ConfigModel, Slug
+
+
+class GithubService(ConfigModel):
+    """A GitHub server, and the token that opens an account on it."""
+
+    slug: Slug
+    type: Literal["github"] = Field(..., description="GitHub")
+    url: str = Field(
+        default="https://github.com",
+        pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$",
+        description="Address of the server, for GitHub Enterprise Server",
+    )
+    credential_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Id that the access token has in the `credential-provider`. Without a"
+            " token, only public repositories can be seen, and only 60 requests an hour"
+            " are allowed"
+        ),
+    )

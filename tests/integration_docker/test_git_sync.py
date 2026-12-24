@@ -12,7 +12,8 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
-from nbkp.syncengine.git.mirror import is_available, mirror
+from nbkp.syncengine.git.mirror import check_service, mirror
+from nbkp.syncengine.service import ServiceState
 from tests._docker_fixtures import ssh_run
 
 
@@ -96,7 +97,8 @@ def test_whether_a_server_answers_is_asked_from_the_host(
     def available(url: str) -> bool:
         sync = GitSyncConfig(slug="s", destination="out", repositories=[url])
         config = _config(docker_ssh_endpoint, docker_remote_volume, tmp_path.name, sync)
-        return is_available(sync, config, resolve_all_endpoints(config))
+        answer = check_service(sync, config, resolve_all_endpoints(config))
+        return answer.state is ServiceState.READY
 
     assert available("ssh://127.0.0.1:22/a")
     assert not available("ssh://127.0.0.1:1/a")

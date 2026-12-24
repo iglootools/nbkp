@@ -411,22 +411,26 @@ Domain cores:
   its own: the `snapshots` commands are in `backup/`.
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
-  so that each one's dependencies stay apart. Engines do not import each other:
-  what they share sits beside them. That is running a command, streaming its
-  output, stopping it and handing it secrets (`process.py`), which its output is
-  cleared of (`masking.py`), doing so on a volume's host (`host.py`), asking a
-  question there with a time limit (`bounded.py`), and where an engine reads a
-  source that has snapshots (`paths.py`). `engines.py` sits above them and
-  answers what preflight asks of any sync: the programs it needs, and whether
-  its service answers.
+  so that each one's dependencies stay apart. Engines do not import each other,
+  `github/` aside: what they share sits beside them. That is running a command,
+  streaming its output, stopping it and handing it secrets (`process.py`), which
+  its output is cleared of (`masking.py`), doing so on a volume's host
+  (`host.py`), asking a question there with a time limit (`bounded.py`), and
+  where an engine reads a source that has snapshots (`paths.py`). `engines.py`
+  sits above them and answers what preflight asks of any sync: the programs it
+  needs, and whether its service answers (`service.py`).
   - `rsync/` builds the rsync command and runs it (`command.py`), and checks
     that a host's rsync is recent enough (`health.py`).
   - `command/` builds and runs the command of a command sync (`command.py`), and
     its `available-when` (`availability.py`).
-  - `git/` mirrors git repositories (`mirror.py`) with a shell script that runs
-    on the volumes' host (`mirror.sh`), and asks their servers whether they
-    answer (`reachable.sh`). `script.py`, beside the engines, sends such a
-    script to the host.
+  - `git/` mirrors git repositories (`mirror.py`), with code that takes any list
+    of them (`repositories.py`). A shell script does it on the volumes' host
+    (`mirror.sh`), and another asks servers whether they answer
+    (`reachable.sh`). `script.py`, beside the engines, sends such a script to
+    the host.
+  - `github/` finds the repositories of GitHub accounts (`api.py`, the only
+    module that imports PyGithub) and mirrors them (`engine.py`). It is the one
+    engine that builds on another, `git/`.
 
   `preflight/`, `sync/` and `sh/` build on it.
 

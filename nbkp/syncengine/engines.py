@@ -1,16 +1,21 @@
 """What nbkp asks of an engine before a run, whichever engine it is."""
 
 from nbkp.config import (
+    BaseSyncConfig,
     CommandSyncConfig,
     Config,
+    GithubSyncConfig,
     GitSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
+from nbkp.credentials import CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.git import mirror
+from nbkp.syncengine.github import engine as github
+from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 
 
 def required_programs(sync: SyncConfig) -> tuple[str, ...]:
@@ -24,38 +29,62 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
             return command.required_programs(sync)
         case GitSyncConfig():
             return mirror.required_programs(sync)
+        case GithubSyncConfig():
+            return github.required_programs(sync)
         case RsyncSyncConfig():
             return ()
 
 
-def has_availability_check(sync: SyncConfig) -> bool:
-    """Return whether :func:`is_available` has anything to run for *sync*."""
+def required_extra(sync: BaseSyncConfig) -> str | None:
+    """Return the optional extra nbkp must be installed with to run *sync*, if any."""
+    return github.EXTRA if isinstance(sync, GithubSyncConfig) else None
+
+
+def has_service_check(sync: SyncConfig) -> bool:
+    """Return whether :func:`check_service` has anything to run for *sync*."""
     match sync:
         case CommandSyncConfig():
             return bool(sync.available_when)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
+        case GithubSyncConfig():
+            return True
         case RsyncSyncConfig():
             return False
 
 
-def is_available(
+def check_service(
     sync: SyncConfig,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    credential_fn: CredentialFn | None = None,
     run: VolumeCommandRunner = run_on_volume,
-) -> bool:
-    """Return whether what *sync* talks to answers, as seen from its host."""
+) -> ServiceAnswer:
+    """
+    Return what the service *sync* talks to answers, as seen from its host.
+
+    Without *credential_fn*, whether it would take the credential is left open.
+    """
     match sync:
         case CommandSyncConfig():
-            return command_availability.is_available(
+            return ServiceAnswer.reachable(
+                answers=command_availability.is_available(
+                    sync,
+                    config,
+                    resolved_endpoints,
+                    run=run,
+                ),
+            )
+        case GitSyncConfig():
+            return mirror.check_service(sync, config, resolved_endpoints, run=run)
+        case GithubSyncConfig():
+            return github.check_service(
                 sync,
                 config,
                 resolved_endpoints,
+                credential_fn=credential_fn,
                 run=run,
             )
-        case GitSyncConfig():
-            return mirror.is_available(sync, config, resolved_endpoints, run=run)
         case RsyncSyncConfig():
-            return True
+            return SERVICE_READY

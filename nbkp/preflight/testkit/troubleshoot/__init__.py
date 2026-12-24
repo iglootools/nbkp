@@ -20,10 +20,12 @@ from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_st
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
     BTRFS_NOT_DETECTED,
     CREDENTIAL_MISSING,
+    ENGINE_EXTRA_MISSING,
     HOST_TOOL_ERRORS,
     PROGRAM_MISSING,
     RSYNC_MISSING,
     RSYNC_TOO_OLD,
+    SERVICE_REFUSED,
     SERVICE_UNAVAILABLE,
     TOOLS_MISSING,
 )
@@ -82,6 +84,8 @@ SCENARIOS: tuple[Scenario, ...] = (
     PROGRAM_MISSING,
     SERVICE_UNAVAILABLE,
     CREDENTIAL_MISSING,
+    ENGINE_EXTRA_MISSING,
+    SERVICE_REFUSED,
     BTRFS_NOT_DETECTED,
     BTRFS_MOUNT_ISSUES,
     TOOLS_MISSING,
@@ -133,6 +137,7 @@ def troubleshoot_config() -> Config:
             LAPTOP_SRC: SyncEndpoint(slug=LAPTOP_SRC, volume="laptop"),
             **{ep.slug: ep for s in SCENARIOS for ep in s.sync_endpoints},
         },
+        services={svc.slug: svc for s in SCENARIOS for svc in s.services},
         syncs={sync.slug: sync for s in SCENARIOS for sync in s.syncs},
     )
 
