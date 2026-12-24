@@ -88,8 +88,8 @@ The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 
 - **`UV_PROJECT_ENVIRONMENT`** keeps the container's venv from replacing the
-  host's `.venv`. An anonymous volume over `/app/.venv` protects it a second
-  time, and hides it from the container's imports.
+  host's `.venv`. An anonymous volume over `/app/.venv` also protects it, and
+  hides it from the container's imports.
 - **`UV_FROZEN`** keeps `uv sync` from rewriting the host's `uv.lock`.
 - **`UV_NO_SYNC`** keeps `uv run` from syncing again and installing the packages
   the entrypoint skips.
