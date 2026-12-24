@@ -12,7 +12,7 @@ class TestCredentialErrorMessage:
         ("error", "message"),
         [
             (
-                CredentialError(CredentialErrorKind.NOT_FOUND, passphrase_id="disk1"),
+                CredentialError(CredentialErrorKind.NOT_FOUND, credential_id="disk1"),
                 (
                     "No passphrase found in keyring for id 'disk1'."
                     " Store it with: keyring set nbkp disk1"
@@ -23,7 +23,7 @@ class TestCredentialErrorMessage:
             (
                 CredentialError(
                     CredentialErrorKind.NOT_FOUND,
-                    passphrase_id="my drive",
+                    credential_id="my drive",
                 ),
                 (
                     "No passphrase found in keyring for id 'my drive'."
@@ -46,7 +46,7 @@ class TestCredentialErrorMessage:
                 CredentialError(
                     CredentialErrorKind.EMPTY,
                     provider=CredentialProvider.ENV,
-                    passphrase_id="disk1",
+                    credential_id="disk1",
                 ),
                 (
                     "Credential provider 'env' returned an empty passphrase"

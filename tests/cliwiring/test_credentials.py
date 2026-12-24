@@ -3,14 +3,14 @@
 import typer
 from typer.testing import CliRunner
 
-from nbkp.cliwiring.credentials import prompt_passphrase
+from nbkp.cliwiring.credentials import prompt_credential
 
 _app = typer.Typer()
 
 
 @_app.command()
 def ask_passphrase() -> None:
-    typer.echo(f"got {prompt_passphrase('disk1')}")
+    typer.echo(f"got {prompt_credential('disk1')}")
 
 
 class TestPromptPassphrase:

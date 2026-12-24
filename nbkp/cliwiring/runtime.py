@@ -29,7 +29,7 @@ from pathlib import Path
 import typer
 from platformdirs import site_config_dir, user_config_dir
 
-from nbkp.cliwiring.credentials import prompt_passphrase
+from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.config import Config, ConfigDirFn, load_config
 from nbkp.credentials import CommandFn, PromptFn, run_captured
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
@@ -68,7 +68,7 @@ class Runtime:
     """The platform site config directory of an app."""
     run_credential_command: CommandFn = run_captured
     """Runs the ``command`` credential provider's command."""
-    prompt_passphrase: PromptFn = prompt_passphrase
+    prompt_credential: PromptFn = prompt_credential
     """Asks the operator for a passphrase (``prompt`` credential provider)."""
     local_user: Callable[[], str] = getpass.getuser
     """The orchestrator user named in suggested polkit rules."""

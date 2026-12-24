@@ -15,8 +15,8 @@ from nbkp.config import Config
 from nbkp.credentials import (
     CredentialError,
     CredentialErrorKind,
-    PassphrasePrefetch,
-    collect_passphrase_ids,
+    CredentialPrefetch,
+    collect_credential_uses,
     is_prefetchable,
 )
 from nbkp.policy import Severity
@@ -36,14 +36,14 @@ def credential_error_message(e: CredentialError) -> str:
             )
         case CredentialErrorKind.BACKEND_UNAVAILABLE:
             return (
-                f"Keyring backend unavailable for id '{e.passphrase_id}':"
+                f"Keyring backend unavailable for id '{e.credential_id}':"
                 f" {e.detail}. Unlock the keyring, configure a backend,"
                 " or switch to another credential-provider."
             )
         case CredentialErrorKind.NOT_FOUND:
             return (
-                f"No passphrase found in keyring for id '{e.passphrase_id}'."
-                f" Store it with: keyring set nbkp {shlex.quote(e.passphrase_id or '')}"
+                f"No passphrase found in keyring for id '{e.credential_id}'."
+                f" Store it with: keyring set nbkp {shlex.quote(e.credential_id or '')}"
                 " (the keyring command is not part of nbkp's install:"
                 " uv tool install keyring)"
             )
@@ -66,13 +66,13 @@ def credential_error_message(e: CredentialError) -> str:
         case CredentialErrorKind.EMPTY:
             return (
                 f"Credential provider '{e.provider}' returned an empty"
-                f" passphrase for id '{e.passphrase_id}'."
+                f" passphrase for id '{e.credential_id}'."
             )
 
 
 def keyring_status_json(
     cfg: Config,
-    results: list[PassphrasePrefetch],
+    results: list[CredentialPrefetch],
 ) -> dict[str, Any]:
     """
     Build ``credentials keyring-status -o json``.
@@ -81,7 +81,7 @@ def keyring_status_json(
     checked ahead of a run, whether it was available (and why not).
     """
     checked = is_prefetchable(cfg.credential_provider)
-    by_id = {r.passphrase_id: r for r in results}
+    by_id = {r.credential_id: r for r in results}
     return {
         "provider": cfg.credential_provider.value,
         "checked": checked,
@@ -90,12 +90,12 @@ def keyring_status_json(
                 "volumes": sorted(volumes),
                 **(_result_json(by_id[pid]) if pid in by_id else {}),
             }
-            for pid, volumes in sorted(collect_passphrase_ids(cfg).items())
+            for pid, volumes in sorted(collect_credential_uses(cfg).items())
         },
     }
 
 
-def _result_json(result: PassphrasePrefetch) -> dict[str, Any]:
+def _result_json(result: CredentialPrefetch) -> dict[str, Any]:
     error = result.error
     return {
         "available": result.success,
@@ -109,7 +109,7 @@ def _result_json(result: PassphrasePrefetch) -> dict[str, Any]:
 
 def build_keyring_status_table(
     cfg: Config,
-    results: list[PassphrasePrefetch],
+    results: list[CredentialPrefetch],
 ) -> Table:
     """Return the table of each passphrase id: its volumes, provider and status."""
     table = Table(title="Credential Status:")
@@ -121,7 +121,7 @@ def build_keyring_status_table(
         # Passphrase ids, slugs and error details are free-form: Text keeps
         # a bracket in them from being read as a style tag.
         table.add_row(
-            Text(result.passphrase_id),
+            Text(result.credential_id),
             Text(", ".join(result.volumes)),
             cfg.credential_provider.value,
             _status_text(result),
@@ -129,16 +129,16 @@ def build_keyring_status_table(
     return table
 
 
-def _status_text(result: PassphrasePrefetch) -> Text:
+def _status_text(result: CredentialPrefetch) -> Text:
     severity, label = _status(result)
     return Text(f"{severity_symbol(severity)} {label}", style=severity_style(severity))
 
 
-def _status(result: PassphrasePrefetch) -> tuple[Severity, str]:
+def _status(result: CredentialPrefetch) -> tuple[Severity, str]:
     match result:
-        case PassphrasePrefetch(success=True):
+        case CredentialPrefetch(success=True):
             return Severity.OK, "available"
-        case PassphrasePrefetch(error=CredentialError() as error):
+        case CredentialPrefetch(error=CredentialError() as error):
             return Severity.ERROR, f"missing ({credential_error_message(error)})"
         case _:
             return Severity.ERROR, "missing"

@@ -1,37 +1,37 @@
-"""Credential retrieval for LUKS passphrases."""
+"""Retrieving secrets from the configured credential provider."""
 
-from nbkp.credentials.passphrases import (
+from nbkp.credentials.retrieval import (
     CommandFn,
+    CredentialCache,
     CredentialError,
     CredentialErrorKind,
-    PassphraseCache,
-    PassphraseFn,
-    PassphrasePrefetch,
+    CredentialFn,
+    CredentialPrefetch,
     PromptFn,
     PromptNotSuppliedError,
-    build_passphrase_fn,
-    collect_passphrase_ids,
+    build_credential_fn,
+    collect_credential_uses,
     is_prefetchable,
     prefetch_count,
-    prefetch_passphrases,
-    retrieve_passphrase,
+    prefetch_credentials,
+    retrieve_credential,
     run_captured,
 )
 
 __all__ = [
     "CommandFn",
+    "CredentialCache",
     "CredentialError",
     "CredentialErrorKind",
-    "PassphraseCache",
-    "PassphraseFn",
-    "PassphrasePrefetch",
+    "CredentialFn",
+    "CredentialPrefetch",
     "PromptFn",
     "PromptNotSuppliedError",
-    "build_passphrase_fn",
-    "collect_passphrase_ids",
+    "build_credential_fn",
+    "collect_credential_uses",
     "is_prefetchable",
     "prefetch_count",
-    "prefetch_passphrases",
-    "retrieve_passphrase",
+    "prefetch_credentials",
+    "retrieve_credential",
     "run_captured",
 ]

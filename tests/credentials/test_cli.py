@@ -26,7 +26,7 @@ from nbkp.credentials import (
     CommandFn,
     CredentialError,
     CredentialErrorKind,
-    PassphrasePrefetch,
+    CredentialPrefetch,
 )
 from nbkp.credentials.output import keyring_status_json
 from tests.fakes import completed, fake_runtime
@@ -72,13 +72,13 @@ def _invoke(
 
 class TestKeyringStatusJson:
     def test_reports_availability_and_reason(self) -> None:
-        missing = PassphrasePrefetch(
+        missing = CredentialPrefetch(
             "disk[1]",
             ("usb",),
             success=False,
             error=CredentialError(
                 CredentialErrorKind.NOT_FOUND,
-                passphrase_id="disk[1]",
+                credential_id="disk[1]",
             ),
         )
 

@@ -5,7 +5,7 @@ The phases every command that touches the drives goes through, in order
 (:func:`managed_session`):
 
 1. take the run lock, when the command writes to a destination or mounts a drive;
-2. retrieve every configured passphrase (see :func:`credentials.prefetch_passphrases`);
+2. retrieve every configured passphrase (see :func:`credentials.prefetch_credentials`);
 3. unlock and mount the mount-managed volumes;
 4. run the command's own work, inside the ``with`` block;
 5. umount and lock the volumes, however the block ends;
@@ -29,11 +29,11 @@ from typing import Protocol
 from nbkp.config import Config
 from nbkp.credentials import (
     CommandFn,
-    PassphraseFn,
-    PassphrasePrefetch,
+    CredentialFn,
+    CredentialPrefetch,
     PromptFn,
-    build_passphrase_fn,
-    prefetch_passphrases,
+    build_credential_fn,
+    prefetch_credentials,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.observation import (
@@ -71,7 +71,7 @@ class SessionPorts(Protocol):
         ...
 
     @property
-    def prompt_passphrase(self) -> PromptFn:
+    def prompt_credential(self) -> PromptFn:
         """Ask the operator for a passphrase (``prompt`` credential provider)."""
         ...
 
@@ -95,7 +95,7 @@ class MountObserver:
     def on_prefetch_start(self, passphrase_id: str) -> None:
         """Note that the passphrase *passphrase_id* is about to be retrieved."""
 
-    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         """Note how retrieving *passphrase_id* went."""
 
     def on_mount_start(self, slug: str) -> None:
@@ -169,10 +169,10 @@ def managed_session(
             mounts_drives=mount and bool(managed_volumes(config, resolved)),
         ):
             stack.enter_context(ports.run_lock(ports.run_lock_path()))
-        passphrase_fn, cache = build_passphrase_fn(
+        passphrase_fn, cache = build_credential_fn(
             config.credential_provider,
             config.credential_command,
-            prompt=ports.prompt_passphrase,
+            prompt=ports.prompt_credential,
             environ=ports.environ,
             run=ports.run_credential_command,
         )
@@ -211,13 +211,13 @@ def _collecting(
 def managed_mount(
     config: Config,
     resolved: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     mount: bool = True,
     umount: bool = True,
     names: list[str] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, PassphrasePrefetch], None] | None = None,
+    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
     on_mount_start: Callable[[str], None] | None = None,
     on_mount_end: Callable[[str, MountResult], None] | None = None,
     on_umount_start: Callable[[str], None] | None = None,
@@ -243,10 +243,10 @@ def managed_mount(
     passphrase_fn:
         Callable that returns a passphrase for a given passphrase-id.
         The caller is responsible for cache management (see
-        ``credentials.build_passphrase_fn``).  Before any device is touched,
+        ``credentials.build_credential_fn``).  Before any device is touched,
         it is called once for *every* configured passphrase-id so that all
         credential-store access — and any approval it prompts for — happens
-        up front (see :func:`credentials.prefetch_passphrases`).
+        up front (see :func:`credentials.prefetch_credentials`).
     mount:
         When ``False`` (or no volumes have mount config), mounting and
         umounting are both skipped.
@@ -311,11 +311,11 @@ def managed_mount(
 def _mount_phase(
     config: Config,
     resolved: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     names: list[str] | None,
     on_prefetch_start: Callable[[str], None] | None,
-    on_prefetch_end: Callable[[str, PassphrasePrefetch], None] | None,
+    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
     on_mount_start: Callable[[str], None] | None,
     on_mount_end: Callable[[str, MountResult], None] | None,
     run: VolumeCommandRunner,
@@ -339,11 +339,11 @@ def mount_phase(
     config: Config,
     resolved: ResolvedEndpoints,
     *,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     run: VolumeCommandRunner = run_on_volume,
     names: list[str] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, PassphrasePrefetch], None] | None = None,
+    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
     on_mount_start: Callable[[str], None] | None = None,
     on_mount_end: Callable[[str, MountResult], None] | None = None,
 ) -> list[MountResult]:
@@ -360,7 +360,7 @@ def mount_phase(
     # Every configured passphrase, not only those *names* selects, so one
     # approval pass covers every drive.
     # See "Why prefetch every passphrase" in docs/internals.md.
-    prefetch_passphrases(
+    prefetch_credentials(
         config,
         passphrase_fn,
         on_prefetch_start=on_prefetch_start,

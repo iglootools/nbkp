@@ -9,11 +9,11 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import Config
 from nbkp.credentials import (
-    PassphrasePrefetch,
-    collect_passphrase_ids,
+    CredentialPrefetch,
+    collect_credential_uses,
     is_prefetchable,
-    prefetch_passphrases,
-    retrieve_passphrase,
+    prefetch_credentials,
+    retrieve_credential,
 )
 from nbkp.credentials.output import build_keyring_status_table, keyring_status_json
 
@@ -34,9 +34,9 @@ def keyring_status_cmd(
     # Same sweep as the one run/mount perform before touching any device, so
     # this command triggers exactly the approval prompts a run would — and,
     # like it, never prompts interactively for the ``prompt`` provider.
-    results = prefetch_passphrases(
+    results = prefetch_credentials(
         cfg,
-        lambda pid: retrieve_passphrase(
+        lambda pid: retrieve_credential(
             pid,
             cfg.credential_provider,
             cfg.credential_command,
@@ -53,8 +53,8 @@ def keyring_status_cmd(
         raise typer.Exit(1)
 
 
-def _print_human_status(cfg: Config, results: list[PassphrasePrefetch]) -> None:
-    if not collect_passphrase_ids(cfg):
+def _print_human_status(cfg: Config, results: list[CredentialPrefetch]) -> None:
+    if not collect_credential_uses(cfg):
         typer.echo("No encrypted volumes found.", err=True)
     elif not is_prefetchable(cfg.credential_provider):
         typer.echo(

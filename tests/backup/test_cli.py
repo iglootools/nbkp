@@ -20,7 +20,7 @@ from rich.console import Console
 from nbkp.backup.output.pipeline import abort_message, run_json
 from nbkp.backup.pipeline import PipelineResult
 from nbkp.cli import app
-from nbkp.cliwiring.credentials import prompt_passphrase
+from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.cliwiring.output_format import echo_json
 from nbkp.config import Config, CredentialProvider
 from nbkp.config.testkit import write_config
@@ -725,7 +725,7 @@ class TestPromptProvider:
         result = runner.invoke(
             app,
             ["run", "-c", str(config_path)],
-            obj=fake_runtime(run=run, prompt_passphrase=prompt_passphrase),
+            obj=fake_runtime(run=run, prompt_credential=prompt_credential),
             input="typed-secret\n",
         )
 

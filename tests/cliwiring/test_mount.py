@@ -96,7 +96,7 @@ class TestPassphrasePrompt:
         with lifecycle_session(
             config,
             {},
-            runtime=fake_runtime(prompt_passphrase=prompt),
+            runtime=fake_runtime(prompt_credential=prompt),
             enabled=True,
         ) as (passphrase_fn, progress):
             sessions.append(progress)

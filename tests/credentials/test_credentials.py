@@ -21,14 +21,14 @@ from nbkp.config import (
 )
 from nbkp.credentials import (
     CommandFn,
+    CredentialCache,
     CredentialError,
     CredentialErrorKind,
-    PassphraseCache,
     PromptNotSuppliedError,
-    collect_passphrase_ids,
+    collect_credential_uses,
     prefetch_count,
-    prefetch_passphrases,
-    retrieve_passphrase,
+    prefetch_credentials,
+    retrieve_credential,
 )
 
 
@@ -77,13 +77,13 @@ def use_keyring() -> Iterator[Callable[[KeyringBackend], None]]:
     keyring.set_keyring(previous)
 
 
-class TestRetrievePassphraseKeyring:
+class TestRetrieveCredentialKeyring:
     def test_returns_password_from_keyring(
         self,
         use_keyring: Callable[[KeyringBackend], None],
     ) -> None:
         use_keyring(_StoreKeyring({("nbkp", "disk1"): "secret123"}))
-        result = retrieve_passphrase("disk1", CredentialProvider.KEYRING)
+        result = retrieve_credential("disk1", CredentialProvider.KEYRING)
         assert result == "secret123"
 
     def test_raises_when_password_not_found(
@@ -92,7 +92,7 @@ class TestRetrievePassphraseKeyring:
     ) -> None:
         use_keyring(_StoreKeyring({("nbkp", "other"): "secret123"}))
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase("disk1", CredentialProvider.KEYRING)
+            retrieve_credential("disk1", CredentialProvider.KEYRING)
         assert excinfo.value.kind == CredentialErrorKind.NOT_FOUND
 
     @pytest.mark.parametrize(
@@ -109,7 +109,7 @@ class TestRetrievePassphraseKeyring:
     ) -> None:
         use_keyring(_StoreKeyring(error=backend_error))
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase("disk1", CredentialProvider.KEYRING)
+            retrieve_credential("disk1", CredentialProvider.KEYRING)
         assert excinfo.value.kind == CredentialErrorKind.BACKEND_UNAVAILABLE
 
     def test_raises_when_keyring_not_installed(self) -> None:
@@ -118,30 +118,30 @@ class TestRetrievePassphraseKeyring:
         with MonkeyPatch.context() as patch:
             patch.setitem(sys.modules, "keyring", None)
             with pytest.raises(CredentialError) as excinfo:
-                retrieve_passphrase("disk1", CredentialProvider.KEYRING)
+                retrieve_credential("disk1", CredentialProvider.KEYRING)
         assert excinfo.value.kind == CredentialErrorKind.NOT_INSTALLED
 
 
-class TestRetrievePassphrasePrompt:
+class TestRetrieveCredentialPrompt:
     def test_returns_prompted_value(self) -> None:
         asked: list[str] = []
 
-        def prompt(passphrase_id: str) -> str:
-            asked.append(passphrase_id)
+        def prompt(credential_id: str) -> str:
+            asked.append(credential_id)
             return "typed-secret"
 
-        result = retrieve_passphrase("disk1", CredentialProvider.PROMPT, prompt=prompt)
+        result = retrieve_credential("disk1", CredentialProvider.PROMPT, prompt=prompt)
         assert result == "typed-secret"
         assert asked == ["disk1"]
 
     def test_missing_prompt_function_raises(self) -> None:
         with pytest.raises(PromptNotSuppliedError):
-            retrieve_passphrase("disk1", CredentialProvider.PROMPT)
+            retrieve_credential("disk1", CredentialProvider.PROMPT)
 
 
-class TestRetrievePassphraseEnv:
+class TestRetrieveCredentialEnv:
     def test_returns_env_value(self) -> None:
-        result = retrieve_passphrase(
+        result = retrieve_credential(
             "disk1",
             CredentialProvider.ENV,
             environ={"NBKP_PASSPHRASE_DISK1": "env-secret"},
@@ -149,7 +149,7 @@ class TestRetrievePassphraseEnv:
         assert result == "env-secret"
 
     def test_converts_hyphens_to_underscores(self) -> None:
-        result = retrieve_passphrase(
+        result = retrieve_credential(
             "my-disk",
             CredentialProvider.ENV,
             environ={"NBKP_PASSPHRASE_MY_DISK": "env-secret"},
@@ -161,7 +161,7 @@ class TestRetrievePassphraseEnv:
 
     def test_raises_when_env_not_set(self) -> None:
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase("disk1", CredentialProvider.ENV, environ={})
+            retrieve_credential("disk1", CredentialProvider.ENV, environ={})
         assert excinfo.value.kind == CredentialErrorKind.ENV_UNSET
         assert excinfo.value.env_var == passphrase_env_var("disk1")
 
@@ -181,11 +181,11 @@ def _command_runner(
     return ran, run
 
 
-class TestRetrievePassphraseCommand:
+class TestRetrieveCredentialCommand:
     def test_returns_command_output(self) -> None:
         ran, run = _command_runner(stdout="cmd-secret\n")
 
-        result = retrieve_passphrase(
+        result = retrieve_credential(
             "disk1",
             CredentialProvider.COMMAND,
             command_template=["pass", "show", "nbkp/{id}"],
@@ -198,7 +198,7 @@ class TestRetrievePassphraseCommand:
     def test_replaces_id_in_template(self) -> None:
         ran, run = _command_runner(stdout="secret")
 
-        retrieve_passphrase(
+        retrieve_credential(
             "my-drive",
             CredentialProvider.COMMAND,
             command_template=["op", "read", "op://vault/{id}/password"],
@@ -210,7 +210,7 @@ class TestRetrievePassphraseCommand:
     def test_expands_tilde_in_the_program_only(self) -> None:
         ran, run = _command_runner(stdout="secret")
 
-        retrieve_passphrase(
+        retrieve_credential(
             "disk1",
             CredentialProvider.COMMAND,
             command_template=["~/bin/get-pass", "~{id}"],
@@ -223,7 +223,7 @@ class TestRetrievePassphraseCommand:
         _, run = _command_runner(returncode=1, stderr="not found")
 
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase(
+            retrieve_credential(
                 "disk1",
                 CredentialProvider.COMMAND,
                 command_template=["pass", "show", "nbkp/{id}"],
@@ -233,7 +233,7 @@ class TestRetrievePassphraseCommand:
 
     def test_default_runner_captures_stdout(self) -> None:
         """The real runner, with a harmless command: stdout is the secret."""
-        result = retrieve_passphrase(
+        result = retrieve_credential(
             "disk1",
             CredentialProvider.COMMAND,
             command_template=["printf", "%s\\n", "secret-{id}"],
@@ -256,7 +256,7 @@ class TestRetrievePassphraseCommand:
     ) -> None:
         _, run = _command_runner(stdout=stdout)
 
-        result = retrieve_passphrase(
+        result = retrieve_credential(
             "disk1",
             CredentialProvider.COMMAND,
             command_template=["pass", "show", "nbkp/{id}"],
@@ -268,7 +268,7 @@ class TestRetrievePassphraseCommand:
     def test_raises_when_executable_missing(self) -> None:
         """The real runner, with a command that does not exist."""
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase(
+            retrieve_credential(
                 "disk1",
                 CredentialProvider.COMMAND,
                 command_template=["nbkp-no-such-executable", "{id}"],
@@ -278,20 +278,20 @@ class TestRetrievePassphraseCommand:
 
     def test_raises_when_no_command_template(self) -> None:
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase("disk1", CredentialProvider.COMMAND)
+            retrieve_credential("disk1", CredentialProvider.COMMAND)
         assert excinfo.value.kind == CredentialErrorKind.COMMAND_MISSING
 
 
-class TestRetrievePassphraseEmpty:
+class TestRetrieveCredentialEmpty:
     def test_empty_env_var_is_rejected(self) -> None:
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase(
+            retrieve_credential(
                 "disk1",
                 CredentialProvider.ENV,
                 environ={"NBKP_PASSPHRASE_DISK1": ""},
             )
         assert excinfo.value.kind == CredentialErrorKind.EMPTY
-        assert (excinfo.value.provider, excinfo.value.passphrase_id) == (
+        assert (excinfo.value.provider, excinfo.value.credential_id) == (
             CredentialProvider.ENV,
             "disk1",
         )
@@ -301,7 +301,7 @@ class TestRetrievePassphraseEmpty:
         _, run = _command_runner(stdout=stdout)
 
         with pytest.raises(CredentialError) as excinfo:
-            retrieve_passphrase(
+            retrieve_credential(
                 "disk1",
                 CredentialProvider.COMMAND,
                 command_template=["pass", "show", "nbkp/{id}"],
@@ -311,9 +311,9 @@ class TestRetrievePassphraseEmpty:
         assert excinfo.value.provider == CredentialProvider.COMMAND
 
 
-class TestPassphraseCache:
+class TestCredentialCache:
     def test_caches_on_first_call(self) -> None:
-        cache = PassphraseCache()
+        cache = CredentialCache()
         calls = 0
 
         def retrieve(pid: str) -> str:
@@ -328,7 +328,7 @@ class TestPassphraseCache:
         assert calls == 1
 
     def test_different_ids_cached_separately(self) -> None:
-        cache = PassphraseCache()
+        cache = CredentialCache()
 
         def retrieve(pid: str) -> str:
             return f"secret-{pid}"
@@ -337,7 +337,7 @@ class TestPassphraseCache:
         assert cache.get_or_retrieve("disk2", retrieve) == "secret-disk2"
 
     def test_clear_removes_all(self) -> None:
-        cache = PassphraseCache()
+        cache = CredentialCache()
         calls = 0
 
         def retrieve(_pid: str) -> str:
@@ -383,47 +383,47 @@ def _cfg(
     )
 
 
-class TestCollectPassphraseIds:
+class TestCollectCredentialUses:
     def test_groups_volumes_sharing_an_id(self) -> None:
         cfg = _cfg(encrypted={"a": "shared", "b": "shared", "c": "own"})
-        assert collect_passphrase_ids(cfg) == {"shared": ["a", "b"], "own": ["c"]}
+        assert collect_credential_uses(cfg) == {"shared": ["a", "b"], "own": ["c"]}
 
     def test_ignores_unencrypted_and_unmanaged_volumes(self) -> None:
         cfg = _cfg(encrypted={"a": "only"}, plain=["b"])
-        assert collect_passphrase_ids(cfg) == {"only": ["a"]}
+        assert collect_credential_uses(cfg) == {"only": ["a"]}
 
     def test_empty_without_encrypted_volumes(self) -> None:
-        assert collect_passphrase_ids(_cfg(plain=["a"])) == {}
+        assert collect_credential_uses(_cfg(plain=["a"])) == {}
 
 
-class TestPrefetchPassphrases:
+class TestPrefetchCredentials:
     def test_retrieves_every_configured_id_once(self) -> None:
         cfg = _cfg(encrypted={"a": "shared", "b": "shared", "c": "own"})
         seen: list[str] = []
 
-        def passphrase_fn(pid: str) -> str:
+        def credential_fn(pid: str) -> str:
             seen.append(pid)
             return "secret"
 
-        results = prefetch_passphrases(cfg, passphrase_fn)
+        results = prefetch_credentials(cfg, credential_fn)
         # Deduplicated by passphrase-id and ordered by id.
         assert seen == ["own", "shared"]
-        assert [r.passphrase_id for r in results] == ["own", "shared"]
+        assert [r.credential_id for r in results] == ["own", "shared"]
         assert all(r.success for r in results)
         assert [r.volumes for r in results] == [("c",), ("a", "b")]
 
     def test_failure_is_reported_not_raised(self) -> None:
         cfg = _cfg(encrypted={"a": "present", "b": "absent"})
 
-        def passphrase_fn(pid: str) -> str:
+        def credential_fn(pid: str) -> str:
             if pid == "absent":
                 raise CredentialError(
                     CredentialErrorKind.NOT_FOUND,
-                    passphrase_id=pid,
+                    credential_id=pid,
                 )
             return "secret"
 
-        results = {r.passphrase_id: r for r in prefetch_passphrases(cfg, passphrase_fn)}
+        results = {r.credential_id: r for r in prefetch_credentials(cfg, credential_fn)}
         assert results["present"].success
         assert results["present"].error is None
         assert not results["absent"].success
@@ -435,11 +435,11 @@ class TestPrefetchPassphrases:
         cfg = _cfg(provider=CredentialProvider.PROMPT, encrypted={"a": "id"})
         calls: list[str] = []
 
-        def passphrase_fn(passphrase_id: str) -> str:
-            calls.append(passphrase_id)
+        def credential_fn(credential_id: str) -> str:
+            calls.append(credential_id)
             return "unused"
 
-        assert prefetch_passphrases(cfg, passphrase_fn) == []
+        assert prefetch_credentials(cfg, credential_fn) == []
         assert calls == []
         assert prefetch_count(cfg) == 0
 
@@ -457,7 +457,7 @@ class TestPrefetchPassphrases:
     ) -> None:
         cfg = _cfg(provider=provider, encrypted={"a": "id"})
         assert prefetch_count(cfg) == 1
-        assert [r.passphrase_id for r in prefetch_passphrases(cfg, lambda _: "s")] == [
+        assert [r.credential_id for r in prefetch_credentials(cfg, lambda _: "s")] == [
             "id",
         ]
 
@@ -466,7 +466,7 @@ class TestPrefetchPassphrases:
         started: list[str] = []
         ended: list[tuple[str, bool]] = []
 
-        prefetch_passphrases(
+        prefetch_credentials(
             cfg,
             lambda _: "secret",
             on_prefetch_start=started.append,
@@ -479,16 +479,16 @@ class TestPrefetchPassphrases:
         """Prefetch + unlock must hit the credential store once per id."""
         cfg = _cfg(encrypted={"a": "id"})
         retrievals: list[str] = []
-        cache = PassphraseCache()
+        cache = CredentialCache()
 
-        def passphrase_fn(pid: str) -> str:
+        def credential_fn(pid: str) -> str:
             return cache.get_or_retrieve(pid, lambda p: (retrievals.append(p), "s")[1])
 
-        prefetch_passphrases(cfg, passphrase_fn)
-        passphrase_fn("id")  # what mount_volume does at unlock time
+        prefetch_credentials(cfg, credential_fn)
+        credential_fn("id")  # what mount_volume does at unlock time
         assert retrievals == ["id"]
 
     def test_no_encrypted_volumes_is_a_noop(self) -> None:
         cfg = _cfg(plain=["a"])
-        assert prefetch_passphrases(cfg, lambda _: "s") == []
+        assert prefetch_credentials(cfg, lambda _: "s") == []
         assert prefetch_count(cfg) == 0

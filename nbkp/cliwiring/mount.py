@@ -19,7 +19,7 @@ from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config
-from nbkp.credentials import PassphraseFn, PassphrasePrefetch, build_passphrase_fn
+from nbkp.credentials import CredentialFn, CredentialPrefetch, build_credential_fn
 from nbkp.disks import (
     MountedSession,
     MountObservation,
@@ -63,7 +63,7 @@ def lifecycle_session(
     names: list[str] | None = None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     umounting: bool = True,
-) -> Generator[tuple[PassphraseFn, LifecycleProgress]]:
+) -> Generator[tuple[CredentialFn, LifecycleProgress]]:
     """
     Yield the passphrase function and progress bars for a mount lifecycle.
 
@@ -82,9 +82,9 @@ def lifecycle_session(
     def prompt(passphrase_id: str) -> str:
         # The prompt fires at unlock, under the live mount bar.
         with progress.hidden():
-            return runtime.prompt_passphrase(passphrase_id)
+            return runtime.prompt_credential(passphrase_id)
 
-    passphrase_fn, cache = build_passphrase_fn(
+    passphrase_fn, cache = build_credential_fn(
         cfg.credential_provider,
         cfg.credential_command,
         prompt=prompt,
@@ -117,7 +117,7 @@ class MountProgressObserver(MountObserver):
         self.progress.on_prefetch_start(passphrase_id)
 
     @override
-    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         """Record the credential load's outcome."""
         self.progress.on_prefetch_end(passphrase_id, result)
 
@@ -162,9 +162,9 @@ def hiding_progress(runtime: Runtime, progress: LifecycleProgress) -> Runtime:
 
     def prompt(passphrase_id: str) -> str:
         with progress.hidden():
-            return runtime.prompt_passphrase(passphrase_id)
+            return runtime.prompt_credential(passphrase_id)
 
-    return replace(runtime, prompt_passphrase=prompt)
+    return replace(runtime, prompt_credential=prompt)
 
 
 @contextmanager
