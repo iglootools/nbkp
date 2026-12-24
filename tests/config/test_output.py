@@ -164,7 +164,7 @@ class TestFormatValidationProblem:
     ) -> None:
         assert format_validation_problem(kind, ctx) == text
 
-    def test_a_config_validation_error_is_worded_at_the_edge(self) -> None:
+    def test_a_config_validation_error_is_worded_in_the_cli(self) -> None:
         with pytest.raises(ValidationError) as exc:
             Config.model_validate(
                 {"syncs": {"s": {"source": "x", "destination": "y"}}},

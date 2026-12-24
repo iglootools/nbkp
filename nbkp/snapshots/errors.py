@@ -54,7 +54,7 @@ class SnapshotOutOfOrderError(SnapshotOperationError):
 
     Snapshot names are timestamps, so this means the clock is behind (or has not
     moved since the latest snapshot). ``latest`` names the latest snapshot; the
-    message users see is rendered at the edge.
+    message users see is rendered in the CLI.
     """
 
     def __init__(self, op: SnapshotOp, path: str, latest: str) -> None:

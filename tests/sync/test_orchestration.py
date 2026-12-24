@@ -64,7 +64,7 @@ class TestRunAllSyncs:
         assert results[0].failure == SyncFailureKind.INACTIVE
 
     def test_skipped_sync_carries_its_preflight_errors_as_kinds(self) -> None:
-        """The reason leaves the core as error kinds, worded at the edge."""
+        """The reason leaves the core as error kinds, worded in the CLI."""
         config = make_local_config()
         _, sync_statuses = inactive_statuses(config)
 
