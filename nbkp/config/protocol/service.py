@@ -62,5 +62,51 @@ class RcloneService(BaseService):
     )
 
 
-Service = Annotated[GithubService | RcloneService, Field(discriminator="type")]
+class DatabaseService(BaseService):
+    """A database server, and the user that may dump what is on it."""
+
+    type: Literal["postgresql", "mysql", "mariadb"] = Field(
+        ...,
+        description="The database, which decides the tools that dump it",
+    )
+    host: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_.:/%-]+$",
+        description=(
+            "Address of the server, as seen from the host that holds the sync's"
+            " destination. Without it, that host itself, through a local socket"
+        ),
+    )
+    port: int | None = Field(
+        default=None,
+        ge=1,
+        le=65535,
+        description="Port of the server, when not the usual one",
+    )
+    user: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Database user to sign in as. Without it, the tool's own default",
+    )
+    credential_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Id that the user's password has in the `credential-provider`. Without it,"
+            " the tools use your own setup, such as `~/.pgpass` or `~/.my.cnf`"
+        ),
+    )
+
+    @property
+    def address(self) -> str:
+        """Return where the server is, for display."""
+        user = f"{self.user}@" if self.user is not None else ""
+        port = f":{self.port}" if self.port is not None else ""
+        return f"{user}{self.host or 'localhost'}{port}"
+
+
+Service = Annotated[
+    GithubService | RcloneService | DatabaseService,
+    Field(discriminator="type"),
+]
 """Any service."""

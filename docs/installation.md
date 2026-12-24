@@ -24,6 +24,9 @@ first config and run it.
   destination
 - [rclone](https://rclone.org/install/) (only for rclone syncs), on the host
   that holds their endpoint
+- The dump tools of your databases (only for database syncs), on the host that
+  holds their destination: see
+  [Database Sync](./config-reference.md#syncsslug--database-sync)
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the

@@ -32,10 +32,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from rich.console import Console
 
-from nbkp.config.protocol.service import GithubService, RcloneService
+from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
     CommandSyncConfig,
+    DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
@@ -120,14 +121,14 @@ volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
 services:
-  <slug>: <GithubService | RcloneService>
+  <slug>: <GithubService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
   <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | RcloneSyncConfig
-          | CommandSyncConfig>
+          | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -376,6 +377,67 @@ syncs:
 - **Owners, permissions and empty directories are not copied** by default. See rclone's
   `--metadata` and `--create-empty-src-dirs`.
 - `nbkp sh` does not support rclone syncs yet."""
+
+_DATABASE_SERVICE_NOTES = """\
+```yaml
+services:
+  app-db:
+    type: postgresql
+    user: backup
+    credential-id: app-db
+```
+
+Store the password with `keyring set nbkp app-db`, or as your `credential-provider`
+expects. nbkp hands it to the tools in the environment of their processes, and writes it
+to no file. MySQL's and MariaDB's tools prefer a password in `~/.my.cnf` on that host,
+if there is one. Settings nbkp has no field for, such as TLS, go into the tools' own
+configuration files."""
+
+_DATABASE_SYNC_NOTES = """\
+A database sync has `type: database`. It dumps the databases of a server, or SQLite
+files, each into a file of its own:
+
+```yaml
+syncs:
+  app-dump:
+    type: database
+    service: app-db
+    destination: db-dumps
+  home-assistant:
+    type: database
+    source: home-assistant
+    databases: [home-assistant_v2.db]
+    destination: ha-dumps
+```
+
+| Database | Tools the host needs | Restore with |
+|---|---|---|
+| PostgreSQL | `pg_dump`, `pg_dumpall`, `psql`, `pg_isready` | `pg_restore --create` |
+| MySQL | `mysqldump`, `mysql` | `mysql` |
+| MariaDB | `mariadb-dump`, `mariadb` | `mariadb` |
+| SQLite | `sqlite3` | a copy |
+
+- **Each dump is named after its database**: `<name>.dump` for PostgreSQL, `<name>.sql`
+  for MySQL and MariaDB, and the path of the original file for SQLite. PostgreSQL's
+  roles are in `roles.sql`: restore them first, with `psql`.
+- **The tools run on the host that holds the destination.** The password reaches a
+  remote host only with `allow-remote: true`.
+- **A dump is consistent, while the database stays in use.** For MySQL and MariaDB that
+  is true of InnoDB tables only, and nbkp warns when there are MyISAM or Aria ones.
+- **A dump that fails leaves the last good one**, and does not stop the others. The sync
+  then fails.
+- **A database that is gone keeps its last dump**, except in hard-link snapshots, which
+  hold only what their run dumped.
+- **PostgreSQL's roles are dumped with the hashes of their passwords**, which takes a
+  superuser or a user with `pg_read_all_data`. Set `roles: false` where the user may not
+  read them, as with most hosted servers.
+- **`pg_dump` must be at least as recent as the server.**
+- **MySQL and MariaDB accounts are not dumped**, nor any other of the server's own
+  databases.
+- **When the server does not answer, the sync is skipped**, like one whose drive is
+  absent. When it refuses the password, that is an error.
+- **Dumps can be read by their owner only** (`0600`), since they hold all the data.
+- `nbkp sh` does not support database syncs yet."""
 
 _COMMAND_SYNC_NOTES = """\
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -729,6 +791,12 @@ def _services_section() -> str:
             RcloneService,
             _RCLONE_SERVICE_NOTES,
         ),
+        "---",
+        _table_section(
+            "`services.<slug>` — Database Server",
+            DatabaseService,
+            _DATABASE_SERVICE_NOTES,
+        ),
     )
 
 
@@ -764,6 +832,12 @@ def _syncs_section() -> str:
             "`syncs.<slug>` — rclone Sync",
             RcloneSyncConfig,
             _RCLONE_SYNC_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`syncs.<slug>` — Database Sync",
+            DatabaseSyncConfig,
+            _DATABASE_SYNC_NOTES,
         ),
         "---",
         _table_section(

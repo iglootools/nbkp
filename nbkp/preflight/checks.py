@@ -506,7 +506,7 @@ def _programs_on(
         dict.fromkeys(
             program
             for sync in _syncs_on(config, vol_slugs, syncs)
-            for program in required_programs(sync)
+            for program in required_programs(sync, config)
         ),
     )
 
@@ -863,7 +863,7 @@ def _check_service(
         else ()
     )
     runnable = all(ep.active for ep in endpoints) and not missing_programs(
-        sync,
+        required_programs(sync, config),
         endpoints,
     )
     return (
@@ -926,6 +926,7 @@ def _sync_statuses(
                 else None
             ),
             selected_syncs=syncs,
+            programs=required_programs(sync, config),
             dry_run=dry_run,
             service=services.get(slug),
         )

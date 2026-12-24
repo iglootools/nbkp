@@ -57,14 +57,14 @@ volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
 services:
-  <slug>: <GithubService | RcloneService>
+  <slug>: <GithubService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
   <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | RcloneSyncConfig
-          | CommandSyncConfig>
+          | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -400,6 +400,32 @@ On the host that holds the sync's endpoint:
 
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
+
+---
+
+#### `services.<slug>` — Database Server
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"postgresql"` \| `"mysql"` \| `"mariadb"` | **required** | The database, which decides the tools that dump it |
+| `credential-id` | string | `null` | Id that the user's password has in the `credential-provider`. Without it, the tools use your own setup, such as `~/.pgpass` or `~/.my.cnf` |
+| `host` | string | `null` | Address of the server, as seen from the host that holds the sync's destination. Without it, that host itself, through a local socket |
+| `port` | integer (>= 1, <= 65535) | `null` | Port of the server, when not the usual one |
+| `user` | string | `null` | Database user to sign in as. Without it, the tool's own default |
+
+```yaml
+services:
+  app-db:
+    type: postgresql
+    user: backup
+    credential-id: app-db
+```
+
+Store the password with `keyring set nbkp app-db`, or as your `credential-provider`
+expects. nbkp hands it to the tools in the environment of their processes, and writes it
+to no file. MySQL's and MariaDB's tools prefer a password in `~/.my.cnf` on that host,
+if there is one. Settings nbkp has no field for, such as TLS, go into the tools' own
+configuration files.
 <!-- END CONFIGREF:SERVICES -->
 <!-- rumdl-enable -->
 
@@ -433,7 +459,7 @@ handles `vanished-files` and the other rsync exits the same way.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `github`, `rclone` or `command` |
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `github`, `rclone`, `database` or `command` |
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -650,7 +676,7 @@ syncs:
 | `destination` | string | `null` | Sync endpoint to copy the service's files into |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | **required** | Slug of the `services` entry the sync reads from or writes to |
+| `service` | string | **required** | Slug of the `services` entry to write to or read from |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
@@ -695,6 +721,66 @@ syncs:
 - **Owners, permissions and empty directories are not copied** by default. See rclone's
   `--metadata` and `--create-empty-src-dirs`.
 - `nbkp sh` does not support rclone syncs yet.
+
+---
+
+#### `syncs.<slug>` — Database Sync
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"database"` | `"database"` | What moves the data: the dump tools of the database |
+| `source` | string | `null` | Sync endpoint that holds SQLite files |
+| `destination` | string | **required** | Sync endpoint the dumps go into |
+| `enabled` | boolean | `true` | Whether this sync is active |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `service` | string | `null` | Slug of the `services` entry of the server. Give this or `source` |
+| `databases` | list of strings | `[]` | Names of the databases to dump. Without any, every one the user may connect to, except those of the server itself. For SQLite, the paths of the files below `source`, which must be listed |
+| `roles` | boolean | `true` | PostgreSQL only: also dump the roles and tablespaces, which are in no database. It takes a superuser, or a user with `pg_read_all_data` |
+
+A database sync has `type: database`. It dumps the databases of a server, or SQLite
+files, each into a file of its own:
+
+```yaml
+syncs:
+  app-dump:
+    type: database
+    service: app-db
+    destination: db-dumps
+  home-assistant:
+    type: database
+    source: home-assistant
+    databases: [home-assistant_v2.db]
+    destination: ha-dumps
+```
+
+| Database | Tools the host needs | Restore with |
+|---|---|---|
+| PostgreSQL | `pg_dump`, `pg_dumpall`, `psql`, `pg_isready` | `pg_restore --create` |
+| MySQL | `mysqldump`, `mysql` | `mysql` |
+| MariaDB | `mariadb-dump`, `mariadb` | `mariadb` |
+| SQLite | `sqlite3` | a copy |
+
+- **Each dump is named after its database**: `<name>.dump` for PostgreSQL, `<name>.sql`
+  for MySQL and MariaDB, and the path of the original file for SQLite. PostgreSQL's
+  roles are in `roles.sql`: restore them first, with `psql`.
+- **The tools run on the host that holds the destination.** The password reaches a
+  remote host only with `allow-remote: true`.
+- **A dump is consistent, while the database stays in use.** For MySQL and MariaDB that
+  is true of InnoDB tables only, and nbkp warns when there are MyISAM or Aria ones.
+- **A dump that fails leaves the last good one**, and does not stop the others. The sync
+  then fails.
+- **A database that is gone keeps its last dump**, except in hard-link snapshots, which
+  hold only what their run dumped.
+- **PostgreSQL's roles are dumped with the hashes of their passwords**, which takes a
+  superuser or a user with `pg_read_all_data`. Set `roles: false` where the user may not
+  read them, as with most hosted servers.
+- **`pg_dump` must be at least as recent as the server.**
+- **MySQL and MariaDB accounts are not dumped**, nor any other of the server's own
+  databases.
+- **When the server does not answer, the sync is skipped**, like one whose drive is
+  absent. When it refuses the password, that is an error.
+- **Dumps can be read by their owner only** (`0600`), since they hold all the data.
+- `nbkp sh` does not support database syncs yet.
 
 ---
 

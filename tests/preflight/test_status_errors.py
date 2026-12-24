@@ -184,6 +184,7 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
             ),
         ),
         selected_syncs={"s": sync},
+        programs=(),
         dry_run=False,
     )
 

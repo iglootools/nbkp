@@ -60,6 +60,12 @@ behavior.
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
   - Two exports cannot overlap, and an import that finds nothing deletes nothing
+- **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
+  their own tools (`type: database`), each into a file of its own
+  - Every database of a server, new ones included, or only those you list
+  - Consistent while the database stays in use, and a dump that fails leaves the
+    last good one
+  - The password comes from the credential provider, and is written to no file
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -222,12 +228,12 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
   macOS openrsync)
-- **Programs of command, git, GitHub and rclone syncs**: checks that they are
-  installed on the host. A missing one, or a missing rsync, blocks only the
-  syncs that need it
-- **Services that syncs depend on**: checks that a git server, GitHub or cloud
-  storage answers, or runs a command of yours for a command sync
-  (`available-when`), and skips the sync when it does not
+- **Programs of command, git, GitHub, rclone and database syncs**: checks that
+  they are installed on the host. A missing one, or a missing rsync, blocks only
+  the syncs that need it
+- **Services that syncs depend on**: checks that a git server, GitHub, cloud
+  storage or a database server answers, or runs a command of yours for a command
+  sync (`available-when`), and skips the sync when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
