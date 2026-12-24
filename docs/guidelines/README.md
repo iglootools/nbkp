@@ -3,8 +3,8 @@
 What every change to nbkp must respect beyond the shared
 [iglootools guidelines](https://github.com/iglootools/common/blob/main/guidelines/README.md):
 where the conventions for particular areas live, where nbkp departs from the
-shared rules, the rules it adds, and which documents each kind of change
-updates. Read it before any change; it overrides the shared guidelines as
+shared rules, and the rules it adds. Read it before any change; it overrides the
+shared guidelines as
 [applying-the-guidelines.md › Precedence](https://github.com/iglootools/common/blob/main/guidelines/applying-the-guidelines.md#precedence)
 describes.
 
@@ -18,7 +18,6 @@ describes.
 - [Rules](#rules)
   - [Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
   - [Mirror a change to `run` or the sync logic in `sh`](#mirror-a-change-to-run-or-the-sync-logic-in-sh)
-- [Documentation](#documentation)
 <!-- tocstop -->
 
 ## Area conventions
@@ -97,14 +96,3 @@ wrote down reads as a bug in one of them.
   as
   [cli.md › Provide preflight checks](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#provide-preflight-checks-and-troubleshooting-commands)
   describes.
-
-## Documentation
-
-| A change to | Updates |
-|---|---|
-| a command or option | `docs/cli-reference.md` (`mise run clidocs`), `features.md`, `usage.md`, and [cli.md](cli.md) when it adds or retires an exception |
-| a config field or the config schema | `docs/config-reference.md` (`mise run configdocs`, then what `build-scripts/configdocs.py` cannot derive from the models), `features.md`, `usage.md` |
-| an entity, an invariant, or a rule about ordering, availability or snapshots | `domain.md` |
-| a module or the layering | `architecture.md` and the import-linter contracts, as [python.md › Module Boundaries](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#module-boundaries) describes; `mise run depgraph` |
-| a workflow job | its `ci-*` task, as [mise.md › Give each workflow job one `ci-*` task](https://github.com/iglootools/common/blob/main/guidelines/project-setup/mise.md#give-each-workflow-job-one-ci--task) describes |
-| a patch in a test | the Patches table in [testing.md](testing.md#patches) |
