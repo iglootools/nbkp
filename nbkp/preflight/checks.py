@@ -513,9 +513,9 @@ def _check_volume(
     platform: str,
     run: VolumeCommandRunner,
 ) -> VolumeStatus:
-    """Observe one volume unless its (remote) SSH endpoint is inactive."""
+    """Observe one volume unless its (remote) SSH endpoint is unusable."""
     host_tools = ssh_status.diagnostics.host_tools
-    observable = ssh_status.active or isinstance(vol, LocalVolume)
+    observable = ssh_status.usable or isinstance(vol, LocalVolume)
     try:
         diagnostics = (
             observe_volume(

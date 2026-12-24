@@ -51,7 +51,7 @@ from nbkp.preflight.status import (
     VolumeErrorKind,
     VolumeStatus,
 )
-from nbkp.preflight.strictness import has_fatal_errors, is_fatal
+from nbkp.preflight.strictness import aborts_run, has_fatal_errors, is_fatal
 from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 from nbkp.preflight.volume_checks import (
     check_volume_capabilities,
@@ -93,6 +93,7 @@ __all__ = [
     "VolumeDiagnostics",
     "VolumeErrorKind",
     "VolumeStatus",
+    "aborts_run",
     "check_all_syncs",
     "check_step_count",
     "check_volume_capabilities",

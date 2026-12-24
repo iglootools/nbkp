@@ -118,9 +118,10 @@ class VolumeStatus(BaseModel):
         """
         Build the status from the diagnostics and the SSH endpoint's status.
 
-        Only remote volumes cascade an inactive SSH endpoint: localhost is always
+        Only remote volumes cascade an unusable SSH endpoint: localhost is always
         reachable, and its tool errors surface at the sync level as
-        ``SyncErrorKind.ENDPOINT_HOST_ERRORS`` instead.
+        ``SyncErrorKind.ENDPOINT_HOST_ERRORS`` instead. A missing engine tool blocks
+        no volume, as ``SyncErrorKind.ENGINE_TOOL_UNAVAILABLE`` blocks the syncs.
         """
         return VolumeStatus(
             slug=slug,
@@ -129,7 +130,7 @@ class VolumeStatus(BaseModel):
             diagnostics=diagnostics,
             errors=(
                 [VolumeErrorKind.SSH_ENDPOINT_INACTIVE]
-                if isinstance(config, RemoteVolume) and not ssh_endpoint_status.active
+                if isinstance(config, RemoteVolume) and not ssh_endpoint_status.usable
                 else _volume_errors(diagnostics, config.mount)
                 if diagnostics is not None
                 else []

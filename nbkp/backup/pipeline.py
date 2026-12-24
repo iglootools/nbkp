@@ -42,9 +42,8 @@ from nbkp.preflight import (
     PreflightResult,
     SyncErrorKind,
     SyncStatus,
+    aborts_run,
     check_all_syncs,
-    has_fatal_errors,
-    is_fatal,
 )
 from nbkp.remote.dispatch import WhichFn
 from nbkp.sync.orchestration import RunOptions, plan_syncs, run_all_syncs
@@ -314,13 +313,13 @@ def run_checked(
     callbacks: SyncCallbacks | None = None,
 ) -> PipelineResult:
     """
-    Run the syncs unless *preflight* found fatal errors, and judge their results.
+    Run the syncs unless *preflight* aborts the run, and judge their results.
 
-    The second half of :func:`check_and_run`: abort when *preflight* found errors fatal
-    under the options' strictness, else run the syncs and judge their results.
+    The second half of :func:`check_and_run`: :func:`~nbkp.preflight.aborts_run` says
+    which errors abort it under the options' strictness.
     """
     strictness = options.strictness
-    if has_fatal_errors(preflight.sync_statuses, strictness=strictness):
+    if any(aborts_run(s, strictness) for s in preflight.sync_statuses.values()):
         return PipelineResult(
             preflight=preflight,
             results=[],
@@ -356,7 +355,7 @@ def fatal_sync_errors(
     return {
         slug: sorted(s.errors)
         for slug, s in sync_statuses.items()
-        if is_fatal(s, strictness)
+        if aborts_run(s, strictness)
     }
 
 

@@ -61,7 +61,7 @@ def remote_ssh_status(
     slug: str = "nas-server",
     *,
     active: bool = True,
-    rsync_missing: bool = False,
+    auth_failed: bool = False,
 ) -> SshEndpointStatus:
     if not active:
         return SshEndpointStatus(
@@ -69,20 +69,14 @@ def remote_ssh_status(
             diagnostics=SshEndpointDiagnostics(ssh_reachable=False),
             errors=[SshEndpointErrorKind.UNREACHABLE],
         )
-    elif rsync_missing:
+    elif auth_failed:
         return SshEndpointStatus(
             slug=slug,
             diagnostics=SshEndpointDiagnostics(
-                ssh_reachable=True,
-                host_tools=HostToolCapabilities(
-                    has_rsync=False,
-                    rsync_version_ok=False,
-                    has_btrfs=False,
-                    has_stat=True,
-                    has_findmnt=False,
-                ),
+                ssh_reachable=False,
+                ssh_auth_failed=True,
             ),
-            errors=[SshEndpointErrorKind.RSYNC_NOT_FOUND],
+            errors=[SshEndpointErrorKind.AUTH_FAILED],
         )
     else:
         return SshEndpointStatus(
@@ -328,8 +322,8 @@ def sample_error_sync_statuses(
     config: Config,
     vol_statuses: dict[str, VolumeStatus],
 ) -> dict[str, SyncStatus]:
-    """NAS has rsync missing -- a real error, not expected-inactive."""
-    nas_ssh = remote_ssh_status("nas-server", rsync_missing=True)
+    """NAS refuses the SSH key -- a real error, not expected-inactive."""
+    nas_ssh = remote_ssh_status("nas-server", auth_failed=True)
     nas_vol = vol_status("nas", config, nas_ssh)
     src_ep = src_ep_status("ep-src", vol_statuses["local-data"])
     dst_ep = dst_ep_status("ep-dst", nas_vol)

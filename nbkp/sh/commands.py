@@ -11,6 +11,7 @@ from nbkp.sh.quoting import quote, quote_args, remote_command
 BROKEN = 1
 INACTIVE = 2
 DRY_RUN_PENDING = 3
+NO_TOOL = 4
 
 
 def vol_cmd(

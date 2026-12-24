@@ -705,16 +705,18 @@ Checks include:
   - **Tool errors apply to localhost too.** A remote host's errors cascade to
     its volumes (`SSH_ENDPOINT_INACTIVE`). The orchestrator's own errors mark
     every sync with a side on it `ENDPOINT_HOST_ERRORS`, since localhost is
-    always "reachable". A missing local rsync therefore fails preflight, instead
-    of failing every sync at run time.
-  - **The tools a host needs are computed once per host,** from every selected
-    sync with an endpoint on it. One btrfs-snapshot endpoint makes `btrfs` and
-    `findmnt` required for the whole host, so a host missing them fails its
-    plain and hard-link syncs too.
-  - This is deliberate. Tool presence is a property of the host, probed once,
-    and a host that cannot serve one of its configured syncs is a setup error to
-    fix, not a partial success to report. `--sync` narrows the selection, and
-    with it the requirement, to the syncs given.
+    always "reachable".
+  - **A missing or too old rsync blocks only the syncs that use it.** They get
+    `ENGINE_TOOL_UNAVAILABLE`, whichever host lacks it, and the host's volumes
+    are still checked. See [Strictness](#strictness) for what the run does.
+  - **The other tools a host needs are computed once per host,** from every
+    selected sync with an endpoint on it. One btrfs-snapshot endpoint makes
+    `btrfs` and `findmnt` required for the whole host, so a host missing them
+    fails its plain and hard-link syncs too.
+  - This is deliberate. Those tools serve the host's volumes and snapshots, not
+    one sync, and a host that lacks them is a setup error to fix, not a partial
+    success to report. `--sync` narrows the selection, and with it the
+    requirement, to the syncs given.
 - **Btrfs readiness** — Correct filesystem type, subvolume existence, mount
   options, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
@@ -777,9 +779,15 @@ exit code:
 |---|---|---|
 | **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
 | **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
+| **rsync missing or too old on a host** | Fatal, but only the syncs that use that host are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
 | **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive |
+
+**Why a missing rsync does not abort the run.** It only says that some syncs
+cannot run, not that the rest of the setup is wrong. The host's volumes are
+still checked, and the other syncs run. The run exits 1 at the end, so the
+problem is not missed.
 
 A cancellation inherits the severity of its root cause:
 
@@ -1057,10 +1065,11 @@ It follows the same run structure as `nbkp run`:
    generated `<sync>_preflight` function that classifies it:
    - *inactive*, checked first: a missing `.nbkp-vol`, `.nbkp-src` or
      `.nbkp-dst`, or an unreachable host;
-   - *broken*: rsync missing, older than 3.0 or openrsync, missing snapshot
-     tools, a wrong filesystem, a missing `user_subvol_rm_allowed`, staging not
-     a subvolume, FAT/exFAT under hard links, a missing or invalid `latest`, an
-     unwritable directory;
+   - *no tool*: rsync missing, older than 3.0 or openrsync. Checked last, since
+     it skips that sync alone;
+   - *broken*: missing snapshot tools, a wrong filesystem, a missing
+     `user_subvol_rm_allowed`, staging not a subvolume, FAT/exFAT under hard
+     links, a missing or invalid `latest`, an unwritable directory;
    - *pending*: a dry run whose source snapshot only an upstream sync would
      create;
    - *active* otherwise.

@@ -12,7 +12,7 @@ from nbkp.preflight.status.endpoint import (
     DestinationEndpointStatus,
     SourceEndpointStatus,
 )
-from nbkp.preflight.status.ssh import INACTIVE_SSH_ERRORS
+from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
 
 
@@ -26,9 +26,13 @@ class SyncErrorKind(enum.StrEnum):
     DISABLED = "disabled"
     ENDPOINT_HOST_ERRORS = "endpoint-host-errors"
     """The host of either side (localhost included) has non-inactive SSH
-    endpoint errors — rsync missing or too old, btrfs/udisks tools missing.
+    endpoint errors, such as btrfs or udisks tools missing.
     Remote hosts already cascade through ``VolumeErrorKind.SSH_ENDPOINT_INACTIVE``;
     this is what makes *localhost* tool errors stop the sync too."""
+    ENGINE_TOOL_UNAVAILABLE = "engine-tool-unavailable"
+    """The host of either side lacks the tool this sync runs, or has too old a one.
+    It keeps this sync from running, and no other (see
+    :func:`~nbkp.preflight.strictness.aborts_run`)."""
     SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = "src-ep-latest-devnull-no-upstream"
     DRY_RUN_SRC_EP_SNAPSHOT_PENDING = "dry-run-src-ep-snapshot-pending"
 
@@ -79,13 +83,33 @@ class SyncStatus(BaseModel):
         conditions (missing sentinels, offline volumes) from those with
         real infrastructure errors.
         """
+        return not self.active and self._has_only(INACTIVE_SYNC_ERRORS)
+
+    def is_blocked_by_its_tool_alone(self) -> bool:
+        """
+        Return whether the sync would be active or expected-inactive with its tool.
+
+        Its other errors, if any, are the expected-inactive ones.
+        """
+        tool_error = SyncErrorKind.ENGINE_TOOL_UNAVAILABLE
+        return tool_error in self.errors and self._has_only(
+            INACTIVE_SYNC_ERRORS | {tool_error},
+        )
+
+    def _has_only(self, sync_errors: frozenset[SyncErrorKind]) -> bool:
+        """
+        Return whether no layer has an error beyond the expected-inactive ones.
+
+        *sync_errors* are those accepted at the sync level. A host's missing engine
+        tool is left to that level: it only matters to the syncs that use it.
+        """
         src_ep = self.source_endpoint_status
         dst_ep = self.destination_endpoint_status
-        return not self.active and all(
+        return all(
             [
                 *(
                     set(ep.volume_status.ssh_endpoint_status.errors)
-                    <= INACTIVE_SSH_ERRORS
+                    <= INACTIVE_SSH_ERRORS | ENGINE_TOOL_ERRORS
                     for ep in (src_ep, dst_ep)
                 ),
                 *(
@@ -94,7 +118,7 @@ class SyncStatus(BaseModel):
                 ),
                 set(src_ep.errors) <= INACTIVE_SRC_ENDPOINT_ERRORS,
                 set(dst_ep.errors) <= INACTIVE_DST_ENDPOINT_ERRORS,
-                set(self.errors) <= INACTIVE_SYNC_ERRORS,
+                set(self.errors) <= sync_errors,
             ],
         )
 
@@ -156,19 +180,31 @@ def _host_errors(
     dst_ep_status: DestinationEndpointStatus,
 ) -> list[SyncErrorKind]:
     """
-    ``ENDPOINT_HOST_ERRORS`` when either side's host has fatal tool errors.
+    Return the errors that the hosts of both sides cause.
 
-    Inactive host errors (unreachable, location-excluded) are left to the
-    volume cascade, which already classifies them as expected-inactive.
+    ``ENDPOINT_HOST_ERRORS`` when either host has errors that concern every sync on it,
+    ``ENGINE_TOOL_UNAVAILABLE`` when either lacks the tool this sync runs. Inactive host
+    errors (unreachable, location-excluded) are left to the volume cascade, which
+    already classifies them as expected-inactive.
     """
-    return (
-        [SyncErrorKind.ENDPOINT_HOST_ERRORS]
-        if any(
-            set(ep.volume_status.ssh_endpoint_status.errors) - INACTIVE_SSH_ERRORS
-            for ep in (src_ep_status, dst_ep_status)
-        )
-        else []
-    )
+    hosts = [
+        ep.volume_status.ssh_endpoint_status for ep in (src_ep_status, dst_ep_status)
+    ]
+    return [
+        *(
+            [SyncErrorKind.ENDPOINT_HOST_ERRORS]
+            if any(
+                set(host.errors) - INACTIVE_SSH_ERRORS - ENGINE_TOOL_ERRORS
+                for host in hosts
+            )
+            else []
+        ),
+        *(
+            [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
+            if any(host.lacks_engine_tool for host in hosts)
+            else []
+        ),
+    ]
 
 
 def _sync_errors(

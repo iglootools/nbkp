@@ -403,6 +403,25 @@ def _source_sentinel_missing() -> FakeCommandRunner:
 class TestPreflightAbort:
     def test_infrastructure_error_aborts_before_any_sync(
         self,
+        tmp_path: Path,
+    ) -> None:
+        config_file = write_config(
+            tmp_path,
+            nas_config(syncs=("photos", "music"), snapshots="btrfs"),
+        )
+        rsync = FakeRsync()
+        btrfs_missing = healthy_nas(
+            FakeCommandRunner().on(*build_tool_lookup_args("btrfs"), returns=FAILS),
+        )
+
+        exit_code, output = _invoke(str(config_file), run=btrfs_missing, rsync=rsync)
+
+        assert exit_code == 1
+        assert "Aborting: preflight checks found errors in 2 syncs:" in output
+        assert rsync.calls == []
+
+    def test_missing_rsync_skips_the_syncs_that_use_it_and_fails_the_run(
+        self,
         nas_config_file: str,
     ) -> None:
         rsync = FakeRsync()
@@ -410,10 +429,20 @@ class TestPreflightAbort:
             FakeCommandRunner().on(*build_tool_lookup_args("rsync"), returns=FAILS),
         )
 
-        exit_code, output = _invoke(nas_config_file, run=rsync_missing, rsync=rsync)
+        exit_code, output = _invoke(
+            nas_config_file,
+            "-o",
+            "json",
+            run=rsync_missing,
+            rsync=rsync,
+        )
 
         assert exit_code == 1
-        assert "Aborting: preflight checks found errors in 2 syncs:" in output
+        results = {
+            r["sync_slug"]: r["preflight_errors"] for r in json.loads(output)["results"]
+        }
+        tool_error = [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE.value]
+        assert results == {"music": tool_error, "photos": tool_error}
         assert rsync.calls == []
 
     def test_inactive_sync_is_skipped_by_default(self, nas_config_file: str) -> None:

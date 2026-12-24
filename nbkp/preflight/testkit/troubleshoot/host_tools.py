@@ -34,10 +34,10 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     nas_status,
 )
 
-# rsync-missing, btrfs-not-detected, tools-missing and rsync-too-old keep the
-# destination volume's errors empty although its SSH endpoint has tool errors,
-# so the destination endpoint shows its own errors too.  In production,
-# from_diagnostics() would short-circuit the volume to SSH_ENDPOINT_INACTIVE.
+# btrfs-not-detected and tools-missing keep the destination volume's errors empty
+# although its SSH endpoint has tool errors, so the destination endpoint shows its own
+# errors too.  In production, from_diagnostics() would short-circuit the volume to
+# SSH_ENDPOINT_INACTIVE.  A missing rsync blocks no volume, there as here.
 
 _NAS_RSYNC_MISSING_SSH = nas_status(
     HOST_TOOLS.model_copy(update={"has_rsync": False, "rsync_version_ok": False}),
@@ -57,7 +57,10 @@ def _rsync_missing_statuses(config: Config, shared: SharedStatuses) -> ScenarioS
                     "dst-rsync-missing",
                     nas,
                 ),
-                errors=[SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
+                errors=[
+                    SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
+                    SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
+                ],
             ),
         ),
     )
@@ -184,7 +187,10 @@ def _rsync_too_old_statuses(config: Config, shared: SharedStatuses) -> ScenarioS
                     "dst-rsync-old",
                     nas,
                 ),
-                errors=[SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
+                errors=[
+                    SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
+                    SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
+                ],
             ),
         ),
     )

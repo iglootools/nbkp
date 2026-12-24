@@ -730,6 +730,29 @@ class TestGeneratedScriptExecution:
         assert "snapshots/ directory not found" in result.stderr
         assert "Starting sync" not in result.stderr
 
+    def test_missing_rsync_skips_the_syncs_and_fails_the_run(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Like `nbkp run`: a missing tool blocks its syncs without aborting the run."""
+        config = _seeded_chain(tmp_path)
+        bin_dir = tmp_path / "old-rsync"
+        bin_dir.mkdir()
+        old_rsync = bin_dir / "rsync"
+        old_rsync.write_text("#!/bin/sh\necho 'openrsync: protocol version 29'\n")
+        old_rsync.chmod(0o755)
+        env = {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+        result = _run_script(config, tmp_path, env=env)
+
+        assert result.returncode == 1
+        assert "Aborting" not in result.stderr
+        assert "SKIPPED step-1: rsync missing or too old on a host" in result.stderr
+        assert "Starting sync" not in result.stderr
+
+        strict = _run_script(config, tmp_path, "--strictness", "ignore-none", env=env)
+        assert "Aborting: preflight checks found errors in 2 sync(s)" in strict.stderr
+
     def test_latest_outside_snapshots_dir_aborts(self, tmp_path: Path) -> None:
         """Like ``nbkp run``: a timestamp-named target elsewhere is invalid."""
         config = _seeded_chain(tmp_path)

@@ -37,7 +37,9 @@ ${{ config_line }}
 #   - Strictness (--strictness ignore-inactive|ignore-none, default
 #     ignore-inactive): inactive syncs are skipped without failing the run,
 #     infrastructure errors abort it before any sync starts; ignore-none also
-#     aborts it on an inactive sync
+#     aborts it on an inactive sync. A missing or too old rsync only keeps the
+#     syncs that need it from running, and fails the run at the end, unless
+#     ignore-none
 #   - Failure propagation: syncs downstream of a failed or skipped sync are
 #     cancelled, as in nbkp run; a cancellation caused by a skipped
 #     (inactive) upstream does not fail the run unless ignore-none, one
@@ -269,16 +271,17 @@ nbkp_is_disabled() {
 # Abort before any sync starts when preflight results are fatal under the
 # chosen strictness. Arguments: the preflight return code of each sync.
 nbkp_enforce_strictness() {
-    local rc broken=0 inactive=0 fatal=0
+    local rc broken=0 inactive=0 no_tool=0 fatal=0
     for rc in "$@"; do
         case "$rc" in
             0) ;;
             1) broken=$((broken + 1));;
+            4) no_tool=$((no_tool + 1));;
             *) inactive=$((inactive + 1));;
         esac
     done
     case "$NBKP_STRICTNESS" in
-        ignore-none) fatal=$((broken + inactive));;
+        ignore-none) fatal=$((broken + inactive + no_tool));;
         ignore-inactive) fatal=$broken;;
     esac
     if [ "$fatal" -gt 0 ]; then
@@ -333,6 +336,8 @@ nbkp_run_sync() {
         3) nbkp_log "SKIPPED $slug: source snapshot pending (dry-run)"
            NBKP_SKIPPED=$((NBKP_SKIPPED + 1)); return 0;;
         1) nbkp_log "SKIPPED $slug: preflight errors"
+           nbkp_mark_not_run "$fn"; NBKP_FAILURES=$((NBKP_FAILURES + 1)); return 0;;
+        4) nbkp_log "SKIPPED $slug: rsync missing or too old on a host"
            nbkp_mark_not_run "$fn"; NBKP_FAILURES=$((NBKP_FAILURES + 1)); return 0;;
     esac
     set +e
