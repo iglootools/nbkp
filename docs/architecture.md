@@ -187,6 +187,7 @@ graph TD
     preflight --> fsprotocol
     preflight --> policy
     preflight --> remote
+    preflight --> syncengine
     preflight --> theme
     remote --> config
     remote --> fsprotocol
@@ -282,7 +283,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     through a structural protocol rather than importing them.
   - **Transport primitives** (`run_on_volume`, `check_command_available`) are in
     `remote/dispatch.py`.
-  - **Host probes** (sentinels, directories, symlinks, rsync version) are in
+  - **Host probes** (sentinels, directories, symlinks) are in
     `remote/probes.py`, beside the transport primitives. Preflight builds its
     checks on them, and `snapshots/` uses the same reads to list an endpoint's
     `snapshots/` and read a symlink. Each caller wraps them with its own error
@@ -409,7 +410,8 @@ Domain cores:
   so that each one's dependencies stay apart. Engines do not import each other:
   what they share sits beside them, such as running a command and streaming its
   output (`process.py`). `rsync/` builds the rsync command and runs it
-  (`command.py`). `sync/` and `sh/` build on it.
+  (`command.py`), and checks that a host's rsync is recent enough (`health.py`).
+  `preflight/`, `sync/` and `sh/` build on it.
 
 - **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
   `run --dry-run` previews), orchestration and results (`orchestration.py`,
