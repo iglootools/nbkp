@@ -42,6 +42,8 @@ class SyncFailureKind(StrEnum):
     """The repositories of a GitHub sync could not be listed, so nothing ran."""
     RCLONE = "rclone"
     """rclone exited non-zero, or could not be started."""
+    DATABASE = "database"
+    """A database could not be dumped, or its tool could not be started."""
     SENTINEL_LOST = "sentinel-lost"
     """The tool of a command or rclone sync deleted an endpoint's sentinel."""
     CREDENTIAL = "credential"
@@ -81,6 +83,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.GIT: SyncOutcome.FAILED,
     SyncFailureKind.LISTING: SyncOutcome.FAILED,
     SyncFailureKind.RCLONE: SyncOutcome.FAILED,
+    SyncFailureKind.DATABASE: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
@@ -105,6 +108,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.GIT,
         SyncFailureKind.LISTING,
         SyncFailureKind.RCLONE,
+        SyncFailureKind.DATABASE,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,
         SyncFailureKind.MKDIR,
@@ -146,6 +150,9 @@ class SyncWarningKind(StrEnum):
     ``vanished-files: warn`` accepts."""
     MIRROR_KEPT = "mirror-kept"
     """A git or GitHub sync kept mirrors whose repository is no longer in its source."""
+    DUMP_INCONSISTENT = "dump-inconsistent"
+    """Some MySQL or MariaDB tables have no transactions, so what changed during the
+    dump may be half in it."""
     NOT_PREVIEWED = "not-previewed"
     """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
 
@@ -156,7 +163,8 @@ class SyncWarning(BaseModel):
 
     A best-effort snapshot step sets *op*, *path* and *stderr* from the
     :class:`SnapshotOperationError` it caught; ``VANISHED_FILES`` sets *exit_code*,
-    rsync's, and ``MIRROR_KEPT`` the *mirrors* it is about. The message users see is
+    rsync's, ``MIRROR_KEPT`` the *mirrors* it is about, and ``DUMP_INCONSISTENT`` the
+    *databases*. The message users see is
     rendered by ``nbkp.sync.output``.
     """
 
@@ -168,6 +176,7 @@ class SyncWarning(BaseModel):
     stderr: str | None = None
     exit_code: int | None = None
     mirrors: tuple[str, ...] | None = None
+    databases: tuple[str, ...] | None = None
 
     @classmethod
     def snapshot_failed(

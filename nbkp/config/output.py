@@ -16,6 +16,8 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
+    DatabaseService,
+    DatabaseSyncConfig,
     GithubService,
     GithubSyncConfig,
     GitSyncConfig,
@@ -192,6 +194,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return f"github:{sync.service}"
         case RcloneSyncConfig():
             return f"rclone:{sync.service}"
+        case DatabaseSyncConfig():
+            return f"database:{sync.service or 'sqlite'}"
         case RsyncSyncConfig(filters=[], filter_file=None):
             return ""
         case RsyncSyncConfig():
@@ -258,12 +262,14 @@ def _services_table(config: Config) -> Table:
     return table
 
 
-def _service_address(service: GithubService | RcloneService) -> str:
+def _service_address(service: GithubService | RcloneService | DatabaseService) -> str:
     match service:
         case GithubService():
             return service.url
         case RcloneService():
             return f"{service.remote}:"
+        case DatabaseService():
+            return service.address
 
 
 def _volume_type_and_endpoint(
@@ -448,11 +454,13 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
     ConfigValidationErrorKind.RESERVED_RCLONE_OPTION,
+    ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
+    ConfigValidationErrorKind.INVALID_DATABASE_NAME,
 ]
 
 
 def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
-    """Return the sentence for a rule on services, or that an rclone sync can break."""
+    """Return the sentence for a rule on services, or on the syncs that use one."""
     match kind:
         case ConfigValidationErrorKind.SERVICE_TYPE:
             return (
@@ -484,6 +492,19 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             return (
                 f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it could"
                 " delete what nbkp needs. Choose files with 'filters'"
+            )
+        case ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP:
+            return (
+                f"Sync '{ctx['sync']}' needs either a 'service', to dump the databases"
+                " of a server, or a 'source' and the 'databases' to dump there, for"
+                " SQLite files"
+            )
+        case ConfigValidationErrorKind.INVALID_DATABASE_NAME:
+            return (
+                f"{ctx['name']!r} is not the path of a file below the source endpoint"
+                if ctx["is_file"]
+                else f"{ctx['name']!r} cannot be the name of a dump: it has a '/' or"
+                " starts with a '.'"
             )
 
 
@@ -578,6 +599,8 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION
             | ConfigValidationErrorKind.RESERVED_RCLONE_OPTION
+            | ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
+            | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):
             return _service_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:

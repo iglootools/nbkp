@@ -26,6 +26,7 @@ graph, see [Architecture](./architecture.md).
   - [Git Syncs](#git-syncs)
   - [GitHub Syncs](#github-syncs)
   - [rclone Syncs](#rclone-syncs)
+  - [Database Syncs](#database-syncs)
   - [Rsync Defaults](#rsync-defaults)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
@@ -34,6 +35,7 @@ graph, see [Architecture](./architecture.md).
   - [Command syncs](#command-syncs-1)
   - [Git syncs](#git-syncs-1)
   - [rclone syncs](#rclone-syncs-1)
+  - [Database syncs](#database-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
@@ -1283,6 +1285,36 @@ version in Debian 13, and with a current one.
   only an import needs it.
 - **Generated scripts** do not support rclone syncs yet.
 
+### Database Syncs
+
+A database sync (`type: database`) runs the dump tools of the database on the
+host that holds its destination, through a script (`dump.sh`).
+
+- **No password on disk.** The tools read it from the environment of their
+  process (`PGPASSWORD`, `MYSQL_PWD`), which only the same user and root can
+  read. PostgreSQL's and MySQL's documentation prefer a password file, because
+  some systems show every user the environment of a process. Linux and macOS do
+  not, and a crash could leave a file behind. MySQL deprecates `MYSQL_PWD` and
+  plans to remove it. It works up to version 9, and once gone, the server would
+  refuse the sign-in and preflight would report it.
+- **Written aside, then renamed.** Each dump goes to `.nbkp-partial` first, so a
+  failure never replaces a good dump. rsync syncs leave out that name.
+- **PostgreSQL gets the name of a database in `PGDATABASE`.** As an argument, a
+  name such as `host=elsewhere` would be read as the address of another server,
+  which would get the password.
+- **MySQL's `--set-gtid-purged=OFF`** keeps the server's transaction identifiers
+  out of the dump, which otherwise could not be restored to the same server.
+  Debian installs MariaDB's tool as `mysqldump` too. It has no such option, so
+  the script asks for its version first.
+- **SQLite uses `.backup`**, which includes what is still in the write-ahead
+  log. `sqlite3` creates a file it does not find, so the script looks for it
+  first.
+- **No answer or a refusal.** For PostgreSQL, `check.sh` asks `pg_isready`,
+  whose exit code tells. For MySQL and MariaDB, it reads the client's error
+  number: 2002, 2003, 2005, 2006 and 2013 mean that no server was found, or that
+  it was lost. A `pg_dump` older than the server is a refusal too.
+- **Generated scripts** do not support database syncs yet.
+
 ### Rsync Defaults
 
 #### Why `--hard-links` is not enabled by default
@@ -1453,6 +1485,16 @@ All run by `mirror.sh`, on the host of the volumes:
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
+
+### Database syncs
+
+| Command | Purpose |
+|---|---|
+| `psql -XAtw -c ...`, `mysql -N -B -e ...`, `mariadb -N -B -e ...` | Check that the server lets nbkp in, and list its databases |
+| `pg_isready` | Tell a PostgreSQL server that refuses from one that does not answer |
+| `pg_dump -w --format=custom`, `pg_dumpall -w --globals-only` | Dump a PostgreSQL database, and the roles |
+| `mysqldump` or `mariadb-dump` `--single-transaction --quick --routines --events --triggers --no-tablespaces --databases -- <name>` | Dump a MySQL or MariaDB database |
+| `sqlite3 -batch -bail <file> ".backup .nbkp-partial"` | Dump an SQLite file |
 
 ### Btrfs snapshot operations
 

@@ -43,6 +43,8 @@ class ConfigValidationErrorKind(StrEnum):
     INVALID_RCLONE_PATH = "invalid-rclone-path"
     INVALID_RCLONE_OPTION = "invalid-rclone-option"
     RESERVED_RCLONE_OPTION = "reserved-rclone-option"
+    DATABASE_WHAT_TO_DUMP = "database-what-to-dump"
+    INVALID_DATABASE_NAME = "invalid-database-name"
     GIT_CREDENTIAL_SERVER = "git-credential-server"
     SHARED_DESTINATION = "shared-destination"
     CYCLIC_DEPENDENCY = "cyclic-dependency"

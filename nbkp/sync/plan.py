@@ -16,6 +16,8 @@ from enum import StrEnum
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    DatabaseService,
+    DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
     RcloneService,
@@ -31,6 +33,7 @@ from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args, resolve_dest_path
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.syncengine.command.command import build_command
+from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror as git
 from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
@@ -253,6 +256,13 @@ def _transfer_summary(
                 resolved_endpoints=resolved_endpoints,
                 dest_suffix=dest_suffix,
             )
+        case DatabaseSyncConfig():
+            return database.describe_dump(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
+            )
         case _:
             return ()
 
@@ -275,6 +285,11 @@ def _planned_credentials(sync: SyncConfig, config: Config) -> Mapping[str, str]:
                 [("the password of rclone's configuration", password_id)]
                 if password_id is not None
                 else [],
+            )
+        case DatabaseSyncConfig(service=str()):
+            password_id = config.service_of(sync, DatabaseService).credential_id
+            return dict[str, str](
+                [("the password", password_id)] if password_id is not None else [],
             )
         case _:
             return dict[str, str]()
@@ -299,6 +314,11 @@ def _transfer_args(
             )
         case CommandSyncConfig():
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
-        case GitSyncConfig() | GithubSyncConfig() | RcloneSyncConfig():
+        case (
+            GitSyncConfig()
+            | GithubSyncConfig()
+            | RcloneSyncConfig()
+            | DatabaseSyncConfig()
+        ):
             args = list[str]()
     return tuple(args)

@@ -183,7 +183,8 @@ Two syncs through a local volume achieve the same result.
 
 A command runs on one host, so both endpoints of a command sync must be there.
 So it is for a git sync, and for GitHub and rclone syncs, which have only one
-endpoint: their other end is a service.
+endpoint: their other end is a service. A database sync has a service too, or a
+source endpoint for SQLite files.
 
 "Same host" is checked on routes, since an endpoint is a route rather than a
 machine. Both volumes must offer the same SSH endpoints in the same order. That
@@ -241,9 +242,10 @@ endpoint sentinels.
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
 fails, the sync is inactive, as when a drive is absent. A git sync is inactive
-when none of its servers answers, and a GitHub or rclone sync when its service
-does not. A service that answers and refuses the credential is **broken**, not
-inactive: an expired token would otherwise go unnoticed for months.
+when none of its servers answers, and a GitHub, rclone or database sync when its
+service does not. A service that answers and refuses the credential is
+**broken**, not inactive: an expired token would otherwise go unnoticed for
+months.
 
 ### Network Context: Choosing a Route
 

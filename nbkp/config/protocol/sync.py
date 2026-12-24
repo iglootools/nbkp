@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
+from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
@@ -132,8 +133,8 @@ class RsyncSyncConfig(BaseSyncConfig):
     type: Literal["rsync"] = Field(
         default="rsync",
         description=(
-            "What moves the data: `rsync`, the default, `git`, `github`, `rclone` or"
-            " `command`"
+            "What moves the data: `rsync`, the default, `git`, `github`, `rclone`,"
+            " `database` or `command`"
         ),
     )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
@@ -324,6 +325,7 @@ SyncConfig = Annotated[
     | GitSyncConfig
     | GithubSyncConfig
     | RcloneSyncConfig
+    | DatabaseSyncConfig
     | CommandSyncConfig,
     Field(discriminator="type"),
 ]

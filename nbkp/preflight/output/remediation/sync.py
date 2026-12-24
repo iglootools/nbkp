@@ -7,6 +7,7 @@ from rich.padding import Padding
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
+    DatabaseSyncConfig,
     GithubService,
     GithubSyncConfig,
     GitSyncConfig,
@@ -29,6 +30,7 @@ from nbkp.preflight.output.remediation.common import (
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.ssh import wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
+from nbkp.syncengine.database.engine import connect_command
 from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
@@ -154,6 +156,14 @@ def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Line
     ids = ctx.config.credential_ids_of(sync)
     if isinstance(sync, RcloneSyncConfig):
         return _rclone_refused_fix(sync, ids, ctx)
+    if isinstance(sync, DatabaseSyncConfig):
+        volume = host_volume(sync, ctx.config)
+        command = connect_command(sync, ctx.config)
+        return [
+            format_line(FIX, "See what the server says where the sync runs:"),
+            format_command(wrap_cmd(command, volume, ctx.resolved_endpoints)),
+            *(credential_lines(ids, ctx) if ids else []),
+        ]
     new_token = (
         [
             format_line(STEP, "create one, for all of the owner's repositories: "),
@@ -269,6 +279,8 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             )
         case RcloneSyncConfig():
             checks = [on_host(sync, _list_remote_command(sync, ctx))]
+        case DatabaseSyncConfig():
+            checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:
             return []
     return [

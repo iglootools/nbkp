@@ -239,6 +239,12 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 if result.transport_error is not None
                 else f"rclone exited with code {result.exit_code}"
             )
+        case SyncFailureKind.DATABASE:
+            return (
+                result.transport_error
+                if result.transport_error is not None
+                else "Some databases could not be dumped"
+            )
         case SyncFailureKind.SENTINEL_LOST:
             return (
                 f"The command deleted a sentinel ({result.lost_sentinel}). Create it"
@@ -308,6 +314,12 @@ def sync_warning_message(warning: SyncWarning) -> str:
                 "Kept the mirrors of repositories that the sync no longer mirrors:"
                 f" {shown}{f' and {more} more' if more > 0 else ''}. Delete those you"
                 " do not want any more"
+            )
+        case SyncWarningKind.DUMP_INCONSISTENT:
+            return (
+                "Some tables have no transactions (MyISAM or Aria), so a change made"
+                " during the dump may be only half in it. Convert them to InnoDB in:"
+                f" {', '.join(warning.databases or ())}"
             )
         case SyncWarningKind.NOT_PREVIEWED:
             return (

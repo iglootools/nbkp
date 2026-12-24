@@ -6,6 +6,7 @@ from functools import partial
 
 from nbkp.config import (
     CommandSyncConfig,
+    DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
@@ -24,6 +25,7 @@ from nbkp.sync.results import (
     SyncWarningKind,
 )
 from nbkp.syncengine.command.command import run_command
+from nbkp.syncengine.database.engine import dump, inconsistent_dumps
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
 from nbkp.syncengine.github.engine import GithubListingError, mirror_accounts
@@ -76,6 +78,8 @@ def transfer_step(
                 ),
                 SyncFailureKind.RCLONE,
             )
+        case DatabaseSyncConfig():
+            return _dump_step(sync, ctx, dest_suffix=dest_suffix, dry_run=dry_run)
         case GitSyncConfig() | GithubSyncConfig():
             return _mirror_step(
                 sync,
@@ -108,6 +112,37 @@ def _command_step(
         ),
         SyncFailureKind.COMMAND,
     )
+
+
+def _dump_step(
+    sync: DatabaseSyncConfig,
+    ctx: RunContext,
+    *,
+    dest_suffix: str | None,
+    dry_run: bool,
+) -> Transfer | SyncResult:
+    """Dump the databases, or only list them when *dry_run*."""
+    result = _step_keeping_sentinels(
+        sync,
+        ctx,
+        partial(
+            dump,
+            sync,
+            ctx.config,
+            dry_run=dry_run,
+            dest_suffix=dest_suffix,
+            on_output=ctx.on_sync_output,
+            resolved_endpoints=ctx.resolved_endpoints,
+            credential_fn=ctx.credential_fn,
+            run_process=ctx.run_process,
+        ),
+        SyncFailureKind.DATABASE,
+    )
+    if isinstance(result, SyncResult) or result.proc is None:
+        return result
+    names = inconsistent_dumps(process_output(result.proc))
+    warning = SyncWarning(kind=SyncWarningKind.DUMP_INCONSISTENT, databases=names)
+    return Transfer(result.proc, (warning,)) if names else result
 
 
 def _step_keeping_sentinels(

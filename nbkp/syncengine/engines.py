@@ -4,6 +4,7 @@ from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
     Config,
+    DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
@@ -14,13 +15,14 @@ from nbkp.credentials import CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
+from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror
 from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 
 
-def required_programs(sync: SyncConfig) -> tuple[str, ...]:
+def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
     """
     Return the programs *sync* needs on its host, each once.
 
@@ -35,6 +37,8 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
             return github.required_programs(sync)
         case RcloneSyncConfig():
             return (rclone.PROGRAM,)
+        case DatabaseSyncConfig():
+            return database.required_programs(sync, config)
         case RsyncSyncConfig():
             return ()
 
@@ -53,6 +57,8 @@ def has_service_check(sync: SyncConfig) -> bool:
             return bool(mirror.server_urls(sync))
         case GithubSyncConfig() | RcloneSyncConfig():
             return True
+        case DatabaseSyncConfig():
+            return sync.service is not None
         case RsyncSyncConfig():
             return False
 
@@ -92,6 +98,14 @@ def check_service(
             )
         case RcloneSyncConfig():
             return rclone.check_service(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=credential_fn,
+                run=run,
+            )
+        case DatabaseSyncConfig():
+            return database.check_service(
                 sync,
                 config,
                 resolved_endpoints,
