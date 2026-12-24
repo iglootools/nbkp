@@ -24,10 +24,11 @@ from nbkp.config import (
     BtrfsSnapshotConfig,
     Config,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
 )
 from nbkp.remote.testkit.docker import check_docker
+from tests.fixtures.config import rsync_sync
 from tests.integration_docker._btrfs_helpers import (
     BtrfsEnv,
     run_test_creates_readonly_snapshot,
@@ -51,7 +52,7 @@ BTRFS_MOUNT = os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups")
 def _make_btrfs_config(
     src_path: str,
     dst_path: str,
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     src_vol = LocalVolume(slug="src", path=src_path)
     dst_vol = LocalVolume(slug="dst", path=dst_path)
     config = Config(
@@ -65,14 +66,14 @@ def _make_btrfs_config(
             ),
         },
         syncs={
-            "test-sync": SyncConfig(
+            "test-sync": RsyncSyncConfig(
                 slug="test-sync",
                 source="ep-src",
                 destination="ep-dst",
             ),
         },
     )
-    sync = config.syncs["test-sync"]
+    sync = rsync_sync(config, "test-sync")
     return sync, config
 
 

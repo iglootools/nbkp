@@ -33,7 +33,11 @@ from pydantic.fields import FieldInfo
 from rich.console import Console
 
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
-from nbkp.config.protocol.sync import RsyncOptions, SyncConfig
+from nbkp.config.protocol.sync import (
+    CommandSyncConfig,
+    RsyncOptions,
+    RsyncSyncConfig,
+)
 from nbkp.config.protocol.sync_endpoint import BtrfsSnapshotConfig, SyncEndpoint
 from nbkp.config.protocol.volume import (
     LocalVolume,
@@ -115,7 +119,7 @@ sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <SyncConfig>
+  <slug>: <RsyncSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -179,6 +183,36 @@ _SYNC_CONFIG_NOTES = (
     "Each destination endpoint can only be used by one sync (no two syncs may share"
     " the same destination)."
 )
+
+_COMMAND_SYNC_NOTES = """\
+A command sync has `type: command`, and runs a program of yours where nbkp has no
+engine for the job:
+
+```yaml
+syncs:
+  photos-to-archive:
+    type: command
+    source: photos
+    destination: archive
+    command: [archiver, create, --into, "{destination}", "{source}"]
+    dry-run-args: [--dry-run]
+```
+
+- **It runs on the host that holds the endpoints**, over SSH when that is a remote
+  one, so both endpoints must be on the same host. A sync may have only a source, for
+  a command that sends data elsewhere, or only a destination, for one that fetches it.
+- **No shell runs it**: a pipe, a `*` or a `$VARIABLE` means nothing. For those, make
+  the command `[sh, -c, "…"]`.
+- **`{source}`** becomes `latest/` when the source has snapshots, and
+  **`{destination}`** becomes `staging/` when it has btrfs snapshots. A destination
+  with hard-link snapshots is refused: the snapshots share their files, so a command
+  that edits one in place would change them all.
+- **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
+  files alone: the sync fails when one is gone afterwards.
+- **Do not put a password in `command`.** It is stored in clear in the configuration
+  file, and visible to the other users of the host while the command runs.
+- `nbkp sh` does not support command syncs yet, and refuses a configuration that has
+  an enabled one."""
 
 _RSYNC_OPTIONS_NOTES = """\
 Default rsync flags (when `default-options-override` is not set):
@@ -464,7 +498,11 @@ def _sync_endpoints_section() -> str:
 
 def _syncs_section() -> str:
     return _section(
-        _table_section("`syncs.<slug>` — Sync Config", SyncConfig, _SYNC_CONFIG_NOTES),
+        _table_section(
+            "`syncs.<slug>` — Rsync Sync",
+            RsyncSyncConfig,
+            _SYNC_CONFIG_NOTES,
+        ),
         "---",
         _table_section(
             "`rsync-options` — Rsync Options",
@@ -473,6 +511,12 @@ def _syncs_section() -> str:
         ),
         "---",
         _FILTERS_SECTION,
+        "---",
+        _table_section(
+            "`syncs.<slug>` — Command Sync",
+            CommandSyncConfig,
+            _COMMAND_SYNC_NOTES,
+        ),
     )
 
 

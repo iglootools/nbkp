@@ -1,0 +1,119 @@
+"""Integration tests: a command sync runs on the remote host that holds its data."""
+
+import time
+from pathlib import Path
+
+import pytest
+
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    RemoteVolume,
+    SshEndpoint,
+    SyncEndpoint,
+)
+from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.syncengine.command.command import run_command
+from tests._docker_fixtures import ssh_run
+
+
+def _config(
+    server: SshEndpoint,
+    volume: RemoteVolume,
+    name: str,
+    *command: str,
+) -> tuple[CommandSyncConfig, Config]:
+    """Return a sync that runs *command* over ``<name>/in dir`` and ``<name>/out``."""
+    sync = CommandSyncConfig(
+        slug="s",
+        source="in",
+        destination="out",
+        command=list(command),
+    )
+    base = f"{REMOTE_BACKUP_PATH}/{name}"
+    ssh_run(server, ["mkdir", "-p", f"{base}/in dir", f"{base}/out"])
+    ssh_run(server, ["touch", f"{base}/in dir/a file"])
+    config = Config(
+        ssh_endpoints={server.slug: server},
+        volumes={volume.slug: volume},
+        sync_endpoints={
+            "in": SyncEndpoint(slug="in", volume=volume.slug, subdir=f"{name}/in dir"),
+            "out": SyncEndpoint(slug="out", volume=volume.slug, subdir=f"{name}/out"),
+        },
+        syncs={"s": sync},
+    )
+    return sync, config
+
+
+def test_it_runs_on_the_host_with_its_arguments_intact(
+    tmp_path: Path,
+    docker_ssh_endpoint: SshEndpoint,
+    docker_remote_volume: RemoteVolume,
+) -> None:
+    sync, config = _config(
+        docker_ssh_endpoint,
+        docker_remote_volume,
+        tmp_path.name,
+        "cp",
+        "{source}/a file",
+        "{destination}/$HOME;copy",
+    )
+
+    result = run_command(sync, config, resolved_endpoints=resolve_all_endpoints(config))
+
+    assert result.returncode == 0, result.stdout
+    listed = ssh_run(
+        docker_ssh_endpoint,
+        ["ls", f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out"],
+    )
+    assert listed.stdout.splitlines() == ["$HOME;copy"]
+
+
+def test_its_exit_code_is_the_commands(
+    tmp_path: Path,
+    docker_ssh_endpoint: SshEndpoint,
+    docker_remote_volume: RemoteVolume,
+) -> None:
+    sync, config = _config(
+        docker_ssh_endpoint,
+        docker_remote_volume,
+        tmp_path.name,
+        *("sh", "-c", "echo broken >&2; exit 7"),
+    )
+
+    result = run_command(sync, config, resolved_endpoints=resolve_all_endpoints(config))
+
+    assert result.returncode == 7
+    assert "broken" in result.stdout
+
+
+def test_an_interruption_stops_it_on_the_host(
+    tmp_path: Path,
+    docker_ssh_endpoint: SshEndpoint,
+    docker_remote_volume: RemoteVolume,
+) -> None:
+    marker = f"{tmp_path.name}-interrupted"
+    sync, config = _config(
+        docker_ssh_endpoint,
+        docker_remote_volume,
+        tmp_path.name,
+        *("sh", "-c", "echo started; exec tail -f /dev/null", marker),
+    )
+
+    def interrupt(_chunk: str) -> None:
+        raise KeyboardInterrupt
+
+    started = time.monotonic()
+    with pytest.raises(KeyboardInterrupt):
+        run_command(
+            sync,
+            config,
+            on_output=interrupt,
+            resolved_endpoints=resolve_all_endpoints(config),
+        )
+
+    # Stopped by its input ending, not killed here once the grace period was over.
+    assert time.monotonic() - started < 8
+    left = ssh_run(docker_ssh_endpoint, ["pgrep", "-af", marker], check=False)
+    assert left.stdout == ""

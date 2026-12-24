@@ -7,8 +7,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
 )
 from nbkp.snapshots.btrfs import (
     create_snapshot,
@@ -21,7 +21,7 @@ from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
 
 
-def _local_config() -> tuple[Config, SyncConfig]:
+def _local_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst_subdir="backup",
         dst_btrfs=BtrfsSnapshotConfig(enabled=True),
@@ -29,7 +29,7 @@ def _local_config() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _remote_config() -> tuple[Config, SyncConfig]:
+def _remote_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst=RemoteVolume(
             slug="dst",
@@ -49,7 +49,7 @@ def _remote_config() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _local_config_spaces() -> tuple[Config, SyncConfig]:
+def _local_config_spaces() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/mnt/my src"),
         dst=LocalVolume(slug="dst", path="/mnt/my dst"),
@@ -59,7 +59,7 @@ def _local_config_spaces() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _remote_config_spaces() -> tuple[Config, SyncConfig]:
+def _remote_config_spaces() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/mnt/my src"),
         dst=RemoteVolume(

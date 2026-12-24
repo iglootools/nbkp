@@ -13,7 +13,7 @@ from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -26,6 +26,7 @@ from nbkp.sync import (
     SyncResult,
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
+from tests.fixtures.config import rsync_sync
 
 _NOW = datetime(2026, 3, 6, 14, 30, 0, tzinfo=UTC)
 
@@ -48,7 +49,7 @@ def _config(tmp_path: Path, max_snapshots: int | None = None) -> Config:
                 ),
             ),
         },
-        syncs={"s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst")},
+        syncs={"s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst")},
     )
     create_seed_sentinels(config)
     (tmp_path / "src" / "data.txt").write_text("hello")
@@ -133,11 +134,12 @@ class TestRsyncFailure:
         config = config.model_copy(
             update={
                 "syncs": {
-                    "s1": config.syncs["s1"].model_copy(
+                    "s1": rsync_sync(config, "s1").model_copy(
                         update={
-                            "rsync_options": config.syncs[
-                                "s1"
-                            ].rsync_options.model_copy(
+                            "rsync_options": rsync_sync(
+                                config,
+                                "s1",
+                            ).rsync_options.model_copy(
                                 update={"extra_options": ["--no-such-option"]},
                             ),
                         },

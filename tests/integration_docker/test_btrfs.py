@@ -17,8 +17,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -37,6 +37,7 @@ from nbkp.snapshots.common import (
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
+from tests.fixtures.config import rsync_sync
 from tests.integration_docker._btrfs_helpers import (
     BtrfsEnv,
     run_test_creates_readonly_snapshot,
@@ -51,7 +52,7 @@ def _make_btrfs_config(
     src_path: str,
     remote_btrfs_volume: RemoteVolume,
     docker_ssh_endpoint: SshEndpoint,
-) -> tuple[SyncConfig, Config, ResolvedEndpoints]:
+) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build btrfs config and prepare remote destination."""
     src_vol = LocalVolume(slug="src", path=src_path)
     config = Config(
@@ -66,14 +67,14 @@ def _make_btrfs_config(
             ),
         },
         syncs={
-            "test-sync": SyncConfig(
+            "test-sync": RsyncSyncConfig(
                 slug="test-sync",
                 source="ep-src",
                 destination="ep-dst",
             ),
         },
     )
-    sync = config.syncs["test-sync"]
+    sync = rsync_sync(config, "test-sync")
 
     resolved = resolve_all_endpoints(config)
     return sync, config, resolved
@@ -160,10 +161,10 @@ def _make_btrfs_sync_config(
     src_path: str,
     remote_btrfs_volume: RemoteVolume,
     docker_ssh_endpoint: SshEndpoint,
-) -> tuple[SyncConfig, Config, ResolvedEndpoints]:
+) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build btrfs config with seed sentinels for sync-flow tests."""
     src_vol = LocalVolume(slug="src", path=src_path)
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",
         destination="ep-dst",
@@ -388,7 +389,7 @@ class TestBtrfsSnapshots:
 class TestPruneBtrfsSnapshotsViaSyncFlow:
     def _create_snapshots(
         self,
-        sync: SyncConfig,
+        sync: RsyncSyncConfig,
         config: Config,
         resolved: ResolvedEndpoints,
         count: int,

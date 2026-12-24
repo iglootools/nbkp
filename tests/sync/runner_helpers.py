@@ -9,8 +9,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     Volume,
 )
 from nbkp.preflight import (
@@ -35,7 +35,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import RunOptions, SyncResult, run_all_syncs
 from nbkp.sync.orchestration import plan_syncs
 from tests.fakes import refuse_rsync, refuse_volume_command
-from tests.fixtures.config import two_volume_config
+from tests.fixtures.config import rsync_sync, two_volume_config
 
 FIXED_NOW = datetime(2026, 3, 6, 14, 30, 0, tzinfo=UTC)
 # The snapshot a real run names from FIXED_NOW on a remote destination.
@@ -80,7 +80,7 @@ def run_syncs(
     )
 
 
-_CALLBACKS = frozenset({"on_rsync_output", "on_sync_start", "on_sync_end"})
+_CALLBACKS = frozenset({"on_sync_output", "on_sync_start", "on_sync_end"})
 
 
 def active_ssh_status() -> SshEndpointStatus:
@@ -126,7 +126,7 @@ def inactive_vol_status(name: str, vol: Volume) -> VolumeStatus:
     )
 
 
-def active_src_ep_status(config: Config, sync: SyncConfig) -> SourceEndpointStatus:
+def active_src_ep_status(config: Config, sync: RsyncSyncConfig) -> SourceEndpointStatus:
     ep = config.source_endpoint(sync)
     vol = config.volumes[ep.volume]
     return SourceEndpointStatus(
@@ -140,7 +140,10 @@ def active_src_ep_status(config: Config, sync: SyncConfig) -> SourceEndpointStat
     )
 
 
-def active_dst_ep_status(config: Config, sync: SyncConfig) -> DestinationEndpointStatus:
+def active_dst_ep_status(
+    config: Config,
+    sync: RsyncSyncConfig,
+) -> DestinationEndpointStatus:
     ep = config.destination_endpoint(sync)
     vol = config.volumes[ep.volume]
     return DestinationEndpointStatus(
@@ -155,7 +158,10 @@ def active_dst_ep_status(config: Config, sync: SyncConfig) -> DestinationEndpoin
     )
 
 
-def inactive_src_ep_status(config: Config, sync: SyncConfig) -> SourceEndpointStatus:
+def inactive_src_ep_status(
+    config: Config,
+    sync: RsyncSyncConfig,
+) -> SourceEndpointStatus:
     ep = config.source_endpoint(sync)
     vol = config.volumes[ep.volume]
     return SourceEndpointStatus(
@@ -168,7 +174,7 @@ def inactive_src_ep_status(config: Config, sync: SyncConfig) -> SourceEndpointSt
 
 def inactive_dst_ep_status(
     config: Config,
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
 ) -> DestinationEndpointStatus:
     ep = config.destination_endpoint(sync)
     vol = config.volumes[ep.volume]
@@ -227,8 +233,14 @@ def active_statuses(
         name: SyncStatus(
             slug=name,
             config=sync,
-            source_endpoint_status=active_src_ep_status(config, sync),
-            destination_endpoint_status=active_dst_ep_status(config, sync),
+            source_endpoint_status=active_src_ep_status(
+                config,
+                rsync_sync(config, name),
+            ),
+            destination_endpoint_status=active_dst_ep_status(
+                config,
+                rsync_sync(config, name),
+            ),
             errors=[],
         )
         for name, sync in config.syncs.items()
@@ -243,8 +255,14 @@ def inactive_statuses(
         name: SyncStatus(
             slug=name,
             config=sync,
-            source_endpoint_status=inactive_src_ep_status(config, sync),
-            destination_endpoint_status=inactive_dst_ep_status(config, sync),
+            source_endpoint_status=inactive_src_ep_status(
+                config,
+                rsync_sync(config, name),
+            ),
+            destination_endpoint_status=inactive_dst_ep_status(
+                config,
+                rsync_sync(config, name),
+            ),
             errors=[
                 SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
                 SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE,

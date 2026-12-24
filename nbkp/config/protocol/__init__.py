@@ -9,7 +9,16 @@ from nbkp.config.protocol.ssh_endpoint import (
     SshConnectionOptions,
     SshEndpoint,
 )
-from nbkp.config.protocol.sync import RsyncOptions, SyncConfig, sync_predecessors
+from nbkp.config.protocol.sync import (
+    DESTINATION_PLACEHOLDER,
+    SOURCE_PLACEHOLDER,
+    BaseSyncConfig,
+    CommandSyncConfig,
+    RsyncOptions,
+    RsyncSyncConfig,
+    SyncConfig,
+    sync_predecessors,
+)
 from nbkp.config.protocol.sync_endpoint import (
     BtrfsSnapshotConfig,
     HardLinkSnapshotConfig,
@@ -29,8 +38,12 @@ from nbkp.config.protocol.volume import (
 
 __all__ = [
     "DEFAULT_SSH_PORT",
+    "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
+    "SOURCE_PLACEHOLDER",
+    "BaseSyncConfig",
     "BtrfsSnapshotConfig",
+    "CommandSyncConfig",
     "Config",
     "ConfigModel",
     "ConfigValidationErrorKind",
@@ -43,6 +56,7 @@ __all__ = [
     "ReferenceKind",
     "RemoteVolume",
     "RsyncOptions",
+    "RsyncSyncConfig",
     "Slug",
     "SnapshotMode",
     "SshConnectionOptions",

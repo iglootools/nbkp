@@ -13,8 +13,8 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.disks.mounting import mount_volume, umount_volume
@@ -43,6 +43,7 @@ from tests._docker_fixtures import (
     ssh_exec,
     ssh_run,
 )
+from tests.fixtures.preflight import destination_status
 
 
 class TestLocalVolumeCheck:
@@ -112,7 +113,7 @@ class TestSyncCheck:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -279,7 +280,7 @@ class TestSyncCheckBtrfs:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -299,7 +300,7 @@ class TestSyncCheckBtrfs:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
         # Cleanup
@@ -421,7 +422,7 @@ class TestObserveEndpoints:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -469,7 +470,7 @@ class TestObserveEndpoints:
                 ),
             },
             syncs={
-                "test-sync": SyncConfig(
+                "test-sync": RsyncSyncConfig(
                     slug="test-sync",
                     source="ep-src",
                     destination="ep-dst",

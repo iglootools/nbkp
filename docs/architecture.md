@@ -408,16 +408,19 @@ Domain cores:
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other:
-  what they share sits beside them, such as running a command, streaming its
-  output and stopping it, on a host included (`process.py`). `rsync/` builds the
-  rsync command and runs it (`command.py`), and checks that a host's rsync is
-  recent enough (`health.py`). `preflight/`, `sync/` and `sh/` build on it.
+  what they share sits beside them: running a command, streaming its output and
+  stopping it, on a host included (`process.py`), and where an engine reads a
+  source that has snapshots (`paths.py`). `rsync/` builds the rsync command and
+  runs it (`command.py`), and checks that a host's rsync is recent enough
+  (`health.py`). `command/` builds and runs the command of a command sync.
+  `preflight/`, `sync/` and `sh/` build on it.
 
 - **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
   `run --dry-run` previews), orchestration and results (`orchestration.py`,
   `results.py`), and in `modes/` how a plan is carried out: step by step, or
-  only each step's read-only preview on a dry run (`steps.py`), with the steps
-  of each snapshot mode (`btrfs`, `hardlink`).
+  only each step's read-only preview on a dry run (`steps.py`), with the sync's
+  engine (`transfer.py`) and the steps of each snapshot mode (`btrfs`,
+  `hardlink`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
 

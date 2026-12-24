@@ -3,7 +3,14 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from nbkp.config import Config, SshEndpoint, SyncConfig, SyncEndpoint, Volume
+from nbkp.config import (
+    Config,
+    RsyncSyncConfig,
+    SshEndpoint,
+    SyncConfig,
+    SyncEndpoint,
+    Volume,
+)
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -83,7 +90,7 @@ class Scenario:
 
 def sync_from_laptop(slug: str, destination: str) -> SyncConfig:
     """Return the sync *slug* from the shared laptop source to *destination*."""
-    return SyncConfig(slug=slug, source=LAPTOP_SRC, destination=destination)
+    return RsyncSyncConfig(slug=slug, source=LAPTOP_SRC, destination=destination)
 
 
 def healthy_caps(

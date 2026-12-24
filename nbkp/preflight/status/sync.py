@@ -1,10 +1,16 @@
 """Layer 4 — Sync: disabled, ``latest → /dev/null`` interpretation."""
 
 import enum
+from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import SyncConfig, SyncEndpoint
+from nbkp.config import (
+    CommandSyncConfig,
+    RsyncSyncConfig,
+    SyncConfig,
+    SyncEndpoint,
+)
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
 from nbkp.preflight.status.endpoint import (
     INACTIVE_DST_ENDPOINT_ERRORS,
@@ -14,6 +20,7 @@ from nbkp.preflight.status.endpoint import (
 )
 from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
+from nbkp.syncengine.command.command import required_programs
 
 
 class SyncErrorKind(enum.StrEnum):
@@ -30,7 +37,7 @@ class SyncErrorKind(enum.StrEnum):
     Remote hosts already cascade through ``VolumeErrorKind.SSH_ENDPOINT_INACTIVE``;
     this is what makes *localhost* tool errors stop the sync too."""
     ENGINE_TOOL_UNAVAILABLE = "engine-tool-unavailable"
-    """The host of either side lacks the tool this sync runs, or has too old a one.
+    """The host of either side lacks a tool this sync runs, or has too old a one.
     It keeps this sync from running, and no other (see
     :func:`~nbkp.preflight.strictness.aborts_run`)."""
     SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = "src-ep-latest-devnull-no-upstream"
@@ -59,8 +66,10 @@ class SyncStatus(BaseModel):
 
     slug: str
     config: SyncConfig
-    source_endpoint_status: SourceEndpointStatus
-    destination_endpoint_status: DestinationEndpointStatus
+    source_endpoint_status: SourceEndpointStatus | None
+    """``None`` for a sync without a source."""
+    destination_endpoint_status: DestinationEndpointStatus | None
+    """``None`` for a sync without a destination."""
     errors: list[SyncErrorKind]
     destination_latest_snapshot: Snapshot | None = None
     """Snapshot from the destination ``latest`` symlink.
@@ -68,6 +77,15 @@ class SyncStatus(BaseModel):
     ``None`` when the symlink is absent, invalid, or points to
     ``/dev/null`` (no snapshot yet).
     """
+    missing_programs: tuple[str, ...] = ()
+    """The programs a command sync needs that its host lacks."""
+
+    @property
+    def endpoint_statuses(
+        self,
+    ) -> tuple[SourceEndpointStatus | DestinationEndpointStatus, ...]:
+        """Return the statuses of the endpoints the sync has, source first."""
+        return _present(self.source_endpoint_status, self.destination_endpoint_status)
 
     @computed_field
     @property
@@ -110,14 +128,14 @@ class SyncStatus(BaseModel):
                 *(
                     set(ep.volume_status.ssh_endpoint_status.errors)
                     <= INACTIVE_SSH_ERRORS | ENGINE_TOOL_ERRORS
-                    for ep in (src_ep, dst_ep)
+                    for ep in self.endpoint_statuses
                 ),
                 *(
                     set(ep.volume_status.errors) <= INACTIVE_VOLUME_ERRORS
-                    for ep in (src_ep, dst_ep)
+                    for ep in self.endpoint_statuses
                 ),
-                set(src_ep.errors) <= INACTIVE_SRC_ENDPOINT_ERRORS,
-                set(dst_ep.errors) <= INACTIVE_DST_ENDPOINT_ERRORS,
+                src_ep is None or set(src_ep.errors) <= INACTIVE_SRC_ENDPOINT_ERRORS,
+                dst_ep is None or set(dst_ep.errors) <= INACTIVE_DST_ENDPOINT_ERRORS,
                 set(self.errors) <= sync_errors,
             ],
         )
@@ -125,10 +143,10 @@ class SyncStatus(BaseModel):
     @staticmethod
     def from_diagnostics(
         sync: SyncConfig,
-        src_endpoint: SyncEndpoint,
-        src_ep_status: SourceEndpointStatus,
-        dst_ep_status: DestinationEndpointStatus,
-        selected_syncs: dict[str, SyncConfig],
+        src_endpoint: SyncEndpoint | None,
+        src_ep_status: SourceEndpointStatus | None,
+        dst_ep_status: DestinationEndpointStatus | None,
+        selected_syncs: Mapping[str, SyncConfig],
         *,
         dry_run: bool,
     ) -> SyncStatus:
@@ -139,7 +157,8 @@ class SyncStatus(BaseModel):
         run: only one of them can replace a source ``latest`` that points to
         ``/dev/null``, and under *dry_run* not even that.
         """
-        dst_diag = dst_ep_status.diagnostics
+        dst_diag = dst_ep_status.diagnostics if dst_ep_status is not None else None
+        missing_programs = _missing_programs(sync, src_ep_status, dst_ep_status)
         return SyncStatus(
             slug=sync.slug,
             config=sync,
@@ -147,7 +166,12 @@ class SyncStatus(BaseModel):
             destination_endpoint_status=dst_ep_status,
             errors=(
                 [
-                    *_host_errors(src_ep_status, dst_ep_status),
+                    *_host_errors(sync, src_ep_status, dst_ep_status),
+                    *(
+                        [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
+                        if missing_programs
+                        else []
+                    ),
                     *_sync_errors(
                         sync,
                         src_endpoint,
@@ -157,12 +181,12 @@ class SyncStatus(BaseModel):
                     ),
                     *(
                         [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE]
-                        if not src_ep_status.active
+                        if src_ep_status is not None and not src_ep_status.active
                         else []
                     ),
                     *(
                         [SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE]
-                        if not dst_ep_status.active
+                        if dst_ep_status is not None and not dst_ep_status.active
                         else []
                     ),
                 ]
@@ -172,23 +196,54 @@ class SyncStatus(BaseModel):
             destination_latest_snapshot=(
                 dst_diag.latest.snapshot if dst_diag and dst_diag.latest else None
             ),
+            missing_programs=missing_programs,
         )
 
 
+def _present(
+    source: SourceEndpointStatus | None,
+    destination: DestinationEndpointStatus | None,
+) -> tuple[SourceEndpointStatus | DestinationEndpointStatus, ...]:
+    """Return the statuses that are there, source first."""
+    return tuple(ep for ep in (source, destination) if ep is not None)
+
+
+def _missing_programs(
+    sync: SyncConfig,
+    src_ep_status: SourceEndpointStatus | None,
+    dst_ep_status: DestinationEndpointStatus | None,
+) -> tuple[str, ...]:
+    """
+    Return the programs a command sync needs that its host lacks.
+
+    None when its host was not probed: the errors that kept it from being say so.
+    """
+    if not isinstance(sync, CommandSyncConfig):
+        return ()
+    probed = [
+        ep.volume_status.ssh_endpoint_status.diagnostics.host_tools
+        for ep in _present(src_ep_status, dst_ep_status)
+    ]
+    missing = {p for tools in probed if tools for p in tools.missing_programs}
+    return tuple(p for p in required_programs(sync) if p in missing)
+
+
 def _host_errors(
-    src_ep_status: SourceEndpointStatus,
-    dst_ep_status: DestinationEndpointStatus,
+    sync: SyncConfig,
+    src_ep_status: SourceEndpointStatus | None,
+    dst_ep_status: DestinationEndpointStatus | None,
 ) -> list[SyncErrorKind]:
     """
     Return the errors that the hosts of both sides cause.
 
     ``ENDPOINT_HOST_ERRORS`` when either host has errors that concern every sync on it,
-    ``ENGINE_TOOL_UNAVAILABLE`` when either lacks the tool this sync runs. Inactive host
-    errors (unreachable, location-excluded) are left to the volume cascade, which
+    ``ENGINE_TOOL_UNAVAILABLE`` when either lacks the rsync an rsync sync runs. Inactive
+    host errors (unreachable, location-excluded) are left to the volume cascade, which
     already classifies them as expected-inactive.
     """
     hosts = [
-        ep.volume_status.ssh_endpoint_status for ep in (src_ep_status, dst_ep_status)
+        ep.volume_status.ssh_endpoint_status
+        for ep in _present(src_ep_status, dst_ep_status)
     ]
     return [
         *(
@@ -201,7 +256,8 @@ def _host_errors(
         ),
         *(
             [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
-            if any(host.lacks_engine_tool for host in hosts)
+            if isinstance(sync, RsyncSyncConfig)
+            and any(host.lacks_engine_tool for host in hosts)
             else []
         ),
     ]
@@ -209,9 +265,9 @@ def _host_errors(
 
 def _sync_errors(
     sync: SyncConfig,
-    src_endpoint: SyncEndpoint,
-    src_ep_status: SourceEndpointStatus,
-    selected_syncs: dict[str, SyncConfig],
+    src_endpoint: SyncEndpoint | None,
+    src_ep_status: SourceEndpointStatus | None,
+    selected_syncs: Mapping[str, SyncConfig],
     *,
     dry_run: bool,
 ) -> list[SyncErrorKind]:
@@ -237,10 +293,12 @@ def _sync_errors(
 
 
 def _source_has_no_snapshot(
-    src_endpoint: SyncEndpoint,
-    src_ep_status: SourceEndpointStatus,
+    src_endpoint: SyncEndpoint | None,
+    src_ep_status: SourceEndpointStatus | None,
 ) -> bool:
     """Return whether the active snapshot source's ``latest`` is ``/dev/null``."""
+    if src_endpoint is None or src_ep_status is None:
+        return False
     diag = src_ep_status.diagnostics
     return (
         src_ep_status.active
@@ -253,7 +311,7 @@ def _source_has_no_snapshot(
 
 def _has_upstream_sync(
     sync: SyncConfig,
-    selected_syncs: dict[str, SyncConfig],
+    selected_syncs: Mapping[str, SyncConfig],
 ) -> bool:
     # Only an upstream sync that is part of this run will replace the
     # /dev/null marker before *sync* reads it; one left out by --sync never

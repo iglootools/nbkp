@@ -46,6 +46,8 @@ class TroubleshootIssue:
     vol_status: VolumeStatus | None = None
     sync: SyncConfig | None = None
     """A sync using the endpoint (endpoint layers) or the sync itself."""
+    missing_programs: tuple[str, ...] = ()
+    """The programs a command sync needs that its host lacks."""
 
 
 @dataclass(frozen=True)

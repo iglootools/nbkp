@@ -11,8 +11,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -31,8 +31,8 @@ def _config(
     *,
     src_subdir: str | None = None,
     dst_subdir: str | None = None,
-) -> tuple[SyncConfig, Config]:
-    sync = SyncConfig(slug="test-sync", source="ep-src", destination="ep-dst")
+) -> tuple[RsyncSyncConfig, Config]:
+    sync = RsyncSyncConfig(slug="test-sync", source="ep-src", destination="ep-dst")
     config = Config(
         ssh_endpoints={"test-server": server},
         volumes={"src": src, "dst": dst},

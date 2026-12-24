@@ -14,9 +14,9 @@ from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SnapshotMode,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from tests.fakes import FakeCommandRunner
@@ -68,7 +68,11 @@ def nas_config(
             },
         },
         syncs={
-            name: SyncConfig(slug=name, source=f"{name}-src", destination=f"{name}-dst")
+            name: RsyncSyncConfig(
+                slug=name,
+                source=f"{name}-src",
+                destination=f"{name}-dst",
+            )
             for name in syncs
         },
     )

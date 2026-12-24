@@ -19,9 +19,9 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
     find_config_file,
     load_config,
@@ -29,6 +29,7 @@ from nbkp.config import (
 from nbkp.config.loader import ConfigDirFn
 from nbkp.config.testkit import config_to_yaml
 from nbkp.remote.resolution import resolve_proxy_chain
+from tests.fixtures.config import rsync_sync
 
 
 def _validation_errors(path: Path) -> list[ErrorDetails]:
@@ -388,7 +389,7 @@ class TestLoadConfig:
         """),
         )
         assert any(
-            err["loc"] == ("syncs", "s", "source") and err["type"] == "missing"
+            err["loc"] == ("syncs", "s", "rsync", "source") and err["type"] == "missing"
             for err in _validation_errors(p)
         )
 
@@ -419,7 +420,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         assert sync.filters == ["+ *.jpg", "- *.tmp", "H .git"]
 
     def test_filter_merge_normalization(self, tmp_path: Path) -> None:
@@ -448,7 +449,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         assert sync.filters == [
             "merge /etc/nbkp/rules.txt",
             "dir-merge .rsync-filter",
@@ -481,7 +482,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         assert sync.filters == [
             "dir-merge .rsync-filter",
             "- .rsync-filter",
@@ -503,7 +504,7 @@ class TestLoadConfig:
     ) -> None:
         """A bad option must fail validation, not become a bogus rsync rule."""
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {
                     "slug": "s",
                     "source": "a",
@@ -525,7 +526,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -538,7 +539,7 @@ class TestLoadConfig:
         p = tmp_path / "opts.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         assert sync.rsync_options.default_options_override == [
             "-a",
             "--delete",
@@ -555,7 +556,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -571,7 +572,7 @@ class TestLoadConfig:
         p = tmp_path / "extra.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         assert sync.rsync_options.default_options_override is None
         assert sync.rsync_options.extra_options == [
             "--bwlimit=1000",
@@ -1037,7 +1038,7 @@ class TestLoadConfig:
                 ),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1047,7 +1048,7 @@ class TestLoadConfig:
         p = tmp_path / "hl.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.hard_link_snapshots.enabled is True
         assert dst_ep.hard_link_snapshots.max_snapshots == 10
@@ -1069,7 +1070,7 @@ class TestLoadConfig:
                 ),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1079,7 +1080,7 @@ class TestLoadConfig:
         p = tmp_path / "hl_no_max.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.hard_link_snapshots.enabled is True
         assert dst_ep.hard_link_snapshots.max_snapshots is None
@@ -1244,7 +1245,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1254,7 +1255,7 @@ class TestLoadConfig:
         p = tmp_path / "src_btrfs.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
         dst_ep = cfg.destination_endpoint(sync)
         assert src_ep.btrfs_snapshots.enabled is True
@@ -1276,7 +1277,7 @@ class TestLoadConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
             syncs={
-                "s": SyncConfig(
+                "s": RsyncSyncConfig(
                     slug="s",
                     source="ep-src",
                     destination="ep-dst",
@@ -1286,7 +1287,7 @@ class TestLoadConfig:
         p = tmp_path / "src_hl.yaml"
         p.write_text(config_to_yaml(config))
         cfg = load_config(str(p))
-        sync = cfg.syncs["s"]
+        sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
         assert src_ep.hard_link_snapshots.enabled is True
         assert src_ep.snapshot_mode == "hard-link"
@@ -1335,7 +1336,7 @@ class TestLoadConfig:
             Config(
                 volumes={"v": LocalVolume(slug="v", path="/x")},
                 sync_endpoints={"ep": SyncEndpoint(slug="ep", volume="v")},
-                syncs={"s": SyncConfig(slug="s", source="ep", destination="ep")},
+                syncs={"s": RsyncSyncConfig(slug="s", source="ep", destination="ep")},
             )
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.SELF_SYNC}
 
@@ -1713,7 +1714,7 @@ class TestPathNormalization:
         assert ep.subdir is None
 
     def test_filter_file_tilde_expansion(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",
@@ -1724,7 +1725,7 @@ class TestPathNormalization:
         )
 
     def test_filter_file_no_tilde(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",
@@ -1733,7 +1734,7 @@ class TestPathNormalization:
         assert sync.filter_file == "/etc/nbkp/filters.rules"
 
     def test_filter_file_none(self) -> None:
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="s",
             source="src",
             destination="dst",
@@ -1741,7 +1742,7 @@ class TestPathNormalization:
         assert sync.filter_file is None
 
     def test_merge_filter_tilde_expansion(self) -> None:
-        sync = SyncConfig.model_validate(
+        sync = RsyncSyncConfig.model_validate(
             {
                 "slug": "s",
                 "source": "src",
@@ -1752,7 +1753,7 @@ class TestPathNormalization:
         assert sync.filters == [f"merge {Path('~/rules.txt').expanduser()}"]
 
     def test_merge_filter_no_tilde(self) -> None:
-        sync = SyncConfig.model_validate(
+        sync = RsyncSyncConfig.model_validate(
             {
                 "slug": "s",
                 "source": "src",
@@ -1763,7 +1764,7 @@ class TestPathNormalization:
         assert sync.filters == ["merge /etc/rules.txt"]
 
     def test_dir_merge_no_tilde_expansion(self) -> None:
-        sync = SyncConfig.model_validate(
+        sync = RsyncSyncConfig.model_validate(
             {
                 "slug": "s",
                 "source": "src",
@@ -1775,7 +1776,7 @@ class TestPathNormalization:
 
     def test_dir_merge_unknown_option_raises(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {
                     "slug": "s",
                     "source": "src",
@@ -1822,7 +1823,7 @@ class TestNoSilentCoercion:
 
     def test_non_string_filter_file_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {"slug": "s", "source": "a", "destination": "b", "filter-file": 42},
             )
         assert _error_types(excinfo.value) == {"string_type"}
@@ -1837,7 +1838,7 @@ class TestNoSilentCoercion:
     def test_filters_as_single_string_rejected(self) -> None:
         # A bare string used to be iterated into one rule per character.
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {"slug": "s", "source": "a", "destination": "b", "filters": "- *.tmp"},
             )
         assert _error_types(excinfo.value) == {
@@ -1846,7 +1847,7 @@ class TestNoSilentCoercion:
 
     def test_filters_as_mapping_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {
                     "slug": "s",
                     "source": "a",
@@ -1860,14 +1861,14 @@ class TestNoSilentCoercion:
 
     def test_filters_null_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {"slug": "s", "source": "a", "destination": "b", "filters": None},
             )
         assert _error_types(excinfo.value) == {"list_type"}
 
     def test_invalid_filter_entry_code(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {
                     "slug": "s",
                     "source": "a",
@@ -1890,7 +1891,7 @@ class TestNoSilentCoercion:
         item: dict[str, str],
     ) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncConfig.model_validate(
+            RsyncSyncConfig.model_validate(
                 {"slug": "s", "source": "a", "destination": "b", "filters": [item]},
             )
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.INVALID_FILTER}

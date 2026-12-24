@@ -5,8 +5,8 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.config.testkit import (
@@ -111,18 +111,18 @@ def check_config() -> Config:
     }
     syncs = {
         **base_syncs(),
-        "disabled-backup": SyncConfig(
+        "disabled-backup": RsyncSyncConfig(
             slug="disabled-backup",
             source="laptop-root",
             destination="external-root",
             enabled=False,
         ),
-        "backup-to-encrypted": SyncConfig(
+        "backup-to-encrypted": RsyncSyncConfig(
             slug="backup-to-encrypted",
             source="laptop-root",
             destination="mount-encrypted-dst",
         ),
-        "backup-to-unencrypted": SyncConfig(
+        "backup-to-unencrypted": RsyncSyncConfig(
             slug="backup-to-unencrypted",
             source="laptop-root",
             destination="mount-unencrypted-dst",

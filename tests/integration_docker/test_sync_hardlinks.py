@@ -9,8 +9,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -47,10 +47,10 @@ def _make_hl_config(
     remote_hl_volume: RemoteVolume,
     docker_ssh_endpoint: SshEndpoint,
     max_snapshots: int | None = 5,
-) -> tuple[SyncConfig, Config, ResolvedEndpoints]:
+) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build hard-link config and create seed sentinels."""
     src_vol = LocalVolume(slug="src", path=src_path)
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",
         destination="ep-dst",
@@ -90,7 +90,7 @@ def _do_sync(
     remote_hl_volume: RemoteVolume,
     max_snapshots: int | None = 5,
     now: datetime = _T0,
-) -> tuple[SyncConfig, Config, ResolvedEndpoints, str]:
+) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints, str]:
     """
     Rsync, create the snapshot dir named from *now* and update the symlink.
 
@@ -445,10 +445,10 @@ class TestHardLinkPrune:
         remote_hl_volume: RemoteVolume,
         count: int,
         max_snapshots: int | None = None,
-    ) -> tuple[SyncConfig, Config, ResolvedEndpoints, list[str]]:
+    ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints, list[str]]:
         """Create multiple snapshots with distinct timestamps."""
         names: list[str] = []
-        sync: SyncConfig | None = None
+        sync: RsyncSyncConfig | None = None
         config: Config | None = None
         resolved: ResolvedEndpoints | None = None
 

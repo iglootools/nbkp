@@ -19,12 +19,14 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.sh import (
+    CommandSyncError,
     ScriptOptions,
     VolumeWithoutPathError,
     discover_mountpoints,
     generate_script,
 )
 from nbkp.sh.output import (
+    format_command_sync,
     format_discovered_mountpoint,
     format_relative_needs_output_file,
     format_volume_without_path,
@@ -130,6 +132,9 @@ def sh_cmd(
             now=runtime.clock(),
             resolved_endpoints=resolved,
         )
+    except CommandSyncError as e:
+        typer.echo(format_command_sync(e), err=True)
+        raise typer.Exit(2) from e
     except VolumeWithoutPathError as e:
         # A configuration error, as far as sh can tell: the volume has no
         # path, and no mountpoint was found to stand in for it.

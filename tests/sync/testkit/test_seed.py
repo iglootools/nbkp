@@ -6,8 +6,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import DESTINATION_SENTINEL, LATEST_LINK, VOLUME_SENTINEL
@@ -30,7 +30,7 @@ def _config(local: Path, remote: Path) -> Config:
                 hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
             ),
         },
-        syncs={"s": SyncConfig(slug="s", source="ep-src", destination="ep-dst")},
+        syncs={"s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst")},
     )
 
 

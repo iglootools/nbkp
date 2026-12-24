@@ -1,6 +1,12 @@
 """Scenarios about tools missing or outdated on a host."""
 
-from nbkp.config import BtrfsSnapshotConfig, Config, LocalVolume, SyncEndpoint
+from nbkp.config import (
+    BtrfsSnapshotConfig,
+    CommandSyncConfig,
+    Config,
+    LocalVolume,
+    SyncEndpoint,
+)
 from nbkp.preflight import (
     BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
@@ -249,4 +255,52 @@ HOST_TOOL_ERRORS = Scenario(
     volumes=(LocalVolume(slug="usb-14", path="/mnt/usb-14"),),
     sync_endpoints=(SyncEndpoint(slug="dst-host-errors", volume="usb-14"),),
     syncs=(sync_from_laptop("host-tool-errors", "dst-host-errors"),),
+)
+
+_LOCALHOST_PROGRAM_MISSING_SSH = localhost_status(
+    host_tools=HOST_TOOLS.model_copy(update={"missing_programs": ("pg_dumpall",)}),
+)
+
+
+def _program_missing_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.ENGINE_TOOL_UNAVAILABLE (Layer 4), of a command sync: the host
+    # itself has no error. The sync has no source, so no source status either.
+    usb17 = volume_status(
+        config,
+        "usb-17",
+        _LOCALHOST_PROGRAM_MISSING_SSH,
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(usb17,),
+        syncs=(
+            SyncStatus(
+                slug="program-missing",
+                config=config.syncs["program-missing"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-program-missing",
+                    usb17,
+                ),
+                errors=[SyncErrorKind.ENGINE_TOOL_UNAVAILABLE],
+                missing_programs=("pg_dumpall",),
+            ),
+        ),
+    )
+
+
+PROGRAM_MISSING = Scenario(
+    statuses=_program_missing_statuses,
+    volumes=(LocalVolume(slug="usb-17", path="/mnt/usb-17"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-program-missing", volume="usb-17"),),
+    syncs=(
+        CommandSyncConfig(
+            slug="program-missing",
+            destination="dst-program-missing",
+            command=["pg_dumpall", "--file={destination}/all.sql"],
+        ),
+    ),
 )

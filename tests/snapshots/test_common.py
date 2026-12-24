@@ -16,8 +16,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoint
@@ -40,7 +40,7 @@ from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
 
 
-def _local_config() -> tuple[Config, SyncConfig]:
+def _local_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst_subdir="backup",
         dst_btrfs=BtrfsSnapshotConfig(enabled=True),
@@ -48,7 +48,7 @@ def _local_config() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _remote_config() -> tuple[Config, SyncConfig]:
+def _remote_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst=RemoteVolume(
             slug="dst",
@@ -68,7 +68,7 @@ def _remote_config() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _remote_config_spaces() -> tuple[Config, SyncConfig]:
+def _remote_config_spaces() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/mnt/my src"),
         dst=RemoteVolume(
@@ -89,7 +89,7 @@ def _remote_config_spaces() -> tuple[Config, SyncConfig]:
     return config, sync
 
 
-def _hl_remote_config() -> tuple[SyncConfig, Config, dict[str, ResolvedEndpoint]]:
+def _hl_remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndpoint]]:
     server = SshEndpoint(slug="nas", host="nas.local", user="backup")
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
@@ -203,7 +203,7 @@ class TestListSnapshotsRemote:
         ]
 
 
-def _hl_local_config(dst_path: Path) -> tuple[SyncConfig, Config]:
+def _hl_local_config(dst_path: Path) -> tuple[RsyncSyncConfig, Config]:
     return two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=LocalVolume(slug="dst", path=str(dst_path)),

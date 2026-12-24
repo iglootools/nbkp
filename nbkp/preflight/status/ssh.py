@@ -82,6 +82,9 @@ class SshEndpointToolNeeds:
     Computed by ``checks.py`` by scanning volumes and endpoints on this host.
     """
 
+    has_rsync_syncs: bool = True
+    """Whether rsync is needed: any host is assumed to need it, unless every sync on it
+    runs something else."""
     has_btrfs_endpoints: bool = False
     """Any sync endpoint on a volume using this host has btrfs snapshots."""
     has_snapshot_endpoints: bool = False
@@ -104,6 +107,8 @@ class HostToolCapabilities(BaseModel):
     has_btrfs: bool
     has_stat: bool
     has_findmnt: bool
+    missing_programs: tuple[str, ...] = ()
+    """The programs that syncs on this host say they need, and that it lacks."""
 
 
 class SshEndpointDiagnostics(BaseModel):
@@ -176,8 +181,8 @@ class SshEndpointStatus(BaseModel):
         """
         Build the status from the diagnostics.
 
-        rsync is always required; any other missing tool is an error only when *needs*
-        says a volume or endpoint on this host uses it.
+        A missing tool is an error only when *needs* says something on this host uses
+        it. A missing program of a command sync is that sync's error, not the host's.
         """
         return SshEndpointStatus(
             slug=slug,
@@ -204,7 +209,7 @@ def _ssh_endpoint_errors(
             return list(
                 dict.fromkeys(
                     [
-                        *_ssh_rsync_errors(tools),
+                        *(_ssh_rsync_errors(tools) if needs.has_rsync_syncs else []),
                         *_ssh_snapshot_tool_errors(tools, needs),
                         *(
                             _ssh_mount_tool_errors(diag.mount_tools, needs)

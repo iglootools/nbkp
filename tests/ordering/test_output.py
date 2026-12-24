@@ -10,10 +10,11 @@ from rich.console import Console, RenderableType
 from nbkp.cli import app
 from nbkp.config import (
     BtrfsSnapshotConfig,
+    CommandSyncConfig,
     Config,
     HardLinkSnapshotConfig,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
 )
 from nbkp.config.testkit import write_config
@@ -52,8 +53,16 @@ def _two_sync_chain_config() -> Config:
             "ep-c": SyncEndpoint(slug="ep-c", volume="vol", subdir="c"),
         },
         syncs={
-            "sync-ab": SyncConfig(slug="sync-ab", source="ep-a", destination="ep-b"),
-            "sync-bc": SyncConfig(slug="sync-bc", source="ep-b", destination="ep-c"),
+            "sync-ab": RsyncSyncConfig(
+                slug="sync-ab",
+                source="ep-a",
+                destination="ep-b",
+            ),
+            "sync-bc": RsyncSyncConfig(
+                slug="sync-bc",
+                source="ep-b",
+                destination="ep-c",
+            ),
         },
     )
 
@@ -149,17 +158,17 @@ def _chain_config() -> Config:
             ),
         },
         syncs={
-            "laptop-to-server": SyncConfig(
+            "laptop-to-server": RsyncSyncConfig(
                 slug="laptop-to-server",
                 source="laptop-docs",
                 destination="server-docs",
             ),
-            "server-to-usb": SyncConfig(
+            "server-to-usb": RsyncSyncConfig(
                 slug="server-to-usb",
                 source="server-docs",
                 destination="usb-docs",
             ),
-            "laptop-to-offsite": SyncConfig(
+            "laptop-to-offsite": RsyncSyncConfig(
                 slug="laptop-to-offsite",
                 source="laptop-docs",
                 destination="offsite-docs",
@@ -345,3 +354,60 @@ class TestBuildGraphJson:
         result = build_graph_json(cfg)
         serialized = json.dumps(result)
         assert isinstance(serialized, str)
+
+
+class TestSyncsWithOneEndpoint:
+    """fetch → ep-a → copy → ep-b → send, where fetch and send have one endpoint."""
+
+    @staticmethod
+    def _config() -> Config:
+        return Config(
+            volumes={"vol": LocalVolume(slug="vol", path="/mnt/vol")},
+            sync_endpoints={
+                "ep-a": SyncEndpoint(slug="ep-a", volume="vol", subdir="a"),
+                "ep-b": SyncEndpoint(slug="ep-b", volume="vol", subdir="b"),
+            },
+            syncs={
+                "fetch": CommandSyncConfig(
+                    slug="fetch",
+                    destination="ep-a",
+                    command=["fetch"],
+                ),
+                "copy": RsyncSyncConfig(
+                    slug="copy",
+                    source="ep-a",
+                    destination="ep-b",
+                ),
+                "send": CommandSyncConfig(
+                    slug="send",
+                    source="ep-b",
+                    command=["send"],
+                ),
+            },
+        )
+
+    def test_mermaid_names_the_outside_end_after_the_sync(self) -> None:
+        assert build_mermaid_graph(self._config()).splitlines()[1:] == [
+            "    command.fetch -->|fetch| ep-a",
+            "    ep-a -->|copy| ep-b",
+            "    ep-b -->|send| command.send",
+        ]
+
+    def test_ascii_graph_draws_the_outside_ends(self) -> None:
+        art = _render(format_mermaid_ascii_graph(self._config()))
+        assert "command.fetch" in art
+        assert "command.send" in art
+
+    def test_tree_is_rooted_at_the_outside_end(self) -> None:
+        lines = _render(format_rich_tree_graph(self._config())).splitlines()
+        assert lines[0].strip() == "command.fetch"
+        assert lines[-1].endswith("send -> command.send")
+
+    def test_json_leaves_out_the_missing_end(self) -> None:
+        graph = build_graph_json(self._config())
+        assert [n["slug"] for n in graph["nodes"]] == ["ep-a", "ep-b"]
+        assert [(e["source"], e["destination"]) for e in graph["edges"]] == [
+            (None, "ep-a"),
+            ("ep-a", "ep-b"),
+            ("ep-b", None),
+        ]

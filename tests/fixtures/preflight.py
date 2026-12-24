@@ -5,8 +5,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -31,6 +31,7 @@ from nbkp.preflight import (
     VolumeStatus,
 )
 from nbkp.preflight.testkit.common import assemble_preflight_result
+from tests.fixtures.config import rsync_sync
 
 
 def localhost_ssh_status(*, active: bool = True) -> SshEndpointStatus:
@@ -227,7 +228,7 @@ def sync_status(
     Its endpoints are built by :func:`src_ep_status` and :func:`dst_ep_status` with the
     given errors added.
     """
-    sync = config.syncs[sync_slug]
+    sync = rsync_sync(config, sync_slug)
     src = src_ep_status(
         sync.source,
         vol_statuses[config.sync_endpoints[sync.source].volume],
@@ -266,7 +267,7 @@ def btrfs_config() -> Config:
         volume="dst",
         btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
     )
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="btrfs-sync",
         source="ep-src",
         destination="ep-dst",
@@ -293,7 +294,7 @@ def sample_config() -> Config:
     )
     ep_src = SyncEndpoint(slug="ep-src", volume="local-data", subdir="photos")
     ep_dst = SyncEndpoint(slug="ep-dst", volume="nas", subdir="photos-backup")
-    sync = SyncConfig(
+    sync = RsyncSyncConfig(
         slug="photos-to-nas",
         source="ep-src",
         destination="ep-dst",
@@ -433,10 +434,22 @@ def config_with_locations() -> Config:
     )
     ep_src = SyncEndpoint(slug="ep-src", volume="local-data")
     ep_dst = SyncEndpoint(slug="ep-dst", volume="nas")
-    sync = SyncConfig(slug="backup", source="ep-src", destination="ep-dst")
+    sync = RsyncSyncConfig(slug="backup", source="ep-src", destination="ep-dst")
     return Config(
         ssh_endpoints={"nas-home": server_home, "nas-travel": server_travel},
         volumes={"local-data": src, "nas": dst},
         sync_endpoints={"ep-src": ep_src, "ep-dst": ep_dst},
         syncs={"backup": sync},
     )
+
+
+def source_status(status: SyncStatus) -> SourceEndpointStatus:
+    """Return the source's status of a sync that has one."""
+    assert status.source_endpoint_status is not None
+    return status.source_endpoint_status
+
+
+def destination_status(status: SyncStatus) -> DestinationEndpointStatus:
+    """Return the destination's status of a sync that has one."""
+    assert status.destination_endpoint_status is not None
+    return status.destination_endpoint_status

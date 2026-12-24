@@ -18,6 +18,7 @@ from pathlib import Path
 lazy from jinja2 import Environment, Template
 
 from nbkp.config import (
+    CommandSyncConfig,
     Config,
     LocalVolume,
     RemoteVolume,
@@ -38,6 +39,20 @@ from nbkp.sh.quoting import (
 )
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
+
+
+class CommandSyncError(ValueError):
+    """
+    An enabled sync runs a command, which generated scripts do not support yet.
+
+    Leaving it out would give a script that does less than ``nbkp run`` without saying
+    so, so none is generated.
+    """
+
+    def __init__(self, sync_slug: str) -> None:
+        """Build the error for the sync named *sync_slug*."""
+        self.sync_slug = sync_slug
+        super().__init__(f"sync '{sync_slug}' runs a command")
 
 
 class VolumeWithoutPathError(ValueError):
@@ -85,7 +100,7 @@ def generate_script(
     *now* is the generation time written to the header.
 
     Raises :class:`VolumeWithoutPathError` when a volume an enabled sync uses
-    has no ``path``.
+    has no ``path``, and :class:`CommandSyncError` when one runs a command.
     """
     resolved = resolved_endpoints
     vol_paths = _build_vol_paths(config, options)
@@ -100,6 +115,8 @@ class _StubKind(StrEnum):
     """A volume's SSH endpoints are all at an excluded location."""
     NO_PATH = "no-path"
     """A disabled sync's volume has no path."""
+    COMMAND = "command"
+    """A disabled sync runs a command, which scripts do not support."""
 
 
 def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
@@ -112,6 +129,8 @@ def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
             )
         case _StubKind.NO_PATH:
             return f"volume {', '.join(volumes)} has no 'path'"
+        case _StubKind.COMMAND:
+            return "it runs a command, which generated scripts do not support"
 
 
 @dataclass(frozen=True)
@@ -158,8 +177,13 @@ def _build_vol_paths(config: Config, options: ScriptOptions) -> dict[str, str]:
     A volume without one is left out: only an enabled sync using it is an
     error, raised when that sync is rendered.
     """
-    src_slugs = {config.source_endpoint(s).volume for s in config.syncs.values()}
-    dst_slugs = {config.destination_endpoint(s).volume for s in config.syncs.values()}
+    syncs = config.syncs.values()
+    src_slugs = {
+        ep.volume for s in syncs if (ep := config.source_endpoint(s)) is not None
+    }
+    dst_slugs = {
+        ep.volume for s in syncs if (ep := config.destination_endpoint(s)) is not None
+    }
     return {
         slug: _resolve_vol_path(
             slug,
@@ -217,9 +241,15 @@ def _build_sync_context(
     reports it: its preflight returns ``INACTIVE`` and no sync body is
     rendered, since no endpoint was resolved to reach the volume. A disabled
     sync with a volume without a path is left as a comment; an enabled one
-    raises :class:`VolumeWithoutPathError`.
+    raises :class:`VolumeWithoutPathError`. So it goes for a sync that runs a command:
+    a comment when disabled, :class:`CommandSyncError` when enabled.
     """
     sync = config.syncs[slug]
+    if isinstance(sync, CommandSyncConfig):
+        if sync.enabled:
+            raise CommandSyncError(slug)
+        reason = _stub_reason(_StubKind.COMMAND, [])
+        return _stub_context(slug, sync, predecessors, reason, preflight="")
     volumes = _sync_volumes(sync, config)
     excluded = [
         v for v in volumes if location_excluded(config.volumes[v], resolved_endpoints)
@@ -239,7 +269,7 @@ def _build_sync_context(
     if without_path:
         reason = _stub_reason(_StubKind.NO_PATH, without_path)
         return _stub_context(slug, sync, predecessors, reason, preflight="")
-    spec = build_sync_spec(slug, config, vol_paths, resolved_endpoints, platform)
+    spec = build_sync_spec(sync, config, vol_paths, resolved_endpoints, platform)
     return _SyncContext(
         slug=slug,
         fn_name=_slug_to_fn(slug),
@@ -270,15 +300,8 @@ def _stub_context(
 
 
 def _sync_volumes(sync: SyncConfig, config: Config) -> list[str]:
-    """Slugs of the sync's source and destination volumes, deduplicated."""
-    return list(
-        dict.fromkeys(
-            [
-                config.source_endpoint(sync).volume,
-                config.destination_endpoint(sync).volume,
-            ],
-        ),
-    )
+    """Slugs of the volumes of the sync's endpoints, deduplicated."""
+    return list(dict.fromkeys(ep.volume for ep in config.endpoints_of(sync)))
 
 
 def _build_script_context(

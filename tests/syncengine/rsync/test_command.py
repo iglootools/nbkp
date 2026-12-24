@@ -12,8 +12,8 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     Volume,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -158,7 +158,7 @@ class TestBuildRsyncCommandRemoteToRemoteSameServer:
         src_subdir: str | None = None,
         dst_subdir: str | None = None,
         **sync_fields: Unpack[SyncFields],
-    ) -> tuple[SyncConfig, Config]:
+    ) -> tuple[RsyncSyncConfig, Config]:
         srv = server or SshEndpoint(
             slug="nas",
             host="nas.local",
@@ -389,7 +389,7 @@ class TestBuildRsyncCommandFilters:
 
 
 class TestBuildRsyncCommandOptions:
-    def _simple_config(self) -> tuple[SyncConfig, Config]:
+    def _simple_config(self) -> tuple[RsyncSyncConfig, Config]:
         return two_volume_config()
 
     def test_override_replaces_flags_but_keeps_sentinel_filters(self) -> None:
@@ -673,7 +673,7 @@ class TestBuildRsyncCommandSpacesInPaths:
 
 
 class TestBuildRsyncCommandProgress:
-    def _simple_config(self) -> tuple[SyncConfig, Config]:
+    def _simple_config(self) -> tuple[RsyncSyncConfig, Config]:
         return two_volume_config()
 
     def test_no_progress_flags_when_progress_omitted(self) -> None:
@@ -834,7 +834,7 @@ def _one_remote_side(
     dst_path: str,
     *,
     remote: str,
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     def volume(side: str, path: str) -> Volume:
         if side == remote:
             return RemoteVolume(slug=side, ssh_endpoint="nas", path=path)
@@ -971,7 +971,7 @@ class TestDestSuffix:
         assert cmd[-1] == "/mnt/dst/snapshots/T1/"
 
 
-def _local_sync() -> tuple[SyncConfig, Config]:
+def _local_sync() -> tuple[RsyncSyncConfig, Config]:
     return two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=LocalVolume(slug="dst", path="/dst"),

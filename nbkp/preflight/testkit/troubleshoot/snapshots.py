@@ -10,7 +10,7 @@ from nbkp.config import (
     Config,
     HardLinkSnapshotConfig,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -230,7 +230,7 @@ SOURCE_LATEST_MISSING = Scenario(
         SyncEndpoint(slug="dst-src-latest", volume="nas-backup", subdir="src-latest"),
     ),
     syncs=(
-        SyncConfig(
+        RsyncSyncConfig(
             slug="source-latest-missing",
             source="usb-btrfs-src",
             destination="dst-src-latest",
@@ -297,7 +297,7 @@ DRY_RUN_PENDING = Scenario(
     ),
     syncs=(
         sync_from_laptop("dry-run-upstream", "hl-stage"),
-        SyncConfig(
+        RsyncSyncConfig(
             slug="dry-run-pending",
             source="hl-stage",
             destination="dst-dry-run-pending",
@@ -468,7 +468,7 @@ SRC_LATEST_INVALID = Scenario(
         SyncEndpoint(slug="dst-src-latest-invalid", volume="usb-13"),
     ),
     syncs=(
-        SyncConfig(
+        RsyncSyncConfig(
             slug="src-latest-invalid",
             source="src-latest-invalid",
             destination="dst-src-latest-invalid",
@@ -513,7 +513,7 @@ SRC_DEVNULL_NO_UPSTREAM = Scenario(
         SyncEndpoint(slug="dst-devnull-no-upstream", volume="usb-12"),
     ),
     syncs=(
-        SyncConfig(
+        RsyncSyncConfig(
             slug="src-devnull-no-upstream",
             source="src-devnull-no-upstream",
             destination="dst-devnull-no-upstream",
@@ -652,7 +652,7 @@ LATEST_UNREADABLE = Scenario(
         _hard_link_endpoint("dst-latest-unreadable", "usb-latest-unreadable"),
     ),
     syncs=(
-        SyncConfig(
+        RsyncSyncConfig(
             slug="latest-unreadable",
             source="src-latest-unreadable",
             destination="dst-latest-unreadable",

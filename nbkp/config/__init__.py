@@ -9,8 +9,12 @@ from nbkp.config.loader import (
 )
 from nbkp.config.protocol import (
     DEFAULT_SSH_PORT,
+    DESTINATION_PLACEHOLDER,
     LOCAL_HOST_SLUG,
+    SOURCE_PLACEHOLDER,
+    BaseSyncConfig,
     BtrfsSnapshotConfig,
+    CommandSyncConfig,
     Config,
     ConfigModel,
     ConfigValidationErrorKind,
@@ -23,6 +27,7 @@ from nbkp.config.protocol import (
     ReferenceKind,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     Slug,
     SnapshotMode,
     SshConnectionOptions,
@@ -39,8 +44,12 @@ from nbkp.config.xdg import resolve_xdg_dir
 
 __all__ = [
     "DEFAULT_SSH_PORT",
+    "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
+    "SOURCE_PLACEHOLDER",
+    "BaseSyncConfig",
     "BtrfsSnapshotConfig",
+    "CommandSyncConfig",
     "Config",
     "ConfigDirFn",
     "ConfigError",
@@ -56,6 +65,7 @@ __all__ = [
     "ReferenceKind",
     "RemoteVolume",
     "RsyncOptions",
+    "RsyncSyncConfig",
     "Slug",
     "SnapshotMode",
     "SshConnectionOptions",

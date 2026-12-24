@@ -17,8 +17,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.disks import MountToolCapabilities
@@ -165,7 +165,7 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
     )
     src_ep = SyncEndpoint(slug="ep-src", volume="src")
     dst_ep = SyncEndpoint(slug="ep-dst", volume="dst")
-    sync = SyncConfig(slug="s", source="ep-src", destination="ep-dst")
+    sync = RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst")
     return SyncStatus.from_diagnostics(
         sync=sync,
         src_endpoint=src_ep,

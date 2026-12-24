@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from nbkp.config import Config, SyncConfig
+from nbkp.config import Config, RsyncSyncConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.btrfs import (
@@ -30,7 +30,7 @@ from nbkp.snapshots.common import (
 class BtrfsEnv:
     """Everything a btrfs component test needs, abstracting local vs remote."""
 
-    sync: SyncConfig
+    sync: RsyncSyncConfig
     config: Config
     resolved: ResolvedEndpoints
     create_staging: Callable[[], None]

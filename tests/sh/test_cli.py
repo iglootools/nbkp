@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from nbkp.cli import app
+from nbkp.config import CommandSyncConfig, Config
 from nbkp.config.testkit import write_config
 from nbkp.sh.cli.sh_cmd import write_script_file
 from tests.fakes import FIXED_NOW, FakeCommandRunner, completed, fake_runtime
@@ -204,3 +205,37 @@ class TestWriteScriptFile:
             write_script_file(target, "#!/bin/bash\n")
 
         assert [p.name for p in tmp_path.iterdir()] == ["backup.sh"]
+
+
+def _with_command_sync(*, enabled: bool) -> Config:
+    config = sample_config()
+    sync = CommandSyncConfig(
+        slug="export",
+        source=next(iter(config.sync_endpoints)),
+        command=["export", "{source}"],
+        enabled=enabled,
+    )
+    return config.model_copy(update={"syncs": {**config.syncs, "export": sync}})
+
+
+class TestCommandSync:
+    def test_an_enabled_one_is_refused_by_name(self, tmp_path: Path) -> None:
+        config_path = write_config(tmp_path, _with_command_sync(enabled=True))
+        out = tmp_path / "backup.sh"
+
+        result = runner.invoke(
+            app,
+            ["sh", "--config", str(config_path), "-o", str(out)],
+        )
+
+        assert result.exit_code == 2
+        assert "sync 'export' runs a command" in result.output
+        assert not out.exists()
+
+    def test_a_disabled_one_is_left_as_a_comment(self, tmp_path: Path) -> None:
+        config_path = write_config(tmp_path, _with_command_sync(enabled=False))
+
+        result = runner.invoke(app, ["sh", "--config", str(config_path)])
+
+        assert result.exit_code == 0
+        assert "generated scripts do not support" in result.output

@@ -34,6 +34,10 @@ class SyncFailureKind(StrEnum):
     # FAILED: the sync ran and a step failed.
     RSYNC = "rsync"
     """rsync exited non-zero, or could not be started (SSH, spawn)."""
+    COMMAND = "command"
+    """A command sync's command exited non-zero, or could not be started."""
+    SENTINEL_LOST = "sentinel-lost"
+    """A command sync's command deleted an endpoint's sentinel."""
     MKDIR = "mkdir"
     """The hard-link snapshot directory could not be created."""
     SNAPSHOT = "snapshot"
@@ -65,6 +69,8 @@ class SyncFailureKind(StrEnum):
 
 _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.RSYNC: SyncOutcome.FAILED,
+    SyncFailureKind.COMMAND: SyncOutcome.FAILED,
+    SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
     SyncFailureKind.SNAPSHOT: SyncOutcome.FAILED,
     SyncFailureKind.SYMLINK: SyncOutcome.FAILED,
@@ -83,6 +89,8 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
 RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
     {
         SyncFailureKind.RSYNC,
+        SyncFailureKind.COMMAND,
+        SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.MKDIR,
         SyncFailureKind.SNAPSHOT,
         SyncFailureKind.SYMLINK,
@@ -120,6 +128,8 @@ class SyncWarningKind(StrEnum):
     VANISHED_FILES = "vanished-files"
     """Files vanished from the source during the transfer, which the sync's
     ``vanished-files: warn`` accepts."""
+    NOT_PREVIEWED = "not-previewed"
+    """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
 
 
 class SyncWarning(BaseModel):
@@ -194,9 +204,9 @@ class SyncResult(BaseModel):
     outcome: SyncOutcome
     dry_run: bool
     exit_code: int | None = None
-    """``None`` when rsync did not run to completion."""
+    """The engine's; ``None`` when it did not run to completion."""
     output: str = ""
-    """rsync's merged stdout and stderr; only their last 65,536 characters."""
+    """The engine's merged stdout and stderr; only their last 65,536 characters."""
     failure: SyncFailureKind | None = None
     cancelled_by: str | None = None
     """For a cancelled sync, the upstream sync whose result caused it."""
@@ -204,8 +214,10 @@ class SyncResult(BaseModel):
     """For a sync failed in a snapshot step (``MKDIR``, ``SNAPSHOT``, ``SYMLINK``,
     ``ORPHAN_CLEANUP``), what failed and where."""
     transport_error: str | None = None
-    """For an ``RSYNC`` failure that kept rsync from running (SSH, spawn), the
-    error's message."""
+    """For an ``RSYNC`` or ``COMMAND`` failure that kept the engine from running (SSH,
+    spawn), the error's message."""
+    lost_sentinel: str | None = None
+    """For a ``SENTINEL_LOST`` failure, the endpoint and the sentinel it lost."""
     preflight_errors: tuple[SyncErrorKind, ...] = ()
     """For a skipped sync, its preflight errors (cascade pointers included)."""
     snapshot_path: str | None = None
@@ -238,22 +250,23 @@ class SyncResult(BaseModel):
         slug: str,
         *,
         dry_run: bool = False,
-        proc: subprocess.CompletedProcess[str],
+        proc: subprocess.CompletedProcess[str] | None,
         snapshot_path: str | None = None,
         pruned_paths: tuple[str, ...] | None = None,
         warnings: tuple[SyncWarning, ...] = (),
     ) -> SyncResult:
         """
-        Return the result of a sync whose rsync run *proc* succeeded.
+        Return the result of a sync whose engine's run *proc* succeeded.
 
-        Its output keeps stderr too: rsync writes its warnings there.
+        ``None`` when a dry run had nothing to run. Its output keeps stderr too: rsync
+        writes its warnings there.
         """
         return SyncResult(
             sync_slug=slug,
             outcome=SyncOutcome.SUCCESS,
             dry_run=dry_run,
-            exit_code=proc.returncode,
-            output=proc.stdout + proc.stderr,
+            exit_code=proc.returncode if proc is not None else None,
+            output=proc.stdout + proc.stderr if proc is not None else "",
             snapshot_path=snapshot_path,
             pruned_paths=pruned_paths,
             warnings=warnings,
@@ -267,6 +280,7 @@ class SyncResult(BaseModel):
         failure: SyncFailureKind,
         snapshot_failure: SnapshotFailure | None = None,
         transport_error: str | None = None,
+        lost_sentinel: str | None = None,
         exit_code: int | None = None,
         output: str = "",
         warnings: tuple[SyncWarning, ...] = (),
@@ -275,8 +289,9 @@ class SyncResult(BaseModel):
         Return the result of a sync that ran and failed at the step *failure* names.
 
         *snapshot_failure* holds the facts of a failed snapshot step, and
-        *transport_error* the error that kept rsync from running; *exit_code*
-        and *output* are rsync's, when rsync ran.
+        *transport_error* the error that kept the engine from running, and
+        *lost_sentinel* the sentinel it deleted; *exit_code* and *output* are the
+        engine's, when it ran.
         """
         return SyncResult(
             sync_slug=slug,
@@ -287,6 +302,7 @@ class SyncResult(BaseModel):
             failure=failure,
             snapshot_failure=snapshot_failure,
             transport_error=transport_error,
+            lost_sentinel=lost_sentinel,
             warnings=warnings,
         )
 

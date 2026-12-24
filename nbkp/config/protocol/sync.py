@@ -1,10 +1,11 @@
 """The config models of a sync and its rsync options and filter rules."""
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, Slug, is_raw_mapping, is_raw_sequence
@@ -115,23 +116,51 @@ def _invalid_filter(item: object) -> PydanticCustomError:
     )
 
 
-class SyncConfig(ConfigModel):
+class BaseSyncConfig(ConfigModel):
     """
-    One sync: rsync from a source sync endpoint to a destination sync endpoint.
+    What every sync has, whichever engine moves its data.
+
+    A sync has a source, a destination or both; its engine says which.
+    """
+
+    slug: Slug
+    source: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Source sync endpoint slug",
+    )
+    destination: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Destination sync endpoint slug",
+    )
+    enabled: bool = Field(default=True, description="Whether this sync is active")
+
+    @property
+    def endpoint_slugs(self) -> tuple[str, ...]:
+        """Return the slugs of the sync endpoints this sync uses, source first."""
+        return tuple(s for s in (self.source, self.destination) if s is not None)
+
+
+class RsyncSyncConfig(BaseSyncConfig):
+    """
+    A sync that runs rsync from a source to a destination sync endpoint.
 
     ``filters`` holds rsync filter rules once validated: the config's
     ``include``/``exclude``/``merge``/``dir-merge`` entries are translated into
     rule strings.
     """
 
-    slug: Slug
+    type: Literal["rsync"] = Field(
+        default="rsync",
+        description="What moves the data: `rsync`, the default, or `command`",
+    )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
     destination: str = Field(
         ...,
         min_length=1,
         description="Destination sync endpoint slug",
     )
-    enabled: bool = Field(default=True, description="Whether this sync is active")
     rsync_options: RsyncOptions = Field(
         default_factory=RsyncOptions,
         description="Rsync flag configuration",
@@ -208,8 +237,92 @@ class SyncConfig(ConfigModel):
 _MERGE_RULE = re.compile(r"\s*(?:merge(?:,[^\s_]*)?|\.[^\s_]*)[\s_]")
 
 
+SOURCE_PLACEHOLDER = "{source}"
+DESTINATION_PLACEHOLDER = "{destination}"
+
+
+class CommandSyncConfig(BaseSyncConfig):
+    """
+    A sync that runs a command of the user's, for a tool nbkp has no engine for.
+
+    nbkp cannot tell what the command does. It runs it on the host that holds the
+    endpoints, and handles what surrounds it: availability, order, snapshots, reports.
+    """
+
+    type: Literal["command"] = Field(
+        default="command",
+        description="What moves the data: a command of yours",
+    )
+    source: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Sync endpoint the command reads."
+            " Optional, but the sync needs a source or a destination"
+        ),
+    )
+    destination: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Sync endpoint the command writes. Optional, as `source` is",
+    )
+    command: list[Annotated[str, Field(min_length=1)]] = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Program and arguments, run without a shell on the host that holds the"
+            " endpoints. `{source}` and `{destination}` are replaced by the directories"
+            " to read and write"
+        ),
+    )
+    requires: list[Annotated[str, Field(min_length=1)]] = Field(
+        default_factory=list,
+        description=(
+            "Other programs the command needs. Preflight checks that they, and the"
+            " command's own program, are installed on the host"
+        ),
+    )
+    dry_run_args: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Arguments appended to `command` by `run --dry-run`, so that the tool"
+            " previews its own work, such as `[--dry-run]`. Without them a dry run"
+            " shows the command and does not run it"
+        ),
+    )
+
+    @model_validator(mode="after")
+    def validate_endpoints(self) -> CommandSyncConfig:
+        """Check that the sync has an endpoint, and each one its placeholders name."""
+        if not self.endpoint_slugs:
+            raise config_error(
+                ConfigValidationErrorKind.SYNC_WITHOUT_ENDPOINT,
+                sync=self.slug,
+            )
+        for placeholder, slug in (
+            (SOURCE_PLACEHOLDER, self.source),
+            (DESTINATION_PLACEHOLDER, self.destination),
+        ):
+            args = [*self.command, *self.dry_run_args]
+            if slug is None and any(placeholder in arg for arg in args):
+                raise config_error(
+                    ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT,
+                    sync=self.slug,
+                    placeholder=placeholder,
+                    field=placeholder.strip("{}"),
+                )
+        return self
+
+
+SyncConfig = Annotated[
+    RsyncSyncConfig | CommandSyncConfig,
+    Field(discriminator="type"),
+]
+"""Any sync, whichever engine moves its data."""
+
+
 def sync_predecessors(
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
 ) -> dict[str, set[str]]:
     """
     Direct upstream syncs for each sync slug.
@@ -221,7 +334,9 @@ def sync_predecessors(
         sync_slug: {
             writer
             for writer, upstream in syncs.items()
-            if upstream.destination == sync.source and writer != sync_slug
+            if upstream.destination is not None
+            and upstream.destination == sync.source
+            and writer != sync_slug
         }
         for sync_slug, sync in syncs.items()
     }

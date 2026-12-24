@@ -36,8 +36,8 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -66,7 +66,7 @@ from nbkp.remote.testkit.docker import (
 
 
 def assert_sentinels_after_sync(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     config: Config,
     ssh_endpoint: SshEndpoint,
     *,

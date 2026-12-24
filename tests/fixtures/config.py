@@ -9,8 +9,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -38,7 +38,7 @@ def two_volume_config(
     dst_btrfs: BtrfsSnapshotConfig | None = None,
     dst_hard_link: HardLinkSnapshotConfig | None = None,
     **sync_fields: Unpack[SyncFields],
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     """
     Return sync *slug* from endpoint ``ep-src`` on volume *src* to ``ep-dst`` on *dst*.
 
@@ -46,7 +46,12 @@ def two_volume_config(
     must be named ``src`` and ``dst``. *ssh_endpoints* are the SSH endpoints the
     remote volumes and their proxies name.
     """
-    sync = SyncConfig(slug=slug, source="ep-src", destination="ep-dst", **sync_fields)
+    sync = RsyncSyncConfig(
+        slug=slug,
+        source="ep-src",
+        destination="ep-dst",
+        **sync_fields,
+    )
     config = Config(
         ssh_endpoints={ep.slug: ep for ep in ssh_endpoints},
         volumes={
@@ -72,3 +77,10 @@ def two_volume_config(
         syncs={slug: sync},
     )
     return sync, config
+
+
+def rsync_sync(config: Config, slug: str) -> RsyncSyncConfig:
+    """Return the sync *slug* of *config*, which runs rsync."""
+    sync = config.syncs[slug]
+    assert isinstance(sync, RsyncSyncConfig)
+    return sync

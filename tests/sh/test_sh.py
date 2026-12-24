@@ -13,9 +13,9 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     RsyncOptions,
+    RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.remote.dispatch import build_tool_lookup_args
@@ -26,7 +26,7 @@ from nbkp.sh import ScriptOptions, VolumeWithoutPathError, generate_script
 from nbkp.sh.quoting import quote, remote_command
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
-from tests.fixtures.config import two_volume_config
+from tests.fixtures.config import rsync_sync, two_volume_config
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
 _OPTIONS = ScriptOptions(platform="linux", config_path="/etc/nbkp/config.yaml")
@@ -78,7 +78,7 @@ def _local_to_remote_config() -> Config:
             ),
         },
         syncs={
-            "photos-to-nas": SyncConfig(
+            "photos-to-nas": RsyncSyncConfig(
                 slug="photos-to-nas",
                 source="ep-src",
                 destination="ep-dst",
@@ -107,7 +107,7 @@ def _remote_to_local_config() -> Config:
             "ep-dst": SyncEndpoint(slug="ep-dst", volume="local"),
         },
         syncs={
-            "pull-data": SyncConfig(
+            "pull-data": RsyncSyncConfig(
                 slug="pull-data",
                 source="ep-src",
                 destination="ep-dst",
@@ -153,12 +153,12 @@ def _btrfs_chain_config() -> Config:
             ),
         },
         syncs={
-            "step-1": SyncConfig(
+            "step-1": RsyncSyncConfig(
                 slug="step-1",
                 source="ep-src",
                 destination="ep-mid",
             ),
-            "step-2": SyncConfig(
+            "step-2": RsyncSyncConfig(
                 slug="step-2",
                 source="ep-mid",
                 destination="ep-dst",
@@ -208,7 +208,7 @@ def _proxy_jump_config() -> Config:
             "ep-dst": SyncEndpoint(slug="ep-dst", volume="nas-vol"),
         },
         syncs={
-            "proxy-sync": SyncConfig(
+            "proxy-sync": RsyncSyncConfig(
                 slug="proxy-sync",
                 source="ep-src",
                 destination="ep-dst",
@@ -253,7 +253,7 @@ def _proxy_jumps_config() -> Config:
             "ep-dst": SyncEndpoint(slug="ep-dst", volume="nas-vol"),
         },
         syncs={
-            "proxy-jumps-sync": SyncConfig(
+            "proxy-jumps-sync": RsyncSyncConfig(
                 slug="proxy-jumps-sync",
                 source="ep-src",
                 destination="ep-dst",
@@ -387,7 +387,7 @@ def _location_excluded_script(*, enabled: bool = True) -> str:
     """Script for a pull from a volume whose only endpoint is at excluded ``home``."""
     config = _remote_to_local_config()
     server = config.ssh_endpoints["remote"].model_copy(update={"location": "home"})
-    sync = config.syncs["pull-data"].model_copy(update={"enabled": enabled})
+    sync = rsync_sync(config, "pull-data").model_copy(update={"enabled": enabled})
     config = config.model_copy(
         update={"ssh_endpoints": {"remote": server}, "syncs": {"pull-data": sync}},
     )
@@ -752,7 +752,7 @@ class TestSshConnectionOptions:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="nas-vol"),
             },
             syncs={
-                "ssh-opts-sync": SyncConfig(
+                "ssh-opts-sync": RsyncSyncConfig(
                     slug="ssh-opts-sync",
                     source="ep-src",
                     destination="ep-dst",
@@ -865,7 +865,7 @@ class TestEdgeCases:
 
     def test_disabled_sync_on_volume_without_path_is_not_rendered(self) -> None:
         config = mount_managed_config()
-        sync = config.syncs["my-sync"].model_copy(update={"enabled": False})
+        sync = rsync_sync(config, "my-sync").model_copy(update={"enabled": False})
         config = config.model_copy(update={"syncs": {"my-sync": sync}})
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled — my-sync (not rendered: volume dst has no 'path')" in (
@@ -892,13 +892,13 @@ class TestEdgeCases:
                 "ep-dst2": SyncEndpoint(slug="ep-dst2", volume="dst", subdir="two"),
             },
             syncs={
-                "s-one": SyncConfig(
+                "s-one": RsyncSyncConfig(
                     slug="s-one",
                     source="ep-src",
                     destination="ep-dst1",
                     enabled=False,
                 ),
-                "s-two": SyncConfig(
+                "s-two": RsyncSyncConfig(
                     slug="s-two",
                     source="ep-src",
                     destination="ep-dst2",
@@ -955,12 +955,12 @@ class TestEdgeCases:
                 "ep-dst2": SyncEndpoint(slug="ep-dst2", volume="dst", subdir="off"),
             },
             syncs={
-                "active-sync": SyncConfig(
+                "active-sync": RsyncSyncConfig(
                     slug="active-sync",
                     source="ep-src",
                     destination="ep-dst1",
                 ),
-                "off-sync": SyncConfig(
+                "off-sync": RsyncSyncConfig(
                     slug="off-sync",
                     source="ep-src",
                     destination="ep-dst2",
@@ -1013,7 +1013,7 @@ class TestRemoteBtrfs:
                 ),
             },
             syncs={
-                "remote-btrfs": SyncConfig(
+                "remote-btrfs": RsyncSyncConfig(
                     slug="remote-btrfs",
                     source="ep-src",
                     destination="ep-dst",
@@ -1077,7 +1077,7 @@ class TestHardLink:
                 ),
             },
             syncs={
-                "hl-remote": SyncConfig(
+                "hl-remote": RsyncSyncConfig(
                     slug="hl-remote",
                     source="ep-src",
                     destination="ep-dst",
@@ -1381,12 +1381,12 @@ class TestDependencyGuard:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "step-1": SyncConfig(
+                "step-1": RsyncSyncConfig(
                     slug="step-1",
                     source="ep-src",
                     destination="ep-mid",
                 ),
-                "step-2": SyncConfig(
+                "step-2": RsyncSyncConfig(
                     slug="step-2",
                     source="ep-mid",
                     destination="ep-dst",
@@ -1418,12 +1418,12 @@ class TestDependencyGuard:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "step-1": SyncConfig(
+                "step-1": RsyncSyncConfig(
                     slug="step-1",
                     source="ep-src",
                     destination="ep-mid",
                 ),
-                "step-2": SyncConfig(
+                "step-2": RsyncSyncConfig(
                     slug="step-2",
                     source="ep-mid",
                     destination="ep-dst",
@@ -1449,12 +1449,12 @@ class TestNoPortable:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "step-1": SyncConfig(
+                "step-1": RsyncSyncConfig(
                     slug="step-1",
                     source="ep-src",
                     destination="ep-mid",
                 ),
-                "step-2": SyncConfig(
+                "step-2": RsyncSyncConfig(
                     slug="step-2",
                     source="ep-mid",
                     destination="ep-dst",
@@ -1531,7 +1531,7 @@ def _remote_snapshot_config(mode: str) -> Config:
             ),
         },
         syncs={
-            "remote-snap": SyncConfig(
+            "remote-snap": RsyncSyncConfig(
                 slug="remote-snap",
                 source="ep-src",
                 destination="ep-dst",
@@ -1691,7 +1691,9 @@ class TestRemoteCommandQuoting:
                 "ep-src": SyncEndpoint(slug="ep-src", volume="src"),
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
-            syncs={"s": SyncConfig(slug="s", source="ep-src", destination="ep-dst")},
+            syncs={
+                "s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst"),
+            },
         )
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert (
@@ -1752,7 +1754,9 @@ class TestPreflightParity:
 
     def test_source_devnull_without_upstream_is_broken(self) -> None:
         config = _btrfs_chain_config()
-        config = config.model_copy(update={"syncs": {"step-2": config.syncs["step-2"]}})
+        config = config.model_copy(
+            update={"syncs": {"step-2": rsync_sync(config, "step-2")}},
+        )
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "source latest -> /dev/null with no upstream sync" in script
 
@@ -1774,7 +1778,15 @@ class TestPreflightParity:
 def _btrfs_steps() -> tuple[Step, ...]:
     config = _btrfs_config()
     vol_paths = {"src": "/mnt/src", "dst": "/mnt/dst"}
-    return build_steps(build_sync_spec("btrfs-sync", config, vol_paths, {}, "linux"))
+    return build_steps(
+        build_sync_spec(
+            rsync_sync(config, "btrfs-sync"),
+            config,
+            vol_paths,
+            {},
+            "linux",
+        ),
+    )
 
 
 class TestSyncSteps:

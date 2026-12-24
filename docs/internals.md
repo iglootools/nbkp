@@ -22,11 +22,13 @@ graph, see [Architecture](./architecture.md).
   - [Endpoint Filtering](#endpoint-filtering)
   - [Shell Script Generation](#shell-script-generation)
   - [Outputs](#outputs)
+  - [Command Syncs](#command-syncs)
   - [Rsync Defaults](#rsync-defaults)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
+  - [Command syncs](#command-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
@@ -160,7 +162,9 @@ its transfer into the snapshot directory it would create
 (`snapshots/<timestamp>/`, with `--link-dest` to the current `latest`). A dry
 run walks the same plan as a real run (`sync/plan.py`), running only each step's
 read-only preview: rsync with `--dry-run`, and the check that the new snapshot
-would come after `latest`.
+would come after `latest`. A command sync runs with its `dry-run-args`; without
+them nothing says how to run it harmlessly, so it is only shown, and its result
+carries a `not-previewed` warning.
 
 **Listing** — Only the entries of `snapshots/` named exactly as nbkp names
 snapshots count as snapshots: `2026-03-06T14:30:00.000Z`, or
@@ -1101,10 +1105,11 @@ inside the command string sent over SSH.
 - **Snapshot names read back from the destination** are filtered to
   timestamp-shaped names before use.
 
-What `sh` deliberately leaves out of `run` is listed, with the reasons, in the
-header of every generated script: mount management, endpoint re-selection, Rich
-and JSON output, Paramiko-only SSH options, stopping a remote-to-remote rsync
-when interrupted, and the orchestrator's own coreutils checks.
+Command syncs are not supported yet (see [Command Syncs](#command-syncs)). What
+`sh` deliberately leaves out of `run` is listed, with the reasons, in the header
+of every generated script: mount management, endpoint re-selection, Rich and
+JSON output, Paramiko-only SSH options, stopping a remote-to-remote rsync when
+interrupted, and the orchestrator's own coreutils checks.
 
 ### Outputs
 
@@ -1121,6 +1126,30 @@ Every command also prints JSON for scripting, except those
   stdout and stderr merged. The whole of it can run to hundreds of megabytes
   over millions of files (JSON output with `--progress per-file` included), and
   rsync's error, when it fails, comes last.
+
+### Command Syncs
+
+A command sync (`type: command`) runs on the host that holds its endpoints, as
+the user nbkp runs as there, without a shell.
+
+- **Directories.** `{source}` and `{destination}` are replaced in one pass, by
+  the directories rsync would use: `latest/` for a source with snapshots, and
+  `staging/` for a btrfs destination, which is snapshotted once the command
+  succeeds.
+- **No hard-link destination.** rsync replaces a changed file, so the snapshots
+  that share the old one keep it. A command may write into the file instead, and
+  change every snapshot that has it.
+- **Sentinels.** rsync is told not to touch them. A command that mirrors a
+  directory may delete them, and later runs would then take the drive for an
+  absent one and skip the sync without failing. So they are checked again after
+  the command, and the sync fails (`sentinel-lost`) when one is gone.
+- **Programs.** The command's own and those in `requires` are looked up with the
+  other host tools. A missing one gives the sync `ENGINE_TOOL_UNAVAILABLE`, and
+  says nothing about the host's other syncs. rsync is not required on a host
+  whose enabled syncs all run commands.
+- **Interruption.** The command is stopped as rsync is, on a remote host too.
+- **Generated scripts** do not support command syncs yet. `sh` refuses a config
+  that has an enabled one, rather than write a script that does less than `run`.
 
 ### Rsync Defaults
 
@@ -1239,7 +1268,7 @@ does on their system.
 | `test -w <path>` | Directory writability |
 | `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
-| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
+| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
@@ -1263,6 +1292,13 @@ does on their system.
 | `--link-dest=<prev-snapshot>` | Hard-link snapshots: reference previous snapshot for deduplication |
 | `-e ssh ...` | SSH transport for remote syncs |
 | `--protect-args` | Remote syncs: send paths through rsync's protocol, so the remote shell does not split or expand them (rsync before 3.2.4); a leading `~/` of a remote path is sent relative to the SSH user's home directory instead |
+
+### Command syncs
+
+| Command | Purpose |
+|---|---|
+| the sync's own `command` | Run as configured, with its placeholders replaced |
+| `sh -c <script> sh <command>` | On a remote host: run it so that it stops when the run is interrupted |
 
 ### Btrfs snapshot operations
 

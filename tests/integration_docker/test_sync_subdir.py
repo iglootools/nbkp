@@ -12,8 +12,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -35,7 +35,7 @@ class TestSubdirSync:
         (src_dir / "img.jpg").write_text("image-data")
 
         src_vol = LocalVolume(slug="src", path=str(tmp_path / "src"))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="test-sync",
             source="ep-src",
             destination="ep-dst",
@@ -91,7 +91,7 @@ class TestSubdirSync:
         dst_dir.mkdir()
 
         dst_vol = LocalVolume(slug="dst", path=str(dst_dir))
-        sync = SyncConfig(
+        sync = RsyncSyncConfig(
             slug="test-sync",
             source="ep-src",
             destination="ep-dst",

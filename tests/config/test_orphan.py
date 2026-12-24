@@ -4,8 +4,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 
@@ -14,7 +14,7 @@ def _minimal_config(
     ssh_endpoints: dict[str, SshEndpoint] | None = None,
     volumes: dict[str, LocalVolume | RemoteVolume] | None = None,
     sync_endpoints: dict[str, SyncEndpoint] | None = None,
-    syncs: dict[str, SyncConfig] | None = None,
+    syncs: dict[str, RsyncSyncConfig] | None = None,
 ) -> Config:
     return Config(
         ssh_endpoints=ssh_endpoints or {},
@@ -181,7 +181,7 @@ class TestOrphanSyncEndpoints:
                 "dst": SyncEndpoint(slug="dst", volume="v2"),
             },
             syncs={
-                "s": SyncConfig(slug="s", source="src", destination="dst"),
+                "s": RsyncSyncConfig(slug="s", source="src", destination="dst"),
             },
         )
         assert cfg.orphan_sync_endpoints() == []
@@ -199,7 +199,7 @@ class TestOrphanSyncEndpoints:
                 "orphan": SyncEndpoint(slug="orphan", volume="v3"),
             },
             syncs={
-                "s": SyncConfig(slug="s", source="src", destination="dst"),
+                "s": RsyncSyncConfig(slug="s", source="src", destination="dst"),
             },
         )
         assert cfg.orphan_sync_endpoints() == ["orphan"]

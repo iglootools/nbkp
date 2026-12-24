@@ -8,8 +8,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.preflight import (
@@ -95,7 +95,7 @@ DISABLED_SYNC = Scenario(
     volumes=(LocalVolume(slug="usb-1", path="/mnt/usb-1"),),
     sync_endpoints=(SyncEndpoint(slug="dst-disabled", volume="usb-1"),),
     syncs=(
-        SyncConfig(
+        RsyncSyncConfig(
             slug="disabled-sync",
             source=LAPTOP_SRC,
             destination="dst-disabled",

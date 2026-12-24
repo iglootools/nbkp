@@ -103,8 +103,8 @@ class RunObserver(MountObserver):
     def on_sync_start(self, slug: str) -> None:
         """Note that the sync *slug* is about to run."""
 
-    def on_rsync_output(self, chunk: str) -> None:
-        """Receive rsync's output as it arrives, in chunks."""
+    def on_sync_output(self, chunk: str) -> None:
+        """Receive the engine's output as it arrives, in chunks."""
 
     def on_sync_end(self, slug: str, result: SyncResult) -> None:
         """Note how the sync *slug* went."""
@@ -176,7 +176,7 @@ def run_backup(
                 preflight,
             ),
             callbacks=SyncCallbacks(
-                on_rsync_output=watch.on_rsync_output,
+                on_sync_output=watch.on_sync_output,
                 on_sync_start=watch.on_sync_start,
                 on_sync_end=watch.on_sync_end,
             ),
@@ -226,11 +226,11 @@ class SyncCallbacks:
     """
     Hooks the caller gets as syncs run, each optional.
 
-    ``on_rsync_output`` gets rsync's output as it arrives, in chunks; ``on_sync_start``
+    ``on_sync_output`` gets the engine's output as it arrives; ``on_sync_start``
     the slug of the sync about to run; ``on_sync_end`` its slug and result.
     """
 
-    on_rsync_output: Callable[[str], None] | None = None
+    on_sync_output: Callable[[str], None] | None = None
     on_sync_start: Callable[[str], None] | None = None
     on_sync_end: Callable[[str, SyncResult], None] | None = None
 
@@ -334,7 +334,7 @@ def run_checked(
             preflight.sync_statuses,
             options,
             plans,
-            on_rsync_output=cb.on_rsync_output,
+            on_sync_output=cb.on_sync_output,
             on_sync_start=cb.on_sync_start,
             on_sync_end=cb.on_sync_end,
         )

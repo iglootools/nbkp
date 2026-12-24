@@ -37,7 +37,7 @@ def demo_ssh_statuses(
         *(
             ep.volume_status.ssh_endpoint_status
             for ss in sync_statuses.values()
-            for ep in (ss.source_endpoint_status, ss.destination_endpoint_status)
+            for ep in ss.endpoint_statuses
         ),
     ]
     distinct = list({s.model_dump_json(): s for s in embedded}.values())
@@ -64,7 +64,7 @@ def collect_ssh_endpoint_statuses(
         *[
             ep.volume_status.ssh_endpoint_status
             for ss in sync_statuses.values()
-            for ep in [ss.source_endpoint_status, ss.destination_endpoint_status]
+            for ep in ss.endpoint_statuses
         ],
     ]
     # Iterating in reverse lets earlier statuses overwrite later ones, but
@@ -95,12 +95,14 @@ def assemble_preflight_result(
         ),
         volume_statuses=vol_statuses,
         source_endpoint_statuses={
-            ss.source_endpoint_status.endpoint_slug: ss.source_endpoint_status
+            status.endpoint_slug: status
             for ss in sync_statuses.values()
+            if (status := ss.source_endpoint_status) is not None
         },
         destination_endpoint_statuses={
-            ss.destination_endpoint_status.endpoint_slug: ss.destination_endpoint_status
+            status.endpoint_slug: status
             for ss in sync_statuses.values()
+            if (status := ss.destination_endpoint_status) is not None
         },
         sync_statuses=sync_statuses,
     )

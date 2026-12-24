@@ -20,8 +20,8 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -712,8 +712,8 @@ def _config_with_mount() -> Config:
             "ep-plain": SyncEndpoint(slug="ep-plain", volume="plain"),
         },
         syncs={
-            "s1": SyncConfig(slug="s1", source="ep-enc", destination="ep-usb"),
-            "s2": SyncConfig(slug="s2", source="ep-usb", destination="ep-plain"),
+            "s1": RsyncSyncConfig(slug="s1", source="ep-enc", destination="ep-usb"),
+            "s2": RsyncSyncConfig(slug="s2", source="ep-usb", destination="ep-plain"),
         },
     )
 

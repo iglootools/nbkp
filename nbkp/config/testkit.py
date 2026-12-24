@@ -10,6 +10,7 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -139,18 +140,18 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
 def base_syncs() -> dict[str, SyncConfig]:
     """Return three syncs between :func:`base_sync_endpoints`, keyed by slug."""
     return {
-        "photos-to-usb": SyncConfig(
+        "photos-to-usb": RsyncSyncConfig(
             slug="photos-to-usb",
             source="laptop-photos",
             destination="usb-photos",
             filters=["+ *.jpg", "- *.tmp"],
         ),
-        "docs-to-nas": SyncConfig(
+        "docs-to-nas": RsyncSyncConfig(
             slug="docs-to-nas",
             source="laptop-docs",
             destination="nas-docs",
         ),
-        "music-to-usb": SyncConfig(
+        "music-to-usb": RsyncSyncConfig(
             slug="music-to-usb",
             source="laptop-music",
             destination="usb-music",

@@ -140,10 +140,7 @@ def _volumes_to_probe(
         slug
         for sync in config.syncs.values()
         if sync.enabled
-        for slug in (
-            config.source_endpoint(sync).volume,
-            config.destination_endpoint(sync).volume,
-        )
+        for slug in (endpoint.volume for endpoint in config.endpoints_of(sync))
     )
     return [
         (volume, mount)

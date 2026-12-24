@@ -7,7 +7,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RsyncOptions,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -24,6 +24,7 @@ from tests.fakes import (
     UnexpectedCommandError,
     completed,
 )
+from tests.fixtures.preflight import destination_status
 from tests.sync.runner_helpers import (
     NEW_SNAPSHOT_NAME,
     active_statuses,
@@ -124,12 +125,12 @@ def _make_chain_config() -> Config:
     src = LocalVolume(slug="src", path="/src")
     mid = LocalVolume(slug="mid", path="/mid")
     dst = LocalVolume(slug="dst", path="/dst")
-    s1 = SyncConfig(
+    s1 = RsyncSyncConfig(
         slug="s1",
         source="ep-src",
         destination="ep-mid",
     )
-    s2 = SyncConfig(
+    s2 = RsyncSyncConfig(
         slug="s2",
         source="ep-mid",
         destination="ep-dst",
@@ -151,12 +152,12 @@ def _make_independent_config() -> Config:
     dst1 = LocalVolume(slug="dst1", path="/dst1")
     src2 = LocalVolume(slug="src2", path="/src2")
     dst2 = LocalVolume(slug="dst2", path="/dst2")
-    s1 = SyncConfig(
+    s1 = RsyncSyncConfig(
         slug="s1",
         source="ep-src1",
         destination="ep-dst1",
     )
-    s2 = SyncConfig(
+    s2 = RsyncSyncConfig(
         slug="s2",
         source="ep-src2",
         destination="ep-dst2",
@@ -235,17 +236,17 @@ class TestFailurePropagation:
                 "ep-v3": SyncEndpoint(slug="ep-v3", volume="v3"),
             },
             syncs={
-                "a": SyncConfig(
+                "a": RsyncSyncConfig(
                     slug="a",
                     source="ep-v0",
                     destination="ep-v1",
                 ),
-                "b": SyncConfig(
+                "b": RsyncSyncConfig(
                     slug="b",
                     source="ep-v1",
                     destination="ep-v2",
                 ),
-                "c": SyncConfig(
+                "c": RsyncSyncConfig(
                     slug="c",
                     source="ep-v2",
                     destination="ep-v3",
@@ -292,7 +293,7 @@ class TestPruneFailureDoesNotAbortRun:
                 },
                 "syncs": {
                     **config.syncs,
-                    "s2": SyncConfig(
+                    "s2": RsyncSyncConfig(
                         slug="s2",
                         source="ep-src2",
                         destination="ep-dst2",
@@ -335,7 +336,11 @@ def _three_chain_config() -> Config:
             f"ep-v{i}": SyncEndpoint(slug=f"ep-v{i}", volume=f"v{i}") for i in range(4)
         },
         syncs={
-            name: SyncConfig(slug=name, source=f"ep-v{i}", destination=f"ep-v{i + 1}")
+            name: RsyncSyncConfig(
+                slug=name,
+                source=f"ep-v{i}",
+                destination=f"ep-v{i + 1}",
+            )
             for i, name in enumerate(["a", "b", "c"])
         },
     )
@@ -398,7 +403,7 @@ def _infra_broken_statuses(
     _, statuses = active_statuses(config)
 
     def broken(ss: SyncStatus) -> SyncStatus:
-        dst = ss.destination_endpoint_status.model_copy(
+        dst = destination_status(ss).model_copy(
             update={
                 "errors": [DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND],
                 **({} if presence_proven else {"diagnostics": None}),

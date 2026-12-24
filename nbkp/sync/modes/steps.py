@@ -3,14 +3,13 @@ Carry out a sync's plan, step by step.
 
 :func:`carry_out_plan` walks the steps of a :class:`~nbkp.sync.plan.SyncPlan` in order,
 and does each one through a :class:`SyncSteps`: :data:`EXECUTE` runs it, and
-:data:`PREVIEW`, for ``run --dry-run``, runs only its read-only preview (rsync with
-``--dry-run``, and the check that a new snapshot would come after ``latest``,
+:data:`PREVIEW`, for ``run --dry-run``, runs only its read-only preview (the
+engine's own dry run, and the check that a new snapshot would come after ``latest``,
 naming a hard-link snapshot's directory without creating it). Both
 walk the same plan, so a dry run reports what the run would do. A failed step ends
 the sync with a failed result; nothing is raised.
 """
 
-import subprocess
 from dataclasses import dataclass, replace
 from typing import Protocol
 
@@ -23,9 +22,9 @@ from nbkp.snapshots.hardlinks import prune_snapshots as hl_prune_snapshots
 from nbkp.sync.modes.btrfs import check_btrfs_snapshot, take_btrfs_snapshot
 from nbkp.sync.modes.common import (
     RunContext,
-    failed_after_rsync,
-    rsync_step,
-    rsync_succeeded,
+    Transfer,
+    failed_after_transfer,
+    transfer_succeeded,
 )
 from nbkp.sync.modes.hardlink import (
     clean_up_orphans,
@@ -33,7 +32,8 @@ from nbkp.sync.modes.hardlink import (
     make_snapshot_dir,
     name_snapshot_dir,
 )
-from nbkp.sync.plan import RsyncTarget, SyncPlan, SyncStep, SyncStepKind
+from nbkp.sync.modes.transfer import transfer_step
+from nbkp.sync.plan import SyncPlan, SyncStep, SyncStepKind, TransferTarget
 from nbkp.sync.results import (
     SnapshotFailure,
     SyncFailureKind,
@@ -57,15 +57,15 @@ class PlanStepOrderError(ValueError):
 class SyncSteps(Protocol):
     """How each kind of step is done: carried out (:data:`EXECUTE`) or previewed."""
 
-    def rsync(
+    def transfer(
         self,
         sync: SyncConfig,
         ctx: RunContext,
         *,
         dest_suffix: str | None,
         link_dest: str | None,
-    ) -> subprocess.CompletedProcess[str] | SyncResult:
-        """Run rsync; a failed :class:`SyncResult` when it does not succeed."""
+    ) -> Transfer | SyncResult:
+        """Run the sync's engine; a failed result when it does not succeed."""
         ...
 
     def clean_up_orphans(
@@ -96,7 +96,7 @@ class SyncSteps(Protocol):
         snapshot_path: str,
         ctx: RunContext,
     ) -> tuple[SyncWarning, ...]:
-        """Remove the snapshot directory a failed rsync left; a warning if it stays."""
+        """Remove the snapshot dir a failed transfer left; a warning if it stays."""
         ...
 
     def create_snapshot(
@@ -162,15 +162,15 @@ class _Executing:
     ) -> tuple[SyncWarning, ...]:
         return discard_snapshot_dir(snapshot_path, sync, ctx)
 
-    def rsync(
+    def transfer(
         self,
         sync: SyncConfig,
         ctx: RunContext,
         *,
         dest_suffix: str | None,
         link_dest: str | None,
-    ) -> subprocess.CompletedProcess[str] | SyncResult:
-        return rsync_step(
+    ) -> Transfer | SyncResult:
+        return transfer_step(
             sync,
             ctx,
             dest_suffix=dest_suffix,
@@ -249,7 +249,7 @@ class _Previewing:
         latest: Snapshot | None,
         ctx: RunContext,
     ) -> str:
-        """Name the directory without creating it, so rsync previews into it."""
+        """Name the directory without creating it, so the preview writes into it."""
         return name_snapshot_dir(sync, latest, ctx)
 
     def discard_snapshot_dir(
@@ -260,15 +260,15 @@ class _Previewing:
     ) -> tuple[SyncWarning, ...]:
         return ()
 
-    def rsync(
+    def transfer(
         self,
         sync: SyncConfig,
         ctx: RunContext,
         *,
         dest_suffix: str | None,
         link_dest: str | None,
-    ) -> subprocess.CompletedProcess[str] | SyncResult:
-        return rsync_step(
+    ) -> Transfer | SyncResult:
+        return transfer_step(
             sync,
             ctx,
             dest_suffix=dest_suffix,
@@ -323,12 +323,12 @@ def _prune_backend(plan: SyncPlan) -> PruneSnapshotsFn:
 class _Progress:
     """What the steps carried out so far gave."""
 
-    proc: subprocess.CompletedProcess[str] | None = None
+    transfer: Transfer | None = None
     snapshot_path: str | None = None
     published: bool = False
     pruned: tuple[str, ...] | None = None
     warnings: tuple[SyncWarning, ...] = ()
-    """The warnings of the steps after rsync, which follow rsync's own."""
+    """The warnings of the steps after the transfer, which follow its own."""
     cleanup_warnings: tuple[SyncWarning, ...] = ()
     """Orphan cleanup's warnings, which every result lists last."""
 
@@ -364,9 +364,9 @@ def carry_out_plan(
                 )
             case next_progress:
                 progress = next_progress
-    return rsync_succeeded(
+    return transfer_succeeded(
         sync,
-        _rsync_proc(sync, progress, SyncStepKind.RSYNC),
+        _done_transfer(sync, progress, SyncStepKind.TRANSFER),
         snapshot_path=progress.snapshot_path if progress.published else None,
         pruned_paths=progress.pruned,
         warnings=progress.warnings,
@@ -383,11 +383,11 @@ def _after_failure(
     """
     Undo what a failed *step* leaves half-done, and return the warnings of doing so.
 
-    A failed rsync into a new hard-link snapshot discards the directory, so that it
+    A failed transfer into a new hard-link snapshot discards the directory, so that it
     never becomes ``latest``.
     """
-    match (step.rsync_target, progress.snapshot_path):
-        case (RsyncTarget.NEW_SNAPSHOT, str() as snapshot_path):
+    match (step.transfer_target, progress.snapshot_path):
+        case (TransferTarget.NEW_SNAPSHOT, str() as snapshot_path):
             return steps.discard_snapshot_dir(sync, snapshot_path, ctx)
         case _:
             return ()
@@ -403,8 +403,8 @@ def _carry_out_step(
     ctx: RunContext,
 ) -> _Progress | SyncResult:
     match step.kind:
-        case SyncStepKind.RSYNC:
-            return _rsync(step, sync, progress, steps, ctx)
+        case SyncStepKind.TRANSFER:
+            return _transfer(step, sync, progress, steps, ctx)
         case SyncStepKind.CREATE_SNAPSHOT:
             return _create_snapshot(plan, sync, progress, steps, ctx)
         case SyncStepKind.UPDATE_LATEST:
@@ -426,14 +426,14 @@ def _carry_out_step(
             return _make_snapshot_dir(plan, sync, progress, steps, ctx)
 
 
-def _rsync(
+def _transfer(
     step: SyncStep,
     sync: SyncConfig,
     progress: _Progress,
     steps: SyncSteps,
     ctx: RunContext,
 ) -> _Progress | SyncResult:
-    match steps.rsync(
+    match steps.transfer(
         sync,
         ctx,
         dest_suffix=_dest_suffix(step, sync, progress),
@@ -441,21 +441,21 @@ def _rsync(
     ):
         case SyncResult() as failure:
             return failure
-        case proc:
-            return replace(progress, proc=proc)
+        case transfer:
+            return replace(progress, transfer=transfer)
 
 
 def _dest_suffix(step: SyncStep, sync: SyncConfig, progress: _Progress) -> str | None:
-    """Return where under the destination the ``RSYNC`` *step* writes."""
-    match (step.rsync_target, progress.snapshot_path):
-        case (RsyncTarget.DESTINATION, _):
+    """Return where under the destination the ``TRANSFER`` *step* writes."""
+    match (step.transfer_target, progress.snapshot_path):
+        case (TransferTarget.DESTINATION, _):
             return None
-        case (RsyncTarget.STAGING, _):
+        case (TransferTarget.STAGING, _):
             return STAGING_DIR
-        case (RsyncTarget.NEW_SNAPSHOT, str() as snapshot_path):
+        case (TransferTarget.NEW_SNAPSHOT, str() as snapshot_path):
             return hard_link_dest_suffix(Snapshot.from_path(snapshot_path).name)
         case _:
-            raise PlanStepOrderError(sync.slug, SyncStepKind.RSYNC)
+            raise PlanStepOrderError(sync.slug, SyncStepKind.TRANSFER)
 
 
 def _make_snapshot_dir(
@@ -484,11 +484,11 @@ def _create_snapshot(
     steps: SyncSteps,
     ctx: RunContext,
 ) -> _Progress | SyncResult:
-    proc = _rsync_proc(sync, progress, SyncStepKind.CREATE_SNAPSHOT)
+    transfer = _done_transfer(sync, progress, SyncStepKind.CREATE_SNAPSHOT)
     try:
         snapshot_path = steps.create_snapshot(sync, plan.latest, ctx)
     except SnapshotOperationError as e:
-        return failed_after_rsync(sync, proc, SyncFailureKind.SNAPSHOT, e)
+        return failed_after_transfer(sync, transfer, SyncFailureKind.SNAPSHOT, e)
     else:
         return replace(progress, snapshot_path=snapshot_path)
 
@@ -499,21 +499,21 @@ def _update_latest(
     steps: SyncSteps,
     ctx: RunContext,
 ) -> _Progress | SyncResult:
-    proc = _rsync_proc(sync, progress, SyncStepKind.UPDATE_LATEST)
+    transfer = _done_transfer(sync, progress, SyncStepKind.UPDATE_LATEST)
     try:
         published = steps.update_latest(sync, progress.snapshot_path, ctx)
     except SnapshotOperationError as e:
-        return failed_after_rsync(sync, proc, SyncFailureKind.SYMLINK, e)
+        return failed_after_transfer(sync, transfer, SyncFailureKind.SYMLINK, e)
     else:
         return replace(progress, published=published)
 
 
-def _rsync_proc(
+def _done_transfer(
     sync: SyncConfig,
     progress: _Progress,
     step: SyncStepKind,
-) -> subprocess.CompletedProcess[str]:
-    """Return rsync's run, which *step* comes after."""
-    if progress.proc is None:
+) -> Transfer:
+    """Return the transfer, which *step* comes after."""
+    if progress.transfer is None:
         raise PlanStepOrderError(sync.slug, step)
-    return progress.proc
+    return progress.transfer

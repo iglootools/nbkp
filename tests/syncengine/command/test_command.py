@@ -1,0 +1,139 @@
+"""Tests for the command engine: what it runs, and where."""
+
+import shlex
+import subprocess
+from collections.abc import Callable
+
+import pytest
+
+from nbkp.config import (
+    BtrfsSnapshotConfig,
+    CommandSyncConfig,
+    Config,
+    HardLinkSnapshotConfig,
+    LocalVolume,
+    RemoteVolume,
+    SshEndpoint,
+    SyncEndpoint,
+    Volume,
+)
+from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.syncengine.command.command import (
+    build_command,
+    required_programs,
+    run_command,
+)
+from nbkp.syncengine.process import StopMethod, stoppable_remote_command
+from tests.fakes import completed
+
+_HERE = LocalVolume(slug="v", path="/here")
+_THERE = RemoteVolume(slug="v", ssh_endpoint="nas", path="~/my data")
+_SYNC = CommandSyncConfig(
+    slug="s",
+    source="in",
+    destination="out",
+    command=["tool", "--into={destination}", "{source}"],
+    dry_run_args=["-n"],
+)
+
+
+def _config(
+    volume: Volume = _HERE,
+    source: SyncEndpoint | None = None,
+    destination: SyncEndpoint | None = None,
+) -> Config:
+    return Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.local")},
+        volumes={"v": volume},
+        sync_endpoints={
+            "in": source or SyncEndpoint(slug="in", volume="v", subdir="in"),
+            "out": destination or SyncEndpoint(slug="out", volume="v", subdir="out"),
+        },
+        syncs={"s": _SYNC},
+    )
+
+
+def test_placeholders_become_the_endpoints_directories() -> None:
+    cmd = build_command(_SYNC, _config(), resolved_endpoints={})
+    assert cmd == ["tool", "--into=/here/out", "/here/in"]
+
+
+def test_a_path_that_reads_like_a_placeholder_is_kept() -> None:
+    source = SyncEndpoint(slug="in", volume="v", subdir="{destination}")
+    cmd = build_command(_SYNC, _config(source=source), resolved_endpoints={})
+    assert cmd[-1] == "/here/{destination}"
+
+
+def test_snapshots_are_read_from_latest_and_written_through_staging() -> None:
+    config = _config(
+        source=SyncEndpoint(
+            slug="in",
+            volume="v",
+            subdir="in",
+            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+        ),
+        destination=SyncEndpoint(
+            slug="out",
+            volume="v",
+            subdir="out",
+            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+        ),
+    )
+    cmd = build_command(_SYNC, config, resolved_endpoints={})
+    assert cmd == ["tool", "--into=/here/out/staging", "/here/in/latest"]
+
+
+def test_a_dry_run_appends_the_dry_run_args() -> None:
+    cmd = build_command(_SYNC, _config(), dry_run=True, resolved_endpoints={})
+    assert cmd[-1] == "-n"
+
+
+def test_a_remote_command_is_quoted_for_the_remote_shell() -> None:
+    config = _config(_THERE)
+    cmd = build_command(
+        _SYNC,
+        config,
+        resolved_endpoints=resolve_all_endpoints(config),
+    )
+    assert cmd[0] == "ssh"
+    # The remote shell expands the ~ and splits nothing else.
+    assert cmd[-1].endswith("~/'my data/in'")
+    assert len(shlex.split(cmd[-1])) == len(_SYNC.command)
+
+
+@pytest.mark.parametrize(
+    ("volume", "stop"),
+    [(_HERE, StopMethod.SIGNAL), (_THERE, StopMethod.END_OF_INPUT)],
+)
+def test_the_command_can_be_stopped_where_it_runs(
+    volume: Volume,
+    stop: StopMethod,
+) -> None:
+    config = _config(volume)
+    runs: list[tuple[list[str], StopMethod]] = []
+
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,  # noqa: ARG001 -- ProcessRunner's
+        *,
+        stop: StopMethod,
+    ) -> subprocess.CompletedProcess[str]:
+        runs.append((cmd, stop))
+        return completed()
+
+    run_command(
+        _SYNC,
+        config,
+        resolved_endpoints=resolve_all_endpoints(config),
+        run_process=run_process,
+    )
+
+    [(cmd, used)] = runs
+    assert used is stop
+    wrapper = stoppable_remote_command(["tool"]).removesuffix("tool")
+    assert cmd[-1].startswith(wrapper) is (stop is StopMethod.END_OF_INPUT)
+
+
+def test_required_programs_start_with_the_commands_own_and_have_no_repeat() -> None:
+    sync = _SYNC.model_copy(update={"requires": ["gzip", "tool"]})
+    assert required_programs(sync) == ("tool", "gzip")

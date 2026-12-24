@@ -28,7 +28,7 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     LocalVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -52,6 +52,7 @@ from tests.fakes import (
     completed,
     fake_runtime,
 )
+from tests.fixtures.config import rsync_sync
 from tests.fixtures.disks import (
     BUSY,
     LOCK_FAILED,
@@ -60,6 +61,7 @@ from tests.fixtures.disks import (
     mounted_drive_host,
 )
 from tests.fixtures.preflight import (
+    destination_status,
     dst_ep_status,
     localhost_ssh_status,
     preflight,
@@ -80,15 +82,15 @@ def _chain_config() -> Config:
             f"ep-v{i}": SyncEndpoint(slug=f"ep-v{i}", volume=f"v{i}") for i in range(3)
         },
         syncs={
-            "a": SyncConfig(slug="a", source="ep-v0", destination="ep-v1"),
-            "b": SyncConfig(slug="b", source="ep-v1", destination="ep-v2"),
+            "a": RsyncSyncConfig(slug="a", source="ep-v0", destination="ep-v1"),
+            "b": RsyncSyncConfig(slug="b", source="ep-v1", destination="ep-v2"),
         },
     )
 
 
 def _status(config: Config, slug: str, *, src_sentinel: bool = True) -> SyncStatus:
     ssh = localhost_ssh_status()
-    sync = config.syncs[slug]
+    sync = rsync_sync(config, slug)
     src_ep = config.sync_endpoints[sync.source]
     dst_ep = config.sync_endpoints[sync.destination]
     src = src_ep_status(
@@ -110,7 +112,7 @@ def _status(config: Config, slug: str, *, src_sentinel: bool = True) -> SyncStat
 
 def _infra_broken(status: SyncStatus) -> SyncStatus:
     """Destination not writable: infrastructure, sentinels observed."""
-    dst = status.destination_endpoint_status.model_copy(
+    dst = destination_status(status).model_copy(
         update={"errors": [DestinationEndpointErrorKind.NOT_WRITABLE]},
     )
     return status.model_copy(
@@ -124,8 +126,8 @@ def _infra_broken(status: SyncStatus) -> SyncStatus:
 def _independent_config() -> Config:
     """Build ``a`` (v0 → v1) and ``b`` (v0 → v2), which do not depend on each other."""
     chain = _chain_config()
-    b = chain.syncs["b"].model_copy(update={"source": "ep-v0"})
-    return chain.model_copy(update={"syncs": {"a": chain.syncs["a"], "b": b}})
+    b = rsync_sync(chain, "b").model_copy(update={"source": "ep-v0"})
+    return chain.model_copy(update={"syncs": {"a": rsync_sync(chain, "a"), "b": b}})
 
 
 def _without_tool(status: SyncStatus) -> SyncStatus:

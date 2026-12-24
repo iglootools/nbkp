@@ -6,9 +6,15 @@ from nbkp.sh.mountpoints import (
     UnresolvedMountpoint,
     discover_mountpoints,
 )
-from nbkp.sh.script import ScriptOptions, VolumeWithoutPathError, generate_script
+from nbkp.sh.script import (
+    CommandSyncError,
+    ScriptOptions,
+    VolumeWithoutPathError,
+    generate_script,
+)
 
 __all__ = [
+    "CommandSyncError",
     "DiscoveredMountpoints",
     "MountpointErrorKind",
     "ScriptOptions",

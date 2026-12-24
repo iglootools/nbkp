@@ -13,7 +13,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     resolve_endpoint_path,
 )
@@ -177,7 +177,7 @@ class TestCredentialProviderConfig:
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
             },
             syncs={
-                "s1": SyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
+                "s1": RsyncSyncConfig(slug="s1", source="ep-src", destination="ep-dst"),
             },
         )
 

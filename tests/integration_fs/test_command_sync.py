@@ -1,0 +1,190 @@
+"""Integration tests: command syncs through the run pipeline, on local directories."""
+
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from nbkp.backup.pipeline import RunOutcome, run_backup
+from nbkp.cliwiring.runtime import Runtime
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    LocalVolume,
+    RsyncSyncConfig,
+    SyncConfig,
+    SyncEndpoint,
+)
+from nbkp.preflight import SyncErrorKind
+from nbkp.sync import (
+    RunOptions,
+    SyncFailureKind,
+    SyncOutcome,
+    SyncResult,
+    SyncWarningKind,
+)
+from nbkp.sync.testkit.seed import create_seed_sentinels
+
+
+def _config(tmp_path: Path, *syncs: SyncConfig) -> Config:
+    """Return *syncs* over endpoints ``a``, ``b`` and ``c``; ``a/data`` has text."""
+    config = Config(
+        volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
+        sync_endpoints={
+            slug: SyncEndpoint(slug=slug, volume="v", subdir=slug) for slug in "abc"
+        },
+        syncs={sync.slug: sync for sync in syncs},
+    )
+    (tmp_path / "v").mkdir()
+    create_seed_sentinels(config)
+    (tmp_path / "v" / "a").mkdir(exist_ok=True)
+    (tmp_path / "v" / "a" / "data").write_text("hello")
+    return config
+
+
+def _command(
+    *command: str,
+    slug: str = "s",
+    source: str | None = None,
+    destination: str | None = None,
+    requires: tuple[str, ...] = (),
+    dry_run_args: tuple[str, ...] = (),
+) -> CommandSyncConfig:
+    return CommandSyncConfig(
+        slug=slug,
+        source=source,
+        destination=destination,
+        command=list(command),
+        requires=list(requires),
+        dry_run_args=list(dry_run_args),
+    )
+
+
+def _run(config: Config, tmp_path: Path, *, dry_run: bool = False) -> RunOutcome:
+    return run_backup(
+        config,
+        RunOptions(
+            clock=lambda: datetime(2026, 3, 6, tzinfo=UTC),
+            platform=sys.platform,
+            resolved_endpoints={},
+            dry_run=dry_run,
+        ),
+        Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+    )
+
+
+def _results(outcome: RunOutcome) -> dict[str, SyncResult]:
+    return {r.sync_slug: r for r in outcome.pipeline.results}
+
+
+def test_a_command_feeds_the_syncs_after_it(tmp_path: Path) -> None:
+    """Run fetch (no source) → b → rsync → c → send (no destination)."""
+    sent = tmp_path / "sent"
+    config = _config(
+        tmp_path,
+        _command("cp", "{source}/fetched", str(sent), slug="send", source="c"),
+        RsyncSyncConfig(slug="copy", source="b", destination="c"),
+        _command(
+            "sh",
+            "-c",
+            'echo fetched > "$1/fetched"',
+            "sh",
+            "{destination}",
+            slug="fetch",
+            destination="b",
+        ),
+    )
+
+    results = _results(_run(config, tmp_path))
+
+    assert list(results) == ["fetch", "copy", "send"]
+    assert all(r.success for r in results.values()), results
+    assert sent.read_text() == "fetched\n"
+
+
+def test_a_command_that_fails_fails_the_sync_and_cancels_those_after(
+    tmp_path: Path,
+) -> None:
+    config = _config(
+        tmp_path,
+        _command("sh", "-c", "echo broken >&2; exit 3", slug="first", destination="b"),
+        RsyncSyncConfig(slug="second", source="b", destination="c"),
+    )
+
+    results = _results(_run(config, tmp_path))
+
+    assert results["first"].failure is SyncFailureKind.COMMAND
+    assert results["first"].exit_code == 3
+    assert results["first"].output == "broken\n"
+    assert results["second"].outcome is SyncOutcome.CANCELLED
+
+
+@pytest.mark.parametrize(
+    ("sync", "lost"),
+    [
+        (_command("rm", "{destination}/.nbkp-dst", destination="b"), "b: .nbkp-dst"),
+        (_command("rm", "{source}/.nbkp-src", source="a"), "a: .nbkp-src"),
+    ],
+)
+def test_a_command_that_deletes_a_sentinel_fails_the_sync(
+    tmp_path: Path,
+    sync: CommandSyncConfig,
+    lost: str,
+) -> None:
+    """The next runs would skip the sync as absent, without failing."""
+    result = _results(_run(_config(tmp_path, sync), tmp_path))["s"]
+
+    assert result.failure is SyncFailureKind.SENTINEL_LOST
+    assert result.lost_sentinel == lost
+
+
+def test_a_dry_run_does_not_run_a_command_without_dry_run_args(tmp_path: Path) -> None:
+    config = _config(tmp_path, _command("touch", "{source}/ran", source="a"))
+
+    outcome = _run(config, tmp_path, dry_run=True)
+
+    result = _results(outcome)["s"]
+    assert result.success
+    assert result.exit_code is None
+    assert [w.kind for w in result.warnings] == [SyncWarningKind.NOT_PREVIEWED]
+    assert not (tmp_path / "v" / "a" / "ran").exists()
+    [plan] = outcome.pipeline.attempted_plans()
+    assert plan.transfer_args == ("touch", f"{tmp_path}/v/a/ran")
+
+
+def test_a_dry_run_runs_the_command_with_its_dry_run_args(tmp_path: Path) -> None:
+    sync = _command("echo", "run", source="a", dry_run_args=("--dry-run",))
+    config = _config(tmp_path, sync)
+
+    result = _results(_run(config, tmp_path, dry_run=True))["s"]
+
+    assert result.output == "run --dry-run\n"
+    assert result.warnings == ()
+
+
+@pytest.mark.parametrize(
+    "sync",
+    [
+        _command("nbkp-no-such-tool", source="a"),
+        _command("true", source="a", requires=("nbkp-no-such-tool",)),
+    ],
+)
+def test_a_missing_program_blocks_only_the_sync_that_needs_it(
+    tmp_path: Path,
+    sync: CommandSyncConfig,
+) -> None:
+    config = _config(
+        tmp_path,
+        sync,
+        RsyncSyncConfig(slug="other", source="a", destination="b"),
+    )
+
+    outcome = _run(config, tmp_path)
+
+    status = outcome.pipeline.preflight.sync_statuses["s"]
+    assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
+    assert status.missing_programs == ("nbkp-no-such-tool",)
+    results = _results(outcome)
+    assert results["s"].outcome is SyncOutcome.SKIPPED
+    assert results["other"].success
