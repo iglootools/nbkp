@@ -33,7 +33,7 @@ jobs:
       issues: write # filing the report issue
     # The shared link checker (shared-workflows.md in iglootools/common). The hosts this
     # repository skips stay in its own .lycheeignore, which the shared job reads.
-    uses: iglootools/common/.github/workflows/reusable-check-links.yml@7ab2fb0f0e4fc3d935f319bca8394f03e84ff9e2 # v6.5.0
+    uses: iglootools/common/.github/workflows/reusable-check-links.yml@fba3df6b8c7a8cb34f9b75762b794adc47992ae4 # v6.6.0
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
