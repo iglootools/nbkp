@@ -80,7 +80,7 @@ class TestTroubleshootBtrfsStagingNotFound:
                 config,
                 vol_statuses,
                 "btrfs-sync",
-                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND],
+                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
         console, buf = _make_console()
@@ -106,7 +106,7 @@ class TestTroubleshootBtrfsStagingNotFound:
                 config,
                 vol_statuses,
                 "btrfs-sync",
-                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND],
+                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
         console, buf = _make_console()
@@ -129,7 +129,7 @@ class TestTroubleshootBtrfsStagingNotFound:
                 config,
                 vol_statuses,
                 "btrfs-sync",
-                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND],
+                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
         console, buf = _make_console()
@@ -202,7 +202,7 @@ class TestTroubleshootBtrfsStagingNotFound:
                 config,
                 vol_statuses,
                 "btrfs-sync",
-                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND],
+                dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
         console, buf = _make_console()

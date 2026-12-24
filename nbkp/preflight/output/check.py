@@ -198,19 +198,19 @@ def _destination_snapshot_items(
         *(
             [
                 check(
-                    ok=diag.btrfs.staging_exists,
+                    ok=diag.staging.exists,
                     label="staging/",
-                    fail_error=DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND,
+                    fail_error=DestinationEndpointErrorKind.STAGING_NOT_FOUND,
                     strictness=strictness,
                 ),
                 check(
-                    ok=diag.btrfs.staging_is_subvolume,
+                    ok=diag.staging.is_subvolume,
                     label="staging-subvolume",
                     fail_error=DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME,
                     strictness=strictness,
                 ),
             ]
-            if diag.btrfs is not None
+            if diag.staging is not None
             else []
         ),
         *(

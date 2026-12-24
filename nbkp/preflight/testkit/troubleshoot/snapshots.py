@@ -14,7 +14,6 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     DestinationEndpointStatus,
@@ -24,6 +23,7 @@ from nbkp.preflight import (
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
+    StagingDiagnostics,
     SyncErrorKind,
     SyncStatus,
 )
@@ -100,16 +100,16 @@ def _btrfs_mount_issues_statuses(
                     endpoint_slug="dst-btrfs-mount",
                     sentinel_exists=True,
                     endpoint_writable=True,
-                    btrfs=BtrfsStagingSubvolumeDiagnostics(
-                        staging_exists=False,
-                        staging_is_subvolume=False,
+                    staging=StagingDiagnostics(
+                        exists=False,
+                        is_subvolume=False,
                     ),
                     snapshot_dirs=SnapshotDirsDiagnostics(exists=False),
                     latest=_LATEST_DEVNULL,
                 ),
                 errors=[
                     DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM,
-                    DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND,
+                    DestinationEndpointErrorKind.STAGING_NOT_FOUND,
                     DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
                 ],
             ),
@@ -604,10 +604,10 @@ def _latest_snapshot_writable_statuses(
                         endpoint_slug="dst-latest-writable",
                         sentinel_exists=True,
                         endpoint_writable=True,
-                        btrfs=BtrfsStagingSubvolumeDiagnostics(
-                            staging_exists=True,
-                            staging_is_subvolume=True,
-                            staging_writable=True,
+                        staging=StagingDiagnostics(
+                            exists=True,
+                            is_subvolume=True,
+                            writable=True,
                         ),
                         snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
                         latest=LatestSymlinkState(

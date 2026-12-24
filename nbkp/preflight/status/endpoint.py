@@ -57,9 +57,9 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     LATEST_SYMLINK_NOT_FOUND = "latest-symlink-not-found"
     LATEST_SYMLINK_INVALID = "latest-symlink-invalid"
     LATEST_SYMLINK_UNREADABLE = "latest-symlink-unreadable"
-    STAGING_SUBVOL_NOT_FOUND = "staging-subvol-not-found"
+    STAGING_NOT_FOUND = "staging-not-found"
     STAGING_NOT_BTRFS_SUBVOLUME = "staging-not-btrfs-subvolume"
-    STAGING_SUBVOL_NOT_WRITABLE = "staging-subvol-not-writable"
+    STAGING_NOT_WRITABLE = "staging-not-writable"
 
     # Capability-gated: probed at volume level, error because endpoint config
     # requires the capability.
@@ -119,7 +119,7 @@ class LatestSymlinkState(BaseModel):
     symlink is there, so ``exists`` stays ``True``."""
 
 
-class BtrfsStagingSubvolumeDiagnostics(BaseModel):
+class StagingDiagnostics(BaseModel):
     """
     The state of the btrfs ``staging`` subvolume.
 
@@ -129,11 +129,11 @@ class BtrfsStagingSubvolumeDiagnostics(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    staging_exists: bool
-    staging_is_subvolume: bool
+    exists: bool
+    is_subvolume: bool
     """Whether ``staging/`` is a btrfs subvolume (inode 256).
     ``False`` when staging does not exist."""
-    staging_writable: bool | None = None
+    writable: bool | None = None
     """``None`` when staging does not exist."""
 
 
@@ -190,7 +190,7 @@ class DestinationEndpointDiagnostics(BaseModel):
     its path is not searchable), or ``None`` when it could. When set, nothing
     else was probed: every other field keeps its default."""
     endpoint_writable: bool
-    btrfs: BtrfsStagingSubvolumeDiagnostics | None = None
+    staging: StagingDiagnostics | None = None
     snapshot_dirs: SnapshotDirsDiagnostics | None = None
     latest: LatestSymlinkState | None = None
     latest_snapshot_readonly: bool | None = None
@@ -468,27 +468,27 @@ def _btrfs_volume_ep_errors(
             if host_tools.has_findmnt and not caps.btrfs_user_subvol_rm
             else []
         ),
-        *_btrfs_staging_ep_errors(diag),
+        *_staging_ep_errors(diag),
         *(
             [DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME]
-            if diag.btrfs is not None
-            and diag.btrfs.staging_exists
-            and not diag.btrfs.staging_is_subvolume
+            if diag.staging is not None
+            and diag.staging.exists
+            and not diag.staging.is_subvolume
             else []
         ),
         *_snapshot_dirs_ep_errors(diag),
     ]
 
 
-def _btrfs_staging_ep_errors(
+def _staging_ep_errors(
     diag: DestinationEndpointDiagnostics,
 ) -> list[DestinationEndpointErrorKind]:
-    if diag.btrfs is None:
+    if diag.staging is None:
         return []
-    if not diag.btrfs.staging_exists:
-        return [DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND]
-    elif diag.btrfs.staging_writable is False:
-        return [DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE]
+    if not diag.staging.exists:
+        return [DestinationEndpointErrorKind.STAGING_NOT_FOUND]
+    elif diag.staging.writable is False:
+        return [DestinationEndpointErrorKind.STAGING_NOT_WRITABLE]
     else:
         return []
 

@@ -256,7 +256,7 @@ def _destination_snapshot_backend_fix(
                     " once the next sync has succeeded.",
                 ),
             ]
-        case DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND:
+        case DestinationEndpointErrorKind.STAGING_NOT_FOUND:
             # Endpoint dir is expected to be user-writable by this point
             # (fixed via NOT_WRITABLE if needed), so subvolume create runs
             # without sudo (kernel 5.8+).
@@ -269,7 +269,7 @@ def _destination_snapshot_backend_fix(
                     ),
                 ),
             ]
-        case DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE:
+        case DestinationEndpointErrorKind.STAGING_NOT_WRITABLE:
             return [
                 format_line(
                     FIX,

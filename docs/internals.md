@@ -1016,8 +1016,8 @@ round-trips (each check is a remote call):
 
 - `snapshot_dirs` and `latest` symlink checks only run when
   `endpoint.snapshot_mode != "none"`
-- `BtrfsStagingSubvolumeDiagnostics` only probed when `endpoint.snapshot_mode`
-  is `btrfs` (plus physical prerequisites)
+- `StagingDiagnostics` only probed when `endpoint.snapshot_mode` is `btrfs`
+  (plus physical prerequisites)
 
 The error interpretation layer already filters based on these same config flags,
 so these probes could theoretically always run. However, always-probing would

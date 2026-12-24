@@ -10,7 +10,6 @@ from nbkp.config import (
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     LatestSymlinkState,
@@ -18,6 +17,7 @@ from nbkp.preflight import (
     SnapshotDirsDiagnostics,
     SshEndpointStatus,
     SshEndpointToolNeeds,
+    StagingDiagnostics,
     SyncStatus,
     VolumeCapabilities,
     VolumeErrorKind,
@@ -211,10 +211,10 @@ def _btrfs_subvolrm_statuses(
                     endpoint_slug="mount-btrfs-subvolrm-dst",
                     sentinel_exists=True,
                     endpoint_writable=True,
-                    btrfs=BtrfsStagingSubvolumeDiagnostics(
-                        staging_exists=True,
-                        staging_is_subvolume=True,
-                        staging_writable=True,
+                    staging=StagingDiagnostics(
+                        exists=True,
+                        is_subvolume=True,
+                        writable=True,
                     ),
                     snapshot_dirs=SnapshotDirsDiagnostics(exists=True, writable=True),
                     latest=LatestSymlinkState(exists=True, raw_target="/dev/null"),

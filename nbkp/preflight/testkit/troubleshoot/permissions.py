@@ -7,11 +7,11 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     LatestSymlinkState,
     SnapshotDirsDiagnostics,
+    StagingDiagnostics,
 )
 from nbkp.preflight.testkit.common import (
     LOCALHOST_SSH_STATUS,
@@ -50,17 +50,17 @@ def _btrfs_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
                     endpoint_slug="dst-btrfs-perms",
                     sentinel_exists=True,
                     endpoint_writable=False,
-                    btrfs=BtrfsStagingSubvolumeDiagnostics(
-                        staging_exists=True,
-                        staging_is_subvolume=True,
-                        staging_writable=False,
+                    staging=StagingDiagnostics(
+                        exists=True,
+                        is_subvolume=True,
+                        writable=False,
                     ),
                     snapshot_dirs=_READ_ONLY_SNAPSHOT_DIRS,
                     latest=_LATEST_DEVNULL,
                 ),
                 errors=[
                     DestinationEndpointErrorKind.NOT_WRITABLE,
-                    DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE,
+                    DestinationEndpointErrorKind.STAGING_NOT_WRITABLE,
                     DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_WRITABLE,
                 ],
             ),

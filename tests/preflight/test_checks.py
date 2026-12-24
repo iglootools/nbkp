@@ -1079,7 +1079,7 @@ class TestCheckSync:
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
-        assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND not in dst_ep_errors
 
     def test_destination_snapshots_dir_not_found(
@@ -1096,9 +1096,7 @@ class TestCheckSync:
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
-        assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND not in dst_ep_errors
-        )
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND not in dst_ep_errors
 
     def test_destination_latest_and_snapshots_both_missing(
         self,
@@ -1111,7 +1109,7 @@ class TestCheckSync:
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
-        assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
 
     def test_btrfs_check_skipped_when_not_enabled(
@@ -1399,7 +1397,7 @@ class TestCheckSyncRemoteCommands:
         )
         assert status.active is False
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             in destination_status(status).errors
         )
         assert (
@@ -1432,7 +1430,7 @@ class TestCheckSyncRemoteCommands:
             in destination_status(status).errors
         )
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             not in destination_status(status).errors
         )
 
@@ -2205,7 +2203,7 @@ class TestCheckHardLinkDest:
             not in destination_status(status).errors
         )
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             not in destination_status(status).errors
         )
 
