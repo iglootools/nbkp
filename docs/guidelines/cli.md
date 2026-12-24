@@ -2,10 +2,9 @@
 
 What nbkp's commands and options must respect beyond the shared
 [cli.md](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md)
-rules, the helper modules that implement them, and the commands that are
-exceptions. Read it before changing `nbkp/cli/`, any `nbkp/*/cli/`,
-`nbkp/cliwiring/` or `nbkp/theme/`, and before adding a command or an option
-anywhere. The Typer layout and names are
+rules, and the exceptions to them. Read it before changing `nbkp/cli/`, any
+`nbkp/*/cli/`, `nbkp/cliwiring/` or `nbkp/theme/`, and before adding a command
+or an option anywhere. The Typer layout and names are
 [python.md › Naming](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#naming)'s.
 
 <!-- toc -->
@@ -38,7 +37,7 @@ Overrides
 script, rather than the format selector or `-f/--file`.
 
 **Why:** its output is a bash script, not a report. Renaming the flag would
-break existing invocations and cron entries for no gain in function.
+break existing invocations and cron entries.
 
 **Retires when:** nbkp's next major release moves the script path to
 `-f/--file`, leaving `-o/--output` to select a format if `sh` gains a structured
@@ -75,9 +74,8 @@ Overrides
 the generated script's log lines in a dry run start with `[nbkp] [dry-run]`, not
 with the label.
 
-**Why:** every line the script logs starts with `[nbkp]`, which tells its lines
-apart from rsync's on the same stderr, and a log filter or cron mail rule may
-match on it.
+**Why:** the `[nbkp]` prefix tells the script's lines apart from rsync's on the
+same stderr, and a log filter or cron mail rule may match on it.
 
 **Retires when:** the script drops its `[nbkp]` prefix.
 
@@ -88,8 +86,7 @@ An option several commands share, as
 asks, is in `cliwiring/options.py`, or in the sub-app's `cli/options.py` when
 only that sub-app shares it.
 
-**Why:** an option a sub-app alone uses stays inside that sub-app, which the
-other commands never import.
+**Why:** an option only one sub-app uses then stays inside it.
 
 #### Exception — options whose help is per command
 
@@ -100,9 +97,9 @@ one `STRICTNESS_OPTION`), and the long-only `--dry-run` of `disks mount` and
 `disks umount` and the one of `demo seed`, are written inline in each command
 rather than as a shared `<NAME>_OPTION` constant.
 
-**Why:** the flag is shared but what it does is not: each help text says what
-that command does at each strictness level, or what a dry run skips there, and
-one constant would carry one wording for all of them.
+**Why:** each help text says what that command does at each strictness level, or
+what a dry run skips there, and one constant would carry one wording for all of
+them.
 
 **Retires when:** for a flag, once its commands behave alike; for every flag, if
 Typer lets a shared option take per-command help.
@@ -117,11 +114,9 @@ Overrides [Give every command JSON output](#give-every-command-json-output) and
 
 **Why:** they are manual-QA helpers, not backup commands. `seed` *writes* a
 config (to `<base-dir>/config.yaml`) rather than reading one, and `output`
-renders the human formatters with built-in fake data, so human output is its
-whole purpose and there is no config for it to load. `seed`'s report is a
-summary for the person running the demo, and the one scripted caller,
-`demo/demo.sh`, already knows where the config lands because it passes
-`--base-dir`.
+renders the human formatters with built-in fake data. `seed`'s report is for the
+person running the demo: the one scripted caller, `demo/demo.sh`, already knows
+where the config lands, because it passes `--base-dir`.
 
 **Retires when:** a script or workflow has to read what `seed` created, by
 giving `seed` `--output json` (the base directory, config path and container

@@ -22,14 +22,14 @@ own case renders an empty or generic fix and nothing else fails.
   discovered cleartext mapper or the polkit rule) gets it from
   `RemediationFacts`, gathered up front in `nbkp/preflight/troubleshoot.py`.
 - **Seed / demo test data** (`nbkp/preflight/testkit/troubleshoot/`): add a
-  `Scenario` that exercises the new error — its config entries and its statuses
-  — to the module for its area, and list it in `SCENARIOS`, so
-  `nbkp-demo output` renders it. `tests/preflight/test_testkit_coverage.py`
-  fails until every member is covered.
+  `Scenario` with the new error's config entries and statuses to the module for
+  its area, and list it in `SCENARIOS`, so `nbkp-demo output` renders it.
+  `tests/preflight/test_testkit_coverage.py` fails until every member is
+  covered.
 - **Inactive-errors sets** (`INACTIVE_*_ERRORS`, defined next to each error enum
-  in `nbkp/preflight/status/` — `ssh.py`, `volume.py`, `endpoint.py`,
-  `sync.py`): if the new error should be treated as a non-fatal skip (like
-  missing sentinels), add it to its layer's set.
+  in `nbkp/preflight/status/`: `ssh.py`, `volume.py`, `endpoint.py`, `sync.py`):
+  add a new error that is a non-fatal skip, like missing sentinels, to its
+  layer's set.
 - **The demo CLI** (`nbkp/demo/`): generate new test data that reflects the
   change.
 - **The CLI**: support the new functionality in the commands, and update their

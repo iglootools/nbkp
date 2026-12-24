@@ -61,8 +61,8 @@ dockerfile manager. The image's uv pin follows the rule.
 **Why:** the regex manager the rule calls for cannot refresh a digest, and the
 base image is pinned by digest so that a repointed tag cannot change what the
 btrfs tests run on. Docker Hub dates its tags, so the 14-day hold still applies;
-the two copies only become eligible a few days apart, and the btrfs suite does
-not need the same Python patch release as local development.
+the two copies become eligible a few days apart, and the btrfs suite does not
+need the same Python patch release as local development.
 
 **Retires when:** Renovate can update a digest-pinned image through the
 datasource of its `mise.toml` twin.
@@ -87,8 +87,8 @@ markup-free, and `str(text)` yields the plain content for it.
 A change to the `run` command or to `nbkp/sync/` is mirrored in the script `sh`
 generates, or the code says why `sh` drops it.
 
-**Why:** `sh` is the same backup as a standalone script, and a difference nobody
-wrote down reads as a bug in one of them.
+**Why:** `sh` is the same backup as a standalone script, so an unexplained
+difference reads as a bug in one of them.
 
 **Not checked:** judgement.
 
