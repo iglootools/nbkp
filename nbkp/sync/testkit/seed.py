@@ -99,24 +99,18 @@ def create_seed_sentinels(
                     remote_exec(vol, ["mkdir", "-p", vol_path])
                     remote_exec(vol, ["touch", f"{vol_path}/{VOLUME_SENTINEL}"])
 
-    seen_src: set[str] = set()
-    seen_dst: set[str] = set()
-    for sync in config.syncs.values():
-        if sync.source not in seen_src:
-            seen_src.add(sync.source)
-            src_ep = config.source_endpoint(sync)
-            src_vol = config.volumes[src_ep.volume]
-            _create_endpoint_sentinels(src_vol, src_ep, SOURCE_SENTINEL, remote_exec)
-        if sync.destination not in seen_dst:
-            seen_dst.add(sync.destination)
-            dst_ep = config.destination_endpoint(sync)
-            dst_vol = config.volumes[dst_ep.volume]
-            _create_endpoint_sentinels(
-                dst_vol,
-                dst_ep,
-                DESTINATION_SENTINEL,
-                remote_exec,
-            )
+    # dict.fromkeys drops the repeats: several syncs may share an endpoint.
+    syncs = config.syncs.values()
+    for slug, sentinel_name in (
+        *((slug, SOURCE_SENTINEL) for slug in dict.fromkeys(s.source for s in syncs)),
+        *(
+            (slug, DESTINATION_SENTINEL)
+            for slug in dict.fromkeys(s.destination for s in syncs)
+        ),
+    ):
+        endpoint = config.sync_endpoints[slug]
+        volume = config.volumes[endpoint.volume]
+        _create_endpoint_sentinels(volume, endpoint, sentinel_name, remote_exec)
 
 
 def _create_endpoint_sentinels(

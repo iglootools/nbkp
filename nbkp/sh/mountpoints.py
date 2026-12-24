@@ -81,14 +81,16 @@ def discover_mountpoints(
     A volume that is not mounted, or whose state cannot be read, keeps no path, and
     ``unresolved`` says why. Generating the script then fails on it as before.
     """
-    discovered: dict[str, str] = {}
-    unresolved: dict[str, UnresolvedMountpoint] = {}
-    for volume, mount in _volumes_to_probe(config, resolved_endpoints):
-        match _probe(volume, mount, resolved_endpoints, run):
-            case str() as path:
-                discovered[volume.slug] = path
-            case UnresolvedMountpoint() as reason:
-                unresolved[volume.slug] = reason
+    probed = {
+        volume.slug: _probe(volume, mount, resolved_endpoints, run)
+        for volume, mount in _volumes_to_probe(config, resolved_endpoints)
+    }
+    discovered = {slug: path for slug, path in probed.items() if isinstance(path, str)}
+    unresolved = {
+        slug: reason
+        for slug, reason in probed.items()
+        if isinstance(reason, UnresolvedMountpoint)
+    }
     return DiscoveredMountpoints(
         config=_with_paths(config, discovered),
         discovered=discovered,

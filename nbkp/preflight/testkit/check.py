@@ -55,71 +55,79 @@ def check_config() -> Config:
     - Volume ``orphan-volume`` (not referenced by any sync endpoint)
     - Sync endpoint ``orphan-sync-endpoint`` (not referenced by any sync)
     """
-    ssh_endpoints = base_ssh_endpoints()
-    ssh_endpoints["orphan-server"] = SshEndpoint(
-        slug="orphan-server",
-        host="old.example.com",
-        user="backup",
-    )
-    volumes = base_volumes()
-    volumes["external-drive"] = LocalVolume(slug="external-drive", path="/mnt/external")
-    volumes["orphan-volume"] = LocalVolume(slug="orphan-volume", path="/mnt/archive")
-    volumes["mount-encrypted"] = LocalVolume(
-        slug="mount-encrypted",
-        path="/mnt/encrypted",
-        mount=MountConfig(
-            device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
-            encryption=LuksEncryptionConfig(
-                passphrase_id="encrypted",  # noqa: S106 -- an id naming the secret, not the secret
+    ssh_endpoints = {
+        **base_ssh_endpoints(),
+        "orphan-server": SshEndpoint(
+            slug="orphan-server",
+            host="old.example.com",
+            user="backup",
+        ),
+    }
+    volumes = {
+        **base_volumes(),
+        "external-drive": LocalVolume(slug="external-drive", path="/mnt/external"),
+        "orphan-volume": LocalVolume(slug="orphan-volume", path="/mnt/archive"),
+        "mount-encrypted": LocalVolume(
+            slug="mount-encrypted",
+            path="/mnt/encrypted",
+            mount=MountConfig(
+                device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+                encryption=LuksEncryptionConfig(
+                    passphrase_id="encrypted",  # noqa: S106 -- an id naming the secret, not the secret
+                ),
             ),
         ),
-    )
-    volumes["mount-unencrypted"] = LocalVolume(
-        slug="mount-unencrypted",
-        path="/mnt/usb-backup-mount",
-        mount=MountConfig(
-            device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+        "mount-unencrypted": LocalVolume(
+            slug="mount-unencrypted",
+            path="/mnt/usb-backup-mount",
+            mount=MountConfig(
+                device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            ),
         ),
-    )
-    sync_endpoints = base_sync_endpoints()
-    sync_endpoints["external-root"] = SyncEndpoint(
-        slug="external-root",
-        volume="external-drive",
-    )
-    sync_endpoints["orphan-sync-endpoint"] = SyncEndpoint(
-        slug="orphan-sync-endpoint",
-        volume="usb-drive",
-        # Distinct subdir so it doesn't overlap usb-photos/usb-music (a root
-        # endpoint would be nested over every subdir endpoint on usb-drive).
-        # Its demo role is being orphaned (unreferenced by any sync), which a
-        # subdir does not change.
-        subdir="orphan-data",
-    )
-    sync_endpoints["mount-encrypted-dst"] = SyncEndpoint(
-        slug="mount-encrypted-dst",
-        volume="mount-encrypted",
-    )
-    sync_endpoints["mount-unencrypted-dst"] = SyncEndpoint(
-        slug="mount-unencrypted-dst",
-        volume="mount-unencrypted",
-    )
-    syncs = base_syncs()
-    syncs["disabled-backup"] = SyncConfig(
-        slug="disabled-backup",
-        source="laptop-root",
-        destination="external-root",
-        enabled=False,
-    )
-    syncs["backup-to-encrypted"] = SyncConfig(
-        slug="backup-to-encrypted",
-        source="laptop-root",
-        destination="mount-encrypted-dst",
-    )
-    syncs["backup-to-unencrypted"] = SyncConfig(
-        slug="backup-to-unencrypted",
-        source="laptop-root",
-        destination="mount-unencrypted-dst",
-    )
+    }
+    sync_endpoints = {
+        **base_sync_endpoints(),
+        "external-root": SyncEndpoint(
+            slug="external-root",
+            volume="external-drive",
+        ),
+        "orphan-sync-endpoint": SyncEndpoint(
+            slug="orphan-sync-endpoint",
+            volume="usb-drive",
+            # Distinct subdir so it doesn't overlap usb-photos/usb-music (a root
+            # endpoint would be nested over every subdir endpoint on usb-drive).
+            # Its demo role is being orphaned (unreferenced by any sync), which a
+            # subdir does not change.
+            subdir="orphan-data",
+        ),
+        "mount-encrypted-dst": SyncEndpoint(
+            slug="mount-encrypted-dst",
+            volume="mount-encrypted",
+        ),
+        "mount-unencrypted-dst": SyncEndpoint(
+            slug="mount-unencrypted-dst",
+            volume="mount-unencrypted",
+        ),
+    }
+    syncs = {
+        **base_syncs(),
+        "disabled-backup": SyncConfig(
+            slug="disabled-backup",
+            source="laptop-root",
+            destination="external-root",
+            enabled=False,
+        ),
+        "backup-to-encrypted": SyncConfig(
+            slug="backup-to-encrypted",
+            source="laptop-root",
+            destination="mount-encrypted-dst",
+        ),
+        "backup-to-unencrypted": SyncConfig(
+            slug="backup-to-unencrypted",
+            source="laptop-root",
+            destination="mount-unencrypted-dst",
+        ),
+    }
     return Config(
         ssh_endpoints=ssh_endpoints,
         volumes=volumes,
