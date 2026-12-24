@@ -20,6 +20,7 @@ organized, see [Architecture](./architecture.md).
   - [SSH Endpoint](#ssh-endpoint)
   - [Volume](#volume)
   - [Sync Endpoint](#sync-endpoint)
+  - [Service](#service)
   - [Sync](#sync)
 - [The Backup Graph](#the-backup-graph)
 - [Availability](#availability)
@@ -40,8 +41,9 @@ organized, see [Architecture](./architecture.md).
 nbkp backs up data in setups where **nothing is always available**: a laptop
 that moves between networks, removable drives that are plugged in some days and
 not others, a home server reachable on the LAN at home and only through a public
-hostname on the road. A backup runs *when its pieces happen to be present*, and
-is skipped — safely and quietly — when they are not.
+hostname on the road, a service that answers only when there is a network. A
+backup runs *when its pieces happen to be present*, and is skipped — safely and
+quietly — when they are not.
 
 Three consequences shape the whole domain:
 
@@ -55,18 +57,19 @@ Three consequences shape the whole domain:
   [Inactive vs Broken](#inactive-vs-broken).
 - **One machine is in charge.** A single **orchestrator** — typically the laptop
   — runs nbkp, holds the SSH keys and drive passphrases, and initiates every
-  transfer. Servers only need standard tools (`rsync`, optionally `btrfs` and
-  `udisks2`); they hold no credentials. Data can still flow server-side (see
-  [Direction](#direction)), but control always starts at the orchestrator. Why
-  multi-server topologies are out of scope:
-  [README → Non-Goals](../README.md#non-goals).
+  transfer. Servers only need the standard tools their syncs use (`rsync`,
+  optionally `btrfs`, `udisks2`, `git` and so on). nbkp stores no credentials on
+  them. Data can still flow server-side (see [Direction](#direction)), but
+  control always starts at the orchestrator. Why multi-server topologies are out
+  of scope: [README → Non-Goals](../README.md#non-goals).
 
-Backups are **plain directory trees** written by rsync. There is no repository
-format to decode: restoring is a copy.
+Backups are **plain files**, written by the tool made for each kind of data:
+rsync for files, git for repositories, rclone for cloud storage, a database's
+own tools for its dumps. nbkp has no storage format of its own to decode.
 
 ## The Model at a Glance
 
-A config is a single YAML file declaring four kinds of entities, each defined
+A config is a single YAML file declaring five kinds of entities, each defined
 once under a slug and referenced by slug elsewhere:
 
 ```mermaid
@@ -74,10 +77,12 @@ graph LR
     sync["Sync<br/><i>one-way transfer</i>"]
     se["Sync endpoint<br/><i>(volume, subdir)<br/>+ snapshot mode</i>"]
     vol["Volume<br/><i>local or remote<br/>filesystem location</i>"]
+    svc["Service<br/><i>data outside<br/>the volumes</i>"]
     ssh["SSH endpoint<br/><i>how to reach a host</i>"]
 
-    sync -- "source (1)" --> se
-    sync -- "destination (1)" --> se
+    sync -- "source (0..1)" --> se
+    sync -- "destination (0..1)" --> se
+    sync -- "service (0..1)" --> svc
     se -- "volume (1)" --> vol
     vol -- "remote only: 1..n candidates" --> ssh
     ssh -- "extends / proxy-jump" --> ssh
@@ -86,7 +91,9 @@ graph LR
 Reading the arrows bottom-up: an **SSH endpoint** says how to reach a host; a
 **volume** is a filesystem location, local or on a host reached through SSH
 endpoints; a **sync endpoint** is a specific directory inside a volume, with an
-optional snapshot policy; a **sync** copies one sync endpoint to another.
+optional snapshot policy; a **service** holds data outside the volumes, such as
+a GitHub account; a **sync** copies from one sync endpoint to another, or
+between one and a service.
 
 The layering exists so that each fact is stated once. A host's connection
 details are shared by all its volumes; a drive is declared once however many
@@ -148,6 +155,16 @@ unambiguous:
   - As a source, it means "read from the latest snapshot, not from the live
     directory".
 
+### Service
+
+*Something outside nbkp's volumes that holds data*: a GitHub account, a remote
+of rclone's configuration, a database server. It states the address and the
+credential once, however many syncs use them.
+
+A service has no sentinel. Preflight asks it instead: a service that does not
+answer makes its syncs inactive, and one that refuses access is broken (see
+[Inactive vs Broken](#inactive-vs-broken)).
+
 ### Sync
 
 *A one-way transfer* from a source sync endpoint to a destination sync endpoint,
@@ -198,6 +215,9 @@ endpoint of sync A is the source endpoint of sync B, B depends on A: A is
 — e.g. laptop → server drive (A), then server drive → second server drive (B). A
 drive that receives data and then fans it out to others is called a **relay** in
 the [tutorial](./tutorial.md#the-topology-were-building).
+
+The syncs of one graph can use different engines: GitHub → drive with git, then
+drive → server with rsync and drive → cloud with rclone.
 
 Dependencies are derived from the shared endpoint slug; they are never declared.
 Two rules follow:
@@ -361,7 +381,10 @@ Concepts common to both:
   every snapshot directory as the leftover of a failed run and deletes it.
 - **Snapshots as sources** — a downstream sync reading from a snapshot-enabled
   endpoint reads `latest`, so it always sees a consistent, completed backup,
-  never one half-written.
+  never one half-written. Within a run, [failure propagation](#the-backup-graph)
+  already cancels it when the upstream sync fails. Snapshots also protect it
+  when it runs without that sync, as with `run --sync`, and leave a complete
+  copy to restore from meanwhile.
 - **Retention** — `max-snapshots` bounds the history; older snapshots are pruned
   after each run. The snapshot `latest` points to is never pruned.
 
@@ -455,9 +478,10 @@ The same model drives the other commands, each acting on part of it:
 - `preflight`: availability
 - `disks mount` / `umount`: the mount lifecycle
 - `snapshots show` / `prune`: snapshot history
-- `sh`: compiles the config into a standalone bash script performing the same
-  syncs, ordering, snapshots and failure propagation without Python. It leaves
-  out mount management, whose credential providers need Python.
+- `sh`: compiles a config of rsync syncs into a standalone bash script
+  performing the same syncs, ordering, snapshots and failure propagation without
+  Python. It leaves out mount management, whose credential providers need
+  Python.
 
 See the [CLI Reference](./cli-reference.md).
 
@@ -472,7 +496,8 @@ See the [CLI Reference](./cli-reference.md).
 | **Location** | A network-context tag on an SSH endpoint (`home`, `travel`, …) |
 | **Sync endpoint** | A `(volume, subdir)` pair with an optional snapshot mode; a node of the backup graph |
 | **Sync** | A one-way transfer between two sync endpoints, or between one and the outside; an edge of the backup graph |
-| **Engine** | What moves a sync's data: rsync, or a command of the user's |
+| **Backup graph** | The sync endpoints and the syncs that connect them |
+| **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
 | **Upstream / downstream** | Sync A is upstream of B when A's destination is B's source |
 | **Relay** | A destination that also serves as the source of further syncs |
 | **Dual-role volume** | A volume holding both sources and destinations |

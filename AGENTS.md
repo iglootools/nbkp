@@ -1,8 +1,9 @@
 # AGENTS.md
 
-nbkp (Nomad Backup) is an rsync-based backup CLI for sources and destinations
-that are not always available: laptops, removable drives, home servers. Python,
-uv, Typer; tasks run through mise.
+nbkp (Nomad Backup) is a backup CLI for sources and destinations that are not
+always available: laptops, removable drives, home servers, GitHub, databases,
+cloud storage. It runs rsync, git, rclone and other tools as one backup graph.
+Python, uv, Typer; tasks run through mise.
 
 ## Commands
 

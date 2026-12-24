@@ -163,7 +163,8 @@ during a single run."""
 _CREDENTIAL_PROVIDER_NOTES = """\
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
 encrypted volume, the `credential-id` of a service or a git sync,
-or a value of a command sync's `credentials`:
+or a value of a command sync's `credentials`. [Set up
+credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -189,6 +190,48 @@ Each (volume, subdir) pair must be unique across all sync endpoints.
 When used as a **source**, enabling snapshots tells rsync to read from the `latest/`
 directory instead of the volume root. When used as a **destination**, enabling snapshots
 activates snapshot creation after each successful sync."""
+
+_SNAPSHOT_NOTES = """\
+##### Which syncs can write into snapshots
+
+| Sync `type` | `btrfs-snapshots` | `hard-link-snapshots` |
+|---|---|---|
+| `rsync` | yes | yes |
+| `git`, `github` | yes | yes |
+| `database` | yes | yes, but each snapshot takes the space of full dumps |
+| `rclone` | yes | no |
+| `command` | yes | no |
+
+Hard-link snapshots share the files that did not change, so a tool that edits a file
+in place would change the older snapshots too. nbkp refuses a configuration where that
+could happen
+([why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots)).
+
+To keep hard-link snapshots of what an `rclone` or `command` sync brings, let it write
+to an endpoint without snapshots, and add an rsync sync from there. That takes one more
+full copy:
+
+```yaml
+sync-endpoints:
+  drive-files:
+    volume: drive
+    subdir: drive-files
+  drive-files-history:
+    volume: drive
+    subdir: drive-files-history
+    hard-link-snapshots:
+      enabled: true
+
+syncs:
+  drive-import:
+    type: rclone
+    service: my-drive
+    path: ""
+    destination: drive-files
+  drive-history:
+    source: drive-files
+    destination: drive-files-history
+```"""
 
 _SYNC_CONFIG_NOTES = (
     "Each destination endpoint can only be used by one sync (no two syncs may share"
@@ -238,8 +281,9 @@ syncs:
   When only some do, it runs and fails: use a sync for each server that comes and goes.
 - **Signing in is up to git** and your setup: an SSH key, a credential helper, or none.
   Where there is none, `credential-id` names a password or a token that nbkp retrieves
-  and gives to that server only, over HTTPS. It is never written to the mirror. nbkp
-  never lets git ask, so a key with a passphrase needs an SSH agent.
+  and gives to that server only, over HTTPS ([how to set it
+  up](usage.md#git-over-https)). It is never written to the mirror. nbkp never lets
+  git ask, so a key with a passphrase needs an [SSH agent](usage.md#ssh-keys).
 - **It runs on the host that holds the endpoints**, which needs `git`. That host talks
   to the servers itself, with its own SSH keys. A credential is only sent there with
   `allow-remote: true`.
@@ -254,25 +298,8 @@ services:
     credential-id: github-token
 ```
 
-The token only has to list the repositories. To create one that can do nothing else:
-
-1. Open [this form][new-token], which is filled in with the one permission it needs,
-   read-only **Metadata**. That gives the names of private repositories, not their code.
-2. Choose the **Resource owner**: your account, or an organization.
-3. Under **Repository access**, choose **All repositories**, or new ones will be missed.
-4. Store the token with `keyring set nbkp github-token`, or as your
-   `credential-provider` expects.
-
-[new-token]: https://github.com/settings/personal-access-tokens/new?name=nbkp&metadata=read
-
-- **A token opens the repositories of one owner.** For your account and an organization,
-  create two tokens, and use a service and a sync for each.
-- **An organization may have to approve the token.** Until it does, GitHub lists the
-  public repositories only, without an error: check with `nbkp run --dry-run`.
-- **A sync with `protocol: https` needs more**: read-only **Contents** too, since git
-  then uses the token to read the code.
-- **Avoid classic tokens.** To list private repositories they need the `repo` scope,
-  which can also change them."""
+The token only has to list the repositories, unless a sync has `protocol: https`.
+[How to create it](usage.md#github), for an account or an organization."""
 
 _GITHUB_SYNC_NOTES = """\
 A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
@@ -325,13 +352,7 @@ services:
 ```
 
 **rclone keeps the account's credentials, and nbkp only the password that opens them.**
-On the host that holds the sync's endpoint:
-
-1. Set up the remote with `rclone config`, which guides you through each provider.
-2. Encrypt rclone's configuration with `rclone config encryption set`. Before version
-   1.69, run `rclone config` and choose `s`.
-3. Store the same password for nbkp with `keyring set nbkp rclone-config`, or as your
-   `credential-provider` expects.
+[How to set up both](usage.md#cloud-storage-with-rclone).
 
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text."""
@@ -364,9 +385,8 @@ syncs:
 - **An export reads the latest snapshot** of a source that has snapshots.
 - **An import fails when there is nothing to import**, rather than delete what it
   imported before.
-- **An import cannot go into an endpoint with hard-link snapshots**, since rclone may
-  edit files in place. Use btrfs snapshots, or no snapshots and an rsync sync from
-  there.
+- **An import cannot go into an endpoint with hard-link snapshots**: see
+  [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone
   configuration. The password reaches a remote host only with `allow-remote: true`.
 - **When the service does not answer, the sync is skipped**, like one whose drive is
@@ -387,11 +407,11 @@ services:
     credential-id: app-db
 ```
 
-Store the password with `keyring set nbkp app-db`, or as your `credential-provider`
-expects. nbkp hands it to the tools in the environment of their processes, and writes it
-to no file. MySQL's and MariaDB's tools prefer a password in `~/.my.cnf` on that host,
-if there is one. Settings nbkp has no field for, such as TLS, go into the tools' own
-configuration files."""
+[How to create a user that can only read](usage.md#databases), and store its password.
+nbkp hands the password to the tools in the environment of their processes, and writes
+it to no file. MySQL's and MariaDB's tools prefer a password in `~/.my.cnf` on that
+host, if there is one. Settings nbkp has no field for, such as TLS, go into the tools'
+own configuration files."""
 
 _DATABASE_SYNC_NOTES = """\
 A database sync has `type: database`. It dumps the databases of a server, or SQLite
@@ -467,8 +487,8 @@ syncs:
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
   **`{destination}`** becomes `staging/` when it has btrfs snapshots. A destination
-  with hard-link snapshots is refused: the snapshots share their files, so a command
-  that edits one in place would change them all.
+  with hard-link snapshots is refused: see
+  [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
   files alone: the sync fails when one is gone afterwards.
 - **`available-when` says whether it can run now**, as sentinels do for a drive. It
@@ -479,9 +499,9 @@ syncs:
 - **Do not put a password in `command`.** It would be stored in clear in the
   configuration file, and visible to the other users of the host while the command runs.
   Use `credentials`.
-- **`credentials` gives the command secrets as environment variables.** Store each
-  with `keyring set nbkp <id>`, or as your `credential-provider` expects. Only that
-  command gets it, and it is replaced by `***` if the command prints it. A program that
+- **`credentials` gives the command secrets as environment variables.** [How to
+  store them](usage.md#store-a-secret). Only that command gets them, and they are
+  replaced by `***` if the command prints them. A program that
   wants a file or an argument can be wrapped, still without showing the secret, in
   `[sh, -c, "…"]`.
 - **A secret does not leave this machine** unless the sync has `allow-remote: true`:
@@ -774,6 +794,7 @@ def _sync_endpoints_section() -> str:
         _table_section(
             "`btrfs-snapshots` / `hard-link-snapshots`",
             BtrfsSnapshotConfig,
+            _SNAPSHOT_NOTES,
         ),
     )
 

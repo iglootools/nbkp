@@ -1,0 +1,114 @@
+# Documents, GitHub repositories and a database go to a drive, then on to a NAS. The
+# documents go from the drive to the cloud too.
+
+credential-provider: keyring
+
+ssh-endpoints:
+  nas:
+    host: nas # matches "Host nas" in ~/.ssh/config
+
+volumes:
+  laptop:
+    type: local
+    path: "~" # quote ~ (YAML treats bare ~ as null)
+
+  drive:
+    type: local
+    path: /mnt/drive
+
+  nas:
+    type: remote
+    ssh-endpoint: nas
+    path: /volume1/backups
+
+services:
+  github:
+    type: github
+    credential-id: github-token
+
+  notes-db:
+    type: postgresql
+    host: db.example.com
+    user: backup
+    credential-id: notes-db
+
+  cloud:
+    type: rclone
+    remote: b2 # set up with `rclone config`
+    credential-id: rclone-config # the password of rclone's own config file
+
+sync-endpoints:
+  laptop-documents:
+    volume: laptop
+    subdir: documents
+
+  drive-documents:
+    volume: drive
+    subdir: documents
+    hard-link-snapshots:
+      enabled: true
+      max-snapshots: 30
+
+  drive-repositories:
+    volume: drive
+    subdir: repositories
+    hard-link-snapshots:
+      enabled: true
+      max-snapshots: 30
+
+  drive-databases:
+    volume: drive
+    subdir: databases
+    hard-link-snapshots:
+      enabled: true
+      max-snapshots: 30
+
+  nas-documents:
+    volume: nas
+    subdir: documents
+
+  nas-repositories:
+    volume: nas
+    subdir: repositories
+
+  nas-databases:
+    volume: nas
+    subdir: databases
+
+syncs:
+  # Onto the drive
+  documents-to-drive:
+    source: laptop-documents
+    destination: drive-documents
+
+  github-to-drive:
+    type: github
+    service: github
+    destination: drive-repositories
+
+  database-to-drive:
+    type: database
+    service: notes-db
+    databases: [notes]
+    roles: false # the notes alone, without the roles of the server
+    destination: drive-databases
+
+  # From the drive to the NAS
+  documents-to-nas:
+    source: drive-documents
+    destination: nas-documents
+
+  repositories-to-nas:
+    source: drive-repositories
+    destination: nas-repositories
+
+  databases-to-nas:
+    source: drive-databases
+    destination: nas-databases
+
+  # From the drive to the cloud
+  documents-to-cloud:
+    type: rclone
+    source: drive-documents
+    service: cloud
+    path: my-bucket/documents
