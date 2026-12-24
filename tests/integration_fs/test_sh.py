@@ -16,11 +16,11 @@ from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
@@ -72,7 +72,7 @@ def _build_chain_config(
     Mirrors the structure of the Docker chain test but
     restricted to local volumes (no SSH/remote).
     """
-    hl = HardLinkSnapshotConfig(enabled=True, max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
 
     volumes: dict[str, LocalVolume | RemoteVolume] = {
         "src": LocalVolume(slug="src", path=str(tmp_path / _SRC_DIR)),
@@ -84,7 +84,7 @@ def _build_chain_config(
         "ep-stage": SyncEndpoint(
             slug="ep-stage",
             volume="stage",
-            hard_link_snapshots=hl,
+            snapshots=hl,
         ),
         "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
     }

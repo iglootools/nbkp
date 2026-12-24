@@ -5,12 +5,11 @@ from pathlib import Path
 import yaml
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -106,7 +105,7 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
             slug="usb-photos",
             volume="usb-drive",
             subdir="photos",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=10),
+            snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
         ),
         "laptop-docs": SyncEndpoint(
             slug="laptop-docs",
@@ -117,7 +116,7 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
             slug="nas-docs",
             volume="nas-backup",
             subdir="docs",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True, max_snapshots=10),
+            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         ),
         "laptop-music": SyncEndpoint(
             slug="laptop-music",
@@ -128,7 +127,7 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
             slug="usb-music",
             volume="usb-drive",
             subdir="music",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True, max_snapshots=5),
+            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
         ),
         "laptop-root": SyncEndpoint(
             slug="laptop-root",

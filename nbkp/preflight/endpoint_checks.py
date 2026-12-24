@@ -158,7 +158,7 @@ def observe_destination_endpoint(
                 resolved_endpoints,
                 run=run,
             )
-            if endpoint.btrfs_snapshots.enabled
+            if endpoint.snapshot_mode == "btrfs"
             and host_tools.has_btrfs
             and capabilities.is_btrfs_filesystem is True
             and latest is not None
@@ -179,7 +179,7 @@ def _check_btrfs_diagnostics(
     run: VolumeCommandRunner,
 ) -> BtrfsStagingSubvolumeDiagnostics | None:
     if not (
-        endpoint.btrfs_snapshots.enabled
+        endpoint.snapshot_mode == "btrfs"
         and host_tools.has_stat
         and capabilities.is_btrfs_filesystem is True
     ):

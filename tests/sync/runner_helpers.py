@@ -4,12 +4,11 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     Volume,
 )
@@ -194,13 +193,9 @@ def make_local_config() -> Config:
     return config
 
 
-def make_snapshot_config(
-    *,
-    btrfs: BtrfsSnapshotConfig | None = None,
-    hard_link: HardLinkSnapshotConfig | None = None,
-) -> Config:
+def make_snapshot_config(snapshots: SnapshotsConfig | None = None) -> Config:
     """
-    Local source, snapshot-enabled destination ``/dst`` on a remote host.
+    Local source, destination ``/dst`` keeping *snapshots* on a remote host.
 
     Remote, so every destination operation — including the ``latest``
     symlink, which is a local filesystem call on a local volume — goes
@@ -210,8 +205,7 @@ def make_snapshot_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=RemoteVolume(slug="dst", ssh_endpoint="nas", path="/dst"),
         ssh_endpoints=[SshEndpoint(slug="nas", host="nas.local")],
-        dst_btrfs=btrfs,
-        dst_hard_link=hard_link,
+        dst_snapshots=snapshots,
     )
     return config
 
@@ -221,7 +215,7 @@ def make_remote_same_server_btrfs_config() -> Config:
         src=RemoteVolume(slug="src", ssh_endpoint="server", path="/data"),
         dst=RemoteVolume(slug="dst", ssh_endpoint="server", path="/backup"),
         ssh_endpoints=[SshEndpoint(slug="server", host="nas.local", user="backup")],
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config
 

@@ -6,11 +6,11 @@ from rich.console import Console, RenderableType
 
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -168,7 +168,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             slug="ep-dst",
             volume="dst",
             subdir="backup",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         )
         sync = RsyncSyncConfig(
             slug="btrfs-sync",

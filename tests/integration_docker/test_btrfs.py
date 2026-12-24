@@ -13,11 +13,11 @@ from pathlib import Path
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -64,7 +64,7 @@ def _make_btrfs_config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             ),
         },
         syncs={
@@ -181,7 +181,7 @@ def _make_btrfs_sync_config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             ),
         },
         syncs={"test-sync": sync},

@@ -1,11 +1,11 @@
 """Shared test fixtures: preflight status builders and sample configs."""
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -265,7 +265,7 @@ def btrfs_config() -> Config:
     ep_dst = SyncEndpoint(
         slug="ep-dst",
         volume="dst",
-        btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+        snapshots=SnapshotsConfig(engine="btrfs"),
     )
     sync = RsyncSyncConfig(
         slug="btrfs-sync",

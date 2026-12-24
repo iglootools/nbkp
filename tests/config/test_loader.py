@@ -10,16 +10,15 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
@@ -1031,8 +1030,8 @@ class TestLoadConfig:
                     slug="ep-dst",
                     volume="v",
                     subdir="dst",
-                    hard_link_snapshots=HardLinkSnapshotConfig(
-                        enabled=True,
+                    snapshots=SnapshotsConfig(
+                        engine="hard-link",
                         max_snapshots=10,
                     ),
                 ),
@@ -1050,10 +1049,8 @@ class TestLoadConfig:
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
-        assert dst_ep.hard_link_snapshots.enabled is True
-        assert dst_ep.hard_link_snapshots.max_snapshots == 10
-        assert dst_ep.btrfs_snapshots.enabled is False
         assert dst_ep.snapshot_mode == "hard-link"
+        assert dst_ep.max_snapshots == 10
 
     def test_hard_link_snapshots_no_max(self, tmp_path: Path) -> None:
         config = Config(
@@ -1066,7 +1063,7 @@ class TestLoadConfig:
                     slug="ep-dst",
                     volume="v",
                     subdir="dst",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
             },
             syncs={
@@ -1082,20 +1079,27 @@ class TestLoadConfig:
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
-        assert dst_ep.hard_link_snapshots.enabled is True
-        assert dst_ep.hard_link_snapshots.max_snapshots is None
+        assert dst_ep.snapshot_mode == "hard-link"
+        assert dst_ep.max_snapshots is None
 
-    def test_mutual_exclusivity_btrfs_and_hardlink(self) -> None:
+    @pytest.mark.parametrize(
+        ("snapshots", "error"),
+        [
+            ({"max-snapshots": 5}, "missing"),
+            ({"engine": "none"}, "literal_error"),
+            ({"engine": "btrfs", "max-snapshots": 0}, "greater_than_equal"),
+        ],
+    )
+    def test_invalid_snapshots_rejected(
+        self,
+        snapshots: dict[str, Any],
+        error: str,
+    ) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            SyncEndpoint(
-                slug="ep",
-                volume="v",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            SyncEndpoint.model_validate(
+                {"slug": "ep", "volume": "v", "snapshots": snapshots},
             )
-        assert _error_types(excinfo.value) == {
-            ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE,
-        }
+        assert _error_types(excinfo.value) == {error}
 
     def test_snapshot_mode_none(self) -> None:
         ep = SyncEndpoint(slug="ep", volume="v")
@@ -1105,7 +1109,7 @@ class TestLoadConfig:
         ep = SyncEndpoint(
             slug="ep",
             volume="v",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         )
         assert ep.snapshot_mode == "btrfs"
 
@@ -1113,30 +1117,9 @@ class TestLoadConfig:
         ep = SyncEndpoint(
             slug="ep",
             volume="v",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         )
         assert ep.snapshot_mode == "hard-link"
-
-    def test_max_snapshots_follows_enabled_mode(self) -> None:
-        btrfs = SyncEndpoint(
-            slug="ep",
-            volume="v",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=3),
-            hard_link_snapshots=HardLinkSnapshotConfig(max_snapshots=7),
-        )
-        hard_link = SyncEndpoint(
-            slug="ep",
-            volume="v",
-            btrfs_snapshots=BtrfsSnapshotConfig(max_snapshots=3),
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True, max_snapshots=7),
-        )
-        disabled = SyncEndpoint(
-            slug="ep",
-            volume="v",
-            btrfs_snapshots=BtrfsSnapshotConfig(max_snapshots=3),
-        )
-        assert (btrfs.max_snapshots, hard_link.max_snapshots) == (3, 7)
-        assert disabled.max_snapshots is None
 
     def test_location_and_locations_mutual_exclusivity(self, tmp_path: Path) -> None:
         p = tmp_path / "exclusive_loc.yaml"
@@ -1240,7 +1223,7 @@ class TestLoadConfig:
                     slug="ep-src",
                     volume="v",
                     subdir="src",
-                    btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="btrfs"),
                 ),
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
@@ -1258,9 +1241,8 @@ class TestLoadConfig:
         sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
         dst_ep = cfg.destination_endpoint(sync)
-        assert src_ep.btrfs_snapshots.enabled is True
         assert src_ep.snapshot_mode == "btrfs"
-        assert dst_ep.btrfs_snapshots.enabled is False
+        assert dst_ep.snapshot_mode == "none"
 
     def test_source_hard_link_snapshots(self, tmp_path: Path) -> None:
         config = Config(
@@ -1272,7 +1254,7 @@ class TestLoadConfig:
                     slug="ep-src",
                     volume="v",
                     subdir="src",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="v", subdir="dst"),
             },
@@ -1289,9 +1271,7 @@ class TestLoadConfig:
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
-        assert src_ep.hard_link_snapshots.enabled is True
         assert src_ep.snapshot_mode == "hard-link"
-        assert src_ep.btrfs_snapshots.enabled is False
 
     def test_unknown_source_endpoint_reference(self, tmp_path: Path) -> None:
         p = tmp_path / "bad_src_ep.yaml"
@@ -1924,14 +1904,14 @@ class TestUnknownKeys:
     ) -> None:
         raw = self._raw_config(sample_config)
         slug, endpoint = next(iter(raw["sync-endpoints"].items()))
-        endpoint["hard-link-snapshots"] = {"enabled": True, "max-snapshot": 5}
+        endpoint["snapshots"] = {"engine": "btrfs", "max-snapshot": 5}
         p = tmp_path / "typo.yaml"
         p.write_text(yaml.safe_dump(raw))
         errors = _validation_errors(p)
         assert [(e["type"], e["loc"]) for e in errors] == [
             (
                 "extra_forbidden",
-                ("sync-endpoints", slug, "hard-link-snapshots", "max-snapshot"),
+                ("sync-endpoints", slug, "snapshots", "max-snapshot"),
             ),
         ]
 

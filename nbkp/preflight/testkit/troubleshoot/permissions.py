@@ -1,10 +1,9 @@
 """Scenarios about destinations the backup user cannot write to (Layer 3)."""
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.preflight import (
@@ -76,7 +75,7 @@ BTRFS_PERMISSIONS = Scenario(
         SyncEndpoint(
             slug="dst-btrfs-perms",
             volume="usb-7",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("btrfs-permissions", "dst-btrfs-perms"),),
@@ -116,7 +115,7 @@ HARDLINK_PERMISSIONS = Scenario(
         SyncEndpoint(
             slug="dst-hardlink-perms",
             volume="usb-8",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         ),
     ),
     syncs=(sync_from_laptop("hardlink-permissions", "dst-hardlink-perms"),),

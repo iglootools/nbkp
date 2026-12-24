@@ -5,8 +5,8 @@ from pathlib import Path
 from nbkp.config import (
     Config,
     GitSyncConfig,
-    HardLinkSnapshotConfig,
     RemoteVolume,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -32,7 +32,7 @@ def _config(
                 slug="out",
                 volume=volume.slug,
                 subdir=f"{name}/out",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="hard-link"),
             ),
         },
         syncs={sync.slug: sync},

@@ -1,6 +1,6 @@
 """Tests for nbkp.sync.modes.btrfs: snapshot after rsync into staging, pruning."""
 
-from nbkp.config import BtrfsSnapshotConfig, Config
+from nbkp.config import Config, SnapshotsConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from tests.fakes import FakeCommandRunner, FakeRsync, completed
@@ -18,7 +18,7 @@ _NEW_SNAPSHOT = f"/dst/snapshots/{NEW_SNAPSHOT_NAME}"
 
 def _btrfs_config(max_snapshots: int | None = None) -> Config:
     return make_snapshot_config(
-        btrfs=BtrfsSnapshotConfig(enabled=True, max_snapshots=max_snapshots),
+        SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots),
     )
 
 

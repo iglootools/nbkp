@@ -31,9 +31,9 @@ from nbkp.config.protocol.sync import (
     sync_predecessors,
 )
 from nbkp.config.protocol.sync_endpoint import (
-    BtrfsSnapshotConfig,
-    HardLinkSnapshotConfig,
+    SnapshotEngine,
     SnapshotMode,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.config.protocol.volume import (
@@ -54,7 +54,6 @@ __all__ = [
     "PASSPHRASE_ENV_PREFIX",
     "SOURCE_PLACEHOLDER",
     "BaseSyncConfig",
-    "BtrfsSnapshotConfig",
     "CommandSyncConfig",
     "Config",
     "ConfigModel",
@@ -66,7 +65,6 @@ __all__ = [
     "GitSyncConfig",
     "GithubService",
     "GithubSyncConfig",
-    "HardLinkSnapshotConfig",
     "HostSyncConfig",
     "LocalVolume",
     "LuksEncryptionConfig",
@@ -78,7 +76,9 @@ __all__ = [
     "RsyncOptions",
     "RsyncSyncConfig",
     "Slug",
+    "SnapshotEngine",
     "SnapshotMode",
+    "SnapshotsConfig",
     "SshConnectionOptions",
     "SshEndpoint",
     "SyncConfig",

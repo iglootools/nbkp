@@ -6,10 +6,10 @@ from pathlib import Path
 
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -67,8 +67,8 @@ def _make_hl_config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                hard_link_snapshots=HardLinkSnapshotConfig(
-                    enabled=True,
+                snapshots=SnapshotsConfig(
+                    engine="hard-link",
                     max_snapshots=max_snapshots,
                 ),
             ),

@@ -284,7 +284,8 @@ def _destination_snapshot_backend_fix(
                 format_line(FIX, "The destination is not on a btrfs filesystem."),
                 format_line(
                     FIX,
-                    "Move it to a btrfs volume, or use hard-link-snapshots instead.",
+                    "Move it to a btrfs volume, or set `engine: hard-link` in its"
+                    " `snapshots` instead.",
                 ),
             ]
         case DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN:
@@ -312,7 +313,7 @@ def _destination_snapshot_backend_fix(
                     FIX,
                     "The destination filesystem does not support hard links (e.g."
                     " FAT/exFAT). Use a filesystem like ext4, xfs, or btrfs, or use"
-                    " btrfs-snapshots instead.",
+                    " `engine: btrfs` in its `snapshots` on a btrfs volume.",
                 ),
             ]
         case _:

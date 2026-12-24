@@ -6,13 +6,12 @@ from pathlib import Path
 from typing import Unpack
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     Volume,
 )
@@ -754,7 +753,7 @@ class TestSourceSnapshotPath:
     def test_local_to_local_btrfs_source(self) -> None:
         sync, config = two_volume_config(
             src_subdir="photos",
-            src_btrfs=BtrfsSnapshotConfig(enabled=True),
+            src_snapshots=SnapshotsConfig(engine="btrfs"),
             dst_subdir="backup",
         )
 
@@ -764,7 +763,7 @@ class TestSourceSnapshotPath:
 
     def test_local_to_local_hard_link_source(self) -> None:
         sync, config = two_volume_config(
-            src_hard_link=HardLinkSnapshotConfig(enabled=True),
+            src_snapshots=SnapshotsConfig(engine="hard-link"),
         )
 
         cmd = build_rsync_command(sync, config, resolved_endpoints={})
@@ -776,7 +775,7 @@ class TestSourceSnapshotPath:
             dst=RemoteVolume(slug="dst", ssh_endpoint="nas", path="/backup"),
             ssh_endpoints=[SshEndpoint(slug="nas", host="nas.local", user="backup")],
             src_subdir="data",
-            src_btrfs=BtrfsSnapshotConfig(enabled=True),
+            src_snapshots=SnapshotsConfig(engine="btrfs"),
         )
         resolved = resolve_all_endpoints(config)
 
@@ -788,7 +787,7 @@ class TestSourceSnapshotPath:
         sync, config = two_volume_config(
             src=RemoteVolume(slug="src", ssh_endpoint="srv", path="/data"),
             ssh_endpoints=[SshEndpoint(slug="srv", host="srv.local", user="admin")],
-            src_hard_link=HardLinkSnapshotConfig(enabled=True),
+            src_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         resolved = resolve_all_endpoints(config)
 
@@ -815,7 +814,7 @@ class TestSourceSnapshotPath:
                 ),
             ],
             src_subdir="photos",
-            src_btrfs=BtrfsSnapshotConfig(enabled=True),
+            src_snapshots=SnapshotsConfig(engine="btrfs"),
         )
         resolved = resolve_all_endpoints(config)
 

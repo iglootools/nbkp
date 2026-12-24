@@ -8,9 +8,9 @@ import pytest
 
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -50,8 +50,8 @@ def _make_config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                hard_link_snapshots=HardLinkSnapshotConfig(
-                    enabled=True,
+                snapshots=SnapshotsConfig(
+                    engine="hard-link",
                     max_snapshots=max_snapshots,
                 ),
             ),

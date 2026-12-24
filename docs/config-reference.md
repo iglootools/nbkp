@@ -325,28 +325,28 @@ Fields not explicitly set (`port`, `user`, `key`) are automatically filled from 
 |---|---|---|---|
 | `volume` | string | **required** | Volume slug |
 | `subdir` | string | `null` | Subdirectory within the volume. Empty and `.` segments are dropped (`/photos/./2024/` is `photos/2024`); a `..` segment is rejected. |
-| `btrfs-snapshots` | object | see below | Btrfs snapshot config |
-| `hard-link-snapshots` | object | see below | Hard-link snapshot config |
+| `snapshots` | object | `null` | Snapshot config. Without it, the endpoint keeps no snapshots |
 
-Only one of `btrfs-snapshots` and `hard-link-snapshots` can be enabled per endpoint.
 Each (volume, subdir) pair must be unique across all sync endpoints.
 
-When used as a **source**, enabling snapshots tells rsync to read from the `latest/`
-directory instead of the volume root. When used as a **destination**, enabling snapshots
-activates snapshot creation after each successful sync.
+`snapshots` turns snapshots on. When the endpoint is a **destination**, each successful
+sync takes one. When it is a **source**, the sync reads from the `latest/` directory
+instead of the endpoint's own directory.
 
 ---
 
-#### `btrfs-snapshots` / `hard-link-snapshots`
+#### `sync-endpoints.<slug>.snapshots`
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `enabled` | boolean | `false` | Enable snapshot management |
+| `engine` | `"btrfs"` \| `"hard-link"` | **required** | What takes the snapshots |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+
+Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs-snapshots` | `hard-link-snapshots` |
+| Sync `type` | `btrfs` | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
 | `git`, `github` | yes | yes |
@@ -371,8 +371,8 @@ sync-endpoints:
   drive-files-history:
     volume: drive
     subdir: drive-files-history
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
 
 syncs:
   drive-import:
@@ -926,9 +926,6 @@ Checked when the config is loaded, before anything runs:
   as nested volumes.
 
 - A sync endpoint's `subdir` has no `..` segment.
-
-- At most one of `btrfs-snapshots` and `hard-link-snapshots` is enabled per sync
-  endpoint.
 
 - A sync's `source` and `destination` are different endpoints.
 

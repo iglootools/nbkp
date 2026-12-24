@@ -2,29 +2,20 @@
 
 from typing import Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 
-SnapshotMode = Literal["none", "btrfs", "hard-link"]
+SnapshotEngine = Literal["btrfs", "hard-link"]
+
+SnapshotMode = Literal["none"] | SnapshotEngine
 
 
-class BtrfsSnapshotConfig(ConfigModel):
-    """Whether a sync endpoint keeps btrfs snapshots, and how many."""
+class SnapshotsConfig(ConfigModel):
+    """The engine that takes a sync endpoint's snapshots, and how many to keep."""
 
-    enabled: bool = Field(default=False, description="Enable snapshot management")
-    max_snapshots: int | None = Field(
-        default=None,
-        ge=1,
-        description="Maximum snapshots to keep (`null` = unlimited)",
-    )
-
-
-class HardLinkSnapshotConfig(ConfigModel):
-    """Whether a sync endpoint keeps hard-link snapshots, and how many."""
-
-    enabled: bool = Field(default=False, description="Enable snapshot management")
+    engine: SnapshotEngine = Field(..., description="What takes the snapshots")
     max_snapshots: int | None = Field(
         default=None,
         ge=1,
@@ -79,50 +70,21 @@ class SyncEndpoint(ConfigModel):
             case _:
                 return v
 
-    btrfs_snapshots: BtrfsSnapshotConfig = Field(
-        default_factory=BtrfsSnapshotConfig,
-        description="Btrfs snapshot config",
+    snapshots: SnapshotsConfig | None = Field(
+        default=None,
+        description="Snapshot config. Without it, the endpoint keeps no snapshots",
     )
-    hard_link_snapshots: HardLinkSnapshotConfig = Field(
-        default_factory=HardLinkSnapshotConfig,
-        description="Hard-link snapshot config",
-    )
-
-    @model_validator(mode="after")
-    def validate_snapshot_exclusivity(
-        self,
-    ) -> SyncEndpoint:
-        """Raise a ``mutually-exclusive`` error if both snapshot kinds are enabled."""
-        if self.btrfs_snapshots.enabled and self.hard_link_snapshots.enabled:
-            raise config_error(
-                ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE,
-                keys=["btrfs-snapshots", "hard-link-snapshots"],
-            )
-        return self
 
     @property
-    def snapshot_mode(
-        self,
-    ) -> SnapshotMode:
-        """Return the enabled snapshot kind, or ``"none"`` when neither is enabled."""
-        if self.btrfs_snapshots.enabled:
-            return "btrfs"
-        elif self.hard_link_snapshots.enabled:
-            return "hard-link"
-        else:
-            return "none"
+    def snapshot_mode(self) -> SnapshotMode:
+        """Return the snapshot engine, or ``"none"`` without snapshots."""
+        return "none" if self.snapshots is None else self.snapshots.engine
 
     @property
     def max_snapshots(self) -> int | None:
         """
-        Retention limit of the enabled snapshot mode.
+        How many snapshots to keep.
 
         ``None``: unlimited or no snapshots.
         """
-        match self.snapshot_mode:
-            case "btrfs":
-                return self.btrfs_snapshots.max_snapshots
-            case "hard-link":
-                return self.hard_link_snapshots.max_snapshots
-            case "none":
-                return None
+        return None if self.snapshots is None else self.snapshots.max_snapshots

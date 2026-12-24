@@ -11,10 +11,10 @@ import pytest
 
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
     Volume,
 )
@@ -76,7 +76,7 @@ def _config(
                 slug="data",
                 volume="v",
                 subdir="data dir",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=snapshots),
+                snapshots=SnapshotsConfig(engine="hard-link") if snapshots else None,
             ),
         },
         syncs={"s": sync},

@@ -419,12 +419,13 @@ def _destination_snapshot_backend_ep_errors(
     host_tools: HostToolCapabilities | None,
     endpoint: SyncEndpoint,
 ) -> list[DestinationEndpointErrorKind]:
-    if endpoint.btrfs_snapshots.enabled:
-        return _btrfs_destination_ep_errors(diag, caps, host_tools)
-    elif endpoint.hard_link_snapshots.enabled:
-        return _hardlink_destination_ep_errors(diag, caps, host_tools)
-    else:
-        return []
+    match endpoint.snapshot_mode:
+        case "btrfs":
+            return _btrfs_destination_ep_errors(diag, caps, host_tools)
+        case "hard-link":
+            return _hardlink_destination_ep_errors(diag, caps, host_tools)
+        case "none":
+            return []
 
 
 def _btrfs_destination_ep_errors(

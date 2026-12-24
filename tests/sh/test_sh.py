@@ -6,14 +6,14 @@ from textwrap import dedent, indent
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     MountConfig,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotEngine,
+    SnapshotsConfig,
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
@@ -119,7 +119,7 @@ def _remote_to_local_config() -> Config:
 def _btrfs_config() -> Config:
     _, config = two_volume_config(
         slug="btrfs-sync",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True, max_snapshots=5),
+        dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
     )
     return config
 
@@ -127,7 +127,7 @@ def _btrfs_config() -> Config:
 def _btrfs_no_prune_config() -> Config:
     _, config = two_volume_config(
         slug="btrfs-sync",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config
 
@@ -144,12 +144,12 @@ def _btrfs_chain_config() -> Config:
             "ep-mid": SyncEndpoint(
                 slug="ep-mid",
                 volume="mid",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=5),
+                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
             ),
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=5),
+                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
             ),
         },
         syncs={
@@ -1009,7 +1009,7 @@ class TestRemoteBtrfs:
                 "ep-dst": SyncEndpoint(
                     slug="ep-dst",
                     volume="nas-vol",
-                    btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=3),
+                    snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
                 ),
             },
             syncs={
@@ -1039,14 +1039,14 @@ class TestHardLink:
     def _hl_config(self) -> Config:
         _, config = two_volume_config(
             slug="hl-sync",
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True, max_snapshots=5),
+            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
         )
         return config
 
     def _hl_no_prune_config(self) -> Config:
         _, config = two_volume_config(
             slug="hl-sync",
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         return config
 
@@ -1070,8 +1070,8 @@ class TestHardLink:
                 "ep-dst": SyncEndpoint(
                     slug="ep-dst",
                     volume="nas-vol",
-                    hard_link_snapshots=HardLinkSnapshotConfig(
-                        enabled=True,
+                    snapshots=SnapshotsConfig(
+                        engine="hard-link",
                         max_snapshots=3,
                     ),
                 ),
@@ -1504,10 +1504,8 @@ class TestNoPortable:
         assert "NBKP_FAILED[$1]=1" in script
 
 
-def _remote_snapshot_config(mode: str) -> Config:
+def _remote_snapshot_config(engine: SnapshotEngine) -> Config:
     """Local source -> remote destination whose path contains a space."""
-    btrfs = BtrfsSnapshotConfig(enabled=mode == "btrfs", max_snapshots=3)
-    hard_link = HardLinkSnapshotConfig(enabled=mode == "hard-link", max_snapshots=3)
     return Config(
         ssh_endpoints={
             "nas": SshEndpoint(slug="nas", host="nas.example.com", user="backup"),
@@ -1526,8 +1524,7 @@ def _remote_snapshot_config(mode: str) -> Config:
                 slug="ep-dst",
                 volume="nas-vol",
                 subdir="hl",
-                btrfs_snapshots=btrfs,
-                hard_link_snapshots=hard_link,
+                snapshots=SnapshotsConfig(engine=engine, max_snapshots=3),
             ),
         },
         syncs={
@@ -1540,8 +1537,8 @@ def _remote_snapshot_config(mode: str) -> Config:
     )
 
 
-def _remote_script(mode: str) -> str:
-    config = _remote_snapshot_config(mode)
+def _remote_script(engine: SnapshotEngine) -> str:
+    config = _remote_snapshot_config(engine)
     resolved = resolve_all_endpoints(config)
     return generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints=resolved)
 

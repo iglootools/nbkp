@@ -517,7 +517,7 @@ def _compute_tool_needs(
     syncs: Mapping[str, SyncConfig],
 ) -> SshEndpointToolNeeds:
     endpoints = _endpoints_on(config, vol_slugs, syncs)
-    btrfs_volumes = {ep.volume for ep in endpoints if ep.btrfs_snapshots.enabled}
+    btrfs_volumes = {ep.volume for ep in endpoints if ep.snapshot_mode == "btrfs"}
     mount_volumes = {v for v in vol_slugs if config.volumes[v].mount is not None}
     host_syncs = _syncs_on(config, vol_slugs, syncs)
     return SshEndpointToolNeeds(

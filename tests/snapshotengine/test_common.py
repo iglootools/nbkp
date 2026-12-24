@@ -11,12 +11,11 @@ import pytest
 from pytest import MonkeyPatch  # noqa: PT013, TID251 -- (b) Path.symlink_to failing mid-update
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -43,7 +42,7 @@ from tests.fixtures.config import two_volume_config
 def _local_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst_subdir="backup",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -63,7 +62,7 @@ def _remote_config() -> tuple[Config, RsyncSyncConfig]:
             ),
         ],
         dst_subdir="data",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -84,7 +83,7 @@ def _remote_config_spaces() -> tuple[Config, RsyncSyncConfig]:
             ),
         ],
         dst_subdir="my data",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -95,8 +94,8 @@ def _hl_remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndp
         src=LocalVolume(slug="src", path="/src"),
         dst=RemoteVolume(slug="dst", ssh_endpoint="nas", path="/backup"),
         ssh_endpoints=[server],
-        dst_hard_link=HardLinkSnapshotConfig(
-            enabled=True,
+        dst_snapshots=SnapshotsConfig(
+            engine="hard-link",
             max_snapshots=3,
         ),
     )
@@ -207,7 +206,7 @@ def _hl_local_config(dst_path: Path) -> tuple[RsyncSyncConfig, Config]:
     return two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=LocalVolume(slug="dst", path=str(dst_path)),
-        dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="hard-link"),
     )
 
 

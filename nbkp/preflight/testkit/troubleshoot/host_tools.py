@@ -1,12 +1,12 @@
 """Scenarios about what a sync runs or needs: tools, services and credentials."""
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     CommandSyncConfig,
     Config,
     GithubService,
     GithubSyncConfig,
     LocalVolume,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.preflight import (
@@ -131,7 +131,7 @@ BTRFS_NOT_DETECTED = Scenario(
         SyncEndpoint(
             slug="dst-btrfs-detect",
             volume="usb-3",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("btrfs-not-detected", "dst-btrfs-detect"),),
@@ -171,7 +171,7 @@ TOOLS_MISSING = Scenario(
         SyncEndpoint(
             slug="dst-tools",
             volume="usb-4",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("tools-missing", "dst-tools"),),

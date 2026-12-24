@@ -93,5 +93,5 @@ def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
 
 def test_hard_link_snapshots_are_accepted() -> None:
     """Each dump is a new file, renamed into place: nothing is edited."""
-    raw = _raw({"service": "db"}, **{"hard-link-snapshots": {"enabled": True}})
+    raw = _raw({"service": "db"}, snapshots={"engine": "hard-link"})
     assert Config.model_validate(raw).syncs["s"].destination == "dumps"

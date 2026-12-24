@@ -10,16 +10,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     CredentialProvider,
-    HardLinkSnapshotConfig,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -144,13 +143,13 @@ def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) ->
     """Create the sentinel and, if the endpoint snapshots, the snapshot layout."""
     path.mkdir(parents=True, exist_ok=True)
     (path / sentinel_name).touch()
-    match (ep.hard_link_snapshots.enabled, ep.btrfs_snapshots.enabled):
-        case (True, _):
+    match ep.snapshot_mode:
+        case "hard-link":
             _create_local_snapshot_layout(path)
-        case (False, True):
+        case "btrfs":
             _create_local_btrfs_staging(path)
             _create_local_snapshot_layout(path)
-        case _:
+        case "none":
             pass  # no snapshots: the sentinel is all the endpoint needs
 
 
@@ -182,16 +181,16 @@ def _remote_sentinel_commands(
         ["mkdir", "-p", f"{rp}/{SNAPSHOTS_DIR}"],
         _unless_exists(latest, "ln", "-sfn", DEVNULL_TARGET, latest),
     ]
-    match (ep.hard_link_snapshots.enabled, ep.btrfs_snapshots.enabled):
-        case (True, _):
+    match ep.snapshot_mode:
+        case "hard-link":
             return [*sentinel_commands, *snapshot_layout]
-        case (False, True):
+        case "btrfs":
             return [
                 *sentinel_commands,
                 _unless_exists(staging, "btrfs", "subvolume", "create", staging),
                 *snapshot_layout,
             ]
-        case _:
+        case "none":
             return sentinel_commands
 
 
@@ -272,7 +271,7 @@ def build_local_chain_config(
     - *rsync_options*: applied to every sync (e.g. bandwidth limiting).
     - *max_snapshots*: applied to the HL snapshot config.
     """
-    hl = HardLinkSnapshotConfig(enabled=True, max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
     rsync_opts = rsync_options if rsync_options is not None else RsyncOptions()
 
     return Config(
@@ -299,7 +298,7 @@ def build_local_chain_config(
             "ep-stage-local-hl": SyncEndpoint(
                 slug="ep-stage-local-hl",
                 volume="stage-local-hl-snapshots",
-                hard_link_snapshots=hl,
+                snapshots=hl,
             ),
             "ep-dst-local-bare": SyncEndpoint(
                 slug="ep-dst-local-bare",
@@ -409,8 +408,8 @@ def build_chain_config(
         ),
     }
 
-    hl = HardLinkSnapshotConfig(enabled=True, max_snapshots=max_snapshots)
-    btrfs = BtrfsSnapshotConfig(enabled=True, max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
+    btrfs = SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots)
 
     sync_endpoints: dict[str, SyncEndpoint] = {
         "ep-src-local-bare": SyncEndpoint(
@@ -420,7 +419,7 @@ def build_chain_config(
         "ep-stage-local-hl": SyncEndpoint(
             slug="ep-stage-local-hl",
             volume="stage-local-hl-snapshots",
-            hard_link_snapshots=hl,
+            snapshots=hl,
         ),
         "ep-stage-remote-bare": SyncEndpoint(
             slug="ep-stage-remote-bare",
@@ -429,7 +428,7 @@ def build_chain_config(
         "ep-stage-remote-btrfs": SyncEndpoint(
             slug="ep-stage-remote-btrfs",
             volume="stage-remote-btrfs-snapshots",
-            btrfs_snapshots=btrfs,
+            snapshots=btrfs,
         ),
         "ep-stage-remote-btrfs-bare": SyncEndpoint(
             slug="ep-stage-remote-btrfs-bare",
@@ -438,7 +437,7 @@ def build_chain_config(
         "ep-stage-remote-hl": SyncEndpoint(
             slug="ep-stage-remote-hl",
             volume="stage-remote-hl-snapshots",
-            hard_link_snapshots=hl,
+            snapshots=hl,
         ),
         "ep-dst-local-bare": SyncEndpoint(
             slug="ep-dst-local-bare",

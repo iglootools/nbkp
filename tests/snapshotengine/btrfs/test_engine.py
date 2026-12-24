@@ -3,11 +3,11 @@ from datetime import UTC, datetime
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
 )
 from nbkp.snapshotengine.btrfs.engine import (
@@ -27,7 +27,7 @@ from tests.fixtures.config import two_volume_config
 def _local_config() -> tuple[Config, RsyncSyncConfig]:
     sync, config = two_volume_config(
         dst_subdir="backup",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -47,7 +47,7 @@ def _remote_config() -> tuple[Config, RsyncSyncConfig]:
             ),
         ],
         dst_subdir="data",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -57,7 +57,7 @@ def _local_config_spaces() -> tuple[Config, RsyncSyncConfig]:
         src=LocalVolume(slug="src", path="/mnt/my src"),
         dst=LocalVolume(slug="dst", path="/mnt/my dst"),
         dst_subdir="my backup",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 
@@ -78,7 +78,7 @@ def _remote_config_spaces() -> tuple[Config, RsyncSyncConfig]:
             ),
         ],
         dst_subdir="my data",
-        dst_btrfs=BtrfsSnapshotConfig(enabled=True),
+        dst_snapshots=SnapshotsConfig(engine="btrfs"),
     )
     return config, sync
 

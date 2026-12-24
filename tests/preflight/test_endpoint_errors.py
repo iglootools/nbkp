@@ -7,7 +7,6 @@ orchestration tests.
 """
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     LocalVolume,
     SyncEndpoint,
 )
@@ -106,7 +105,6 @@ class TestNotWritableSuppression:
         ep = SyncEndpoint(
             slug="ep-dst",
             volume="dst",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=False),
         )
         diag = DestinationEndpointDiagnostics(
             endpoint_slug="ep-dst",
