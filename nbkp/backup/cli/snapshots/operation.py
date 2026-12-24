@@ -89,13 +89,14 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
         umount=options.umount,
         output_format=output,
         strictness=options.strictness,
-    ) as (cfg, mount_observations):
+    ) as session:
+        cfg = session.config
         preflight = check_all_with_progress(
             cfg,
             use_progress=output is OutputFormat.HUMAN,
             only_syncs=options.sync,
             resolved_endpoints=resolved,
-            mount_observations=mount_observations,
+            mount_observations=dict(session.observations),
             strictness=options.strictness,
             exclude_locations=options.exclude_location or [],
             with_services=False,

@@ -76,13 +76,13 @@ def check_cmd(
         umount=umount,
         output_format=output,
         strictness=strictness,
-    ) as (cfg, mount_observations):
+    ) as session:
         preflight, has_errors = _check_and_display(
-            cfg,
+            session.config,
             output,
             strictness,
             resolved_endpoints=resolved,
-            mount_observations=mount_observations,
+            mount_observations=dict(session.observations),
             invocation=invocation,
             exclude_locations=exclude_location or [],
             runtime=runtime,

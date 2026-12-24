@@ -213,16 +213,15 @@ def managed_mount_or_exit(
     umount: bool = True,
     output_format: OutputFormat = OutputFormat.HUMAN,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-) -> Generator[tuple[Config, dict[str, MountObservation]]]:
+) -> Generator[MountedSession]:
     """
     Wrap :func:`disks.managed_session` for a command that checks or prunes.
 
     Adds the progress bars, the run lock's error message and the umount report.
 
-    Yields ``(resolved_config, mount_observations)``. ``resolved_config`` is *cfg*
-    with discovered mountpoints filled in for mount-managed volumes that omitted
-    ``path``. Observations capture the runtime state discovered during mount so
-    that preflight checks can reuse it instead of re-probing.
+    Yields the session: its config, to use instead of *cfg*, has the discovered
+    mountpoints filled in for the mount-managed volumes that omitted ``path``, and its
+    observations let preflight reuse what mounting found instead of re-probing.
 
     Parameters
     ----------
@@ -278,7 +277,7 @@ def managed_mount_or_exit(
             umount=umount,
             output_format=output_format,
         ) as session:
-            yield session.config, dict(session.observations)
+            yield session
     except BaseException:
         # The body failed (or was interrupted) and exits with its own error,
         # but a drive left mounted or unlocked must still be reported: with
