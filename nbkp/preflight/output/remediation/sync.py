@@ -1,6 +1,6 @@
 """Fixes for sync errors."""
 
-from nbkp.config import BaseSyncConfig
+from nbkp.config import BaseSyncConfig, CommandSyncConfig
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
     LATEST_LINK,
@@ -9,9 +9,12 @@ from nbkp.preflight.output.remediation.common import (
     FIX,
     Lines,
     TroubleshootContext,
+    format_command,
     format_line,
 )
 from nbkp.preflight.status.sync import SyncErrorKind
+from nbkp.remote.ssh import wrap_cmd
+from nbkp.syncengine.command.command import fill_placeholders, host_volume
 
 
 def format_sync_error_fix(
@@ -58,6 +61,8 @@ def format_sync_error_fix(
                     " once the others have run.",
                 ),
             ]
+        case SyncErrorKind.SERVICE_UNAVAILABLE:
+            return _service_unavailable_fix(sync, ctx)
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
             src_ep = ctx.config.source_endpoint(sync)
             path = (
@@ -91,3 +96,28 @@ def format_sync_error_fix(
             | SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE
         ):
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
+
+
+def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    """Return the check that failed, to run by hand: nbkp does not keep its output."""
+    match sync:
+        case CommandSyncConfig():
+            command = [
+                format_command(
+                    wrap_cmd(
+                        fill_placeholders(sync.available_when, sync, ctx.config),
+                        host_volume(sync, ctx.config),
+                        ctx.resolved_endpoints,
+                    ),
+                ),
+            ]
+        case _:
+            command = []
+    return [
+        format_line(
+            FIX,
+            "Nothing to do if what this sync talks to is expected to be away: it runs"
+            " once its available-when check succeeds. Otherwise, see why it fails:",
+        ),
+        *command,
+    ]

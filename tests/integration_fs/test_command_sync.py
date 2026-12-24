@@ -16,6 +16,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
 )
+from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind
 from nbkp.sync import (
     RunOptions,
@@ -49,6 +50,7 @@ def _command(
     source: str | None = None,
     destination: str | None = None,
     requires: tuple[str, ...] = (),
+    available_when: tuple[str, ...] = (),
     dry_run_args: tuple[str, ...] = (),
 ) -> CommandSyncConfig:
     return CommandSyncConfig(
@@ -57,11 +59,18 @@ def _command(
         destination=destination,
         command=list(command),
         requires=list(requires),
+        available_when=list(available_when),
         dry_run_args=list(dry_run_args),
     )
 
 
-def _run(config: Config, tmp_path: Path, *, dry_run: bool = False) -> RunOutcome:
+def _run(
+    config: Config,
+    tmp_path: Path,
+    *,
+    dry_run: bool = False,
+    strictness: Strictness = Strictness.IGNORE_INACTIVE,
+) -> RunOutcome:
     return run_backup(
         config,
         RunOptions(
@@ -69,6 +78,7 @@ def _run(config: Config, tmp_path: Path, *, dry_run: bool = False) -> RunOutcome
             platform=sys.platform,
             resolved_endpoints={},
             dry_run=dry_run,
+            strictness=strictness,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
     )
@@ -188,3 +198,21 @@ def test_a_missing_program_blocks_only_the_sync_that_needs_it(
     results = _results(outcome)
     assert results["s"].outcome is SyncOutcome.SKIPPED
     assert results["other"].success
+
+
+def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
+    tmp_path: Path,
+) -> None:
+    config = _config(
+        tmp_path,
+        _command("true", slug="fetch", destination="b", available_when=("false",)),
+        RsyncSyncConfig(slug="copy", source="b", destination="c"),
+    )
+
+    outcome = _run(config, tmp_path)
+
+    results = _results(outcome)
+    assert results["fetch"].failure is SyncFailureKind.INACTIVE
+    assert results["copy"].outcome is SyncOutcome.CANCELLED
+    assert not outcome.failed
+    assert _run(config, tmp_path, strictness=Strictness.IGNORE_NONE).failed

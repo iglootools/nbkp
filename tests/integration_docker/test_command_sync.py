@@ -14,6 +14,7 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.syncengine.command.availability import is_available
 from nbkp.syncengine.command.command import run_command
 from tests._docker_fixtures import ssh_run
 
@@ -117,3 +118,26 @@ def test_an_interruption_stops_it_on_the_host(
     assert time.monotonic() - started < 8
     left = ssh_run(docker_ssh_endpoint, ["pgrep", "-af", marker], check=False)
     assert left.stdout == ""
+
+
+def test_its_availability_is_checked_on_the_host(
+    tmp_path: Path,
+    docker_ssh_endpoint: SshEndpoint,
+    docker_remote_volume: RemoteVolume,
+) -> None:
+    sync, config = _config(
+        docker_ssh_endpoint,
+        docker_remote_volume,
+        tmp_path.name,
+        "true",
+    )
+
+    def available(*check: str) -> bool:
+        return is_available(
+            sync.model_copy(update={"available_when": list(check)}),
+            config,
+            resolve_all_endpoints(config),
+        )
+
+    assert available("test", "-f", "{source}/a file")
+    assert not available("test", "-f", "{source}/other")

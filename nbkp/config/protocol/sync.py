@@ -279,7 +279,15 @@ class CommandSyncConfig(BaseSyncConfig):
         default_factory=list,
         description=(
             "Other programs the command needs. Preflight checks that they, and the"
-            " command's own program, are installed on the host"
+            " programs of `command` and `available-when`, are installed on the host"
+        ),
+    )
+    available_when: list[Annotated[str, Field(min_length=1)]] = Field(
+        default_factory=list,
+        description=(
+            "Program and arguments that succeed when what `command` talks to can be"
+            ' reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or'
+            " takes over 30 seconds, the sync is inactive, as when a drive is absent"
         ),
     )
     dry_run_args: list[str] = Field(
@@ -303,7 +311,7 @@ class CommandSyncConfig(BaseSyncConfig):
             (SOURCE_PLACEHOLDER, self.source),
             (DESTINATION_PLACEHOLDER, self.destination),
         ):
-            args = [*self.command, *self.dry_run_args]
+            args = [*self.command, *self.available_when, *self.dry_run_args]
             if slug is None and any(placeholder in arg for arg in args):
                 raise config_error(
                     ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT,

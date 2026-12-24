@@ -760,10 +760,10 @@ remediation as plain text.
 Pre-flight checks distinguish between two categories of errors:
 
 - **Inactive errors** — Missing sentinel files (`.nbkp-vol`, `.nbkp-src`,
-  `.nbkp-dst`), unavailable volumes, disabled syncs, and pending snapshots in
-  dry-run mode. These represent expected situations where a sync is not ready to
-  run (e.g. a removable drive is not plugged in, a remote host is unreachable,
-  or a volume is not mounted at the expected path).
+  `.nbkp-dst`), unavailable volumes, a failed `available-when`, disabled syncs,
+  and pending snapshots in dry-run mode. These represent expected situations
+  where a sync is not ready to run (e.g. a removable drive is not plugged in, a
+  remote host is unreachable, or a volume is not mounted at the expected path).
 - **Infrastructure errors** — Everything else: missing rsync or other tools (on
   localhost as well as remote hosts), SSH authentication / host key failures,
   wrong or undeterminable filesystem type, broken symlinks, a missing polkit
@@ -1147,6 +1147,14 @@ the user nbkp runs as there, without a shell.
   other host tools. A missing one gives the sync `ENGINE_TOOL_UNAVAILABLE`, and
   says nothing about the host's other syncs. rsync is not required on a host
   whose enabled syncs all run commands.
+- **Availability.** `available-when` runs last in preflight, and only for an
+  enabled sync whose endpoints are active and whose programs are there.
+  - A check that fails, takes over 30 seconds, or loses its connection gives the
+    sync `SERVICE_UNAVAILABLE`, an inactive error. An exit code cannot tell
+    “unreachable” from “refused”, which is why the documentation asks for a
+    check that tests nothing but reachability.
+  - `snapshots show` and `snapshots prune` skip the check: they only touch what
+    earlier syncs wrote.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.
@@ -1276,6 +1284,7 @@ does on their system.
 | `btrfs property get <snapshot> ro` | Check that the snapshot `latest` points to is still read-only |
 | `findmnt -T <path> -n -o OPTIONS` | Check btrfs mount options (e.g. `user_subvol_rm_allowed`) |
 | `readlink <path>` | Read `latest` symlink target |
+| `sh -c <script> sh 30 5 <available-when>` | Run a command sync's `available-when`, stopped after 30 seconds |
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
 | `findmnt --source <dev> -n -o TARGET` | Check if a device is mounted and discover its mountpoint |

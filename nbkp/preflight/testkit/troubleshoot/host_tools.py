@@ -304,3 +304,41 @@ PROGRAM_MISSING = Scenario(
         ),
     ),
 )
+
+
+def _service_unavailable_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_UNAVAILABLE (Layer 4): everything nbkp manages is there.
+    usb18 = volume_status(config, "usb-18", localhost_status(), healthy_caps())
+    return ScenarioStatuses(
+        volumes=(usb18,),
+        syncs=(
+            SyncStatus(
+                slug="service-unavailable",
+                config=config.syncs["service-unavailable"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-service-unavailable",
+                    usb18,
+                ),
+                errors=[SyncErrorKind.SERVICE_UNAVAILABLE],
+            ),
+        ),
+    )
+
+
+SERVICE_UNAVAILABLE = Scenario(
+    statuses=_service_unavailable_statuses,
+    volumes=(LocalVolume(slug="usb-18", path="/mnt/usb-18"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-service-unavailable", volume="usb-18"),),
+    syncs=(
+        CommandSyncConfig(
+            slug="service-unavailable",
+            destination="dst-service-unavailable",
+            command=["vdirsyncer", "sync"],
+            available_when=["nc", "-z", "dav.example.com", "443"],
+        ),
+    ),
+)

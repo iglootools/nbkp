@@ -67,13 +67,24 @@ def _placeholder_paths(sync: CommandSyncConfig, config: Config) -> dict[str, str
     }
 
 
-def _host_volume(sync: CommandSyncConfig, config: Config) -> Volume:
+def host_volume(sync: CommandSyncConfig, config: Config) -> Volume:
     """
     Return a volume on the host that runs the command.
 
     Either one does: config validation puts both endpoints on one host.
     """
     return config.volumes[config.endpoints_of(sync)[0].volume]
+
+
+def fill_placeholders(
+    args: list[str],
+    sync: CommandSyncConfig,
+    config: Config,
+) -> list[str]:
+    """Return *args* with the directories of *sync* in place of the placeholders."""
+    paths = _placeholder_paths(sync, config)
+    # In one pass, so that a path holding a placeholder's text is left alone.
+    return [_PLACEHOLDER.sub(lambda match: paths[match[0]], arg) for arg in args]
 
 
 def build_command(
@@ -94,13 +105,12 @@ def build_command(
     Raises :class:`KeyError` when the remote volume is missing from
     *resolved_endpoints*.
     """
-    paths = _placeholder_paths(sync, config)
-    cmd = [
-        # In one pass, so that a path holding a placeholder's text is left alone.
-        _PLACEHOLDER.sub(lambda match: paths[match[0]], arg)
-        for arg in [*sync.command, *(sync.dry_run_args if dry_run else [])]
-    ]
-    match _host_volume(sync, config):
+    cmd = fill_placeholders(
+        [*sync.command, *(sync.dry_run_args if dry_run else [])],
+        sync,
+        config,
+    )
+    match host_volume(sync, config):
         case RemoteVolume() as volume:
             endpoint = resolved_endpoints[volume.slug]
             return [
@@ -137,7 +147,7 @@ def run_command(
         on_output,
         stop=(
             StopMethod.END_OF_INPUT
-            if isinstance(_host_volume(sync, config), RemoteVolume)
+            if isinstance(host_volume(sync, config), RemoteVolume)
             else StopMethod.SIGNAL
         ),
     )
@@ -145,4 +155,8 @@ def run_command(
 
 def required_programs(sync: CommandSyncConfig) -> tuple[str, ...]:
     """Return the programs the command needs on its host, each once."""
-    return tuple(dict.fromkeys([sync.command[0], *sync.requires]))
+    return tuple(
+        dict.fromkeys(
+            [sync.command[0], *sync.available_when[:1], *sync.requires],
+        ),
+    )
