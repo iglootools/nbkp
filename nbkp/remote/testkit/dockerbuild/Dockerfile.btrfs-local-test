@@ -6,9 +6,9 @@
 # through too, so both copies wait out the same hold. BuildKit builds only the stage
 # TARGETARCH names.
 FROM scratch AS uv-amd64
-ADD --checksum=sha256:f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9 https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz /uv.tar.gz
+ADD --checksum=sha256:7102a7a85acbd33cd847451ead0b1e955ce28029e17ddb6bcc2bbc35f8fa2595 https://github.com/astral-sh/uv/releases/download/0.13.14/uv-x86_64-unknown-linux-gnu.tar.gz /uv.tar.gz
 FROM scratch AS uv-arm64
-ADD --checksum=sha256:0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz /uv.tar.gz
+ADD --checksum=sha256:491d65a789c851fd4c05d7bcd053086bcfd0c949f4bacf80dff267da2d2b16bc https://github.com/astral-sh/uv/releases/download/0.13.14/uv-aarch64-unknown-linux-gnu.tar.gz /uv.tar.gz
 FROM uv-${TARGETARCH} AS uv
 
 # The base image is pinned by digest, as the other Dockerfile's is, so a repointed tag cannot
