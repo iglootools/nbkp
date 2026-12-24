@@ -1,7 +1,7 @@
 """Layer 4 — Sync: disabled, ``latest → /dev/null`` interpretation."""
 
 import enum
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
@@ -40,6 +40,9 @@ class SyncErrorKind(enum.StrEnum):
     """The host of either side lacks a tool this sync runs, or has too old a one.
     It keeps this sync from running, and no other (see
     :func:`~nbkp.preflight.strictness.aborts_run`)."""
+    SERVICE_UNAVAILABLE = "service-unavailable"
+    """What the sync reads or writes outside the volumes does not answer: a command
+    sync's ``available-when`` failed."""
     SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = "src-ep-latest-devnull-no-upstream"
     DRY_RUN_SRC_EP_SNAPSHOT_PENDING = "dry-run-src-ep-snapshot-pending"
 
@@ -52,6 +55,7 @@ INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
     {
         # Switched off in the config: never attempted, so never a problem.
         SyncErrorKind.DISABLED,
+        SyncErrorKind.SERVICE_UNAVAILABLE,
         SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING,
         SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
         SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE,
@@ -149,16 +153,18 @@ class SyncStatus(BaseModel):
         selected_syncs: Mapping[str, SyncConfig],
         *,
         dry_run: bool,
+        service_errors: Sequence[SyncErrorKind] = (),
     ) -> SyncStatus:
         """
         Build the status from the endpoints' statuses.
 
         A disabled sync gets only ``DISABLED``. *selected_syncs* are the syncs of this
         run: only one of them can replace a source ``latest`` that points to
-        ``/dev/null``, and under *dry_run* not even that.
+        ``/dev/null``, and under *dry_run* not even that. *service_errors* are what
+        checking the outside of the sync found.
         """
         dst_diag = dst_ep_status.diagnostics if dst_ep_status is not None else None
-        missing_programs = _missing_programs(sync, src_ep_status, dst_ep_status)
+        missing = missing_programs(sync, _present(src_ep_status, dst_ep_status))
         return SyncStatus(
             slug=sync.slug,
             config=sync,
@@ -167,11 +173,8 @@ class SyncStatus(BaseModel):
             errors=(
                 [
                     *_host_errors(sync, src_ep_status, dst_ep_status),
-                    *(
-                        [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
-                        if missing_programs
-                        else []
-                    ),
+                    *([SyncErrorKind.ENGINE_TOOL_UNAVAILABLE] if missing else []),
+                    *service_errors,
                     *_sync_errors(
                         sync,
                         src_endpoint,
@@ -196,7 +199,7 @@ class SyncStatus(BaseModel):
             destination_latest_snapshot=(
                 dst_diag.latest.snapshot if dst_diag and dst_diag.latest else None
             ),
-            missing_programs=missing_programs,
+            missing_programs=missing,
         )
 
 
@@ -208,10 +211,9 @@ def _present(
     return tuple(ep for ep in (source, destination) if ep is not None)
 
 
-def _missing_programs(
+def missing_programs(
     sync: SyncConfig,
-    src_ep_status: SourceEndpointStatus | None,
-    dst_ep_status: DestinationEndpointStatus | None,
+    endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
 ) -> tuple[str, ...]:
     """
     Return the programs a command sync needs that its host lacks.
@@ -221,8 +223,7 @@ def _missing_programs(
     if not isinstance(sync, CommandSyncConfig):
         return ()
     probed = [
-        ep.volume_status.ssh_endpoint_status.diagnostics.host_tools
-        for ep in _present(src_ep_status, dst_ep_status)
+        ep.volume_status.ssh_endpoint_status.diagnostics.host_tools for ep in endpoints
     ]
     missing = {p for tools in probed if tools for p in tools.missing_programs}
     return tuple(p for p in required_programs(sync) if p in missing)

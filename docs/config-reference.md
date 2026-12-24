@@ -448,7 +448,8 @@ set, inline filters are applied first.
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `type` | `"command"` | `"command"` | What moves the data: a command of yours |
 | `command` | list of strings | **required** | Program and arguments, run without a shell on the host that holds the endpoints. `{source}` and `{destination}` are replaced by the directories to read and write |
-| `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the command's own program, are installed on the host |
+| `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the programs of `command` and `available-when`, are installed on the host |
+| `available-when` | list of strings | `[]` | Program and arguments that succeed when what `command` talks to can be reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or takes over 30 seconds, the sync is inactive, as when a drive is absent |
 | `dry-run-args` | list of strings | `[]` | Arguments appended to `command` by `run --dry-run`, so that the tool previews its own work, such as `[--dry-run]`. Without them a dry run shows the command and does not run it |
 
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -475,6 +476,11 @@ syncs:
   that edits one in place would change them all.
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
   files alone: the sync fails when one is gone afterwards.
+- **`available-when` says whether it can run now**, as sentinels do for a drive. It
+  runs before the syncs, on the same host and with the same placeholders, and when it
+  fails the sync is skipped, along with those that depend on it. Dry runs and
+  `preflight check` run it too, so it must change nothing. Test only that the service
+  answers: one that refuses a password is a problem to report, not to skip.
 - **Do not put a password in `command`.** It is stored in clear in the configuration
   file, and visible to the other users of the host while the command runs.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has

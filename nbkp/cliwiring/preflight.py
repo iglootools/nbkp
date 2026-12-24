@@ -54,6 +54,7 @@ def check_all_with_progress(
     mount_observations: dict[str, MountObservation] | None = None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     exclude_locations: Collection[str] = (),
+    with_services: bool = True,
     runtime: Runtime,
 ) -> PreflightResult:
     """
@@ -61,13 +62,15 @@ def check_all_with_progress(
 
     *strictness* picks the per-step icon: errors that are fatal under the current policy
     show ``✗`` (red), errors that are non-fatal (e.g. inactive volumes under
-    ``IGNORE_INACTIVE``) show ``⚠`` (orange). The probes run through *runtime*.
+    ``IGNORE_INACTIVE``) show ``⚠`` (orange). Without *with_services*, what syncs talk
+    to outside the volumes is not checked. The probes run through *runtime*.
     """
     total = check_step_count(
         cfg,
         resolved_endpoints=resolved_endpoints,
         only_syncs=only_syncs,
         exclude_locations=exclude_locations,
+        with_services=with_services,
     )
 
     progress = StepProgressBar(total) if use_progress and total > 0 else nullcontext()
@@ -85,6 +88,7 @@ def check_all_with_progress(
             dry_run=dry_run,
             mount_observations=mount_observations,
             exclude_locations=exclude_locations,
+            with_services=with_services,
             platform=runtime.platform,
             run=runtime.run,
             which=runtime.which,

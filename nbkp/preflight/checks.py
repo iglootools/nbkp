@@ -4,7 +4,7 @@ Sync check orchestration.
 Composes SSH endpoint diagnostics, volume diagnostics, endpoint
 diagnostics, and capabilities into the entry point ``check_all_syncs``.
 
-Four-phase check hierarchy (each level gates the next):
+Five-phase check hierarchy (each level gates the next):
 
 1. **SSH endpoints** — ``SshEndpointDiagnostics`` (observation) →
    ``SshEndpointStatus`` (interpretation via
@@ -16,7 +16,8 @@ Four-phase check hierarchy (each level gates the next):
    ``DestinationEndpointDiagnostics`` (observation) →
    ``SourceEndpointStatus`` / ``DestinationEndpointStatus``
    (interpretation via ``from_diagnostics``)
-4. **Syncs** — ``SyncStatus`` (interpretation via
+4. **Services** — whether what a sync talks to outside the volumes answers
+5. **Syncs** — ``SyncStatus`` (interpretation via
    ``SyncStatus.from_diagnostics``)
 
 Which SSH endpoints phase 1 probes, and through which volume, is decided in
@@ -67,7 +68,7 @@ from nbkp.preflight.status.ssh import (
     SshEndpointStatus,
     SshEndpointToolNeeds,
 )
-from nbkp.preflight.status.sync import SyncStatus
+from nbkp.preflight.status.sync import SyncErrorKind, SyncStatus, missing_programs
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
 from nbkp.preflight.volume_checks import (
     observe_ssh_endpoint,
@@ -81,6 +82,7 @@ from nbkp.remote.resolution import (
     enrich_from_ssh_config,
     resolve_proxy_chain,
 )
+from nbkp.syncengine.command.availability import is_available
 from nbkp.syncengine.command.command import required_programs
 
 
@@ -97,6 +99,7 @@ class _Progress:
             VolumeStatus,
             SourceEndpointStatus,
             DestinationEndpointStatus,
+            _ServiceCheck,
         ),
     ](self, label: str, run: Callable[[], S]) -> S:
         if self.on_start is not None:
@@ -118,6 +121,7 @@ def check_all_syncs(
     dry_run: bool = False,
     mount_observations: dict[str, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
+    with_services: bool = True,
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
     ssh_config: paramiko.SSHConfig | None = None,
@@ -125,15 +129,17 @@ def check_all_syncs(
     """
     Check SSH endpoints, volumes, and syncs in staged passes.
 
-    Four phases:
+    Five phases:
     1. SSH endpoints → ``ssh_endpoint_statuses`` (observation + interpretation)
     2. Volumes → ``volume_statuses`` (skip volumes on inactive SSH endpoints)
     3. Sync endpoints → statuses (skip endpoints on inactive volumes)
-    4. Syncs → ``sync_statuses`` (pure computation)
+    4. What syncs talk to outside the volumes (skip syncs on inactive endpoints)
+    5. Syncs → ``sync_statuses`` (pure computation)
 
     When *only_syncs* is given, only those syncs (and the
     volumes/endpoints they reference) are checked.  SSH endpoints at
-    *exclude_locations* are never contacted.
+    *exclude_locations* are never contacted. Without *with_services*, phase 4 is left
+    out, for a command that only reads or prunes what earlier syncs wrote.
 
     *resolved_endpoints* maps each remote volume to its endpoint
     (:func:`remote.resolution.resolve_all_endpoints`; ``{}`` for a local-only
@@ -142,8 +148,8 @@ def check_all_syncs(
     local volume's filesystem type is probed.
 
     Progress callbacks use labels like ``"ssh:localhost"``,
-    ``"vol:usb-backup"``, ``"src:photos-local"``, ``"dst:photos-backup"``
-    to describe what is being checked.
+    ``"vol:usb-backup"``, ``"src:photos-local"``, ``"dst:photos-backup"``,
+    ``"sync:calendar"`` to describe what is being checked.
 
     Every probe runs through *run* and finds local tools with *which*
     (:func:`remote.dispatch.run_on_volume` and :func:`shutil.which` unless a
@@ -182,6 +188,15 @@ def check_all_syncs(
         progress,
         run=run,
     )
+    services = _check_services(
+        config,
+        _syncs_with_a_check(syncs) if with_services else {},
+        src_ep_statuses,
+        dst_ep_statuses,
+        resolved,
+        progress=progress,
+        run=run,
+    )
     observed_volume_statuses = _with_volumes_dropped_later(
         volume_statuses,
         [*src_ep_statuses.values(), *dst_ep_statuses.values()],
@@ -199,6 +214,7 @@ def check_all_syncs(
             syncs,
             src_ep_statuses,
             dst_ep_statuses,
+            services,
             dry_run=dry_run,
         ),
     )
@@ -251,12 +267,14 @@ def check_step_count(
     resolved_endpoints: ResolvedEndpoints,
     only_syncs: list[str] | None = None,
     exclude_locations: Collection[str] = (),
+    with_services: bool = True,
 ) -> int:
     """
     How many progress steps :func:`check_all_syncs` reports.
 
-    One per SSH endpoint, volume, source endpoint and destination endpoint,
-    so a progress bar can be sized before the checks start.
+    One per SSH endpoint, volume, source endpoint, destination endpoint and sync
+    with an ``available-when`` (when *with_services*), so a progress bar can be sized
+    before the checks start.
     """
     resolved = resolved_endpoints
     syncs = _selected_syncs(config, only_syncs)
@@ -281,6 +299,7 @@ def check_step_count(
         + len(needed_volumes)
         + len(_source_endpoints(config, syncs))
         + len(_destination_endpoints(config, syncs))
+        + (len(_syncs_with_a_check(syncs)) if with_services else 0)
     )
 
 
@@ -765,11 +784,80 @@ def _endpoint_probe(
     )
 
 
+@dataclass(frozen=True)
+class _ServiceCheck:
+    """What checking the outside of a sync found."""
+
+    errors: Sequence[SyncErrorKind] = ()
+
+
+def _syncs_with_a_check(
+    syncs: Mapping[str, SyncConfig],
+) -> dict[str, CommandSyncConfig]:
+    """Return the enabled syncs that have an ``available-when``."""
+    return {
+        slug: sync
+        for slug, sync in syncs.items()
+        if isinstance(sync, CommandSyncConfig) and sync.enabled and sync.available_when
+    }
+
+
+def _check_services(
+    config: Config,
+    syncs: Mapping[str, CommandSyncConfig],
+    src_ep_statuses: dict[str, SourceEndpointStatus],
+    dst_ep_statuses: dict[str, DestinationEndpointStatus],
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    progress: _Progress,
+    run: VolumeCommandRunner,
+) -> dict[str, _ServiceCheck]:
+    """Return what checking the outside of each of *syncs* found."""
+    return {
+        slug: progress.track(
+            f"sync:{slug}",
+            partial(
+                _check_service,
+                config,
+                sync,
+                [
+                    *(src_ep_statuses[s] for s in [sync.source] if s is not None),
+                    *(dst_ep_statuses[s] for s in [sync.destination] if s is not None),
+                ],
+                resolved_endpoints,
+                run=run,
+            ),
+        )
+        for slug, sync in syncs.items()
+    }
+
+
+def _check_service(
+    config: Config,
+    sync: CommandSyncConfig,
+    endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> _ServiceCheck:
+    """Run the check of *sync*, unless something else already keeps it from running."""
+    runnable = all(ep.active for ep in endpoints) and not missing_programs(
+        sync,
+        endpoints,
+    )
+    return (
+        _ServiceCheck([SyncErrorKind.SERVICE_UNAVAILABLE])
+        if runnable and not is_available(sync, config, resolved_endpoints, run=run)
+        else _ServiceCheck()
+    )
+
+
 def _sync_statuses(
     config: Config,
     syncs: Mapping[str, SyncConfig],
     src_ep_statuses: dict[str, SourceEndpointStatus],
     dst_ep_statuses: dict[str, DestinationEndpointStatus],
+    services: Mapping[str, _ServiceCheck],
     *,
     dry_run: bool,
 ) -> dict[str, SyncStatus]:
@@ -788,6 +876,7 @@ def _sync_statuses(
             ),
             selected_syncs=syncs,
             dry_run=dry_run,
+            service_errors=services.get(slug, _ServiceCheck()).errors,
         )
         for slug, sync in syncs.items()
     }

@@ -98,6 +98,7 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
             mount_observations=mount_observations,
             strictness=options.strictness,
             exclude_locations=options.exclude_location or [],
+            with_services=False,
             runtime=runtime,
         )
         results = operation_fn(cfg, preflight.sync_statuses, resolved, runtime.run)

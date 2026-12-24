@@ -72,7 +72,7 @@ def test_no_endpoint_is_refused() -> None:
     assert message == "Sync 's' needs a source, a destination or both"
 
 
-@pytest.mark.parametrize("field", ["command", "dry-run-args"])
+@pytest.mark.parametrize("field", ["command", "available-when", "dry-run-args"])
 def test_a_placeholder_without_its_endpoint_is_refused(field: str) -> None:
     sync = {"source": "in", "command": ["tool"], field: ["--to={destination}"]}
     [(kind, message)] = _problems(_raw(sync))

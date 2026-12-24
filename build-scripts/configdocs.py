@@ -209,6 +209,11 @@ syncs:
   that edits one in place would change them all.
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
   files alone: the sync fails when one is gone afterwards.
+- **`available-when` says whether it can run now**, as sentinels do for a drive. It
+  runs before the syncs, on the same host and with the same placeholders, and when it
+  fails the sync is skipped, along with those that depend on it. Dry runs and
+  `preflight check` run it too, so it must change nothing. Test only that the service
+  answers: one that refuses a password is a problem to report, not to skip.
 - **Do not put a password in `command`.** It is stored in clear in the configuration
   file, and visible to the other users of the host while the command runs.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has

@@ -236,6 +236,10 @@ The split between volume and endpoint sentinels separates two questions:
 (`.nbkp-src` / `.nbkp-dst`). A dual-role directory — a relay — carries both
 endpoint sentinels.
 
+A command sync may also depend on something no sentinel can mark, such as a
+server it downloads from. Its `available-when` command answers for that: when it
+fails, the sync is inactive, as when a drive is absent.
+
 ### Network Context: Choosing a Route
 
 A remote volume may list several candidate SSH endpoints. At each run, nbkp

@@ -13,7 +13,7 @@ from nbkp.preflight.status.volume import VolumeStatus
 
 @dataclass(frozen=True)
 class PreflightResult:
-    """Complete result of the 4-phase preflight check cascade."""
+    """Complete result of the preflight check cascade."""
 
     ssh_endpoint_statuses: dict[str, SshEndpointStatus]
     volume_statuses: dict[str, VolumeStatus]

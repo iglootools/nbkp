@@ -198,6 +198,8 @@ filesystem capabilities match the configured snapshot mode.
   macOS openrsync)
 - **Programs of command syncs**: checks that they are installed on the host. A
   missing one, or a missing rsync, blocks only the syncs that need it
+- **Services that command syncs depend on**: a command of yours says whether one
+  can be reached (`available-when`), and the sync is skipped when it cannot
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory

@@ -13,9 +13,10 @@ from pathlib import Path
 import pytest
 
 from nbkp.cli import app
-from nbkp.config import Config
+from nbkp.config import CommandSyncConfig, Config
 from nbkp.config.testkit import write_config
 from nbkp.runlock import hold_run_lock
+from nbkp.syncengine.command.availability import bounded_command
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.fixtures.disks import (
@@ -101,6 +102,27 @@ class TestShowCommand:
         assert exit_code == 0
         assert "Snapshots:" in output
         assert NEW in output
+
+    def test_an_unavailable_service_does_not_hide_the_snapshots(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Only the next sync needs it: the snapshots are on the volume."""
+        config = nas_config(snapshots="btrfs")
+        fetch = CommandSyncConfig(
+            slug="photos",
+            destination="photos-dst",
+            command=["fetch"],
+            available_when=["probe"],
+        )
+        _write(tmp_path, config.model_copy(update={"syncs": {"photos": fetch}}))
+        run = _nas((NEW,))
+
+        exit_code, output = _invoke(run, "show", "-o", "json")
+
+        assert exit_code == 0
+        assert [s["name"] for s in json.loads(output)[0]["snapshots"]] == [NEW]
+        assert bounded_command(["probe"]) not in run.commands
 
 
 class TestPruneCommand:

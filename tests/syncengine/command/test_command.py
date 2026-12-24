@@ -135,5 +135,7 @@ def test_the_command_can_be_stopped_where_it_runs(
 
 
 def test_required_programs_start_with_the_commands_own_and_have_no_repeat() -> None:
-    sync = _SYNC.model_copy(update={"requires": ["gzip", "tool"]})
-    assert required_programs(sync) == ("tool", "gzip")
+    sync = _SYNC.model_copy(
+        update={"available_when": ["nc", "-z"], "requires": ["gzip", "tool"]},
+    )
+    assert required_programs(sync) == ("tool", "nc", "gzip")
