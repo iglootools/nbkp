@@ -5,6 +5,7 @@ import shlex
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
+    GithubService,
     GithubSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
@@ -194,7 +195,7 @@ def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
 def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
     """Return the command that signs in to GitHub from the host of *sync*."""
     return wrap_cmd(
-        ["ssh", "-T", ssh_address(ctx.config.services[sync.service])],
+        ["ssh", "-T", ssh_address(ctx.config.service_of(sync, GithubService))],
         host_volume(sync, ctx.config),
         ctx.resolved_endpoints,
     )
@@ -220,7 +221,7 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 for url in server_urls(sync)
             ]
         case GithubSyncConfig():
-            curl = ["curl", "-sSI", ctx.config.services[sync.service].url]
+            curl = ["curl", "-sSI", ctx.config.service_of(sync, GithubService).url]
             checks = (
                 # From here, which lists the repositories, then from where git runs.
                 [shlex.join(curl), _ssh_sign_in(sync, ctx)]

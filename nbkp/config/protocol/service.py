@@ -7,10 +7,20 @@ from pydantic import Field
 from nbkp.config.protocol.base import ConfigModel, Slug
 
 
-class GithubService(ConfigModel):
-    """A GitHub server, and the token that opens an account on it."""
+class BaseService(ConfigModel):
+    """What every service has, whatever holds the data."""
 
     slug: Slug
+    credential_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Id that the service's secret has in the `credential-provider`",
+    )
+
+
+class GithubService(BaseService):
+    """A GitHub server, and the token that opens an account on it."""
+
     type: Literal["github"] = Field(..., description="GitHub")
     url: str = Field(
         default="https://github.com",

@@ -340,8 +340,8 @@ What holds data outside nbkp's volumes, stated once however many syncs use it.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"github"` | **required** | GitHub |
-| `url` | string | `"https://github.com"` | Address of the server, for GitHub Enterprise Server |
 | `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. Without a token, only public repositories can be seen, and only 60 requests an hour are allowed |
+| `url` | string | `"https://github.com"` | Address of the server, for GitHub Enterprise Server |
 
 ```yaml
 services:
@@ -401,10 +401,10 @@ handles `vanished-files` and the other rsync exits the same way.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `github` or `command` |
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `github` or `command` |
 | `rsync-options` | object | see below | Rsync flag configuration |
 | `filters` | list of strings | `[]` | Rsync filter rules (see below) |
 | `filter-file` | string | `null` | Path to external rsync filter file |
@@ -491,11 +491,11 @@ set, inline filters are applied first.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `type` | `"git"` | `"git"` | What moves the data: git |
 | `source` | string | `null` | Sync endpoint whose repositories are mirrored, wherever they are below it. Give this or `repositories` |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `type` | `"git"` | `"git"` | What moves the data: git |
 | `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
 | `exclude` | list of strings | `[]` | Folders below `source` to leave out, with every repository in them, as patterns such as `["vendor", "*-archive", "work/old"]` |
 | `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
@@ -557,10 +557,10 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `type` | `"github"` | `"github"` | What moves the data: git, once GitHub has listed the repositories |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `type` | `"github"` | `"github"` | What moves the data: git, once GitHub has listed the repositories |
 | `service` | string | **required** | Slug of the `services` entry to read from |
 | `owners` | list of strings | `[]` | Users and organizations whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
@@ -613,11 +613,11 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
+| `type` | `"command"` | `"command"` | What moves the data: a command of yours |
 | `source` | string | `null` | Sync endpoint the command reads. Optional, but the sync needs a source or a destination |
 | `destination` | string | `null` | Sync endpoint the command writes. Optional, as `source` is |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `type` | `"command"` | `"command"` | What moves the data: a command of yours |
 | `command` | list of strings | **required** | Program and arguments, run without a shell on the host that holds the endpoints. `{source}` and `{destination}` are replaced by the directories to read and write |
 | `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the programs of `command` and `available-when`, are installed on the host |
 | `available-when` | list of strings | `[]` | Program and arguments that succeed when what `command` talks to can be reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or takes over 30 seconds, the sync is inactive, as when a drive is absent |

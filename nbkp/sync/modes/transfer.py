@@ -1,5 +1,7 @@
 """The transfer of a sync: running its engine, whichever it is."""
 
+import subprocess
+from collections.abc import Callable
 from functools import partial
 
 from nbkp.config import (
@@ -72,8 +74,11 @@ def _command_step(
     dry_run: bool,
 ) -> Transfer | SyncResult:
     """Run the command, with its ``dry-run-args`` when *dry_run*."""
-    try:
-        proc = run_command(
+    return _step_keeping_sentinels(
+        sync,
+        ctx,
+        partial(
+            run_command,
             sync,
             ctx.config,
             dry_run=dry_run,
@@ -81,24 +86,37 @@ def _command_step(
             resolved_endpoints=ctx.resolved_endpoints,
             credential_fn=ctx.credential_fn,
             run_process=ctx.run_process,
-        )
+        ),
+        SyncFailureKind.COMMAND,
+    )
+
+
+def _step_keeping_sentinels(
+    sync: SyncConfig,
+    ctx: RunContext,
+    run: Callable[[], subprocess.CompletedProcess[str]],
+    failure: SyncFailureKind,
+) -> Transfer | SyncResult:
+    """
+    Call *run*, which moves the data of *sync*, and check the sentinels are still there.
+
+    *failure* is the kind of a result where the tool itself failed.
+    """
+    try:
+        proc = run()
         lost = _lost_sentinel(sync, ctx) if proc.returncode == 0 else None
     except CredentialError as e:
         return _credential_failure(sync, e)
     except (VolumeReadError, *ssh_connection_errors()) as e:
         return SyncResult.failed(
             sync.slug,
-            failure=SyncFailureKind.COMMAND,
+            failure=failure,
             transport_error=str(e),
         )
     if proc.returncode != 0 or lost is not None:
         return SyncResult.failed(
             sync.slug,
-            failure=(
-                SyncFailureKind.COMMAND
-                if lost is None
-                else SyncFailureKind.SENTINEL_LOST
-            ),
+            failure=failure if lost is None else SyncFailureKind.SENTINEL_LOST,
             lost_sentinel=lost,
             exit_code=proc.returncode,
             output=process_output(proc),
@@ -168,7 +186,7 @@ def _credential_failure(sync: SyncConfig, error: CredentialError) -> SyncResult:
     )
 
 
-def _lost_sentinel(sync: CommandSyncConfig, ctx: RunContext) -> str | None:
+def _lost_sentinel(sync: SyncConfig, ctx: RunContext) -> str | None:
     """
     Return an endpoint's sentinel that is gone, as ``<endpoint>: <file name>``.
 

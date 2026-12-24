@@ -22,7 +22,7 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.github import GithubSyncConfig
-from nbkp.config.protocol.service import GithubService
+from nbkp.config.protocol.service import BaseService, GithubService
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -32,6 +32,7 @@ from nbkp.config.protocol.sync import (
     SyncConfig,
     sync_predecessors,
 )
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
 from nbkp.config.protocol.volume import RemoteVolume, Volume
 
@@ -355,7 +356,7 @@ class Config(ConfigModel):
     def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
         """Return the ids of the credentials *sync* needs, its service's included."""
         service = (
-            self.services[sync.service] if isinstance(sync, GithubSyncConfig) else None
+            self.services[sync.service] if isinstance(sync, ServiceSyncConfig) else None
         )
         return tuple(
             dict.fromkeys(
@@ -378,6 +379,21 @@ class Config(ConfigModel):
             if isinstance(sync, GithubSyncConfig) and sync.protocol == "ssh"
             else self.credential_ids_of(sync)
         )
+
+    def service_of[S: BaseService](
+        self,
+        sync: ServiceSyncConfig,
+        service_type: type[S],
+    ) -> S:
+        """
+        Return the service of *sync*, which validation made sure is a *service_type*.
+
+        Raises :class:`TypeError` for a config that was not validated.
+        """
+        service = self.services[sync.service]
+        if not isinstance(service, service_type):
+            raise TypeError(service.slug)
+        return service
 
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
         """Return the sync endpoints *sync* uses, source first."""
@@ -421,7 +437,7 @@ class Config(ConfigModel):
         used = {
             sync.service
             for sync in self.syncs.values()
-            if isinstance(sync, GithubSyncConfig)
+            if isinstance(sync, ServiceSyncConfig)
         }
         return sorted(set(self.services) - used)
 
@@ -525,7 +541,7 @@ class Config(ConfigModel):
         return (
             _unknown_reference(ReferenceKind.SERVICE, sync_slug, sync.service)
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, GithubSyncConfig) and sync.service not in self.services
+            if isinstance(sync, ServiceSyncConfig) and sync.service not in self.services
         )
 
     def _github_owner_errors(self) -> Iterator[ValueError]:

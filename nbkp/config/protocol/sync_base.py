@@ -51,3 +51,13 @@ class HostSyncConfig(BaseSyncConfig):
             " where its volumes are. Without it, such a sync is refused"
         ),
     )
+
+
+class ServiceSyncConfig(HostSyncConfig):
+    """What the syncs that read or write a service have in common."""
+
+    service: str = Field(
+        ...,
+        min_length=1,
+        description="Slug of the `services` entry the sync reads from or writes to",
+    )

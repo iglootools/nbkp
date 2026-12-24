@@ -566,6 +566,11 @@ def _table_row(model: type[BaseModel], name: str, info: FieldInfo) -> str:
     )
 
 
+def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:
+    """Return *model*'s fields, starting with the one that says what the entry is."""
+    return sorted(model.model_fields.items(), key=lambda field: field[0] != "type")
+
+
 def generate_table(model: type[BaseModel]) -> str:
     """Generate a markdown table from a Pydantic model's fields."""
     return "\n".join(
@@ -574,7 +579,7 @@ def generate_table(model: type[BaseModel]) -> str:
             "|---|---|---|---|",
             *(
                 _table_row(model, name, info)
-                for name, info in model.model_fields.items()
+                for name, info in _type_first(model)
                 # A field that only takes null is one this type does without
                 if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
             ),
