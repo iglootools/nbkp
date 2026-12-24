@@ -199,6 +199,34 @@ read/update `latest`, …), the path, and the underlying message.
 - **A sync that preflight failed** carries `kind` `inactive` or
   `preflight-errors`, with the `preflight_errors` codes, instead.
 
+#### Why some engines cannot write into hard-link snapshots
+
+A sync whose destination has snapshots writes straight into them, whatever its
+engine: there is no plain directory in between. With hard-link snapshots, a file
+that did not change is then one file on disk, with a name in each snapshot. That
+is safe only as long as nothing ever edits it: a tool that does changes every
+older snapshot too, without an error.
+
+| Engine | Allowed | Why |
+|---|---|---|
+| `rsync` | yes | It fills an empty directory, and `--link-dest` links only the files whose content and attributes are the same. A changed file is a new one |
+| `git`, `github` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest |
+| `database` | yes | Each run writes whole dumps into an empty directory, so snapshots share nothing |
+| `rclone` | no | To fetch only what changed, it must start from the previous files. When only the modification time of one differs, rclone changes it in place |
+| `command` | no | nbkp cannot know what the command does to the files it finds |
+
+- **Config validation refuses `rclone` and `command`**
+  (`hard-link-destination`), so nothing depends on how a tool behaves at run
+  time.
+- **Starting them from an empty directory** would be safe, but every run would
+  then fetch and store everything again.
+- **The way around it** is a plain endpoint and an rsync sync from there into
+  the snapshots. It costs one more full copy, so nbkp leaves the choice to the
+  user rather than do it unasked.
+- **Btrfs has no such limit.** The tool works in `staging/`, and a snapshot
+  shares blocks, not files: an edit in `staging/` writes new blocks and leaves
+  the read-only snapshots as they were.
+
 ### The `latest` Symlink
 
 Snapshot-enabled syncs (btrfs and hard-link) maintain a `latest` symlink at the
@@ -1146,9 +1174,8 @@ the user nbkp runs as there, without a shell.
   the directories rsync would use: `latest/` for a source with snapshots, and
   `staging/` for a btrfs destination, which is snapshotted once the command
   succeeds.
-- **No hard-link destination.** rsync replaces a changed file, so the snapshots
-  that share the old one keep it. A command may write into the file instead, and
-  change every snapshot that has it.
+- **No hard-link destination**, since the command may edit files in place
+  ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 - **Sentinels.** rsync is told not to touch them. A command that mirrors a
   directory may delete them, and later runs would then take the drive for an
   absent one and skip the sync without failing. So they are checked again after
@@ -1199,9 +1226,8 @@ It travels as an argument of `sh`, so the host needs nothing but `git`.
   branches. A fetch does not follow a change of default branch, so the script
   does. Without that, a restored clone could check out a branch that is gone.
 - **Hard-link snapshots.** The new snapshot starts as a local clone of each
-  previous mirror. git hard-links the object files, which it never edits, and
-  copies the rest. So a rewrite in the new snapshot leaves the older ones as
-  they were.
+  previous mirror, so a rewrite leaves the older ones as they were
+  ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 - **Never hard-linked to the original.** `git clone` would do that for a source
   on the same filesystem, and one bad sector would then hit both copies.
 - **A repository that is gone keeps its mirror**, with a `mirror-kept` warning.
@@ -1276,8 +1302,8 @@ version in Debian 13, and with a current one.
 - **An import lists its folder first** and fails when that is empty. On most
   cloud storage a folder that does not exist looks like an empty one, and
   matching it would delete the whole copy.
-- **No hard-link destination.** When only the modification time of a file
-  differs, rclone changes it in place, in the older snapshots too.
+- **No hard-link destination**, since rclone may change files in place
+  ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is

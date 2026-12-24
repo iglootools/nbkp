@@ -328,6 +328,47 @@ activates snapshot creation after each successful sync.
 |---|---|---|---|
 | `enabled` | boolean | `false` | Enable snapshot management |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+
+##### Which syncs can write into snapshots
+
+| Sync `type` | `btrfs-snapshots` | `hard-link-snapshots` |
+|---|---|---|
+| `rsync` | yes | yes |
+| `git`, `github` | yes | yes |
+| `database` | yes | yes, but each snapshot takes the space of full dumps |
+| `rclone` | yes | no |
+| `command` | yes | no |
+
+Hard-link snapshots share the files that did not change, so a tool that edits a file
+in place would change the older snapshots too. nbkp refuses a configuration where that
+could happen
+([why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots)).
+
+To keep hard-link snapshots of what an `rclone` or `command` sync brings, let it write
+to an endpoint without snapshots, and add an rsync sync from there. That takes one more
+full copy:
+
+```yaml
+sync-endpoints:
+  drive-files:
+    volume: drive
+    subdir: drive-files
+  drive-files-history:
+    volume: drive
+    subdir: drive-files-history
+    hard-link-snapshots:
+      enabled: true
+
+syncs:
+  drive-import:
+    type: rclone
+    service: my-drive
+    path: ""
+    destination: drive-files
+  drive-history:
+    source: drive-files
+    destination: drive-files-history
+```
 <!-- END CONFIGREF:SYNC_ENDPOINTS -->
 <!-- rumdl-enable -->
 
@@ -687,9 +728,8 @@ syncs:
 - **An export reads the latest snapshot** of a source that has snapshots.
 - **An import fails when there is nothing to import**, rather than delete what it
   imported before.
-- **An import cannot go into an endpoint with hard-link snapshots**, since rclone may
-  edit files in place. Use btrfs snapshots, or no snapshots and an rsync sync from
-  there.
+- **An import cannot go into an endpoint with hard-link snapshots**: see
+  [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone
   configuration. The password reaches a remote host only with `allow-remote: true`.
 - **When the service does not answer, the sync is skipped**, like one whose drive is
@@ -805,8 +845,8 @@ syncs:
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
   **`{destination}`** becomes `staging/` when it has btrfs snapshots. A destination
-  with hard-link snapshots is refused: the snapshots share their files, so a command
-  that edits one in place would change them all.
+  with hard-link snapshots is refused: see
+  [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
   files alone: the sync fails when one is gone afterwards.
 - **`available-when` says whether it can run now**, as sentinels do for a drive. It

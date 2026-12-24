@@ -134,6 +134,13 @@ incremental history with automatic pruning.
     cannot answer, so snapshot destinations there are reported as
     `vol-fs-type-unknown`.
   - On a local macOS volume, with `df` and `mount` instead.
+- **Not every sync can write straight into hard-link snapshots**: rclone and
+  command syncs cannot, because an older snapshot could change with the new one.
+  Give them btrfs snapshots, or a plain directory that an rsync sync then copies
+  into the snapshots. See
+  [what works with which sync](config-reference.md#which-syncs-can-write-into-snapshots)
+  and
+  [why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots).
 - **Automatic pruning**: configurable `max-snapshots` limit, pruned after each
   run
 - **Safety**:
