@@ -22,6 +22,8 @@ first config and run it.
 - `btrfs-progs` (only if using btrfs snapshots)
 - git and ssh (only for git and GitHub syncs), on the host that holds their
   destination
+- [rclone](https://rclone.org/install/) (only for rclone syncs), on the host
+  that holds their endpoint
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the

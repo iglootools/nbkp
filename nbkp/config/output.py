@@ -16,9 +16,12 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
+    GithubService,
     GithubSyncConfig,
     GitSyncConfig,
     LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
     ReferenceKind,
     RemoteVolume,
     RsyncSyncConfig,
@@ -187,6 +190,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return "git"
         case GithubSyncConfig():
             return f"github:{sync.service}"
+        case RcloneSyncConfig():
+            return f"rclone:{sync.service}"
         case RsyncSyncConfig(filters=[], filter_file=None):
             return ""
         case RsyncSyncConfig():
@@ -247,10 +252,18 @@ def _services_table(config: Config) -> Table:
         table.add_row(
             service.slug,
             service.type,
-            Text(service.url),
+            Text(_service_address(service)),
             Text(service.credential_id or ""),
         )
     return table
+
+
+def _service_address(service: GithubService | RcloneService) -> str:
+    match service:
+        case GithubService():
+            return service.url
+        case RcloneService():
+            return f"{service.remote}:"
 
 
 def _volume_type_and_endpoint(
@@ -339,7 +352,7 @@ def _unknown_reference(ctx: Mapping[str, Any]) -> str:
 type _CommandSyncErrorKind = Literal[
     ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT,
     ConfigValidationErrorKind.SYNC_ACROSS_HOSTS,
-    ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION,
+    ConfigValidationErrorKind.HARD_LINK_DESTINATION,
     ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
 ]
 
@@ -358,13 +371,13 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
                 " hosts. Its engine runs on one host, so both must be there: use a"
                 " second sync, with rsync, to carry the data between the hosts."
             )
-        case ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION:
+        case ConfigValidationErrorKind.HARD_LINK_DESTINATION:
             return (
-                f"Sync '{ctx['sync']}' runs a command that writes '{ctx['endpoint']}',"
-                " which has hard-link snapshots. Its snapshots share their unchanged"
-                " files, so a command that edits a file in place would change the"
-                " older ones too. Use btrfs snapshots, or none and an rsync sync from"
-                " there to the endpoint with snapshots."
+                f"Sync '{ctx['sync']}' writes '{ctx['endpoint']}', which has hard-link"
+                " snapshots, with a tool that may edit files in place. Snapshots share"
+                " their unchanged files, so that would change the older ones too."
+                " Use btrfs snapshots, or none and an rsync sync from there to the"
+                " endpoint with snapshots."
             )
         case ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE:
             return (
@@ -425,6 +438,52 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
                 "'credential-id' needs 'repositories' that are all https:// and on"
                 " one server, the only one to get the credential: use a sync for each"
                 " server"
+            )
+
+
+type _ServiceErrorKind = Literal[
+    ConfigValidationErrorKind.SERVICE_TYPE,
+    ConfigValidationErrorKind.RCLONE_DIRECTION,
+    ConfigValidationErrorKind.RCLONE_SHARED_PATH,
+    ConfigValidationErrorKind.INVALID_RCLONE_PATH,
+    ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
+    ConfigValidationErrorKind.RESERVED_RCLONE_OPTION,
+]
+
+
+def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule on services, or that an rclone sync can break."""
+    match kind:
+        case ConfigValidationErrorKind.SERVICE_TYPE:
+            return (
+                f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', but its service"
+                f" '{ctx['service']}' has type '{ctx['service_type']}'"
+            )
+        case ConfigValidationErrorKind.RCLONE_DIRECTION:
+            return (
+                f"Sync '{ctx['sync']}' needs either a 'source', to copy it to the"
+                " service, or a 'destination', to copy the service's files there"
+            )
+        case ConfigValidationErrorKind.RCLONE_SHARED_PATH:
+            return (
+                f"Syncs {' and '.join(f"'{s}'" for s in ctx['syncs'])} would delete"
+                f" each other's files, as {' and '.join(repr(p) for p in ctx['paths'])}"
+                " overlap: give each a folder of its own"
+            )
+        case ConfigValidationErrorKind.INVALID_RCLONE_PATH:
+            return (
+                f"path {ctx['path']!r} has a '.' or '..' segment, or a character that"
+                " cannot be shown"
+            )
+        case ConfigValidationErrorKind.INVALID_RCLONE_OPTION:
+            return (
+                f"{ctx['option']!r} is not an option: write each one as an item of its"
+                " own, as '--name' or '--name=value'"
+            )
+        case ConfigValidationErrorKind.RESERVED_RCLONE_OPTION:
+            return (
+                f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it could"
+                " delete what nbkp needs. Choose files with 'filters'"
             )
 
 
@@ -498,7 +557,7 @@ def format_validation_problem(
         case (
             ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT
             | ConfigValidationErrorKind.SYNC_ACROSS_HOSTS
-            | ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION
+            | ConfigValidationErrorKind.HARD_LINK_DESTINATION
             | ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
         ):
             return _command_sync_problem(kind, ctx)
@@ -512,6 +571,15 @@ def format_validation_problem(
             | ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
         ):
             return _git_sync_problem(kind, ctx)
+        case (
+            ConfigValidationErrorKind.SERVICE_TYPE
+            | ConfigValidationErrorKind.RCLONE_DIRECTION
+            | ConfigValidationErrorKind.RCLONE_SHARED_PATH
+            | ConfigValidationErrorKind.INVALID_RCLONE_PATH
+            | ConfigValidationErrorKind.INVALID_RCLONE_OPTION
+            | ConfigValidationErrorKind.RESERVED_RCLONE_OPTION
+        ):
+            return _service_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
             return (
                 f"Sync '{ctx['sync']}' is remote-to-remote and reads a filter file"

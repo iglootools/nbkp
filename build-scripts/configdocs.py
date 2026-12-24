@@ -32,12 +32,13 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from rich.console import Console
 
-from nbkp.config.protocol.service import GithubService
+from nbkp.config.protocol.service import GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
     CommandSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
+    RcloneSyncConfig,
     RsyncOptions,
     RsyncSyncConfig,
 )
@@ -119,13 +120,14 @@ volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
 services:
-  <slug>: <GithubService>
+  <slug>: <GithubService | RcloneService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | CommandSyncConfig>
+  <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | RcloneSyncConfig
+          | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -311,6 +313,69 @@ syncs:
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
 - `nbkp sh` does not support GitHub syncs yet."""
+
+_RCLONE_SERVICE_NOTES = """\
+```yaml
+services:
+  my-drive:
+    type: rclone
+    remote: drive
+    credential-id: rclone-config
+```
+
+**rclone keeps the account's credentials, and nbkp only the password that opens them.**
+On the host that holds the sync's endpoint:
+
+1. Set up the remote with `rclone config`, which guides you through each provider.
+2. Encrypt rclone's configuration with `rclone config encryption set`. Before version
+   1.69, run `rclone config` and choose `s`.
+3. Store the same password for nbkp with `keyring set nbkp rclone-config`, or as your
+   `credential-provider` expects.
+
+A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
+nbkp takes rclone's configuration as it is. Then its secrets may be in clear text."""
+
+_RCLONE_SYNC_NOTES = """\
+An rclone sync has `type: rclone`. With a `source` it copies an endpoint to the
+service, and with a `destination` it copies the service's files into one:
+
+```yaml
+syncs:
+  photos-offsite:
+    type: rclone
+    source: photos
+    service: my-bucket
+    path: my-bucket-name/photos
+    filters: ["- *.tmp"]
+    options: ["--bwlimit=2M"]
+  drive-copy:
+    type: rclone
+    service: my-drive
+    path: ""
+    destination: drive-files
+```
+
+- **One side is made to match the other, deletions included**, with `rclone sync`. Give
+  an export a folder of its own: whatever else is in there is deleted.
+- **An export keeps no older versions.** Turn on versioning at the provider, or keep
+  what a run replaces or deletes with
+  `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.
+- **An export reads the latest snapshot** of a source that has snapshots.
+- **An import fails when there is nothing to import**, rather than delete what it
+  imported before.
+- **An import cannot go into an endpoint with hard-link snapshots**, since rclone may
+  edit files in place. Use btrfs snapshots, or no snapshots and an rsync sync from
+  there.
+- **It runs on the host that holds the endpoint**, with that host's rclone and rclone
+  configuration. The password reaches a remote host only with `allow-remote: true`.
+- **When the service does not answer, the sync is skipped**, like one whose drive is
+  absent. When rclone cannot open its configuration, or the service refuses, that is an
+  error.
+- **Symlinks are kept** as small files that end in `.rclonelink`, and are symlinks again
+  after an import. `--copy-links` and `--skip-links` change that.
+- **Owners, permissions and empty directories are not copied** by default. See rclone's
+  `--metadata` and `--create-empty-src-dirs`.
+- `nbkp sh` does not support rclone syncs yet."""
 
 _COMMAND_SYNC_NOTES = """\
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -566,6 +631,11 @@ def _table_row(model: type[BaseModel], name: str, info: FieldInfo) -> str:
     )
 
 
+def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:
+    """Return *model*'s fields, starting with the one that says what the entry is."""
+    return sorted(model.model_fields.items(), key=lambda field: field[0] != "type")
+
+
 def generate_table(model: type[BaseModel]) -> str:
     """Generate a markdown table from a Pydantic model's fields."""
     return "\n".join(
@@ -574,7 +644,7 @@ def generate_table(model: type[BaseModel]) -> str:
             "|---|---|---|---|",
             *(
                 _table_row(model, name, info)
-                for name, info in model.model_fields.items()
+                for name, info in _type_first(model)
                 # A field that only takes null is one this type does without
                 if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
             ),
@@ -647,10 +717,18 @@ def _sync_endpoints_section() -> str:
 
 
 def _services_section() -> str:
-    return _table_section(
-        "`services.<slug>` — GitHub",
-        GithubService,
-        _GITHUB_SERVICE_NOTES,
+    return _section(
+        _table_section(
+            "`services.<slug>` — GitHub",
+            GithubService,
+            _GITHUB_SERVICE_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`services.<slug>` — rclone",
+            RcloneService,
+            _RCLONE_SERVICE_NOTES,
+        ),
     )
 
 
@@ -680,6 +758,12 @@ def _syncs_section() -> str:
             "`syncs.<slug>` — GitHub Sync",
             GithubSyncConfig,
             _GITHUB_SYNC_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`syncs.<slug>` — rclone Sync",
+            RcloneSyncConfig,
+            _RCLONE_SYNC_NOTES,
         ),
         "---",
         _table_section(

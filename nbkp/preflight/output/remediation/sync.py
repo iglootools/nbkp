@@ -2,12 +2,16 @@
 
 import shlex
 
+from rich.padding import Padding
+
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
+    GithubService,
     GithubSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
+    RcloneSyncConfig,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
@@ -29,6 +33,7 @@ from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
+from nbkp.syncengine.rclone.engine import remote_path
 
 
 def format_sync_error_fix(
@@ -147,6 +152,8 @@ def format_sync_error_fix(
 
 def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     ids = ctx.config.credential_ids_of(sync)
+    if isinstance(sync, RcloneSyncConfig):
+        return _rclone_refused_fix(sync, ids, ctx)
     new_token = (
         [
             format_line(STEP, "create one, for all of the owner's repositories: "),
@@ -194,10 +201,43 @@ def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
 def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
     """Return the command that signs in to GitHub from the host of *sync*."""
     return wrap_cmd(
-        ["ssh", "-T", ssh_address(ctx.config.services[sync.service])],
+        ["ssh", "-T", ssh_address(ctx.config.service_of(sync, GithubService))],
         host_volume(sync, ctx.config),
         ctx.resolved_endpoints,
     )
+
+
+def _rclone_refused_fix(
+    sync: RcloneSyncConfig,
+    credential_ids: tuple[str, ...],
+    ctx: TroubleshootContext,
+) -> Lines:
+    def on_host(*cmd: str) -> Padding:
+        volume = host_volume(sync, ctx.config)
+        return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
+
+    return [
+        format_line(FIX, "See what rclone says where the sync runs:"),
+        on_host("rclone", "listremotes"),
+        on_host(*_list_remote_command(sync, ctx)),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "rclone's configuration must be encrypted, with the password that"
+                    " nbkp has. To encrypt it, or change its password:",
+                ),
+                on_host("rclone", "config", "encryption", "set"),
+                *credential_lines(credential_ids, ctx),
+            ]
+            if credential_ids
+            else []
+        ),
+    ]
+
+
+def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> list[str]:
+    return ["rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)]
 
 
 def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
@@ -220,13 +260,15 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 for url in server_urls(sync)
             ]
         case GithubSyncConfig():
-            curl = ["curl", "-sSI", ctx.config.services[sync.service].url]
+            curl = ["curl", "-sSI", ctx.config.service_of(sync, GithubService).url]
             checks = (
                 # From here, which lists the repositories, then from where git runs.
                 [shlex.join(curl), _ssh_sign_in(sync, ctx)]
                 if sync.protocol == "ssh"
                 else [on_host(sync, curl)]
             )
+        case RcloneSyncConfig():
+            checks = [on_host(sync, _list_remote_command(sync, ctx))]
         case _:
             return []
     return [

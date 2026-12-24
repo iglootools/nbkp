@@ -54,7 +54,7 @@ def has_client() -> bool:
 
 
 def _service(sync: GithubSyncConfig, config: Config) -> GithubService:
-    return config.services[sync.service]
+    return config.service_of(sync, GithubService)
 
 
 def _token(service: GithubService, credential_fn: CredentialFn | None) -> str | None:

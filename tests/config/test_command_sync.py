@@ -92,7 +92,7 @@ def test_endpoints_on_two_hosts_are_refused(source: str, destination: str) -> No
 def test_a_hard_link_destination_is_refused() -> None:
     raw = _raw({"destination": "out"}, **{"hard-link-snapshots": {"enabled": True}})
     [(kind, message)] = _problems(raw)
-    assert kind == ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION
+    assert kind == ConfigValidationErrorKind.HARD_LINK_DESTINATION
     assert "'out'" in message
 
 

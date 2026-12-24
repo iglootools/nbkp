@@ -233,6 +233,12 @@ def sync_failure_message(result: SyncResult) -> str | None:
             )
         case SyncFailureKind.LISTING:
             return f"Could not list the repositories: {result.transport_error}"
+        case SyncFailureKind.RCLONE:
+            return (
+                result.transport_error
+                if result.transport_error is not None
+                else f"rclone exited with code {result.exit_code}"
+            )
         case SyncFailureKind.SENTINEL_LOST:
             return (
                 f"The command deleted a sentinel ({result.lost_sentinel}). Create it"

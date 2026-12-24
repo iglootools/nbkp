@@ -4,10 +4,10 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from nbkp.config.protocol.sync_base import HostSyncConfig
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
-class GithubSyncConfig(HostSyncConfig):
+class GithubSyncConfig(ServiceSyncConfig):
     """A sync that mirrors the repositories of GitHub accounts, new ones included."""
 
     type: Literal["github"] = Field(

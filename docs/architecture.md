@@ -431,6 +431,9 @@ Domain cores:
   - `github/` finds the repositories of GitHub accounts (`api.py`, the only
     module that imports PyGithub) and mirrors them (`engine.py`). It is the one
     engine that builds on another, `git/`.
+  - `rclone/` copies to or from cloud storage (`engine.py`), also with scripts:
+    one for the copy (`transfer.sh`), and one that asks whether the service can
+    be used (`check.sh`).
 
   `preflight/`, `sync/` and `sh/` build on it.
 
