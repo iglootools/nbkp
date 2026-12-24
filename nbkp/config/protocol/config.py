@@ -370,6 +370,15 @@ class Config(ConfigModel):
             ),
         )
 
+    def host_credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
+        """Return those of :meth:`credential_ids_of` that the host of *sync* gets."""
+        # Over SSH, the token only lists the repositories, which is done from here.
+        return (
+            sync.credential_ids
+            if isinstance(sync, GithubSyncConfig) and sync.protocol == "ssh"
+            else self.credential_ids_of(sync)
+        )
+
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
         """Return the sync endpoints *sync* uses, source first."""
         return tuple(self.sync_endpoints[slug] for slug in sync.endpoint_slugs)
@@ -637,11 +646,11 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
                 sync=sync_slug,
-                credential_ids=sorted(self.credential_ids_of(sync)),
+                credential_ids=sorted(self.host_credential_ids_of(sync)),
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, HostSyncConfig)
-            and self.credential_ids_of(sync)
+            and self.host_credential_ids_of(sync)
             and not sync.allow_remote
             and any(self._host_key(ep) for ep in self.endpoints_of(sync))
         )

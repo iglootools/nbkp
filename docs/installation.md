@@ -20,7 +20,8 @@ first config and run it.
 - rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
-- git (only for git and GitHub syncs), on the host that holds their destination
+- git and ssh (only for git and GitHub syncs), on the host that holds their
+  destination
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the

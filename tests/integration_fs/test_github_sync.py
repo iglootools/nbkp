@@ -4,11 +4,11 @@ import base64
 import json
 import subprocess
 import threading
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import override
+from typing import Literal, override
 from urllib.parse import urlsplit
 
 import pytest
@@ -24,6 +24,12 @@ from nbkp.syncengine.github.engine import (
     GithubListingError,
     check_service,
     mirror_accounts,
+)
+from nbkp.syncengine.process import (
+    NO_SECRETS,
+    Secrets,
+    StopMethod,
+    run_local_process,
 )
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
 
@@ -165,6 +171,7 @@ def _sync(
     *owners: str,
     exclude: tuple[str, ...] = (),
     forks: bool = True,
+    protocol: Literal["ssh", "https"] = "https",
 ) -> GithubSyncConfig:
     return GithubSyncConfig(
         slug="s",
@@ -173,6 +180,7 @@ def _sync(
         owners=list(owners),
         exclude=list(exclude),
         forks=forks,
+        protocol=protocol,
     )
 
 
@@ -247,6 +255,110 @@ def test_private_repositories_are_mirrored_with_the_token(
         "mine.git",
     ]
     assert _TOKEN not in (mirrors / "mine.git" / "config").read_text()
+
+
+def _ssh(tmp_path: Path, script: str) -> str:
+    """Return the command of an ``ssh`` that runs *script* instead of connecting."""
+    ssh = tmp_path / "ssh"
+    ssh.write_text(f"#!/bin/sh\n{script}\n")
+    ssh.chmod(0o755)
+    return str(ssh)
+
+
+def test_over_ssh_git_gets_no_token(tmp_path: Path, github: _Github) -> None:
+    _serve(tmp_path, "Me/mine", "Me/fork")
+    sync = _sync(protocol="ssh")
+    config = _config(tmp_path, github, sync)
+    # What git asks ssh to run comes last: a program and the path of the repository.
+    ssh = _ssh(
+        tmp_path,
+        f'for last; do :; done; cd "{tmp_path / "served"}" && eval "$last"',
+    )
+    given: list[Secrets] = []
+
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
+    ) -> subprocess.CompletedProcess[str]:
+        given.append(secrets)
+        return run_local_process(
+            ["env", f"GIT_SSH_COMMAND={ssh}", *cmd],
+            on_output,
+            stop=stop,
+            secrets=secrets,
+        )
+
+    result = mirror_accounts(
+        sync,
+        config,
+        resolved_endpoints={},
+        credential_fn=lambda _: _TOKEN,
+        run_process=run_process,
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert given == [NO_SECRETS]
+    mirror = tmp_path / "v" / "127.0.0.1" / "Me" / "mine.git"
+    assert "git@127.0.0.1:Me/mine.git" in (mirror / "config").read_text()
+
+
+@pytest.mark.parametrize(
+    ("said", "expected"),
+    [
+        ("ERROR: Repository not found.", ServiceAnswer()),
+        (
+            "git@github.com: Permission denied (publickey).",
+            ServiceAnswer(
+                ServiceState.REFUSED,
+                "git@github.com: Permission denied (publickey).",
+            ),
+        ),
+        (
+            "No ED25519 host key is known.\nHost key verification failed.",
+            ServiceAnswer(ServiceState.REFUSED, "Host key verification failed."),
+        ),
+        (
+            "ssh: connect to host github.com port 22: Operation timed out",
+            ServiceAnswer(ServiceState.NO_ANSWER),
+        ),
+        (
+            "ssh: Could not resolve hostname github.com: nodename nor servname",
+            ServiceAnswer(ServiceState.NO_ANSWER),
+        ),
+    ],
+)
+def test_preflight_tries_the_ssh_key(
+    tmp_path: Path,
+    github: _Github,
+    said: str,
+    expected: ServiceAnswer,
+) -> None:
+    sync = _sync(protocol="ssh")
+    ssh = _ssh(tmp_path, f"echo '{said}' >&2; exit 255")
+
+    def run(
+        cmd: list[str],
+        *_args: object,
+        **_kwargs: object,
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["env", f"GIT_SSH_COMMAND={ssh}", *cmd],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    answer = check_service(
+        sync,
+        _config(tmp_path, github, sync),
+        {},
+        credential_fn=lambda _: _TOKEN,
+        run=run,
+    )
+    assert answer == expected
 
 
 @pytest.mark.parametrize("sync", [_sync("nobody"), _sync("org", exclude=("*",))])

@@ -10,10 +10,12 @@ from pydantic import SecretStr
 from nbkp.config import Volume
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.errors import ssh_connection_errors
 from nbkp.syncengine.bounded import succeeds_in_time
 from nbkp.syncengine.host import run_on_host
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.script import script_command
+from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
 _PACKAGE = "nbkp.syncengine.git"
 _PASSWORD_VARIABLE = "NBKP_GIT_PASSWORD"  # noqa: S105 -- a variable's name
@@ -126,3 +128,38 @@ def a_server_answers(
         resolved_endpoints,
         run=run,
     )
+
+
+# As signs_in.sh exits.
+_NO_ANSWER_EXIT_CODE = 3
+
+
+def check_ssh_sign_in(
+    url: str,
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> ServiceAnswer:
+    """
+    Return whether the server of *url* takes the SSH key of *volume*'s host.
+
+    The key must work without a prompt, as it must for a run. The repository need not
+    exist.
+    """
+    try:
+        result = run(
+            script_command(_PACKAGE, "signs_in.sh", url),
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        )
+    except ssh_connection_errors():
+        return ServiceAnswer(ServiceState.NO_ANSWER)
+    match result.returncode:
+        case 0:
+            return SERVICE_READY
+        case code if code == _NO_ANSWER_EXIT_CODE:
+            return ServiceAnswer(ServiceState.NO_ANSWER)
+        case _:
+            return ServiceAnswer(ServiceState.REFUSED, result.stdout.strip())

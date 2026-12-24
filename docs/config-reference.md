@@ -350,12 +350,25 @@ services:
     credential-id: github-token
 ```
 
-Create a
-[fine-grained access token](https://github.com/settings/personal-access-tokens) for the
-account or organization, with read-only access to **Contents** and **Metadata** for all
-of its repositories. A fine-grained token opens one owner's repositories: use a service
-for each owner, or a classic token with the `repo` scope, which can also write. Store it
-with `keyring set nbkp github-token`, or as your `credential-provider` expects.<!-- END CONFIGREF:SERVICES -->
+The token only has to list the repositories. To create one that can do nothing else:
+
+1. Open [this form][new-token], which is filled in with the one permission it needs,
+   read-only **Metadata**. That gives the names of private repositories, not their code.
+2. Choose the **Resource owner**: your account, or an organization.
+3. Under **Repository access**, choose **All repositories**, or new ones will be missed.
+4. Store the token with `keyring set nbkp github-token`, or as your
+   `credential-provider` expects.
+
+[new-token]: https://github.com/settings/personal-access-tokens/new?name=nbkp&metadata=read
+
+- **A token opens the repositories of one owner.** For your account and an organization,
+  create two tokens, and use a service and a sync for each.
+- **An organization may have to approve the token.** Until it does, GitHub lists the
+  public repositories only, without an error: check with `nbkp run --dry-run`.
+- **A sync with `protocol: https` needs more**: read-only **Contents** too, since git
+  then uses the token to read the code.
+- **Avoid classic tokens.** To list private repositories they need the `repo` scope,
+  which can also change them.<!-- END CONFIGREF:SERVICES -->
 <!-- rumdl-enable -->
 
 ## Syncs
@@ -552,6 +565,7 @@ syncs:
 | `owners` | list of strings | `[]` | Users and organizations whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
+| `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to GitHub: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
 
 A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
 one needs no change in the configuration:
@@ -568,15 +582,23 @@ syncs:
 
 - **It needs the `github` extra**: `uv tool install 'nbkp[github]'`.
 - **This machine asks GitHub for the list, and the host that holds the destination runs
-  `git`.** So a remote host needs `git` and nothing else.
+  `git`.** So a remote host needs `git` and `ssh`, and nothing else.
+- **git signs in with that host's SSH key**, which your GitHub account must have. nbkp
+  cannot answer a prompt, so:
+  - A key that has a passphrase must be in an SSH agent. For a remote destination, that
+    can be the agent of this machine, with `forward-agent` on the SSH endpoint.
+  - GitHub must be a known host: run `ssh -T git@github.com` once.
+  - Preflight checks both. An organization that uses single sign-on must have authorized
+    the key too.
+- **`protocol: https` uses the token instead**, for a host without a key, or for public
+  repositories without any sign-in.
 - **What it mirrors is what the token can see.** A user in `owners` other than the
   token's own gives public repositories only.
 - **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they are filed under
   `github.com/<owner>/<name>.git`, follow their repository, and are kept once it is
   gone. A renamed repository gets a new mirror, and the old one is kept.
-- **The token reaches a remote host only with `allow-remote: true`.** Without it, such a
-  sync is refused. Either use a service without a token, for public repositories, or
-  mirror to a local volume and carry the mirrors there with an rsync sync.
+- **The token stays on this machine**, unless `protocol` is `https`: a remote
+  destination then needs `allow-remote: true`.
 - **When GitHub does not answer, the sync is skipped**, like one whose drive is absent.
   When it refuses the token, such as one that expired, that is an error.
 - **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions

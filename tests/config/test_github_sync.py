@@ -63,10 +63,17 @@ def test_without_a_token_the_owners_must_be_named() -> None:
 
 
 def test_the_token_reaches_a_remote_host_only_when_allowed() -> None:
-    kind, message = _problem(_raw(volume="there"))
+    https = {"protocol": "https"}
+    kind, message = _problem(_raw(https, volume="there"))
     assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
     assert "'t'" in message
-    Config.model_validate(_raw({"allow-remote": True}, volume="there"))
+    Config.model_validate(_raw({**https, "allow-remote": True}, volume="there"))
+
+
+def test_over_ssh_the_token_stays_here() -> None:
+    config = Config.model_validate(_raw(volume="there"))
+    assert config.credential_ids_of(config.syncs["s"]) == ("t",)
+    assert config.host_credential_ids_of(config.syncs["s"]) == ()
 
 
 @pytest.mark.parametrize(
@@ -74,6 +81,7 @@ def test_the_token_reaches_a_remote_host_only_when_allowed() -> None:
     [
         ({"source": "mirrors"}, {}),
         ({"owners": ["../a"]}, {}),
+        ({"protocol": "http"}, {}),
         # The token would travel in clear, or elsewhere than the server.
         ({}, {"url": "http://github.example.com"}),
         ({}, {"url": "https://me:secret@github.example.com"}),

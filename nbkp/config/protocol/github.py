@@ -38,6 +38,13 @@ class GithubSyncConfig(HostSyncConfig):
         ),
     )
     forks: bool = Field(default=True, description="Whether to mirror forks too")
+    protocol: Literal["ssh", "https"] = Field(
+        default="ssh",
+        description=(
+            "How git signs in to GitHub: `ssh`, with the SSH key of the host that holds"
+            " the destination, or `https`, with the token of the service"
+        ),
+    )
     destination: str = Field(
         ...,
         min_length=1,

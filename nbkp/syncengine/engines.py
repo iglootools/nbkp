@@ -30,7 +30,7 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
         case GitSyncConfig():
             return mirror.required_programs(sync)
         case GithubSyncConfig():
-            return ("git",)
+            return github.required_programs(sync)
         case RsyncSyncConfig():
             return ()
 

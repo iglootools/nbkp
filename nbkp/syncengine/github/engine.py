@@ -4,7 +4,7 @@ import subprocess
 from collections.abc import Callable
 from fnmatch import fnmatchcase
 from importlib.util import find_spec
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from pydantic import SecretStr
 
@@ -16,6 +16,7 @@ from nbkp.syncengine.git.repositories import (
     Repository,
     SignIn,
     a_server_answers,
+    check_ssh_sign_in,
     mirror_repositories,
 )
 from nbkp.syncengine.host import host_suffix, host_volume
@@ -34,6 +35,9 @@ EXTRA = "github"
 
 # What GitHub documents for a token. It accepts any name.
 _USERNAME = "x-access-token"
+
+# One to ask for when what matters is who answers. It need not exist.
+_ANY_REPOSITORY = "nbkp/reachable"
 
 
 class GithubListingError(Exception):
@@ -58,6 +62,43 @@ def _token(service: GithubService, credential_fn: CredentialFn | None) -> str | 
         credential_fn(service.credential_id)
         if service.credential_id is not None and credential_fn is not None
         else None
+    )
+
+
+def required_programs(sync: GithubSyncConfig) -> tuple[str, ...]:
+    """Return the programs the host of *sync* needs."""
+    return ("git", "ssh") if sync.protocol == "ssh" else ("git",)
+
+
+def ssh_address(service: GithubService) -> str:
+    """Return who to sign in as over SSH, and where: ``git@<host>``."""
+    return f"git@{_host(service)}"
+
+
+def new_token_url(sync: GithubSyncConfig, config: Config) -> str:
+    """Return the page that creates a token with no more than what *sync* needs."""
+    permissions = {
+        "metadata": "read",
+        # What git needs the token for, when it is not to list the repositories only.
+        **({"contents": "read"} if sync.protocol == "https" else {}),
+    }
+    query = urlencode({"name": "nbkp", **permissions})
+    return f"{_service(sync, config).url}/settings/personal-access-tokens/new?{query}"
+
+
+def _host(service: GithubService) -> str:
+    return urlsplit(service.url).hostname or ""
+
+
+def _repository_url(
+    full_name: str,
+    sync: GithubSyncConfig,
+    service: GithubService,
+) -> str:
+    return (
+        f"{ssh_address(service)}:{full_name}.git"
+        if sync.protocol == "ssh"
+        else f"{service.url}/{full_name}.git"
     )
 
 
@@ -111,11 +152,10 @@ def mirror_accounts(
         listed = list_repositories(service.url, token, sync.owners)
     except GithubApiError as e:
         raise GithubListingError(e.detail) from e
-    host = urlsplit(service.url).hostname or ""
     repositories = [
         Repository(
-            url=f"{service.url}/{repository.full_name}.git",
-            mirror_path=f"{host}/{repository.full_name}.git",
+            url=_repository_url(repository.full_name, sync, service),
+            mirror_path=f"{_host(service)}/{repository.full_name}.git",
         )
         for repository in listed
         if _is_wanted(repository, sync)
@@ -132,7 +172,7 @@ def mirror_accounts(
         sign_in=(
             SignIn(server=service.url, username=_USERNAME, password=SecretStr(token))
             # A preview signs in to nothing.
-            if token is not None and not dry_run
+            if token is not None and not dry_run and sync.protocol == "https"
             else None
         ),
         on_output=on_output,
@@ -150,9 +190,10 @@ def check_service(
     run: VolumeCommandRunner = run_on_volume,
 ) -> ServiceAnswer:
     """
-    Return whether GitHub answers, here and on the volumes' host, and takes the token.
+    Return whether GitHub answers, here and on the volumes' host, and lets nbkp in.
 
-    Without *credential_fn*, only whether it answers.
+    That is with the token here, unless there is no *credential_fn* to get it, and over
+    SSH, with the key of that host.
     """
     if not has_client():
         return ServiceAnswer(ServiceState.EXTRA_MISSING)
@@ -162,11 +203,18 @@ def check_service(
     except GithubApiError as e:
         return ServiceAnswer(e.state, e.detail)
     volume = host_volume(sync, config)
+    if sync.protocol == "ssh":
+        return check_ssh_sign_in(
+            _repository_url(_ANY_REPOSITORY, sync, service),
+            volume,
+            resolved_endpoints,
+            run=run,
+        )
     return ServiceAnswer.reachable(
         # A host may be cut off from what this machine reaches.
         answers=not isinstance(volume, RemoteVolume)
         or a_server_answers(
-            [f"{service.url}/nbkp/reachable"],
+            [_repository_url(_ANY_REPOSITORY, sync, service)],
             volume,
             resolved_endpoints,
             run=run,

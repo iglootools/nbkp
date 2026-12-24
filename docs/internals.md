@@ -1227,8 +1227,8 @@ from GitHub's API.
 
 - **Listing runs on the orchestrator**, with
   [PyGithub](https://github.com/PyGithub/PyGithub), so a remote host needs only
-  `git`. PyGithub comes with the optional extra `nbkp[github]`. Without it, the
-  sync gets `ENGINE_EXTRA_MISSING`, and the others run.
+  `git` and `ssh`. PyGithub comes with the optional extra `nbkp[github]`.
+  Without it, the sync gets `ENGINE_EXTRA_MISSING`, and the others run.
 - **An owner takes one of three requests.** The listing of a user has public
   repositories only, even with that user's token. So the token's own account is
   listed with the request for the signed-in user, and an organization with its
@@ -1240,8 +1240,13 @@ from GitHub's API.
 - **No answer or a refusal.** A connection that fails and a server error give
   `SERVICE_UNAVAILABLE`, an inactive error. Any other error, such as a token
   that expired, gives `SERVICE_REFUSED`, which fails the run once the other
-  syncs have run. For a remote destination, the host is asked too, with
-  `reachable.sh`.
+  syncs have run. The host that clones is asked too.
+- **SSH by default.** The token then only lists the repositories: it needs no
+  access to the code, and never leaves the orchestrator. `signs_in.sh` asks for
+  a repository without a prompt, which need not exist. A server that says so has
+  taken the key. An unknown host key or a refused one gives `SERVICE_REFUSED`,
+  since neither will change by itself. Over HTTPS, `reachable.sh` asks a remote
+  host whether it reaches GitHub, and the token goes to git.
 - **An empty list is a failure.** Success would hide a typo in an owner, or a
   token that lost its access.
 

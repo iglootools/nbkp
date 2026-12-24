@@ -50,7 +50,9 @@ behavior.
     only its server gets
 - **GitHub syncs**: mirror every repository of a user or an organization
   (`type: github`), new ones included, without listing them
-  - Private repositories too, with a token from the credential provider
+  - Private repositories too. A token from the credential provider lists them
+    and needs no access to the code: git clones with your SSH key, or with the
+    token if you prefer
   - Patterns leave repositories out, and forks can be
   - Mirrors work as those of git syncs
 - **All direction combinations**: local-to-local, local-to-remote,
