@@ -451,6 +451,7 @@ set, inline filters are applied first.
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `type` | `"git"` | `"git"` | What moves the data: git |
 | `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
+| `exclude` | list of strings | `[]` | Folders below `source` to leave out, with every repository in them, as patterns such as `["vendor", "*-archive", "work/old"]` |
 | `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
 | `username` | string | `"git"` | User name sent with the credential. Most servers accept any with a token |
 
@@ -469,6 +470,7 @@ syncs:
   projects:
     type: git
     source: laptop-projects
+    exclude: [vendor, "*-archive", work/old]
     destination: project-mirrors
 ```
 
@@ -479,6 +481,13 @@ syncs:
   last, are left out: use an rsync sync if they matter. It finds the working copies, and
   the bare repositories whose name ends in `.git`. Linked worktrees and submodules are
   not looked for.
+- **`exclude` leaves out folders below the `source`**, with every repository in them:
+  - `vendor` is any folder of that name, at any depth, and `/vendor` only the one at
+    the top. A pattern with a slash in it, such as `work/old`, is the path from the
+    `source`.
+  - `*` stands for any characters, `?` for one, and `[ab]` for one of those. Upper and
+    lower case differ.
+  - A mirror made before you excluded its repository is kept, as if it were gone.
 - **A mirror follows its repository**, deleted branches and rewritten history included.
   Use a destination with snapshots, btrfs or hard-link, to keep what was there before.
 - **The mirror of a repository that is gone is kept**, and the run says so: delete it

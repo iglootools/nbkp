@@ -2,13 +2,16 @@
 # Mirrors git repositories into a directory, each as a bare repository that holds every
 # ref of the original. Runs on the host of the volumes.
 #
-# Usage: mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME SOURCE [URL PATH]...
+# Usage: mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME "" [URL PATH]...
+#        mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME SOURCE [EXCLUDE]...
 #
 #   MODE            "run", or "preview" to say what a run would do and change nothing
 #   DEST            the directory the mirrors go into
 #   PREVIOUS        where the previous mirrors are, for a DEST that starts empty, or ""
 #   CREDENTIAL_URL  the only place that gets USERNAME and $NBKP_GIT_PASSWORD, or ""
-#   SOURCE          mirror every repository below this directory, or ""
+#   SOURCE          mirror every repository below this directory
+#   EXCLUDE         a directory to leave out, with all that is below: a pattern of its
+#                   name or, with a slash other than at the end, of its path below SOURCE
 #   URL PATH        a repository, and the path of its mirror below DEST
 #
 # A repository that fails does not keep the others from being mirrored. Exits 1 then.
@@ -67,6 +70,25 @@ repositories_below() {
   find "$1/." -type d -name '*.git' -prune -print
 }
 
+# Prints the repositories to mirror below SOURCE, in the same way. Its arguments are the
+# EXCLUDE patterns. A directory they match is not entered, so it may be unreadable.
+source_repositories() {
+  # From inside, so that no part of SOURCE itself is read as a pattern.
+  cd "$source" || return 1
+  for pattern do
+    shift
+    pattern=${pattern%/}
+    case $pattern in
+    */*) set -- "$@" -o -path "./${pattern#/}" ;;
+    *) set -- "$@" -o -name "$pattern" ;;
+    esac
+  done
+  # A pattern such as ".*" is not about SOURCE, nor about what makes a repository one.
+  # The "! -type d", never true here, is for the patterns to follow.
+  find . -type d ! -name . ! -name .git \( ! -type d "$@" \) -prune \
+    -o -type d -name '*.git' -prune -print
+}
+
 # Copies the previous mirrors, so that the new ones only fetch what changed. git
 # hard-links their objects, whose files it never edits.
 start_from_previous() {
@@ -117,10 +139,11 @@ fi
 
 unreadable=
 if [ -n "$source" ]; then
-  found=$(repositories_below "$source") || unreadable=yes
+  found=$(source_repositories "$@") || unreadable=yes
   while IFS= read -r repository; do
     [ -n "$repository" ] || continue
-    path=${repository#"$source/./"}
+    path=${repository#./}
+    repository=$source/$path
     case $path in
     # A working copy: its mirror is named after the directory that holds it.
     .git) path=repository.git ;;
@@ -137,7 +160,7 @@ if [ -n "$source" ]; then
 $found
 EOF
 fi
-while [ $# -gt 0 ]; do
+while [ -z "$source" ] && [ $# -gt 0 ]; do
   mirror "$1" "$2"
   shift 2
 done
@@ -150,7 +173,7 @@ if [ -d "$kept" ]; then
     path=${repository#"$kept/./"}
     case "$newline$mirrored" in
     *"$newline$path$newline"*) ;;
-    *) [ -z "$path" ] || echo "kept $path, which is no longer in the source" ;;
+    *) [ -z "$path" ] || echo "kept $path, which the sync no longer mirrors" ;;
     esac
   done <<EOF
 $found

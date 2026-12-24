@@ -82,7 +82,7 @@ def test_each_server_is_asked_once_and_the_host_itself_never() -> None:
 def test_kept_mirrors_are_read_from_the_output() -> None:
     output = (
         "updating a.git\n"
-        "kept b c.git, which is no longer in the source\n"
-        "kept d.git, which is no longer in the source\n"
+        "kept b c.git, which the sync no longer mirrors\n"
+        "kept d.git, which the sync no longer mirrors\n"
     )
     assert kept_mirrors(output) == ("b c.git", "d.git")

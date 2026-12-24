@@ -40,7 +40,7 @@ behavior.
     system keyring (`credentials`). They reach only that command, are never on a
     command line, and are masked in its output
 - **Git syncs**: mirror git repositories (`type: git`), from a list of URLs or
-  every repository below a directory
+  every repository below a directory, except in the folders you exclude
   - A mirror has every branch, tag and other ref with their history, and only
     fetches what changed. Snapshots, btrfs or hard-link, keep what was rewritten
     or deleted since

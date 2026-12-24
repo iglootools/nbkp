@@ -203,6 +203,7 @@ syncs:
   projects:
     type: git
     source: laptop-projects
+    exclude: [vendor, "*-archive", work/old]
     destination: project-mirrors
 ```
 
@@ -213,6 +214,13 @@ syncs:
   last, are left out: use an rsync sync if they matter. It finds the working copies, and
   the bare repositories whose name ends in `.git`. Linked worktrees and submodules are
   not looked for.
+- **`exclude` leaves out folders below the `source`**, with every repository in them:
+  - `vendor` is any folder of that name, at any depth, and `/vendor` only the one at
+    the top. A pattern with a slash in it, such as `work/old`, is the path from the
+    `source`.
+  - `*` stands for any characters, `?` for one, and `[ab]` for one of those. Upper and
+    lower case differ.
+  - A mirror made before you excluded its repository is kept, as if it were gone.
 - **A mirror follows its repository**, deleted branches and rewritten history included.
   Use a destination with snapshots, btrfs or hard-link, to keep what was there before.
 - **The mirror of a repository that is gone is kept**, and the run says so: delete it

@@ -105,6 +105,13 @@ class GitSyncConfig(HostSyncConfig):
             " `git@example.com:notes.git`"
         ),
     )
+    exclude: list[Annotated[str, Field(pattern=r"[^/]")]] = Field(
+        default_factory=list,
+        description=(
+            "Folders below `source` to leave out, with every repository in them, as"
+            ' patterns such as `["vendor", "*-archive", "work/old"]`'
+        ),
+    )
     destination: str = Field(
         ...,
         min_length=1,
@@ -143,6 +150,8 @@ class GitSyncConfig(HostSyncConfig):
         """Check that the sync says what to mirror, and each mirror has its place."""
         if (self.source is None) == (not self.repositories):
             raise config_error(ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR)
+        if self.exclude and self.source is None:
+            raise config_error(ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE)
         # Compared without case, as some filesystems do.
         paths = sorted(url.mirror_path.casefold() for url in self.urls)
         shared = [path for path, same in groupby(paths) if len([*same]) > 1]

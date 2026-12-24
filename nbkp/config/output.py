@@ -359,6 +359,7 @@ type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_GIT_URL,
     ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD,
     ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR,
+    ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE,
     ConfigValidationErrorKind.GIT_SHARED_MIRROR,
     ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
 ]
@@ -380,6 +381,11 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
             )
         case ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR:
             return "a git sync needs either 'repositories' or a 'source'"
+        case ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE:
+            return (
+                "'exclude' is only for the repositories below a 'source': take what"
+                " you do not want out of 'repositories' instead"
+            )
         case ConfigValidationErrorKind.GIT_SHARED_MIRROR:
             return (
                 "several repositories would have the same mirror"
@@ -472,6 +478,7 @@ def format_validation_problem(
             ConfigValidationErrorKind.INVALID_GIT_URL
             | ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD
             | ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR
+            | ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE
             | ConfigValidationErrorKind.GIT_SHARED_MIRROR
             | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
         ):

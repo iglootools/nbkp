@@ -72,8 +72,9 @@ def describe_mirroring(
     )
     destination = _destination_path(sync, config, dest_suffix)
     source = _source_path(sync, config)
+    but = f", except {', '.join(sync.exclude)}," if sync.exclude else ""
     return (
-        (f"mirror the git repositories below {source} into {destination}{host}",)
+        (f"mirror the git repositories below {source}{but} into {destination}{host}",)
         if source is not None
         else tuple(
             f"mirror {url} into {destination}/{parsed.mirror_path}{host}"
@@ -120,6 +121,7 @@ def mirror(
             sync.urls[0].origin if credential_id is not None else "",
             sync.username,
             _source_path(sync, config) or "",
+            *sync.exclude,
             *(
                 arg
                 for url, parsed in zip(sync.repositories, sync.urls, strict=True)
@@ -140,7 +142,7 @@ def mirror(
 
 # As mirror.sh words it, in lines of their own.
 _KEPT_PREFIX = "kept "
-_KEPT_SUFFIX = ", which is no longer in the source"
+_KEPT_SUFFIX = ", which the sync no longer mirrors"
 
 
 def kept_mirrors(output: str) -> tuple[str, ...]:

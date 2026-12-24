@@ -297,7 +297,7 @@ def sync_warning_message(warning: SyncWarning) -> str:
             shown = ", ".join(mirrors[:_MIRRORS_SHOWN])
             more = len(mirrors) - _MIRRORS_SHOWN
             return (
-                "Kept the mirrors of repositories that are no longer in the source:"
+                "Kept the mirrors of repositories that the sync no longer mirrors:"
                 f" {shown}{f' and {more} more' if more > 0 else ''}. Delete those you"
                 " do not want any more"
             )

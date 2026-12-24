@@ -167,6 +167,83 @@ def test_every_repository_below_a_source_is_mirrored(tmp_path: Path) -> None:
     assert _git(mirrors / "work" / "my app.git", "rev-parse", "HEAD") == commit
 
 
+@pytest.mark.parametrize(
+    ("exclude", "left_out"),
+    [
+        ([], set()),
+        (["vendor"], {"vendor/a", "work/vendor/deep/b"}),
+        (["/vendor/"], {"vendor/a"}),
+        (["work/vendor"], {"work/vendor/deep/b"}),
+        (["*-old", "[x-z]*"], {"work/app-old", "work/app-old/nested", "zoo"}),
+        (["app"], {"work/app"}),
+        (["App", "wor", "ork/app", "deep/b"], set()),
+        # Neither the source itself nor the .git of a working copy is a match.
+        ([".*"], {".hidden/c"}),
+    ],
+)
+def test_excluded_folders_are_left_out(
+    tmp_path: Path,
+    exclude: list[str],
+    left_out: set[str],
+) -> None:
+    everything = {
+        ".hidden/c",
+        "vendor/a",
+        "work/app",
+        "work/app-old",
+        "work/app-old/nested",
+        "work/vendor/deep/b",
+        "zoo",
+    }
+    sync = GitSyncConfig(
+        slug="s",
+        source="projects",
+        destination="mirrors",
+        exclude=exclude,
+    )
+    config = _config(tmp_path, sync)
+    for repository in sorted(everything):
+        _commit(tmp_path / "v" / "projects" / repository, "first")
+
+    preview = _run(config, tmp_path, dry_run=True)
+    result = _run(config, tmp_path)
+
+    assert result.success, result.output
+    mirrors = tmp_path / "v" / "mirrors"
+    mirrored = {
+        str(p.relative_to(mirrors)).removesuffix(".git") for p in mirrors.rglob("*.git")
+    }
+    assert mirrored == everything - left_out
+    assert preview.output.count("would clone") == len(mirrored)
+
+
+def test_a_folder_that_cannot_be_read_can_be_excluded(tmp_path: Path) -> None:
+    sync = GitSyncConfig(
+        slug="s",
+        source="projects",
+        destination="mirrors",
+        exclude=["private"],
+    )
+    config = _config(tmp_path, sync)
+    _commit(tmp_path / "v" / "projects" / "a", "first")
+    private = tmp_path / "v" / "projects" / "private"
+    private.mkdir(mode=0)
+
+    try:
+        with_exclude = _run(config, tmp_path)
+        without = _run(
+            config.model_copy(
+                update={"syncs": {"s": sync.model_copy(update={"exclude": []})}},
+            ),
+            tmp_path,
+        )
+    finally:
+        private.chmod(0o700)
+
+    assert with_exclude.success, with_exclude.output
+    assert not without.success
+
+
 def test_a_mirror_shares_no_file_with_its_repository(tmp_path: Path) -> None:
     repository = tmp_path / "origin"
     _commit(repository, "first")

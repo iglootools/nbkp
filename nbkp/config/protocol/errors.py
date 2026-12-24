@@ -34,6 +34,7 @@ class ConfigValidationErrorKind(StrEnum):
     INVALID_GIT_URL = "invalid-git-url"
     GIT_URL_WITH_PASSWORD = "git-url-with-password"  # noqa: S105 -- an error kind, not a secret
     GIT_WHAT_TO_MIRROR = "git-what-to-mirror"
+    GIT_EXCLUDE_WITHOUT_SOURCE = "git-exclude-without-source"
     GIT_SHARED_MIRROR = "git-shared-mirror"
     GIT_CREDENTIAL_SERVER = "git-credential-server"
     SHARED_DESTINATION = "shared-destination"

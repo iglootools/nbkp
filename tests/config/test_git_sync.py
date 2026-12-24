@@ -104,6 +104,11 @@ def test_it_mirrors_either_a_list_or_a_source(what: dict[str, Any]) -> None:
     assert kind == ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR
 
 
+def test_only_what_is_below_a_source_can_be_excluded() -> None:
+    kind, _ = _problem(_raw({"repositories": [_NBKP], "exclude": ["nbkp"]}))
+    assert kind == ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE
+
+
 def test_two_repositories_cannot_share_a_mirror() -> None:
     kind, message = _problem(
         _raw({"repositories": [_NBKP, "git@github.com:Iglootools/nbkp"]}),
