@@ -9,7 +9,7 @@ from nbkp.config import Config, LocalVolume, RemoteVolume, SyncConfig, Volume
 from nbkp.fsprotocol import LATEST_LINK, Snapshot
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     NoLatestSnapshot,
     create_snapshot_timestamp,
     destination_volume,
@@ -19,7 +19,7 @@ from nbkp.snapshots.common import (
     resolve_dest_path,
     snapshots_dir,
 )
-from nbkp.snapshots.errors import (
+from nbkp.snapshotengine.errors import (
     SnapshotOp,
     SnapshotOperationError,
     local_fs_op,

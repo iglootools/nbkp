@@ -6,7 +6,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
 )
 from nbkp.config import Config
-from nbkp.snapshots.errors import SnapshotOp
+from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.testkit.results import snapshots_path
 
 

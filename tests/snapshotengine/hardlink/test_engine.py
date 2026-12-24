@@ -14,12 +14,12 @@ from nbkp.config import (
     SshEndpoint,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     delete_snapshot,

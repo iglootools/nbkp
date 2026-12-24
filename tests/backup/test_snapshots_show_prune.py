@@ -27,7 +27,7 @@ from nbkp.preflight import (
     SyncStatus,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots.errors import SnapshotOp
+from nbkp.snapshotengine.errors import SnapshotOp
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.preflight import (
     destination_status,

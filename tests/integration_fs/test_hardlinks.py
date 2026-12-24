@@ -14,14 +14,14 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
     list_snapshots,
     update_latest_symlink,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     delete_snapshot,

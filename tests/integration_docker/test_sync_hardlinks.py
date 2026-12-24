@@ -17,13 +17,13 @@ from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     prune_snapshots,

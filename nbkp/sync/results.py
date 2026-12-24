@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
 from nbkp.policy import Severity, Strictness, classify_severity
 from nbkp.preflight import SyncErrorKind
-from nbkp.snapshots.errors import (
+from nbkp.snapshotengine.errors import (
     SnapshotOp,
     SnapshotOperationError,
     SnapshotOutOfOrderError,

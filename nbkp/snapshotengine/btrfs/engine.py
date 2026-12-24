@@ -6,14 +6,14 @@ from nbkp.config import Config, SyncConfig, Volume
 from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     destination_volume,
     prune_oldest_snapshots,
     resolve_dest_path,
     snapshots_dir,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError, run_checked
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError, run_checked
 
 
 def create_snapshot(

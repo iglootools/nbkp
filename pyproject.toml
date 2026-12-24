@@ -317,7 +317,7 @@ layers = [
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight",
-  "nbkp.disks | nbkp.snapshots | nbkp.syncengine",
+  "nbkp.disks | nbkp.snapshotengine | nbkp.syncengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
   "nbkp.policy | nbkp.fsprotocol | nbkp.runlock",
@@ -344,6 +344,15 @@ layers = [
   "paths | process | script | service",
   "masking",
 ]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Snapshot engines do not import each other"
+type = "layers"
+# Keeps each engine readable, and removable, on its own: they share only the modules
+# below them. Exhaustive, so a new engine must take its place here, beside the others.
+containers = ["nbkp.snapshotengine"]
+layers = ["btrfs | hardlink", "output", "common", "errors"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

@@ -2,9 +2,9 @@
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import Snapshot
-from nbkp.snapshots.btrfs import create_snapshot
-from nbkp.snapshots.common import ensure_after_latest
-from nbkp.snapshots.errors import SnapshotOp
+from nbkp.snapshotengine.btrfs.engine import create_snapshot
+from nbkp.snapshotengine.common import ensure_after_latest
+from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.modes.common import RunContext
 
 
@@ -16,9 +16,9 @@ def take_btrfs_snapshot(
     """
     Snapshot ``staging/`` read-only, named from the clock, and return its path.
 
-    Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
+    Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the snapshot
     would not come after *latest* (see
-    :func:`~nbkp.snapshots.common.ensure_after_latest`), or cannot be taken.
+    :func:`~nbkp.snapshotengine.common.ensure_after_latest`), or cannot be taken.
     """
     now = ctx.clock()
     ensure_after_latest(
@@ -48,7 +48,7 @@ def check_btrfs_snapshot(
     Check that a snapshot taken now would come after *latest*; it only reads.
 
     A dry run checks it so that it does not report success for a run that will be
-    refused. Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when it
+    refused. Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when it
     would not.
     """
     ensure_after_latest(

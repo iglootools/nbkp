@@ -25,11 +25,11 @@ from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BTRFS_PATH
-from nbkp.snapshots.btrfs import (
+from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
     prune_snapshots,
 )
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
     update_latest_symlink,

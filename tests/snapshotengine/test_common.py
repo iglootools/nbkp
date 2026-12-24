@@ -1,4 +1,4 @@
-"""Tests for nbkp.snapshots.common (shared snapshot helpers)."""
+"""Tests for nbkp.snapshotengine.common (shared snapshot helpers)."""
 
 import errno
 import os
@@ -22,7 +22,7 @@ from nbkp.config import (
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     NoLatestSnapshot,
     create_snapshot_timestamp,
     list_snapshots,
@@ -31,8 +31,8 @@ from nbkp.snapshots.common import (
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     delete_snapshot as hl_delete_snapshot,
     prune_snapshots as hl_prune_snapshots,
 )

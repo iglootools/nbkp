@@ -11,15 +11,15 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.btrfs import delete_snapshot as btrfs_delete_snapshot
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.btrfs.engine import delete_snapshot as btrfs_delete_snapshot
+from nbkp.snapshotengine.common import (
     DeleteSnapshotFn,
     delete_snapshots,
     find_prunable_snapshots,
     list_snapshots,
 )
-from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.snapshots.hardlinks import delete_snapshot as hl_delete_snapshot
+from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
+from nbkp.snapshotengine.hardlink.engine import delete_snapshot as hl_delete_snapshot
 
 
 def _config_skip_reason(dst_ep: SyncEndpoint | None) -> SnapshotSkipReason | None:

@@ -10,13 +10,16 @@ from nbkp.config import (
     RsyncSyncConfig,
     SshEndpoint,
 )
-from nbkp.snapshots.btrfs import (
+from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
     delete_snapshot,
     prune_snapshots,
 )
-from nbkp.snapshots.common import create_snapshot_timestamp, find_prunable_snapshots
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.common import (
+    create_snapshot_timestamp,
+    find_prunable_snapshots,
+)
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
 

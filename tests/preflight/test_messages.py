@@ -14,8 +14,8 @@ from nbkp.preflight import (
 from nbkp.preflight.output import format_problem, format_problems
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.ssh import SshEndpointWarningKind
-from nbkp.snapshots.errors import SnapshotOp
-from nbkp.snapshots.output import format_operation
+from nbkp.snapshotengine.errors import SnapshotOp
+from nbkp.snapshotengine.output import format_operation
 
 _PREFLIGHT_KINDS: list[type[StrEnum]] = [
     VolumeErrorKind,

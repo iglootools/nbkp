@@ -11,7 +11,7 @@ from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
-from nbkp.snapshots.errors import SnapshotOperationError
+from nbkp.snapshotengine.errors import SnapshotOperationError
 from nbkp.sync.results import (
     SnapshotFailure,
     SyncFailureKind,

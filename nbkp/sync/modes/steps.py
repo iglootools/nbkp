@@ -15,10 +15,10 @@ from typing import Protocol
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import STAGING_DIR, Snapshot
-from nbkp.snapshots.btrfs import prune_snapshots as btrfs_prune_snapshots
-from nbkp.snapshots.common import PruneSnapshotsFn, update_latest_symlink
-from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.snapshots.hardlinks import prune_snapshots as hl_prune_snapshots
+from nbkp.snapshotengine.btrfs.engine import prune_snapshots as btrfs_prune_snapshots
+from nbkp.snapshotengine.common import PruneSnapshotsFn, update_latest_symlink
+from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
+from nbkp.snapshotengine.hardlink.engine import prune_snapshots as hl_prune_snapshots
 from nbkp.sync.modes.btrfs import check_btrfs_snapshot, take_btrfs_snapshot
 from nbkp.sync.modes.common import (
     RunContext,
@@ -85,8 +85,8 @@ class SyncSteps(Protocol):
         """
         Return the new hard-link snapshot's directory, created unless previewed.
 
-        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
-        would not come after *latest*, or cannot be created.
+        Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
+        snapshot would not come after *latest*, or cannot be created.
         """
         ...
 
@@ -108,8 +108,8 @@ class SyncSteps(Protocol):
         """
         Snapshot ``staging/`` read-only, and return its path; ``None`` when previewed.
 
-        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
-        would not come after *latest*, or cannot be taken.
+        Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
+        snapshot would not come after *latest*, or cannot be taken.
         """
         ...
 
@@ -122,7 +122,8 @@ class SyncSteps(Protocol):
         """
         Point ``latest`` at *snapshot_path*; return whether it was.
 
-        Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when it fails.
+        Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when it
+        fails.
         """
         ...
 
