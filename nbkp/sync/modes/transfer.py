@@ -1,6 +1,14 @@
 """The transfer of a sync: running its engine, whichever it is."""
 
-from nbkp.config import CommandSyncConfig, GitSyncConfig, RsyncSyncConfig, SyncConfig
+from functools import partial
+
+from nbkp.config import (
+    CommandSyncConfig,
+    GithubSyncConfig,
+    GitSyncConfig,
+    RsyncSyncConfig,
+    SyncConfig,
+)
 from nbkp.credentials import CredentialError
 from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.remote.errors import ssh_connection_errors
@@ -15,6 +23,7 @@ from nbkp.sync.results import (
 from nbkp.syncengine.command.command import run_command
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
+from nbkp.syncengine.github.engine import GithubListingError, mirror_accounts
 
 
 def transfer_step(
@@ -46,8 +55,8 @@ def transfer_step(
             return Transfer(None, (SyncWarning(kind=SyncWarningKind.NOT_PREVIEWED),))
         case CommandSyncConfig():
             return _command_step(sync, ctx, dry_run=dry_run)
-        case GitSyncConfig():
-            return _git_step(
+        case GitSyncConfig() | GithubSyncConfig():
+            return _mirror_step(
                 sync,
                 ctx,
                 dest_suffix=dest_suffix,
@@ -98,8 +107,8 @@ def _command_step(
         return Transfer(proc)
 
 
-def _git_step(
-    sync: GitSyncConfig,
+def _mirror_step(
+    sync: GitSyncConfig | GithubSyncConfig,
     ctx: RunContext,
     *,
     dest_suffix: str | None,
@@ -107,10 +116,13 @@ def _git_step(
     dry_run: bool,
 ) -> Transfer | SyncResult:
     """Mirror the repositories, or only list them when *dry_run*."""
+    match sync:
+        case GitSyncConfig():
+            run = partial(mirror, sync, ctx.config)
+        case GithubSyncConfig():
+            run = partial(mirror_accounts, sync, ctx.config)
     try:
-        proc = mirror(
-            sync,
-            ctx.config,
+        proc = run(
             dry_run=dry_run,
             dest_suffix=dest_suffix,
             link_dest=link_dest,
@@ -121,6 +133,12 @@ def _git_step(
         )
     except CredentialError as e:
         return _credential_failure(sync, e)
+    except GithubListingError as e:
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.LISTING,
+            transport_error=str(e),
+        )
     except ssh_connection_errors() as e:
         return SyncResult.failed(
             sync.slug,

@@ -1,6 +1,11 @@
 """Fixes for sync errors."""
 
-from nbkp.config import BaseSyncConfig, CommandSyncConfig, GitSyncConfig
+from nbkp.config import (
+    BaseSyncConfig,
+    CommandSyncConfig,
+    GithubSyncConfig,
+    GitSyncConfig,
+)
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
     LATEST_LINK,
@@ -16,6 +21,7 @@ from nbkp.preflight.output.remediation.common import (
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.ssh import wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
+from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.host import host_volume
 
@@ -27,12 +33,14 @@ def format_sync_error_fix(
     *,
     missing_programs: tuple[str, ...] = (),
     missing_credentials: tuple[str, ...] = (),
+    service_refusal: str = "",
 ) -> Lines:
     """
     Return the fix for the sync-level error *error* on *sync*.
 
-    *missing_programs* are those its host lacks, and *missing_credentials* the ids the
-    credential provider gives no secret for.
+    *missing_programs* are those its host lacks, *missing_credentials* the ids the
+    credential provider gives no secret for, and *service_refusal* what the service it
+    talks to said.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -76,6 +84,25 @@ def format_sync_error_fix(
                 ),
                 *credential_lines(missing_credentials, ctx),
             ]
+        case SyncErrorKind.SERVICE_REFUSED:
+            return [
+                format_line(
+                    FIX,
+                    "The service this sync talks to answers, but refuses: ",
+                    service_refusal or "it gave no reason",
+                ),
+                *_service_refused_fix(sync, ctx),
+            ]
+        case SyncErrorKind.ENGINE_EXTRA_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "Install nbkp with the package this sync needs. Name the extras you"
+                    " already use too, or they are removed. Until then, `nbkp run`"
+                    " skips this sync and fails once the others have run:",
+                ),
+                format_command(f"uv tool install 'nbkp[{required_extra(sync)}]'"),
+            ]
         case SyncErrorKind.SERVICE_UNAVAILABLE:
             return _service_unavailable_fix(sync, ctx)
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
@@ -113,6 +140,22 @@ def format_sync_error_fix(
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
 
 
+def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    ids = ctx.config.credential_ids_of(sync)
+    return (
+        [
+            format_line(
+                FIX,
+                "Check that the token has not expired and may read what is backed up."
+                " Store a new one under the same id:",
+            ),
+            *credential_lines(ids, ctx),
+        ]
+        if ids
+        else []
+    )
+
+
 def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
     match sync:
@@ -122,6 +165,10 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
         case GitSyncConfig():
             volume = host_volume(sync, ctx.config)
             checks = [["git", "ls-remote", url, "HEAD"] for url in server_urls(sync)]
+        case GithubSyncConfig():
+            volume = host_volume(sync, ctx.config)
+            url = ctx.config.services[sync.service].url
+            checks = [["curl", "-sSI", url]]
         case _:
             return []
     return [

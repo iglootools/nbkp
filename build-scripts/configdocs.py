@@ -32,9 +32,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from rich.console import Console
 
+from nbkp.config.protocol.service import GithubService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
     CommandSyncConfig,
+    GithubSyncConfig,
     GitSyncConfig,
     RsyncOptions,
     RsyncSyncConfig,
@@ -116,11 +118,14 @@ ssh-endpoints:
 volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
+services:
+  <slug>: <GithubService>
+
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <RsyncSyncConfig | GitSyncConfig | CommandSyncConfig>
+  <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -154,7 +159,7 @@ during a single run."""
 
 _CREDENTIAL_PROVIDER_NOTES = """\
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
-encrypted volume, a git sync's `credential-id`,
+encrypted volume, the `credential-id` of a service or a git sync,
 or a value of a command sync's `credentials`:
 
 | Field | Type | Default | Description |
@@ -237,6 +242,54 @@ syncs:
   `allow-remote: true`.
 - **Git LFS files are not mirrored**: a mirror has only the pointers to them.
 - `nbkp sh` does not support git syncs yet."""
+
+_GITHUB_SERVICE_NOTES = """\
+```yaml
+services:
+  my-github:
+    type: github
+    credential-id: github-token
+```
+
+Create a
+[fine-grained access token](https://github.com/settings/personal-access-tokens) for the
+account or organization, with read-only access to **Contents** and **Metadata** for all
+of its repositories. A fine-grained token opens one owner's repositories: use a service
+for each owner, or a classic token with the `repo` scope, which can also write. Store it
+with `keyring set nbkp github-token`, or as your `credential-provider` expects."""
+
+_GITHUB_SYNC_NOTES = """\
+A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
+one needs no change in the configuration:
+
+```yaml
+syncs:
+  github-repos:
+    type: github
+    service: my-github
+    owners: [iglootools]
+    exclude: ["*-archive"]
+    destination: github-mirrors
+```
+
+- **It needs the `github` extra**: `uv tool install 'nbkp[github]'`.
+- **This machine asks GitHub for the list, and the host that holds the destination runs
+  `git`.** So a remote host needs `git` and nothing else.
+- **What it mirrors is what the token can see.** A user in `owners` other than the
+  token's own gives public repositories only.
+- **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they are filed under
+  `github.com/<owner>/<name>.git`, follow their repository, and are kept once it is
+  gone. A renamed repository gets a new mirror, and the old one is kept.
+- **The token reaches a remote host only with `allow-remote: true`.** Without it, such a
+  sync is refused. Either use a service without a token, for public repositories, or
+  mirror to a local volume and carry the mirrors there with an rsync sync.
+- **When GitHub does not answer, the sync is skipped**, like one whose drive is absent.
+  When it refuses the token, such as one that expired, that is an error.
+- **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions
+  or releases.
+- **On a remote host, about a thousand repositories fit in one sync.** For more, split
+  the owners into several syncs.
+- `nbkp sh` does not support GitHub syncs yet."""
 
 _COMMAND_SYNC_NOTES = """\
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -501,7 +554,8 @@ def generate_table(model: type[BaseModel]) -> str:
             *(
                 _table_row(model, name, info)
                 for name, info in model.model_fields.items()
-                if name not in _HIDDEN_FIELDS
+                # A field that only takes null is one this type does without
+                if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
             ),
         ],
     )
@@ -571,6 +625,14 @@ def _sync_endpoints_section() -> str:
     )
 
 
+def _services_section() -> str:
+    return _table_section(
+        "`services.<slug>` — GitHub",
+        GithubService,
+        _GITHUB_SERVICE_NOTES,
+    )
+
+
 def _syncs_section() -> str:
     return _section(
         _table_section(
@@ -594,6 +656,12 @@ def _syncs_section() -> str:
         ),
         "---",
         _table_section(
+            "`syncs.<slug>` — GitHub Sync",
+            GithubSyncConfig,
+            _GITHUB_SYNC_NOTES,
+        ),
+        "---",
+        _table_section(
             "`syncs.<slug>` — Command Sync",
             CommandSyncConfig,
             _COMMAND_SYNC_NOTES,
@@ -608,6 +676,7 @@ def _generate_sections() -> dict[str, str]:
         "CONFIGREF:SSH_ENDPOINTS": _ssh_endpoints_section(),
         "CONFIGREF:VOLUMES": _volumes_section(),
         "CONFIGREF:SYNC_ENDPOINTS": _sync_endpoints_section(),
+        "CONFIGREF:SERVICES": _services_section(),
         "CONFIGREF:SYNCS": _syncs_section(),
     }
 

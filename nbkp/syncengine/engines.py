@@ -1,16 +1,20 @@
 """What nbkp asks of an engine before a run, whichever engine it is."""
 
 from nbkp.config import (
+    BaseSyncConfig,
     CommandSyncConfig,
     Config,
+    GithubSyncConfig,
     GitSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
+from nbkp.credentials import CredentialFn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.git import mirror
+from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 
 
@@ -25,8 +29,15 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
             return command.required_programs(sync)
         case GitSyncConfig():
             return mirror.required_programs(sync)
+        case GithubSyncConfig():
+            return ("git",)
         case RsyncSyncConfig():
             return ()
+
+
+def required_extra(sync: BaseSyncConfig) -> str | None:
+    """Return the optional extra nbkp must be installed with to run *sync*, if any."""
+    return github.EXTRA if isinstance(sync, GithubSyncConfig) else None
 
 
 def has_service_check(sync: SyncConfig) -> bool:
@@ -36,6 +47,8 @@ def has_service_check(sync: SyncConfig) -> bool:
             return bool(sync.available_when)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
+        case GithubSyncConfig():
+            return True
         case RsyncSyncConfig():
             return False
 
@@ -45,9 +58,14 @@ def check_service(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    credential_fn: CredentialFn | None = None,
     run: VolumeCommandRunner = run_on_volume,
 ) -> ServiceAnswer:
-    """Return what the service *sync* talks to answers, as seen from its host."""
+    """
+    Return what the service *sync* talks to answers, as seen from its host.
+
+    Without *credential_fn*, whether it would take the credential is left open.
+    """
     match sync:
         case CommandSyncConfig():
             return ServiceAnswer.reachable(
@@ -60,5 +78,13 @@ def check_service(
             )
         case GitSyncConfig():
             return mirror.check_service(sync, config, resolved_endpoints, run=run)
+        case GithubSyncConfig():
+            return github.check_service(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=credential_fn,
+                run=run,
+            )
         case RsyncSyncConfig():
             return SERVICE_READY

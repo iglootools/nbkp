@@ -10,13 +10,18 @@ class ServiceState(StrEnum):
     READY = "ready"
     NO_ANSWER = "no-answer"
     """Nobody answered, as when offline: expected, like an absent drive."""
+    REFUSED = "refused"
+    """It answered, and said no. Waiting will not change that."""
+    EXTRA_MISSING = "extra-missing"
+    """nbkp lacks the optional package it talks to the service with."""
 
 
 @dataclass(frozen=True)
 class ServiceAnswer:
-    """The state of a service."""
+    """The state of a service, and for a refusal what it said."""
 
     state: ServiceState = ServiceState.READY
+    detail: str = ""
 
     @classmethod
     def reachable(cls, *, answers: bool) -> ServiceAnswer:

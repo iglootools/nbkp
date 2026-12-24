@@ -48,6 +48,11 @@ behavior.
   - A server that does not answer makes the sync inactive, like an absent drive
   - Your own git setup signs in, or a token from the credential provider, which
     only its server gets
+- **GitHub syncs**: mirror every repository of a user or an organization
+  (`type: github`), new ones included, without listing them
+  - Private repositories too, with a token from the credential provider
+  - Patterns leave repositories out, and forks can be
+  - Mirrors work as those of git syncs
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -60,7 +65,7 @@ behavior.
     would execute.
   - A command sync's command is shown but not run, unless its `dry-run-args` say
     how to make it preview its own work.
-  - A git sync lists the repositories it would mirror.
+  - A git or GitHub sync lists the repositories it would mirror.
 - **Real-time progress**: four display modes (none, overall, per-file, full)
 - **Per-sync rsync options**: checksum, compression, custom flags, default
   overrides, extra options, and whether files that vanish from a busy source
@@ -209,11 +214,12 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
   macOS openrsync)
-- **Programs of command and git syncs**: checks that they are installed on the
-  host. A missing one, or a missing rsync, blocks only the syncs that need it
-- **Services that syncs depend on**: checks that a git server answers, or runs a
-  command of yours for a command sync (`available-when`), and skips the sync
-  when it does not
+- **Programs of command, git and GitHub syncs**: checks that they are installed
+  on the host. A missing one, or a missing rsync, blocks only the syncs that
+  need it
+- **Services that syncs depend on**: checks that a git server or GitHub answers,
+  or runs a command of yours for a command sync (`available-when`), and skips
+  the sync when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
@@ -265,8 +271,8 @@ embedding scripts alongside the data they protect.
 - **Full feature parity for rsync syncs**: rsync, SSH options, filters, btrfs
   snapshots, hard-link snapshots, pre-flight checks (sentinels gate syncs
   exactly as in `run`), strictness, dependency ordering, failure propagation
-- **No command or git syncs yet**: a config with an enabled one is refused,
-  naming it
+- **Only rsync syncs yet**: a config with an enabled sync of another type is
+  refused, naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy
   re-enabling
 

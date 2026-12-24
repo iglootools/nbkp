@@ -24,6 +24,7 @@ graph, see [Architecture](./architecture.md).
   - [Outputs](#outputs)
   - [Command Syncs](#command-syncs)
   - [Git Syncs](#git-syncs)
+  - [GitHub Syncs](#github-syncs)
   - [Rsync Defaults](#rsync-defaults)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
@@ -1218,6 +1219,31 @@ It travels as an argument of `sh`, so the host needs nothing but `git`.
   the script reads its message to tell “nobody answered”. A message it does not
   know counts as an answer, so that the sync runs and shows it.
 - **Generated scripts** do not support git syncs yet.
+
+### GitHub Syncs
+
+A GitHub sync (`type: github`) is a git sync whose list of repositories comes
+from GitHub's API.
+
+- **Listing runs on the orchestrator**, with
+  [PyGithub](https://github.com/PyGithub/PyGithub), so a remote host needs only
+  `git`. PyGithub comes with the optional extra `nbkp[github]`. Without it, the
+  sync gets `ENGINE_EXTRA_MISSING`, and the others run.
+- **An owner takes one of three requests.** The listing of a user has public
+  repositories only, even with that user's token. So the token's own account is
+  listed with the request for the signed-in user, and an organization with its
+  own.
+- **Timeouts and retries.** PyGithub retries 10 times by default, and waits as
+  long as a rate limit asks. nbkp retries 3 times and waits 90 seconds at most
+  when listing. In preflight it does not retry, as being offline must be found
+  quickly.
+- **No answer or a refusal.** A connection that fails and a server error give
+  `SERVICE_UNAVAILABLE`, an inactive error. Any other error, such as a token
+  that expired, gives `SERVICE_REFUSED`, which fails the run once the other
+  syncs have run. For a remote destination, the host is asked too, with
+  `reachable.sh`.
+- **An empty list is a failure.** Success would hide a typo in an owner, or a
+  token that lost its access.
 
 ### Rsync Defaults
 

@@ -43,6 +43,12 @@ class SyncErrorKind(enum.StrEnum):
     :func:`~nbkp.preflight.strictness.aborts_run`)."""
     SERVICE_UNAVAILABLE = "service-unavailable"
     """What the sync reads or writes outside the volumes does not answer."""
+    SERVICE_REFUSED = "service-refused"
+    """The service answered, and refused, such as a token that expired. The other syncs
+    can still run."""
+    ENGINE_EXTRA_MISSING = "engine-extra-missing"
+    """nbkp was installed without the optional package this sync's engine needs. The
+    other syncs can still run."""
     CREDENTIAL_UNAVAILABLE = "credential-unavailable"
     """The credential provider does not give a secret this sync needs. As with a
     missing tool, the other syncs can still run."""
@@ -58,6 +64,8 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
     {
         SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
         SyncErrorKind.CREDENTIAL_UNAVAILABLE,
+        SyncErrorKind.SERVICE_REFUSED,
+        SyncErrorKind.ENGINE_EXTRA_MISSING,
     },
 )
 """What only this sync lacks: its errors say nothing about the other syncs."""
@@ -77,6 +85,8 @@ INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
 _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.READY: (),
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
+    ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
+    ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
 }
 
 
@@ -124,6 +134,8 @@ class SyncStatus(BaseModel):
     """The programs a command sync needs that its host lacks."""
     missing_credentials: tuple[str, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
+    service_refusal: str = ""
+    """What the service it talks to said when it refused."""
 
     @property
     def endpoint_statuses(
@@ -244,6 +256,7 @@ class SyncStatus(BaseModel):
             missing_credentials=(
                 service.missing_credentials if service is not None else ()
             ),
+            service_refusal=service.answer.detail if service is not None else "",
         )
 
 

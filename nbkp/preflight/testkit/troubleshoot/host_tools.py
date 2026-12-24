@@ -4,6 +4,8 @@ from nbkp.config import (
     BtrfsSnapshotConfig,
     CommandSyncConfig,
     Config,
+    GithubService,
+    GithubSyncConfig,
     LocalVolume,
     SyncEndpoint,
 )
@@ -378,6 +380,85 @@ CREDENTIAL_MISSING = Scenario(
             destination="dst-credential-missing",
             command=["vdirsyncer", "sync"],
             credentials={"DAV_PASSWORD": "dav-password"},
+        ),
+    ),
+)
+
+
+def _service_refused_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_REFUSED (Layer 4): the other syncs still run.
+    usb20 = volume_status(config, "usb-20", localhost_status(), healthy_caps())
+    return ScenarioStatuses(
+        volumes=(usb20,),
+        syncs=(
+            SyncStatus(
+                slug="service-refused",
+                config=config.syncs["service-refused"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-service-refused",
+                    usb20,
+                ),
+                errors=[SyncErrorKind.SERVICE_REFUSED],
+                service_refusal="Bad credentials (HTTP 401)",
+            ),
+        ),
+    )
+
+
+_GITHUB = GithubService(slug="github", type="github", credential_id="github-token")
+
+SERVICE_REFUSED = Scenario(
+    statuses=_service_refused_statuses,
+    volumes=(LocalVolume(slug="usb-20", path="/mnt/usb-20"),),
+    services=(_GITHUB,),
+    sync_endpoints=(SyncEndpoint(slug="dst-service-refused", volume="usb-20"),),
+    syncs=(
+        GithubSyncConfig(
+            slug="service-refused",
+            service="github",
+            destination="dst-service-refused",
+        ),
+    ),
+)
+
+
+def _engine_extra_missing_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.ENGINE_EXTRA_MISSING (Layer 4): the other syncs still run.
+    usb21 = volume_status(config, "usb-21", localhost_status(), healthy_caps())
+    return ScenarioStatuses(
+        volumes=(usb21,),
+        syncs=(
+            SyncStatus(
+                slug="engine-extra-missing",
+                config=config.syncs["engine-extra-missing"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-engine-extra-missing",
+                    usb21,
+                ),
+                errors=[SyncErrorKind.ENGINE_EXTRA_MISSING],
+            ),
+        ),
+    )
+
+
+ENGINE_EXTRA_MISSING = Scenario(
+    statuses=_engine_extra_missing_statuses,
+    volumes=(LocalVolume(slug="usb-21", path="/mnt/usb-21"),),
+    services=(_GITHUB,),
+    sync_endpoints=(SyncEndpoint(slug="dst-engine-extra-missing", volume="usb-21"),),
+    syncs=(
+        GithubSyncConfig(
+            slug="engine-extra-missing",
+            service="github",
+            destination="dst-engine-extra-missing",
         ),
     ),
 )

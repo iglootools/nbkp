@@ -20,6 +20,7 @@ first config and run it.
 - rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
+- git (only for git and GitHub syncs), on the host that holds their destination
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the
@@ -57,6 +58,7 @@ nbkp ships with optional extras that pull in additional dependencies:
 | Extra | Pulls in | When you need it |
 |---|---|---|
 | `keyring` | `keyring` | Default `credential-provider: keyring` (LUKS passphrases and credentials from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
+| `github` | `PyGithub`, `requests` | GitHub syncs (`type: github`). |
 | `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container. |
 
 Install with a single extra:
@@ -68,7 +70,7 @@ uv tool install 'nbkp[keyring]'
 Install with all extras:
 
 ```bash
-uv tool install 'nbkp[keyring,docker]'
+uv tool install 'nbkp[keyring,github,docker]'
 ```
 
 Add a package to an existing install without reinstalling

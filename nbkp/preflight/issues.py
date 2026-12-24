@@ -50,6 +50,8 @@ class TroubleshootIssue:
     """The programs a command sync needs that its host lacks."""
     missing_credentials: tuple[str, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
+    service_refusal: str = ""
+    """What the service it talks to said when it refused."""
 
 
 @dataclass(frozen=True)

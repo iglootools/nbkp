@@ -409,6 +409,10 @@ def _build_orphan_warnings_section(
             for slug in config.orphan_volumes()
         ],
         *[
+            f"Service '{slug}' is not referenced by any sync"
+            for slug in config.orphan_services()
+        ],
+        *[
             f"Sync endpoint '{slug}' is not referenced by any sync"
             for slug in config.orphan_sync_endpoints()
         ],

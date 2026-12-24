@@ -37,7 +37,9 @@ class SyncFailureKind(StrEnum):
     COMMAND = "command"
     """A command sync's command exited non-zero, or could not be started."""
     GIT = "git"
-    """A git sync could not mirror a repository, or git could not be started."""
+    """A git or GitHub sync could not mirror a repository, or could not start git."""
+    LISTING = "listing"
+    """The repositories of a GitHub sync could not be listed, so nothing ran."""
     SENTINEL_LOST = "sentinel-lost"
     """A command sync's command deleted an endpoint's sentinel."""
     CREDENTIAL = "credential"
@@ -75,6 +77,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.RSYNC: SyncOutcome.FAILED,
     SyncFailureKind.COMMAND: SyncOutcome.FAILED,
     SyncFailureKind.GIT: SyncOutcome.FAILED,
+    SyncFailureKind.LISTING: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
@@ -97,6 +100,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.RSYNC,
         SyncFailureKind.COMMAND,
         SyncFailureKind.GIT,
+        SyncFailureKind.LISTING,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,
         SyncFailureKind.MKDIR,
@@ -137,7 +141,7 @@ class SyncWarningKind(StrEnum):
     """Files vanished from the source during the transfer, which the sync's
     ``vanished-files: warn`` accepts."""
     MIRROR_KEPT = "mirror-kept"
-    """A git sync kept mirrors whose repository is no longer among those it mirrors."""
+    """A git or GitHub sync kept mirrors whose repository is no longer in its source."""
     NOT_PREVIEWED = "not-previewed"
     """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
 
@@ -227,7 +231,7 @@ class SyncResult(BaseModel):
     ``ORPHAN_CLEANUP``), what failed and where."""
     transport_error: str | None = None
     """For an ``RSYNC``, ``COMMAND`` or ``GIT`` failure that kept the engine from
-    running (SSH, spawn), the error's message."""
+    running (SSH, spawn), the error's message. For a ``LISTING`` failure, GitHub's."""
     lost_sentinel: str | None = None
     """For a ``SENTINEL_LOST`` failure, the endpoint and the sentinel it lost."""
     missing_credential: str | None = None

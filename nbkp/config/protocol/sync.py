@@ -11,6 +11,7 @@ from pydantic_core import PydanticCustomError
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
+from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
@@ -129,7 +130,9 @@ class RsyncSyncConfig(BaseSyncConfig):
 
     type: Literal["rsync"] = Field(
         default="rsync",
-        description="What moves the data: `rsync`, the default, `git` or `command`",
+        description=(
+            "What moves the data: `rsync`, the default, `git`, `github` or `command`"
+        ),
     )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
     destination: str = Field(
@@ -315,7 +318,7 @@ class CommandSyncConfig(HostSyncConfig):
 
 
 SyncConfig = Annotated[
-    RsyncSyncConfig | GitSyncConfig | CommandSyncConfig,
+    RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | CommandSyncConfig,
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""

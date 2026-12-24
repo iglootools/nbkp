@@ -34,6 +34,9 @@ dynamic = ["version"]
 # cryptography generates the demo's SSH key (nbkp/remote/testkit/docker.py). paramiko
 # brings it in anyway, but it is imported directly, so its major is bounded here.
 docker = ["docker>=7.2.0,<8.0", "cryptography>=51.0,<52.0"]
+# requests is what PyGithub reports a failed connection with. It is imported directly, so
+# its major is bounded here.
+github = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0"]
 keyring = ["keyring>=25.0,<26.0"]
 
 [project.scripts]
@@ -336,12 +339,24 @@ type = "layers"
 containers = ["nbkp.syncengine"]
 layers = [
   "engines",
+  "github",
   "rsync | command | git",
   "bounded | host",
   "paths | process | script | service",
   "masking",
 ]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Only the GitHub engine imports PyGithub, an optional extra"
+type = "forbidden"
+source_modules = ["nbkp.*"]
+forbidden_modules = ["github", "requests"]
+allow_indirect_imports = true
+ignore_imports = [
+  "nbkp.syncengine.github.api -> github", # the module that wraps it
+  "nbkp.syncengine.github.api -> requests", # the errors PyGithub lets through
+]
 
 [[tool.importlinter.contracts]]
 name = "Other packages import nbkp.config only through the package"

@@ -21,6 +21,8 @@ from nbkp.config.protocol.errors import (
     ReferenceKind,
     config_error,
 )
+from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.service import GithubService
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -259,7 +261,7 @@ def _location_error(
 
 class Config(ConfigModel):
     """
-    A whole nbkp config: credentials, SSH endpoints, volumes, sync endpoints, syncs.
+    A whole nbkp config: credentials, SSH endpoints, volumes, services, syncs.
 
     Each section maps a slug to its entry. Validation fails with a pydantic
     ``ValidationError`` whose ``type`` is a :class:`ConfigValidationErrorKind`
@@ -286,6 +288,7 @@ class Config(ConfigModel):
 
     ssh_endpoints: dict[str, SshEndpoint] = Field(default_factory=dict)
     volumes: dict[str, Volume] = Field(default_factory=dict)
+    services: dict[str, GithubService] = Field(default_factory=dict)
     sync_endpoints: dict[str, SyncEndpoint] = Field(default_factory=dict)
     syncs: dict[str, SyncConfig] = Field(default_factory=dict)
 
@@ -313,6 +316,7 @@ class Config(ConfigModel):
     @field_validator(
         "ssh_endpoints",
         "volumes",
+        "services",
         "sync_endpoints",
         "syncs",
         mode="before",
@@ -346,6 +350,24 @@ class Config(ConfigModel):
             self.sync_endpoints[sync.destination]
             if sync.destination is not None
             else None
+        )
+
+    def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
+        """Return the ids of the credentials *sync* needs, its service's included."""
+        service = (
+            self.services[sync.service] if isinstance(sync, GithubSyncConfig) else None
+        )
+        return tuple(
+            dict.fromkeys(
+                [
+                    *sync.credential_ids,
+                    *(
+                        [service.credential_id]
+                        if service is not None and service.credential_id is not None
+                        else []
+                    ),
+                ],
+            ),
         )
 
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
@@ -385,6 +407,15 @@ class Config(ConfigModel):
         used = {ep.volume for ep in self.sync_endpoints.values()}
         return sorted(set(self.volumes) - used)
 
+    def orphan_services(self) -> list[str]:
+        """Return the slugs of services no sync uses, sorted."""
+        used = {
+            sync.service
+            for sync in self.syncs.values()
+            if isinstance(sync, GithubSyncConfig)
+        }
+        return sorted(set(self.services) - used)
+
     def orphan_sync_endpoints(self) -> list[str]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
         used = {ref for sync in self.syncs.values() for ref in sync.endpoint_slugs}
@@ -407,6 +438,8 @@ class Config(ConfigModel):
                 self._volume_reference_errors,
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
+                self._service_reference_errors,
+                self._github_owner_errors,
                 self._self_sync_errors,
                 self._shared_destination_errors,
                 self._cyclic_dependency_errors,
@@ -477,6 +510,26 @@ class Config(ConfigModel):
                 (ReferenceKind.DESTINATION, sync.destination),
             )
             if ref is not None and ref not in self.sync_endpoints
+        )
+
+    def _service_reference_errors(self) -> Iterator[ValueError]:
+        return (
+            _unknown_reference(ReferenceKind.SERVICE, sync_slug, sync.service)
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, GithubSyncConfig) and sync.service not in self.services
+        )
+
+    def _github_owner_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES,
+                sync=sync_slug,
+                service=sync.service,
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, GithubSyncConfig)
+            and not sync.owners
+            and self.services[sync.service].credential_id is None
         )
 
     def _self_sync_errors(self) -> Iterator[ValueError]:
@@ -584,11 +637,11 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
                 sync=sync_slug,
-                credential_ids=sorted(sync.credential_ids),
+                credential_ids=sorted(self.credential_ids_of(sync)),
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, HostSyncConfig)
-            and sync.credential_ids
+            and self.credential_ids_of(sync)
             and not sync.allow_remote
             and any(self._host_key(ep) for ep in self.endpoints_of(sync))
         )
@@ -627,7 +680,7 @@ class Config(ConfigModel):
                 *(
                     credential_id
                     for sync in self.syncs.values()
-                    for credential_id in sync.credential_ids
+                    for credential_id in self.credential_ids_of(sync)
                 ),
             },
         )

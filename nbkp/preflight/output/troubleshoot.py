@@ -107,6 +107,7 @@ def format_issue_fix(issue: TroubleshootIssue, ctx: TroubleshootContext) -> Line
                 ctx,
                 missing_programs=issue.missing_programs,
                 missing_credentials=issue.missing_credentials,
+                service_refusal=issue.service_refusal,
             )
         case _:
             return []

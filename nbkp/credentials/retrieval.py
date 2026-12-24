@@ -337,7 +337,7 @@ def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
         (credential_id, sync.slug)
         for sync in config.syncs.values()
         if sync.enabled
-        for credential_id in sync.credential_ids
+        for credential_id in config.credential_ids_of(sync)
     ]
     return {
         credential_id: CredentialUses(

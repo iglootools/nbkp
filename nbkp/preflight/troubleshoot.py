@@ -184,6 +184,7 @@ def _sync_issues(
             sync=ss.config,
             missing_programs=ss.missing_programs,
             missing_credentials=ss.missing_credentials,
+            service_refusal=ss.service_refusal,
         )
         for ss in sync_statuses.values()
         for error in ss.errors
