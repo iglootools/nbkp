@@ -72,6 +72,18 @@ name.
   staging/         (all but hard-link — what the sync writes to)
 ```
 
+#### Which engine for which filesystem
+
+| Filesystem | Engine | Why |
+|---|---|---|
+| btrfs | `btrfs` | Atomic, read-only snapshots a normal user can take and delete |
+| ZFS on Linux | `zfs` | The same, once root has delegated the permissions |
+| XFS | `reflink` | It has no snapshots of its own, but can clone files |
+| APFS, on a local macOS volume | `reflink` | Its own snapshots cover a whole volume, not a directory |
+| ext4 and others with hard links | `hard-link` | It needs nothing else of the filesystem |
+| bcachefs | none of its own, `hard-link` works | It is no longer in the kernel, and most distributions do not package it: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+| LVM thin volumes | that of the filesystem on them | A snapshot is a block device to mount, of the whole volume: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+
 #### How each engine works
 
 **Btrfs flow** — Rsync writes to a `staging/` subvolume. After a successful

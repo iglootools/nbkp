@@ -133,6 +133,9 @@ which one to use:
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
 | FAT, exFAT | none | No way to share files: use a plain destination |
 
+bcachefs and LVM thin snapshots were considered and left out:
+[which filesystem uses what, and why](internals.md#which-engine-for-which-filesystem).
+
 - **A complete copy at every step of the graph**: a sync that fails halfway
   leaves a plain directory half-updated, but not the last snapshot, which is
   what later syncs read. This matters most for what comes from a service, since

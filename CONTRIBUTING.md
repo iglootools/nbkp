@@ -33,6 +33,8 @@ describes.
   layering rules import-linter enforces, before moving code or adding a module
 - [docs/internals.md](docs/internals.md) — understand the runtime behavior, the
   decisions behind it, and the external commands nbkp invokes
+- [docs/architecture-decision-record.md](docs/architecture-decision-record.md) —
+  find out what was decided, and why, before arguing it again
 
 ## Reference
 
