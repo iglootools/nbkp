@@ -10,7 +10,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
 )
-from nbkp.sync.rsync import run_rsync
+from nbkp.syncengine.rsync.command import run_rsync
 
 
 def _make_local_config(

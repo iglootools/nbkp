@@ -42,8 +42,8 @@ from nbkp.remote.testkit.docker import (
 from nbkp.remote.testkit.sshexec import (
     run_remote_command as ssh_run_remote,
 )
-from nbkp.sync.rsync import run_rsync
 from nbkp.sync.testkit.seed import create_seed_sentinels
+from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import ssh_exec, ssh_run
 
 

@@ -35,7 +35,7 @@ from nbkp.credentials import CommandFn, PromptFn, run_captured
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.runlock import RunLockFn, hold_run_lock, resolve_run_lock_path
 from nbkp.sync.modes import RsyncRunner
-from nbkp.sync.rsync import run_rsync
+from nbkp.syncengine.rsync.command import run_rsync
 
 
 def utc_now() -> datetime:

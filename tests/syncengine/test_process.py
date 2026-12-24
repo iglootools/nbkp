@@ -1,0 +1,145 @@
+"""Tests for nbkp.syncengine.process: running an engine's command on this machine."""
+
+import os
+import sys
+
+import pytest
+
+from nbkp.syncengine.process import run_local_process, run_streaming
+
+
+class TestRunLocalProcess:
+    def test_captures_stdout_and_stderr_merged(self) -> None:
+        result = run_local_process(_emit_cmd(b"out\r\n", stderr=b"err\n", exit_code=23))
+        assert result.returncode == 23
+        assert result.stdout == "out\nerr\n"
+        assert result.stderr == ""
+
+    def test_keeps_only_the_tail_of_captured_output(self) -> None:
+        """
+        Regression: captured output was kept whole.
+
+        Without a callback (JSON output) rsync ran through ``subprocess.run`` and its
+        output, hundreds of MB with ``--progress per-file``, stayed in memory.
+        """
+        tail_size = 64 * 1024
+        code = f"import sys; sys.stdout.write('x' * {tail_size * 4} + 'end')"
+
+        result = run_local_process([sys.executable, "-c", code])
+
+        assert len(result.stdout) == tail_size
+        assert result.stdout.endswith("end")
+
+    def test_replaces_undecodable_bytes(self) -> None:
+        """Regression: a name not in the locale's encoding aborted the run."""
+        result = run_local_process(_emit_cmd(b"caf\xe9\n", stderr=b"\xff\n"))
+        assert result.stdout == "caf\ufffd\n\ufffd\n"
+
+    def test_streams_output_to_the_callback(self) -> None:
+        chunks: list[str] = []
+
+        result = run_local_process(
+            _emit_cmd(b"sending incremental file list\r\nfile.txt\n"),
+            chunks.append,
+        )
+
+        assert result.returncode == 0
+        assert result.stdout == "sending incremental file list\nfile.txt\n"
+        assert "".join(chunks) == result.stdout
+
+
+def _emit_cmd(data: bytes, *, stderr: bytes = b"", exit_code: int = 0) -> list[str]:
+    """Return a command writing *data* and *stderr* to stdout and stderr, unbuffered."""
+    code = (
+        "import sys\n"
+        f"sys.stdout.buffer.write({data!r}); sys.stdout.flush()\n"
+        f"sys.stderr.buffer.write({stderr!r}); sys.stderr.flush()\n"
+        f"sys.exit({exit_code})\n"
+    )
+    return [sys.executable, "-c", code]
+
+
+class TestRunStreaming:
+    """Chunked reads decode exactly like the ``text=True`` pipe they replaced."""
+
+    def test_translates_newlines_like_a_text_pipe(self) -> None:
+        result = run_streaming(_emit_cmd(b"a\r\nb\rc\n"), lambda _: None)
+        assert result.stdout == "a\nb\nc\n"
+
+    def test_decodes_characters_and_crlf_split_across_reads(self) -> None:
+        chunks: list[str] = []
+        result = run_streaming(
+            _emit_cmd("é\r\n€".encode()),
+            chunks.append,
+            chunk_size=1,
+        )
+        assert result.stdout == "é\n€"
+        # One byte per read: the halves of "é" and of "\r\n" are joined.
+        assert chunks == ["é", "\n", "€"]
+        assert "" not in chunks
+
+    def test_replaces_undecodable_bytes(self) -> None:
+        """Regression: a name not in the locale's encoding aborted the run."""
+        chunks: list[str] = []
+        result = run_streaming(_emit_cmd(b"caf\xe9\n"), chunks.append)
+        assert result.stdout == "caf\ufffd\n"
+        assert "".join(chunks) == result.stdout
+
+    def test_merges_stderr_and_keeps_exit_code(self) -> None:
+        result = run_streaming(
+            _emit_cmd(b"out\n", stderr=b"err\n", exit_code=23),
+            lambda _: None,
+        )
+        assert result.returncode == 23
+        assert result.stdout == "out\nerr\n"
+        assert result.stderr == ""
+
+    def test_kills_the_child_when_forwarding_raises(self) -> None:
+        """
+        Regression: a failing forward left rsync running.
+
+        `nbkp run -p overall | head` left rsync running once echoing its output raised
+        BrokenPipeError.
+        """
+        code = "import os, time\nprint(os.getpid(), flush=True)\ntime.sleep(60)\n"
+        pids: list[int] = []
+
+        def on_output(chunk: str) -> None:
+            pids.append(int(chunk))
+            raise BrokenPipeError
+
+        with pytest.raises(BrokenPipeError):
+            run_streaming([sys.executable, "-c", code], on_output)
+
+        # Killed and reaped: the pid no longer exists.
+        with pytest.raises(ProcessLookupError):
+            os.kill(pids[0], 0)
+
+    def test_forwards_large_output_in_few_chunks(self) -> None:
+        size = 1_000_000
+        # The child builds the payload: Linux caps one argument at 128 KiB.
+        cmd = [sys.executable, "-c", f"import sys; sys.stdout.write('x' * {size})"]
+        chunks: list[str] = []
+        run_streaming(cmd, chunks.append)
+        assert "".join(chunks) == "x" * size
+        assert len(chunks) < 1_000
+
+    def test_keeps_only_the_tail_of_the_output(self) -> None:
+        """
+        Keep only the tail of the output, where rsync's error lands.
+
+        The output was already forwarded.
+        """
+        code = "import sys\nfor i in range(10_000): sys.stdout.write(f'{i}\\n')\n"
+        chunks: list[str] = []
+
+        result = run_streaming(
+            [sys.executable, "-c", code],
+            chunks.append,
+            chunk_size=7,
+            tail_size=20,
+        )
+
+        forwarded = "".join(chunks)
+        assert forwarded == "".join(f"{i}\n" for i in range(10_000))
+        assert result.stdout == forwarded[-20:]

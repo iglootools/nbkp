@@ -19,7 +19,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args, resolve_dest_path
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
-from nbkp.sync.rsync import (
+from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
     hard_link_link_dest,
@@ -122,8 +122,9 @@ def plan_sync(
     destination without ``max-snapshots`` never has.
 
     Raises :class:`KeyError` when a remote volume the sync touches is missing from
-    *resolved_endpoints*, as :func:`~nbkp.sync.rsync.build_rsync_command` does: plan
-    only the syncs preflight found active.
+    *resolved_endpoints*, as
+    :func:`~nbkp.syncengine.rsync.command.build_rsync_command` does: plan only the
+    syncs preflight found active.
     """
     sync = status.config
     dst = config.destination_endpoint(sync)

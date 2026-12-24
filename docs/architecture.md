@@ -119,6 +119,7 @@ graph TD
     sh["sh/"]
     snapshots["snapshots/"]
     sync["sync/"]
+    syncengine["syncengine/"]
     theme["theme/"]
 
     backup --> cliwiring
@@ -151,6 +152,7 @@ graph TD
     cliwiring --> remote
     cliwiring --> runlock
     cliwiring --> sync
+    cliwiring --> syncengine
     cliwiring --> theme
     config --> cliwiring
     credentials --> cliwiring
@@ -185,6 +187,7 @@ graph TD
     preflight --> fsprotocol
     preflight --> policy
     preflight --> remote
+    preflight --> syncengine
     preflight --> theme
     remote --> config
     remote --> fsprotocol
@@ -197,7 +200,7 @@ graph TD
     sh --> remote
     sh --> runlock
     sh --> snapshots
-    sh --> sync
+    sh --> syncengine
     snapshots --> config
     snapshots --> fsprotocol
     snapshots --> remote
@@ -208,7 +211,11 @@ graph TD
     sync --> preflight
     sync --> remote
     sync --> snapshots
+    sync --> syncengine
     sync --> theme
+    syncengine --> config
+    syncengine --> fsprotocol
+    syncengine --> remote
     theme --> policy
 ```
 <!-- END MODULE OVERVIEW -->
@@ -276,7 +283,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     through a structural protocol rather than importing them.
   - **Transport primitives** (`run_on_volume`, `check_command_available`) are in
     `remote/dispatch.py`.
-  - **Host probes** (sentinels, directories, symlinks, rsync version) are in
+  - **Host probes** (sentinels, directories, symlinks) are in
     `remote/probes.py`, beside the transport primitives. Preflight builds its
     checks on them, and `snapshots/` uses the same reads to list an endpoint's
     `snapshots/` and read a symlink. Each caller wraps them with its own error
@@ -285,7 +292,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → backup | sh → sync → preflight → disks | snapshots → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → preflight → disks | snapshots | syncengine → credentials | ordering → remote → policy | fsprotocol | runlock → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -301,10 +308,10 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     and their other submodules are implementation details that no other package
     imports directly. Only their `output`, `cli/` and testkit packages are
     imported by path. A contract holds this for each of them.
-  - **Toolkit packages** (`remote/`, `snapshots/`, `cliwiring/`) are sets of
-    independent modules, imported by module: a caller wants `remote.endpoints`
-    or `snapshots.common`, not the whole package. Their `__init__` re-exports
-    nothing.
+  - **Toolkit packages** (`remote/`, `snapshots/`, `syncengine/`, `cliwiring/`)
+    are sets of independent modules, imported by module: a caller wants
+    `remote.endpoints` or `snapshots.common`, not the whole package. Their
+    `__init__` re-exports nothing.
   - The single-module leaves (`policy`, `fsprotocol`, `runlock`) and the
     remaining packages are imported by whatever they expose.
 
@@ -330,7 +337,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `disks/`, `snapshots/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `disks/`, `snapshots/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -399,11 +406,18 @@ Domain cores:
   their errors (`errors.py`). `sync/` and `sh/` build on them. It has no CLI of
   its own: the `snapshots` commands are in `backup/`.
 
-- **`sync/`** — rsync command building (`rsync.py`), each sync's plan of steps
-  (`plan.py`, whose commands `run --dry-run` previews), orchestration and
-  results (`orchestration.py`, `results.py`), and in `modes/` how a plan is
-  carried out: step by step, or only each step's read-only preview on a dry run
-  (`steps.py`), with the steps of each snapshot mode (`btrfs`, `hardlink`).
+- **`syncengine/`** — the engines that move a sync's data, one package per tool
+  so that each one's dependencies stay apart. Engines do not import each other:
+  what they share sits beside them, such as running a command and streaming its
+  output (`process.py`). `rsync/` builds the rsync command and runs it
+  (`command.py`), and checks that a host's rsync is recent enough (`health.py`).
+  `preflight/`, `sync/` and `sh/` build on it.
+
+- **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
+  `run --dry-run` previews), orchestration and results (`orchestration.py`,
+  `results.py`), and in `modes/` how a plan is carried out: step by step, or
+  only each step's read-only preview on a dry run (`steps.py`), with the steps
+  of each snapshot mode (`btrfs`, `hardlink`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
 

@@ -17,7 +17,7 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
-from nbkp.sync.rsync import run_rsync
+from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import ssh_exec, ssh_run
 
 # A space, a semicolon and a `$`: each one the remote shell would act on.

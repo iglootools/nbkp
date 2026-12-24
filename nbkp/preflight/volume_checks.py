@@ -49,8 +49,8 @@ from nbkp.remote.errors import describe_error, is_auth_error, ssh_connection_err
 from nbkp.remote.probes import (
     VolumeReadError,
     check_file_exists,
-    check_rsync_version,
 )
+from nbkp.syncengine.rsync.health import check_rsync_version
 
 
 def observe_ssh_endpoint(

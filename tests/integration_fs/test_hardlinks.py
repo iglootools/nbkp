@@ -27,7 +27,7 @@ from nbkp.snapshots.hardlinks import (
     delete_snapshot,
     prune_snapshots,
 )
-from nbkp.sync.rsync import run_rsync
+from nbkp.syncengine.rsync.command import run_rsync
 
 
 def _make_config(

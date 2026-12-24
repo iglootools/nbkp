@@ -1,8 +1,8 @@
-"""Tests for nbkp.remote.probes: the reads run on a volume's host."""
+"""Tests for nbkp.syncengine.rsync.health: the check of a host's rsync version."""
 
 from nbkp.config import Config, LocalVolume, RemoteVolume, SshEndpoint
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
-from nbkp.remote.probes import check_rsync_version, parse_rsync_version
+from nbkp.syncengine.rsync.health import check_rsync_version, parse_rsync_version
 from tests.fakes import FakeCommandRunner, completed
 
 

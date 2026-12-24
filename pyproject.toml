@@ -315,7 +315,7 @@ layers = [
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight",
-  "nbkp.disks | nbkp.snapshots",
+  "nbkp.disks | nbkp.snapshots | nbkp.syncengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
   "nbkp.policy | nbkp.fsprotocol | nbkp.runlock",
@@ -327,6 +327,15 @@ ignore_imports = [
   "nbkp.*.cli.** -> **",
   "nbkp.*.cli -> **",
 ]
+
+[[tool.importlinter.contracts]]
+name = "Sync engines do not import each other"
+type = "layers"
+# Keeps each engine ready to ship on its own: they share only the modules below them.
+# Exhaustive, so a new engine must take its place here, beside the others.
+containers = ["nbkp.syncengine"]
+layers = ["rsync", "process"]
+exhaustive = true
 
 [[tool.importlinter.contracts]]
 name = "Other packages import nbkp.config only through the package"
