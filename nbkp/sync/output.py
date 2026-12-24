@@ -33,7 +33,7 @@ def _build_rsync_commands_section(plans: Sequence[SyncPlan]) -> list[RenderableT
     for plan in plans:
         # Text, not str: rsync filter rules and paths may contain "[...]",
         # which Rich would parse as a style tag and drop from the preview.
-        table.add_row(plan.sync_slug, Text(shlex.join(plan.rsync_args)))
+        table.add_row(plan.sync_slug, Text(shlex.join(plan.transfer_args)))
 
     return [Text(""), table]
 

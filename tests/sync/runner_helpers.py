@@ -80,7 +80,7 @@ def run_syncs(
     )
 
 
-_CALLBACKS = frozenset({"on_rsync_output", "on_sync_start", "on_sync_end"})
+_CALLBACKS = frozenset({"on_sync_output", "on_sync_start", "on_sync_end"})
 
 
 def active_ssh_status() -> SshEndpointStatus:

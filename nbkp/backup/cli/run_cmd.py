@@ -278,7 +278,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         )
 
     @override
-    def on_rsync_output(self, chunk: str) -> None:
+    def on_sync_output(self, chunk: str) -> None:
         if self._human and not self._use_spinner:
             typer.echo(chunk, nl=False)
 

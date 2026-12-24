@@ -195,7 +195,7 @@ def run_all_syncs(
     options: RunOptions,
     plans: Mapping[str, SyncPlan],
     *,
-    on_rsync_output: Callable[[str], None] | None = None,
+    on_sync_output: Callable[[str], None] | None = None,
     on_sync_start: Callable[[str], None] | None = None,
     on_sync_end: Callable[[str, SyncResult], None] | None = None,
 ) -> list[SyncResult]:
@@ -212,7 +212,7 @@ def run_all_syncs(
         config=config,
         progress=options.progress,
         prune=options.prune,
-        on_rsync_output=on_rsync_output,
+        on_sync_output=on_sync_output,
         resolved_endpoints=options.resolved_endpoints,
         clock=options.clock,
         platform=options.platform,

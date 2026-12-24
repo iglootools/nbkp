@@ -1,4 +1,4 @@
-"""What every sync mode shares: the run's context, running rsync, and its results."""
+"""What every sync mode shares: the run's context, the transfer, and its results."""
 
 import subprocess
 from collections.abc import Callable
@@ -64,7 +64,7 @@ class RunContext:
     config: Config
     progress: ProgressMode | None
     prune: bool
-    on_rsync_output: Callable[[str], None] | None
+    on_sync_output: Callable[[str], None] | None
     resolved_endpoints: ResolvedEndpoints
     clock: Callable[[], datetime]
     platform: str
@@ -72,20 +72,49 @@ class RunContext:
     run_command: VolumeCommandRunner = run_on_volume
 
 
-def rsync_step(
+@dataclass(frozen=True)
+class Transfer:
+    """A sync's engine that ran and succeeded: its process, and its warnings."""
+
+    proc: subprocess.CompletedProcess[str]
+    warnings: tuple[SyncWarning, ...] = ()
+
+
+def transfer_step(
     sync: SyncConfig,
     ctx: RunContext,
     *,
     dest_suffix: str | None,
     link_dest: str | None = None,
     dry_run: bool,
-) -> subprocess.CompletedProcess[str] | SyncResult:
+) -> Transfer | SyncResult:
     """
-    Run rsync; a failed :class:`SyncResult` when it does not succeed.
+    Run the sync's engine; a failed :class:`SyncResult` when it does not succeed.
 
-    *dry_run* runs ``rsync --dry-run``, the step's read-only preview. Exit code 24
-    (files vanished during the transfer) succeeds when the sync's ``vanished-files``
-    is ``warn``; :func:`_rsync_warnings` then reports it.
+    *dry_run* runs only the engine's read-only preview.
+    """
+    return _rsync_step(
+        sync,
+        ctx,
+        dest_suffix=dest_suffix,
+        link_dest=link_dest,
+        dry_run=dry_run,
+    )
+
+
+def _rsync_step(
+    sync: SyncConfig,
+    ctx: RunContext,
+    *,
+    dest_suffix: str | None,
+    link_dest: str | None,
+    dry_run: bool,
+) -> Transfer | SyncResult:
+    """
+    Run rsync, with ``--dry-run`` when *dry_run*.
+
+    Exit code 24 (files vanished during the transfer) succeeds when the sync's
+    ``vanished-files`` is ``warn``, and gives a warning.
     """
     try:
         proc = ctx.rsync(
@@ -94,7 +123,7 @@ def rsync_step(
             dry_run=dry_run,
             link_dest=link_dest,
             progress=ctx.progress,
-            on_output=ctx.on_rsync_output,
+            on_output=ctx.on_sync_output,
             resolved_endpoints=ctx.resolved_endpoints,
             dest_suffix=dest_suffix,
         )
@@ -112,10 +141,10 @@ def rsync_step(
             sync.slug,
             failure=SyncFailureKind.RSYNC,
             exit_code=proc.returncode,
-            output=_rsync_output(proc),
+            output=_output(proc),
         )
     else:
-        return proc
+        return Transfer(proc, _rsync_warnings(proc))
 
 
 def _rsync_accepted(sync: SyncConfig, returncode: int) -> bool:
@@ -130,7 +159,7 @@ def _rsync_accepted(sync: SyncConfig, returncode: int) -> bool:
 
 
 def _rsync_warnings(proc: subprocess.CompletedProcess[str]) -> tuple[SyncWarning, ...]:
-    """Return the warnings of an rsync run :func:`rsync_step` accepted."""
+    """Return the warnings of an rsync run :func:`_rsync_accepted` accepts."""
     if proc.returncode == RSYNC_VANISHED_FILES_EXIT:
         return (
             SyncWarning(
@@ -142,31 +171,31 @@ def _rsync_warnings(proc: subprocess.CompletedProcess[str]) -> tuple[SyncWarning
         return ()
 
 
-def rsync_succeeded(
+def transfer_succeeded(
     sync: SyncConfig,
-    proc: subprocess.CompletedProcess[str],
+    transfer: Transfer,
     *,
     snapshot_path: str | None = None,
     pruned_paths: tuple[str, ...] | None = None,
     warnings: tuple[SyncWarning, ...] = (),
 ) -> SyncResult:
     """
-    Return the result of a sync whose rsync run *proc* succeeded.
+    Return the result of a sync whose *transfer* succeeded.
 
-    It carries the warnings of *proc* (see :func:`_rsync_warnings`) before *warnings*.
+    It carries the transfer's warnings before *warnings*.
     """
     return SyncResult.succeeded(
         sync.slug,
-        proc=proc,
+        proc=transfer.proc,
         snapshot_path=snapshot_path,
         pruned_paths=pruned_paths,
-        warnings=(*_rsync_warnings(proc), *warnings),
+        warnings=(*transfer.warnings, *warnings),
     )
 
 
-def _rsync_output(proc: subprocess.CompletedProcess[str]) -> str:
+def _output(proc: subprocess.CompletedProcess[str]) -> str:
     """
-    Return rsync's stdout and stderr.
+    Return the stdout and stderr of an engine's process.
 
     :func:`~nbkp.syncengine.process.run_local_process` merges them into stdout (with
     an empty stderr); another runner may return them apart.
@@ -174,14 +203,14 @@ def _rsync_output(proc: subprocess.CompletedProcess[str]) -> str:
     return proc.stdout + proc.stderr
 
 
-def failed_after_rsync(
+def failed_after_transfer(
     sync: SyncConfig,
-    proc: subprocess.CompletedProcess[str],
+    transfer: Transfer,
     failure: SyncFailureKind,
     error: SnapshotOperationError,
 ) -> SyncResult:
     """
-    Return the failed result of a step after rsync succeeded, keeping rsync's output.
+    Return the failed result of a step after *transfer*, keeping its output.
 
     *failure* names the step and *error* is how it failed.
     """
@@ -189,7 +218,7 @@ def failed_after_rsync(
         sync.slug,
         failure=failure,
         snapshot_failure=SnapshotFailure.from_error(error),
-        exit_code=proc.returncode,
-        output=_rsync_output(proc),
-        warnings=_rsync_warnings(proc),
+        exit_code=transfer.proc.returncode,
+        output=_output(transfer.proc),
+        warnings=transfer.warnings,
     )

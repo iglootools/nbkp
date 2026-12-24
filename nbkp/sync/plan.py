@@ -35,8 +35,9 @@ class SyncStepKind(StrEnum):
     CLEANUP_ORPHANS = "cleanup-orphans"
     """Delete the hard-link snapshots failed syncs left after ``latest``."""
     MKDIR_SNAPSHOT = "mkdir-snapshot"
-    """Create the hard-link snapshot directory rsync writes into."""
-    RSYNC = "rsync"
+    """Create the hard-link snapshot directory the transfer writes into."""
+    TRANSFER = "transfer"
+    """Run the sync's engine, which moves the data."""
     CREATE_SNAPSHOT = "create-snapshot"
     """Snapshot ``staging/`` read-only (btrfs)."""
     UPDATE_LATEST = "update-latest"
@@ -45,8 +46,8 @@ class SyncStepKind(StrEnum):
     """Delete the oldest snapshots beyond the destination's ``max-snapshots``."""
 
 
-class RsyncTarget(StrEnum):
-    """Where an ``RSYNC`` step writes on the destination."""
+class TransferTarget(StrEnum):
+    """Where a ``TRANSFER`` step writes on the destination."""
 
     DESTINATION = "destination"
     """The destination itself, without snapshots."""
@@ -72,12 +73,13 @@ class SyncStep:
 
     *args* is the command line of a step that runs one command, and empty for one that
     decides its commands on the destination as it runs (``CLEANUP_ORPHANS``,
-    ``PRUNE``). *rsync_target* and *link_dest* are an ``RSYNC`` step's.
+    ``PRUNE``). *transfer_target* and *link_dest* are a ``TRANSFER``
+    step's.
     """
 
     kind: SyncStepKind
     args: tuple[str, ...] = ()
-    rsync_target: RsyncTarget | None = None
+    transfer_target: TransferTarget | None = None
     link_dest: str | None = None
 
 
@@ -98,9 +100,11 @@ class SyncPlan:
     latest: Snapshot | None = None
 
     @property
-    def rsync_args(self) -> tuple[str, ...]:
-        """Return the rsync command line of the plan."""
-        return next(step.args for step in self.steps if step.kind is SyncStepKind.RSYNC)
+    def transfer_args(self) -> tuple[str, ...]:
+        """Return the command line of the plan's transfer."""
+        return next(
+            step.args for step in self.steps if step.kind is SyncStepKind.TRANSFER
+        )
 
     @property
     def snapshot_steps(self) -> tuple[SyncStep, ...]:
@@ -142,7 +146,7 @@ def plan_sync(
     )
 
     def rsync(
-        target: RsyncTarget,
+        target: TransferTarget,
         dest_suffix: str | None,
         link_dest: str | None = None,
     ) -> SyncStep:
@@ -154,9 +158,9 @@ def plan_sync(
             link_dest=link_dest,
         )
         return SyncStep(
-            SyncStepKind.RSYNC,
+            SyncStepKind.TRANSFER,
             tuple(args),
-            rsync_target=target,
+            transfer_target=target,
             link_dest=link_dest,
         )
 
@@ -167,7 +171,7 @@ def plan_sync(
                 f"{dest_path}/{snapshot}",
             )
             steps = (
-                rsync(RsyncTarget.STAGING, STAGING_DIR),
+                rsync(TransferTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,
                 *prunes,
@@ -178,7 +182,7 @@ def plan_sync(
                 SyncStep(SyncStepKind.CLEANUP_ORPHANS),
                 SyncStep(SyncStepKind.MKDIR_SNAPSHOT, tuple(mkdir)),
                 rsync(
-                    RsyncTarget.NEW_SNAPSHOT,
+                    TransferTarget.NEW_SNAPSHOT,
                     hard_link_dest_suffix(PLANNED_SNAPSHOT_NAME),
                     hard_link_link_dest(latest.name if latest else None),
                 ),
@@ -186,5 +190,5 @@ def plan_sync(
                 *prunes,
             )
         case "none":
-            steps = (rsync(RsyncTarget.DESTINATION, None),)
+            steps = (rsync(TransferTarget.DESTINATION, None),)
     return SyncPlan(sync.slug, dst.snapshot_mode, steps, dst.max_snapshots, latest)
