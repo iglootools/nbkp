@@ -125,12 +125,13 @@ def _ssh_agent(
         text=True,
         check=True,
     )
-    env: dict[str, str] = {}
-    for line in proc.stdout.splitlines():
-        if "=" in line and ";" in line:
-            key, _, rest = line.partition("=")
-            value = rest.split(";")[0]
-            env[key] = value
+    env = {
+        key: rest.split(";")[0]
+        for line in proc.stdout.splitlines()
+        if ";" in line
+        for key, separator, rest in [line.partition("=")]
+        if separator
+    }
 
     sock = env["SSH_AUTH_SOCK"]
     pid = env["SSH_AGENT_PID"]
