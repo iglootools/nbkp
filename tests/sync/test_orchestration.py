@@ -24,6 +24,7 @@ from tests.fakes import (
     UnexpectedCommandError,
     completed,
 )
+from tests.fixtures.preflight import destination_status
 from tests.sync.runner_helpers import (
     NEW_SNAPSHOT_NAME,
     active_statuses,
@@ -402,7 +403,7 @@ def _infra_broken_statuses(
     _, statuses = active_statuses(config)
 
     def broken(ss: SyncStatus) -> SyncStatus:
-        dst = ss.destination_endpoint_status.model_copy(
+        dst = destination_status(ss).model_copy(
             update={
                 "errors": [DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND],
                 **({} if presence_proven else {"diagnostics": None}),

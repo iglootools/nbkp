@@ -33,6 +33,7 @@ from nbkp.preflight.status.endpoint import LatestSymlinkState
 from nbkp.preflight.testkit import troubleshoot_config, troubleshoot_data
 from tests.fixtures.preflight import (
     btrfs_config,
+    destination_status,
     local_vol_statuses,
     localhost_ssh_status,
     sync_status,
@@ -358,7 +359,7 @@ def _with_destination_diagnostics(
     sync: SyncStatus,
     **diagnostics: object,
 ) -> SyncStatus:
-    dst = sync.destination_endpoint_status
+    dst = destination_status(sync)
     return sync.model_copy(
         update={
             "destination_endpoint_status": dst.model_copy(

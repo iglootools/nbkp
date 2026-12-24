@@ -6,7 +6,6 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 
@@ -15,7 +14,7 @@ def _minimal_config(
     ssh_endpoints: dict[str, SshEndpoint] | None = None,
     volumes: dict[str, LocalVolume | RemoteVolume] | None = None,
     sync_endpoints: dict[str, SyncEndpoint] | None = None,
-    syncs: dict[str, SyncConfig] | None = None,
+    syncs: dict[str, RsyncSyncConfig] | None = None,
 ) -> Config:
     return Config(
         ssh_endpoints=ssh_endpoints or {},

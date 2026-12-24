@@ -11,7 +11,6 @@ from nbkp.config import (
     RsyncOptions,
     RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -39,7 +38,7 @@ def two_volume_config(
     dst_btrfs: BtrfsSnapshotConfig | None = None,
     dst_hard_link: HardLinkSnapshotConfig | None = None,
     **sync_fields: Unpack[SyncFields],
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     """
     Return sync *slug* from endpoint ``ep-src`` on volume *src* to ``ep-dst`` on *dst*.
 
@@ -78,3 +77,10 @@ def two_volume_config(
         syncs={slug: sync},
     )
     return sync, config
+
+
+def rsync_sync(config: Config, slug: str) -> RsyncSyncConfig:
+    """Return the sync *slug* of *config*, which runs rsync."""
+    sync = config.syncs[slug]
+    assert isinstance(sync, RsyncSyncConfig)
+    return sync

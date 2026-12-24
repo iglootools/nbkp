@@ -30,7 +30,9 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.errors import SnapshotOp
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.preflight import (
+    destination_status,
     local_vol_statuses,
+    source_status,
     src_ep_status,
     sync_status,
 )
@@ -64,7 +66,7 @@ def infra_error_statuses(config: Config) -> dict[str, SyncStatus]:
         name: ss.model_copy(
             update={
                 "destination_endpoint_status": _with_errors(
-                    ss.destination_endpoint_status,
+                    destination_status(ss),
                     [DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND],
                 ),
                 "errors": [SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
@@ -80,8 +82,8 @@ def inactive_statuses(config: Config) -> dict[str, SyncStatus]:
         name: ss.model_copy(
             update={
                 "source_endpoint_status": src_ep_status(
-                    ss.config.source,
-                    ss.source_endpoint_status.volume_status,
+                    source_status(ss).endpoint_slug,
+                    source_status(ss).volume_status,
                     sentinel_exists=False,
                 ),
                 "errors": [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],

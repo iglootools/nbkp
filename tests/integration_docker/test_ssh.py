@@ -45,6 +45,7 @@ from nbkp.remote.testkit.sshexec import (
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import ssh_exec, ssh_run
+from tests.fixtures.config import rsync_sync
 
 
 def _extract_host_key(endpoint: SshEndpoint) -> str:
@@ -288,7 +289,7 @@ class TestHostKeyVerification:
                 ),
             },
         )
-        sync = config.syncs["test-sync"]
+        sync = rsync_sync(config, "test-sync")
 
         def _run_remote(_vol: object, command: list[str]) -> None:
             ssh_run(docker_ssh_endpoint, command)
@@ -382,7 +383,7 @@ class TestExplicitKeyOnly:
                 ),
             },
         )
-        sync = config.syncs["test-sync"]
+        sync = rsync_sync(config, "test-sync")
 
         def _run_remote(_vol: object, command: list[str]) -> None:
             ssh_run(docker_ssh_endpoint, command)

@@ -17,7 +17,6 @@ from nbkp.config import (
     RsyncOptions,
     RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
     Volume,
 )
@@ -32,7 +31,7 @@ def _slow_config(
     src: Volume,
     dst: Volume,
     name: str,
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     """Return a sync of ``<name>-src`` that would take about a minute."""
     sync = RsyncSyncConfig(
         slug="slow",
@@ -58,7 +57,7 @@ def _seed_source(server: SshEndpoint, name: str) -> None:
     ssh_run(server, ["truncate", "-s", "30M", f"{source}/file"])
 
 
-def _run_and_interrupt(sync: SyncConfig, config: Config) -> None:
+def _run_and_interrupt(sync: RsyncSyncConfig, config: Config) -> None:
     def interrupt(_chunk: str) -> None:
         raise KeyboardInterrupt
 

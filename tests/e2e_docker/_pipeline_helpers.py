@@ -22,6 +22,7 @@ from nbkp.sync.testkit.seed import (
     seed_volume,
 )
 from tests._docker_fixtures import assert_sentinels_after_sync
+from tests.fixtures.config import rsync_sync
 
 # Re-export so test modules can import from here
 __all__ = ["build_chain_config"]
@@ -183,5 +184,5 @@ def assert_chain_results(
         f"remote-hl latest target is not a directory: {hl_latest_abs}"
     )
 
-    step6 = config.syncs["step-6"]
+    step6 = rsync_sync(config, "step-6")
     assert_sentinels_after_sync(step6, config, docker_ssh_endpoint)

@@ -8,7 +8,6 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RsyncSyncConfig,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.syncengine.rsync.command import run_rsync
@@ -20,7 +19,7 @@ def _make_local_config(
     src_subdir: str | None = None,
     dst_subdir: str | None = None,
     btrfs_snapshots: BtrfsSnapshotConfig | None = None,
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     src_vol = LocalVolume(slug="src", path=src_path)
     dst_vol = LocalVolume(slug="dst", path=dst_path)
     ep_src = SyncEndpoint(

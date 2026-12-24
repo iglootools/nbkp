@@ -43,6 +43,7 @@ from tests._docker_fixtures import (
     ssh_exec,
     ssh_run,
 )
+from tests.fixtures.preflight import destination_status
 
 
 class TestLocalVolumeCheck:
@@ -299,7 +300,7 @@ class TestSyncCheckBtrfs:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
         # Cleanup

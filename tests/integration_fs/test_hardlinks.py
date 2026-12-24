@@ -11,7 +11,6 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RsyncSyncConfig,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -35,7 +34,7 @@ def _make_config(
     src_path: str,
     dst_path: str,
     max_snapshots: int | None = 5,
-) -> tuple[SyncConfig, Config]:
+) -> tuple[RsyncSyncConfig, Config]:
     """Build local hard-link config with sentinels."""
     src_vol = LocalVolume(slug="src", path=src_path)
     dst_vol = LocalVolume(slug="dst", path=dst_path)
@@ -73,7 +72,7 @@ def _do_sync(
     dst: Path,
     max_snapshots: int | None = 5,
     now: datetime | None = None,
-) -> tuple[SyncConfig, Config, str]:
+) -> tuple[RsyncSyncConfig, Config, str]:
     """
     Create snapshot dir + rsync + update symlink.
 
@@ -242,10 +241,10 @@ class TestPruneSnapshots:
         dst: Path,
         count: int,
         max_snapshots: int | None = None,
-    ) -> tuple[SyncConfig, Config, list[str]]:
+    ) -> tuple[RsyncSyncConfig, Config, list[str]]:
         """Create multiple snapshots with distinct timestamps."""
         names: list[str] = []
-        sync: SyncConfig | None = None
+        sync: RsyncSyncConfig | None = None
         config: Config | None = None
 
         for i in range(count):
@@ -335,7 +334,7 @@ class TestNonSnapshotEntries:
 
     _LOOKALIKES = ("2026-01-01T00", "2026-03-07T09:00:00")
 
-    def _setup(self, tmp_path: Path) -> tuple[SyncConfig, Config, list[str], Path]:
+    def _setup(self, tmp_path: Path) -> tuple[RsyncSyncConfig, Config, list[str], Path]:
         src = tmp_path / "src"
         dst = tmp_path / "dst"
         src.mkdir()

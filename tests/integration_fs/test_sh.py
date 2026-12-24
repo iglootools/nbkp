@@ -21,7 +21,6 @@ from nbkp.config import (
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
@@ -89,7 +88,7 @@ def _build_chain_config(
         ),
         "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
     }
-    syncs: dict[str, SyncConfig] = {
+    syncs: dict[str, RsyncSyncConfig] = {
         "step-1": RsyncSyncConfig(
             slug="step-1",
             source="ep-src",

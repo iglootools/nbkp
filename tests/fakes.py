@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, SyncConfig, Volume
+from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
@@ -142,7 +142,7 @@ class FakeRsync:
 
     def __call__(
         self,
-        sync: SyncConfig,
+        sync: RsyncSyncConfig,
         config: Config,  # noqa: ARG002 -- RsyncRunner's signature
         **kwargs: Any,  # noqa: ANN401 -- run_rsync's keywords, recorded as given
     ) -> subprocess.CompletedProcess[str]:
@@ -188,7 +188,7 @@ def _no_credential_command(command: list[str]) -> subprocess.CompletedProcess[st
 
 
 def refuse_rsync(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     config: Config,  # noqa: ARG001 -- RsyncRunner's signature
     **kwargs: Any,  # noqa: ANN401, ARG001 -- run_rsync's keywords
 ) -> subprocess.CompletedProcess[str]:

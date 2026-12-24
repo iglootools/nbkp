@@ -17,7 +17,6 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
@@ -68,6 +67,7 @@ from nbkp.remote.probes import (
 from nbkp.remote.resolution import resolve_all_endpoints, resolve_proxy_chain
 from nbkp.snapshots.common import create_snapshot_timestamp
 from tests.fakes import FakeCommandRunner, completed
+from tests.fixtures.preflight import destination_status, source_status
 from tests.preflight.fake_hosts import FAILS, healthy_host, local_tools
 
 _ACTIVE_LOCALHOST_SSH = SshEndpointStatus(
@@ -722,7 +722,7 @@ class TestCheckBtrfsMountOptionRemote:
 
 
 def _check(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     config: Config,
     *,
     resolved: ResolvedEndpoints | None = None,
@@ -777,7 +777,7 @@ def _local_sync(
     *,
     dst_btrfs: bool = False,
     enabled: bool = True,
-) -> tuple[Config, SyncConfig]:
+) -> tuple[Config, RsyncSyncConfig]:
     """
     Build ``s1``: ``src/data`` → ``dst/backup``.
 
@@ -834,7 +834,7 @@ class TestCheckSync:
 
         status = _check(sync, config)
         assert status.active is False
-        src_vol_errors = status.source_endpoint_status.volume_status.errors
+        src_vol_errors = source_status(status).volume_status.errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND in src_vol_errors
 
     def test_missing_src_sentinel(self, src_dst: tuple[Path, Path]) -> None:
@@ -846,8 +846,7 @@ class TestCheckSync:
         status = _check(sync, config)
         assert status.active is False
         assert (
-            SourceEndpointErrorKind.SENTINEL_NOT_FOUND
-            in status.source_endpoint_status.errors
+            SourceEndpointErrorKind.SENTINEL_NOT_FOUND in source_status(status).errors
         )
 
     def test_rsync_not_found_on_source(self, src_dst: tuple[Path, Path]) -> None:
@@ -861,12 +860,10 @@ class TestCheckSync:
 
         status = _check(sync, config, missing_tools={"rsync"})
         # rsync errors are at the SSH endpoint level (shared by both volumes)
-        ssh_errors = (
-            status.source_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = source_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.RSYNC_NOT_FOUND in ssh_errors
         # Local volumes don't cascade SSH_ENDPOINT_INACTIVE — volume is active
-        assert status.source_endpoint_status.volume_status.active is True
+        assert source_status(status).volume_status.active is True
         # ...but the sync is inactive, and not expected-inactive: a missing
         # localhost rsync must fail preflight.
         assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
@@ -885,9 +882,7 @@ class TestCheckSync:
         )
 
         status = _check(sync, config, run=run)
-        ssh_errors = (
-            status.source_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = source_status(status).volume_status.ssh_endpoint_status.errors
         assert ssh_errors == [SshEndpointErrorKind.RSYNC_TOO_OLD]
         assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
 
@@ -900,9 +895,7 @@ class TestCheckSync:
 
         status = _check(sync, config, fs_type="btrfs", missing_tools={"btrfs"})
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.BTRFS_NOT_FOUND in ssh_errors
 
     def test_disabled_sync_does_not_add_tool_needs(
@@ -971,11 +964,9 @@ class TestCheckSync:
 
         status = _check(sync, config, fs_type="btrfs", missing_tools={"stat"})
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.STAT_NOT_FOUND in ssh_errors
-        dst_ep_errors = status.destination_endpoint_status.errors
+        dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.VOL_NOT_BTRFS not in dst_ep_errors
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
@@ -999,11 +990,9 @@ class TestCheckSync:
         )
         assert run.commands_starting_with("findmnt") == []
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.FINDMNT_NOT_FOUND in ssh_errors
-        dst_ep_errors = status.destination_endpoint_status.errors
+        dst_ep_errors = destination_status(status).errors
         assert (
             DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM
             not in dst_ep_errors
@@ -1020,9 +1009,7 @@ class TestCheckSync:
             missing_tools={"stat", "findmnt"},
         )
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.STAT_NOT_FOUND in ssh_errors
         assert SshEndpointErrorKind.FINDMNT_NOT_FOUND in ssh_errors
 
@@ -1034,7 +1021,7 @@ class TestCheckSync:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NOT_BTRFS
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_destination_not_btrfs_subvolume(self, src_dst: tuple[Path, Path]) -> None:
@@ -1054,7 +1041,7 @@ class TestCheckSync:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
         assert run.commands_starting_with("stat", "-c") == [
             ["stat", "-c", "%i", f"{dst}/backup/staging"],
@@ -1080,7 +1067,7 @@ class TestCheckSync:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_destination_latest_not_found(self, src_dst: tuple[Path, Path]) -> None:
@@ -1092,7 +1079,7 @@ class TestCheckSync:
 
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
-        dst_ep_errors = status.destination_endpoint_status.errors
+        dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND not in dst_ep_errors
 
@@ -1108,7 +1095,7 @@ class TestCheckSync:
 
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
-        dst_ep_errors = status.destination_endpoint_status.errors
+        dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
         assert (
             DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND not in dst_ep_errors
@@ -1124,7 +1111,7 @@ class TestCheckSync:
 
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
-        dst_ep_errors = status.destination_endpoint_status.errors
+        dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
 
@@ -1157,16 +1144,14 @@ class TestCheckSync:
 
         status = _check(sync, config, missing_tools={"rsync"})
         assert status.active is False
-        ssh_errors = (
-            status.source_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = source_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.RSYNC_NOT_FOUND in ssh_errors
         # Local volume is still probed despite SSH endpoint errors —
         # no SSH_ENDPOINT_INACTIVE cascade for local volumes
-        assert status.source_endpoint_status.volume_status.active is True
+        assert source_status(status).volume_status.active is True
         # Source endpoint is inactive because .nbkp-src sentinel is missing
         assert SourceEndpointErrorKind.SENTINEL_NOT_FOUND in (
-            status.source_endpoint_status.errors
+            source_status(status).errors
         )
 
     def test_both_volumes_unavailable(self, src_dst: tuple[Path, Path]) -> None:
@@ -1176,8 +1161,8 @@ class TestCheckSync:
 
         status = _check(sync, config)
         assert status.active is False
-        src_vol_errors = status.source_endpoint_status.volume_status.errors
-        dst_vol_errors = status.destination_endpoint_status.volume_status.errors
+        src_vol_errors = source_status(status).volume_status.errors
+        dst_vol_errors = destination_status(status).volume_status.errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND in src_vol_errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND in dst_vol_errors
 
@@ -1187,7 +1172,7 @@ def _sync_with_remote(
     remote: str,
     *,
     dst_btrfs: bool = False,
-) -> tuple[Config, SyncConfig]:
+) -> tuple[Config, RsyncSyncConfig]:
     """
     Build ``s1`` between a local volume and the remote volume *remote*.
 
@@ -1242,9 +1227,7 @@ class TestCheckSyncRemoteCommands:
 
         status = _check(sync, config, resolved=_make_resolved(config), run=run)
         assert status.active is False
-        ssh_errors = (
-            status.source_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = source_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.RSYNC_NOT_FOUND in ssh_errors
 
     def test_rsync_not_found_on_remote_destination(self, tmp_path: Path) -> None:
@@ -1257,9 +1240,7 @@ class TestCheckSyncRemoteCommands:
 
         status = _check(sync, config, resolved=_make_resolved(config), run=run)
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.RSYNC_NOT_FOUND in ssh_errors
 
     def test_btrfs_not_found_on_remote_destination(self, tmp_path: Path) -> None:
@@ -1278,9 +1259,7 @@ class TestCheckSyncRemoteCommands:
             fs_type="btrfs",
         )
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.BTRFS_NOT_FOUND in ssh_errors
 
     def test_destination_not_btrfs_on_remote(self, tmp_path: Path) -> None:
@@ -1304,7 +1283,7 @@ class TestCheckSyncRemoteCommands:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NOT_BTRFS
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_destination_not_subvolume_on_remote(self, tmp_path: Path) -> None:
@@ -1327,7 +1306,7 @@ class TestCheckSyncRemoteCommands:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_destination_not_mounted_user_subvol_rm_on_remote(
@@ -1352,7 +1331,7 @@ class TestCheckSyncRemoteCommands:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_stat_not_found_on_remote_destination(self, tmp_path: Path) -> None:
@@ -1372,13 +1351,11 @@ class TestCheckSyncRemoteCommands:
             fs_type="ext4",
         )
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.STAT_NOT_FOUND in ssh_errors
         assert (
             DestinationEndpointErrorKind.VOL_NOT_BTRFS
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_findmnt_not_found_on_remote_destination(self, tmp_path: Path) -> None:
@@ -1398,13 +1375,11 @@ class TestCheckSyncRemoteCommands:
             fs_type="btrfs",
         )
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.FINDMNT_NOT_FOUND in ssh_errors
         assert (
             DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_destination_latest_not_found_on_remote(self, tmp_path: Path) -> None:
@@ -1426,11 +1401,11 @@ class TestCheckSyncRemoteCommands:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
         assert (
             DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_destination_snapshots_dir_not_found_on_remote(
@@ -1455,11 +1430,11 @@ class TestCheckSyncRemoteCommands:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
         assert (
             DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
 
@@ -2075,7 +2050,7 @@ class TestCheckHardLinkDest:
         self,
         tmp_src: Path,
         tmp_dst: Path,
-    ) -> tuple[Config, SyncConfig]:
+    ) -> tuple[Config, RsyncSyncConfig]:
         src_vol = LocalVolume(slug="src", path=str(tmp_src))
         dst_vol = LocalVolume(slug="dst", path=str(tmp_dst))
         sync = RsyncSyncConfig(
@@ -2127,7 +2102,7 @@ class TestCheckHardLinkDest:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_no_hardlink_support_fat(self, tmp_path: Path) -> None:
@@ -2144,7 +2119,7 @@ class TestCheckHardLinkDest:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_filesystem_type_unknown(self, tmp_path: Path) -> None:
@@ -2161,7 +2136,7 @@ class TestCheckHardLinkDest:
         run = FakeCommandRunner().on("stat", "-f", returns=FAILS)
         status = _check(sync, config, run=run)
         assert status.active is False
-        assert status.destination_endpoint_status.errors == [
+        assert destination_status(status).errors == [
             DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN,
         ]
 
@@ -2197,14 +2172,12 @@ class TestCheckHardLinkDest:
         status = _check(sync, config, run=run, fs_type="vfat", missing_tools={"stat"})
         assert run.commands_starting_with("stat") == []
         assert status.active is False
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.STAT_NOT_FOUND in ssh_errors
         # No hardlink support check when stat is missing
         assert (
             DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_no_btrfs_checks_for_hardlink(
@@ -2222,21 +2195,19 @@ class TestCheckHardLinkDest:
         config, sync = self._make_hl_config(src, dst)
 
         status = _check(sync, config)
-        ssh_errors = (
-            status.destination_endpoint_status.volume_status.ssh_endpoint_status.errors
-        )
+        ssh_errors = destination_status(status).volume_status.ssh_endpoint_status.errors
         assert SshEndpointErrorKind.BTRFS_NOT_FOUND not in ssh_errors
         assert (
             DestinationEndpointErrorKind.VOL_NOT_BTRFS
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
         assert (
             DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
         assert (
             DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_remote_no_hardlink_support(self, tmp_path: Path) -> None:
@@ -2287,7 +2258,7 @@ class TestCheckHardLinkDest:
         assert status.active is False
         assert (
             DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
         assert ["stat", "-f", "-c", "%T", "/backup"] in run.commands
 
@@ -2300,7 +2271,7 @@ class TestCheckSourceLatest:
         tmp_src: Path,
         tmp_dst: Path,
         source_snapshot: str = "btrfs",
-    ) -> tuple[Config, SyncConfig]:
+    ) -> tuple[Config, RsyncSyncConfig]:
         src_vol = LocalVolume(slug="src", path=str(tmp_src))
         dst_vol = LocalVolume(slug="dst", path=str(tmp_dst))
         src_ep = (
@@ -2358,7 +2329,7 @@ class TestCheckSourceLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            in status.source_endpoint_status.errors
+            in source_status(status).errors
         )
 
     def test_hard_link_source_latest_missing(self, tmp_path: Path) -> None:
@@ -2374,7 +2345,7 @@ class TestCheckSourceLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            in status.source_endpoint_status.errors
+            in source_status(status).errors
         )
 
     def test_btrfs_source_latest_present(self, tmp_path: Path) -> None:
@@ -2399,11 +2370,11 @@ class TestCheckSourceLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_INVALID
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
 
     def test_hard_link_source_latest_symlink(self, tmp_path: Path) -> None:
@@ -2427,7 +2398,7 @@ class TestCheckSourceLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
 
     def test_no_snapshots_source_skips_check(self, tmp_path: Path) -> None:
@@ -2465,11 +2436,12 @@ class TestCheckSourceLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
         # A source without snapshots has no layout to observe.
-        assert status.source_endpoint_status.diagnostics is not None
-        assert status.source_endpoint_status.diagnostics.latest is None
+        diagnostics = source_status(status).diagnostics
+        assert diagnostics is not None
+        assert diagnostics.latest is None
 
 
 class TestCheckSourceSnapshots:
@@ -2480,7 +2452,7 @@ class TestCheckSourceSnapshots:
         tmp_src: Path,
         tmp_dst: Path,
         source_snapshot: str = "btrfs",
-    ) -> tuple[Config, SyncConfig]:
+    ) -> tuple[Config, RsyncSyncConfig]:
         src_vol = LocalVolume(slug="src", path=str(tmp_src))
         dst_vol = LocalVolume(slug="dst", path=str(tmp_dst))
         src_ep = (
@@ -2539,7 +2511,7 @@ class TestCheckSourceSnapshots:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            in status.source_endpoint_status.errors
+            in source_status(status).errors
         )
 
     def test_hard_link_source_snapshots_missing(self, tmp_path: Path) -> None:
@@ -2556,7 +2528,7 @@ class TestCheckSourceSnapshots:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            in status.source_endpoint_status.errors
+            in source_status(status).errors
         )
 
     def test_btrfs_source_snapshots_present(self, tmp_path: Path) -> None:
@@ -2573,7 +2545,7 @@ class TestCheckSourceSnapshots:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
 
     def test_no_snapshots_source_skips_check(self, tmp_path: Path) -> None:
@@ -2611,10 +2583,11 @@ class TestCheckSourceSnapshots:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
-        assert status.source_endpoint_status.diagnostics is not None
-        assert status.source_endpoint_status.diagnostics.snapshot_dirs is None
+        diagnostics = source_status(status).diagnostics
+        assert diagnostics is not None
+        assert diagnostics.snapshot_dirs is None
 
 
 class TestCheckDevnullLatest:
@@ -2625,7 +2598,7 @@ class TestCheckDevnullLatest:
         tmp_src: Path,
         tmp_dst: Path,
         snapshot_mode: str = "hard-link",
-    ) -> tuple[Config, SyncConfig]:
+    ) -> tuple[Config, RsyncSyncConfig]:
         src_vol = LocalVolume(slug="src", path=str(tmp_src))
         dst_vol = LocalVolume(slug="dst", path=str(tmp_dst))
         dst_ep = (
@@ -2732,11 +2705,11 @@ class TestCheckDevnullLatest:
         status = _check_all(config).sync_statuses["s1"]
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_INVALID
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            not in status.source_endpoint_status.errors
+            not in source_status(status).errors
         )
         assert status.errors == []
 
@@ -2813,7 +2786,7 @@ class TestCheckDevnullLatest:
         status = _check(sync, config)
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_INVALID
-            in status.source_endpoint_status.errors
+            in source_status(status).errors
         )
 
     def test_dest_devnull_accepted(
@@ -2834,11 +2807,11 @@ class TestCheckDevnullLatest:
         status = _check(sync, config)
         assert (
             DestinationEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
         assert (
             DestinationEndpointErrorKind.LATEST_SYMLINK_INVALID
-            not in status.destination_endpoint_status.errors
+            not in destination_status(status).errors
         )
 
     def test_dest_latest_missing(
@@ -2859,7 +2832,7 @@ class TestCheckDevnullLatest:
         status = _check(sync, config)
         assert (
             DestinationEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
     def test_dest_dangling_symlink_invalid(
@@ -2886,7 +2859,7 @@ class TestCheckDevnullLatest:
         status = _check(sync, config)
         assert (
             DestinationEndpointErrorKind.LATEST_SYMLINK_INVALID
-            in status.destination_endpoint_status.errors
+            in destination_status(status).errors
         )
 
 

@@ -10,8 +10,8 @@ from nbkp.config import (
     HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
-    SyncConfig,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.snapshots.common import (
@@ -35,7 +35,7 @@ _TS_LOCAL = create_snapshot_timestamp(_NOW, _LOCAL_VOL, "linux")
 _TS_REMOTE = create_snapshot_timestamp(_NOW, _REMOTE_VOL, "linux")
 
 
-def _local_config() -> tuple[SyncConfig, Config]:
+def _local_config() -> tuple[RsyncSyncConfig, Config]:
     return two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=LocalVolume(slug="dst", path="/dst"),
@@ -46,7 +46,7 @@ def _local_config() -> tuple[SyncConfig, Config]:
     )
 
 
-def _remote_config() -> tuple[SyncConfig, Config, dict[str, ResolvedEndpoint]]:
+def _remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndpoint]]:
     server = SshEndpoint(slug="nas", host="nas.local", user="backup")
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
@@ -154,7 +154,7 @@ class TestCleanupOrphanedSnapshots:
         assert deleted == []
 
     @staticmethod
-    def _leftover_config(tmp_path: Path) -> tuple[SyncConfig, Config]:
+    def _leftover_config(tmp_path: Path) -> tuple[RsyncSyncConfig, Config]:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
