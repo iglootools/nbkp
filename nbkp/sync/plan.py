@@ -31,7 +31,7 @@ from nbkp.preflight import SyncStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.btrfs.engine import build_create_snapshot_args
 from nbkp.snapshotengine.common import build_update_latest_args, resolve_dest_path
-from nbkp.snapshotengine.hardlink.engine import build_mkdir_snapshot_args
+from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
 from nbkp.syncengine.command.command import build_command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror as git

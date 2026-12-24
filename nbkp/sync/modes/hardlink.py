@@ -3,11 +3,10 @@
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.snapshotengine.common import destination_volume, ensure_after_latest
+from nbkp.snapshotengine.directories import cleanup_orphaned_snapshots, delete_snapshot
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
 from nbkp.snapshotengine.hardlink.engine import (
-    cleanup_orphaned_snapshots,
     create_snapshot_dir,
-    delete_snapshot as hl_delete_snapshot,
     snapshot_path_for,
 )
 from nbkp.sync.modes.common import RunContext
@@ -122,7 +121,7 @@ def discard_snapshot_dir(
     run before ``latest`` can move past it. So a failure here is a warning.
     """
     try:
-        hl_delete_snapshot(
+        delete_snapshot(
             snapshot_path,
             destination_volume(sync, ctx.config),
             ctx.resolved_endpoints,

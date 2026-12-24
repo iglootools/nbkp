@@ -408,9 +408,11 @@ Domain cores:
 - **`snapshotengine/`** — the engines that keep a destination's snapshots, one
   package per mechanism (`btrfs/`, `hardlink/`). Engines do not import each
   other: what they share sits beside them. That is listing snapshots, moving
-  `latest` and pruning (`common.py`), and their errors (`errors.py`).
-  `engines.py` sits above them and picks the engine of a snapshot mode. It has
-  no CLI of its own: the `snapshots` commands are in `backup/`.
+  `latest` and pruning (`common.py`), deleting a snapshot that is an ordinary
+  directory and cleaning up the half-written ones (`directories.py`), and their
+  errors (`errors.py`). `engines.py` sits above them and picks the engine of a
+  snapshot mode. It has no CLI of its own: the `snapshots` commands are in
+  `backup/`.
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other,

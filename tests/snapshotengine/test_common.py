@@ -31,10 +31,10 @@ from nbkp.snapshotengine.common import (
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshotengine.hardlink.engine import (
+from nbkp.snapshotengine.directories import (
     delete_snapshot as hl_delete_snapshot,
 )
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
 

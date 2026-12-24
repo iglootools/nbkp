@@ -352,7 +352,7 @@ type = "layers"
 # Keeps each engine readable, and removable, on its own: they share only the modules
 # below them. Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.snapshotengine"]
-layers = ["engines", "btrfs | hardlink", "output", "common", "errors"]
+layers = ["engines", "btrfs | hardlink", "directories", "output", "common", "errors"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
