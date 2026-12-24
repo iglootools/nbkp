@@ -59,7 +59,7 @@ dev = [
   "deadcode>=2.7.0,<3.0",
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
-  "iglootools @ git+https://github.com/iglootools/common@v6.7.0",
+  "iglootools @ git+https://github.com/iglootools/common@v6.8.0",
 ]
 
 [build-system]
@@ -195,6 +195,7 @@ ban-relative-imports = "all"
 combine-as-imports = true
 
 [tool.pytest.ini_options]
+filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
 # [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
