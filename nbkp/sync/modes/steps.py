@@ -15,10 +15,12 @@ from typing import Protocol
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import STAGING_DIR, Snapshot
-from nbkp.snapshotengine.btrfs.engine import prune_snapshots as btrfs_prune_snapshots
-from nbkp.snapshotengine.common import PruneSnapshotsFn, update_latest_symlink
+from nbkp.snapshotengine.common import (
+    prune_oldest_snapshots,
+    update_latest_symlink,
+)
+from nbkp.snapshotengine.engines import deletion_of
 from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.snapshotengine.hardlink.engine import prune_snapshots as hl_prune_snapshots
 from nbkp.sync.modes.btrfs import check_btrfs_snapshot, take_btrfs_snapshot
 from nbkp.sync.modes.common import (
     RunContext,
@@ -217,13 +219,15 @@ class _Executing:
         failure only leaves extra snapshots behind: it becomes a warning, not a
         failed sync, and never aborts the remaining syncs.
         """
-        if plan.max_snapshots is None:
+        delete_snapshot = deletion_of(plan.snapshot_mode)
+        if plan.max_snapshots is None or delete_snapshot is None:
             raise PlanStepOrderError(sync.slug, SyncStepKind.PRUNE)
         try:
-            pruned = _prune_backend(plan)(
+            pruned = prune_oldest_snapshots(
                 sync,
                 ctx.config,
                 plan.max_snapshots,
+                delete_snapshot,
                 resolved_endpoints=ctx.resolved_endpoints,
                 run=ctx.run_command,
             )
@@ -308,16 +312,6 @@ EXECUTE: SyncSteps = _Executing()
 """Carry out every step of the plan."""
 PREVIEW: SyncSteps = _Previewing()
 """Run only each step's read-only preview, for ``run --dry-run``."""
-
-
-def _prune_backend(plan: SyncPlan) -> PruneSnapshotsFn:
-    match plan.snapshot_mode:
-        case "btrfs":
-            return btrfs_prune_snapshots
-        case "hard-link":
-            return hl_prune_snapshots
-        case "none":
-            raise PlanStepOrderError(plan.sync_slug, SyncStepKind.PRUNE)
 
 
 @dataclass(frozen=True)

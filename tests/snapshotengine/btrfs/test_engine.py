@@ -13,11 +13,11 @@ from nbkp.config import (
 from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
     delete_snapshot,
-    prune_snapshots,
 )
 from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
+    prune_oldest_snapshots,
 )
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
 from tests.fakes import FakeCommandRunner, completed
@@ -325,10 +325,11 @@ class TestPruneSnapshots:
         config, sync = _remote_config()
         runner = _listing(_THREE)
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=1,
+            1,
+            delete_snapshot,
             run=runner,
             resolved_endpoints={},
         )
@@ -343,10 +344,11 @@ class TestPruneSnapshots:
         config, sync = _remote_config()
         runner = _listing(_THREE)
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=5,
+            5,
+            delete_snapshot,
             run=runner,
             resolved_endpoints={},
         )
@@ -381,10 +383,11 @@ class TestPruneSnapshots:
         config, sync = _remote_config()
         runner = _listing(_THREE, latest="2024-01-02T00:00:00.000Z")
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=1,
+            1,
+            delete_snapshot,
             run=runner,
             resolved_endpoints={},
         )
@@ -398,10 +401,11 @@ class TestPruneSnapshots:
         config, sync = _remote_config()
         runner = _listing(_THREE, latest="2024-01-02T00:00:00.000Z")
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=2,
+            2,
+            delete_snapshot,
             run=runner,
             resolved_endpoints={},
         )
