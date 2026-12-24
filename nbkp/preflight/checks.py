@@ -83,8 +83,8 @@ from nbkp.remote.resolution import (
     resolve_proxy_chain,
 )
 from nbkp.syncengine.engines import (
-    has_availability_check,
-    is_available,
+    check_service,
+    has_service_check,
     required_programs,
 )
 
@@ -801,9 +801,7 @@ def _syncs_with_a_check(
         slug: sync
         for slug, sync in syncs.items()
         if sync.enabled
-        and (
-            has_availability_check(sync) or (sync.credential_ids and checks_credentials)
-        )
+        and (has_service_check(sync) or (sync.credential_ids and checks_credentials))
     }
 
 
@@ -866,7 +864,7 @@ def _check_service(
     )
     return (
         ServiceDiagnostics(
-            answers=is_available(sync, config, resolved_endpoints, run=run),
+            answer=check_service(sync, config, resolved_endpoints, run=run),
             missing_credentials=missing,
         )
         if runnable

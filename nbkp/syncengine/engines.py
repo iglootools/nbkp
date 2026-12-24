@@ -11,6 +11,7 @@ from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.git import mirror
+from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 
 
 def required_programs(sync: SyncConfig) -> tuple[str, ...]:
@@ -28,8 +29,8 @@ def required_programs(sync: SyncConfig) -> tuple[str, ...]:
             return ()
 
 
-def has_availability_check(sync: SyncConfig) -> bool:
-    """Return whether :func:`is_available` has anything to run for *sync*."""
+def has_service_check(sync: SyncConfig) -> bool:
+    """Return whether :func:`check_service` has anything to run for *sync*."""
     match sync:
         case CommandSyncConfig():
             return bool(sync.available_when)
@@ -39,23 +40,25 @@ def has_availability_check(sync: SyncConfig) -> bool:
             return False
 
 
-def is_available(
+def check_service(
     sync: SyncConfig,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
-) -> bool:
-    """Return whether what *sync* talks to answers, as seen from its host."""
+) -> ServiceAnswer:
+    """Return what the service *sync* talks to answers, as seen from its host."""
     match sync:
         case CommandSyncConfig():
-            return command_availability.is_available(
-                sync,
-                config,
-                resolved_endpoints,
-                run=run,
+            return ServiceAnswer.reachable(
+                answers=command_availability.is_available(
+                    sync,
+                    config,
+                    resolved_endpoints,
+                    run=run,
+                ),
             )
         case GitSyncConfig():
-            return mirror.is_available(sync, config, resolved_endpoints, run=run)
+            return mirror.check_service(sync, config, resolved_endpoints, run=run)
         case RsyncSyncConfig():
-            return True
+            return SERVICE_READY

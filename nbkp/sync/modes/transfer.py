@@ -13,7 +13,8 @@ from nbkp.sync.results import (
     SyncWarningKind,
 )
 from nbkp.syncengine.command.command import run_command
-from nbkp.syncengine.git.mirror import kept_mirrors, mirror
+from nbkp.syncengine.git.mirror import mirror
+from nbkp.syncengine.git.repositories import kept_mirrors
 
 
 def transfer_step(

@@ -338,7 +338,7 @@ layers = [
   "engines",
   "rsync | command | git",
   "bounded | host",
-  "paths | process | script",
+  "paths | process | script | service",
   "masking",
 ]
 exhaustive = true

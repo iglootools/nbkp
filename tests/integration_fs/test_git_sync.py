@@ -28,9 +28,10 @@ from nbkp.config import (
 )
 from nbkp.sync import RunOptions, SyncFailureKind, SyncResult, SyncWarningKind
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from nbkp.syncengine.git.mirror import is_available
+from nbkp.syncengine.git.mirror import check_service
 from nbkp.syncengine.process import run_local_process
 from nbkp.syncengine.script import script_command
+from nbkp.syncengine.service import ServiceState
 
 _ENVIRON = {
     **os.environ,
@@ -445,7 +446,7 @@ def test_only_the_server_it_is_for_gets_the_password(
         (["http://127.0.0.1:1", "private"], True),
     ],
 )
-def test_it_is_available_when_a_server_answers(
+def test_it_check_service_when_a_server_answers(
     tmp_path: Path,
     private_server: str,
     servers: list[str],
@@ -460,4 +461,5 @@ def test_it_is_available_when_a_server_answers(
             for i, server in enumerate(servers)
         ],
     )
-    assert is_available(sync, _config(tmp_path, sync), {}) is available
+    answer = check_service(sync, _config(tmp_path, sync), {})
+    assert (answer.state is ServiceState.READY) is available

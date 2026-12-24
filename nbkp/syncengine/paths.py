@@ -1,6 +1,14 @@
 """Where a sync engine reads and writes under a sync endpoint."""
 
-from nbkp.config import LocalVolume, RemoteVolume, SyncEndpoint, resolve_endpoint_path
+import posixpath
+
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    RemoteVolume,
+    SyncEndpoint,
+    resolve_endpoint_path,
+)
 from nbkp.fsprotocol import LATEST_LINK
 
 
@@ -21,3 +29,21 @@ def resolve_source_path(
         return f"{base}/{LATEST_LINK}"
     else:
         return base
+
+
+def resolve_destination_path(
+    slug: str,
+    config: Config,
+    dest_suffix: str | None,
+) -> str:
+    """
+    Return the path an engine writes to for the sync endpoint *slug*.
+
+    *dest_suffix* is where below the endpoint a snapshot mode has it write.
+    """
+    destination = config.sync_endpoints[slug]
+    base = resolve_endpoint_path(
+        config.volumes[destination.volume],
+        destination.subdir,
+    )
+    return posixpath.join(base, dest_suffix) if dest_suffix is not None else base

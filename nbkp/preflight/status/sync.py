@@ -21,6 +21,7 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
 from nbkp.syncengine.engines import required_programs
+from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
 
 class SyncErrorKind(enum.StrEnum):
@@ -41,8 +42,7 @@ class SyncErrorKind(enum.StrEnum):
     It keeps this sync from running, and no other (see
     :func:`~nbkp.preflight.strictness.aborts_run`)."""
     SERVICE_UNAVAILABLE = "service-unavailable"
-    """What the sync reads or writes outside the volumes does not answer: a command
-    sync's ``available-when`` failed."""
+    """What the sync reads or writes outside the volumes does not answer."""
     CREDENTIAL_UNAVAILABLE = "credential-unavailable"
     """The credential provider does not give a secret this sync needs. As with a
     missing tool, the other syncs can still run."""
@@ -74,12 +74,18 @@ INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
 )
 
 
+_ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
+    ServiceState.READY: (),
+    ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
+}
+
+
 @dataclass(frozen=True)
 class ServiceDiagnostics:
     """What checking the needs of a sync outside the volumes found."""
 
-    answers: bool = True
-    """``False`` when its ``available-when`` failed."""
+    answer: ServiceAnswer = SERVICE_READY
+    """What the service it talks to said, if it has one."""
     missing_credentials: tuple[str, ...] = ()
     """The ids of the credentials that could not be retrieved."""
 
@@ -87,7 +93,7 @@ class ServiceDiagnostics:
     def errors(self) -> list[SyncErrorKind]:
         """Return the errors these observations give the sync."""
         return [
-            *([] if self.answers else [SyncErrorKind.SERVICE_UNAVAILABLE]),
+            *_ERRORS_OF_STATE[self.answer.state],
             *(
                 [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
                 if self.missing_credentials

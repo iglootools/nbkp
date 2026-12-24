@@ -418,15 +418,16 @@ Domain cores:
   question there with a time limit (`bounded.py`), and where an engine reads a
   source that has snapshots (`paths.py`). `engines.py` sits above them and
   answers what preflight asks of any sync: the programs it needs, and whether
-  its service answers.
+  its service answers (`service.py`).
   - `rsync/` builds the rsync command and runs it (`command.py`), and checks
     that a host's rsync is recent enough (`health.py`).
   - `command/` builds and runs the command of a command sync (`command.py`), and
     its `available-when` (`availability.py`).
-  - `git/` mirrors git repositories (`mirror.py`) with a shell script that runs
-    on the volumes' host (`mirror.sh`), and asks their servers whether they
-    answer (`reachable.sh`). `script.py`, beside the engines, sends such a
-    script to the host.
+  - `git/` mirrors git repositories (`mirror.py`), with code that takes any list
+    of them (`repositories.py`). A shell script does it on the volumes' host
+    (`mirror.sh`), and another asks servers whether they answer
+    (`reachable.sh`). `script.py`, beside the engines, sends such a script to
+    the host.
 
   `preflight/`, `sync/` and `sh/` build on it.
 
