@@ -34,9 +34,9 @@ env:
 
 jobs:
   # Three jobs in parallel, one per ci-* task, so the two minute-long Docker suites do not
-  # wait for each other, and together they are what `mise run preflight` runs. The `build`
-  # job runs beside them, and the `preflight` job at the end gathers all four under the one
-  # check name the main ruleset requires.
+  # wait for each other, and together they are what `mise run preflight` runs. The `test-zfs`
+  # and `build` jobs run beside them, and the `preflight` job at the end gathers all five
+  # under the one check name the main ruleset requires.
   preflight-quick:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -55,6 +55,10 @@ jobs:
       - name: Install system dependencies
         if: github.job == 'preflight-quick'
         run: sudo apt-get update && sudo apt-get install -y graphviz
+      # The runner's kernel comes with the ZFS module, but not with the tools.
+      - name: Install the ZFS tools
+        if: github.job == 'test-zfs'
+        run: sudo apt-get update && sudo apt-get install -y zfsutils-linux
       # Locked install of the committed pins: every tool is on a backend that `mise lock` can
       # record per-platform URLs and checksums for, so the action's default
       # `mise install --locked` works.
@@ -84,6 +88,15 @@ jobs:
     steps: *steps
 
   test-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Checkout only. Declared so the job does not inherit the repository's read-write default.
+    permissions:
+      contents: read
+    steps: *steps
+
+  # The only place these tests run: they create a pool, which takes a kernel with ZFS.
+  test-zfs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
@@ -121,15 +134,15 @@ jobs:
 
   preflight:
     # The main ruleset requires a check named "preflight". A job skipped because a dependency
-    # failed would count as passing, so this one always runs and fails unless all four did.
+    # failed would count as passing, so this one always runs and fails unless all five did.
     # build is among them so that a pull request that breaks the package cannot merge
     # without a ruleset change.
     if: always()
-    needs: [preflight-quick, test-docker, test-e2e, build]
+    needs: [preflight-quick, test-docker, test-e2e, test-zfs, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: '[ "$RESULTS" = "success success success success" ]'
+        run: '[ "$RESULTS" = "success success success success success" ]'

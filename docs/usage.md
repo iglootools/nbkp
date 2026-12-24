@@ -80,6 +80,24 @@ to work:
 sudo mount -o remount,user_subvol_rm_allowed /mnt/backups
 ```
 
+For **ZFS snapshot** destinations, `staging` is a dataset, and `snapshots` a
+link to where ZFS shows its snapshots:
+
+```bash
+sudo zfs create -o mountpoint=/mnt/backups/photos/staging tank/photos-staging
+sudo chown <user>:<group> /mnt/backups/photos/staging
+sudo zfs allow <user> snapshot,destroy,mount tank/photos-staging
+ln -s staging/.zfs/snapshot /mnt/backups/photos/snapshots
+```
+
+`<user>` is the one nbkp runs as, on the host that holds the pool. `zfs allow`
+lets it take and delete the snapshots without root, and `mount` is among the
+permissions because ZFS deletes no snapshot without it. `destroy` is not limited
+to snapshots: it covers the dataset too.
+
+nbkp does not import pools. While a pool is not imported, its sentinels are
+missing and its syncs are skipped, as for any absent drive.
+
 For **reflink snapshot** destinations (XFS, btrfs, or APFS on a Mac), create
 both directories. They are ordinary ones, and no mount option is needed:
 

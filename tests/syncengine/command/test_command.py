@@ -69,7 +69,7 @@ def test_a_path_that_reads_like_a_placeholder_is_kept() -> None:
     assert cmd[-1] == "/here/{destination}"
 
 
-@pytest.mark.parametrize("engine", ["btrfs", "reflink"])
+@pytest.mark.parametrize("engine", ["btrfs", "reflink", "zfs"])
 def test_snapshots_are_read_from_latest_and_written_through_staging(
     engine: SnapshotEngine,
 ) -> None:

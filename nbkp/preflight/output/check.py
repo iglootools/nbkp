@@ -29,6 +29,7 @@ from nbkp.preflight.status.endpoint import (
     DestinationEndpointErrorKind,
     LatestSymlinkState,
     SourceEndpointErrorKind,
+    ZfsDiagnostics,
 )
 from nbkp.preflight.status.ssh import INACTIVE_SSH_ERRORS, SshEndpointStatus
 from nbkp.preflight.status.sync import SyncStatus
@@ -219,12 +220,18 @@ def _destination_snapshot_items(
             if diag.staging is not None and diag.staging.is_subvolume is not None
             else []
         ),
+        *(_zfs_items(diag.zfs, strictness) if diag.zfs is not None else []),
         *(
             [
                 check(
-                    ok=diag.snapshot_dirs.exists,
+                    ok=diag.snapshot_dirs.exists
+                    and diag.snapshot_dirs.links_to_zfs is not False,
                     label="snapshots/",
-                    fail_error=DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
+                    fail_error=(
+                        DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND
+                        if diag.snapshot_dirs.links_to_zfs is None
+                        else DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK
+                    ),
                     strictness=strictness,
                 ),
             ]
@@ -243,6 +250,23 @@ def _destination_snapshot_items(
             ]
             if diag.latest is not None
             else []
+        ),
+    ]
+
+
+def _zfs_items(zfs: ZfsDiagnostics, strictness: Strictness) -> list[Text]:
+    return [
+        check(
+            ok=zfs.is_dataset_root or zfs.snapdir == "disabled",
+            label="staging-dataset",
+            fail_error=DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET,
+            strictness=strictness,
+        ),
+        check(
+            ok=not zfs.permissions_missing,
+            label="zfs-permissions",
+            fail_error=DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING,
+            strictness=strictness,
         ),
     ]
 

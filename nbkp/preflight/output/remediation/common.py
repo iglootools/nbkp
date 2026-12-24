@@ -96,6 +96,11 @@ BTRFS_INSTALL = dedent("""\
     Ubuntu/Debian: sudo apt install btrfs-progs
     Fedora/RHEL:   sudo dnf install btrfs-progs""")
 
+ZFS_INSTALL = dedent("""\
+    Ubuntu:        sudo apt install zfsutils-linux
+    Debian:        sudo apt install zfsutils-linux (in contrib)
+    Others:        https://openzfs.github.io/openzfs-docs/Getting%20Started/""")
+
 COREUTILS_INSTALL = dedent("""\
     Ubuntu/Debian: sudo apt install coreutils
     Fedora/RHEL:   sudo dnf install coreutils""")

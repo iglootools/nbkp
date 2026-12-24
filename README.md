@@ -115,8 +115,8 @@ It replaces the shell scripts you'd normally maintain, adding:
   are there. Marker files (sentinels) prove that a drive is really mounted
 - **Ordering** — syncs that depend on each other run in order, and a failure
   stops only what depends on it
-- **Btrfs, reflink and hard-link snapshots** — keeps point-in-time copies so a
-  bad sync can't wipe good backups
+- **Btrfs, ZFS, reflink and hard-link snapshots** — keeps point-in-time copies
+  so a bad sync can't wipe good backups
 - **Declarative config** — one YAML file describes the whole graph
 - **Credentials in your keyring** — nbkp writes no password or token to a file,
   and sends those of a service to another host only where you allow it
@@ -214,6 +214,8 @@ together:
 - **Btrfs snapshots (optional)** — space-efficient point-in-time copies via
   copy-on-write, with automatic pruning. Each snapshot is a read-only subvolume
   exposing a plain directory tree
+- **ZFS snapshots (optional)** — ZFS's own snapshots of a dataset, taken and
+  pruned without root once you allow it
 - **Reflink snapshots (optional)** — the same copy-on-write saving on XFS, and
   on the APFS drives of a Mac. Each snapshot is an ordinary directory whose
   files share their data with the previous ones

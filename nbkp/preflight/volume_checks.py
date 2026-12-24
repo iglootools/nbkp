@@ -4,7 +4,7 @@ Volume and SSH endpoint observation: raw state and capabilities.
 Two levels of observation:
 
 1. **SSH endpoint** — host reachability, host-level tool availability
-   (rsync, btrfs, stat, findmnt), mount management tool availability
+   (rsync, btrfs, stat, findmnt, zfs), mount management tool availability
    (udisksctl + a running udisksd, lsblk, the udisks2-btrfs module).
    Probed once per unique host.
 2. **Volume** — sentinel existence, filesystem properties, mount
@@ -207,12 +207,14 @@ def _probe_host_tools(
     has_btrfs = available("btrfs")
     has_stat = available("stat")
     has_findmnt = available("findmnt")
+    has_zfs = available("zfs")
     return HostToolCapabilities(
         has_rsync=has_rsync,
         rsync_version_ok=rsync_version_ok,
         has_btrfs=has_btrfs,
         has_stat=has_stat,
         has_findmnt=has_findmnt,
+        has_zfs=has_zfs,
         missing_programs=tuple(p for p in programs if not available(p)),
     )
 

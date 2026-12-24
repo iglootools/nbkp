@@ -78,8 +78,8 @@ Two more concepts you'll meet below:
 - **Snapshots** — point-in-time copies. **btrfs** snapshots (on the hub's btrfs
   drives) are copy-on-write and cheap; **hard-link** snapshots (on the local
   SSDs) work on almost any filesystem; **reflink** snapshots, which this setup
-  does not use, suit XFS and a Mac's APFS drives. See
-  [Snapshots](./domain.md#snapshots).
+  does not use, suit XFS and a Mac's APFS drives, and **zfs** ones a ZFS pool.
+  See [Snapshots](./domain.md#snapshots).
 
 ---
 

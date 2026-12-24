@@ -8,6 +8,7 @@ sync.
 from nbkp.config import (
     Config,
     LocalVolume,
+    RemoteVolume,
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
@@ -23,9 +24,11 @@ from nbkp.preflight import (
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
+    SshEndpointToolNeeds,
     StagingDiagnostics,
     SyncErrorKind,
     SyncStatus,
+    ZfsDiagnostics,
 )
 from nbkp.preflight.testkit.common import (
     LOCALHOST_SSH_STATUS,
@@ -45,7 +48,12 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
     sync_from_laptop,
     volume_status,
 )
-from nbkp.preflight.testkit.troubleshoot.ssh import BTRFS_HOST_TOOLS, nas_status
+from nbkp.preflight.testkit.troubleshoot.ssh import (
+    BTRFS_HOST_TOOLS,
+    ZFS_HOST_TOOLS,
+    localhost_status,
+    nas_status,
+)
 
 _HEALTHY_SNAPSHOT_DIRS = SnapshotDirsDiagnostics(exists=True, writable=True)
 _LATEST_UNREADABLE = LatestSymlinkState(exists=True, unreadable="Permission denied")
@@ -254,6 +262,121 @@ REFLINK_ISSUES = Scenario(
     syncs=(
         sync_from_laptop("reflink-unsupported", "dst-reflink-ext4"),
         sync_from_laptop("reflink-staging-missing", "dst-reflink-xfs"),
+    ),
+)
+
+
+_ZFS_NEEDS = SshEndpointToolNeeds(has_zfs_endpoints=True, has_snapshot_endpoints=True)
+_ZFS_SNAPSHOTS = SnapshotsConfig(engine="zfs")
+_ZFS_STAGING = StagingDiagnostics(exists=True, writable=True)
+
+
+def _zfs_issues_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # SshEndpointErrorKind.ZFS_NOT_FOUND (Layer 1) on the NAS, then every
+    # DestinationEndpointErrorKind of ZFS snapshots (Layer 3): a staging/ and a
+    # snapshots/ that are ordinary directories, and a dataset with wrong settings
+    nas = volume_status(
+        config,
+        "nas-tank",
+        nas_status(BTRFS_HOST_TOOLS, has_zfs_endpoints=True),
+        healthy_caps(),
+    )
+    tank = volume_status(
+        config,
+        "tank",
+        localhost_status(host_tools=ZFS_HOST_TOOLS, needs=_ZFS_NEEDS),
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        syncs=(
+            SyncStatus(
+                slug="zfs-missing",
+                config=config.syncs["zfs-missing"],
+                source_endpoint_status=shared.laptop_src_inactive,
+                destination_endpoint_status=inactive_dst_ep_status("dst-zfs-nas", nas),
+                errors=list(BOTH_ENDPOINTS_INACTIVE),
+            ),
+            broken_destination(
+                config,
+                shared,
+                "zfs-not-a-dataset",
+                tank,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-zfs-plain",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    staging=_ZFS_STAGING,
+                    zfs=ZfsDiagnostics(dataset="tank", snapdir="hidden"),
+                    snapshot_dirs=SnapshotDirsDiagnostics(
+                        exists=True,
+                        links_to_zfs=False,
+                    ),
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[
+                    DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET,
+                    DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK,
+                ],
+            ),
+            broken_destination(
+                config,
+                shared,
+                "zfs-dataset-settings",
+                tank,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-zfs-settings",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    staging=_ZFS_STAGING,
+                    zfs=ZfsDiagnostics(
+                        dataset="tank/photos",
+                        snapdir="visible",
+                        is_dataset_root=True,
+                        permissions_missing=True,
+                    ),
+                    snapshot_dirs=SnapshotDirsDiagnostics(
+                        exists=True,
+                        links_to_zfs=True,
+                    ),
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[
+                    DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN,
+                    DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING,
+                ],
+            ),
+        ),
+    )
+
+
+ZFS_ISSUES = Scenario(
+    statuses=_zfs_issues_statuses,
+    volumes=(
+        LocalVolume(slug="tank", path="/tank"),
+        RemoteVolume(slug="nas-tank", ssh_endpoint="nas", path="/tank"),
+    ),
+    sync_endpoints=(
+        SyncEndpoint(slug="dst-zfs-nas", volume="nas-tank", snapshots=_ZFS_SNAPSHOTS),
+        SyncEndpoint(
+            slug="dst-zfs-plain",
+            volume="tank",
+            subdir="documents",
+            snapshots=_ZFS_SNAPSHOTS,
+        ),
+        SyncEndpoint(
+            slug="dst-zfs-settings",
+            volume="tank",
+            subdir="photos",
+            snapshots=_ZFS_SNAPSHOTS,
+        ),
+    ),
+    syncs=(
+        sync_from_laptop("zfs-missing", "dst-zfs-nas"),
+        sync_from_laptop("zfs-not-a-dataset", "dst-zfs-plain"),
+        sync_from_laptop("zfs-dataset-settings", "dst-zfs-settings"),
     ),
 )
 

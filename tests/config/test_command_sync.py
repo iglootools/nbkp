@@ -96,7 +96,7 @@ def test_a_hard_link_destination_is_refused() -> None:
     assert "'out'" in message
 
 
-@pytest.mark.parametrize("engine", ["btrfs", "reflink"])
+@pytest.mark.parametrize("engine", ["btrfs", "reflink", "zfs"])
 def test_a_destination_with_a_staging_directory_is_accepted(engine: str) -> None:
     raw = _raw({"destination": "out"}, snapshots={"engine": engine})
     assert Config.model_validate(raw).sync_endpoints["out"].has_staging

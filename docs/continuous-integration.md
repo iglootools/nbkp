@@ -20,7 +20,7 @@ a `ci-*` task or a shared workflow from
 
 | Workflow | Runs on | What it runs |
 |---|---|---|
-| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test-docker`: `mise run ci-test-docker`; job `test-e2e`: `mise run ci-test-e2e`; job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when the other four have |
+| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test-docker`: `mise run ci-test-docker`; job `test-e2e`: `mise run ci-test-e2e`; job `test-zfs`: `mise run ci-test-zfs` (the ZFS tests, which `mise run preflight` leaves out, after installing the ZFS tools); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when the other five have |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
@@ -33,7 +33,7 @@ How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
 [Releasing and Publishing](releasing-and-publishing.md#release-process).
 
 The `main` ruleset requires the `preflight` job to pass before a pull request
-merges ([GitHub Config](#github-config)); since it waits on the other four jobs,
+merges ([GitHub Config](#github-config)); since it waits on the other five jobs,
 they all gate the merge.
 
 ## GitHub Config

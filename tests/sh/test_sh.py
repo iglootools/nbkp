@@ -1,3 +1,4 @@
+import shlex
 import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
@@ -1667,6 +1668,15 @@ class TestRemoteCommandQuoting:
         )
         assert clone in script
         assert "\"rm -rf '/srv/back ups/hl/snapshots/${snap}'\"" in script
+        _bash_n(script)
+
+    def test_zfs_remote_commands(self) -> None:
+        script = _remote_script("zfs")
+        dataset = "zfs list -H -o name '/srv/back ups/hl/staging'"
+        assert "NBKP_DATASET=$(" in script
+        assert f"{shlex.quote(dataset)})" in script
+        assert "\"zfs snapshot '${NBKP_DATASET}@${NBKP_TS}'\"" in script
+        assert "\"zfs destroy '${NBKP_DATASET}@${snap}'\"" in script
         _bash_n(script)
 
     def test_btrfs_remote_prune_expands_snap_locally(self) -> None:

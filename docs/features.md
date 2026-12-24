@@ -112,7 +112,7 @@ rsync only.
 - **Command syncs**: where rsync is not the right tool, a sync runs a command of
   yours instead (`type: command`), between two endpoints of one host, or from or
   to somewhere nbkp does not manage. It takes part in availability checks,
-  ordering, btrfs or reflink snapshots and reports like any other sync
+  ordering, snapshots other than hard-link ones, and reports like any other sync
   - Passwords and tokens it needs come from the credential provider, such as the
     system keyring (`credentials`). They reach only that command, are never on a
     command line, and are masked in its output
@@ -120,13 +120,14 @@ rsync only.
 ## Snapshots
 
 Each sync can optionally maintain point-in-time snapshots of the destination.
-Three snapshot engines are supported. Each keeps a space-efficient incremental
+Four snapshot engines are supported. Each keeps a space-efficient incremental
 history with automatic pruning, and the filesystem of the destination decides
 which one to use:
 
 | Filesystem | Engine | Why |
 |---|---|---|
 | btrfs | `btrfs` | Its own snapshots: instant, read-only, and they share unchanged data |
+| ZFS, on Linux | `zfs` | Its own snapshots too. Needs a dataset, and permissions on it that root gives once |
 | XFS | `reflink` | Files that share their data. XFS formatted with xfsprogs before 5.1 (2019) usually lacks it: use `hard-link` there |
 | APFS, on a drive of the Mac that runs nbkp | `reflink` | As on XFS |
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
@@ -138,6 +139,8 @@ which one to use:
   that copy may be the only one
 - **Btrfs snapshots**: rsync to staging area, then create read-only btrfs
   snapshot with `latest` symlink
+- **ZFS snapshots**: rsync to staging area, which is a dataset, then
+  `zfs snapshot`. How to [set one up](usage.md#quick-start)
 - **Reflink snapshots**: rsync to staging area, then copy it to a new snapshot
   with `cp`, whose files share their data with the originals until one side
   changes. Unlike with hard links, editing a file in one snapshot leaves the
@@ -157,7 +160,7 @@ which one to use:
   - On a local macOS volume, with `df` and `mount` instead.
 - **Not every sync can write straight into hard-link snapshots**: rclone and
   command syncs cannot, because an older snapshot could change with the new one.
-  Give them btrfs or reflink snapshots, or a plain directory that an rsync sync
+  Give them snapshots of another kind, or a plain directory that an rsync sync
   then copies into the snapshots. See
   [what works with which sync](config-reference.md#which-syncs-can-write-into-snapshots)
   and
@@ -294,6 +297,8 @@ filesystem capabilities match the configured snapshot mode.
   sync (`available-when`), and skips the sync when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
+- **ZFS readiness**: a mounted dataset at `staging/`, the link to its snapshots,
+  and the permissions on it
 - **Reflink readiness**: a filesystem that supports reflinks, required
   directories
 - **Hard-link readiness**: filesystem hard-link support, required directory

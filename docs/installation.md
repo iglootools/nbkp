@@ -20,6 +20,9 @@ first config and run it.
 - rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
+- `zfsutils-linux` or your distribution's equivalent (only if using ZFS
+  snapshots). On Debian, `zfs` is in `/usr/sbin`, which only root has in its
+  `PATH`: `sudo ln -s /usr/sbin/zfs /usr/local/bin/zfs`
 - `xfsprogs` (only if using reflink snapshots on XFS), so that preflight can
   tell whether the filesystem supports them
 - git and ssh (only for git and GitHub syncs), on the host that holds their

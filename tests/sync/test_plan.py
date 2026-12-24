@@ -4,6 +4,7 @@ import pytest
 
 from nbkp.config import SnapshotsConfig
 from nbkp.fsprotocol import Snapshot
+from nbkp.preflight import ZfsDiagnostics
 from nbkp.sync.plan import SyncStepKind, TransferTarget, plan_sync
 from tests.fixtures.config import two_volume_config
 from tests.fixtures.preflight import local_vol_statuses, sync_status
@@ -67,6 +68,44 @@ class TestPlanSync:
             "/mnt/dst/staging/.",
             "/mnt/dst/snapshots/<timestamp>/",
         )
+
+    @pytest.mark.parametrize(
+        ("dataset", "planned"),
+        [("tank/photos/staging", "tank/photos/staging"), (None, "<dataset>")],
+    )
+    def test_a_zfs_sync_snapshots_the_dataset(
+        self,
+        dataset: str | None,
+        planned: str,
+    ) -> None:
+        _, config = two_volume_config(
+            dst_snapshots=SnapshotsConfig(engine="zfs", max_snapshots=3),
+        )
+        status = sync_status(config, local_vol_statuses(config), "s1")
+        destination = status.destination_endpoint_status
+        assert destination is not None
+        assert destination.diagnostics is not None
+        diagnostics = destination.diagnostics.model_copy(
+            update={"zfs": ZfsDiagnostics(dataset=dataset)},
+        )
+        status = status.model_copy(
+            update={
+                "destination_endpoint_status": destination.model_copy(
+                    update={"diagnostics": diagnostics},
+                ),
+            },
+        )
+
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
+
+        assert [step.kind for step in plan.steps] == [
+            SyncStepKind.TRANSFER,
+            SyncStepKind.CREATE_SNAPSHOT,
+            SyncStepKind.UPDATE_LATEST,
+            SyncStepKind.PRUNE,
+        ]
+        assert plan.steps[0].transfer_target is TransferTarget.STAGING
+        assert plan.steps[1].args == ("zfs", "snapshot", f"{planned}@<timestamp>")
 
     def test_a_sync_without_max_snapshots_is_not_pruned(self) -> None:
         _, config = two_volume_config(dst_snapshots=SnapshotsConfig(engine="btrfs"))

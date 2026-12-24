@@ -32,6 +32,7 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
     VOLUME_SENTINEL,
+    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
@@ -149,6 +150,8 @@ def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) ->
         case "btrfs":
             _create_local_btrfs_staging(path)
             _create_local_snapshot_layout(path)
+        case "zfs":
+            _create_local_zfs_layout(path)
         case "reflink":
             (path / STAGING_DIR).mkdir(exist_ok=True)
             _create_local_snapshot_layout(path)
@@ -161,6 +164,16 @@ def _create_local_btrfs_staging(path: Path) -> None:
     staging = path / STAGING_DIR
     if not staging.exists():
         subprocess.run(["btrfs", "subvolume", "create", str(staging)], check=True)
+
+
+def _create_local_zfs_layout(path: Path) -> None:
+    """Create the links; only root can create the dataset at ``staging/``."""
+    snapshots = path / SNAPSHOTS_DIR
+    if not snapshots.is_symlink():
+        snapshots.symlink_to(ZFS_SNAPSHOTS_TARGET)
+    latest = path / LATEST_LINK
+    if not latest.is_symlink():
+        latest.symlink_to(DEVNULL_TARGET)
 
 
 def _create_local_snapshot_layout(path: Path) -> None:
@@ -195,6 +208,10 @@ def _remote_sentinel_commands(
             ]
         case "reflink":
             return [*sentinel_commands, ["mkdir", "-p", staging], *snapshot_layout]
+        case "zfs":
+            # As on a local volume, root made the dataset at staging/.
+            link = ["ln", "-sfn", ZFS_SNAPSHOTS_TARGET, f"{rp}/{SNAPSHOTS_DIR}"]
+            return [*sentinel_commands, link, snapshot_layout[-1]]
         case "none":
             return sentinel_commands
 

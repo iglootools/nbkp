@@ -16,6 +16,7 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
     VOLUME_SENTINEL,
+    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status import (
@@ -54,6 +55,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.RSYNC_NOT_FOUND: "rsync not found",
     SshEndpointErrorKind.RSYNC_TOO_OLD: "rsync too old (3.0+ required)",
     SshEndpointErrorKind.BTRFS_NOT_FOUND: "btrfs not found",
+    SshEndpointErrorKind.ZFS_NOT_FOUND: "zfs not found",
     SshEndpointErrorKind.STAT_NOT_FOUND: "stat not found",
     SshEndpointErrorKind.FINDMNT_NOT_FOUND: "findmnt not found",
     SshEndpointErrorKind.UDISKSCTL_NOT_FOUND: "udisksctl not found",
@@ -142,6 +144,18 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     ),
     DestinationEndpointErrorKind.STAGING_NOT_WRITABLE: (
         f"{STAGING_DIR}/ directory not writable"
+    ),
+    DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET: (
+        f"{STAGING_DIR}/ is not a mounted ZFS dataset"
+    ),
+    DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN: (
+        f"snapdir of the {STAGING_DIR}/ dataset is not hidden"
+    ),
+    DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING: (
+        f"ZFS permissions missing on the {STAGING_DIR}/ dataset"
+    ),
+    DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK: (
+        f"{SNAPSHOTS_DIR} is not a symlink to {ZFS_SNAPSHOTS_TARGET}"
     ),
     DestinationEndpointErrorKind.VOL_NOT_BTRFS: "volume not on btrfs filesystem",
     DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN: (

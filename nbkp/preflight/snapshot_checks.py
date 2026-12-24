@@ -7,6 +7,7 @@ from nbkp.fsprotocol import (
     NO_HARDLINK_FILESYSTEMS,
     REFLINK_FILESYSTEMS,
     XFS_REFLINK_DISABLED_SCRIPT,
+    ZFS_PERMISSIONS_MISSING_SCRIPT,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -142,6 +143,49 @@ def probe_reflink_support(
             return disabled.returncode != 0
         case _:
             return fs_type in REFLINK_FILESYSTEMS
+
+
+def probe_zfs_dataset(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> tuple[str, str] | None:
+    """
+    Return the dataset that holds *path* and its ``snapdir``, ``None`` off ZFS.
+
+    The dataset may be mounted above *path*: ``zfs list`` does not say.
+    """
+    result = run(
+        ["zfs", "list", "-H", "-o", "name,snapdir", path],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    name, _, snapdir = result.stdout.strip().partition("\t")
+    return (name, snapdir) if result.returncode == 0 and name else None
+
+
+def probe_zfs_permissions_missing(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool:
+    """
+    Return whether the user is known to lack a permission on the dataset at *path*.
+
+    ``False`` when that cannot be told: the snapshot then fails with ZFS's own message.
+    """
+    result = run(
+        ["sh", "-c", ZFS_PERMISSIONS_MISSING_SCRIPT, "sh", path],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    return result.returncode == 0
 
 
 def check_btrfs_subvolume(

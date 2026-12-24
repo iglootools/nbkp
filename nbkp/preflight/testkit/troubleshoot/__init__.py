@@ -72,6 +72,7 @@ from nbkp.preflight.testkit.troubleshoot.snapshots import (
     SOURCE_LATEST_MISSING,
     SRC_DEVNULL_NO_UPSTREAM,
     SRC_LATEST_INVALID,
+    ZFS_ISSUES,
 )
 
 # In the order the syncs are listed by the troubleshoot output.
@@ -92,6 +93,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     TOOLS_MISSING,
     HARDLINK_ISSUES,
     REFLINK_ISSUES,
+    ZFS_ISSUES,
     RSYNC_TOO_OLD,
     SOURCE_LATEST_MISSING,
     DRY_RUN_PENDING,

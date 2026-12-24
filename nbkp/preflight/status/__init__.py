@@ -43,6 +43,7 @@ from nbkp.preflight.status.endpoint import (
     SourceEndpointErrorKind,
     SourceEndpointStatus,
     StagingDiagnostics,
+    ZfsDiagnostics,
 )
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.status.ssh import (
@@ -94,4 +95,5 @@ __all__ = [
     "VolumeDiagnostics",
     "VolumeErrorKind",
     "VolumeStatus",
+    "ZfsDiagnostics",
 ]

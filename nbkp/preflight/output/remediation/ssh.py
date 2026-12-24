@@ -24,6 +24,7 @@ from nbkp.preflight.output.remediation.common import (
     UDISKSCTL_DETAILS,
     UDISKSD_DETAILS,
     UTIL_LINUX_INSTALL,
+    ZFS_INSTALL,
     Lines,
     TroubleshootContext,
     endpoint_proxy_chain,
@@ -231,6 +232,17 @@ def format_ssh_endpoint_error_fix(
             ]
         case SshEndpointErrorKind.BTRFS_NOT_FOUND:
             return install_lines("btrfs-progs", slug, BTRFS_INSTALL)
+        case SshEndpointErrorKind.ZFS_NOT_FOUND:
+            return [
+                *install_lines("zfs", slug, ZFS_INSTALL),
+                format_line(
+                    FIX,
+                    "When it is installed, it is in a directory that is not in your"
+                    " PATH, as on Debian, where only root has /usr/sbin in it. Link it"
+                    " from one that is:",
+                ),
+                format_command("sudo ln -s /usr/sbin/zfs /usr/local/bin/zfs", STEP),
+            ]
         case SshEndpointErrorKind.STAT_NOT_FOUND:
             return install_lines("coreutils (stat)", slug, COREUTILS_INSTALL)
         case SshEndpointErrorKind.FINDMNT_NOT_FOUND:

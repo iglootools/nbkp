@@ -154,9 +154,9 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     - command: the sync runs a command instead of rsync
     - rsync-filter: filters or filter_file configured on the sync
     - src-snapshots: source reads from latest/ instead of volume root
-      (btrfs, hard-link or reflink)
+      (btrfs, hard-link, reflink or zfs)
     - dst-snapshots: destination snapshot mode with optional max count
-      (btrfs, hard-link or reflink)
+      (btrfs, hard-link, reflink or zfs)
 
     Omitted (available via config show / JSON output):
     - rsync flags (compress, checksum, extra_options) — per-sync detail,
@@ -382,8 +382,8 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
                 f"Sync '{ctx['sync']}' writes '{ctx['endpoint']}', which has hard-link"
                 " snapshots, with a tool that may edit files in place. Snapshots share"
                 " their unchanged files, so that would change the older ones too."
-                " Use btrfs or reflink snapshots, or none and an rsync sync from there"
-                " to the endpoint with snapshots."
+                " Use another snapshot engine, or no snapshots there and an rsync sync"
+                " from it to the endpoint with snapshots."
             )
         case ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE:
             return (

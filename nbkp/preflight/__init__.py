@@ -50,6 +50,7 @@ from nbkp.preflight.status import (
     VolumeDiagnostics,
     VolumeErrorKind,
     VolumeStatus,
+    ZfsDiagnostics,
 )
 from nbkp.preflight.strictness import aborts_run, has_fatal_errors, is_fatal
 from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
@@ -93,6 +94,7 @@ __all__ = [
     "VolumeDiagnostics",
     "VolumeErrorKind",
     "VolumeStatus",
+    "ZfsDiagnostics",
     "aborts_run",
     "check_all_syncs",
     "check_step_count",
