@@ -125,7 +125,7 @@ are: the address and credential are stated once, however many syncs use them.
 | Engine | Source | Destination | Runs on remote volumes |
 |---|---|---|---|
 | `rsync` | endpoint | endpoint | yes |
-| `github` | service | endpoint | yes, if [allowed](#secrets-on-remote-hosts) |
+| `github` | service | endpoint | yes; over HTTPS, if [allowed](#secrets-on-remote-hosts) |
 | `git` | list of URLs, or an endpoint holding repositories | endpoint | yes; both endpoints on the same host |
 | `rclone` | endpoint or service | the other one | yes, if allowed |
 | `database` | service, or an endpoint holding SQLite files | endpoint | yes, if allowed |
@@ -265,9 +265,15 @@ folders below the endpoint, such as `vendor` or `work/old`.
    repositories page by page and applies the filters. `gh` is not needed
    anywhere, and the token used for listing stays on the orchestrator.
 2. **Mirroring uses `git`** on the host that holds the volume, with the same
-   code as the `git` engine. A remote host needs only `git`. It needs the token
-   to clone the private ones. A sync whose service has a token is therefore
-   refused on a remote volume without `allow-remote: true`.
+   code as the `git` engine. By default it clones over SSH, with that host's own
+   key, so a remote host needs only `git` and `ssh`. The token then does nothing
+   but list the repositories: read-only access to their metadata is enough, and
+   it never leaves the orchestrator. Preflight tries the key, since git cannot
+   answer a prompt during a run.
+
+`protocol: https` clones with the token instead, for a host without a key. The
+token then needs to read the code too, and a remote volume needs
+`allow-remote: true`.
 
 PyGithub comes with an optional extra, `nbkp[github]`, as `keyring` does. When
 it is missing, preflight reports the sync as broken and gives the install
@@ -398,7 +404,7 @@ to clean up:
 | Tool | How |
 |---|---|
 | PyGithub | in memory, in nbkp's own process |
-| `git` | a credential helper set for that command, reading an environment variable; never in the URL, which git saves in the clone |
+| `git`, over HTTPS | a credential helper set for that command, reading an environment variable; never in the URL, which git saves in the clone |
 | `rclone` | `RCLONE_CONFIG_PASS`, the password of its config file |
 | `pg_dump`, `pg_dumpall` | `PGPASSWORD` |
 | `mysqldump`, `mariadb-dump` | `MYSQL_PWD` |
