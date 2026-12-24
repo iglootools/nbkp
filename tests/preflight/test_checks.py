@@ -863,7 +863,7 @@ class TestCheckSync:
         assert status.source_endpoint_status.volume_status.active is True
         # ...but the sync is inactive, and not expected-inactive: a missing
         # localhost rsync must fail preflight.
-        assert SyncErrorKind.ENDPOINT_HOST_ERRORS in status.errors
+        assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
         assert status.is_expected_inactive() is False
 
     def test_openrsync_on_the_orchestrator_is_too_old(
@@ -883,7 +883,7 @@ class TestCheckSync:
             status.source_endpoint_status.volume_status.ssh_endpoint_status.errors
         )
         assert ssh_errors == [SshEndpointErrorKind.RSYNC_TOO_OLD]
-        assert SyncErrorKind.ENDPOINT_HOST_ERRORS in status.errors
+        assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
 
     def test_rsync_found_btrfs_not_found_on_destination(
         self,

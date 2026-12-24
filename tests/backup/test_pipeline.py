@@ -121,6 +121,19 @@ def _infra_broken(status: SyncStatus) -> SyncStatus:
     )
 
 
+def _independent_config() -> Config:
+    """Build ``a`` (v0 → v1) and ``b`` (v0 → v2), which do not depend on each other."""
+    chain = _chain_config()
+    b = chain.syncs["b"].model_copy(update={"source": "ep-v0"})
+    return chain.model_copy(update={"syncs": {"a": chain.syncs["a"], "b": b}})
+
+
+def _without_tool(status: SyncStatus) -> SyncStatus:
+    return status.model_copy(
+        update={"errors": [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]},
+    )
+
+
 def _run(
     config: Config,
     statuses: dict[str, SyncStatus],
@@ -217,6 +230,47 @@ class TestPreflightAbort:
 
         assert pipeline.has_preflight_errors is aborts
         assert (rsync.synced == []) is aborts
+
+    def test_missing_engine_tool_blocks_only_its_sync(self) -> None:
+        config = _independent_config()
+        statuses = {"a": _without_tool(_status(config, "a")), "b": _status(config, "b")}
+        rsync = FakeRsync()
+
+        pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, rsync)
+
+        assert not pipeline.has_preflight_errors
+        assert {r.sync_slug: r.failure for r in pipeline.results} == {
+            "a": SyncFailureKind.PREFLIGHT,
+            "b": None,
+        }
+        assert rsync.synced == ["b"]
+        assert pipeline.has_sync_failures
+
+    def test_missing_engine_tool_aborts_under_ignore_none(self) -> None:
+        config = _independent_config()
+        statuses = {"a": _without_tool(_status(config, "a")), "b": _status(config, "b")}
+
+        pipeline = _run(config, statuses, Strictness.IGNORE_NONE, FakeRsync())
+
+        assert pipeline.has_preflight_errors
+
+    def test_missing_engine_tool_does_not_hide_an_error_that_aborts(self) -> None:
+        config = _independent_config()
+        broken = _infra_broken(_status(config, "a"))
+        both = broken.model_copy(
+            update={
+                "errors": [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE, *broken.errors],
+            },
+        )
+
+        pipeline = _run(
+            config,
+            {"a": both, "b": _status(config, "b")},
+            Strictness.IGNORE_INACTIVE,
+            FakeRsync(),
+        )
+
+        assert pipeline.has_preflight_errors
 
     def test_abort_reports_no_sync_failure(self) -> None:
         """No sync ran, so none failed: the abort is has_preflight_errors."""

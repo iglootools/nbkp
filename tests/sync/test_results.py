@@ -10,7 +10,7 @@ class TestSyncResult:
             sync_slug="s1",
             outcome=SyncOutcome.SUCCESS,
             dry_run=False,
-            rsync_exit_code=0,
+            exit_code=0,
             output="done",
         )
         assert sr.snapshot_path is None
@@ -22,7 +22,7 @@ class TestSyncResult:
             sync_slug="s1",
             outcome=SyncOutcome.FAILED,
             dry_run=False,
-            rsync_exit_code=1,
+            exit_code=1,
             output="",
             failure=SyncFailureKind.RSYNC,
             transport_error="failed",

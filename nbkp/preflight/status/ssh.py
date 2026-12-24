@@ -20,7 +20,7 @@ class SshEndpointErrorKind(enum.StrEnum):
     LOCATION_EXCLUDED = "location-excluded"
     AUTH_FAILED = "auth-failed"
 
-    # Always needed
+    # Needed by the syncs that run rsync, and only those (see ENGINE_TOOL_ERRORS)
     RSYNC_NOT_FOUND = "rsync-not-found"
     RSYNC_TOO_OLD = "rsync-too-old"
 
@@ -46,6 +46,18 @@ INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
         SshEndpointErrorKind.LOCATION_EXCLUDED,
     },
 )
+
+
+ENGINE_TOOL_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
+    {
+        SshEndpointErrorKind.RSYNC_NOT_FOUND,
+        SshEndpointErrorKind.RSYNC_TOO_OLD,
+    },
+)
+"""Errors that block only the syncs whose engine uses the tool.
+
+The host itself works: its volumes are still checked, and its other syncs run.
+"""
 
 
 class SshEndpointWarningKind(enum.StrEnum):
@@ -144,6 +156,16 @@ class SshEndpointStatus(BaseModel):
     def active(self) -> bool:
         """Return whether the SSH endpoint has no errors."""
         return not self.errors
+
+    @property
+    def usable(self) -> bool:
+        """Return whether volumes can be used through it, with some tools maybe not."""
+        return set(self.errors) <= ENGINE_TOOL_ERRORS
+
+    @property
+    def lacks_engine_tool(self) -> bool:
+        """Return whether a tool that some syncs need is missing or too old."""
+        return not ENGINE_TOOL_ERRORS.isdisjoint(self.errors)
 
     @staticmethod
     def from_diagnostics(

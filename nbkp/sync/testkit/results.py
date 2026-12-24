@@ -35,14 +35,14 @@ def run_results(config: Config) -> list[SyncResult]:
             sync_slug="music-to-usb",
             outcome=SyncOutcome.SUCCESS,
             dry_run=False,
-            rsync_exit_code=0,
+            exit_code=0,
             output="",
         ),
         SyncResult(
             sync_slug="photos-to-usb",
             outcome=SyncOutcome.SUCCESS,
             dry_run=False,
-            rsync_exit_code=0,
+            exit_code=0,
             output="",
             snapshot_path=local_snap,
             pruned_paths=(
@@ -62,7 +62,7 @@ def run_results(config: Config) -> list[SyncResult]:
             sync_slug="docs-to-nas",
             outcome=SyncOutcome.FAILED,
             dry_run=False,
-            rsync_exit_code=23,
+            exit_code=23,
             output=(
                 "rsync: [sender] link_stat"
                 f' "{src_vol.path}/{src_subdir}" failed:'

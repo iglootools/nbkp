@@ -199,7 +199,7 @@ class TestEndpointHostErrors:
             ),
         )
         status = _sync_status(ssh)
-        assert status.errors == [SyncErrorKind.ENDPOINT_HOST_ERRORS]
+        assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
         assert status.active is False
         assert status.is_expected_inactive() is False
         assert has_fatal_errors({"s": status}) is True

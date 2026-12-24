@@ -3,7 +3,7 @@ Apply the strictness policy to preflight sync statuses.
 
 The :class:`~nbkp.policy.Strictness` enum is generic run policy and lives in
 :mod:`nbkp.policy`; this module owns the preflight-status-aware
-:func:`is_fatal` predicate and :func:`has_fatal_errors`.
+:func:`is_fatal` and :func:`aborts_run` predicates and :func:`has_fatal_errors`.
 """
 
 from nbkp.policy import Strictness
@@ -17,7 +17,7 @@ def _is_disabled(status: SyncStatus) -> bool:
 
 def is_fatal(status: SyncStatus, strictness: Strictness) -> bool:
     """
-    Whether *status* should abort the run under *strictness*.
+    Whether *status* makes a run or a check fail under *strictness*.
 
     See :class:`Strictness` for the two modes.  Disabled syncs are never
     fatal, under any mode: the runner never attempts them, so they cannot
@@ -32,10 +32,24 @@ def is_fatal(status: SyncStatus, strictness: Strictness) -> bool:
             return not status.is_expected_inactive()
 
 
+def aborts_run(status: SyncStatus, strictness: Strictness) -> bool:
+    """
+    Whether *status* keeps every sync of the run from starting under *strictness*.
+
+    A fatal sync does, unless all it lacks is the tool it runs: that says nothing about
+    the other syncs, so they run, and the run still fails at the end. Under
+    ``IGNORE_NONE`` it aborts the run like any other error.
+    """
+    return is_fatal(status, strictness) and not (
+        strictness is Strictness.IGNORE_INACTIVE
+        and status.is_blocked_by_its_tool_alone()
+    )
+
+
 def has_fatal_errors(
     sync_statuses: dict[str, SyncStatus],
     *,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> bool:
-    """Return True if any sync has errors that should abort the run."""
+    """Return True if any sync has errors that make a run or a check fail."""
     return any(is_fatal(s, strictness) for s in sync_statuses.values())

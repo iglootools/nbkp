@@ -169,7 +169,7 @@ class TestRunResultsMarkupSafety:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            rsync_exit_code=23,
+            exit_code=23,
             output=self.RSYNC_ERROR,
         )
         output = self._render_with_markup([result])
@@ -217,7 +217,7 @@ class TestRunResultsFailedOutput:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            rsync_exit_code=23,
+            exit_code=23,
             output="\n".join([*progress, error]) + "\n",
         )
 
@@ -375,12 +375,12 @@ class TestRunResultsSnapshot:
 
 
 class TestSyncFailureMessage:
-    def test_rsync_exit_code_is_worded(self) -> None:
+    def test_exit_code_is_worded(self) -> None:
         result = SyncResult.failed(
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            rsync_exit_code=23,
+            exit_code=23,
         )
         assert sync_failure_message(result) == "rsync exited with code 23"
 
@@ -431,6 +431,6 @@ class TestSyncFailureMessage:
             "s",
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
-            rsync_exit_code=23,
+            exit_code=23,
         )
         assert sync_result_json(result)["detail"] == "rsync exited with code 23"

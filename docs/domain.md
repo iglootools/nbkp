@@ -376,14 +376,15 @@ Preflight findings fall into two categories, mirroring the problem space:
   a drive is not plugged in, a host is unreachable or excluded by location. The
   sync is not ready *now*.
 - **Infrastructure** (broken) — something is misconfigured and will not fix
-  itself: rsync missing or too old, wrong filesystem for the snapshot mode,
+  itself: a tool missing or too old, wrong filesystem for the snapshot mode,
   broken `latest` symlink, missing mount authorization.
 
 **Strictness** decides what each category does to the run:
 
 - **`ignore-inactive`** (the default): inactive syncs are skipped silently and
-  infrastructure problems are fatal. It fits sources and destinations that come
-  and go, where a drive not plugged in is the normal state.
+  infrastructure problems are fatal. A missing rsync still lets the syncs that
+  do not need it run first. It fits sources and destinations that come and go,
+  where a drive not plugged in is the normal state.
 - **`ignore-none`**: inactivity is fatal too. It fits runs a script or a timer
   schedules expecting every drive to be there, where a missing one should be
   reported, not skipped.

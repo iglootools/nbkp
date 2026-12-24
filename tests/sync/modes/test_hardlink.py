@@ -233,7 +233,7 @@ class TestHardLinkSync:
         results = run_syncs(config, statuses, rsync=rsync, run_command=runner)
 
         assert results[0].failure == SyncFailureKind.RSYNC
-        assert results[0].rsync_exit_code == 23
+        assert results[0].exit_code == 23
         assert runner.commands_starting_with("rm") == [["rm", "-rf", _NEW_SNAPSHOT]]
         assert runner.commands_starting_with("ln") == []
 
@@ -266,7 +266,7 @@ class TestHardLinkSync:
         )
 
         assert results[0].outcome == SyncOutcome.SUCCESS
-        assert results[0].rsync_exit_code == 24
+        assert results[0].exit_code == 24
         assert results[0].snapshot_path == _NEW_SNAPSHOT
         assert "file has vanished" in results[0].output
         assert [w.kind for w in results[0].warnings] == [

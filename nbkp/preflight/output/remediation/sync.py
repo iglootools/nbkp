@@ -34,6 +34,16 @@ def format_sync_error_fix(
                     " 'localhost').",
                 ),
             ]
+        case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE:
+            return [
+                format_line(
+                    FIX,
+                    "rsync is missing or too old on a host this sync runs on. Fix the"
+                    " SSH endpoint error reported above (for local volumes, under"
+                    " 'localhost'). Until then, `nbkp run` skips this sync and fails"
+                    " once the others have run.",
+                ),
+            ]
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
             src_ep = ctx.config.source_endpoint(sync)
             path = endpoint_path(ctx.config.volumes[src_ep.volume], src_ep.subdir)

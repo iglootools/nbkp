@@ -21,8 +21,9 @@ class Strictness(enum.StrEnum):
 
     - ``IGNORE_INACTIVE`` (the default): expected-inactive errors (missing
       sentinels, unreachable hosts) skip the sync; infrastructure errors abort the
-      run. For sources and destinations that come and go, where a drive that is
-      not plugged in is the normal state, not a problem.
+      run, except a missing engine tool, which skips the syncs that use it and fails
+      the run at the end. For sources and destinations that come and go, where a drive
+      that is not plugged in is the normal state, not a problem.
     - ``IGNORE_NONE``: every error aborts the run, an inactive sync included. For
       a scheduled run that expects every drive to be there, so that one missing is
       reported rather than skipped.

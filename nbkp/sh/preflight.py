@@ -9,7 +9,10 @@ Each sync gets a ``<fn>_preflight`` shell function returning:
   the user cannot search, which is ``BROKEN``;
 - ``DRY_RUN_PENDING`` (3) — the source snapshot will only exist once the
   upstream sync has really run (dry-run only); skipped without cascading;
-- ``BROKEN`` (1) — an infrastructure problem.
+- ``NO_TOOL`` (4) — rsync is missing or too old on a host: skipped and counted as a
+  failure, while the other syncs run. A dry run whose source snapshot is pending
+  returns before this check, so it does not report it;
+- ``BROKEN`` (1) — any other infrastructure problem, which aborts the run.
 
 Inactive checks come first so that an absent drive is reported as
 inactive rather than as a cascade of infrastructure errors, matching the
@@ -32,6 +35,7 @@ from nbkp.sh.commands import (
     BROKEN,
     DRY_RUN_PENDING,
     INACTIVE,
+    NO_TOOL,
     guard,
     output_of,
     vol_cmd,
@@ -49,8 +53,6 @@ def build_preflight_block(spec: SyncSpec) -> str:
     """Body of the ``<fn>_preflight`` function (indent 0)."""
     lines = [
         *_sentinel_checks(spec),
-        *_rsync_checks(spec.src_vol, "source", spec),
-        *_rsync_checks(spec.dst_vol, "destination", spec),
         *_source_snapshot_checks(spec),
         *_destination_snapshot_checks(spec),
         guard(
@@ -58,6 +60,10 @@ def build_preflight_block(spec: SyncSpec) -> str:
             f"destination endpoint {spec.dst_path} not writable",
             BROKEN,
         ),
+        # Last: a missing rsync skips this sync alone, so it must not hide an error
+        # that aborts the run.
+        *_rsync_checks(spec.src_vol, "source", spec),
+        *_rsync_checks(spec.dst_vol, "destination", spec),
         "return 0",
     ]
     return "\n".join(lines)
@@ -124,11 +130,11 @@ def _rsync_checks(
     resolved = spec.resolved_endpoints
     version = output_of(vol, ["rsync", "--version"], resolved)
     return [
-        guard(which_cmd(vol, "rsync", resolved), f"rsync not found on {role}", BROKEN),
+        guard(which_cmd(vol, "rsync", resolved), f"rsync not found on {role}", NO_TOOL),
         guard(
             f"nbkp_rsync_version_ok {version}",
             f"rsync on {role} is too old or openrsync (GNU rsync 3.0+ required)",
-            BROKEN,
+            NO_TOOL,
         ),
     ]
 
