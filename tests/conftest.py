@@ -69,7 +69,12 @@ def pytest_configure() -> None:
     session (each xdist worker runs this hook too), in the environment for
     subprocesses as well as in this process. Tests of the keyring provider
     substitute the ``keyring`` module themselves.
+
+    Nor the developer's SSH agent. With ``AddKeysToAgent`` in their SSH config, every
+    ``ssh`` a Docker test runs would leave its throwaway key there, until servers
+    refuse a client that offers them all. Tests of agent forwarding start their own.
     """
+    os.environ.pop("SSH_AUTH_SOCK", None)
     names = subprocess.run(
         ["git", "rev-parse", "--local-env-vars"],
         check=True,
