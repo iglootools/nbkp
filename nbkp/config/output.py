@@ -314,9 +314,9 @@ def _unknown_reference(ctx: Mapping[str, Any]) -> str:
 
 type _CommandSyncErrorKind = Literal[
     ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT,
-    ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS,
+    ConfigValidationErrorKind.SYNC_ACROSS_HOSTS,
     ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION,
-    ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE,
+    ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
 ]
 
 
@@ -328,10 +328,10 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
                 f"Sync '{ctx['sync']}' uses {ctx['placeholder']} but has no"
                 f" {ctx['field']}"
             )
-        case ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS:
+        case ConfigValidationErrorKind.SYNC_ACROSS_HOSTS:
             return (
                 f"Sync '{ctx['sync']}' has its source and destination on different"
-                " hosts. A command runs on one host, so both must be there: use a"
+                " hosts. Its engine runs on one host, so both must be there: use a"
                 " second sync, with rsync, to carry the data between the hosts."
             )
         case ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION:
@@ -342,12 +342,12 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
                 " older ones too. Use btrfs snapshots, or none and an rsync sync from"
                 " there to the endpoint with snapshots."
             )
-        case ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE:
+        case ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE:
             return (
                 f"Sync '{ctx['sync']}' would send its credentials"
                 f" ({', '.join(repr(c) for c in ctx['credential_ids'])}) to a remote"
                 " host, where whoever controls that host can read them. Set"
-                " 'allow-remote: true' on the sync to accept that, or run the command"
+                " 'allow-remote: true' on the sync to accept that, or have the sync"
                 " here, on a local volume, and carry the data with an rsync sync."
             )
 
@@ -421,9 +421,9 @@ def format_validation_problem(
             return f"Sync '{ctx['sync']}' needs a source, a destination or both"
         case (
             ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT
-            | ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS
+            | ConfigValidationErrorKind.SYNC_ACROSS_HOSTS
             | ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION
-            | ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE
+            | ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
         ):
             return _command_sync_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:

@@ -412,14 +412,19 @@ Domain cores:
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other:
-  what they share sits beside them: running a command, streaming its output and
-  stopping it, on a host included, and handing it secrets (`process.py`), which
-  its output is cleared of (`masking.py`), and where an engine reads a source
-  that has snapshots (`paths.py`). `rsync/` builds the rsync command and runs it
-  (`command.py`), and checks that a host's rsync is recent enough (`health.py`).
-  `command/` builds and runs the command of a command sync (`command.py`), and
-  its `available-when` (`availability.py`). `preflight/`, `sync/` and `sh/`
-  build on it.
+  what they share sits beside them. That is running a command, streaming its
+  output, stopping it and handing it secrets (`process.py`), which its output is
+  cleared of (`masking.py`), doing so on a volume's host (`host.py`), asking a
+  question there with a time limit (`bounded.py`), and where an engine reads a
+  source that has snapshots (`paths.py`). `engines.py` sits above them and
+  answers what preflight asks of any sync: the programs it needs, and whether
+  its service answers.
+  - `rsync/` builds the rsync command and runs it (`command.py`), and checks
+    that a host's rsync is recent enough (`health.py`).
+  - `command/` builds and runs the command of a command sync (`command.py`), and
+    its `available-when` (`availability.py`).
+
+  `preflight/`, `sync/` and `sh/` build on it.
 
 - **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
   `run --dry-run` previews), orchestration and results (`orchestration.py`,

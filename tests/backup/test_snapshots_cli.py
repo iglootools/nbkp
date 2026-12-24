@@ -16,7 +16,7 @@ from nbkp.cli import app
 from nbkp.config import CommandSyncConfig, Config
 from nbkp.config.testkit import write_config
 from nbkp.runlock import hold_run_lock
-from nbkp.syncengine.command.availability import bounded_command
+from nbkp.syncengine.bounded import bounded_command
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.fixtures.disks import (

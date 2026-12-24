@@ -334,7 +334,13 @@ type = "layers"
 # Keeps each engine ready to ship on its own: they share only the modules below them.
 # Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.syncengine"]
-layers = ["rsync | command", "paths | process", "masking"]
+layers = [
+  "engines",
+  "rsync | command",
+  "bounded | host",
+  "paths | process",
+  "masking",
+]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

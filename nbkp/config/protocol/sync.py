@@ -3,7 +3,7 @@
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, override
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
@@ -141,6 +141,11 @@ class BaseSyncConfig(ConfigModel):
         """Return the slugs of the sync endpoints this sync uses, source first."""
         return tuple(s for s in (self.source, self.destination) if s is not None)
 
+    @property
+    def credential_ids(self) -> tuple[str, ...]:
+        """Return the ids of the credentials the engine needs, each once."""
+        return ()
+
 
 class RsyncSyncConfig(BaseSyncConfig):
     """
@@ -244,7 +249,24 @@ DESTINATION_PLACEHOLDER = "{destination}"
 _EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 
 
-class CommandSyncConfig(BaseSyncConfig):
+class HostSyncConfig(BaseSyncConfig):
+    """
+    What the syncs whose engine is not rsync have in common.
+
+    The engine runs on one host, the one that holds the endpoints, and may need
+    credentials for something outside the volumes.
+    """
+
+    allow_remote: bool = Field(
+        default=False,
+        description=(
+            "Allow the sync's credentials to be sent to a remote host, when that is"
+            " where its volumes are. Without it, such a sync is refused"
+        ),
+    )
+
+
+class CommandSyncConfig(HostSyncConfig):
     """
     A sync that runs a command of the user's, for a tool nbkp has no engine for.
 
@@ -301,13 +323,6 @@ class CommandSyncConfig(BaseSyncConfig):
             " `{DAV_PASSWORD: dav-password}`"
         ),
     )
-    allow_remote: bool = Field(
-        default=False,
-        description=(
-            "Allow `credentials` to be sent to a remote host, when that is where the"
-            " command runs. Without it, such a sync is refused"
-        ),
-    )
     dry_run_args: list[str] = Field(
         default_factory=list,
         description=(
@@ -316,6 +331,11 @@ class CommandSyncConfig(BaseSyncConfig):
             " shows the command and does not run it"
         ),
     )
+
+    @property
+    @override
+    def credential_ids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.credentials.values()))
 
     @model_validator(mode="after")
     def validate_endpoints(self) -> CommandSyncConfig:

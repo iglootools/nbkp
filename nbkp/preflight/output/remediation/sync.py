@@ -15,7 +15,8 @@ from nbkp.preflight.output.remediation.common import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.ssh import wrap_cmd
-from nbkp.syncengine.command.command import fill_placeholders, host_volume
+from nbkp.syncengine.command.command import fill_placeholders
+from nbkp.syncengine.host import host_volume
 
 
 def format_sync_error_fix(

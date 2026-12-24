@@ -32,7 +32,6 @@ from functools import partial
 lazy import paramiko
 
 from nbkp.config import (
-    CommandSyncConfig,
     Config,
     LocalVolume,
     RemoteVolume,
@@ -83,8 +82,11 @@ from nbkp.remote.resolution import (
     enrich_from_ssh_config,
     resolve_proxy_chain,
 )
-from nbkp.syncengine.command.availability import is_available
-from nbkp.syncengine.command.command import required_programs
+from nbkp.syncengine.engines import (
+    has_availability_check,
+    is_available,
+    required_programs,
+)
 
 
 @dataclass(frozen=True)
@@ -499,12 +501,11 @@ def _programs_on(
     vol_slugs: list[str],
     syncs: Mapping[str, SyncConfig],
 ) -> tuple[str, ...]:
-    """Return the programs that command syncs need on the host of *vol_slugs*."""
+    """Return the programs that syncs need on the host of *vol_slugs*."""
     return tuple(
         dict.fromkeys(
             program
             for sync in _syncs_on(config, vol_slugs, syncs)
-            if isinstance(sync, CommandSyncConfig)
             for program in required_programs(sync)
         ),
     )
@@ -792,22 +793,23 @@ def _endpoint_probe(
 def _syncs_with_a_check(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-) -> dict[str, CommandSyncConfig]:
-    """Return the enabled syncs with an ``available-when`` or credentials to check."""
+) -> dict[str, SyncConfig]:
+    """Return the enabled syncs with a service or credentials to check."""
     # The prompt provider asks when the command is about to run, not in a check.
     checks_credentials = is_prefetchable(config.credential_provider)
     return {
         slug: sync
         for slug, sync in syncs.items()
-        if isinstance(sync, CommandSyncConfig)
-        and sync.enabled
-        and (sync.available_when or (sync.credentials and checks_credentials))
+        if sync.enabled
+        and (
+            has_availability_check(sync) or (sync.credential_ids and checks_credentials)
+        )
     }
 
 
 def _check_services(
     config: Config,
-    syncs: Mapping[str, CommandSyncConfig],
+    syncs: Mapping[str, SyncConfig],
     src_ep_statuses: dict[str, SourceEndpointStatus],
     dst_ep_statuses: dict[str, DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
@@ -839,7 +841,7 @@ def _check_services(
 
 def _check_service(
     config: Config,
-    sync: CommandSyncConfig,
+    sync: SyncConfig,
     endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -873,13 +875,13 @@ def _check_service(
 
 
 def _missing_credentials(
-    sync: CommandSyncConfig,
+    sync: SyncConfig,
     credential_fn: CredentialFn,
 ) -> tuple[str, ...]:
     """Return the ids of the credentials of *sync* that cannot be retrieved."""
     return tuple(
         credential_id
-        for credential_id in dict.fromkeys(sync.credentials.values())
+        for credential_id in sync.credential_ids
         if not _is_retrievable(credential_id, credential_fn)
     )
 

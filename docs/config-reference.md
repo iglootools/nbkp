@@ -447,12 +447,12 @@ set, inline filters are applied first.
 | `source` | string | `null` | Sync endpoint the command reads. Optional, but the sync needs a source or a destination |
 | `destination` | string | `null` | Sync endpoint the command writes. Optional, as `source` is |
 | `enabled` | boolean | `true` | Whether this sync is active |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `type` | `"command"` | `"command"` | What moves the data: a command of yours |
 | `command` | list of strings | **required** | Program and arguments, run without a shell on the host that holds the endpoints. `{source}` and `{destination}` are replaced by the directories to read and write |
 | `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the programs of `command` and `available-when`, are installed on the host |
 | `available-when` | list of strings | `[]` | Program and arguments that succeed when what `command` talks to can be reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or takes over 30 seconds, the sync is inactive, as when a drive is absent |
 | `credentials` | object | {} | Secrets `command` gets as environment variables: the name of each variable, and the id its secret has in the `credential-provider`, such as `{DAV_PASSWORD: dav-password}` |
-| `allow-remote` | boolean | `false` | Allow `credentials` to be sent to a remote host, when that is where the command runs. Without it, such a sync is refused |
 | `dry-run-args` | list of strings | `[]` | Arguments appended to `command` by `run --dry-run`, so that the tool previews its own work, such as `[--dry-run]`. Without them a dry run shows the command and does not run it |
 
 A command sync has `type: command`, and runs a program of yours where nbkp has no

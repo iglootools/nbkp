@@ -15,7 +15,6 @@ from pathlib import Path
 from pydantic import SecretStr
 
 from nbkp.config import (
-    CommandSyncConfig,
     Config,
     CredentialProvider,
     passphrase_env_var,
@@ -337,8 +336,8 @@ def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
     syncs = [
         (credential_id, sync.slug)
         for sync in config.syncs.values()
-        if isinstance(sync, CommandSyncConfig) and sync.enabled
-        for credential_id in dict.fromkeys(sync.credentials.values())
+        if sync.enabled
+        for credential_id in sync.credential_ids
     ]
     return {
         credential_id: CredentialUses(
