@@ -24,6 +24,8 @@ from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
+    REMOTE_XFS_NO_REFLINK_PATH,
+    REMOTE_XFS_PATH,
 )
 from nbkp.remote.testkit.errors import (
     DockerError,
@@ -205,7 +207,7 @@ def storage_container_spec(
     luks_enabled: bool = False,
 ) -> ContainerSpec:
     """
-    Spec of the storage container: sshd, rsync, btrfs, udisks and a LUKS volume.
+    Spec of the storage container: sshd, rsync, btrfs, XFS, udisks and a LUKS volume.
 
     *luks_enabled* sets up the LUKS volume at startup; otherwise ``/setup-luks.sh``
     does it on demand. Each concurrent container needs its own *luks_mapper_name*,
@@ -216,6 +218,8 @@ def storage_container_spec(
             "NBKP_BACKUP_PATH": REMOTE_BACKUP_PATH,
             "NBKP_BTRFS_PATH": REMOTE_BTRFS_PATH,
             "NBKP_BTRFS_ENCRYPTED_PATH": REMOTE_BTRFS_ENCRYPTED_PATH,
+            "NBKP_XFS_PATH": REMOTE_XFS_PATH,
+            "NBKP_XFS_NO_REFLINK_PATH": REMOTE_XFS_NO_REFLINK_PATH,
             "NBKP_LUKS_PASSPHRASE": LUKS_PASSPHRASE,
             "NBKP_LUKS_MAPPER_NAME": luks_mapper_name,
             "NBKP_LUKS_ENABLED": "1" if luks_enabled else "0",

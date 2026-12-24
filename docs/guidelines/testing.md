@@ -76,8 +76,16 @@ Device links can still vanish for a moment, as they do when a real drive is
 plugged in. nbkp waits for them itself (`settle_udev`, `run_udisks`), so a test
 does not have to.
 
+The container holds one filesystem per snapshot engine: a btrfs one, an XFS one,
+and an XFS one formatted without reflinks, which preflight must refuse. They are
+loop-mounted images, created at startup.
+
 Within a worker, the `cleanup_remote` fixture clears the shared remote paths
 between tests.
+
+`integration_fs/test_reflink.py` takes local reflink snapshots on the filesystem
+of `tmp_path`: APFS on a Mac. It is skipped where that filesystem has no
+reflinks, such as ext4, since the Docker suite covers XFS.
 
 ### The local btrfs container
 

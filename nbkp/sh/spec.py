@@ -45,7 +45,7 @@ class SyncSpec:
 
     @property
     def staging_dir(self) -> str:
-        """Return the destination's btrfs staging directory, where rsync writes."""
+        """Return the destination's staging directory, where rsync writes."""
         return f"{self.dst_path}/{STAGING_DIR}"
 
     @property

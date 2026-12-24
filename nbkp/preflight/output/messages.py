@@ -153,6 +153,9 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT: (
         "volume filesystem does not support hard links"
     ),
+    DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT: (
+        "volume filesystem does not support reflinks"
+    ),
     DestinationEndpointErrorKind.VOLUME_INACTIVE: "volume inactive",
 }
 

@@ -180,6 +180,84 @@ HARDLINK_ISSUES = Scenario(
 )
 
 
+def _reflink_issues_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT on one volume, and a missing
+    # staging/ on another that supports reflinks (Layer 3)
+    ext4 = volume_status(
+        config,
+        "usb-ext4",
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
+    xfs = volume_status(
+        config,
+        "usb-xfs",
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(reflinks=True),
+    )
+    return ScenarioStatuses(
+        syncs=(
+            broken_destination(
+                config,
+                shared,
+                "reflink-unsupported",
+                ext4,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-reflink-ext4",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT],
+            ),
+            broken_destination(
+                config,
+                shared,
+                "reflink-staging-missing",
+                xfs,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-reflink-xfs",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    staging=StagingDiagnostics(exists=False),
+                    snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
+            ),
+        ),
+    )
+
+
+REFLINK_ISSUES = Scenario(
+    statuses=_reflink_issues_statuses,
+    volumes=(
+        LocalVolume(slug="usb-ext4", path="/mnt/usb-ext4"),
+        LocalVolume(slug="usb-xfs", path="/mnt/usb-xfs"),
+    ),
+    sync_endpoints=(
+        SyncEndpoint(
+            slug="dst-reflink-ext4",
+            volume="usb-ext4",
+            snapshots=SnapshotsConfig(engine="reflink"),
+        ),
+        SyncEndpoint(
+            slug="dst-reflink-xfs",
+            volume="usb-xfs",
+            snapshots=SnapshotsConfig(engine="reflink"),
+        ),
+    ),
+    syncs=(
+        sync_from_laptop("reflink-unsupported", "dst-reflink-ext4"),
+        sync_from_laptop("reflink-staging-missing", "dst-reflink-xfs"),
+    ),
+)
+
+
 def _source_latest_missing_statuses(
     config: Config,
     shared: SharedStatuses,

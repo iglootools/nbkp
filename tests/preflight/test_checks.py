@@ -31,6 +31,7 @@ from nbkp.preflight.snapshot_checks import (
     check_btrfs_subvolume,
     is_btrfs_filesystem,
     probe_filesystem_type,
+    probe_reflink_support,
     supports_hard_links,
 )
 from nbkp.preflight.status.endpoint import (
@@ -102,6 +103,7 @@ class TestVolumeStatus:
             sentinel_exists=False,
             is_btrfs_filesystem=False,
             hardlink_supported=True,
+            reflink_supported=False,
             btrfs_user_subvol_rm=False,
         )
         vs = VolumeStatus(
@@ -611,6 +613,25 @@ class TestCheckVolumeCapabilitiesFilesystemProbe:
         assert caps.is_btrfs_filesystem is False
         assert caps.hardlink_supported is False
         assert run.commands == [["stat", "-f", "-c", "%T", "/backup"]]
+
+
+class TestProbeReflinkSupport:
+    _VOL = LocalVolume(slug="data", path="/mnt/data")
+
+    @pytest.mark.parametrize(
+        ("fs_type", "supported"),
+        [("btrfs", True), ("apfs", True), ("ext2/ext3", False), (None, None)],
+    )
+    def test_the_type_tells(self, fs_type: str | None, supported: bool | None) -> None:  # noqa: FBT001 -- a parametrized expectation
+        run = FakeCommandRunner()
+        assert probe_reflink_support(self._VOL, fs_type, {}, run=run) is supported
+        assert run.commands == []
+
+    @pytest.mark.parametrize(("disabled_exit", "supported"), [(0, False), (1, True)])
+    def test_xfs_is_asked(self, disabled_exit: int, supported: bool) -> None:  # noqa: FBT001 -- a parametrized expectation
+        run = FakeCommandRunner().on("sh", returns=completed(disabled_exit))
+        assert probe_reflink_support(self._VOL, "xfs", {}, run=run) is supported
+        assert run.commands[0][-1] == "/mnt/data"
 
 
 class TestCheckBtrfsSubvolumeLocal:

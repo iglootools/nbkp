@@ -144,12 +144,14 @@ def check_data(
         sentinel_exists=True,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
     )
     _usb_caps = VolumeCapabilities(
         sentinel_exists=True,
         is_btrfs_filesystem=True,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=True,
     )
 
@@ -206,6 +208,7 @@ def check_data(
                 sentinel_exists=False,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
                 mount=MountCapabilities(
                     device_present=True,
@@ -226,6 +229,7 @@ def check_data(
                 sentinel_exists=True,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
                 mount=MountCapabilities(
                     has_fstab_entry=True,

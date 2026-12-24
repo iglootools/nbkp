@@ -35,6 +35,7 @@ from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
     is_btrfs_filesystem,
     probe_filesystem_type,
+    probe_reflink_support,
     supports_hard_links,
 )
 from nbkp.preflight.status.ssh import HostToolCapabilities, SshEndpointDiagnostics
@@ -350,6 +351,7 @@ def check_volume_capabilities(
         sentinel_exists=True,
         is_btrfs_filesystem=is_btrfs,
         hardlink_supported=hardlink_supported,
+        reflink_supported=probe_reflink_support(volume, fs_type, resolved, run=run),
         btrfs_user_subvol_rm=btrfs_user_subvol_rm,
         mount=mount_caps,
     )
@@ -388,6 +390,7 @@ def _sentinel_only_capabilities(
         sentinel_exists=False,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
         mount=mount_caps,
     )

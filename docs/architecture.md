@@ -68,7 +68,12 @@ to each for the hard parts:
   taken. Pruning needs the `user_subvol_rm_allowed` mount option:
   [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
   [Btrfs snapshot operations](./internals.md#btrfs-snapshot-operations).
-- **Hard links** — the filesystem-agnostic alternative to btrfs snapshots: rsync
+- **Reflinks** (`cp --reflink`, or `cp -c` on macOS) — copy-on-write without a
+  snapshot feature in the filesystem, for XFS and APFS: rsync writes to a
+  `staging` directory, then its files are cloned into a new one:
+  [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
+  [Reflink snapshot operations](./internals.md#reflink-snapshot-operations).
+- **Hard links** — the filesystem-agnostic alternative to both: rsync
   `--link-dest` references the previous snapshot so unchanged files are shared.
   Works on any filesystem with hard-link support:
   [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
@@ -83,7 +88,7 @@ to each for the hard parts:
 - **util-linux / coreutils** (`findmnt`, `lsblk`, `stat`, `test`, …) — the small
   probes behind preflight and mount discovery: `findmnt` (where a device is
   mounted + live mount options), `lsblk` (the unlocked cleartext device), `stat`
-  (btrfs detection). Their availability is itself checked:
+  (filesystem detection). Their availability is itself checked:
   [Pre-flight Checks](./internals.md#pre-flight-checks); the full command list
   is in the
   [External Commands Reference](./internals.md#external-commands-reference).
@@ -406,13 +411,13 @@ Domain cores:
     It also holds the sentence each problem kind is shown as (`messages.py`).
 
 - **`snapshotengine/`** — the engines that keep a destination's snapshots, one
-  package per mechanism (`btrfs/`, `hardlink/`). Engines do not import each
-  other: what they share sits beside them. That is listing snapshots, moving
-  `latest` and pruning (`common.py`), deleting a snapshot that is an ordinary
-  directory and cleaning up the half-written ones (`directories.py`), and their
-  errors (`errors.py`). `engines.py` sits above them and picks the engine of a
-  snapshot mode. It has no CLI of its own: the `snapshots` commands are in
-  `backup/`.
+  package per mechanism (`btrfs/`, `hardlink/`, `reflink/`). Engines do not
+  import each other: what they share sits beside them. That is listing
+  snapshots, moving `latest` and pruning (`common.py`), deleting a snapshot that
+  is an ordinary directory and cleaning up the half-written ones
+  (`directories.py`), and their errors (`errors.py`). `engines.py` sits above
+  them and picks the engine of a snapshot mode. It has no CLI of its own: the
+  `snapshots` commands are in `backup/`.
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other,

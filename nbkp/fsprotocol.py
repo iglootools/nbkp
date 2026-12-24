@@ -51,6 +51,20 @@ UNSEARCHABLE_EXIT = 3
 #: so hard-link snapshots are rejected on them.
 NO_HARDLINK_FILESYSTEMS = ("vfat", "msdos", "exfat")
 
+#: Filesystem types (``stat -f -c %T``, or macOS's ``mount``) on which nbkp's reflink
+#: snapshots are tested. Any other is refused: on macOS ``cp`` would silently copy the
+#: data, and elsewhere it would fail only once the whole transfer is done.
+REFLINK_FILESYSTEMS = ("apfs", "btrfs", "xfs")
+
+#: Shell script run as ``sh -c XFS_REFLINK_DISABLED_SCRIPT sh <path>``: exit 0 when the
+#: XFS filesystem at *path* was formatted without reflink support, as it was by default
+#: before xfsprogs 5.1. Any other exit means it has it, or that nobody can tell
+#: (``xfs_info`` is missing). ``xfs_info`` is in a directory Debian leaves out of a
+#: normal user's ``PATH``.
+XFS_REFLINK_DISABLED_SCRIPT = (
+    'PATH="$PATH:/usr/sbin:/sbin"; xfs_info "$1" 2>/dev/null | grep -q "reflink=0"'
+)
+
 
 def format_snapshot_name(now: datetime, *, macos_local: bool = False) -> str:
     """

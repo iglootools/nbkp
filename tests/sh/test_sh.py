@@ -1659,6 +1659,16 @@ class TestRemoteCommandQuoting:
         assert "\"ln -sfn 'snapshots/${NBKP_TS}' '/srv/back ups/hl/latest'\"" in script
         _bash_n(script)
 
+    def test_reflink_remote_commands(self) -> None:
+        script = _remote_script("reflink")
+        clone = (
+            "\"cp -a --reflink=always '/srv/back ups/hl/staging/.'"
+            " '/srv/back ups/hl/snapshots/${NBKP_TS}/'\""
+        )
+        assert clone in script
+        assert "\"rm -rf '/srv/back ups/hl/snapshots/${snap}'\"" in script
+        _bash_n(script)
+
     def test_btrfs_remote_prune_expands_snap_locally(self) -> None:
         script = _remote_script("btrfs")
         assert (

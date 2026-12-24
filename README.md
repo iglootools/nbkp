@@ -115,8 +115,8 @@ It replaces the shell scripts you'd normally maintain, adding:
   are there. Marker files (sentinels) prove that a drive is really mounted
 - **Ordering** — syncs that depend on each other run in order, and a failure
   stops only what depends on it
-- **Btrfs and hard-link snapshots** — keeps point-in-time copies so a bad sync
-  can't wipe good backups
+- **Btrfs, reflink and hard-link snapshots** — keeps point-in-time copies so a
+  bad sync can't wipe good backups
 - **Declarative config** — one YAML file describes the whole graph
 - **Credentials in your keyring** — nbkp writes no password or token to a file,
   and sends those of a service to another host only where you allow it
@@ -153,8 +153,8 @@ where data flows directly between remote servers, for several reasons:
   server independently, but a server-to-server transfer would bypass the
   orchestrator entirely — meaning checks can pass while the actual sync fails.
 - **Post-sync operations (snapshots, pruning) assume orchestrator access.**
-  Btrfs and hard-link snapshot management connects from the orchestrator to the
-  destination, not from the source server.
+  Snapshot management connects from the orchestrator to the destination, not
+  from the source server.
 
 If you need server-to-server replication:
 
@@ -173,7 +173,7 @@ If you need server-to-server replication:
   rsync-like ecosystem that's the preferred way of performing backups.
 - Snapshot destinations on a remote macOS host are not supported -- nbkp expects
   a remote host to run GNU coreutils, and BSD `stat` cannot name the filesystem
-  type, so preflight rejects btrfs and hard-link destinations there
+  type, so preflight rejects snapshot destinations of any kind there
   (`vol-fs-type-unknown`). Syncs without snapshots, and snapshots on a local
   macOS volume, are unaffected.
 - Snapshots are for volumes only -- a copy in cloud storage is the latest one,
@@ -214,8 +214,11 @@ together:
 - **Btrfs snapshots (optional)** — space-efficient point-in-time copies via
   copy-on-write, with automatic pruning. Each snapshot is a read-only subvolume
   exposing a plain directory tree
-- **Hard-link snapshots (optional)** — alternative to btrfs snapshots, works on
-  any filesystem that supports hard links, but less efficient and more fragile
+- **Reflink snapshots (optional)** — the same copy-on-write saving on XFS, and
+  on the APFS drives of a Mac. Each snapshot is an ordinary directory whose
+  files share their data with the previous ones
+- **Hard-link snapshots (optional)** — for any other filesystem that supports
+  hard links, such as ext4, but less efficient and more fragile
 - **LUKS (optional)** — full-volume encryption at rest for backup destinations,
   created once with `cryptsetup`; nbkp unlocks and locks it through udisks2.
   Data in transit is protected by SSH

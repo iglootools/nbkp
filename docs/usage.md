@@ -80,6 +80,13 @@ to work:
 sudo mount -o remount,user_subvol_rm_allowed /mnt/backups
 ```
 
+For **reflink snapshot** destinations (XFS, btrfs, or APFS on a Mac), create
+both directories. They are ordinary ones, and no mount option is needed:
+
+```bash
+mkdir -p /mnt/backups/photos/staging /mnt/backups/photos/snapshots
+```
+
 For **hard-link snapshot** destinations, create the snapshots directory:
 
 ```bash

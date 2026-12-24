@@ -41,6 +41,17 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     # See "Parallel test execution" in docs/guidelines/testing.md.
     mount -o loop -o user_subvol_rm_allowed "$BTRFS_IMG" "$BTRFS_PATH"
 
+    # mkfs.xfs refuses anything smaller than 300M. The files are sparse.
+    make_xfs() {
+        truncate -s 320M "$1.img"
+        mkfs.xfs -q -f -m "reflink=$2" "$1.img"
+        mkdir -p "$1"
+        mount -o loop "$1.img" "$1"
+        chown testuser:testuser "$1"
+    }
+    make_xfs "${NBKP_XFS_PATH:-/srv/xfs-backups}" 1
+    make_xfs "${NBKP_XFS_NO_REFLINK_PATH:-/srv/xfs-no-reflink}" 0
+
     mkdir -p "$BACKUP_PATH"
     chown -R testuser:testuser "$BACKUP_PATH"
     chown -R testuser:testuser "$BTRFS_PATH"

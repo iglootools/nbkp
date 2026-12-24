@@ -36,6 +36,15 @@ from nbkp.snapshotengine.errors import (
 )
 
 
+def is_macos_local(volume: Volume, platform: str) -> bool:
+    """
+    Return whether commands on *volume* run on macOS (*platform* is ``sys.platform``).
+
+    Only a local volume's can: a remote host that keeps snapshots runs GNU tools.
+    """
+    return isinstance(volume, LocalVolume) and platform == "darwin"
+
+
 def create_snapshot_timestamp(
     now: datetime,
     volume: Volume,
@@ -47,8 +56,7 @@ def create_snapshot_timestamp(
     On a local volume under macOS (*platform* is ``sys.platform``) the name
     uses hyphens instead of colons, which APFS/HFS+ forbid in filenames.
     """
-    macos_local = isinstance(volume, LocalVolume) and platform == "darwin"
-    return Snapshot.create(now, macos_local=macos_local)
+    return Snapshot.create(now, macos_local=is_macos_local(volume, platform))
 
 
 class NoDestinationError(ValueError):

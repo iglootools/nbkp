@@ -66,6 +66,7 @@ def _mount_caps(
         sentinel_exists=sentinel_exists,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
         mount=mount,
     )
@@ -189,6 +190,7 @@ def _btrfs_subvolrm_statuses(
             sentinel_exists=True,
             is_btrfs_filesystem=True,
             hardlink_supported=True,
+            reflink_supported=False,
             btrfs_user_subvol_rm=False,
             mount=MountCapabilities(
                 has_fstab_entry=True,

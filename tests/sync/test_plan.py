@@ -1,5 +1,7 @@
 """Tests for nbkp.sync.plan: the steps a run takes for a sync."""
 
+import pytest
+
 from nbkp.config import SnapshotsConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.plan import SyncStepKind, TransferTarget, plan_sync
@@ -12,7 +14,7 @@ class TestPlanSync:
         _, config = two_volume_config()
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {}, prune=True)
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
         assert [step.kind for step in plan.steps] == [SyncStepKind.TRANSFER]
         assert plan.steps[0].transfer_target is TransferTarget.DESTINATION
@@ -24,7 +26,7 @@ class TestPlanSync:
         )
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {}, prune=True)
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
         assert [step.kind for step in plan.steps] == [
             SyncStepKind.TRANSFER,
@@ -36,11 +38,41 @@ class TestPlanSync:
         assert plan.transfer_args[-1] == "/mnt/dst/staging/"
         assert plan.max_snapshots == 3
 
+    @pytest.mark.parametrize(
+        ("platform", "copy"),
+        [("linux", ("cp", "-a", "--reflink=always")), ("darwin", ("/bin/cp", "-cpR"))],
+    )
+    def test_a_reflink_sync_clones_staging(
+        self,
+        platform: str,
+        copy: tuple[str, ...],
+    ) -> None:
+        _, config = two_volume_config(
+            dst_snapshots=SnapshotsConfig(engine="reflink", max_snapshots=3),
+        )
+        status = sync_status(config, local_vol_statuses(config), "s1")
+
+        plan = plan_sync(status, config, {}, prune=True, platform=platform)
+
+        assert [step.kind for step in plan.steps] == [
+            SyncStepKind.CLEANUP_ORPHANS,
+            SyncStepKind.TRANSFER,
+            SyncStepKind.CREATE_SNAPSHOT,
+            SyncStepKind.UPDATE_LATEST,
+            SyncStepKind.PRUNE,
+        ]
+        assert plan.steps[1].transfer_target is TransferTarget.STAGING
+        assert plan.steps[2].args == (
+            *copy,
+            "/mnt/dst/staging/.",
+            "/mnt/dst/snapshots/<timestamp>/",
+        )
+
     def test_a_sync_without_max_snapshots_is_not_pruned(self) -> None:
         _, config = two_volume_config(dst_snapshots=SnapshotsConfig(engine="btrfs"))
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {}, prune=True)
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
         assert SyncStepKind.PRUNE not in [step.kind for step in plan.steps]
 
@@ -50,7 +82,7 @@ class TestPlanSync:
         )
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {}, prune=False)
+        plan = plan_sync(status, config, {}, prune=False, platform="linux")
 
         assert SyncStepKind.PRUNE not in [step.kind for step in plan.steps]
 
@@ -66,7 +98,7 @@ class TestPlanSync:
             destination_latest_snapshot=latest,
         )
 
-        plan = plan_sync(status, config, {}, prune=True)
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
         assert [step.kind for step in plan.steps] == [
             SyncStepKind.CLEANUP_ORPHANS,
@@ -86,7 +118,7 @@ class TestPlanSync:
         )
         status = sync_status(config, local_vol_statuses(config), "s1")
 
-        plan = plan_sync(status, config, {}, prune=True)
+        plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
         assert [step.kind for step in plan.snapshot_steps] == [
             SyncStepKind.MKDIR_SNAPSHOT,

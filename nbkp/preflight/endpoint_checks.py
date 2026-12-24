@@ -100,7 +100,7 @@ def observe_destination_endpoint(
     Return what the destination endpoint's directory holds and allows.
 
     Looks for the destination sentinel and whether the directory is writable, and,
-    per snapshot mode, the btrfs staging subvolume, snapshot directories, ``latest``
+    per snapshot mode, the staging directory, snapshot directories, ``latest``
     symlink and whether the latest btrfs snapshot is read-only. *capabilities* and
     *host_tools* skip the probes the volume or its host cannot answer. When the
     sentinel's presence cannot be told, nothing else is probed.
@@ -178,11 +178,11 @@ def _check_staging(
     host_tools: HostToolCapabilities,
     run: VolumeCommandRunner,
 ) -> StagingDiagnostics | None:
-    if not (
-        endpoint.snapshot_mode == "btrfs"
-        and host_tools.has_stat
-        and capabilities.is_btrfs_filesystem is True
-    ):
+    supported = {
+        "btrfs": capabilities.is_btrfs_filesystem,
+        "reflink": capabilities.reflink_supported,
+    }
+    if not (host_tools.has_stat and supported.get(endpoint.snapshot_mode) is True):
         return None
 
     staging_subdir = (
@@ -200,9 +200,15 @@ def _check_staging(
     return StagingDiagnostics(
         exists=staging_exists,
         is_subvolume=(
-            check_btrfs_subvolume(volume, staging_subdir, resolved_endpoints, run=run)
-            if staging_exists
-            else False
+            staging_exists
+            and check_btrfs_subvolume(
+                volume,
+                staging_subdir,
+                resolved_endpoints,
+                run=run,
+            )
+            if endpoint.snapshot_mode == "btrfs"
+            else None
         ),
         writable=(
             check_directory_writable(volume, staging_path, resolved_endpoints, run=run)

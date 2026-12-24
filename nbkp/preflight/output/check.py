@@ -203,6 +203,12 @@ def _destination_snapshot_items(
                     fail_error=DestinationEndpointErrorKind.STAGING_NOT_FOUND,
                     strictness=strictness,
                 ),
+            ]
+            if diag.staging is not None
+            else []
+        ),
+        *(
+            [
                 check(
                     ok=diag.staging.is_subvolume,
                     label="staging-subvolume",
@@ -210,7 +216,7 @@ def _destination_snapshot_items(
                     strictness=strictness,
                 ),
             ]
-            if diag.staging is not None
+            if diag.staging is not None and diag.staging.is_subvolume is not None
             else []
         ),
         *(

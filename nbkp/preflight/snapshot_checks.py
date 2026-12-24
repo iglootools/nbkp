@@ -1,9 +1,13 @@
-"""Probes of the filesystem features snapshots rely on: btrfs and hard links."""
+"""Probes of the filesystem features snapshots rely on."""
 
 import re
 
 from nbkp.config import LocalVolume, Volume, resolve_endpoint_path
-from nbkp.fsprotocol import NO_HARDLINK_FILESYSTEMS
+from nbkp.fsprotocol import (
+    NO_HARDLINK_FILESYSTEMS,
+    REFLINK_FILESYSTEMS,
+    XFS_REFLINK_DISABLED_SCRIPT,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -24,7 +28,7 @@ def probe_filesystem_type(
     ``exfat``). A remote host is taken to run GNU ``stat``, as it is for snapshot
     names; when it does not, the type is unknown and reported as such.
 
-    Probed once per volume: both the btrfs check and the hard-link check
+    Probed once per volume: the btrfs, hard-link and reflink checks all
     derive from it, and on a remote volume each probe is an SSH round-trip.
     """
     path = resolve_endpoint_path(volume, None)
@@ -108,6 +112,36 @@ def supports_hard_links(fs_type: str | None) -> bool | None:
     Unknown is not assumed fine: a hard-link sync onto FAT/exFAT would fail.
     """
     return fs_type not in NO_HARDLINK_FILESYSTEMS if fs_type is not None else None
+
+
+def probe_reflink_support(
+    volume: Volume,
+    fs_type: str | None,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool | None:
+    """
+    Return whether files of *volume* can be cloned, ``None`` when that is unknown.
+
+    *fs_type* tells, except on XFS, which can be formatted without reflinks. When
+    ``xfs_info`` is not there to say so, it is taken to have them, as it does by default
+    since 2019: were that wrong, the snapshot would fail, and no data would be lost.
+    """
+    match fs_type:
+        case None:
+            return None
+        case "xfs":
+            path = resolve_endpoint_path(volume, None)
+            disabled = run(
+                ["sh", "-c", XFS_REFLINK_DISABLED_SCRIPT, "sh", path],
+                volume,
+                resolved_endpoints,
+                idempotent=True,
+            )
+            return disabled.returncode != 0
+        case _:
+            return fs_type in REFLINK_FILESYSTEMS
 
 
 def check_btrfs_subvolume(

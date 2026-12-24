@@ -149,6 +149,9 @@ def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) ->
         case "btrfs":
             _create_local_btrfs_staging(path)
             _create_local_snapshot_layout(path)
+        case "reflink":
+            (path / STAGING_DIR).mkdir(exist_ok=True)
+            _create_local_snapshot_layout(path)
         case "none":
             pass  # no snapshots: the sentinel is all the endpoint needs
 
@@ -190,6 +193,8 @@ def _remote_sentinel_commands(
                 _unless_exists(staging, "btrfs", "subvolume", "create", staging),
                 *snapshot_layout,
             ]
+        case "reflink":
+            return [*sentinel_commands, ["mkdir", "-p", staging], *snapshot_layout]
         case "none":
             return sentinel_commands
 

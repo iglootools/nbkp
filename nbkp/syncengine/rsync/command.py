@@ -179,8 +179,8 @@ def build_rsync_command(
 
     The source is read from its endpoint, or from its ``latest/`` when the source
     endpoint has snapshots. rsync writes into ``<destination>/<dest_suffix>/``
-    (``staging`` for btrfs, ``snapshots/<name>`` for hard-link), or into the
-    destination endpoint itself when *dest_suffix* is ``None``. *link_dest*,
+    (``snapshots/<name>`` for hard-link snapshots, ``staging`` for the other engines),
+    or into the destination endpoint itself when *dest_suffix* is ``None``. *link_dest*,
     when set, is passed as ``--link-dest`` and resolved by rsync against that
     target directory.
 

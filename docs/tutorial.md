@@ -77,7 +77,9 @@ Two more concepts you'll meet below:
   [Sentinels](./domain.md#sentinels-presence-is-proven).
 - **Snapshots** — point-in-time copies. **btrfs** snapshots (on the hub's btrfs
   drives) are copy-on-write and cheap; **hard-link** snapshots (on the local
-  SSDs) work on any filesystem. See [Snapshots](./domain.md#snapshots).
+  SSDs) work on almost any filesystem; **reflink** snapshots, which this setup
+  does not use, suit XFS and a Mac's APFS drives. See
+  [Snapshots](./domain.md#snapshots).
 
 ---
 

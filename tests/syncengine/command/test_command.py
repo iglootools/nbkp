@@ -11,6 +11,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    SnapshotEngine,
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
@@ -68,7 +69,10 @@ def test_a_path_that_reads_like_a_placeholder_is_kept() -> None:
     assert cmd[-1] == "/here/{destination}"
 
 
-def test_snapshots_are_read_from_latest_and_written_through_staging() -> None:
+@pytest.mark.parametrize("engine", ["btrfs", "reflink"])
+def test_snapshots_are_read_from_latest_and_written_through_staging(
+    engine: SnapshotEngine,
+) -> None:
     config = _config(
         source=SyncEndpoint(
             slug="in",
@@ -80,7 +84,7 @@ def test_snapshots_are_read_from_latest_and_written_through_staging() -> None:
             slug="out",
             volume="v",
             subdir="out",
-            snapshots=SnapshotsConfig(engine="btrfs"),
+            snapshots=SnapshotsConfig(engine=engine),
         ),
     )
     cmd = build_command(_SYNC, config, resolved_endpoints={})
