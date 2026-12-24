@@ -381,7 +381,10 @@ Concepts common to both:
   every snapshot directory as the leftover of a failed run and deletes it.
 - **Snapshots as sources** — a downstream sync reading from a snapshot-enabled
   endpoint reads `latest`, so it always sees a consistent, completed backup,
-  never one half-written.
+  never one half-written. Within a run, [failure propagation](#the-backup-graph)
+  already cancels it when the upstream sync fails. Snapshots also protect it
+  when it runs without that sync, as with `run --sync`, and leave a complete
+  copy to restore from meanwhile.
 - **Retention** — `max-snapshots` bounds the history; older snapshots are pruned
   after each run. The snapshot `latest` points to is never pruned.
 

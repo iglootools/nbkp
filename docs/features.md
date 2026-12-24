@@ -125,6 +125,10 @@ Two snapshot backends are supported: btrfs (for btrfs filesystems) and hard-link
 (for any filesystem with hard-link support). Both provide space-efficient
 incremental history with automatic pruning.
 
+- **A complete copy at every step of the graph**: a sync that fails halfway
+  leaves a plain directory half-updated, but not the last snapshot, which is
+  what later syncs read. This matters most for what comes from a service, since
+  that copy may be the only one
 - **Btrfs snapshots**: rsync to staging area, then create read-only btrfs
   snapshot with `latest` symlink
 - **Hard-link snapshots**: rsync with `--link-dest` for space-efficient
