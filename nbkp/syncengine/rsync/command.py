@@ -20,7 +20,12 @@ from nbkp.remote.ssh import (
     format_remote_path,
     shell_join,
 )
-from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.process import (
+    ProcessRunner,
+    StopMethod,
+    run_local_process,
+    stoppable_remote_command,
+)
 
 RSYNC_VANISHED_FILES_EXIT = 24
 """rsync's exit code when source files vanished before it could transfer them."""
@@ -186,6 +191,7 @@ def build_rsync_command(
     progress: ProgressMode | None = None,
     resolved_endpoints: ResolvedEndpoints,
     dest_suffix: str | None = None,
+    stoppable: bool = False,
 ) -> list[str]:
     """
     Return the argument list that runs rsync for *sync*, on the orchestrator.
@@ -205,6 +211,12 @@ def build_rsync_command(
       split or expand the paths;
     - remote to remote: both volumes are on one server (config validation enforces
       it), so the whole rsync command is run there over SSH, with local paths.
+      *stoppable* then wraps it so that it ends with its standard input, which the
+      caller must keep open. The other shapes ignore it.
+
+    ``nbkp sh`` and ``run --dry-run`` leave *stoppable* out. A script has no input to
+    keep open under cron, where the wrapper would stop rsync at once, so a script
+    interrupted during a remote-to-remote sync leaves rsync running on that host.
 
     Raises :class:`KeyError` when a remote volume is missing from
     *resolved_endpoints*: the caller resolves every endpoint the sync touches.
@@ -238,7 +250,9 @@ def build_rsync_command(
             ]
             return [
                 *build_ssh_base_args(dst_re.server, dst_re.proxy_chain),
-                shell_join(local_cmd),
+                stoppable_remote_command(local_cmd)
+                if stoppable
+                else shell_join(local_cmd),
             ]
         case (RemoteVolume() as sv, LocalVolume()):
             src_re = resolved[sv.slug]
@@ -291,5 +305,25 @@ def run_rsync(
         progress=progress,
         resolved_endpoints=resolved_endpoints,
         dest_suffix=dest_suffix,
+        stoppable=True,
     )
-    return run_process(cmd, on_output)
+    return run_process(
+        cmd,
+        on_output,
+        stop=(
+            StopMethod.END_OF_INPUT
+            if _runs_on_remote_host(sync, config)
+            else StopMethod.SIGNAL
+        ),
+    )
+
+
+def _runs_on_remote_host(sync: SyncConfig, config: Config) -> bool:
+    """Return whether rsync itself runs over SSH: both volumes are on one server."""
+    return all(
+        isinstance(config.volumes[endpoint.volume], RemoteVolume)
+        for endpoint in (
+            config.source_endpoint(sync),
+            config.destination_endpoint(sync),
+        )
+    )

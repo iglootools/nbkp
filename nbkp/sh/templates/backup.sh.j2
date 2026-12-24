@@ -63,6 +63,9 @@ ${{ config_line }}
 #   - Orphan cleanup during --dry-run → a dry-run here never modifies the destination
 #   - The run lock where flock(1) is missing (util-linux; not on stock macOS) →
 #     the script warns and runs unlocked
+#   - Stopping rsync on the host when a remote→remote sync is interrupted → nbkp run
+#     does it through an open standard input, which a script lacks under cron: that
+#     rsync runs to its end on the host, so stop it there before running again
 #   - Preflight probes of the orchestrator's own coreutils (date, sort, grep, wc) →
 #     the script itself cannot run without them
 #   - Volume mount management (udisks LUKS unlock/lock, mount/umount) → credential

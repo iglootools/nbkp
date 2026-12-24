@@ -142,6 +142,18 @@ as a warning on the sync's result (`warnings` in JSON, a `Warning:` line in the
 results table) instead of being silently ignored, and the remaining syncs carry
 on.
 
+**Interruption** — When a run is interrupted (Ctrl-C, or its output closed by
+`| head`), it waits for rsync to stop everywhere before it removes the new
+snapshot directory and unmounts. Otherwise rsync would go on writing and keep
+the drive busy. rsync gets ten seconds, then nbkp kills the process it started.
+
+- **rsync on the orchestrator** gets `SIGTERM`. `SIGKILL` would leave its second
+  process, the one receiving files, still writing.
+- **rsync on the remote host** (both volumes on one server) is started by a
+  small `sh` wrapper that stops it once its standard input ends. Ending `ssh`
+  alone would leave it running. The input also ends when nbkp is killed, and
+  once the host notices that the connection is gone.
+
 **Dry runs** — `--dry-run` never modifies a destination: no orphan cleanup, no
 snapshot directory, no `latest` update, no pruning. A hard-link rsync previews
 its transfer into the snapshot directory it would create
@@ -1082,8 +1094,8 @@ inside the command string sent over SSH.
 
 What `sh` deliberately leaves out of `run` is listed, with the reasons, in the
 header of every generated script: mount management, endpoint re-selection, Rich
-and JSON output, Paramiko-only SSH options, and the orchestrator's own coreutils
-checks.
+and JSON output, Paramiko-only SSH options, stopping a remote-to-remote rsync
+when interrupted, and the orchestrator's own coreutils checks.
 
 ### Outputs
 

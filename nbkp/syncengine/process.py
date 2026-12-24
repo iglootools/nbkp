@@ -1,7 +1,8 @@
 """
-Running an engine's command on this machine.
+Running an engine's command, and stopping it when the run is interrupted.
 
-Streams its output to a callback as it runs, for live progress.
+The command starts on this machine, and may be an ``ssh`` that runs another on a
+volume's host. Its output is streamed to a callback as it runs, for live progress.
 """
 
 import codecs
@@ -10,18 +11,67 @@ import locale
 import os
 import subprocess
 from collections.abc import Callable, Iterator
+from enum import StrEnum
+from typing import Protocol
 
-type ProcessRunner = Callable[
-    [list[str], Callable[[str], None] | None],
-    subprocess.CompletedProcess[str],
-]
-"""Runs a command on the orchestrator, forwarding its output to the callback
-when one is given."""
+from nbkp.remote.ssh import shell_join
+
+
+class StopMethod(StrEnum):
+    """How a command is told to stop when the run is interrupted."""
+
+    SIGNAL = "signal"
+    """``SIGTERM``, for a command that does its work on this machine."""
+    END_OF_INPUT = "end-of-input"
+    """Closing its standard input, for an ``ssh`` that runs
+    :func:`stoppable_remote_command`."""
+
+
+class ProcessRunner(Protocol):
+    """
+    Runs a command on the orchestrator.
+
+    Its output goes to *on_output* when given. *stop* is how to stop the command.
+    """
+
+    def __call__(
+        self,
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+    ) -> subprocess.CompletedProcess[str]:
+        """Run *cmd* and return its result."""
+
+
+# On one line: csh, when it is the host's login shell, refuses a newline inside quotes.
+# The watcher must not hold stdout, or ssh would wait for it once the command ended.
+_STOP_AT_END_OF_INPUT_SCRIPT = (
+    'exec 3<&0; "$@" </dev/null 3<&- & command=$!; '
+    "{ while read -r _ <&3; do :; done; "
+    'kill -TERM "$command"; } >/dev/null 2>&1 & watcher=$!; '
+    'exec 3<&-; wait "$command"; code=$?; '
+    'kill "$watcher" 2>/dev/null; exit "$code"'
+)
+
+
+def stoppable_remote_command(cmd: list[str]) -> str:
+    """
+    Return the shell command that runs *cmd* on a host until standard input ends.
+
+    Ending ``ssh`` does not end the command it started: sshd only closes the command's
+    pipes, which one that prints nothing never notices. It would go on writing after the
+    run is over, and keep the drive busy. The input ends when nbkp closes it, and also
+    when nbkp is killed or the connection drops. The command itself reads nothing.
+    """
+    return shell_join(["sh", "-c", _STOP_AT_END_OF_INPUT_SCRIPT, "sh", *cmd])
 
 
 def run_local_process(
     cmd: list[str],
     on_output: Callable[[str], None] | None = None,
+    *,
+    stop: StopMethod = StopMethod.SIGNAL,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd*, forwarding its merged stdout/stderr to *on_output* when given.
@@ -31,7 +81,7 @@ def run_local_process(
     no progress) rsync's output is just as long when ``extra-options`` or the progress
     mode make it verbose.
     """
-    return run_streaming(cmd, on_output or _discard)
+    return run_streaming(cmd, on_output or _discard, stop=stop)
 
 
 def _discard(_chunk: str) -> None:
@@ -51,21 +101,38 @@ _STREAM_CHUNK_SIZE = 64 * 1024
 # last, so the tail is the part a failure report needs.
 _STREAM_TAIL_SIZE = 64 * 1024
 
+# How long a command gets to stop before it is killed. rsync takes under a second.
+_STOP_GRACE_SECONDS = 10.0
+
 
 def run_streaming(
     cmd: list[str],
     on_output: Callable[[str], None],
     *,
+    stop: StopMethod = StopMethod.SIGNAL,
     chunk_size: int = _STREAM_CHUNK_SIZE,
     tail_size: int = _STREAM_TAIL_SIZE,
+    stop_grace_seconds: float = _STOP_GRACE_SECONDS,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd*, forwarding its merged stdout/stderr to *on_output*.
 
     Reads at most *chunk_size* bytes at a time. The result's ``stdout`` holds only the
     last *tail_size* characters of it.
+
+    When *on_output* raises or the run is interrupted, *cmd* is stopped as *stop* says
+    before the exception propagates, and killed after *stop_grace_seconds*.
     """
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    by_input = stop is StopMethod.END_OF_INPUT
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE if by_input else None,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        # In a group of its own, ssh does not get the terminal's Ctrl-C: it has to
+        # outlive it to report that the remote command stopped.
+        process_group=0 if by_input else None,
+    )
     assert proc.stdout is not None  # noqa: S101 -- set by stdout=PIPE; narrows the type
     fd = proc.stdout.fileno()
     raw_chunks = iter(lambda: os.read(fd, chunk_size), b"")
@@ -75,15 +142,41 @@ def run_streaming(
             _forward(chunk, on_output)
             tail.append(chunk)
     except BaseException:
-        # Forwarding failed (a closed pipe on our stdout, Ctrl-C): stop rsync
+        # Forwarding failed (a closed pipe on our stdout, Ctrl-C): stop the command
         # before the caller reacts, or it would go on writing into a snapshot
         # directory the caller is about to remove, and keep the drive busy.
-        proc.kill()
-        proc.wait()
+        _stop(proc, stop, stop_grace_seconds)
         raise
     finally:
+        if proc.stdin is not None:
+            proc.stdin.close()
         proc.stdout.close()
     return subprocess.CompletedProcess(cmd, proc.wait(), stdout=tail.text(), stderr="")
+
+
+def _stop(
+    proc: subprocess.Popen[bytes],
+    stop: StopMethod,
+    grace_seconds: float,
+) -> None:
+    """
+    Stop *proc* and wait until it has, killing it after *grace_seconds*.
+
+    It is not killed at once because rsync works in several processes: killing the one
+    nbkp started leaves another receiving files, while ``SIGTERM`` makes it stop them.
+    """
+    try:
+        if stop is StopMethod.SIGNAL:
+            proc.terminate()
+        # Closes stdin, then reads the output to its end: that comes only once every
+        # process holding it has exited, rsync's children included.
+        proc.communicate(timeout=grace_seconds)
+    except subprocess.TimeoutExpired:
+        pass
+    finally:
+        # Also on a second Ctrl-C during the wait.
+        proc.kill()
+        proc.wait()
 
 
 def _decoded(raw_chunks: Iterator[bytes]) -> Iterator[str]:
