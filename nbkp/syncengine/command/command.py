@@ -11,21 +11,14 @@ from nbkp.config import (
     SOURCE_PLACEHOLDER,
     CommandSyncConfig,
     Config,
-    RemoteVolume,
-    Volume,
     resolve_endpoint_path,
 )
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.remote.ssh import build_ssh_base_args, shell_join
+from nbkp.syncengine.host import host_command, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_source_path
-from nbkp.syncengine.process import (
-    ProcessRunner,
-    StopMethod,
-    run_local_process,
-    stoppable_remote_command,
-)
+from nbkp.syncengine.process import ProcessRunner, run_local_process
 
 _PLACEHOLDER = re.compile(
     "|".join(re.escape(p) for p in (SOURCE_PLACEHOLDER, DESTINATION_PLACEHOLDER)),
@@ -70,15 +63,6 @@ def _placeholder_paths(sync: CommandSyncConfig, config: Config) -> dict[str, str
     }
 
 
-def host_volume(sync: CommandSyncConfig, config: Config) -> Volume:
-    """
-    Return a volume on the host that runs the command.
-
-    Either one does: config validation puts both endpoints on one host.
-    """
-    return config.volumes[config.endpoints_of(sync)[0].volume]
-
-
 def fill_placeholders(
     args: list[str],
     sync: CommandSyncConfig,
@@ -94,34 +78,21 @@ def build_command(
     sync: CommandSyncConfig,
     config: Config,
     *,
-    dry_run: bool = False,
     resolved_endpoints: ResolvedEndpoints,
-    stoppable: bool = False,
 ) -> list[str]:
     """
-    Return the argument list that runs the command of *sync*, on the orchestrator.
+    Return the argument list that runs the command of *sync* from here, as shown.
 
-    An ``ssh`` when the endpoints are on a remote host. *dry_run* appends the sync's
-    ``dry-run-args``. *stoppable* makes a remote command end with its standard input,
-    which the caller must keep open; a preview leaves it out.
+    An ``ssh`` when the endpoints are on a remote host.
 
     Raises :class:`KeyError` when the remote volume is missing from
     *resolved_endpoints*.
     """
-    cmd = fill_placeholders(
-        [*sync.command, *(sync.dry_run_args if dry_run else [])],
-        sync,
-        config,
+    return host_command(
+        fill_placeholders(sync.command, sync, config),
+        host_volume(sync, config),
+        resolved_endpoints,
     )
-    match host_volume(sync, config):
-        case RemoteVolume() as volume:
-            endpoint = resolved_endpoints[volume.slug]
-            return [
-                *build_ssh_base_args(endpoint.server, endpoint.proxy_chain),
-                stoppable_remote_command(cmd) if stoppable else shell_join(cmd),
-            ]
-        case _:
-            return cmd
 
 
 def run_command(
@@ -137,31 +108,21 @@ def run_command(
     """
     Run the command of *sync* on the host that holds its endpoints.
 
-    *credential_fn* gives the secrets of its ``credentials``. Raises the
-    :class:`~nbkp.credentials.CredentialError` of one that cannot be retrieved, before
-    anything runs.
-
-    *run_process* starts the built command: :func:`run_local_process` by default, a
-    fake in tests.
+    *dry_run* appends the sync's ``dry-run-args``. *credential_fn* gives the secrets of
+    its ``credentials``. Raises the :class:`~nbkp.credentials.CredentialError` of one
+    that cannot be retrieved, before anything runs.
     """
-    return run_process(
-        build_command(
-            sync,
-            config,
-            dry_run=dry_run,
-            resolved_endpoints=resolved_endpoints,
-            stoppable=True,
-        ),
-        on_output,
-        stop=(
-            StopMethod.END_OF_INPUT
-            if isinstance(host_volume(sync, config), RemoteVolume)
-            else StopMethod.SIGNAL
-        ),
+    args = [*sync.command, *(sync.dry_run_args if dry_run else [])]
+    return run_on_host(
+        fill_placeholders(args, sync, config),
+        host_volume(sync, config),
+        on_output=on_output,
+        resolved_endpoints=resolved_endpoints,
         secrets={
             name: SecretStr(credential_fn(credential_id))
             for name, credential_id in sync.credentials.items()
         },
+        run_process=run_process,
     )
 
 

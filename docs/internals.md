@@ -23,12 +23,14 @@ graph, see [Architecture](./architecture.md).
   - [Shell Script Generation](#shell-script-generation)
   - [Outputs](#outputs)
   - [Command Syncs](#command-syncs)
+  - [Git Syncs](#git-syncs)
   - [Rsync Defaults](#rsync-defaults)
   - [Retries](#retries)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
   - [Command syncs](#command-syncs-1)
+  - [Git syncs](#git-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
@@ -370,8 +372,8 @@ was configured, it is present at run time.
   macOS Keychain or Linux SecretService. Store via
   `keyring set nbkp <passphrase-id>`.
 - **prompt**: interactive password prompt via Typer's hidden input, asked at
-  unlock time, or just before a command sync that needs the secret runs. The
-  progress display is taken off screen while it asks.
+  unlock time, or just before a sync that needs the secret runs. The progress
+  display is taken off screen while it asks.
 - **env**: reads the `NBKP_PASSPHRASE_<ID>` environment variable. `<ID>` is the
   passphrase-id uppercased, with every character other than a letter or digit
   replaced by an underscore, so the name can always be exported. Ids that would
@@ -389,10 +391,10 @@ Passphrases are cached in memory during a single run, so the user is only
 prompted once per unique passphrase-id even if multiple volumes share it.
 
 **Passphrase prefetching** — Before the first device is touched, nbkp retrieves
-*every* credential the config declares, those of command syncs too — including
-the ones this run has no use for, because their drive is not plugged in or
-`--volume` excluded them. All credential-store access therefore happens up
-front, in one burst. See
+*every* credential the config declares, those of syncs too — including the ones
+this run has no use for, because their drive is not plugged in or `--volume`
+excluded them. All credential-store access therefore happens up front, in one
+burst. See
 [Why prefetch every passphrase](#why-prefetch-every-passphrase).
 
 **Lifecycle** — `run`, `preflight check`, `preflight troubleshoot`,
@@ -786,7 +788,7 @@ exit code:
 |---|---|---|
 | **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
 | **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
-| **rsync, or a command sync's program or credential, missing** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
+| **rsync, or another engine's program or credential, missing** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
 | **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive |
@@ -1108,7 +1110,7 @@ inside the command string sent over SSH.
 - **Snapshot names read back from the destination** are filtered to
   timestamp-shaped names before use.
 
-Command syncs are not supported yet (see [Command Syncs](#command-syncs)). What
+Only rsync syncs are supported yet (see [Command Syncs](#command-syncs)). What
 `sh` deliberately leaves out of `run` is listed, with the reasons, in the header
 of every generated script: mount management, endpoint re-selection, Rich and
 JSON output, Paramiko-only SSH options, stopping a remote-to-remote rsync when
@@ -1179,6 +1181,43 @@ the user nbkp runs as there, without a shell.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.
+
+### Git Syncs
+
+A git sync (`type: git`) runs one POSIX shell script on the host that holds its
+endpoints, `mirror.sh`. A script rather than a command per repository: over SSH,
+several round trips for each of a few hundred repositories would take minutes.
+It travels as an argument of `sh`, so the host needs nothing but `git`.
+
+- **New or known.** A repository without a mirror is cloned with `--mirror`, and
+  one with a mirror is fetched with `--prune`, which also takes rewritten
+  branches. A fetch does not follow a change of default branch, so the script
+  does. Without that, a restored clone could check out a branch that is gone.
+- **Hard-link snapshots.** The new snapshot starts as a local clone of each
+  previous mirror. git hard-links the object files, which it never edits, and
+  copies the rest. So a rewrite in the new snapshot leaves the older ones as
+  they were.
+- **Never hard-linked to the original.** `git clone` would do that for a source
+  on the same filesystem, and one bad sector would then hit both copies.
+- **A repository that is gone keeps its mirror**, with a `mirror-kept` warning.
+  A token that lost a permission sees fewer repositories, and deleting the
+  others would spread the loss to the backup.
+- **Failures.** The script goes on after a repository that fails, and exits 1 at
+  the end, so no snapshot is taken from an incomplete run.
+- **Nothing runs on after it.** git's automatic upkeep usually goes to the
+  background, where it could write during a snapshot or keep a drive busy. It
+  stays in the foreground, and stopping the script stops git.
+- **Sign-in.** git never prompts. With a `credential-id`, the script sets a
+  credential helper for that server alone, for its own git commands only, which
+  reads the password from the environment. So a redirect to another server does
+  not get it, and neither the command line nor the mirror's configuration holds
+  it. [How the secret reaches the host](#command-syncs) is as for a command.
+- **Availability.** `reachable.sh` asks each server for one repository, all at
+  the same time and without the credential. Any answer counts, a refusal too:
+  that is for the run to report. git has a single exit code for all failures, so
+  the script reads its message to tell “nobody answered”. A message it does not
+  know counts as an answer, so that the sync runs and shows it.
+- **Generated scripts** do not support git syncs yet.
 
 ### Rsync Defaults
 
@@ -1297,7 +1336,7 @@ does on their system.
 | `test -w <path>` | Directory writability |
 | `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
-| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
+| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
@@ -1306,6 +1345,7 @@ does on their system.
 | `findmnt -T <path> -n -o OPTIONS` | Check btrfs mount options (e.g. `user_subvol_rm_allowed`) |
 | `readlink <path>` | Read `latest` symlink target |
 | `sh -c <script> sh 30 5 <available-when>` | Run a command sync's `available-when`, stopped after 30 seconds |
+| `sh -c <script> sh 30 5 sh -c <reachable.sh> …` | Ask the servers of a git sync whether one answers, with `git ls-remote`, stopped after 30 seconds |
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
 | `findmnt --source <dev> -n -o TARGET` | Check if a device is mounted and discover its mountpoint |
@@ -1329,6 +1369,18 @@ does on their system.
 |---|---|
 | the sync's own `command` | Run as configured, with its placeholders replaced |
 | `sh -c <script> sh <command>` | On a remote host: run it so that it stops when the run is interrupted |
+
+### Git syncs
+
+All run by `mirror.sh`, on the host of the volumes:
+
+| Command | Purpose |
+|---|---|
+| `find <dir>/. -type d -name '*.git' -prune` | Find the repositories of a source, and the mirrors already there |
+| `git clone --mirror --no-local <url> <mirror>` | Make a mirror |
+| `git clone --mirror --local <previous> <mirror>` | Start a hard-link snapshot from the previous mirrors |
+| `git fetch --prune origin` | Update a mirror |
+| `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
 
 ### Btrfs snapshot operations
 

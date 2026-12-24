@@ -3,13 +3,15 @@
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, override
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
-from nbkp.config.protocol.base import ConfigModel, Slug, is_raw_mapping, is_raw_sequence
+from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.git import GitSyncConfig
+from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
 """What a sync does when files vanish from its source while rsync transfers it."""
@@ -116,32 +118,6 @@ def _invalid_filter(item: object) -> PydanticCustomError:
     )
 
 
-class BaseSyncConfig(ConfigModel):
-    """
-    What every sync has, whichever engine moves its data.
-
-    A sync has a source, a destination or both; its engine says which.
-    """
-
-    slug: Slug
-    source: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Source sync endpoint slug",
-    )
-    destination: str | None = Field(
-        default=None,
-        min_length=1,
-        description="Destination sync endpoint slug",
-    )
-    enabled: bool = Field(default=True, description="Whether this sync is active")
-
-    @property
-    def endpoint_slugs(self) -> tuple[str, ...]:
-        """Return the slugs of the sync endpoints this sync uses, source first."""
-        return tuple(s for s in (self.source, self.destination) if s is not None)
-
-
 class RsyncSyncConfig(BaseSyncConfig):
     """
     A sync that runs rsync from a source to a destination sync endpoint.
@@ -153,7 +129,7 @@ class RsyncSyncConfig(BaseSyncConfig):
 
     type: Literal["rsync"] = Field(
         default="rsync",
-        description="What moves the data: `rsync`, the default, or `command`",
+        description="What moves the data: `rsync`, the default, `git` or `command`",
     )
     source: str = Field(..., min_length=1, description="Source sync endpoint slug")
     destination: str = Field(
@@ -244,7 +220,7 @@ DESTINATION_PLACEHOLDER = "{destination}"
 _EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 
 
-class CommandSyncConfig(BaseSyncConfig):
+class CommandSyncConfig(HostSyncConfig):
     """
     A sync that runs a command of the user's, for a tool nbkp has no engine for.
 
@@ -301,13 +277,6 @@ class CommandSyncConfig(BaseSyncConfig):
             " `{DAV_PASSWORD: dav-password}`"
         ),
     )
-    allow_remote: bool = Field(
-        default=False,
-        description=(
-            "Allow `credentials` to be sent to a remote host, when that is where the"
-            " command runs. Without it, such a sync is refused"
-        ),
-    )
     dry_run_args: list[str] = Field(
         default_factory=list,
         description=(
@@ -316,6 +285,11 @@ class CommandSyncConfig(BaseSyncConfig):
             " shows the command and does not run it"
         ),
     )
+
+    @property
+    @override
+    def credential_ids(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys(self.credentials.values()))
 
     @model_validator(mode="after")
     def validate_endpoints(self) -> CommandSyncConfig:
@@ -341,7 +315,7 @@ class CommandSyncConfig(BaseSyncConfig):
 
 
 SyncConfig = Annotated[
-    RsyncSyncConfig | CommandSyncConfig,
+    RsyncSyncConfig | GitSyncConfig | CommandSyncConfig,
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""

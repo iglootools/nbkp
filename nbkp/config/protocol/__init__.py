@@ -8,6 +8,7 @@ from nbkp.config.protocol.config import (
     passphrase_env_var,
 )
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
+from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.ssh_endpoint import (
     DEFAULT_SSH_PORT,
     LOCAL_HOST_SLUG,
@@ -19,6 +20,7 @@ from nbkp.config.protocol.sync import (
     SOURCE_PLACEHOLDER,
     BaseSyncConfig,
     CommandSyncConfig,
+    HostSyncConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SyncConfig,
@@ -55,7 +57,9 @@ __all__ = [
     "ConfigValidationErrorKind",
     "CredentialProvider",
     "EncryptionConfig",
+    "GitSyncConfig",
     "HardLinkSnapshotConfig",
+    "HostSyncConfig",
     "LocalVolume",
     "LuksEncryptionConfig",
     "MountConfig",

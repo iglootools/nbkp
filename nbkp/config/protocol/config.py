@@ -25,6 +25,7 @@ from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
     CommandSyncConfig,
+    HostSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
     sync_predecessors,
@@ -268,7 +269,7 @@ class Config(ConfigModel):
     credential_provider: CredentialProvider = Field(
         default=CredentialProvider.KEYRING,
         description=(
-            "How the LUKS passphrases, and the credentials of command syncs, are"
+            "How the LUKS passphrases, and the credentials of syncs, are"
             " retrieved."
             " Options: keyring, prompt, env, command."
         ),
@@ -410,9 +411,9 @@ class Config(ConfigModel):
                 self._shared_destination_errors,
                 self._cyclic_dependency_errors,
                 self._cross_server_errors,
-                self._command_across_hosts_errors,
+                self._sync_across_hosts_errors,
                 self._command_hard_link_errors,
-                self._command_credentials_errors,
+                self._credentials_on_remote_errors,
                 self._remote_merge_filter_errors,
                 self._credential_errors,
                 self._passphrase_env_var_errors,
@@ -542,13 +543,13 @@ class Config(ConfigModel):
             and src_vol.endpoint_candidates != dst_vol.endpoint_candidates
         )
 
-    def _command_across_hosts_errors(self) -> Iterator[ValueError]:
-        # A command runs on one host, so it needs both directories there. The
+    def _sync_across_hosts_errors(self) -> Iterator[ValueError]:
+        # Such an engine runs on one host, so it needs both directories there. The
         # candidates are compared as for rsync, see _cross_server_errors.
         return (
-            config_error(ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS, sync=sync_slug)
+            config_error(ConfigValidationErrorKind.SYNC_ACROSS_HOSTS, sync=sync_slug)
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, CommandSyncConfig)
+            if isinstance(sync, HostSyncConfig)
             and len({self._host_key(ep) for ep in self.endpoints_of(sync)}) > 1
         )
 
@@ -576,18 +577,18 @@ class Config(ConfigModel):
             and destination.snapshot_mode == "hard-link"
         )
 
-    def _command_credentials_errors(self) -> Iterator[ValueError]:
+    def _credentials_on_remote_errors(self) -> Iterator[ValueError]:
         # A password or a token opens something that is not on that host, so whoever
         # breaks into the host must not gain it unless the user accepted that.
         return (
             config_error(
-                ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE,
+                ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
                 sync=sync_slug,
-                credential_ids=sorted(set(sync.credentials.values())),
+                credential_ids=sorted(sync.credential_ids),
             )
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, CommandSyncConfig)
-            and sync.credentials
+            if isinstance(sync, HostSyncConfig)
+            and sync.credential_ids
             and not sync.allow_remote
             and any(self._host_key(ep) for ep in self.endpoints_of(sync))
         )
@@ -626,8 +627,7 @@ class Config(ConfigModel):
                 *(
                     credential_id
                     for sync in self.syncs.values()
-                    if isinstance(sync, CommandSyncConfig)
-                    for credential_id in sync.credentials.values()
+                    for credential_id in sync.credential_ids
                 ),
             },
         )

@@ -39,6 +39,15 @@ behavior.
   - Passwords and tokens it needs come from the credential provider, such as the
     system keyring (`credentials`). They reach only that command, are never on a
     command line, and are masked in its output
+- **Git syncs**: mirror git repositories (`type: git`), from a list of URLs or
+  every repository below a directory, except in the folders you exclude
+  - A mirror has every branch, tag and other ref with their history, and only
+    fetches what changed. Snapshots, btrfs or hard-link, keep what was rewritten
+    or deleted since
+  - The mirror of a repository that is gone is kept, and reported
+  - A server that does not answer makes the sync inactive, like an absent drive
+  - Your own git setup signs in, or a token from the credential provider, which
+    only its server gets
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -51,6 +60,7 @@ behavior.
     would execute.
   - A command sync's command is shown but not run, unless its `dry-run-args` say
     how to make it preview its own work.
+  - A git sync lists the repositories it would mirror.
 - **Real-time progress**: four display modes (none, overall, per-file, full)
 - **Per-sync rsync options**: checksum, compression, custom flags, default
   overrides, extra options, and whether files that vanish from a busy source
@@ -165,8 +175,8 @@ against, and what it doesn't: [Encryption](./domain.md#encryption).
   to mount at a fixed path, or omit it to let udisks mount at
   `/run/media/<user>/<label>`, which nbkp discovers at runtime
 - **Credential providers**: retrieve LUKS passphrases, and the credentials of
-  command syncs, from keyring, interactive prompt, environment variable, or
-  external command (e.g. `pass`, 1Password CLI).
+  syncs, from keyring, interactive prompt, environment variable, or external
+  command (e.g. `pass`, 1Password CLI).
   - The keyring provider delegates to the
     [keyring](https://github.com/jaraco/keyring) library, which supports macOS
     Keychain, GNOME Keyring / libsecret, KDE Wallet, and Windows Credential
@@ -199,10 +209,11 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
   macOS openrsync)
-- **Programs of command syncs**: checks that they are installed on the host. A
-  missing one, or a missing rsync, blocks only the syncs that need it
-- **Services that command syncs depend on**: a command of yours says whether one
-  can be reached (`available-when`), and the sync is skipped when it cannot
+- **Programs of command and git syncs**: checks that they are installed on the
+  host. A missing one, or a missing rsync, blocks only the syncs that need it
+- **Services that syncs depend on**: checks that a git server answers, or runs a
+  command of yours for a command sync (`available-when`), and skips the sync
+  when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
@@ -254,7 +265,8 @@ embedding scripts alongside the data they protect.
 - **Full feature parity for rsync syncs**: rsync, SSH options, filters, btrfs
   snapshots, hard-link snapshots, pre-flight checks (sentinels gate syncs
   exactly as in `run`), strictness, dependency ordering, failure propagation
-- **No command syncs yet**: a config with an enabled one is refused, naming it
+- **No command or git syncs yet**: a config with an enabled one is refused,
+  naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy
   re-enabling
 

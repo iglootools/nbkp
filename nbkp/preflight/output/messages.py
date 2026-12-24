@@ -78,7 +78,7 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.ENDPOINT_HOST_ERRORS: "a host this sync runs on has tool errors",
     SyncErrorKind.ENGINE_TOOL_UNAVAILABLE: "a program it runs is missing or too old",
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
-    SyncErrorKind.SERVICE_UNAVAILABLE: "its available-when check failed",
+    SyncErrorKind.SERVICE_UNAVAILABLE: "the service it talks to does not answer",
     SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM: (
         "source latest → /dev/null with no upstream sync in the run"
     ),

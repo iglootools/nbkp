@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, computed_field
 
 from nbkp.config import (
-    CommandSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
@@ -21,7 +20,7 @@ from nbkp.preflight.status.endpoint import (
 )
 from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
-from nbkp.syncengine.command.command import required_programs
+from nbkp.syncengine.engines import required_programs
 
 
 class SyncErrorKind(enum.StrEnum):
@@ -255,12 +254,10 @@ def missing_programs(
     endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
 ) -> tuple[str, ...]:
     """
-    Return the programs a command sync needs that its host lacks.
+    Return the programs *sync* needs that its host lacks.
 
     None when its host was not probed: the errors that kept it from being say so.
     """
-    if not isinstance(sync, CommandSyncConfig):
-        return ()
     probed = [
         ep.volume_status.ssh_endpoint_status.diagnostics.host_tools for ep in endpoints
     ]

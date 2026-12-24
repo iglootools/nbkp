@@ -26,7 +26,7 @@ def keyring_status_cmd(
     """
     Check whether the secrets nbkp needs are available in the credential store.
 
-    They are LUKS passphrases and the credentials of command syncs. Exits 1 when
+    They are LUKS passphrases and the credentials of syncs. Exits 1 when
     one the provider was asked for is missing, so a setup script can check the
     store before scheduling a run.
     """

@@ -182,6 +182,7 @@ credentials describe how *it* reaches each host, not how hosts reach each other.
 Two syncs through a local volume achieve the same result.
 
 A command runs on one host, so both endpoints of a command sync must be there.
+So it is for a git sync.
 
 "Same host" is checked on routes, since an endpoint is a route rather than a
 machine. Both volumes must offer the same SSH endpoints in the same order. That
@@ -238,7 +239,8 @@ endpoint sentinels.
 
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
-fails, the sync is inactive, as when a drive is absent.
+fails, the sync is inactive, as when a drive is absent. A git sync is inactive
+when none of its servers answers.
 
 ### Network Context: Choosing a Route
 

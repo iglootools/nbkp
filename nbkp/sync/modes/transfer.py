@@ -1,6 +1,6 @@
 """The transfer of a sync: running its engine, whichever it is."""
 
-from nbkp.config import CommandSyncConfig, RsyncSyncConfig, SyncConfig
+from nbkp.config import CommandSyncConfig, GitSyncConfig, RsyncSyncConfig, SyncConfig
 from nbkp.credentials import CredentialError
 from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.remote.errors import ssh_connection_errors
@@ -13,6 +13,7 @@ from nbkp.sync.results import (
     SyncWarningKind,
 )
 from nbkp.syncengine.command.command import run_command
+from nbkp.syncengine.git.mirror import kept_mirrors, mirror
 
 
 def transfer_step(
@@ -27,8 +28,8 @@ def transfer_step(
     Run the sync's engine; a failed :class:`SyncResult` when it does not succeed.
 
     *dry_run* runs only the engine's read-only preview. *dest_suffix* and *link_dest*
-    are where a snapshot mode has rsync write, and what against; a command gets its
-    directories from the sync's endpoints.
+    are where a snapshot mode has the engine write, and what against; a command gets
+    its directories from the sync's endpoints.
     """
     match sync:
         case RsyncSyncConfig():
@@ -44,6 +45,14 @@ def transfer_step(
             return Transfer(None, (SyncWarning(kind=SyncWarningKind.NOT_PREVIEWED),))
         case CommandSyncConfig():
             return _command_step(sync, ctx, dry_run=dry_run)
+        case GitSyncConfig():
+            return _git_step(
+                sync,
+                ctx,
+                dest_suffix=dest_suffix,
+                link_dest=link_dest,
+                dry_run=dry_run,
+            )
 
 
 def _command_step(
@@ -65,12 +74,7 @@ def _command_step(
         )
         lost = _lost_sentinel(sync, ctx) if proc.returncode == 0 else None
     except CredentialError as e:
-        # Preflight retrieved it, unless the provider asks for it only now.
-        return SyncResult.failed(
-            sync.slug,
-            failure=SyncFailureKind.CREDENTIAL,
-            missing_credential=e.credential_id,
-        )
+        return _credential_failure(sync, e)
     except (VolumeReadError, *ssh_connection_errors()) as e:
         return SyncResult.failed(
             sync.slug,
@@ -91,6 +95,58 @@ def _command_step(
         )
     else:
         return Transfer(proc)
+
+
+def _git_step(
+    sync: GitSyncConfig,
+    ctx: RunContext,
+    *,
+    dest_suffix: str | None,
+    link_dest: str | None,
+    dry_run: bool,
+) -> Transfer | SyncResult:
+    """Mirror the repositories, or only list them when *dry_run*."""
+    try:
+        proc = mirror(
+            sync,
+            ctx.config,
+            dry_run=dry_run,
+            dest_suffix=dest_suffix,
+            link_dest=link_dest,
+            on_output=ctx.on_sync_output,
+            resolved_endpoints=ctx.resolved_endpoints,
+            credential_fn=ctx.credential_fn,
+            run_process=ctx.run_process,
+        )
+    except CredentialError as e:
+        return _credential_failure(sync, e)
+    except ssh_connection_errors() as e:
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.GIT,
+            transport_error=str(e),
+        )
+    if proc.returncode != 0:
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.GIT,
+            exit_code=proc.returncode,
+            output=process_output(proc),
+        )
+    kept = kept_mirrors(process_output(proc))
+    return Transfer(
+        proc,
+        (SyncWarning(kind=SyncWarningKind.MIRROR_KEPT, mirrors=kept),) if kept else (),
+    )
+
+
+def _credential_failure(sync: SyncConfig, error: CredentialError) -> SyncResult:
+    # Preflight retrieved it, unless the provider asks for it only now.
+    return SyncResult.failed(
+        sync.slug,
+        failure=SyncFailureKind.CREDENTIAL,
+        missing_credential=error.credential_id,
+    )
 
 
 def _lost_sentinel(sync: CommandSyncConfig, ctx: RunContext) -> str | None:

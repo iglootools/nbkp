@@ -89,8 +89,25 @@ def test_snapshots_are_read_from_latest_and_written_through_staging() -> None:
 
 
 def test_a_dry_run_appends_the_dry_run_args() -> None:
-    cmd = build_command(_SYNC, _config(), dry_run=True, resolved_endpoints={})
-    assert cmd[-1] == "-n"
+    ran: list[list[str]] = []
+
+    def run(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None = None,  # noqa: ARG001 -- ProcessRunner's
+        **_: object,
+    ) -> subprocess.CompletedProcess[str]:
+        ran.append(cmd)
+        return completed()
+
+    run_command(
+        _SYNC,
+        _config(),
+        dry_run=True,
+        resolved_endpoints={},
+        run_process=run,
+    )
+
+    assert ran == [["tool", "--into=/here/out", "/here/in", "-n"]]
 
 
 def test_a_remote_command_is_quoted_for_the_remote_shell() -> None:

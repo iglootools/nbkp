@@ -16,6 +16,7 @@ from enum import StrEnum
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    GitSyncConfig,
     RsyncSyncConfig,
     SnapshotMode,
     SyncConfig,
@@ -27,6 +28,7 @@ from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args, resolve_dest_path
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
 from nbkp.syncengine.command.command import build_command
+from nbkp.syncengine.git.mirror import describe_mirroring
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -81,14 +83,15 @@ class SyncStep:
 
     *args* is the command line of a step that runs one command, and empty for one that
     decides its commands on the destination as it runs (``CLEANUP_ORPHANS``,
-    ``PRUNE``). *transfer_target* and *link_dest* are a ``TRANSFER``
-    step's.
+    ``PRUNE``). *transfer_target* and *link_dest* are a ``TRANSFER`` step's, which has a
+    *summary* in place of *args* when its command line would say nothing to a person.
     """
 
     kind: SyncStepKind
     args: tuple[str, ...] = ()
     transfer_target: TransferTarget | None = None
     link_dest: str | None = None
+    summary: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -99,7 +102,7 @@ class SyncPlan:
     *max_snapshots* is the destination's retention, ``None`` for unlimited or without
     snapshots; the ``PRUNE`` step applies it. *latest* is the destination's latest
     snapshot as preflight found it, which a new snapshot must come after. *credentials*
-    are the environment variables the transfer gets, each with the id of its secret:
+    are the secrets the transfer gets, each named with the id it is retrieved by:
     never the secret, so that a plan can be shown.
     """
 
@@ -112,10 +115,17 @@ class SyncPlan:
 
     @property
     def transfer_args(self) -> tuple[str, ...]:
-        """Return the command line of the plan's transfer."""
-        return next(
-            step.args for step in self.steps if step.kind is SyncStepKind.TRANSFER
-        )
+        """Return the command line of the plan's transfer, if it is worth showing."""
+        return self._transfer.args
+
+    @property
+    def transfer_summary(self) -> tuple[str, ...]:
+        """Return what the plan's transfer does, when its command line does not tell."""
+        return self._transfer.summary
+
+    @property
+    def _transfer(self) -> SyncStep:
+        return next(step for step in self.steps if step.kind is SyncStepKind.TRANSFER)
 
     @property
     def snapshot_steps(self) -> tuple[SyncStep, ...]:
@@ -143,7 +153,7 @@ def plan_sync(
     """
     sync = status.config
     dst = config.destination_endpoint(sync)
-    credentials = sync.credentials if isinstance(sync, CommandSyncConfig) else {}
+    credentials = _planned_credentials(sync)
 
     def transfer(
         target: TransferTarget,
@@ -155,6 +165,16 @@ def plan_sync(
             _transfer_args(sync, config, resolved_endpoints, dest_suffix, link_dest),
             transfer_target=target,
             link_dest=link_dest,
+            summary=(
+                describe_mirroring(
+                    sync,
+                    config,
+                    resolved_endpoints=resolved_endpoints,
+                    dest_suffix=dest_suffix,
+                )
+                if isinstance(sync, GitSyncConfig)
+                else ()
+            ),
         )
 
     if dst is None or dst.snapshot_mode == "none":
@@ -208,6 +228,17 @@ def plan_sync(
     )
 
 
+def _planned_credentials(sync: SyncConfig) -> Mapping[str, str]:
+    """Return the name of each secret the engine gets, with its id."""
+    match sync:
+        case CommandSyncConfig():
+            return sync.credentials
+        case GitSyncConfig(credential_id=str() as credential_id):
+            return {"the password": credential_id}
+        case _:
+            return dict[str, str]()
+
+
 def _transfer_args(
     sync: SyncConfig,
     config: Config,
@@ -215,7 +246,7 @@ def _transfer_args(
     dest_suffix: str | None,
     link_dest: str | None,
 ) -> tuple[str, ...]:
-    """Return the command line of the sync's engine."""
+    """Return the command line of the sync's engine; none for one with a summary."""
     match sync:
         case RsyncSyncConfig():
             args = build_rsync_command(
@@ -227,4 +258,6 @@ def _transfer_args(
             )
         case CommandSyncConfig():
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
+        case GitSyncConfig():
+            args = list[str]()
     return tuple(args)

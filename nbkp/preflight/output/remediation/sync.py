@@ -1,6 +1,6 @@
 """Fixes for sync errors."""
 
-from nbkp.config import BaseSyncConfig, CommandSyncConfig
+from nbkp.config import BaseSyncConfig, CommandSyncConfig, GitSyncConfig
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
     LATEST_LINK,
@@ -15,7 +15,9 @@ from nbkp.preflight.output.remediation.common import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.ssh import wrap_cmd
-from nbkp.syncengine.command.command import fill_placeholders, host_volume
+from nbkp.syncengine.command.command import fill_placeholders
+from nbkp.syncengine.git.mirror import server_urls
+from nbkp.syncengine.host import host_volume
 
 
 def format_sync_error_fix(
@@ -115,22 +117,21 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
     match sync:
         case CommandSyncConfig():
-            command = [
-                format_command(
-                    wrap_cmd(
-                        fill_placeholders(sync.available_when, sync, ctx.config),
-                        host_volume(sync, ctx.config),
-                        ctx.resolved_endpoints,
-                    ),
-                ),
-            ]
+            volume = host_volume(sync, ctx.config)
+            checks = [fill_placeholders(sync.available_when, sync, ctx.config)]
+        case GitSyncConfig():
+            volume = host_volume(sync, ctx.config)
+            checks = [["git", "ls-remote", url, "HEAD"] for url in server_urls(sync)]
         case _:
-            command = []
+            return []
     return [
         format_line(
             FIX,
             "Nothing to do if what this sync talks to is expected to be away: it runs"
-            " once its available-when check succeeds. Otherwise, see why it fails:",
+            " once that answers. Otherwise, see why it does not:",
         ),
-        *command,
+        *(
+            format_command(wrap_cmd(check, volume, ctx.resolved_endpoints))
+            for check in checks
+        ),
     ]

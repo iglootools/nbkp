@@ -35,7 +35,7 @@ def _build_sync_commands_section(plans: Sequence[SyncPlan]) -> list[RenderableTy
         # Text, not str: rsync filter rules and paths may contain "[...]",
         # which Rich would parse as a style tag and drop from the preview.
         lines = [
-            shlex.join(plan.transfer_args),
+            *(plan.transfer_summary or [shlex.join(plan.transfer_args)]),
             *(
                 f"with {name} from the credential '{credential_id}'"
                 for name, credential_id in plan.credentials.items()
@@ -225,6 +225,12 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 if result.transport_error is not None
                 else f"The command exited with code {result.exit_code}"
             )
+        case SyncFailureKind.GIT:
+            return (
+                result.transport_error
+                if result.transport_error is not None
+                else "Some repositories could not be mirrored"
+            )
         case SyncFailureKind.SENTINEL_LOST:
             return (
                 f"The command deleted a sentinel ({result.lost_sentinel}). Create it"
@@ -234,7 +240,7 @@ def sync_failure_message(result: SyncResult) -> str | None:
         case SyncFailureKind.CREDENTIAL:
             return (
                 f"The credential '{result.missing_credential}' could not be retrieved,"
-                " so the command was not run"
+                " so nothing was run"
             )
         case SyncFailureKind.MKDIR:
             return f"Failed to create snapshot dir: {_step_failure(result)}"
@@ -266,6 +272,9 @@ def _step_failure(result: SyncResult) -> str:
             return "unknown error"
 
 
+_MIRRORS_SHOWN = 5
+
+
 def sync_warning_message(warning: SyncWarning) -> str:
     """Render the sentence that says what went wrong without failing the sync."""
     match warning.kind:
@@ -282,6 +291,15 @@ def sync_warning_message(warning: SyncWarning) -> str:
             return (
                 "Some files vanished from the source during the transfer"
                 f" (rsync exit code {warning.exit_code}); everything else was copied"
+            )
+        case SyncWarningKind.MIRROR_KEPT:
+            mirrors = warning.mirrors or ()
+            shown = ", ".join(mirrors[:_MIRRORS_SHOWN])
+            more = len(mirrors) - _MIRRORS_SHOWN
+            return (
+                "Kept the mirrors of repositories that the sync no longer mirrors:"
+                f" {shown}{f' and {more} more' if more > 0 else ''}. Delete those you"
+                " do not want any more"
             )
         case SyncWarningKind.NOT_PREVIEWED:
             return (

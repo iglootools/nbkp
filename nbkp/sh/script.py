@@ -18,10 +18,10 @@ from pathlib import Path
 lazy from jinja2 import Environment, Template
 
 from nbkp.config import (
-    CommandSyncConfig,
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SyncConfig,
     sync_predecessors,
 )
@@ -41,18 +41,19 @@ from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
 
 
-class CommandSyncError(ValueError):
+class UnsupportedEngineError(ValueError):
     """
-    An enabled sync runs a command, which generated scripts do not support yet.
+    An enabled sync has an engine that generated scripts do not support yet.
 
     Leaving it out would give a script that does less than ``nbkp run`` without saying
     so, so none is generated.
     """
 
-    def __init__(self, sync_slug: str) -> None:
-        """Build the error for the sync named *sync_slug*."""
+    def __init__(self, sync_slug: str, sync_type: str) -> None:
+        """Build the error for the sync named *sync_slug*, of type *sync_type*."""
         self.sync_slug = sync_slug
-        super().__init__(f"sync '{sync_slug}' runs a command")
+        self.sync_type = sync_type
+        super().__init__(f"sync '{sync_slug}' has type '{sync_type}'")
 
 
 class VolumeWithoutPathError(ValueError):
@@ -100,7 +101,8 @@ def generate_script(
     *now* is the generation time written to the header.
 
     Raises :class:`VolumeWithoutPathError` when a volume an enabled sync uses
-    has no ``path``, and :class:`CommandSyncError` when one runs a command.
+    has no ``path``, and :class:`UnsupportedEngineError` when one has an
+    engine other than rsync.
     """
     resolved = resolved_endpoints
     vol_paths = _build_vol_paths(config, options)
@@ -115,8 +117,8 @@ class _StubKind(StrEnum):
     """A volume's SSH endpoints are all at an excluded location."""
     NO_PATH = "no-path"
     """A disabled sync's volume has no path."""
-    COMMAND = "command"
-    """A disabled sync runs a command, which scripts do not support."""
+    ENGINE = "engine"
+    """A disabled sync has an engine that scripts do not support."""
 
 
 def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
@@ -129,8 +131,8 @@ def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
             )
         case _StubKind.NO_PATH:
             return f"volume {', '.join(volumes)} has no 'path'"
-        case _StubKind.COMMAND:
-            return "it runs a command, which generated scripts do not support"
+        case _StubKind.ENGINE:
+            return "generated scripts do not support its type"
 
 
 @dataclass(frozen=True)
@@ -241,14 +243,14 @@ def _build_sync_context(
     reports it: its preflight returns ``INACTIVE`` and no sync body is
     rendered, since no endpoint was resolved to reach the volume. A disabled
     sync with a volume without a path is left as a comment; an enabled one
-    raises :class:`VolumeWithoutPathError`. So it goes for a sync that runs a command:
-    a comment when disabled, :class:`CommandSyncError` when enabled.
+    raises :class:`VolumeWithoutPathError`. So it goes for a sync of another engine:
+    a comment when disabled, :class:`UnsupportedEngineError` when enabled.
     """
     sync = config.syncs[slug]
-    if isinstance(sync, CommandSyncConfig):
+    if not isinstance(sync, RsyncSyncConfig):
         if sync.enabled:
-            raise CommandSyncError(slug)
-        reason = _stub_reason(_StubKind.COMMAND, [])
+            raise UnsupportedEngineError(slug, sync.type)
+        reason = _stub_reason(_StubKind.ENGINE, [])
         return _stub_context(slug, sync, predecessors, reason, preflight="")
     volumes = _sync_volumes(sync, config)
     excluded = [

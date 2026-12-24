@@ -86,7 +86,7 @@ def test_a_placeholder_without_its_endpoint_is_refused(field: str) -> None:
 )
 def test_endpoints_on_two_hosts_are_refused(source: str, destination: str) -> None:
     [(kind, _)] = _problems(_raw({"source": source, "destination": destination}))
-    assert kind == ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS
+    assert kind == ConfigValidationErrorKind.SYNC_ACROSS_HOSTS
 
 
 def test_a_hard_link_destination_is_refused() -> None:
@@ -106,7 +106,7 @@ _CREDENTIALS = {"credentials": {"TOKEN": "a-token"}}
 
 def test_credentials_are_refused_on_a_remote_host() -> None:
     [(kind, message)] = _problems(_raw({"source": "nas-in", **_CREDENTIALS}))
-    assert kind == ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE
+    assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
     assert "'a-token'" in message
     assert "'allow-remote: true'" in message
 

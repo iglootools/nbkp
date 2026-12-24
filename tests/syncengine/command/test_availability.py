@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 from nbkp.config import CommandSyncConfig, Config, LocalVolume, SyncEndpoint
-from nbkp.syncengine.command.availability import bounded_command, is_available
+from nbkp.syncengine.bounded import bounded_command
+from nbkp.syncengine.command.availability import is_available
 from tests.fakes import FakeCommandRunner
 
 
