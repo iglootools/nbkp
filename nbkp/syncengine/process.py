@@ -175,7 +175,8 @@ def run_streaming(
     before the exception propagates, and killed after *stop_grace_seconds*.
     """
     by_input = stop is StopMethod.END_OF_INPUT
-    proc = subprocess.Popen(
+    # Leaving the block closes the pipes and waits for the command.
+    with subprocess.Popen(
         cmd,
         stdin=subprocess.PIPE if by_input else None,
         stdout=subprocess.PIPE,
@@ -184,28 +185,29 @@ def run_streaming(
         # outlive it to report that the remote command stopped.
         process_group=0 if by_input else None,
         env=child_environment(NO_SECRETS if by_input else secrets),
+    ) as proc:
+        assert proc.stdout is not None  # noqa: S101 -- set by stdout=PIPE; narrows the type
+        fd = proc.stdout.fileno()
+        raw_chunks = iter(lambda: os.read(fd, chunk_size), b"")
+        tail = _OutputTail(tail_size)
+        try:
+            if proc.stdin is not None:
+                _send(proc.stdin.fileno(), _secrets_preamble(secrets))
+            for chunk in _masked(_decoded(raw_chunks), secrets):
+                _forward(chunk, on_output)
+                tail.append(chunk)
+        except BaseException:
+            # Forwarding failed (a closed pipe on our stdout, Ctrl-C): stop the command
+            # before the caller reacts, or it would go on writing into a snapshot
+            # directory the caller is about to remove, and keep the drive busy.
+            _stop(proc, stop, stop_grace_seconds)
+            raise
+    return subprocess.CompletedProcess(
+        cmd,
+        proc.returncode,
+        stdout=tail.text(),
+        stderr="",
     )
-    assert proc.stdout is not None  # noqa: S101 -- set by stdout=PIPE; narrows the type
-    fd = proc.stdout.fileno()
-    raw_chunks = iter(lambda: os.read(fd, chunk_size), b"")
-    tail = _OutputTail(tail_size)
-    try:
-        if proc.stdin is not None:
-            _send(proc.stdin.fileno(), _secrets_preamble(secrets))
-        for chunk in _masked(_decoded(raw_chunks), secrets):
-            _forward(chunk, on_output)
-            tail.append(chunk)
-    except BaseException:
-        # Forwarding failed (a closed pipe on our stdout, Ctrl-C): stop the command
-        # before the caller reacts, or it would go on writing into a snapshot
-        # directory the caller is about to remove, and keep the drive busy.
-        _stop(proc, stop, stop_grace_seconds)
-        raise
-    finally:
-        if proc.stdin is not None:
-            proc.stdin.close()
-        proc.stdout.close()
-    return subprocess.CompletedProcess(cmd, proc.wait(), stdout=tail.text(), stderr="")
 
 
 def _stop(
