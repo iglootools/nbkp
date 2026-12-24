@@ -1,4 +1,4 @@
-"""The text for the SSH problems nbkp reports at the edge."""
+"""The text for the SSH problems the CLI reports."""
 
 from nbkp.remote.resolution import SshConfigError, SshConfigErrorKind
 
