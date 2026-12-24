@@ -81,6 +81,19 @@ class SyncEndpoint(ConfigModel):
         return "none" if self.snapshots is None else self.snapshots.engine
 
     @property
+    def has_staging(self) -> bool:
+        """
+        Return whether a sync writes into ``staging/``, which is then snapshotted.
+
+        Hard-link snapshots have none: the sync writes into the new one directly.
+        """
+        match self.snapshot_mode:
+            case "btrfs":
+                return True
+            case "hard-link" | "none":
+                return False
+
+    @property
     def max_snapshots(self) -> int | None:
         """
         How many snapshots to keep.

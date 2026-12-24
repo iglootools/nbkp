@@ -306,6 +306,29 @@ def update_latest_symlink(
             )
 
 
+class CreateSnapshotFn(Protocol):
+    """How a backend snapshots ``staging/``, run through *run*."""
+
+    def __call__(
+        self,
+        sync: SyncConfig,
+        config: Config,
+        *,
+        now: datetime,
+        platform: str,
+        resolved_endpoints: ResolvedEndpoints,
+        run: VolumeCommandRunner = ...,
+    ) -> str:
+        """
+        Snapshot ``staging/`` into ``snapshots/``, and return the snapshot's path.
+
+        *now* names the snapshot and *platform* (``sys.platform``) decides the
+        macOS-safe name form. Raises :class:`SnapshotOperationError` when the snapshot
+        cannot be taken.
+        """
+        ...
+
+
 class DeleteSnapshotFn(Protocol):
     """A backend's snapshot deletion, run through *run*."""
 

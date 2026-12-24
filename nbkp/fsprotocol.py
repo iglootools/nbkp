@@ -19,7 +19,7 @@ SOURCE_SENTINEL = ".nbkp-src"
 #: Sentinel file placed at a destination endpoint to confirm it is ready.
 DESTINATION_SENTINEL = ".nbkp-dst"
 
-#: Directory name that holds timestamped snapshots (both btrfs and hard-link).
+#: Directory name that holds timestamped snapshots (whichever engine takes them).
 SNAPSHOTS_DIR = "snapshots"
 
 #: Symlink name that points to the most recent complete snapshot.
@@ -28,7 +28,7 @@ LATEST_LINK = "latest"
 #: Canonical symlink target meaning "no snapshot yet".
 DEVNULL_TARGET = "/dev/null"
 
-#: Directory name used as the btrfs staging subvolume for rsync writes.
+#: Directory name syncs write into when the engine snapshots what they wrote.
 STAGING_DIR = "staging"
 
 #: Shell script run as ``sh -c NEAREST_DIR_SEARCHABLE_SCRIPT sh <path>`` after

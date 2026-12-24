@@ -1,4 +1,4 @@
-"""Tests for nbkp.sync.modes.btrfs: snapshot after rsync into staging, pruning."""
+"""Tests for nbkp.sync.modes.staging: snapshot after rsync into staging, pruning."""
 
 from nbkp.config import Config, SnapshotsConfig
 from nbkp.fsprotocol import Snapshot

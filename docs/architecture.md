@@ -448,8 +448,9 @@ Domain cores:
   `run --dry-run` previews), orchestration and results (`orchestration.py`,
   `results.py`), and in `modes/` how a plan is carried out: step by step, or
   only each step's read-only preview on a dry run (`steps.py`), with the sync's
-  engine (`transfer.py`) and the steps of each snapshot mode (`btrfs`,
-  `hardlink`).
+  engine (`transfer.py`), the steps of the engines that snapshot `staging/`
+  (`staging.py`), those of hard-link snapshots (`hardlink.py`), and the cleanup
+  of half-written snapshots (`orphans.py`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`).
 

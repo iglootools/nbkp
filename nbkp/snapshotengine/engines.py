@@ -3,7 +3,21 @@
 from nbkp.config import SnapshotMode
 from nbkp.snapshotengine import directories
 from nbkp.snapshotengine.btrfs import engine as btrfs
-from nbkp.snapshotengine.common import DeleteSnapshotFn
+from nbkp.snapshotengine.common import CreateSnapshotFn, DeleteSnapshotFn
+
+
+def creation_of(mode: SnapshotMode) -> CreateSnapshotFn | None:
+    """
+    Return how the engine of *mode* snapshots ``staging/``.
+
+    ``None`` when the mode has no ``staging/``: without snapshots, or with hard-link
+    ones, which the sync writes into directly.
+    """
+    match mode:
+        case "btrfs":
+            return btrfs.create_snapshot
+        case "hard-link" | "none":
+            return None
 
 
 def deletion_of(mode: SnapshotMode) -> DeleteSnapshotFn | None:
