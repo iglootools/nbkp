@@ -428,8 +428,10 @@ syncs:
   then fails.
 - **A database that is gone keeps its last dump**, except in hard-link snapshots, which
   hold only what their run dumped.
-- **PostgreSQL's roles need a superuser.** Set `roles: false` where there is none, as
-  with most hosted servers. `pg_dump` must be at least as recent as the server.
+- **PostgreSQL's roles are dumped with the hashes of their passwords**, which takes a
+  superuser or a user with `pg_read_all_data`. Set `roles: false` where the user may not
+  read them, as with most hosted servers.
+- **`pg_dump` must be at least as recent as the server.**
 - **MySQL and MariaDB accounts are not dumped**, nor any other of the server's own
   databases.
 - **When the server does not answer, the sync is skipped**, like one whose drive is

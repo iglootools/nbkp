@@ -735,7 +735,7 @@ syncs:
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | `null` | Slug of the `services` entry of the server. Give this or `source` |
 | `databases` | list of strings | `[]` | Names of the databases to dump. Without any, every one the user may connect to, except those of the server itself. For SQLite, the paths of the files below `source`, which must be listed |
-| `roles` | boolean | `true` | PostgreSQL only: also dump the roles and tablespaces, which are in no database. Only a superuser may read them |
+| `roles` | boolean | `true` | PostgreSQL only: also dump the roles and tablespaces, which are in no database. It takes a superuser, or a user with `pg_read_all_data` |
 
 A database sync has `type: database`. It dumps the databases of a server, or SQLite
 files, each into a file of its own:
@@ -771,8 +771,10 @@ syncs:
   then fails.
 - **A database that is gone keeps its last dump**, except in hard-link snapshots, which
   hold only what their run dumped.
-- **PostgreSQL's roles need a superuser.** Set `roles: false` where there is none, as
-  with most hosted servers. `pg_dump` must be at least as recent as the server.
+- **PostgreSQL's roles are dumped with the hashes of their passwords**, which takes a
+  superuser or a user with `pg_read_all_data`. Set `roles: false` where the user may not
+  read them, as with most hosted servers.
+- **`pg_dump` must be at least as recent as the server.**
 - **MySQL and MariaDB accounts are not dumped**, nor any other of the server's own
   databases.
 - **When the server does not answer, the sync is skipped**, like one whose drive is

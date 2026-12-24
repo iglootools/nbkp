@@ -43,7 +43,7 @@ class DatabaseSyncConfig(ServiceSyncConfig):
         default=True,
         description=(
             "PostgreSQL only: also dump the roles and tablespaces, which are in no"
-            " database. Only a superuser may read them"
+            " database. It takes a superuser, or a user with `pg_read_all_data`"
         ),
     )
     destination: str = Field(
