@@ -18,6 +18,7 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.common import create_snapshot_timestamp
+from nbkp.syncengine.process import StopMethod, stoppable_remote_command
 from nbkp.syncengine.rsync.command import (
     ProgressMode,
     build_rsync_command,
@@ -979,14 +980,18 @@ def _local_sync() -> tuple[SyncConfig, Config]:
 
 class _RecordingProcessRunner:
     def __init__(self) -> None:
-        self.calls: list[tuple[list[str], Callable[[str], None] | None]] = []
+        self.calls: list[
+            tuple[list[str], Callable[[str], None] | None, StopMethod]
+        ] = []
 
     def __call__(
         self,
         cmd: list[str],
         on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
     ) -> subprocess.CompletedProcess[str]:
-        self.calls.append((cmd, on_output))
+        self.calls.append((cmd, on_output, stop))
         return completed(stdout="done")
 
 
@@ -1008,8 +1013,30 @@ class TestRunRsync:
             (
                 build_rsync_command(sync, config, dry_run=True, resolved_endpoints={}),
                 None,
+                StopMethod.SIGNAL,
             ),
         ]
+
+    def test_stops_rsync_on_a_remote_host_through_its_input(self) -> None:
+        """
+        Regression: interrupting a remote-to-remote sync left rsync running.
+
+        Only ssh was killed, and rsync went on writing on the host.
+        """
+        sync, config = two_volume_config(
+            src=RemoteVolume(slug="src", ssh_endpoint="nas", path="/src"),
+            dst=RemoteVolume(slug="dst", ssh_endpoint="nas", path="/dst"),
+            ssh_endpoints=[SshEndpoint(slug="nas", host="nas.local")],
+        )
+        resolved = resolve_all_endpoints(config)
+        run_process = _RecordingProcessRunner()
+
+        run_rsync(sync, config, run_process=run_process, resolved_endpoints=resolved)
+
+        [(cmd, _, stop)] = run_process.calls
+        *ssh, unwrapped = build_rsync_command(sync, config, resolved_endpoints=resolved)
+        assert cmd == [*ssh, stoppable_remote_command(shlex.split(unwrapped))]
+        assert stop is StopMethod.END_OF_INPUT
 
     def test_hands_the_output_callback_to_the_process(self) -> None:
         sync, config = _local_sync()
@@ -1026,5 +1053,5 @@ class TestRunRsync:
             resolved_endpoints={},
         )
 
-        [(_, forwarded)] = run_process.calls
+        [(_, forwarded, _)] = run_process.calls
         assert forwarded is on_output

@@ -2,10 +2,17 @@
 
 import os
 import sys
+import time
+from pathlib import Path
 
 import pytest
 
-from nbkp.syncengine.process import run_local_process, run_streaming
+from nbkp.syncengine.process import (
+    StopMethod,
+    run_local_process,
+    run_streaming,
+    stoppable_remote_command,
+)
 
 
 class TestRunLocalProcess:
@@ -114,6 +121,78 @@ class TestRunStreaming:
         # Killed and reaped: the pid no longer exists.
         with pytest.raises(ProcessLookupError):
             os.kill(pids[0], 0)
+
+    def test_lets_the_command_stop_its_own_processes(self, tmp_path: Path) -> None:
+        """
+        Regression: rsync was killed outright, which left its receiver writing.
+
+        rsync receives files in a second process, which it stops when it gets SIGTERM.
+        """
+        stopped = tmp_path / "stopped"
+        script = (
+            'trap "touch $0; exit 20" TERM; echo ready; while :; do sleep 0.05; done'
+        )
+
+        with pytest.raises(BrokenPipeError):
+            run_streaming(["sh", "-c", script, str(stopped)], _raise_broken_pipe)
+
+        assert stopped.exists()
+
+    def test_kills_a_command_that_does_not_stop(self) -> None:
+        script = 'trap "" TERM; echo ready; while :; do sleep 0.05; done'
+        start = time.monotonic()
+
+        with pytest.raises(BrokenPipeError):
+            run_streaming(
+                ["sh", "-c", script],
+                _raise_broken_pipe,
+                stop_grace_seconds=0.2,
+            )
+
+        assert time.monotonic() - start < 5
+
+
+def _raise_broken_pipe(_chunk: str) -> None:
+    raise BrokenPipeError
+
+
+class TestStoppableRemoteCommand:
+    """The wrapper runs in a local ``sh`` here, as the host's shell would run it."""
+
+    def test_keeps_the_output_and_exit_code(self) -> None:
+        cmd = _emit_cmd(b"it's $HOME\n", stderr=b"err\n", exit_code=23)
+
+        result = run_local_process(
+            ["sh", "-c", stoppable_remote_command(cmd)],
+            stop=StopMethod.END_OF_INPUT,
+        )
+
+        assert (result.returncode, result.stdout) == (23, "it's $HOME\nerr\n")
+
+    def test_stops_the_command_when_the_run_is_interrupted(self) -> None:
+        code = "import os, time\nprint(os.getpid(), flush=True)\ntime.sleep(60)\n"
+        pids: list[int] = []
+
+        def on_output(chunk: str) -> None:
+            pids.append(int(chunk))
+            raise KeyboardInterrupt
+
+        with pytest.raises(KeyboardInterrupt):
+            run_streaming(
+                ["sh", "-c", stoppable_remote_command([sys.executable, "-c", code])],
+                on_output,
+                stop=StopMethod.END_OF_INPUT,
+            )
+
+        with pytest.raises(ProcessLookupError):
+            os.kill(pids[0], 0)
+
+    def test_the_command_has_no_input(self) -> None:
+        result = run_local_process(
+            ["sh", "-c", stoppable_remote_command(["cat"])],
+            stop=StopMethod.END_OF_INPUT,
+        )
+        assert (result.returncode, result.stdout) == (0, "")
 
     def test_forwards_large_output_in_few_chunks(self) -> None:
         size = 1_000_000
