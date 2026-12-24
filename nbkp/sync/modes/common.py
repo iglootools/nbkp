@@ -168,8 +168,8 @@ def _rsync_output(proc: subprocess.CompletedProcess[str]) -> str:
     """
     Return rsync's stdout and stderr.
 
-    :func:`~nbkp.syncengine.rsync.command.run_local_process` merges them into stdout
-    (with an empty stderr); another runner may return them apart.
+    :func:`~nbkp.syncengine.process.run_local_process` merges them into stdout (with
+    an empty stderr); another runner may return them apart.
     """
     return proc.stdout + proc.stderr
 

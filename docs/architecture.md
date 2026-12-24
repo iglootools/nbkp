@@ -406,8 +406,10 @@ Domain cores:
   its own: the `snapshots` commands are in `backup/`.
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
-  so that each one's dependencies stay apart. `rsync/` builds the rsync command
-  and runs it (`command.py`). `sync/` and `sh/` build on it.
+  so that each one's dependencies stay apart. Engines do not import each other:
+  what they share sits beside them, such as running a command and streaming its
+  output (`process.py`). `rsync/` builds the rsync command and runs it
+  (`command.py`). `sync/` and `sh/` build on it.
 
 - **`sync/`** — each sync's plan of steps (`plan.py`, whose commands
   `run --dry-run` previews), orchestration and results (`orchestration.py`,
