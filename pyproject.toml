@@ -315,7 +315,7 @@ layers = [
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight",
-  "nbkp.disks | nbkp.snapshots",
+  "nbkp.disks | nbkp.snapshots | nbkp.syncengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
   "nbkp.policy | nbkp.fsprotocol | nbkp.runlock",

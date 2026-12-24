@@ -41,7 +41,7 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
-from nbkp.sync.rsync import hard_link_dest_suffix
+from nbkp.syncengine.rsync.command import hard_link_dest_suffix
 
 
 class PlanStepOrderError(ValueError):

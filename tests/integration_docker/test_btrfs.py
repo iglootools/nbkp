@@ -34,8 +34,8 @@ from nbkp.snapshots.common import (
     list_snapshots,
     update_latest_symlink,
 )
-from nbkp.sync.rsync import run_rsync
 from nbkp.sync.testkit.seed import create_seed_sentinels
+from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
 from tests.integration_docker._btrfs_helpers import (
     BtrfsEnv,

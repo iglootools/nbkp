@@ -1,6 +1,6 @@
 """Running syncs: rsync into each destination, then snapshot and prune."""
 
-from nbkp.sync.rsync import ProgressMode as ProgressMode
+from nbkp.syncengine.rsync.command import ProgressMode as ProgressMode
 lazy from nbkp.sync.orchestration import (
     RunOptions as RunOptions,
     run_all_syncs as run_all_syncs,

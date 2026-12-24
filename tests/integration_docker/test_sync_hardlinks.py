@@ -28,8 +28,8 @@ from nbkp.snapshots.hardlinks import (
     create_snapshot_dir,
     prune_snapshots,
 )
-from nbkp.sync.rsync import run_rsync
 from nbkp.sync.testkit.seed import create_seed_sentinels
+from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)

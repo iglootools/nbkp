@@ -18,14 +18,18 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
-from nbkp.sync.rsync import RSYNC_VANISHED_FILES_EXIT, ProgressMode, run_rsync
+from nbkp.syncengine.rsync.command import (
+    RSYNC_VANISHED_FILES_EXIT,
+    ProgressMode,
+    run_rsync,
+)
 
 
 class RsyncRunner(Protocol):
     """
     Runs rsync for a sync.
 
-    :func:`~nbkp.sync.rsync.run_rsync` in production, a fake in tests.
+    :func:`~nbkp.syncengine.rsync.command.run_rsync` in production, a fake in tests.
     """
 
     def __call__(
@@ -164,8 +168,8 @@ def _rsync_output(proc: subprocess.CompletedProcess[str]) -> str:
     """
     Return rsync's stdout and stderr.
 
-    :func:`~nbkp.sync.rsync.run_local_process` merges them into stdout (with an empty
-    stderr); another runner may return them apart.
+    :func:`~nbkp.syncengine.rsync.command.run_local_process` merges them into stdout
+    (with an empty stderr); another runner may return them apart.
     """
     return proc.stdout + proc.stderr
 

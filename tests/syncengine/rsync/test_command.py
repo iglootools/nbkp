@@ -22,7 +22,7 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshots.common import create_snapshot_timestamp
-from nbkp.sync.rsync import (
+from nbkp.syncengine.rsync.command import (
     ProgressMode,
     build_rsync_command,
     run_local_process,

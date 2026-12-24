@@ -25,7 +25,7 @@ from nbkp.sync.results import (
     SyncFailureKind,
     SyncResult,
 )
-from nbkp.sync.rsync import ProgressMode, run_rsync
+from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
 
 
 def _skip_kind(status: SyncStatus) -> SyncFailureKind:

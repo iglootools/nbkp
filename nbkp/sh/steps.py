@@ -34,7 +34,7 @@ from nbkp.snapshots.hardlinks import (
     build_owner_rwx_dirs_args,
     build_rm_tree_args,
 )
-from nbkp.sync.rsync import (
+from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
     build_rsync_command,
     hard_link_dest_suffix,
