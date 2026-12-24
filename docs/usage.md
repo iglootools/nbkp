@@ -21,6 +21,7 @@ end in the [Tutorial](tutorial.md).
   - [Example 2: Multi-hop chained backups](#example-2-multi-hop-chained-backups)
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
+  - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
@@ -341,6 +342,60 @@ choice along the way, from labelling the drives to the polkit rule.
 
 The tutorial mirrors a real config,
 [config-examples/personal-setup.yaml](config-examples/personal-setup.yaml).
+
+### Example 5: A backup graph with GitHub, a database and the cloud
+
+A laptop's documents, every GitHub repository of an account and a PostgreSQL
+database go to a removable drive that keeps snapshots, then on to a NAS. The
+documents go from the drive to the cloud too.
+
+See [config-examples/backup-graph.yaml](config-examples/backup-graph.yaml).
+
+Set it up, once the drive and the NAS have their
+[sentinels](#quick-start):
+
+```bash
+# 1. On the laptop, install git, rclone and PostgreSQL's client tools with your
+#    package manager. Then nbkp with its extras, and the keyring command
+uv tool install 'nbkp[keyring,github]'
+uv tool install keyring
+
+# 2. The cloud account, in rclone's own config, which rclone then encrypts
+rclone config
+rclone config encryption set
+
+# 3. The SSH key that your GitHub account has: this must sign you in without a
+#    prompt, so load a key that has a passphrase in an SSH agent first
+ssh -T git@github.com
+
+# 4. The secrets, each asked for: a GitHub token that may only list your
+#    repositories, the database password, and the password you gave to rclone
+keyring set nbkp github-token
+keyring set nbkp notes-db
+keyring set nbkp rclone-config
+
+# 5. Check that everything is there
+nbkp preflight check
+```
+
+The configuration reference says
+[how to create that GitHub token](config-reference.md#servicesslug--github).
+
+Usage:
+
+```bash
+# Show the graph
+nbkp ordering graph
+
+# Preview the repositories, dumps and files a run would copy
+nbkp run --dry-run
+
+# Back up whatever is within reach
+nbkp run
+```
+
+Away from the NAS, the drive and the cloud are backed up, and the NAS catches up
+on a later run. When GitHub does not answer, only the repositories wait.
 
 ## Mount management with udisks2
 

@@ -64,7 +64,9 @@ Four building blocks, defined once each in one YAML file. Full detail in
   `mount` block so nbkp manages its unlock/mount lifecycle.
 - **Sync endpoint** — a `(volume, subdir)` pair, optionally with snapshots
   enabled.
-- **Sync** — a one-way rsync from a source endpoint to a destination endpoint.
+- **Sync** — a one-way copy from a source endpoint to a destination endpoint,
+  made with rsync here. Other tools can make it too: see
+  [Sync Engines](./features.md#sync-engines).
 
 Two more concepts you'll meet below:
 
@@ -774,3 +776,5 @@ Inactive syncs (a drive that isn't plugged in, a hub that's unreachable) are
 - [internals.md](./internals.md) — what nbkp does at runtime and why; the
   external commands it invokes
 - [features.md](./features.md) — the full feature list
+- [Example 5](./usage.md#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+  — add GitHub, a database and cloud storage to a setup like this one

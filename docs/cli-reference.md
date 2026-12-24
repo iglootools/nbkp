@@ -22,7 +22,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
 * `disks`: Disk mount management commands
-* `ordering`: Sync dependency graph commands
+* `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
 * `snapshots`: Snapshot management commands
 * `demo`: Demo CLI: sample output rendering and seed...
@@ -265,7 +265,7 @@ $ nbkp disks setup-auth [OPTIONS]
 
 ## `nbkp ordering`
 
-Sync dependency graph commands
+Backup graph commands
 
 **Usage**:
 
@@ -279,11 +279,11 @@ $ nbkp ordering [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `graph`: Display the backup chain as a graph.
+* `graph`: Display the backup graph.
 
 ### `nbkp ordering graph`
 
-Display the backup chain as a graph.
+Display the backup graph.
 
 **Usage**:
 

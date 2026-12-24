@@ -48,7 +48,7 @@ def graph_cmd(
         ),
     ] = GraphOutput.HUMAN,
 ) -> None:
-    """Display the backup chain as a graph."""
+    """Display the backup graph."""
     cfg = load_config_or_exit(
         runtime_of(ctx),
         config,

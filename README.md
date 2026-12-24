@@ -8,15 +8,18 @@
 ![License](https://img.shields.io/github/license/iglootools/nbkp)
 ![CI Status](https://github.com/iglootools/nbkp/actions/workflows/preflight.yml/badge.svg?branch=main)
 
-A Linux-and-macOS-compatible rsync-based backup tool for nomadic setups where
-sources and destinations aren't always available — laptops on the move,
-removable drives, home servers behind changing networks.
+A backup tool for people and data on the move, on Linux and macOS.
 
-Sentinel files ensure backups only run when volumes are genuinely present, with
-optional btrfs or hard-link snapshots for point-in-time recovery.
+Your laptop travels, drives get unplugged, the home server is only there when
+you are home, and part of what you own lives on GitHub, in a database or in the
+cloud. Describe once what should be copied where. On each run, nbkp looks at
+what is within reach and backs up what it can, in the right order. The rest
+waits for a later run.
 
-Files are backed up as-is in plain directories: no obscure storage formats and
-restoring is just a copy.
+It travels light: no server, and no storage format of its own. The tool made for
+the job makes each copy: rsync, git, rclone, `pg_dump` or a command of yours.
+nbkp adds what they lack together: knowing what is present, ordering, snapshots,
+and passwords kept in your keyring.
 
 [![asciicast](https://asciinema.org/a/849UKcGs6WqqAe6i.svg)](https://asciinema.org/a/849UKcGs6WqqAe6i)
 
@@ -67,7 +70,7 @@ keyring-stored passphrases — see
 
 ## Main Use Cases
 
-The tool is primarily designed for the following backup scenarios:
+nbkp is made for backups between places that are not always there:
 
 - **Laptop to Server** — back up to your home server whenever you're on the home
   network
@@ -76,16 +79,47 @@ The tool is primarily designed for the following backup scenarios:
 - **External Drive to Server** — replicate an external drive to your home server
   when both are available
 - **Server to External Drive** — back up your home server to an external drive
-- **Easy Setup** - pilot the backups from your laptop, minimal setup on the
-  server (`rsync`, `btrfs`)
 
-It replaces the rsync shell scripts you'd normally maintain, adding:
+What you own elsewhere joins the same backups:
 
-- **Volume detection** (through sentinel files) — only runs when sources and
-  destinations are actually available
+- **GitHub and git** — mirror every repository of an account, new ones included,
+  or the repositories you list
+- **Databases** — dump PostgreSQL, MySQL, MariaDB and SQLite
+- **Cloud storage** — copy a backup to any provider rclone supports, or back up
+  what is stored there
+- **Anything else** — run a command of yours as a step of the backup
+
+Together, these copies form a **backup graph**: what one sync writes, the next
+one can read. Here, everything goes to a drive that keeps snapshots, then on to
+a NAS, and the documents to the cloud too. `nbkp ordering graph` shows it:
+
+```text
+github.github-to-drive
+└── github-to-drive -> drive-repositories (hard-link, max: 30)
+    └── repositories-to-nas -> nas-repositories
+laptop-documents
+└── documents-to-drive -> drive-documents (hard-link, max: 30)
+    ├── documents-to-nas -> nas-documents
+    └── documents-to-cloud -> rclone.documents-to-cloud
+```
+
+At home with the drive plugged in, all of it runs. Without the drive, nothing
+here can, and nbkp says so and tries again next time. With the drive but away
+from home, the drive and the cloud are up to date, and the NAS catches up later.
+The whole config:
+[backup-graph.yaml](https://github.com/iglootools/nbkp/blob/main/docs/config-examples/backup-graph.yaml).
+
+It replaces the shell scripts you'd normally maintain, adding:
+
+- **Availability checks** — a sync only runs when its drives, hosts and services
+  are there. Marker files (sentinels) prove that a drive is really mounted
+- **Ordering** — syncs that depend on each other run in order, and a failure
+  stops only what depends on it
 - **Btrfs and hard-link snapshots** — keeps point-in-time copies so a bad sync
   can't wipe good backups
-- **Declarative config** — one YAML file describes all your backup pairs
+- **Declarative config** — one YAML file describes the whole graph
+- **Credentials in your keyring** — nbkp writes no password or token to a file,
+  and sends those of a service to another host only where you allow it
 - **Structured output** — human-readable for convenience and JSON output for
   scripting and automation
 - **Automatic LUKS and volume activation (Linux)** — automatically unlock and
@@ -94,6 +128,8 @@ It replaces the rsync shell scripts you'd normally maintain, adding:
   to LUKS (or any other at-rest scheme you set up): nbkp only automates the
   unlock/lock routine — see
   [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption).
+- **Easy setup** — run everything from your laptop. A server needs only the
+  standard tools its syncs use, such as `rsync` and `btrfs`
 
 Full feature list:
 [docs/features.md](https://github.com/iglootools/nbkp/blob/main/docs/features.md).
@@ -140,11 +176,14 @@ If you need server-to-server replication:
   type, so preflight rejects btrfs and hard-link destinations there
   (`vol-fs-type-unknown`). Syncs without snapshots, and snapshots on a local
   macOS volume, are unaffected.
-- No cloud backends -- local and SSH only. Might explore
-  [rclone](https://rclone.org/) integration down the road.
-- No bidirectional sync -- one-way rsync, on purpose. It could be interesting to
-  explore [unison](https://www.cis.upenn.edu/~bcpierce/unison/) integration for
-  bidirectional syncs, but I don't have a use case for it for now.
+- Snapshots are for volumes only -- a copy in cloud storage is the latest one,
+  unless the provider keeps versions itself.
+- Generated scripts (`nbkp sh`) handle rsync syncs only.
+- GitHub backups hold the repositories, not issues, pull request discussions,
+  wikis or LFS files.
+- No bidirectional sync -- one-way copies, on purpose. It could be interesting
+  to explore [unison](https://www.cis.upenn.edu/~bcpierce/unison/) integration
+  for bidirectional syncs, but I don't have a use case for it for now.
 - Not designed for always-on server-to-server replication (though you can deploy
   a generated shell script on a server for that).
 
@@ -156,6 +195,7 @@ If you need server-to-server replication:
 - Changing networks
 - Drives being plugged/unplugged
 - Backups happening when possible
+- Services that are sometimes out of reach, treated like an absent drive
 - Not always-on infrastructure
 - Personal homelab / Raspberry Pi setups
 
@@ -164,9 +204,13 @@ If you need server-to-server replication:
 No custom storage format, protocol, or encryption — just proven tools composed
 together:
 
-- **rsync + SSH** — handles the actual file transfer, locally or remotely
-- **Plain directories** — no obscure storage formats; files are stored as-is and
-  restoring is just a copy
+- **rsync + SSH** — transfers files between volumes, locally or remotely
+- **git, rclone and the databases' own dump tools** — reach what rsync cannot.
+  nbkp does not repeat what they do well: rclone, for one, keeps your cloud
+  accounts in its own encrypted configuration
+- **Plain files** — no storage format of nbkp's own. Files are stored as-is and
+  restoring is just a copy. A repository is a bare git repository, and a
+  database is a dump that its own tools restore
 - **Btrfs snapshots (optional)** — space-efficient point-in-time copies via
   copy-on-write, with automatic pruning. Each snapshot is a read-only subvolume
   exposing a plain directory tree
@@ -178,21 +222,14 @@ together:
 
 ### Nomad backup metaphor
 
-A nomad:
-
-- Moves between places
-- Sets up temporary camp
-- Carries essential belongings
-- Adapts to environment
-- Relies on what is present
-
-Which maps to:
-
-- Laptop
-- External drive
-- Home server
-- Network availability
-- Mount detection
+| A nomad | nbkp |
+|---|---|
+| Moves between places | Runs on a laptop, across changing networks |
+| Relies on what is present | Runs only the syncs whose drives, hosts and services answer |
+| Sets up temporary camp | Unlocks and mounts a drive, then unmounts and locks it |
+| Follows a route, stage by stage | Follows the backup graph: GitHub, then the drive, then the NAS |
+| Trades with the towns on the way | Copies from and to GitHub, databases and cloud storage |
+| Carries only the essentials | Uses existing tools, plain files and one config file |
 
 ## Contribute
 
@@ -209,7 +246,11 @@ for development setup, guidelines, and the documentation of the code.
 
 ### Dependencies
 
-- [rsync](https://rsync.samba.org/) — the underlying file synchronization tool
+- [rsync](https://rsync.samba.org/) — to copy files between volumes
+- [git](https://git-scm.com/) — to mirror repositories
+- [PyGithub](https://github.com/PyGithub/PyGithub) — to list the repositories of
+  a GitHub account
+- [rclone](https://rclone.org/) — to copy from and to cloud storage
 - [btrfs](https://btrfs.wiki.kernel.org/index.php/Main_Page) — for
   space-efficient point-in-time copies via copy-on-write
 - [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup) — to create LUKS
@@ -324,7 +365,8 @@ this section.
 
 - **[Rclone](https://rclone.org/)** — syncs files to and between 70+ cloud and
   remote backends (S3, SFTP, Google Drive, etc.). Can transfer server-to-server
-  directly; not rsync-based; no btrfs integration or volume detection.
+  directly; not rsync-based; no btrfs integration or volume detection. nbkp runs
+  it for its rclone syncs.
 
 #### Bidirectional sync
 

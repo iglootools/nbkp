@@ -10,10 +10,12 @@ config field is listed in the [Configuration Reference](./config-reference.md).
 <!-- toc -->
 **On this page**
 
-- [Sync Engine](#sync-engine)
+- [Nomadic Use](#nomadic-use)
+- [The Backup Graph](#the-backup-graph)
+- [Sync Engines](#sync-engines)
 - [Snapshots](#snapshots)
 - [SSH and Remote Access](#ssh-and-remote-access)
-- [Nomadic usage / Endpoint Filtering](#nomadic-usage--endpoint-filtering)
+- [Endpoint Filtering](#endpoint-filtering)
 - [Volume Safety](#volume-safety)
 - [Mount Management (Linux only)](#mount-management-linux-only)
 - [Pre-flight Checks](#pre-flight-checks)
@@ -24,23 +26,65 @@ config field is listed in the [Configuration Reference](./config-reference.md).
 - [Supported Commands](#supported-commands)
 <!-- tocstop -->
 
-## Sync Engine
+## Nomadic Use
 
-nbkp uses rsync under the hood to synchronize files between volumes. Syncs can
-flow in any direction between local and remote filesystems, are automatically
-ordered based on their dependencies, and support fine-grained control over rsync
-behavior.
+nbkp is made for data in places that are not always within reach. Each run backs
+up what it can and leaves the rest for a later one.
 
-- **Rsync-based backups** with configurable flags, filters, and compression
-- **Command syncs**: where rsync is not the right tool, a sync runs a command of
-  yours instead (`type: command`), between two endpoints of one host, or from or
-  to somewhere nbkp does not manage. It takes part in availability checks,
-  ordering, btrfs snapshots and reports like any other sync
-  - Passwords and tokens it needs come from the credential provider, such as the
-    system keyring (`credentials`). They reach only that command, are never on a
-    command line, and are masked in its output
-- **Git syncs**: mirror git repositories (`type: git`), from a list of URLs or
-  every repository below a directory, except in the folders you exclude
+- **Runs what is present**: a sync runs only when its volumes, hosts and
+  services are there. An unplugged drive, a home server seen from a café and a
+  service that does not answer are all normal, and fail nothing
+- **Safe with removable drives**: [sentinel files](#volume-safety) prove that a
+  drive is really mounted
+- **Follows you across networks**: the same config works at home and
+  [on the road](#endpoint-filtering)
+- **Unlocks and mounts drives** for the time of a run, on
+  [Linux hosts](#mount-management-linux-only)
+- **One machine in charge**: the laptop starts everything and holds the
+  credentials
+
+## The Backup Graph
+
+What one sync writes, another can read. So a set of syncs forms a graph, such as
+GitHub → drive → NAS and laptop → drive → cloud, whichever tool makes each copy.
+
+- **Sync dependencies**: when one sync's destination endpoint is another's
+  source endpoint, syncs are automatically ordered topologically
+- **Failure propagation**: a failed sync cancels all downstream dependents;
+  independent syncs continue normally
+- **One tool missing does not stop the rest**: it blocks only the syncs that
+  need it
+- **All direction combinations**: local-to-local, local-to-remote,
+  remote-to-local, remote-to-remote (same server)
+- **Dry-run mode**: preview what would happen without making changes.
+  - The output is labeled `[dry-run]`; its JSON carries `"dry_run": true`.
+  - `run --dry-run` also lists, for each active sync, the commands a real run
+    would execute.
+  - A command sync's command is shown but not run, unless its `dry-run-args` say
+    how to make it preview its own work.
+  - A git or GitHub sync lists the repositories it would mirror, and an rclone
+    sync the files it would copy or delete.
+- **Visible**: `ordering graph` draws it as a tree, JSON or a Mermaid diagram
+
+## Sync Engines
+
+Each sync has an engine, the tool that makes the copy, named by its `type`.
+Every engine takes part in the availability checks, ordering, snapshots and
+reports. Two exceptions: command syncs and rclone imports cannot write into
+hard-link snapshots, and [generated scripts](#shell-script-generation-sh) handle
+rsync only.
+
+- **Rsync syncs**, the default: copy files between volumes
+  - **Real-time progress**: four display modes (none, overall, per-file, full)
+  - **Per-sync rsync options**: checksum, compression, custom flags, default
+    overrides, extra options, and whether files that vanish from a busy source
+    during the transfer fail the sync or only warn (`vanished-files`)
+  - **Rsync filters**: structured include/exclude rules, `merge`/`dir-merge`
+    directives (per-directory filter files), raw rsync filter strings, and
+    external filter files
+- **Git syncs**: mirror git repositories as bare ones (`type: git`), from a list
+  of URLs or every repository below a directory, except in the folders you
+  exclude
   - A mirror has every branch, tag and other ref with their history, and only
     fetches what changed. Snapshots, btrfs or hard-link, keep what was rewritten
     or deleted since
@@ -66,27 +110,13 @@ behavior.
   - Consistent while the database stays in use, and a dump that fails leaves the
     last good one
   - The password comes from the credential provider, and is written to no file
-- **All direction combinations**: local-to-local, local-to-remote,
-  remote-to-local, remote-to-remote (same server)
-- **Sync dependencies**: when one sync's destination endpoint is another's
-  source endpoint, syncs are automatically ordered topologically
-- **Failure propagation**: a failed sync cancels all downstream dependents;
-  independent syncs continue normally
-- **Dry-run mode**: preview what would happen without making changes.
-  - The output is labeled `[dry-run]`; its JSON carries `"dry_run": true`.
-  - `run --dry-run` also lists, for each active sync, the commands a real run
-    would execute.
-  - A command sync's command is shown but not run, unless its `dry-run-args` say
-    how to make it preview its own work.
-  - A git or GitHub sync lists the repositories it would mirror, and an rclone
-    sync the files it would copy or delete.
-- **Real-time progress**: four display modes (none, overall, per-file, full)
-- **Per-sync rsync options**: checksum, compression, custom flags, default
-  overrides, extra options, and whether files that vanish from a busy source
-  during the transfer fail the sync or only warn (`vanished-files`)
-- **Rsync filters**: structured include/exclude rules, `merge`/`dir-merge`
-  directives (per-directory filter files), raw rsync filter strings, and
-  external filter files
+- **Command syncs**: where rsync is not the right tool, a sync runs a command of
+  yours instead (`type: command`), between two endpoints of one host, or from or
+  to somewhere nbkp does not manage. It takes part in availability checks,
+  ordering, btrfs snapshots and reports like any other sync
+  - Passwords and tokens it needs come from the credential provider, such as the
+    system keyring (`credentials`). They reach only that command, are never on a
+    command line, and are masked in its output
 
 ## Snapshots
 
@@ -133,7 +163,7 @@ endpoint.
 - **Dual SSH paths**: SSH CLI for rsync, Fabric/Paramiko for status checks and
   btrfs operations
 
-## Nomadic usage / Endpoint Filtering
+## Endpoint Filtering
 
 A single remote volume can declare multiple SSH endpoints for different network
 contexts (home network access vs WAN). At runtime, nbkp selects the best
@@ -262,7 +292,7 @@ time with detailed error messages.
   configurations
 - **Pydantic validation**: structured errors with context for invalid configs
 - **Config display**: `config show` renders parsed config as tables or JSON
-- **Graph visualization**: `ordering graph -o` displays the backup chain as a
+- **Graph visualization**: `ordering graph -o` displays the backup graph as a
   Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn as
   ASCII art (`mermaid-ascii`)
 - **Cross-reference validation**: circular `extends` and `proxy-jump` chains,
