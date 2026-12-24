@@ -9,6 +9,7 @@ from nbkp.preflight.output.remediation.common import (
     FIX,
     Lines,
     TroubleshootContext,
+    credential_lines,
     format_command,
     format_line,
 )
@@ -21,12 +22,15 @@ def format_sync_error_fix(
     sync: BaseSyncConfig,
     error: SyncErrorKind,
     ctx: TroubleshootContext,
+    *,
     missing_programs: tuple[str, ...] = (),
+    missing_credentials: tuple[str, ...] = (),
 ) -> Lines:
     """
     Return the fix for the sync-level error *error* on *sync*.
 
-    *missing_programs* are those its host lacks, for a command sync.
+    *missing_programs* are those its host lacks, and *missing_credentials* the ids the
+    credential provider gives no secret for.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -60,6 +64,15 @@ def format_sync_error_fix(
                     " 'localhost'). Until then, `nbkp run` skips this sync and fails"
                     " once the others have run.",
                 ),
+            ]
+        case SyncErrorKind.CREDENTIAL_UNAVAILABLE:
+            return [
+                format_line(
+                    FIX,
+                    "A credential this sync needs could not be retrieved. Until it can,"
+                    " `nbkp run` skips this sync and fails once the others have run.",
+                ),
+                *credential_lines(missing_credentials, ctx),
             ]
         case SyncErrorKind.SERVICE_UNAVAILABLE:
             return _service_unavailable_fix(sync, ctx)

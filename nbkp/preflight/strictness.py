@@ -36,13 +36,13 @@ def aborts_run(status: SyncStatus, strictness: Strictness) -> bool:
     """
     Whether *status* keeps every sync of the run from starting under *strictness*.
 
-    A fatal sync does, unless all it lacks is the tool it runs: that says nothing about
-    the other syncs, so they run, and the run still fails at the end. Under
-    ``IGNORE_NONE`` it aborts the run like any other error.
+    A fatal sync does, unless all it lacks is the tool it runs or a credential: that
+    says nothing about the other syncs, so they run, and the run still fails at the end.
+    Under ``IGNORE_NONE`` it aborts the run like any other error.
     """
     return is_fatal(status, strictness) and not (
         strictness is Strictness.IGNORE_INACTIVE
-        and status.is_blocked_by_its_tool_alone()
+        and status.is_blocked_by_its_own_needs()
     )
 
 

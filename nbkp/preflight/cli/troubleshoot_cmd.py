@@ -68,14 +68,16 @@ def troubleshoot_cmd(
         umount=umount,
         output_format=output,
         strictness=strictness,
-    ) as (cfg, mount_observations):
+    ) as session:
+        cfg = session.config
         preflight = check_all_with_progress(
             cfg,
             use_progress=output is OutputFormat.HUMAN,
             resolved_endpoints=resolved,
-            mount_observations=mount_observations,
+            mount_observations=dict(session.observations),
             strictness=strictness,
             exclude_locations=exclude_location or [],
+            credential_fn=session.credential_fn,
             runtime=runtime,
         )
         issues = collect_issues(

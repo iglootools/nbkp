@@ -48,6 +48,8 @@ class TroubleshootIssue:
     """A sync using the endpoint (endpoint layers) or the sync itself."""
     missing_programs: tuple[str, ...] = ()
     """The programs a command sync needs that its host lacks."""
+    missing_credentials: tuple[str, ...] = ()
+    """The ids of the credentials it needs that could not be retrieved."""
 
 
 @dataclass(frozen=True)

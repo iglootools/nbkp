@@ -42,6 +42,7 @@ from nbkp.config import (
     SyncEndpoint,
     Volume,
 )
+from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
 from nbkp.disks import MountObservation
 from nbkp.preflight.endpoint_checks import (
     observe_destination_endpoint,
@@ -68,7 +69,7 @@ from nbkp.preflight.status.ssh import (
     SshEndpointStatus,
     SshEndpointToolNeeds,
 )
-from nbkp.preflight.status.sync import SyncErrorKind, SyncStatus, missing_programs
+from nbkp.preflight.status.sync import ServiceDiagnostics, SyncStatus, missing_programs
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
 from nbkp.preflight.volume_checks import (
     observe_ssh_endpoint,
@@ -99,7 +100,7 @@ class _Progress:
             VolumeStatus,
             SourceEndpointStatus,
             DestinationEndpointStatus,
-            _ServiceCheck,
+            ServiceDiagnostics,
         ),
     ](self, label: str, run: Callable[[], S]) -> S:
         if self.on_start is not None:
@@ -122,6 +123,7 @@ def check_all_syncs(
     mount_observations: dict[str, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
+    credential_fn: CredentialFn | None = None,
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
     ssh_config: paramiko.SSHConfig | None = None,
@@ -140,6 +142,8 @@ def check_all_syncs(
     volumes/endpoints they reference) are checked.  SSH endpoints at
     *exclude_locations* are never contacted. Without *with_services*, phase 4 is left
     out, for a command that only reads or prunes what earlier syncs wrote.
+    *credential_fn* retrieves the credentials of the syncs, which are left unchecked
+    without it.
 
     *resolved_endpoints* maps each remote volume to its endpoint
     (:func:`remote.resolution.resolve_all_endpoints`; ``{}`` for a local-only
@@ -190,11 +194,12 @@ def check_all_syncs(
     )
     services = _check_services(
         config,
-        _syncs_with_a_check(syncs) if with_services else {},
+        _syncs_with_a_check(config, syncs) if with_services else {},
         src_ep_statuses,
         dst_ep_statuses,
         resolved,
         progress=progress,
+        credential_fn=credential_fn,
         run=run,
     )
     observed_volume_statuses = _with_volumes_dropped_later(
@@ -273,8 +278,8 @@ def check_step_count(
     How many progress steps :func:`check_all_syncs` reports.
 
     One per SSH endpoint, volume, source endpoint, destination endpoint and sync
-    with an ``available-when`` (when *with_services*), so a progress bar can be sized
-    before the checks start.
+    with an ``available-when`` or credentials (when *with_services*), so a progress bar
+    can be sized before the checks start.
     """
     resolved = resolved_endpoints
     syncs = _selected_syncs(config, only_syncs)
@@ -299,7 +304,7 @@ def check_step_count(
         + len(needed_volumes)
         + len(_source_endpoints(config, syncs))
         + len(_destination_endpoints(config, syncs))
-        + (len(_syncs_with_a_check(syncs)) if with_services else 0)
+        + (len(_syncs_with_a_check(config, syncs)) if with_services else 0)
     )
 
 
@@ -784,21 +789,19 @@ def _endpoint_probe(
     )
 
 
-@dataclass(frozen=True)
-class _ServiceCheck:
-    """What checking the outside of a sync found."""
-
-    errors: Sequence[SyncErrorKind] = ()
-
-
 def _syncs_with_a_check(
+    config: Config,
     syncs: Mapping[str, SyncConfig],
 ) -> dict[str, CommandSyncConfig]:
-    """Return the enabled syncs that have an ``available-when``."""
+    """Return the enabled syncs with an ``available-when`` or credentials to check."""
+    # The prompt provider asks when the command is about to run, not in a check.
+    checks_credentials = is_prefetchable(config.credential_provider)
     return {
         slug: sync
         for slug, sync in syncs.items()
-        if isinstance(sync, CommandSyncConfig) and sync.enabled and sync.available_when
+        if isinstance(sync, CommandSyncConfig)
+        and sync.enabled
+        and (sync.available_when or (sync.credentials and checks_credentials))
     }
 
 
@@ -810,9 +813,10 @@ def _check_services(
     resolved_endpoints: ResolvedEndpoints,
     *,
     progress: _Progress,
+    credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
-) -> dict[str, _ServiceCheck]:
-    """Return what checking the outside of each of *syncs* found."""
+) -> dict[str, ServiceDiagnostics]:
+    """Return what checking the outside needs of each of *syncs* found."""
     return {
         slug: progress.track(
             f"sync:{slug}",
@@ -825,6 +829,7 @@ def _check_services(
                     *(dst_ep_statuses[s] for s in [sync.destination] if s is not None),
                 ],
                 resolved_endpoints,
+                credential_fn=credential_fn,
                 run=run,
             ),
         )
@@ -838,18 +843,54 @@ def _check_service(
     endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     *,
+    credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
-) -> _ServiceCheck:
-    """Run the check of *sync*, unless something else already keeps it from running."""
+) -> ServiceDiagnostics:
+    """
+    Check what *sync* needs outside the volumes.
+
+    Its credentials are retrieved even when its drive is absent, so that the approval a
+    credential store may ask for is not left to the day the drive is there. One that is
+    missing is then no problem yet, as a LUKS passphrase is not.
+    """
+    missing = (
+        _missing_credentials(sync, credential_fn)
+        if credential_fn is not None and is_prefetchable(config.credential_provider)
+        else ()
+    )
     runnable = all(ep.active for ep in endpoints) and not missing_programs(
         sync,
         endpoints,
     )
     return (
-        _ServiceCheck([SyncErrorKind.SERVICE_UNAVAILABLE])
-        if runnable and not is_available(sync, config, resolved_endpoints, run=run)
-        else _ServiceCheck()
+        ServiceDiagnostics(
+            answers=is_available(sync, config, resolved_endpoints, run=run),
+            missing_credentials=missing,
+        )
+        if runnable
+        else ServiceDiagnostics()
     )
+
+
+def _missing_credentials(
+    sync: CommandSyncConfig,
+    credential_fn: CredentialFn,
+) -> tuple[str, ...]:
+    """Return the ids of the credentials of *sync* that cannot be retrieved."""
+    return tuple(
+        credential_id
+        for credential_id in dict.fromkeys(sync.credentials.values())
+        if not _is_retrievable(credential_id, credential_fn)
+    )
+
+
+def _is_retrievable(credential_id: str, credential_fn: CredentialFn) -> bool:
+    try:
+        credential_fn(credential_id)
+    except CredentialError:
+        return False
+    else:
+        return True
 
 
 def _sync_statuses(
@@ -857,7 +898,7 @@ def _sync_statuses(
     syncs: Mapping[str, SyncConfig],
     src_ep_statuses: dict[str, SourceEndpointStatus],
     dst_ep_statuses: dict[str, DestinationEndpointStatus],
-    services: Mapping[str, _ServiceCheck],
+    services: Mapping[str, ServiceDiagnostics],
     *,
     dry_run: bool,
 ) -> dict[str, SyncStatus]:
@@ -876,7 +917,7 @@ def _sync_statuses(
             ),
             selected_syncs=syncs,
             dry_run=dry_run,
-            service_errors=services.get(slug, _ServiceCheck()).errors,
+            service=services.get(slug),
         )
         for slug, sync in syncs.items()
     }

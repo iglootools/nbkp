@@ -9,8 +9,8 @@ them, so a new preflight error is one new :class:`Scenario` added to
 - Volume level: sentinel, mount config/state
 - Sync endpoint level: endpoint sentinel, dirs, symlinks, writability,
   capability-gated errors
-- Sync level: disabled, program missing, service unavailable, latest → /dev/null
-  interpretation
+- Sync level: disabled, program or credential missing, service unavailable,
+  latest → /dev/null interpretation
 """
 
 from nbkp.config import Config, SyncEndpoint
@@ -19,6 +19,7 @@ from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_statuses
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
     BTRFS_NOT_DETECTED,
+    CREDENTIAL_MISSING,
     HOST_TOOL_ERRORS,
     PROGRAM_MISSING,
     RSYNC_MISSING,
@@ -80,6 +81,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     RSYNC_MISSING,
     PROGRAM_MISSING,
     SERVICE_UNAVAILABLE,
+    CREDENTIAL_MISSING,
     BTRFS_NOT_DETECTED,
     BTRFS_MOUNT_ISSUES,
     TOOLS_MISSING,

@@ -4,6 +4,8 @@ import re
 import subprocess
 from collections.abc import Callable
 
+from pydantic import SecretStr
+
 from nbkp.config import (
     DESTINATION_PLACEHOLDER,
     SOURCE_PLACEHOLDER,
@@ -13,6 +15,7 @@ from nbkp.config import (
     Volume,
     resolve_endpoint_path,
 )
+from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.ssh import build_ssh_base_args, shell_join
@@ -128,10 +131,15 @@ def run_command(
     dry_run: bool = False,
     on_output: Callable[[str], None] | None = None,
     resolved_endpoints: ResolvedEndpoints,
+    credential_fn: CredentialFn = no_credential_fn,
     run_process: ProcessRunner = run_local_process,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run the command of *sync* on the host that holds its endpoints.
+
+    *credential_fn* gives the secrets of its ``credentials``. Raises the
+    :class:`~nbkp.credentials.CredentialError` of one that cannot be retrieved, before
+    anything runs.
 
     *run_process* starts the built command: :func:`run_local_process` by default, a
     fake in tests.
@@ -150,6 +158,10 @@ def run_command(
             if isinstance(host_volume(sync, config), RemoteVolume)
             else StopMethod.SIGNAL
         ),
+        secrets={
+            name: SecretStr(credential_fn(credential_id))
+            for name, credential_id in sync.credentials.items()
+        },
     )
 
 

@@ -26,7 +26,8 @@ from nbkp.credentials import (
     CommandFn,
     CredentialError,
     CredentialErrorKind,
-    PassphrasePrefetch,
+    CredentialPrefetch,
+    CredentialUses,
 )
 from nbkp.credentials.output import keyring_status_json
 from tests.fakes import completed, fake_runtime
@@ -72,25 +73,26 @@ def _invoke(
 
 class TestKeyringStatusJson:
     def test_reports_availability_and_reason(self) -> None:
-        missing = PassphrasePrefetch(
+        missing = CredentialPrefetch(
             "disk[1]",
-            ("usb",),
+            CredentialUses(volumes=("usb",)),
             success=False,
             error=CredentialError(
                 CredentialErrorKind.NOT_FOUND,
-                passphrase_id="disk[1]",
+                credential_id="disk[1]",
             ),
         )
 
         assert keyring_status_json(_config(CredentialProvider.KEYRING), [missing]) == {
             "provider": "keyring",
             "checked": True,
-            "passphrases": {
+            "credentials": {
                 "disk[1]": {
                     "volumes": ["usb"],
+                    "syncs": [],
                     "available": False,
                     "error": (
-                        "No passphrase found in keyring for id 'disk[1]'."
+                        "No secret found in keyring for id 'disk[1]'."
                         " Store it with: keyring set nbkp 'disk[1]'"
                         " (the keyring command is not part of nbkp's install:"
                         " uv tool install keyring)"
@@ -104,7 +106,7 @@ class TestKeyringStatusJson:
         assert keyring_status_json(_config(CredentialProvider.PROMPT), []) == {
             "provider": "prompt",
             "checked": False,
-            "passphrases": {"disk[1]": {"volumes": ["usb"]}},
+            "credentials": {"disk[1]": {"volumes": ["usb"], "syncs": []}},
         }
 
 
@@ -130,7 +132,7 @@ class TestKeyringStatus:
 
         assert result.exit_code == 1
         assert commands == [["pass", "show", "disk[1]"]]
-        [entry] = json.loads(result.stdout)["passphrases"].values()
+        [entry] = json.loads(result.stdout)["credentials"].values()
         assert (entry["available"], entry["reason"]) == (False, "command-failed")
         assert "not in the password store" in entry["error"]
 
@@ -153,7 +155,7 @@ class TestKeyringStatus:
         assert result.exit_code == 0
         data = json.loads(result.stdout)
         assert data["checked"] is False
-        assert data["passphrases"] == {"disk[1]": {"volumes": ["usb"]}}
+        assert data["credentials"] == {"disk[1]": {"volumes": ["usb"], "syncs": []}}
 
     def test_human_prompt_provider_says_there_is_nothing_to_check(
         self,
@@ -168,21 +170,19 @@ class TestKeyringStatus:
 
         assert result.exit_code == 0
         assert result.stdout == ""
-        assert "Credential provider 'prompt' asks for each passphrase" in (
-            result.stderr
-        )
+        assert "Credential provider 'prompt' asks for each secret" in (result.stderr)
 
-    def test_human_no_encrypted_volumes(self, tmp_path: Path) -> None:
+    def test_human_nothing_needs_a_credential(self, tmp_path: Path) -> None:
         config_path = write_config(tmp_path, _config(passphrase_id=None))
 
         result = _invoke(config_path)
 
         assert result.exit_code == 0
         assert result.stdout == ""
-        assert result.stderr == "No encrypted volumes found.\n"
+        assert result.stderr == "No volume or sync needs a credential.\n"
 
-    def test_no_encrypted_volumes_json_is_valid(self, tmp_path: Path) -> None:
+    def test_nothing_needs_a_credential_json_is_valid(self, tmp_path: Path) -> None:
         config_path = write_config(tmp_path, _config(passphrase_id=None))
         result = _invoke(config_path, "-o", "json")
         assert result.exit_code == 0
-        assert json.loads(result.stdout)["passphrases"] == {}
+        assert json.loads(result.stdout)["credentials"] == {}

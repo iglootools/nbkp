@@ -21,6 +21,7 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config
+from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
 from nbkp.preflight import has_fatal_errors
@@ -76,15 +77,16 @@ def check_cmd(
         umount=umount,
         output_format=output,
         strictness=strictness,
-    ) as (cfg, mount_observations):
+    ) as session:
         preflight, has_errors = _check_and_display(
-            cfg,
+            session.config,
             output,
             strictness,
             resolved_endpoints=resolved,
-            mount_observations=mount_observations,
+            mount_observations=dict(session.observations),
             invocation=invocation,
             exclude_locations=exclude_location or [],
+            credential_fn=session.credential_fn,
             runtime=runtime,
         )
         if output is OutputFormat.JSON:
@@ -118,6 +120,7 @@ def _check_and_display(
     mount_observations: dict[str, MountObservation] | None = None,
     invocation: Invocation,
     exclude_locations: Collection[str] = (),
+    credential_fn: CredentialFn,
     runtime: Runtime,
 ) -> tuple[PreflightResult, bool]:
     """
@@ -136,6 +139,7 @@ def _check_and_display(
         mount_observations=mount_observations,
         strictness=strictness,
         exclude_locations=exclude_locations,
+        credential_fn=credential_fn,
         runtime=runtime,
     )
 

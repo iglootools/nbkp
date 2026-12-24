@@ -8,6 +8,8 @@ Every line goes through :func:`format_line` (or :func:`format_command` for
 shell commands), so indentation and styling stay uniform across the layers.
 """
 
+import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from textwrap import dedent
 
@@ -22,6 +24,7 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     SshEndpoint,
+    passphrase_env_var,
 )
 from nbkp.disks import cleartext_mapper_name
 from nbkp.fsprotocol import (
@@ -451,5 +454,48 @@ def _udisks_persistence(
             " applies it.  Scope to one device with a [/dev/disk/by-uuid/<uuid>]"
             " section (the unlocked cleartext device for encrypted volumes);"
             " see man udisks2.conf.",
+        ),
+    ]
+
+
+def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) -> Lines:
+    """Return how to see which credentials are missing, and to add *credential_ids*."""
+    return [
+        format_line(FIX, "Check credential status:"),
+        format_command(
+            ctx.invocation.command(
+                "credentials",
+                "keyring-status",
+                endpoint_flags=False,
+            ),
+            STEP,
+        ),
+        format_line(
+            FIX,
+            "Configure it for your credential provider (",
+            ctx.config.credential_provider.value,
+            "):",
+        ),
+        *(
+            line
+            for credential_id in credential_ids
+            for line in (
+                format_line(
+                    STEP,
+                    "keyring: ",
+                    shlex.join(["keyring", "set", "nbkp", credential_id]),
+                ),
+                format_line(
+                    STEP,
+                    "env: export ",
+                    passphrase_env_var(credential_id),
+                    "=...",
+                ),
+                format_line(
+                    STEP,
+                    "command: ensure the credential-command prints it for id ",
+                    credential_id,
+                ),
+            )
         ),
     ]

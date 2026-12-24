@@ -1,7 +1,7 @@
 """Human-readable and JSON rendering of the config and of config errors."""
 
 from collections.abc import Mapping
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
@@ -312,6 +312,46 @@ def _unknown_reference(ctx: Mapping[str, Any]) -> str:
     return f"{referrer} '{ctx['referrer']}' {relation} '{ctx['ref']}'"
 
 
+type _CommandSyncErrorKind = Literal[
+    ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT,
+    ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS,
+    ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION,
+    ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE,
+]
+
+
+def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule that only a command sync can break."""
+    match kind:
+        case ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT:
+            return (
+                f"Sync '{ctx['sync']}' uses {ctx['placeholder']} but has no"
+                f" {ctx['field']}"
+            )
+        case ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS:
+            return (
+                f"Sync '{ctx['sync']}' has its source and destination on different"
+                " hosts. A command runs on one host, so both must be there: use a"
+                " second sync, with rsync, to carry the data between the hosts."
+            )
+        case ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION:
+            return (
+                f"Sync '{ctx['sync']}' runs a command that writes '{ctx['endpoint']}',"
+                " which has hard-link snapshots. Its snapshots share their unchanged"
+                " files, so a command that edits a file in place would change the"
+                " older ones too. Use btrfs snapshots, or none and an rsync sync from"
+                " there to the endpoint with snapshots."
+            )
+        case ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE:
+            return (
+                f"Sync '{ctx['sync']}' would send its credentials"
+                f" ({', '.join(repr(c) for c in ctx['credential_ids'])}) to a remote"
+                " host, where whoever controls that host can read them. Set"
+                " 'allow-remote: true' on the sync to accept that, or run the command"
+                " here, on a local volume, and carry the data with an rsync sync."
+            )
+
+
 def format_validation_problem(
     kind: ConfigValidationErrorKind,
     ctx: Mapping[str, Any],
@@ -379,25 +419,13 @@ def format_validation_problem(
             )
         case ConfigValidationErrorKind.SYNC_WITHOUT_ENDPOINT:
             return f"Sync '{ctx['sync']}' needs a source, a destination or both"
-        case ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT:
-            return (
-                f"Sync '{ctx['sync']}' uses {ctx['placeholder']} but has no"
-                f" {ctx['field']}"
-            )
-        case ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS:
-            return (
-                f"Sync '{ctx['sync']}' has its source and destination on different"
-                " hosts. A command runs on one host, so both must be there: use a"
-                " second sync, with rsync, to carry the data between the hosts."
-            )
-        case ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION:
-            return (
-                f"Sync '{ctx['sync']}' runs a command that writes '{ctx['endpoint']}',"
-                " which has hard-link snapshots. Its snapshots share their unchanged"
-                " files, so a command that edits a file in place would change the"
-                " older ones too. Use btrfs snapshots, or none and an rsync sync from"
-                " there to the endpoint with snapshots."
-            )
+        case (
+            ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT
+            | ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS
+            | ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION
+            | ConfigValidationErrorKind.COMMAND_CREDENTIALS_ON_REMOTE
+        ):
+            return _command_sync_problem(kind, ctx)
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
             return (
                 f"Sync '{ctx['sync']}' is remote-to-remote and reads a filter file"
@@ -414,7 +442,7 @@ def format_validation_problem(
             return "credential-command must contain the '{id}' placeholder"
         case ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION:
             return (
-                f"passphrase-ids {', '.join(repr(p) for p in ctx['passphrase_ids'])}"
+                f"credential ids {', '.join(repr(c) for c in ctx['credential_ids'])}"
                 f" all read {ctx['env_var']} with credential-provider 'env':"
                 " rename all but one"
             )

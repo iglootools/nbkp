@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Protocol
 
 from nbkp.config import Config, RsyncSyncConfig, SyncConfig
+from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
@@ -72,6 +73,7 @@ class RunContext:
     rsync: RsyncRunner = run_rsync
     run_process: ProcessRunner = run_local_process
     run_command: VolumeCommandRunner = run_on_volume
+    credential_fn: CredentialFn = no_credential_fn
 
 
 @dataclass(frozen=True)

@@ -445,7 +445,7 @@ class TestMountVolume:
         assert vol.mount is not None
 
         def no_passphrase(pid: str) -> str:
-            raise CredentialError(CredentialErrorKind.NOT_FOUND, passphrase_id=pid)
+            raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("lsblk", returns=_LOCKED)
         result = mount_volume(vol, vol.mount, {}, no_passphrase, run=run)

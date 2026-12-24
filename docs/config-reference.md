@@ -151,23 +151,24 @@ during a single run.
 
 ---
 
-Top-level config fields for credential retrieval:
+Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
+encrypted volume, or a value of a command sync's `credentials`:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How LUKS passphrases are retrieved |
+| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of command syncs, are retrieved |
 | `credential-command` | list of strings | `null` | Command template for `command` provider. Must contain `{id}` placeholder (e.g. `["pass", "show", "nbkp/{id}"]`). A leading `~` in the program (the first item) is expanded |
 
 Providers:
 - **keyring**: `keyring.get_password("nbkp", passphrase_id)` — uses macOS Keychain or
   Linux SecretService. Requires `uv tool install 'nbkp[keyring]'`.
 - **prompt**: interactive hidden input prompt.
-- **env**: reads `NBKP_PASSPHRASE_<ID>`: the passphrase-id uppercased, with every
+- **env**: reads `NBKP_PASSPHRASE_<ID>`: the id uppercased, with every
   character other than a letter or digit replaced by `_` (`nas.disk-1` →
-  `NBKP_PASSPHRASE_NAS_DISK_1`). Two passphrase-ids that map to the same variable
+  `NBKP_PASSPHRASE_NAS_DISK_1`). Two ids that map to the same variable
   (`usb-drive` and `usb_drive`) are rejected when the config loads.
-- **command**: runs command template with `{id}` replaced by passphrase-id. The first
-  line of its output, without the line break, is the passphrase (the `pass` convention:
+- **command**: runs command template with `{id}` replaced by the id. The first
+  line of its output, without the line break, is the secret (the `pass` convention:
   later lines hold metadata); spaces are kept.
 <!-- END CONFIGREF:VOLUMES -->
 <!-- rumdl-enable -->
@@ -450,6 +451,8 @@ set, inline filters are applied first.
 | `command` | list of strings | **required** | Program and arguments, run without a shell on the host that holds the endpoints. `{source}` and `{destination}` are replaced by the directories to read and write |
 | `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the programs of `command` and `available-when`, are installed on the host |
 | `available-when` | list of strings | `[]` | Program and arguments that succeed when what `command` talks to can be reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or takes over 30 seconds, the sync is inactive, as when a drive is absent |
+| `credentials` | object | {} | Secrets `command` gets as environment variables: the name of each variable, and the id its secret has in the `credential-provider`, such as `{DAV_PASSWORD: dav-password}` |
+| `allow-remote` | boolean | `false` | Allow `credentials` to be sent to a remote host, when that is where the command runs. Without it, such a sync is refused |
 | `dry-run-args` | list of strings | `[]` | Arguments appended to `command` by `run --dry-run`, so that the tool previews its own work, such as `[--dry-run]`. Without them a dry run shows the command and does not run it |
 
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -463,6 +466,13 @@ syncs:
     destination: archive
     command: [archiver, create, --into, "{destination}", "{source}"]
     dry-run-args: [--dry-run]
+  calendar:
+    type: command
+    destination: calendar
+    command: [vdirsyncer, sync]
+    available-when: [nc, -z, dav.example.com, "443"]
+    credentials:
+      DAV_PASSWORD: dav-password
 ```
 
 - **It runs on the host that holds the endpoints**, over SSH when that is a remote
@@ -481,8 +491,17 @@ syncs:
   fails the sync is skipped, along with those that depend on it. Dry runs and
   `preflight check` run it too, so it must change nothing. Test only that the service
   answers: one that refuses a password is a problem to report, not to skip.
-- **Do not put a password in `command`.** It is stored in clear in the configuration
-  file, and visible to the other users of the host while the command runs.
+- **Do not put a password in `command`.** It would be stored in clear in the
+  configuration file, and visible to the other users of the host while the command runs.
+  Use `credentials`.
+- **`credentials` gives the command secrets as environment variables.** Store each
+  with `keyring set nbkp <id>`, or as your `credential-provider` expects. Only that
+  command gets it, and it is replaced by `***` if the command prints it. A program that
+  wants a file or an argument can be wrapped, still without showing the secret, in
+  `[sh, -c, "…"]`.
+- **A secret does not leave this machine** unless the sync has `allow-remote: true`:
+  on a remote host, whoever controls the host could read it. Prefer a token that can
+  only read what is backed up. `available-when` never gets the secrets.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has
   an enabled one.
 <!-- END CONFIGREF:SYNCS -->

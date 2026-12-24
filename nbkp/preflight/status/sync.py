@@ -2,6 +2,7 @@
 
 import enum
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
@@ -43,6 +44,9 @@ class SyncErrorKind(enum.StrEnum):
     SERVICE_UNAVAILABLE = "service-unavailable"
     """What the sync reads or writes outside the volumes does not answer: a command
     sync's ``available-when`` failed."""
+    CREDENTIAL_UNAVAILABLE = "credential-unavailable"
+    """The credential provider does not give a secret this sync needs. As with a
+    missing tool, the other syncs can still run."""
     SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = "src-ep-latest-devnull-no-upstream"
     DRY_RUN_SRC_EP_SNAPSHOT_PENDING = "dry-run-src-ep-snapshot-pending"
 
@@ -50,6 +54,14 @@ class SyncErrorKind(enum.StrEnum):
     SOURCE_ENDPOINT_INACTIVE = "source-endpoint-inactive"
     DESTINATION_ENDPOINT_INACTIVE = "destination-endpoint-inactive"
 
+
+OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
+    {
+        SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
+        SyncErrorKind.CREDENTIAL_UNAVAILABLE,
+    },
+)
+"""What only this sync lacks: its errors say nothing about the other syncs."""
 
 INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
     {
@@ -61,6 +73,28 @@ INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE,
     },
 )
+
+
+@dataclass(frozen=True)
+class ServiceDiagnostics:
+    """What checking the needs of a sync outside the volumes found."""
+
+    answers: bool = True
+    """``False`` when its ``available-when`` failed."""
+    missing_credentials: tuple[str, ...] = ()
+    """The ids of the credentials that could not be retrieved."""
+
+    @property
+    def errors(self) -> list[SyncErrorKind]:
+        """Return the errors these observations give the sync."""
+        return [
+            *([] if self.answers else [SyncErrorKind.SERVICE_UNAVAILABLE]),
+            *(
+                [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
+                if self.missing_credentials
+                else []
+            ),
+        ]
 
 
 class SyncStatus(BaseModel):
@@ -83,6 +117,8 @@ class SyncStatus(BaseModel):
     """
     missing_programs: tuple[str, ...] = ()
     """The programs a command sync needs that its host lacks."""
+    missing_credentials: tuple[str, ...] = ()
+    """The ids of the credentials it needs that could not be retrieved."""
 
     @property
     def endpoint_statuses(
@@ -107,15 +143,15 @@ class SyncStatus(BaseModel):
         """
         return not self.active and self._has_only(INACTIVE_SYNC_ERRORS)
 
-    def is_blocked_by_its_tool_alone(self) -> bool:
+    def is_blocked_by_its_own_needs(self) -> bool:
         """
-        Return whether the sync would be active or expected-inactive with its tool.
+        Return whether all that keeps the sync from running concerns it alone.
 
-        Its other errors, if any, are the expected-inactive ones.
+        It lacks its tool or a credential (:data:`OWN_NEEDS_ERRORS`), and its other
+        errors, if any, are the expected-inactive ones.
         """
-        tool_error = SyncErrorKind.ENGINE_TOOL_UNAVAILABLE
-        return tool_error in self.errors and self._has_only(
-            INACTIVE_SYNC_ERRORS | {tool_error},
+        return not OWN_NEEDS_ERRORS.isdisjoint(self.errors) and self._has_only(
+            INACTIVE_SYNC_ERRORS | OWN_NEEDS_ERRORS,
         )
 
     def _has_only(self, sync_errors: frozenset[SyncErrorKind]) -> bool:
@@ -153,15 +189,15 @@ class SyncStatus(BaseModel):
         selected_syncs: Mapping[str, SyncConfig],
         *,
         dry_run: bool,
-        service_errors: Sequence[SyncErrorKind] = (),
+        service: ServiceDiagnostics | None = None,
     ) -> SyncStatus:
         """
         Build the status from the endpoints' statuses.
 
         A disabled sync gets only ``DISABLED``. *selected_syncs* are the syncs of this
         run: only one of them can replace a source ``latest`` that points to
-        ``/dev/null``, and under *dry_run* not even that. *service_errors* are what
-        checking the outside of the sync found.
+        ``/dev/null``, and under *dry_run* not even that. *service* is what
+        checking its needs outside the volumes found, if it has any.
         """
         dst_diag = dst_ep_status.diagnostics if dst_ep_status is not None else None
         missing = missing_programs(sync, _present(src_ep_status, dst_ep_status))
@@ -174,7 +210,7 @@ class SyncStatus(BaseModel):
                 [
                     *_host_errors(sync, src_ep_status, dst_ep_status),
                     *([SyncErrorKind.ENGINE_TOOL_UNAVAILABLE] if missing else []),
-                    *service_errors,
+                    *(service.errors if service is not None else []),
                     *_sync_errors(
                         sync,
                         src_endpoint,
@@ -200,6 +236,9 @@ class SyncStatus(BaseModel):
                 dst_diag.latest.snapshot if dst_diag and dst_diag.latest else None
             ),
             missing_programs=missing,
+            missing_credentials=(
+                service.missing_credentials if service is not None else ()
+            ),
         )
 
 

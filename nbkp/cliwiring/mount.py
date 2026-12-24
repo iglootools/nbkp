@@ -5,8 +5,8 @@ The phases themselves are :func:`nbkp.disks.managed_session`'s; this module adds
 the progress bars, the run lock's error message and the umount failure report.
 """
 
-from collections.abc import Generator, Mapping
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable, Generator, Mapping
+from contextlib import AbstractContextManager, ExitStack, contextmanager
 from dataclasses import replace
 from typing import override
 
@@ -19,7 +19,7 @@ from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config
-from nbkp.credentials import PassphraseFn, PassphrasePrefetch, build_passphrase_fn
+from nbkp.credentials import CredentialFn, CredentialPrefetch, build_credential_fn
 from nbkp.disks import (
     MountedSession,
     MountObservation,
@@ -63,7 +63,7 @@ def lifecycle_session(
     names: list[str] | None = None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     umounting: bool = True,
-) -> Generator[tuple[PassphraseFn, LifecycleProgress]]:
+) -> Generator[tuple[CredentialFn, LifecycleProgress]]:
     """
     Yield the passphrase function and progress bars for a mount lifecycle.
 
@@ -82,9 +82,9 @@ def lifecycle_session(
     def prompt(passphrase_id: str) -> str:
         # The prompt fires at unlock, under the live mount bar.
         with progress.hidden():
-            return runtime.prompt_passphrase(passphrase_id)
+            return runtime.prompt_credential(passphrase_id)
 
-    passphrase_fn, cache = build_passphrase_fn(
+    passphrase_fn, cache = build_credential_fn(
         cfg.credential_provider,
         cfg.credential_command,
         prompt=prompt,
@@ -117,7 +117,7 @@ class MountProgressObserver(MountObserver):
         self.progress.on_prefetch_start(passphrase_id)
 
     @override
-    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         """Record the credential load's outcome."""
         self.progress.on_prefetch_end(passphrase_id, result)
 
@@ -153,18 +153,22 @@ class MountProgressObserver(MountObserver):
         self.progress.on_umount_end(slug, result)
 
 
-def hiding_progress(runtime: Runtime, progress: LifecycleProgress) -> Runtime:
+def hiding_progress(
+    runtime: Runtime,
+    hidden: Callable[[], AbstractContextManager[None]],
+) -> Runtime:
     """
-    Return *runtime* with its passphrase prompt taking the bars off screen.
+    Return *runtime* with its credential prompt taking the progress off screen.
 
-    The ``prompt`` provider asks at unlock, under the live mount bar.
+    *hidden* does, for the block. The ``prompt`` provider asks at unlock, under the live
+    mount bar, or before a command sync runs, under the run's spinner.
     """
 
     def prompt(passphrase_id: str) -> str:
-        with progress.hidden():
-            return runtime.prompt_passphrase(passphrase_id)
+        with hidden():
+            return runtime.prompt_credential(passphrase_id)
 
-    return replace(runtime, prompt_passphrase=prompt)
+    return replace(runtime, prompt_credential=prompt)
 
 
 @contextmanager
@@ -189,7 +193,7 @@ def managed_session_or_exit(
         session = managed_session(
             cfg,
             resolved,
-            hiding_progress(runtime, observer.progress),
+            hiding_progress(runtime, observer.progress.hidden),
             observer,
             writes=writes,
             mount=mount,
@@ -213,16 +217,15 @@ def managed_mount_or_exit(
     umount: bool = True,
     output_format: OutputFormat = OutputFormat.HUMAN,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-) -> Generator[tuple[Config, dict[str, MountObservation]]]:
+) -> Generator[MountedSession]:
     """
     Wrap :func:`disks.managed_session` for a command that checks or prunes.
 
     Adds the progress bars, the run lock's error message and the umount report.
 
-    Yields ``(resolved_config, mount_observations)``. ``resolved_config`` is *cfg*
-    with discovered mountpoints filled in for mount-managed volumes that omitted
-    ``path``. Observations capture the runtime state discovered during mount so
-    that preflight checks can reuse it instead of re-probing.
+    Yields the session: its config, to use instead of *cfg*, has the discovered
+    mountpoints filled in for the mount-managed volumes that omitted ``path``, and its
+    observations let preflight reuse what mounting found instead of re-probing.
 
     Parameters
     ----------
@@ -278,7 +281,7 @@ def managed_mount_or_exit(
             umount=umount,
             output_format=output_format,
         ) as session:
-            yield session.config, dict(session.observations)
+            yield session
     except BaseException:
         # The body failed (or was interrupted) and exits with its own error,
         # but a drive left mounted or unlocked must still be reported: with

@@ -24,8 +24,8 @@ from nbkp.config import (
 from nbkp.credentials import (
     CredentialError,
     CredentialErrorKind,
-    PassphraseFn,
-    PassphrasePrefetch,
+    CredentialFn,
+    CredentialPrefetch,
 )
 from nbkp.disks import (
     MountObservation,
@@ -61,7 +61,7 @@ class _Recorder(MountObserver):
         self.events.append(f"prefetch-start {passphrase_id}")
 
     @override
-    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         self.events.append(f"prefetch-end {passphrase_id} {result.success}")
 
     @override
@@ -249,7 +249,7 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
     return [cmd[1] for cmd in run.commands_starting_with("udisksctl")]
 
 
-def _recording_passphrase_fn(calls: list[str]) -> PassphraseFn:
+def _recording_passphrase_fn(calls: list[str]) -> CredentialFn:
     """Return a ``passphrase_fn`` that records the ids it is asked for."""
 
     def passphrase_fn(passphrase_id: str) -> str:
@@ -322,7 +322,7 @@ class TestPassphrasePrefetch:
 
     def test_prefetch_failure_does_not_abort_the_mount_phase(self) -> None:
         def passphrase_fn(pid: str) -> str:
-            raise CredentialError(CredentialErrorKind.NOT_FOUND, passphrase_id=pid)
+            raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))
         with managed_mount(_config(), {}, passphrase_fn, umount=False, run=run) as (

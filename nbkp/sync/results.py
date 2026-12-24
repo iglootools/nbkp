@@ -38,6 +38,8 @@ class SyncFailureKind(StrEnum):
     """A command sync's command exited non-zero, or could not be started."""
     SENTINEL_LOST = "sentinel-lost"
     """A command sync's command deleted an endpoint's sentinel."""
+    CREDENTIAL = "credential"
+    """A credential a command sync needs could not be retrieved, so nothing ran."""
     MKDIR = "mkdir"
     """The hard-link snapshot directory could not be created."""
     SNAPSHOT = "snapshot"
@@ -71,6 +73,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.RSYNC: SyncOutcome.FAILED,
     SyncFailureKind.COMMAND: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
+    SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
     SyncFailureKind.SNAPSHOT: SyncOutcome.FAILED,
     SyncFailureKind.SYMLINK: SyncOutcome.FAILED,
@@ -91,6 +94,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.RSYNC,
         SyncFailureKind.COMMAND,
         SyncFailureKind.SENTINEL_LOST,
+        SyncFailureKind.CREDENTIAL,
         SyncFailureKind.MKDIR,
         SyncFailureKind.SNAPSHOT,
         SyncFailureKind.SYMLINK,
@@ -218,6 +222,8 @@ class SyncResult(BaseModel):
     spawn), the error's message."""
     lost_sentinel: str | None = None
     """For a ``SENTINEL_LOST`` failure, the endpoint and the sentinel it lost."""
+    missing_credential: str | None = None
+    """For a ``CREDENTIAL`` failure, the id of the credential."""
     preflight_errors: tuple[SyncErrorKind, ...] = ()
     """For a skipped sync, its preflight errors (cascade pointers included)."""
     snapshot_path: str | None = None
@@ -281,6 +287,7 @@ class SyncResult(BaseModel):
         snapshot_failure: SnapshotFailure | None = None,
         transport_error: str | None = None,
         lost_sentinel: str | None = None,
+        missing_credential: str | None = None,
         exit_code: int | None = None,
         output: str = "",
         warnings: tuple[SyncWarning, ...] = (),
@@ -288,9 +295,10 @@ class SyncResult(BaseModel):
         """
         Return the result of a sync that ran and failed at the step *failure* names.
 
-        *snapshot_failure* holds the facts of a failed snapshot step, and
-        *transport_error* the error that kept the engine from running, and
-        *lost_sentinel* the sentinel it deleted; *exit_code* and *output* are the
+        *snapshot_failure* holds the facts of a failed snapshot step,
+        *transport_error* the error that kept the engine from running,
+        *missing_credential* the credential that did, and *lost_sentinel* the sentinel
+        the engine deleted; *exit_code* and *output* are the
         engine's, when it ran.
         """
         return SyncResult(
@@ -303,6 +311,7 @@ class SyncResult(BaseModel):
             snapshot_failure=snapshot_failure,
             transport_error=transport_error,
             lost_sentinel=lost_sentinel,
+            missing_credential=missing_credential,
             warnings=warnings,
         )
 

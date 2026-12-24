@@ -141,3 +141,34 @@ def test_its_availability_is_checked_on_the_host(
 
     assert available("test", "-f", "{source}/a file")
     assert not available("test", "-f", "{source}/other")
+
+
+def test_its_secret_reaches_the_host_without_showing(
+    tmp_path: Path,
+    docker_ssh_endpoint: SshEndpoint,
+    docker_remote_volume: RemoteVolume,
+) -> None:
+    """The output has the host's processes too: the secret would be masked there."""
+    script = 'printf %s "$TOKEN" > "$1/token"; ps -ef'
+    sync, config = _config(
+        docker_ssh_endpoint,
+        docker_remote_volume,
+        tmp_path.name,
+        *("sh", "-c", script, "sh", "{destination}"),
+    )
+
+    result = run_command(
+        sync.model_copy(
+            update={"credentials": {"TOKEN": "a-token"}, "allow_remote": True},
+        ),
+        config,
+        resolved_endpoints=resolve_all_endpoints(config),
+        credential_fn=lambda _: "nbkp's secret\nin two lines",
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert "ps -ef" in result.stdout
+    assert "***" not in result.stdout
+    token = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out/token"
+    stored = ssh_run(docker_ssh_endpoint, ["cat", token]).stdout
+    assert stored == "nbkp's secret\nin two lines"

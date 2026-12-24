@@ -17,7 +17,7 @@ import pytest
 from rich.console import Console
 
 from nbkp.cli import app
-from nbkp.cliwiring.credentials import prompt_passphrase
+from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.config import (
     Config,
@@ -234,7 +234,7 @@ class TestMount:
         assert result.exit_code == 1
         [entry] = json.loads(result.stdout)
         assert entry["failure_reason"] == "passphrase-not-available"
-        assert "returned an empty passphrase for id 'enc'" in entry["detail"]
+        assert "returned an empty secret for id 'enc'" in entry["detail"]
         assert _udisks_steps(run) == []
 
     def test_failure_is_reported_in_json(self) -> None:
@@ -350,7 +350,7 @@ def _invoke_prompting(
     result = runner.invoke(
         app,
         ["disks", "mount", "-c", "config.yaml"],
-        obj=fake_runtime(run=run, prompt_passphrase=prompt),
+        obj=fake_runtime(run=run, prompt_credential=prompt),
         input=stdin,
     )
     return result.exit_code, result.output
@@ -385,12 +385,12 @@ class TestPromptProvider:
         exit_code, output = _invoke_prompting(
             tmp_path,
             run,
-            prompt_passphrase,
+            prompt_credential,
             stdin="typed-secret\n",
         )
 
         assert exit_code == 0, output
-        assert "LUKS passphrase for enc: " in output
+        assert "Secret for enc: " in output
         assert "typed-secret" not in output
         [unlock] = [c for c in run.calls if c.cmd[:2] == ["udisksctl", "unlock"]]
         assert unlock.stdin == "typed-secret"

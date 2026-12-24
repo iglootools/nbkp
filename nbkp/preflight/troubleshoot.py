@@ -183,6 +183,7 @@ def _sync_issues(
             severity_for_error(error, strictness),
             sync=ss.config,
             missing_programs=ss.missing_programs,
+            missing_credentials=ss.missing_credentials,
         )
         for ss in sync_statuses.values()
         for error in ss.errors

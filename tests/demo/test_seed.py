@@ -15,7 +15,7 @@ from nbkp.config import (
     RsyncOptions,
     SshEndpoint,
 )
-from nbkp.credentials import retrieve_passphrase
+from nbkp.credentials import retrieve_credential
 from nbkp.demo.cli import app
 from nbkp.demo.cli.seed_cmd import commands_script, format_seed_error
 from nbkp.demo.seed import (
@@ -95,7 +95,7 @@ class TestCredentialProvider:
             credential_provider=CredentialProvider.COMMAND,
         )
         assert config.credential_provider == CredentialProvider.COMMAND
-        passphrase = retrieve_passphrase(
+        passphrase = retrieve_credential(
             "test-luks",
             config.credential_provider,
             config.credential_command,

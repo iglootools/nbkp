@@ -9,11 +9,11 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import Config
 from nbkp.credentials import (
-    PassphrasePrefetch,
-    collect_passphrase_ids,
+    CredentialPrefetch,
+    collect_credential_uses,
     is_prefetchable,
-    prefetch_passphrases,
-    retrieve_passphrase,
+    prefetch_credentials,
+    retrieve_credential,
 )
 from nbkp.credentials.output import build_keyring_status_table, keyring_status_json
 
@@ -24,19 +24,20 @@ def keyring_status_cmd(
     output: OUTPUT_OPTION = OutputFormat.HUMAN,
 ) -> None:
     """
-    Check whether LUKS passphrases are available in the credential store.
+    Check whether the secrets nbkp needs are available in the credential store.
 
-    Exits 1 when a passphrase the provider was asked for is missing, so a
-    setup script can check the store before scheduling a run.
+    They are LUKS passphrases and the credentials of command syncs. Exits 1 when
+    one the provider was asked for is missing, so a setup script can check the
+    store before scheduling a run.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output)
     # Same sweep as the one run/mount perform before touching any device, so
     # this command triggers exactly the approval prompts a run would — and,
     # like it, never prompts interactively for the ``prompt`` provider.
-    results = prefetch_passphrases(
+    results = prefetch_credentials(
         cfg,
-        lambda pid: retrieve_passphrase(
+        lambda pid: retrieve_credential(
             pid,
             cfg.credential_provider,
             cfg.credential_command,
@@ -53,13 +54,13 @@ def keyring_status_cmd(
         raise typer.Exit(1)
 
 
-def _print_human_status(cfg: Config, results: list[PassphrasePrefetch]) -> None:
-    if not collect_passphrase_ids(cfg):
-        typer.echo("No encrypted volumes found.", err=True)
+def _print_human_status(cfg: Config, results: list[CredentialPrefetch]) -> None:
+    if not collect_credential_uses(cfg):
+        typer.echo("No volume or sync needs a credential.", err=True)
     elif not is_prefetchable(cfg.credential_provider):
         typer.echo(
             f"Credential provider '{cfg.credential_provider.value}' asks for each"
-            " passphrase interactively at unlock time; there is nothing to check"
+            " secret interactively, when it is needed; there is nothing to check"
             " ahead of a run.",
             err=True,
         )

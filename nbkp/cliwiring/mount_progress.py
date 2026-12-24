@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.config import Config
-from nbkp.credentials import PassphrasePrefetch, prefetch_count
+from nbkp.credentials import CredentialPrefetch, prefetch_count
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks import (
     MountResult,
@@ -89,7 +89,7 @@ class LifecycleProgress:
         if self.credential_bar is not None:
             self.credential_bar.on_start(f"Loading credential {passphrase_id}...")
 
-    def on_prefetch_end(self, passphrase_id: str, result: PassphrasePrefetch) -> None:
+    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         """Record a credential load's outcome; a failure is only a warning."""
         if self.credential_bar is not None:
             self.credential_bar.on_end(

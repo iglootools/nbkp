@@ -1,7 +1,12 @@
 """The pydantic schema of the nbkp config file."""
 
 from nbkp.config.protocol.base import ConfigModel, Slug
-from nbkp.config.protocol.config import Config, CredentialProvider, passphrase_env_var
+from nbkp.config.protocol.config import (
+    PASSPHRASE_ENV_PREFIX,
+    Config,
+    CredentialProvider,
+    passphrase_env_var,
+)
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.ssh_endpoint import (
     DEFAULT_SSH_PORT,
@@ -40,6 +45,7 @@ __all__ = [
     "DEFAULT_SSH_PORT",
     "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
+    "PASSPHRASE_ENV_PREFIX",
     "SOURCE_PLACEHOLDER",
     "BaseSyncConfig",
     "BtrfsSnapshotConfig",

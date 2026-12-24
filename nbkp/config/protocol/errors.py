@@ -29,6 +29,7 @@ class ConfigValidationErrorKind(StrEnum):
     SYNC_WITHOUT_ENDPOINT = "sync-without-endpoint"
     COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT = "command-placeholder-without-endpoint"
     COMMAND_ACROSS_HOSTS = "command-across-hosts"
+    COMMAND_CREDENTIALS_ON_REMOTE = "command-credentials-on-remote"
     COMMAND_HARD_LINK_DESTINATION = "command-hard-link-destination"
     SHARED_DESTINATION = "shared-destination"
     CYCLIC_DEPENDENCY = "cyclic-dependency"

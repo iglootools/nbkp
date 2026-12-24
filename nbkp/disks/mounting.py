@@ -26,7 +26,7 @@ from tenacity import (
 )
 
 from nbkp.config import Config, MountConfig, Volume
-from nbkp.credentials import CredentialError, PassphraseFn
+from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.disks.detection import (
     DeviceProbeError,
     detect_device_present,
@@ -253,7 +253,7 @@ def mount_volume(
     volume: Volume,
     mount_config: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     run: VolumeCommandRunner = run_on_volume,
     sleep: Callable[[float], None] = time.sleep,
@@ -309,7 +309,7 @@ def _mount_volume_inner(
     volume: Volume,
     mount_config: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
@@ -354,7 +354,7 @@ def _resolve_device_to_mount(
     volume: Volume,
     mount_config: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
@@ -406,7 +406,7 @@ def _unlock(
     device_uuid: str,
     passphrase_id: str,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
@@ -417,7 +417,7 @@ def _unlock(
     A passphrase that cannot be retrieved is reported as
     ``PASSPHRASE_NOT_AVAILABLE`` for a drive that *is* plugged in — the case
     prefetching deliberately leaves to this step (see
-    :func:`credentials.prefetch_passphrases`).
+    :func:`credentials.prefetch_credentials`).
     """
     try:
         passphrase = passphrase_fn(passphrase_id)
@@ -630,7 +630,7 @@ def _umount_volume_inner(
 def mount_volumes(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: PassphraseFn,
+    passphrase_fn: CredentialFn,
     *,
     names: list[str] | None = None,
     on_mount_start: Callable[[str], None] | None = None,

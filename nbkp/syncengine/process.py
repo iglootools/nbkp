@@ -10,11 +10,17 @@ import io
 import locale
 import os
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import suppress
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Protocol
 
+from pydantic import SecretStr
+
+from nbkp.config import PASSPHRASE_ENV_PREFIX
 from nbkp.remote.ssh import shell_join
+from nbkp.syncengine.masking import SecretMask
 
 
 class StopMethod(StrEnum):
@@ -27,11 +33,18 @@ class StopMethod(StrEnum):
     :func:`stoppable_remote_command`."""
 
 
+type Secrets = Mapping[str, SecretStr]
+"""Environment variables to give a command, whose values nobody else may see."""
+
+NO_SECRETS: Secrets = MappingProxyType({})
+
+
 class ProcessRunner(Protocol):
     """
     Runs a command on the orchestrator.
 
-    Its output goes to *on_output* when given. *stop* is how to stop the command.
+    Its output goes to *on_output* when given. *stop* is how to stop the command, and
+    *secrets* are the environment variables only it gets.
     """
 
     def __call__(
@@ -40,14 +53,43 @@ class ProcessRunner(Protocol):
         on_output: Callable[[str], None] | None,
         *,
         stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
     ) -> subprocess.CompletedProcess[str]:
         """Run *cmd* and return its result."""
+
+
+# What standard input starts with: for each secret, "=" and its variable, then "+" and
+# each line of its value. An empty line ends them. `read`, `case` and `export` are built
+# in every shell, so no value is ever on a command line.
+_READ_SECRETS_SCRIPT = (
+    'nbkp_nl=$(printf "\\nx"); nbkp_nl=${nbkp_nl%x}; '
+    'while IFS= read -r nbkp_line <&3 && [ -n "$nbkp_line" ]; do '
+    'case "$nbkp_line" in '
+    '=*) nbkp_name="${nbkp_line#=}"; nbkp_value=""; nbkp_sep="";; '
+    '*) nbkp_value="$nbkp_value$nbkp_sep${nbkp_line#+}"; nbkp_sep="$nbkp_nl"; '
+    'export "$nbkp_name=$nbkp_value";; '
+    "esac; done; "
+)
+
+
+def _secrets_preamble(secrets: Secrets) -> bytes:
+    """Return *secrets* as :data:`_READ_SECRETS_SCRIPT` reads them."""
+    lines = [
+        line
+        for name, value in secrets.items()
+        for line in (
+            f"={name}",
+            *(f"+{part}" for part in value.get_secret_value().split("\n")),
+        )
+    ]
+    return "".join(f"{line}\n" for line in [*lines, ""]).encode()
 
 
 # On one line: csh, when it is the host's login shell, refuses a newline inside quotes.
 # The watcher must not hold stdout, or ssh would wait for it once the command ended.
 _STOP_AT_END_OF_INPUT_SCRIPT = (
-    'exec 3<&0; "$@" </dev/null 3<&- & command=$!; '
+    f"exec 3<&0; {_READ_SECRETS_SCRIPT}"
+    '"$@" </dev/null 3<&- & command=$!; '
     "{ while read -r _ <&3; do :; done; "
     'kill -TERM "$command"; } >/dev/null 2>&1 & watcher=$!; '
     'exec 3<&-; wait "$command"; code=$?; '
@@ -63,6 +105,9 @@ def stoppable_remote_command(cmd: list[str]) -> str:
     pipes, which one that prints nothing never notices. It would go on writing after the
     run is over, and keep the drive busy. The input ends when nbkp closes it, and also
     when nbkp is killed or the connection drops. The command itself reads nothing.
+
+    Standard input starts with the command's secrets, or an empty line without any
+    (:func:`run_streaming` sends them).
     """
     return shell_join(["sh", "-c", _STOP_AT_END_OF_INPUT_SCRIPT, "sh", *cmd])
 
@@ -72,6 +117,7 @@ def run_local_process(
     on_output: Callable[[str], None] | None = None,
     *,
     stop: StopMethod = StopMethod.SIGNAL,
+    secrets: Secrets = NO_SECRETS,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd*, forwarding its merged stdout/stderr to *on_output* when given.
@@ -81,7 +127,7 @@ def run_local_process(
     no progress) rsync's output is just as long when ``extra-options`` or the progress
     mode make it verbose.
     """
-    return run_streaming(cmd, on_output or _discard, stop=stop)
+    return run_streaming(cmd, on_output or _discard, stop=stop, secrets=secrets)
 
 
 def _discard(_chunk: str) -> None:
@@ -110,6 +156,7 @@ def run_streaming(
     on_output: Callable[[str], None],
     *,
     stop: StopMethod = StopMethod.SIGNAL,
+    secrets: Secrets = NO_SECRETS,
     chunk_size: int = _STREAM_CHUNK_SIZE,
     tail_size: int = _STREAM_TAIL_SIZE,
     stop_grace_seconds: float = _STOP_GRACE_SECONDS,
@@ -119,6 +166,10 @@ def run_streaming(
 
     Reads at most *chunk_size* bytes at a time. The result's ``stdout`` holds only the
     last *tail_size* characters of it.
+
+    *secrets* reach *cmd* through its environment, or through its standard input when
+    that is how it stops: it is then an ``ssh`` that runs
+    :func:`stoppable_remote_command`. They are masked in the output.
 
     When *on_output* raises or the run is interrupted, *cmd* is stopped as *stop* says
     before the exception propagates, and killed after *stop_grace_seconds*.
@@ -132,13 +183,16 @@ def run_streaming(
         # In a group of its own, ssh does not get the terminal's Ctrl-C: it has to
         # outlive it to report that the remote command stopped.
         process_group=0 if by_input else None,
+        env=child_environment(NO_SECRETS if by_input else secrets),
     )
     assert proc.stdout is not None  # noqa: S101 -- set by stdout=PIPE; narrows the type
     fd = proc.stdout.fileno()
     raw_chunks = iter(lambda: os.read(fd, chunk_size), b"")
     tail = _OutputTail(tail_size)
     try:
-        for chunk in _decoded(raw_chunks):
+        if proc.stdin is not None:
+            _send(proc.stdin.fileno(), _secrets_preamble(secrets))
+        for chunk in _masked(_decoded(raw_chunks), secrets):
             _forward(chunk, on_output)
             tail.append(chunk)
     except BaseException:
@@ -177,6 +231,40 @@ def _stop(
         # Also on a second Ctrl-C during the wait.
         proc.kill()
         proc.wait()
+
+
+def child_environment(
+    secrets: Secrets,
+    environ: Mapping[str, str] = os.environ,
+) -> dict[str, str]:
+    """
+    Return the environment of an engine's command: *environ* with *secrets* added.
+
+    The variables the ``env`` credential provider reads are left out: they hold every
+    secret nbkp may need, and a command is only given its own.
+    """
+    return {
+        **{
+            name: value
+            for name, value in environ.items()
+            if not name.startswith(PASSPHRASE_ENV_PREFIX)
+        },
+        **{name: value.get_secret_value() for name, value in secrets.items()},
+    }
+
+
+def _send(fd: int, data: bytes) -> None:
+    """Write *data* to *fd*, unless the command ended without reading it."""
+    # Its exit code and output say why it did, so that is what gets reported.
+    with suppress(BrokenPipeError):
+        while data:
+            data = data[os.write(fd, data) :]
+
+
+def _masked(chunks: Iterator[str], secrets: Secrets) -> Iterator[str]:
+    mask = SecretMask(value.get_secret_value() for value in secrets.values())
+    yield from (mask.feed(chunk) for chunk in chunks)
+    yield mask.flush()
 
 
 def _decoded(raw_chunks: Iterator[bytes]) -> Iterator[str]:

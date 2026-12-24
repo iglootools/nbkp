@@ -1,4 +1,4 @@
-"""Scenarios about tools missing or outdated on a host."""
+"""Scenarios about what a sync runs or needs: tools, services and credentials."""
 
 from nbkp.config import (
     BtrfsSnapshotConfig,
@@ -339,6 +339,45 @@ SERVICE_UNAVAILABLE = Scenario(
             destination="dst-service-unavailable",
             command=["vdirsyncer", "sync"],
             available_when=["nc", "-z", "dav.example.com", "443"],
+        ),
+    ),
+)
+
+
+def _credential_missing_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.CREDENTIAL_UNAVAILABLE (Layer 4): the other syncs still run.
+    usb19 = volume_status(config, "usb-19", localhost_status(), healthy_caps())
+    return ScenarioStatuses(
+        volumes=(usb19,),
+        syncs=(
+            SyncStatus(
+                slug="credential-missing",
+                config=config.syncs["credential-missing"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-credential-missing",
+                    usb19,
+                ),
+                errors=[SyncErrorKind.CREDENTIAL_UNAVAILABLE],
+                missing_credentials=("dav-password",),
+            ),
+        ),
+    )
+
+
+CREDENTIAL_MISSING = Scenario(
+    statuses=_credential_missing_statuses,
+    volumes=(LocalVolume(slug="usb-19", path="/mnt/usb-19"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-credential-missing", volume="usb-19"),),
+    syncs=(
+        CommandSyncConfig(
+            slug="credential-missing",
+            destination="dst-credential-missing",
+            command=["vdirsyncer", "sync"],
+            credentials={"DAV_PASSWORD": "dav-password"},
         ),
     ),
 )

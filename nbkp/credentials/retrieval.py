@@ -1,5 +1,5 @@
 """
-Retrieving LUKS passphrases from the configured credential provider.
+Retrieving secrets from the configured credential provider.
 
 Keyring, prompt, environment variable or command, cached for one run and
 prefetched before a run that would otherwise prompt midway.
@@ -14,11 +14,16 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
-from nbkp.config import Config, CredentialProvider, passphrase_env_var
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    CredentialProvider,
+    passphrase_env_var,
+)
 
 
 class CredentialErrorKind(StrEnum):
-    """Why a passphrase could not be retrieved from its provider."""
+    """Why a secret could not be retrieved from its provider."""
 
     NOT_INSTALLED = "not-installed"
     NOT_FOUND = "not-found"
@@ -32,12 +37,12 @@ class CredentialErrorKind(StrEnum):
 
 class CredentialError(Exception):
     """
-    A passphrase could not be retrieved; *kind* says why.
+    A secret could not be retrieved; *kind* says why.
 
-    The fields that apply to *kind* are set: *passphrase_id* for the keyring,
+    The fields that apply to *kind* are set: *credential_id* for the keyring,
     *env_var* for the environment, *command* (and *exit_code*) for a credential
     command, *detail* for the underlying error or the command's stderr, and
-    *provider* and *passphrase_id* for an empty passphrase. The message users
+    *provider* and *credential_id* for an empty secret. The message users
     see is rendered by ``nbkp.credentials.output`` from these fields.
     """
 
@@ -45,7 +50,7 @@ class CredentialError(Exception):
         self,
         kind: CredentialErrorKind,
         *,
-        passphrase_id: str | None = None,
+        credential_id: str | None = None,
         env_var: str | None = None,
         command: list[str] | None = None,
         exit_code: int | None = None,
@@ -54,7 +59,7 @@ class CredentialError(Exception):
     ) -> None:
         """Build the error from its kind and the fields that apply to it."""
         self.kind = kind
-        self.passphrase_id = passphrase_id
+        self.credential_id = credential_id
         self.env_var = env_var
         self.command = command
         self.exit_code = exit_code
@@ -63,7 +68,7 @@ class CredentialError(Exception):
         super().__init__(
             ": ".join(
                 str(part)
-                for part in (kind, passphrase_id, env_var, provider, exit_code, detail)
+                for part in (kind, credential_id, env_var, provider, exit_code, detail)
                 if part is not None
             ),
         )
@@ -71,10 +76,10 @@ class CredentialError(Exception):
 
 class PromptNotSuppliedError(ValueError):
     """
-    A ``prompt``-provider passphrase was retrieved without a prompt function.
+    A ``prompt``-provider secret was retrieved without a prompt function.
 
     A wiring bug, not a user error: every caller that can retrieve such a
-    passphrase must pass the CLI prompt.
+    secret must pass the CLI prompt.
     """
 
     def __init__(self) -> None:
@@ -84,7 +89,7 @@ class PromptNotSuppliedError(ValueError):
         )
 
 
-def _from_keyring(passphrase_id: str) -> str:
+def _from_keyring(credential_id: str) -> str:
     try:
         import keyring  # noqa: PLC0415 -- optional extra (nbkp[keyring])
         from keyring.errors import KeyringError  # noqa: PLC0415 -- optional extra
@@ -92,43 +97,60 @@ def _from_keyring(passphrase_id: str) -> str:
         raise CredentialError(CredentialErrorKind.NOT_INSTALLED) from None
 
     try:
-        password = keyring.get_password("nbkp", passphrase_id)
+        password = keyring.get_password("nbkp", credential_id)
     except KeyringError as e:
         # No usable backend (headless host, timer session) or a locked
         # store: a retrieval failure like any other, so prefetch reports it
         # as a warning and unlock as PASSPHRASE_NOT_AVAILABLE.
         raise CredentialError(
             CredentialErrorKind.BACKEND_UNAVAILABLE,
-            passphrase_id=passphrase_id,
+            credential_id=credential_id,
             detail=str(e),
         ) from e
     if password is None:
         raise CredentialError(
             CredentialErrorKind.NOT_FOUND,
-            passphrase_id=passphrase_id,
+            credential_id=credential_id,
         )
     return password
 
 
-type PassphraseFn = Callable[[str], str]
-"""Returns the passphrase of a passphrase-id, raising :class:`CredentialError`."""
+type CredentialFn = Callable[[str], str]
+"""Returns the secret of a credential id, raising :class:`CredentialError`."""
+
+
+class CredentialFnNotSuppliedError(RuntimeError):
+    """
+    A sync with credentials was run without a way to retrieve them.
+
+    A wiring bug, not a user error: a mount session has the function to pass.
+    """
+
+    def __init__(self, credential_id: str) -> None:
+        """Build the error; its message names the credential."""
+        super().__init__(f"no credential function to retrieve '{credential_id}' with")
+
+
+def no_credential_fn(credential_id: str) -> str:
+    """Refuse to retrieve anything: the default where no sync should need it."""
+    raise CredentialFnNotSuppliedError(credential_id)
 
 
 type PromptFn = Callable[[str], str]
-"""Asks the operator for the passphrase of a passphrase-id (``prompt`` provider).
+"""Asks the operator for the secret of a credential id (``prompt`` provider).
 
 Supplied by the CLI layer, so this package stays free of terminal I/O.
 """
 
 
-def _from_prompt(passphrase_id: str, prompt: PromptFn | None) -> str:
+def _from_prompt(credential_id: str, prompt: PromptFn | None) -> str:
     if prompt is None:
         raise PromptNotSuppliedError
-    return prompt(passphrase_id)
+    return prompt(credential_id)
 
 
-def _from_env(passphrase_id: str, environ: Mapping[str, str]) -> str:
-    env_var = passphrase_env_var(passphrase_id)
+def _from_env(credential_id: str, environ: Mapping[str, str]) -> str:
+    env_var = passphrase_env_var(credential_id)
     value = environ.get(env_var)
     if value is None:
         raise CredentialError(CredentialErrorKind.ENV_UNSET, env_var=env_var)
@@ -150,13 +172,13 @@ def run_captured(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _from_command(
-    passphrase_id: str,
+    credential_id: str,
     command_template: list[str] | None,
     run: CommandFn,
 ) -> str:
     if command_template is None:
         raise CredentialError(CredentialErrorKind.COMMAND_MISSING)
-    program, *args = (arg.replace("{id}", passphrase_id) for arg in command_template)
+    program, *args = (arg.replace("{id}", credential_id) for arg in command_template)
     # No shell runs the command, so nothing else expands a `~/bin/get-pass` the
     # user wrote. Only the program is a path for certain; the arguments may be
     # anything, a `~` inside a vault reference included.
@@ -183,16 +205,16 @@ def _from_command(
 
 def _first_line(output: str) -> str:
     """
-    Return the passphrase in a command's output.
+    Return the secret in a command's output.
 
     Its first line, as ``pass`` stores it (later lines hold metadata), without the line
-    break but with any surrounding spaces, which may belong to the passphrase.
+    break but with any surrounding spaces, which may belong to the secret.
     """
     return output.partition("\n")[0].removesuffix("\r")
 
 
-def retrieve_passphrase(
-    passphrase_id: str,
+def retrieve_credential(
+    credential_id: str,
     provider: CredentialProvider,
     command_template: list[str] | None = None,
     environ: Mapping[str, str] = os.environ,
@@ -201,35 +223,35 @@ def retrieve_passphrase(
     run: CommandFn = run_captured,
 ) -> str:
     """
-    Retrieve a passphrase from its configured provider; an empty one is an error.
+    Retrieve a secret from its configured provider; an empty one is an error.
 
-    ``environ`` is where the ``env`` provider looks the passphrase up; ``prompt`` is how
+    ``environ`` is where the ``env`` provider looks the secret up; ``prompt`` is how
     the ``prompt`` provider asks for it; ``run`` is how the ``command`` provider runs
     its command.
     """
     match provider:
         case CredentialProvider.KEYRING:
-            passphrase = _from_keyring(passphrase_id)
+            secret = _from_keyring(credential_id)
         case CredentialProvider.PROMPT:
-            passphrase = _from_prompt(passphrase_id, prompt)
+            secret = _from_prompt(credential_id, prompt)
         case CredentialProvider.ENV:
-            passphrase = _from_env(passphrase_id, environ)
+            secret = _from_env(credential_id, environ)
         case CredentialProvider.COMMAND:
-            passphrase = _from_command(passphrase_id, command_template, run)
-    if not passphrase:
+            secret = _from_command(credential_id, command_template, run)
+    if not secret:
         # An empty variable or a command printing nothing: no LUKS key is empty, and
         # unlock would only fail with udisks' generic error, not naming the provider.
         raise CredentialError(
             CredentialErrorKind.EMPTY,
-            passphrase_id=passphrase_id,
+            credential_id=credential_id,
             provider=provider,
         )
-    return passphrase
+    return secret
 
 
-class PassphraseCache:
+class CredentialCache:
     """
-    In-memory cache for passphrases during a single run.
+    In-memory cache for secrets during a single run.
 
     Values are stored as ``SecretStr`` to prevent accidental logging.
     """
@@ -240,45 +262,45 @@ class PassphraseCache:
 
     def get_or_retrieve(
         self,
-        passphrase_id: str,
-        retrieve_fn: PassphraseFn,
+        credential_id: str,
+        retrieve_fn: CredentialFn,
     ) -> str:
         """
-        Return the passphrase of *passphrase_id*, retrieving it on first use.
+        Return the secret of *credential_id*, retrieving it on first use.
 
         *retrieve_fn* is called only on a miss; an exception it raises propagates
         and nothing is cached, so the next call retries.
         """
-        if passphrase_id not in self._cache:
-            self._cache[passphrase_id] = SecretStr(retrieve_fn(passphrase_id))
-        return self._cache[passphrase_id].get_secret_value()
+        if credential_id not in self._cache:
+            self._cache[credential_id] = SecretStr(retrieve_fn(credential_id))
+        return self._cache[credential_id].get_secret_value()
 
     def clear(self) -> None:
-        """Forget every cached passphrase, so none outlives the run."""
+        """Forget every cached secret, so none outlives the run."""
         self._cache.clear()
 
 
-def build_passphrase_fn(
+def build_credential_fn(
     provider: CredentialProvider,
     command_template: list[str] | None,
     *,
     prompt: PromptFn,
     environ: Mapping[str, str] = os.environ,
     run: CommandFn = run_captured,
-) -> tuple[PassphraseFn, PassphraseCache]:
+) -> tuple[CredentialFn, CredentialCache]:
     """
-    Build a passphrase retrieval function backed by a per-run cache.
+    Build a secret retrieval function backed by a per-run cache.
 
-    *prompt*, *environ* and *run* are handed to :func:`retrieve_passphrase`:
+    *prompt*, *environ* and *run* are handed to :func:`retrieve_credential`:
     each is used only by its own provider.
     """
-    cache = PassphraseCache()
+    cache = CredentialCache()
 
-    def passphrase_fn(passphrase_id: str) -> str:
+    def credential_fn(credential_id: str) -> str:
         return cache.get_or_retrieve(
-            passphrase_id,
-            lambda pid: retrieve_passphrase(
-                pid,
+            credential_id,
+            lambda wanted: retrieve_credential(
+                wanted,
                 provider,
                 command_template,
                 environ,
@@ -287,24 +309,43 @@ def build_passphrase_fn(
             ),
         )
 
-    return passphrase_fn, cache
+    return credential_fn, cache
 
 
-def collect_passphrase_ids(config: Config) -> dict[str, list[str]]:
+@dataclass(frozen=True)
+class CredentialUses:
+    """What needs a credential, by slug and in the config's order."""
+
+    volumes: tuple[str, ...] = ()
+    """The volumes it unlocks."""
+    syncs: tuple[str, ...] = ()
+    """The syncs whose command gets it."""
+
+
+def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
     """
-    Map each configured passphrase-id to the volume slugs that use it.
+    Map each configured credential id to what uses it.
 
-    Covers *every* encrypted mount-managed volume in the config, whether or
-    not its drive is currently plugged in.
+    Covers *every* encrypted mount-managed volume, whether or not its drive is
+    currently plugged in, and every enabled sync.
     """
-    encrypted = [
+    volumes = [
         (vol.mount.encryption.passphrase_id, vol.slug)
         for vol in config.volumes.values()
         if vol.mount is not None and vol.mount.encryption is not None
     ]
+    syncs = [
+        (credential_id, sync.slug)
+        for sync in config.syncs.values()
+        if isinstance(sync, CommandSyncConfig) and sync.enabled
+        for credential_id in dict.fromkeys(sync.credentials.values())
+    ]
     return {
-        pid: [slug for other_pid, slug in encrypted if other_pid == pid]
-        for pid in dict.fromkeys(pid for pid, _ in encrypted)
+        credential_id: CredentialUses(
+            volumes=tuple(slug for used, slug in volumes if used == credential_id),
+            syncs=tuple(slug for used, slug in syncs if used == credential_id),
+        )
+        for credential_id in dict.fromkeys(used for used, _ in [*volumes, *syncs])
     }
 
 
@@ -322,33 +363,33 @@ _PREFETCHABLE_PROVIDERS: frozenset[CredentialProvider] = frozenset(
 
 
 def is_prefetchable(provider: CredentialProvider) -> bool:
-    """Whether :func:`prefetch_passphrases` retrieves passphrases for ``provider``."""
+    """Whether :func:`prefetch_credentials` retrieves anything from ``provider``."""
     return provider in _PREFETCHABLE_PROVIDERS
 
 
 @dataclass(frozen=True)
-class PassphrasePrefetch:
+class CredentialPrefetch:
     """
-    The outcome of prefetching one passphrase-id, and the volumes that use it.
+    The outcome of prefetching one credential, and what uses it.
 
-    On failure, *error* says why the passphrase could not be retrieved.
+    On failure, *error* says why it could not be retrieved.
     """
 
-    passphrase_id: str
-    volumes: tuple[str, ...]
+    credential_id: str
+    uses: CredentialUses
     success: bool
     error: CredentialError | None = None
 
 
-def prefetch_passphrases(
+def prefetch_credentials(
     config: Config,
-    passphrase_fn: PassphraseFn,
+    credential_fn: CredentialFn,
     *,
     on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, PassphrasePrefetch], None] | None = None,
-) -> list[PassphrasePrefetch]:
+    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
+) -> list[CredentialPrefetch]:
     """
-    Warm the passphrase cache with *every* configured passphrase-id.
+    Warm the cache with *every* configured credential.
 
     Called once before the mount phase so that all credential-store access
     happens up front, in a single burst.  OS secret stores (macOS Keychain,
@@ -359,60 +400,60 @@ def prefetch_passphrases(
     including the ones this run has no use for, means one approval pass covers
     every drive and subsequent runs are unattended.
 
-    Retrieval is **best-effort**: a passphrase that cannot be retrieved is
-    reported and skipped rather than aborting.  A missing passphrase only
-    matters for a drive that is actually present, and that case surfaces at
-    unlock time with the same error.  Failures are not cached, so the unlock
-    path retries retrieval.
+    Retrieval is **best-effort**: a credential that cannot be retrieved is
+    reported and skipped rather than aborting.  A missing one only matters for a
+    drive that is actually present, or a sync that could run, and surfaces with
+    the same error at unlock time or in preflight.  Failures are not cached, so
+    both retry retrieval.
 
-    Returns one :class:`PassphrasePrefetch` per configured passphrase-id, in
-    id order.  Returns an empty list when the provider is not prefetchable
-    (see ``_PREFETCHABLE_PROVIDERS``) or no encrypted volume is configured.
+    Returns one :class:`CredentialPrefetch` per configured credential, in id
+    order.  Returns an empty list when the provider is not prefetchable (see
+    ``_PREFETCHABLE_PROVIDERS``) or nothing needs a credential.
     """
     if not is_prefetchable(config.credential_provider):
         return []
 
-    passphrase_ids = collect_passphrase_ids(config)
+    uses = collect_credential_uses(config)
     return [
         _prefetch_one(
-            pid,
-            tuple(sorted(passphrase_ids[pid])),
-            passphrase_fn,
+            credential_id,
+            uses[credential_id],
+            credential_fn,
             on_prefetch_start,
             on_prefetch_end,
         )
-        for pid in sorted(passphrase_ids)
+        for credential_id in sorted(uses)
     ]
 
 
 def _prefetch_one(
-    pid: str,
-    volumes: tuple[str, ...],
-    passphrase_fn: PassphraseFn,
+    credential_id: str,
+    uses: CredentialUses,
+    credential_fn: CredentialFn,
     on_prefetch_start: Callable[[str], None] | None,
-    on_prefetch_end: Callable[[str, PassphrasePrefetch], None] | None,
-) -> PassphrasePrefetch:
+    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
+) -> CredentialPrefetch:
     if on_prefetch_start is not None:
-        on_prefetch_start(pid)
+        on_prefetch_start(credential_id)
     try:
-        passphrase_fn(pid)
-        result = PassphrasePrefetch(pid, volumes, success=True)
+        credential_fn(credential_id)
+        result = CredentialPrefetch(credential_id, uses, success=True)
     except CredentialError as e:
-        result = PassphrasePrefetch(
-            pid,
-            volumes,
+        result = CredentialPrefetch(
+            credential_id,
+            uses,
             success=False,
             error=e,
         )
     if on_prefetch_end is not None:
-        on_prefetch_end(pid, result)
+        on_prefetch_end(credential_id, result)
     return result
 
 
 def prefetch_count(config: Config) -> int:
-    """Count the passphrase-ids :func:`prefetch_passphrases` would retrieve."""
+    """Count the credentials :func:`prefetch_credentials` would retrieve."""
     return (
-        len(collect_passphrase_ids(config))
+        len(collect_credential_uses(config))
         if is_prefetchable(config.credential_provider)
         else 0
     )

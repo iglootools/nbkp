@@ -245,7 +245,7 @@ def fake_runtime(
     rsync: RsyncRunner | None = None,
     environ: Mapping[str, str] | None = None,
     run_credential_command: CommandFn | None = None,
-    prompt_passphrase: PromptFn | None = None,
+    prompt_credential: PromptFn | None = None,
     local_user: str = "backup",
     home: Path = _NOWHERE / "home",
     run_lock: RunLockFn | None = None,
@@ -273,7 +273,7 @@ def fake_runtime(
         user_config_dir=lambda app: str(_NOWHERE / "user-config" / app),
         site_config_dir=lambda app: str(_NOWHERE / "site-config" / app),
         run_credential_command=run_credential_command or _no_credential_command,
-        prompt_passphrase=prompt_passphrase or _no_prompt,
+        prompt_credential=prompt_credential or _no_prompt,
         local_user=lambda: local_user,
         run_lock=run_lock if run_lock is not None else FakeRunLock(),
     )
