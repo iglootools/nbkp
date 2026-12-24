@@ -389,7 +389,7 @@ class TestLoadConfig:
         """),
         )
         assert any(
-            err["loc"] == ("syncs", "s", "source") and err["type"] == "missing"
+            err["loc"] == ("syncs", "s", "rsync", "source") and err["type"] == "missing"
             for err in _validation_errors(p)
         )
 

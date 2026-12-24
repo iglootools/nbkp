@@ -24,16 +24,18 @@ Which SSH endpoints phase 1 probes, and through which volume, is decided in
 """
 
 import shutil
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 
 lazy import paramiko
 
 from nbkp.config import (
+    CommandSyncConfig,
     Config,
     LocalVolume,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -79,6 +81,7 @@ from nbkp.remote.resolution import (
     enrich_from_ssh_config,
     resolve_proxy_chain,
 )
+from nbkp.syncengine.command.command import required_programs
 
 
 @dataclass(frozen=True)
@@ -276,15 +279,15 @@ def check_step_count(
             ),
         )
         + len(needed_volumes)
-        + len({config.source_endpoint(sc).slug for sc in syncs.values()})
-        + len({config.destination_endpoint(sc).slug for sc in syncs.values()})
+        + len(_source_endpoints(config, syncs))
+        + len(_destination_endpoints(config, syncs))
     )
 
 
 def _selected_syncs(
     config: Config,
     only_syncs: list[str] | None,
-) -> dict[str, SyncConfig]:
+) -> Mapping[str, SyncConfig]:
     return (
         {s: sc for s, sc in config.syncs.items() if s in only_syncs}
         if only_syncs is not None
@@ -294,13 +297,12 @@ def _selected_syncs(
 
 def _needed_volumes(
     config: Config,
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
     only_syncs: list[str] | None,
 ) -> set[str]:
     """Volumes referenced by the selected syncs (all volumes when unfiltered)."""
     return (
-        {config.source_endpoint(sc).volume for sc in syncs.values()}
-        | {config.destination_endpoint(sc).volume for sc in syncs.values()}
+        {ep.volume for sc in syncs.values() for ep in config.endpoints_of(sc)}
         if only_syncs is not None
         else set(config.volumes.keys())
     )
@@ -318,7 +320,7 @@ class _Host:
 def _check_ssh_endpoints(
     config: Config,
     needed_volumes: set[str],
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
     standalone_candidates: set[str],
     *,
@@ -400,7 +402,7 @@ def _check_volume_ssh_endpoint(
     config: Config,
     ssh_slug: str,
     vol_slugs: list[str],
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
     *,
     host: _Host,
@@ -409,6 +411,7 @@ def _check_volume_ssh_endpoint(
         config.volumes[vol_slugs[0]],
         resolved_endpoints=resolved_endpoints,
         probe_mount_tools=any(config.volumes[v].mount is not None for v in vol_slugs),
+        programs=_programs_on(config, vol_slugs, syncs),
         run=host.run,
         which=host.which,
     )
@@ -436,7 +439,7 @@ def _check_standalone_endpoint(
 def _endpoints_on(
     config: Config,
     vol_slugs: list[str],
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
 ) -> list[SyncEndpoint]:
     """
     Endpoints of the enabled syncs on *vol_slugs*.
@@ -448,20 +451,53 @@ def _endpoints_on(
         ep
         for sync in syncs.values()
         if sync.enabled
-        for ep in (config.source_endpoint(sync), config.destination_endpoint(sync))
+        for ep in config.endpoints_of(sync)
         if ep.volume in vol_slugs
     ]
+
+
+def _syncs_on(
+    config: Config,
+    vol_slugs: list[str],
+    syncs: Mapping[str, SyncConfig],
+) -> list[SyncConfig]:
+    """Return the enabled syncs with an endpoint on *vol_slugs*."""
+    return [
+        sync
+        for sync in syncs.values()
+        if sync.enabled
+        and any(ep.volume in vol_slugs for ep in config.endpoints_of(sync))
+    ]
+
+
+def _programs_on(
+    config: Config,
+    vol_slugs: list[str],
+    syncs: Mapping[str, SyncConfig],
+) -> tuple[str, ...]:
+    """Return the programs that command syncs need on the host of *vol_slugs*."""
+    return tuple(
+        dict.fromkeys(
+            program
+            for sync in _syncs_on(config, vol_slugs, syncs)
+            if isinstance(sync, CommandSyncConfig)
+            for program in required_programs(sync)
+        ),
+    )
 
 
 def _compute_tool_needs(
     config: Config,
     vol_slugs: list[str],
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
 ) -> SshEndpointToolNeeds:
     endpoints = _endpoints_on(config, vol_slugs, syncs)
     btrfs_volumes = {ep.volume for ep in endpoints if ep.btrfs_snapshots.enabled}
     mount_volumes = {v for v in vol_slugs if config.volumes[v].mount is not None}
+    host_syncs = _syncs_on(config, vol_slugs, syncs)
     return SshEndpointToolNeeds(
+        has_rsync_syncs=not host_syncs
+        or any(isinstance(sync, RsyncSyncConfig) for sync in host_syncs),
         has_btrfs_endpoints=bool(btrfs_volumes),
         has_snapshot_endpoints=any(ep.snapshot_mode != "none" for ep in endpoints),
         has_mount_volumes=bool(mount_volumes),
@@ -569,24 +605,33 @@ def _disconnected_volume_status(
             raise error
 
 
+def _source_endpoints(
+    config: Config,
+    syncs: Mapping[str, SyncConfig],
+) -> dict[str, SyncEndpoint]:
+    """Return the source endpoints of *syncs* by slug, each once."""
+    endpoints = [config.source_endpoint(s) for s in syncs.values()]
+    return {ep.slug: ep for ep in endpoints if ep is not None}
+
+
+def _destination_endpoints(
+    config: Config,
+    syncs: Mapping[str, SyncConfig],
+) -> dict[str, SyncEndpoint]:
+    """Return the destination endpoints of *syncs* by slug, each once."""
+    endpoints = [config.destination_endpoint(s) for s in syncs.values()]
+    return {ep.slug: ep for ep in endpoints if ep is not None}
+
+
 def _check_sync_endpoints(
     config: Config,
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
     volume_statuses: dict[str, VolumeStatus],
     resolved_endpoints: ResolvedEndpoints,
     progress: _Progress,
     *,
     run: VolumeCommandRunner,
 ) -> tuple[dict[str, SourceEndpointStatus], dict[str, DestinationEndpointStatus]]:
-    src_eps = {
-        config.source_endpoint(s).slug: config.source_endpoint(s)
-        for s in syncs.values()
-    }
-    dst_eps = {
-        config.destination_endpoint(s).slug: config.destination_endpoint(s)
-        for s in syncs.values()
-    }
-
     src = {
         slug: progress.track(
             f"src:{slug}",
@@ -599,7 +644,7 @@ def _check_sync_endpoints(
                 run=run,
             ),
         )
-        for slug, ep in src_eps.items()
+        for slug, ep in _source_endpoints(config, syncs).items()
     }
     dst = {
         slug: progress.track(
@@ -613,7 +658,7 @@ def _check_sync_endpoints(
                 run=run,
             ),
         )
-        for slug, ep in dst_eps.items()
+        for slug, ep in _destination_endpoints(config, syncs).items()
     }
     return src, dst
 
@@ -722,7 +767,7 @@ def _endpoint_probe(
 
 def _sync_statuses(
     config: Config,
-    syncs: dict[str, SyncConfig],
+    syncs: Mapping[str, SyncConfig],
     src_ep_statuses: dict[str, SourceEndpointStatus],
     dst_ep_statuses: dict[str, DestinationEndpointStatus],
     *,
@@ -733,8 +778,14 @@ def _sync_statuses(
         slug: SyncStatus.from_diagnostics(
             sync=sync,
             src_endpoint=config.source_endpoint(sync),
-            src_ep_status=src_ep_statuses[config.source_endpoint(sync).slug],
-            dst_ep_status=dst_ep_statuses[config.destination_endpoint(sync).slug],
+            src_ep_status=(
+                src_ep_statuses[sync.source] if sync.source is not None else None
+            ),
+            dst_ep_status=(
+                dst_ep_statuses[sync.destination]
+                if sync.destination is not None
+                else None
+            ),
             selected_syncs=syncs,
             dry_run=dry_run,
         )

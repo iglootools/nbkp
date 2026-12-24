@@ -11,6 +11,7 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.config import (
+    CommandSyncConfig,
     Config,
     ConfigError,
     ConfigErrorKind,
@@ -18,6 +19,7 @@ from nbkp.config import (
     LocalVolume,
     ReferenceKind,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -123,9 +125,15 @@ def format_mount_summary(mount: MountConfig | None) -> str:
     )
 
 
-def sync_endpoint_display(endpoint: SyncEndpoint) -> str:
-    """Return a sync endpoint as ``volume`` or ``volume:/subdir``, for display."""
-    if endpoint.subdir is not None:
+def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
+    """
+    Return a sync endpoint as ``volume`` or ``volume:/subdir``, for display.
+
+    A dash for the end a sync does not have.
+    """
+    if endpoint is None:
+        return "-"
+    elif endpoint.subdir is not None:
         return f"{endpoint.volume}:/{endpoint.subdir}"
     else:
         return endpoint.volume
@@ -136,6 +144,7 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     Build a comma-separated summary of notable sync options.
 
     Shown:
+    - command: the sync runs a command instead of rsync
     - rsync-filter: filters or filter_file configured on the sync
     - src-snapshots: source reads from latest/ instead of volume root
       (btrfs or hard-link)
@@ -153,19 +162,29 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     return ", ".join(
         opt
         for opt in [
-            "rsync-filter" if sync.filters or sync.filter_file is not None else "",
+            _engine_summary(sync),
             f"src-snapshots:{src_ep.snapshot_mode}"
-            if src_ep.snapshot_mode != "none"
+            if src_ep is not None and src_ep.snapshot_mode != "none"
             else "",
             _snapshot_label(
                 f"dst-snapshots:{dst_ep.snapshot_mode}",
                 dst_ep.max_snapshots,
             )
-            if dst_ep.snapshot_mode != "none"
+            if dst_ep is not None and dst_ep.snapshot_mode != "none"
             else "",
         ]
         if opt
     )
+
+
+def _engine_summary(sync: SyncConfig) -> str:
+    match sync:
+        case CommandSyncConfig():
+            return f"command:{sync.command[0]}"
+        case RsyncSyncConfig(filters=[], filter_file=None):
+            return ""
+        case RsyncSyncConfig():
+            return "rsync-filter"
 
 
 def _snapshot_label(name: str, max_snapshots: int | None) -> str:
@@ -357,6 +376,27 @@ def format_validation_problem(
                 " Cross-server remote-to-remote syncs are not supported: both"
                 " volumes must use the same SSH endpoints, in the same order."
                 " Use two separate syncs through the local machine instead."
+            )
+        case ConfigValidationErrorKind.SYNC_WITHOUT_ENDPOINT:
+            return f"Sync '{ctx['sync']}' needs a source, a destination or both"
+        case ConfigValidationErrorKind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT:
+            return (
+                f"Sync '{ctx['sync']}' uses {ctx['placeholder']} but has no"
+                f" {ctx['field']}"
+            )
+        case ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS:
+            return (
+                f"Sync '{ctx['sync']}' has its source and destination on different"
+                " hosts. A command runs on one host, so both must be there: use a"
+                " second sync, with rsync, to carry the data between the hosts."
+            )
+        case ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION:
+            return (
+                f"Sync '{ctx['sync']}' runs a command that writes '{ctx['endpoint']}',"
+                " which has hard-link snapshots. Its snapshots share their unchanged"
+                " files, so a command that edits a file in place would change the"
+                " older ones too. Use btrfs snapshots, or none and an rsync sync from"
+                " there to the endpoint with snapshots."
             )
         case ConfigValidationErrorKind.REMOTE_MERGE_FILTER:
             return (

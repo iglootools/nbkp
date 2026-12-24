@@ -1,7 +1,7 @@
 """Fake sync result builders for manual testing."""
 
 from nbkp.config import Config
-from nbkp.fsprotocol import SNAPSHOTS_DIR
+from nbkp.snapshots.common import snapshots_dir
 from nbkp.snapshots.errors import SnapshotOp
 from nbkp.sync.results import (
     SyncFailureKind,
@@ -15,19 +15,14 @@ from nbkp.sync.results import (
 def snapshots_path(config: Config, sync_slug: str) -> str:
     """Return the ``snapshots/`` directory of *sync_slug*'s destination."""
     sync = config.syncs[sync_slug]
-    dst_ep = config.destination_endpoint(sync)
-    vol = config.volumes[dst_ep.volume]
-    base = vol.path
-    if dst_ep.subdir is not None:
-        base = f"{base}/{dst_ep.subdir}"
-    return f"{base}/{SNAPSHOTS_DIR}"
+    return snapshots_dir(sync, config)
 
 
 def run_results(config: Config) -> list[SyncResult]:
     """Sync results: success, success+snapshot (local & remote), failure."""
     local_snap_base = snapshots_path(config, "photos-to-usb")
     local_snap = f"{local_snap_base}/2026-02-19T10-30-00.000Z"
-    _docs_src = config.source_endpoint(config.syncs["docs-to-nas"])
+    _docs_src = config.sync_endpoints["laptop-docs"]
     src_vol = config.volumes[_docs_src.volume]
     src_subdir = _docs_src.subdir
     return [

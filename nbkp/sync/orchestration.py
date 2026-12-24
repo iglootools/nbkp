@@ -25,6 +25,7 @@ from nbkp.sync.results import (
     SyncFailureKind,
     SyncResult,
 )
+from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
 
 
@@ -141,8 +142,9 @@ class RunOptions:
     *clock* names snapshots (read once per snapshot-enabled sync) and
     *platform* (``sys.platform``) decides the macOS-safe snapshot name form.
     *resolved_endpoints* maps each remote volume to its endpoint (``{}`` for a
-    local-only config).  *only_syncs* selects syncs (all when ``None``).  *rsync* and
-    *run_command* run the transfer and the commands on the volume hosts;
+    local-only config).  *only_syncs* selects syncs (all when ``None``).  *rsync*,
+    *run_process* and *run_command* run the transfers and the commands on the volume
+    hosts;
     tests replace them with fakes instead of patching the transport.
     """
 
@@ -155,6 +157,7 @@ class RunOptions:
     progress: ProgressMode | None = None
     prune: bool = True
     rsync: RsyncRunner = run_rsync
+    run_process: ProcessRunner = run_local_process
     run_command: VolumeCommandRunner = run_on_volume
 
 
@@ -217,6 +220,7 @@ def run_all_syncs(
         clock=options.clock,
         platform=options.platform,
         rsync=options.rsync,
+        run_process=options.run_process,
         run_command=options.run_command,
     )
 

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from nbkp.config import Config, SyncConfig
+from nbkp.config import Config, RsyncSyncConfig, SyncConfig
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
@@ -18,6 +18,7 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
+from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
     ProgressMode,
@@ -34,7 +35,7 @@ class RsyncRunner(Protocol):
 
     def __call__(
         self,
-        sync: SyncConfig,
+        sync: RsyncSyncConfig,
         config: Config,
         *,
         dry_run: bool,
@@ -57,8 +58,8 @@ class RunContext:
     """
     What a sync mode needs to run a sync.
 
-    *rsync* and *run_command* reach the destination host; tests replace them with fakes
-    instead of patching the transport.
+    *rsync*, *run_process* (the other engines' commands) and *run_command* reach the
+    volume hosts; tests replace them with fakes instead of patching the transport.
     """
 
     config: Config
@@ -69,41 +70,24 @@ class RunContext:
     clock: Callable[[], datetime]
     platform: str
     rsync: RsyncRunner = run_rsync
+    run_process: ProcessRunner = run_local_process
     run_command: VolumeCommandRunner = run_on_volume
 
 
 @dataclass(frozen=True)
 class Transfer:
-    """A sync's engine that ran and succeeded: its process, and its warnings."""
+    """
+    A sync's engine that ran and succeeded: its process, and its warnings.
 
-    proc: subprocess.CompletedProcess[str]
+    *proc* is ``None`` when a dry run had nothing to run.
+    """
+
+    proc: subprocess.CompletedProcess[str] | None
     warnings: tuple[SyncWarning, ...] = ()
 
 
-def transfer_step(
-    sync: SyncConfig,
-    ctx: RunContext,
-    *,
-    dest_suffix: str | None,
-    link_dest: str | None = None,
-    dry_run: bool,
-) -> Transfer | SyncResult:
-    """
-    Run the sync's engine; a failed :class:`SyncResult` when it does not succeed.
-
-    *dry_run* runs only the engine's read-only preview.
-    """
-    return _rsync_step(
-        sync,
-        ctx,
-        dest_suffix=dest_suffix,
-        link_dest=link_dest,
-        dry_run=dry_run,
-    )
-
-
-def _rsync_step(
-    sync: SyncConfig,
+def rsync_step(
+    sync: RsyncSyncConfig,
     ctx: RunContext,
     *,
     dest_suffix: str | None,
@@ -141,13 +125,13 @@ def _rsync_step(
             sync.slug,
             failure=SyncFailureKind.RSYNC,
             exit_code=proc.returncode,
-            output=_output(proc),
+            output=process_output(proc),
         )
     else:
         return Transfer(proc, _rsync_warnings(proc))
 
 
-def _rsync_accepted(sync: SyncConfig, returncode: int) -> bool:
+def _rsync_accepted(sync: RsyncSyncConfig, returncode: int) -> bool:
     """Return whether rsync's *returncode* lets the sync carry on."""
     match returncode:
         case 0:
@@ -193,7 +177,7 @@ def transfer_succeeded(
     )
 
 
-def _output(proc: subprocess.CompletedProcess[str]) -> str:
+def process_output(proc: subprocess.CompletedProcess[str]) -> str:
     """
     Return the stdout and stderr of an engine's process.
 
@@ -218,7 +202,7 @@ def failed_after_transfer(
         sync.slug,
         failure=failure,
         snapshot_failure=SnapshotFailure.from_error(error),
-        exit_code=transfer.proc.returncode,
-        output=_output(transfer.proc),
+        exit_code=transfer.proc.returncode if transfer.proc is not None else None,
+        output=process_output(transfer.proc) if transfer.proc is not None else "",
         warnings=transfer.warnings,
     )

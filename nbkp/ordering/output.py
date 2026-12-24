@@ -10,7 +10,7 @@ from rich.tree import Tree
 lazy from mermaid_ascii import parse_mermaid, render_ascii
 
 from nbkp.config import Config, SyncConfig, SyncEndpoint
-from nbkp.ordering.graph import build_adjacency
+from nbkp.ordering.graph import build_adjacency, destination_node, source_node
 from nbkp.policy import Severity
 from nbkp.theme import severity_icon
 
@@ -44,7 +44,7 @@ def _sync_forest(config: Config) -> list[tuple[str, tuple[_Branch, ...]]]:
 
     def branches(ep_slug: str) -> tuple[_Branch, ...]:
         return tuple(
-            _Branch(sync, branches(sync.destination))
+            _Branch(sync, branches(destination_node(sync)))
             for sync in children.get(ep_slug, [])
         )
 
@@ -60,18 +60,22 @@ def _depth_first(branches: tuple[_Branch, ...]) -> list[SyncConfig]:
     ]
 
 
+def _mermaid_edge(sync: SyncConfig) -> str:
+    return f"    {source_node(sync)} -->|{sync.slug}| {destination_node(sync)}"
+
+
 def build_mermaid_graph(config: Config) -> str:
     """
     Return the sync graph as mermaid ``graph LR`` source.
 
-    Nodes are sync endpoints and each edge is a sync labelled with its slug,
-    walked depth-first from each root endpoint in turn.
+    Nodes are sync endpoints, or the outside end of a sync with only one, and each edge
+    is a sync labelled with its slug, walked depth-first from each root in turn.
     """
     return "\n".join(
         [
             "graph LR",
             *(
-                f"    {sync.source} -->|{sync.slug}| {sync.destination}"
+                _mermaid_edge(sync)
                 for _, branches in _sync_forest(config)
                 for sync in _depth_first(branches)
             ),
@@ -105,7 +109,10 @@ def build_rich_tree_sections(
     def _add_branches(tree: Tree, branches: tuple[_Branch, ...]) -> None:
         for branch in branches:
             sync = branch.sync
-            annotation = _endpoint_annotation(config.sync_endpoints[sync.destination])
+            destination = config.destination_endpoint(sync)
+            annotation = (
+                _endpoint_annotation(destination) if destination is not None else ""
+            )
             severity = severities.get(sync.slug)
             # Text, not markup: the slugs are the user's. Slug validation forbids
             # `[` today, but that is no reason to rely on it here.
@@ -116,7 +123,7 @@ def build_rich_tree_sections(
                     else []
                 ),
                 (sync.slug, "bold"),
-                f" -> {sync.destination}",
+                f" -> {destination_node(sync)}",
                 *([f" ({annotation})"] if annotation else []),
                 *([" (disabled)"] if not sync.enabled else []),
             )
@@ -153,13 +160,10 @@ def build_graph_json(config: Config) -> dict[str, list[dict[str, object]]]:
     Return the sync graph as JSON-ready data for ``--output json``.
 
     ``nodes`` holds each sync endpoint a sync uses, sorted by slug; ``edges``
-    holds each sync, from its source to its destination endpoint.
+    holds each sync, from its source to its destination endpoint, either of which is
+    ``None`` for a sync that has only one.
     """
-    ep_slugs = {
-        slug
-        for sync in config.syncs.values()
-        for slug in (sync.source, sync.destination)
-    }
+    ep_slugs = {slug for sync in config.syncs.values() for slug in sync.endpoint_slugs}
 
     return {
         "nodes": [

@@ -19,6 +19,7 @@ from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_st
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
     BTRFS_NOT_DETECTED,
     HOST_TOOL_ERRORS,
+    PROGRAM_MISSING,
     RSYNC_MISSING,
     RSYNC_TOO_OLD,
     TOOLS_MISSING,
@@ -75,6 +76,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     MISSING_SENTINELS,
     UNREADABLE_SENTINELS,
     RSYNC_MISSING,
+    PROGRAM_MISSING,
     BTRFS_NOT_DETECTED,
     BTRFS_MOUNT_ISSUES,
     TOOLS_MISSING,

@@ -7,7 +7,7 @@ from nbkp.sh.mountpoints import (
     MountpointErrorKind,
     UnresolvedMountpoint,
 )
-from nbkp.sh.script import VolumeWithoutPathError
+from nbkp.sh.script import CommandSyncError, VolumeWithoutPathError
 
 
 def format_relative_needs_output_file() -> str:
@@ -30,6 +30,15 @@ def format_unresolved_mountpoint(reason: UnresolvedMountpoint) -> str:
             return f"{reason.command or 'a probe tool'} is not installed"
         case MountpointErrorKind.UNREACHABLE:
             return f"its host could not be reached: {reason.error}"
+
+
+def format_command_sync(error: CommandSyncError) -> str:
+    """Return the error for a sync that runs a command."""
+    return (
+        f"Error: sync '{error.sync_slug}' runs a command, which generated scripts do"
+        " not support yet. Run it with 'nbkp run', or set 'enabled: false' on it in a"
+        " copy of the configuration file to generate a script without it."
+    )
 
 
 def format_volume_without_path(

@@ -10,6 +10,10 @@ from nbkp.config.protocol.ssh_endpoint import (
     SshEndpoint,
 )
 from nbkp.config.protocol.sync import (
+    DESTINATION_PLACEHOLDER,
+    SOURCE_PLACEHOLDER,
+    BaseSyncConfig,
+    CommandSyncConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SyncConfig,
@@ -34,8 +38,12 @@ from nbkp.config.protocol.volume import (
 
 __all__ = [
     "DEFAULT_SSH_PORT",
+    "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
+    "SOURCE_PLACEHOLDER",
+    "BaseSyncConfig",
     "BtrfsSnapshotConfig",
+    "CommandSyncConfig",
     "Config",
     "ConfigModel",
     "ConfigValidationErrorKind",

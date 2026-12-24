@@ -26,7 +26,7 @@ from nbkp.sh import ScriptOptions, VolumeWithoutPathError, generate_script
 from nbkp.sh.quoting import quote, remote_command
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
-from tests.fixtures.config import two_volume_config
+from tests.fixtures.config import rsync_sync, two_volume_config
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
 _OPTIONS = ScriptOptions(platform="linux", config_path="/etc/nbkp/config.yaml")
@@ -387,7 +387,7 @@ def _location_excluded_script(*, enabled: bool = True) -> str:
     """Script for a pull from a volume whose only endpoint is at excluded ``home``."""
     config = _remote_to_local_config()
     server = config.ssh_endpoints["remote"].model_copy(update={"location": "home"})
-    sync = config.syncs["pull-data"].model_copy(update={"enabled": enabled})
+    sync = rsync_sync(config, "pull-data").model_copy(update={"enabled": enabled})
     config = config.model_copy(
         update={"ssh_endpoints": {"remote": server}, "syncs": {"pull-data": sync}},
     )
@@ -865,7 +865,7 @@ class TestEdgeCases:
 
     def test_disabled_sync_on_volume_without_path_is_not_rendered(self) -> None:
         config = mount_managed_config()
-        sync = config.syncs["my-sync"].model_copy(update={"enabled": False})
+        sync = rsync_sync(config, "my-sync").model_copy(update={"enabled": False})
         config = config.model_copy(update={"syncs": {"my-sync": sync}})
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled — my-sync (not rendered: volume dst has no 'path')" in (
@@ -1754,7 +1754,9 @@ class TestPreflightParity:
 
     def test_source_devnull_without_upstream_is_broken(self) -> None:
         config = _btrfs_chain_config()
-        config = config.model_copy(update={"syncs": {"step-2": config.syncs["step-2"]}})
+        config = config.model_copy(
+            update={"syncs": {"step-2": rsync_sync(config, "step-2")}},
+        )
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "source latest -> /dev/null with no upstream sync" in script
 
@@ -1776,7 +1778,15 @@ class TestPreflightParity:
 def _btrfs_steps() -> tuple[Step, ...]:
     config = _btrfs_config()
     vol_paths = {"src": "/mnt/src", "dst": "/mnt/dst"}
-    return build_steps(build_sync_spec("btrfs-sync", config, vol_paths, {}, "linux"))
+    return build_steps(
+        build_sync_spec(
+            rsync_sync(config, "btrfs-sync"),
+            config,
+            vol_paths,
+            {},
+            "linux",
+        ),
+    )
 
 
 class TestSyncSteps:

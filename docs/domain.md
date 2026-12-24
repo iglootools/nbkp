@@ -150,14 +150,21 @@ unambiguous:
 
 ### Sync
 
-*A one-way rsync transfer* from a source sync endpoint to a destination sync
-endpoint, with its own rsync flags and filter rules (which files to include or
-exclude). A sync can be disabled without being deleted: it then never runs, and
-never fails a run, whatever the [strictness](#inactive-vs-broken).
+*A one-way transfer* from a source sync endpoint to a destination sync endpoint,
+done by the sync's **engine**, which its `type` names:
+
+- `rsync`, the default, has its own flags and filter rules (which files to
+  include or exclude).
+- `command` runs a command of the user's, for what rsync cannot do. It may have
+  only one endpoint: a source, when it sends the data somewhere nbkp does not
+  manage, or a destination, when it fetches the data from there.
+
+A sync can be disabled without being deleted: it then never runs, and never
+fails a run, whatever the [strictness](#inactive-vs-broken).
 
 **One writer per destination.** Each sync endpoint is the destination of at most
-one sync. A destination is a mirror of exactly one source (`rsync --delete`), so
-two writers would keep erasing each other's data.
+one sync. With rsync, a destination is a mirror of exactly one source
+(`rsync --delete`), so two writers would keep erasing each other's data.
 
 #### Direction
 
@@ -173,6 +180,8 @@ Each side of a sync is local or remote, giving four combinations:
 Remote → remote across *different* hosts is rejected. The orchestrator's
 credentials describe how *it* reaches each host, not how hosts reach each other.
 Two syncs through a local volume achieve the same result.
+
+A command runs on one host, so both endpoints of a command sync must be there.
 
 "Same host" is checked on routes, since an endpoint is a route rather than a
 machine. Both volumes must offer the same SSH endpoints in the same order. That
@@ -402,8 +411,8 @@ Each sync ends a run in one of four states:
 
 | Outcome | Meaning |
 |---|---|
-| **success** | rsync completed (and the snapshot, if any, was taken) |
-| **failed** | the sync ran and rsync or the snapshot step failed |
+| **success** | the engine completed (and the snapshot, if any, was taken) |
+| **failed** | the sync ran and its engine or a snapshot step failed |
 | **skipped** | inactive at preflight, or disabled; never started |
 | **cancelled** | an upstream sync failed, was skipped or is disabled |
 
@@ -451,7 +460,8 @@ See the [CLI Reference](./cli-reference.md).
 | **SSH endpoint** | One route to a remote host, optionally tagged with a location |
 | **Location** | A network-context tag on an SSH endpoint (`home`, `travel`, …) |
 | **Sync endpoint** | A `(volume, subdir)` pair with an optional snapshot mode; a node of the backup graph |
-| **Sync** | A one-way rsync transfer between two sync endpoints; an edge of the backup graph |
+| **Sync** | A one-way transfer between two sync endpoints, or between one and the outside; an edge of the backup graph |
+| **Engine** | What moves a sync's data: rsync, or a command of the user's |
 | **Upstream / downstream** | Sync A is upstream of B when A's destination is B's source |
 | **Relay** | A destination that also serves as the source of further syncs |
 | **Dual-role volume** | A volume holding both sources and destinations |

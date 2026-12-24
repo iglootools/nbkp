@@ -32,6 +32,10 @@ ordered based on their dependencies, and support fine-grained control over rsync
 behavior.
 
 - **Rsync-based backups** with configurable flags, filters, and compression
+- **Command syncs**: where rsync is not the right tool, a sync runs a command of
+  yours instead (`type: command`), between two endpoints of one host, or from or
+  to somewhere nbkp does not manage. It takes part in availability checks,
+  ordering, btrfs snapshots and reports like any other sync
 - **All direction combinations**: local-to-local, local-to-remote,
   remote-to-local, remote-to-remote (same server)
 - **Sync dependencies**: when one sync's destination endpoint is another's
@@ -40,8 +44,10 @@ behavior.
   independent syncs continue normally
 - **Dry-run mode**: preview what would happen without making changes.
   - The output is labeled `[dry-run]`; its JSON carries `"dry_run": true`.
-  - `run --dry-run` also lists, for each active sync, the rsync and snapshot
-    commands a real run would execute.
+  - `run --dry-run` also lists, for each active sync, the commands a real run
+    would execute.
+  - A command sync's command is shown but not run, unless its `dry-run-args` say
+    how to make it preview its own work.
 - **Real-time progress**: four display modes (none, overall, per-file, full)
 - **Per-sync rsync options**: checksum, compression, custom flags, default
   overrides, extra options, and whether files that vanish from a busy source
@@ -190,6 +196,8 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
   macOS openrsync)
+- **Programs of command syncs**: checks that they are installed on the host. A
+  missing one, or a missing rsync, blocks only the syncs that need it
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
@@ -238,9 +246,10 @@ embedding scripts alongside the data they protect.
 - **Runtime flags**: generated scripts support `--dry-run`, `--progress`,
   `--strictness` and `--help`, and exit with `nbkp run`'s codes (2 on a usage
   error)
-- **Full feature parity**: rsync, SSH options, filters, btrfs snapshots,
-  hard-link snapshots, pre-flight checks (sentinels gate syncs exactly as in
-  `run`), strictness, dependency ordering, failure propagation
+- **Full feature parity for rsync syncs**: rsync, SSH options, filters, btrfs
+  snapshots, hard-link snapshots, pre-flight checks (sentinels gate syncs
+  exactly as in `run`), strictness, dependency ordering, failure propagation
+- **No command syncs yet**: a config with an enabled one is refused, naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy
   re-enabling
 

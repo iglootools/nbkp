@@ -8,11 +8,10 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
-    SyncConfig,
-    SyncEndpoint,
+    RsyncSyncConfig,
     resolve_endpoint_path,
 )
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
+from nbkp.fsprotocol import SNAPSHOTS_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.ssh import (
     build_ssh_base_args,
@@ -20,6 +19,7 @@ from nbkp.remote.ssh import (
     format_remote_path,
     shell_join,
 )
+from nbkp.syncengine.paths import resolve_source_path
 from nbkp.syncengine.process import (
     ProcessRunner,
     StopMethod,
@@ -66,25 +66,6 @@ filter, so that rsync's first-match rule lets no user rule override them.
 """
 
 
-def resolve_source_path(
-    volume: LocalVolume | RemoteVolume,
-    source: SyncEndpoint,
-) -> str:
-    """
-    Return the path rsync reads the source from.
-
-    When the source endpoint has snapshots configured (btrfs or hard-link), rsync should
-    read from the ``latest/`` directory rather than the volume root. For hard-link
-    snapshots, ``latest`` is a symlink: rsync's trailing slash causes it to follow the
-    symlink and copy the target's contents.
-    """
-    base = resolve_endpoint_path(volume, source.subdir)
-    if source.snapshot_mode != "none":
-        return f"{base}/{LATEST_LINK}"
-    else:
-        return base
-
-
 def _progress_args(progress: ProgressMode | None) -> list[str]:
     match progress:
         case ProgressMode.OVERALL:
@@ -104,7 +85,7 @@ def _progress_args(progress: ProgressMode | None) -> list[str]:
 
 
 def _base_rsync_args(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     *,
     dry_run: bool,
     link_dest: str | None,
@@ -129,7 +110,7 @@ def _base_rsync_args(
     ]
 
 
-def _filter_args(sync: SyncConfig) -> list[str]:
+def _filter_args(sync: RsyncSyncConfig) -> list[str]:
     return [
         *[f"--filter={rule}" for rule in sync.filters],
         *(
@@ -183,7 +164,7 @@ def _dest_target(base: str, dest_suffix: str | None) -> str:
 
 
 def build_rsync_command(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     config: Config,
     *,
     dry_run: bool = False,
@@ -280,7 +261,7 @@ def build_rsync_command(
 
 
 def run_rsync(
-    sync: SyncConfig,
+    sync: RsyncSyncConfig,
     config: Config,
     *,
     dry_run: bool = False,
@@ -318,7 +299,7 @@ def run_rsync(
     )
 
 
-def _runs_on_remote_host(sync: SyncConfig, config: Config) -> bool:
+def _runs_on_remote_host(sync: RsyncSyncConfig, config: Config) -> bool:
     """Return whether rsync itself runs over SSH: both volumes are on one server."""
     return all(
         isinstance(config.volumes[endpoint.volume], RemoteVolume)

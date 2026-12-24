@@ -6,7 +6,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
-    SyncConfig,
+    RsyncSyncConfig,
     SyncEndpoint,
     join_subdir,
 )
@@ -24,7 +24,7 @@ class SyncSpec:
     """
 
     slug: str
-    sync: SyncConfig
+    sync: RsyncSyncConfig
     config: Config
     src_ep: SyncEndpoint
     dst_ep: SyncEndpoint
@@ -60,22 +60,21 @@ class SyncSpec:
 
 
 def build_sync_spec(
-    slug: str,
+    sync: RsyncSyncConfig,
     config: Config,
     vol_paths: dict[str, str],
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
 ) -> SyncSpec:
     """
-    Return the :class:`SyncSpec` of the sync *slug*.
+    Return the :class:`SyncSpec` of *sync*.
 
     *vol_paths* maps each volume slug to the path baked into the script for it.
     """
-    sync = config.syncs[slug]
     src_ep = config.source_endpoint(sync)
     dst_ep = config.destination_endpoint(sync)
     return SyncSpec(
-        slug=slug,
+        slug=sync.slug,
         sync=sync,
         config=config,
         src_ep=src_ep,

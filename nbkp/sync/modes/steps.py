@@ -24,7 +24,6 @@ from nbkp.sync.modes.common import (
     RunContext,
     Transfer,
     failed_after_transfer,
-    transfer_step,
     transfer_succeeded,
 )
 from nbkp.sync.modes.hardlink import (
@@ -33,6 +32,7 @@ from nbkp.sync.modes.hardlink import (
     make_snapshot_dir,
     name_snapshot_dir,
 )
+from nbkp.sync.modes.transfer import transfer_step
 from nbkp.sync.plan import SyncPlan, SyncStep, SyncStepKind, TransferTarget
 from nbkp.sync.results import (
     SnapshotFailure,

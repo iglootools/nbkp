@@ -98,6 +98,8 @@ def _format_source_diagnostics(ss: SyncStatus, strictness: Strictness) -> Text:
     issues are shown instead.
     """
     src_ep = ss.source_endpoint_status
+    if src_ep is None:
+        return Text("")
     if not src_ep.volume_status.active:
         return _format_volume_issues(src_ep.volume_status, strictness)
     diag = src_ep.diagnostics
@@ -147,6 +149,8 @@ def _format_destination_diagnostics(ss: SyncStatus, strictness: Strictness) -> T
     issues are shown instead.
     """
     dst_ep = ss.destination_endpoint_status
+    if dst_ep is None:
+        return Text("")
     if not dst_ep.volume_status.active:
         return _format_volume_issues(dst_ep.volume_status, strictness)
     diag = dst_ep.diagnostics
@@ -491,7 +495,11 @@ def _troubleshoot_hint(
             (set(s.errors) - INACTIVE_SSH_ERRORS) or s.warnings
             for s in ssh_statuses.values()
         )
-        or any(s.destination_endpoint_status.warnings for s in sync_statuses.values())
+        or any(
+            s.destination_endpoint_status is not None
+            and s.destination_endpoint_status.warnings
+            for s in sync_statuses.values()
+        )
     )
     return (
         [

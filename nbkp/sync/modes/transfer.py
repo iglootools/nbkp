@@ -1,0 +1,114 @@
+"""The transfer of a sync: running its engine, whichever it is."""
+
+from nbkp.config import CommandSyncConfig, RsyncSyncConfig, SyncConfig
+from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
+from nbkp.remote.errors import ssh_connection_errors
+from nbkp.remote.probes import VolumeReadError, check_endpoint_sentinel
+from nbkp.sync.modes.common import RunContext, Transfer, process_output, rsync_step
+from nbkp.sync.results import (
+    SyncFailureKind,
+    SyncResult,
+    SyncWarning,
+    SyncWarningKind,
+)
+from nbkp.syncengine.command.command import run_command
+
+
+def transfer_step(
+    sync: SyncConfig,
+    ctx: RunContext,
+    *,
+    dest_suffix: str | None,
+    link_dest: str | None = None,
+    dry_run: bool,
+) -> Transfer | SyncResult:
+    """
+    Run the sync's engine; a failed :class:`SyncResult` when it does not succeed.
+
+    *dry_run* runs only the engine's read-only preview. *dest_suffix* and *link_dest*
+    are where a snapshot mode has rsync write, and what against; a command gets its
+    directories from the sync's endpoints.
+    """
+    match sync:
+        case RsyncSyncConfig():
+            return rsync_step(
+                sync,
+                ctx,
+                dest_suffix=dest_suffix,
+                link_dest=link_dest,
+                dry_run=dry_run,
+            )
+        case CommandSyncConfig(dry_run_args=[]) if dry_run:
+            # Nothing says how to run it without its effects, so it is only shown.
+            return Transfer(None, (SyncWarning(kind=SyncWarningKind.NOT_PREVIEWED),))
+        case CommandSyncConfig():
+            return _command_step(sync, ctx, dry_run=dry_run)
+
+
+def _command_step(
+    sync: CommandSyncConfig,
+    ctx: RunContext,
+    *,
+    dry_run: bool,
+) -> Transfer | SyncResult:
+    """Run the command, with its ``dry-run-args`` when *dry_run*."""
+    try:
+        proc = run_command(
+            sync,
+            ctx.config,
+            dry_run=dry_run,
+            on_output=ctx.on_sync_output,
+            resolved_endpoints=ctx.resolved_endpoints,
+            run_process=ctx.run_process,
+        )
+        lost = _lost_sentinel(sync, ctx) if proc.returncode == 0 else None
+    except (VolumeReadError, *ssh_connection_errors()) as e:
+        return SyncResult.failed(
+            sync.slug,
+            failure=SyncFailureKind.COMMAND,
+            transport_error=str(e),
+        )
+    if proc.returncode != 0 or lost is not None:
+        return SyncResult.failed(
+            sync.slug,
+            failure=(
+                SyncFailureKind.COMMAND
+                if lost is None
+                else SyncFailureKind.SENTINEL_LOST
+            ),
+            lost_sentinel=lost,
+            exit_code=proc.returncode,
+            output=process_output(proc),
+        )
+    else:
+        return Transfer(proc)
+
+
+def _lost_sentinel(sync: CommandSyncConfig, ctx: RunContext) -> str | None:
+    """
+    Return an endpoint's sentinel that is gone, as ``<endpoint>: <file name>``.
+
+    Preflight found them before the run. rsync is told to leave them alone, but a
+    command that mirrors a directory may delete them, and every later run would then
+    take the drive for a missing one, and skip the sync without failing.
+    """
+    config = ctx.config
+    sentinels = [
+        (config.source_endpoint(sync), SOURCE_SENTINEL),
+        (config.destination_endpoint(sync), DESTINATION_SENTINEL),
+    ]
+    return next(
+        (
+            f"{endpoint.slug}: {name}"
+            for endpoint, name in sentinels
+            if endpoint is not None
+            and not check_endpoint_sentinel(
+                config.volumes[endpoint.volume],
+                endpoint.subdir,
+                name,
+                ctx.resolved_endpoints,
+                run=ctx.run_command,
+            )
+        ),
+        None,
+    )

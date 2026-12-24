@@ -12,13 +12,20 @@ them. The snapshot name the clock gives at run time is the placeholder
 from dataclasses import dataclass
 from enum import StrEnum
 
-from nbkp.config import Config, SnapshotMode
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    RsyncSyncConfig,
+    SnapshotMode,
+    SyncConfig,
+)
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR, Snapshot
 from nbkp.preflight import SyncStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshots.btrfs import build_create_snapshot_args
 from nbkp.snapshots.common import build_update_latest_args, resolve_dest_path
 from nbkp.snapshots.hardlinks import build_mkdir_snapshot_args
+from nbkp.syncengine.command.command import build_command
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -132,6 +139,22 @@ def plan_sync(
     """
     sync = status.config
     dst = config.destination_endpoint(sync)
+
+    def transfer(
+        target: TransferTarget,
+        dest_suffix: str | None,
+        link_dest: str | None = None,
+    ) -> SyncStep:
+        return SyncStep(
+            SyncStepKind.TRANSFER,
+            _transfer_args(sync, config, resolved_endpoints, dest_suffix, link_dest),
+            transfer_target=target,
+            link_dest=link_dest,
+        )
+
+    if dst is None or dst.snapshot_mode == "none":
+        steps = (transfer(TransferTarget.DESTINATION, None),)
+        return SyncPlan(sync.slug, "none", steps, None)
     dest_path = resolve_dest_path(sync, config)
     latest = status.destination_latest_snapshot
     snapshot = f"{SNAPSHOTS_DIR}/{PLANNED_SNAPSHOT_NAME}"
@@ -145,25 +168,6 @@ def plan_sync(
         else ()
     )
 
-    def rsync(
-        target: TransferTarget,
-        dest_suffix: str | None,
-        link_dest: str | None = None,
-    ) -> SyncStep:
-        args = build_rsync_command(
-            sync,
-            config,
-            resolved_endpoints=resolved_endpoints,
-            dest_suffix=dest_suffix,
-            link_dest=link_dest,
-        )
-        return SyncStep(
-            SyncStepKind.TRANSFER,
-            tuple(args),
-            transfer_target=target,
-            link_dest=link_dest,
-        )
-
     match dst.snapshot_mode:
         case "btrfs":
             create = build_create_snapshot_args(
@@ -171,7 +175,7 @@ def plan_sync(
                 f"{dest_path}/{snapshot}",
             )
             steps = (
-                rsync(TransferTarget.STAGING, STAGING_DIR),
+                transfer(TransferTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,
                 *prunes,
@@ -181,7 +185,7 @@ def plan_sync(
             steps = (
                 SyncStep(SyncStepKind.CLEANUP_ORPHANS),
                 SyncStep(SyncStepKind.MKDIR_SNAPSHOT, tuple(mkdir)),
-                rsync(
+                transfer(
                     TransferTarget.NEW_SNAPSHOT,
                     hard_link_dest_suffix(PLANNED_SNAPSHOT_NAME),
                     hard_link_link_dest(latest.name if latest else None),
@@ -189,6 +193,26 @@ def plan_sync(
                 update_latest,
                 *prunes,
             )
-        case "none":
-            steps = (rsync(TransferTarget.DESTINATION, None),)
     return SyncPlan(sync.slug, dst.snapshot_mode, steps, dst.max_snapshots, latest)
+
+
+def _transfer_args(
+    sync: SyncConfig,
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+    dest_suffix: str | None,
+    link_dest: str | None,
+) -> tuple[str, ...]:
+    """Return the command line of the sync's engine."""
+    match sync:
+        case RsyncSyncConfig():
+            args = build_rsync_command(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+                dest_suffix=dest_suffix,
+                link_dest=link_dest,
+            )
+        case CommandSyncConfig():
+            args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
+    return tuple(args)

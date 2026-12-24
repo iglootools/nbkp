@@ -11,7 +11,7 @@ import re
 from collections.abc import Iterable, Iterator, Mapping
 from graphlib import CycleError, TopologicalSorter
 from itertools import combinations
-from typing import Any
+from typing import Any, overload
 
 from pydantic import Field, field_validator, model_validator
 
@@ -22,7 +22,13 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
-from nbkp.config.protocol.sync import SyncConfig, sync_predecessors
+from nbkp.config.protocol.sync import (
+    BaseSyncConfig,
+    CommandSyncConfig,
+    RsyncSyncConfig,
+    SyncConfig,
+    sync_predecessors,
+)
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
 from nbkp.config.protocol.volume import RemoteVolume, Volume
 
@@ -167,6 +173,20 @@ def _inject_slug(slug: str, data: object) -> object:
             return data
 
 
+def _default_type(entries: object) -> object:
+    """Make a sync that names no ``type`` an rsync sync: pydantic selects by it."""
+    return (
+        {
+            slug: {"type": "rsync", **data}
+            if is_raw_mapping(data) and "type" not in data
+            else data
+            for slug, data in entries.items()
+        }
+        if is_raw_mapping(entries)
+        else entries
+    )
+
+
 def _inject_slugs(entries: object) -> object:
     return (
         {slug: _inject_slug(slug, data) for slug, data in entries.items()}
@@ -297,13 +317,35 @@ class Config(ConfigModel):
         """Let entries omit ``slug``: it is the key they are declared under."""
         return _inject_slugs(v)
 
-    def source_endpoint(self, sync: SyncConfig) -> SyncEndpoint:
-        """Return the sync endpoint *sync* reads from."""
-        return self.sync_endpoints[sync.source]
+    @field_validator("syncs", mode="before")
+    @classmethod
+    def default_sync_type(cls, v: object) -> object:
+        """Let rsync syncs omit ``type``."""
+        return _default_type(v)
 
-    def destination_endpoint(self, sync: SyncConfig) -> SyncEndpoint:
-        """Return the sync endpoint *sync* writes to."""
-        return self.sync_endpoints[sync.destination]
+    @overload
+    def source_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
+    @overload
+    def source_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None: ...
+    def source_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None:
+        """Return the sync endpoint *sync* reads from, if it has one."""
+        return self.sync_endpoints[sync.source] if sync.source is not None else None
+
+    @overload
+    def destination_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
+    @overload
+    def destination_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None: ...
+    def destination_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None:
+        """Return the sync endpoint *sync* writes to, if it has one."""
+        return (
+            self.sync_endpoints[sync.destination]
+            if sync.destination is not None
+            else None
+        )
+
+    def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
+        """Return the sync endpoints *sync* uses, source first."""
+        return tuple(self.sync_endpoints[slug] for slug in sync.endpoint_slugs)
 
     def known_locations(self) -> list[str]:
         """Return every location any SSH endpoint declares, sorted, without repeats."""
@@ -340,11 +382,7 @@ class Config(ConfigModel):
 
     def orphan_sync_endpoints(self) -> list[str]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
-        used = {
-            ref
-            for sync in self.syncs.values()
-            for ref in [sync.source, sync.destination]
-        }
+        used = {ref for sync in self.syncs.values() for ref in sync.endpoint_slugs}
         return sorted(set(self.sync_endpoints) - used)
 
     @model_validator(mode="after")
@@ -368,6 +406,8 @@ class Config(ConfigModel):
                 self._shared_destination_errors,
                 self._cyclic_dependency_errors,
                 self._cross_server_errors,
+                self._command_across_hosts_errors,
+                self._command_hard_link_errors,
                 self._remote_merge_filter_errors,
                 self._credential_errors,
                 self._passphrase_env_var_errors,
@@ -430,7 +470,7 @@ class Config(ConfigModel):
                 (ReferenceKind.SOURCE, sync.source),
                 (ReferenceKind.DESTINATION, sync.destination),
             )
-            if ref not in self.sync_endpoints
+            if ref is not None and ref not in self.sync_endpoints
         )
 
     def _self_sync_errors(self) -> Iterator[ValueError]:
@@ -441,7 +481,7 @@ class Config(ConfigModel):
                 endpoint=sync.source,
             )
             for sync_slug, sync in self.syncs.items()
-            if sync.source == sync.destination
+            if sync.source is not None and sync.source == sync.destination
         )
 
     def _shared_destination_errors(self) -> Iterator[ValueError]:
@@ -455,7 +495,8 @@ class Config(ConfigModel):
                 self.syncs.items(),
                 2,
             )
-            if sync_a.destination == sync_b.destination
+            if sync_a.destination is not None
+            and sync_a.destination == sync_b.destination
         )
 
     def _cyclic_dependency_errors(self) -> Iterator[ValueError]:
@@ -477,6 +518,7 @@ class Config(ConfigModel):
                 self.volumes[self.destination_endpoint(sync).volume],
             )
             for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, RsyncSyncConfig)
         )
         # The run reaches both paths through the destination's resolved
         # endpoint. Resolution picks from each volume's candidate list on its
@@ -495,6 +537,40 @@ class Config(ConfigModel):
             and src_vol.endpoint_candidates != dst_vol.endpoint_candidates
         )
 
+    def _command_across_hosts_errors(self) -> Iterator[ValueError]:
+        # A command runs on one host, so it needs both directories there. The
+        # candidates are compared as for rsync, see _cross_server_errors.
+        return (
+            config_error(ConfigValidationErrorKind.COMMAND_ACROSS_HOSTS, sync=sync_slug)
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, CommandSyncConfig)
+            and len({self._host_key(ep) for ep in self.endpoints_of(sync)}) > 1
+        )
+
+    def _host_key(self, endpoint: SyncEndpoint) -> tuple[str, ...]:
+        """Return what tells the host of *endpoint* apart; empty for this machine."""
+        volume = self.volumes[endpoint.volume]
+        return (
+            tuple(volume.endpoint_candidates)
+            if isinstance(volume, RemoteVolume)
+            else ()
+        )
+
+    def _command_hard_link_errors(self) -> Iterator[ValueError]:
+        # A hard-link snapshot shares its unchanged files with the older ones, so a
+        # command that edits a file in place would change them too.
+        return (
+            config_error(
+                ConfigValidationErrorKind.COMMAND_HARD_LINK_DESTINATION,
+                sync=sync_slug,
+                endpoint=destination.slug,
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, CommandSyncConfig)
+            and (destination := self.destination_endpoint(sync)) is not None
+            and destination.snapshot_mode == "hard-link"
+        )
+
     def _remote_merge_filter_errors(self) -> Iterator[ValueError]:
         # A remote-to-remote sync runs rsync on the server, so rsync would open
         # the merge file there, at a path resolved on the orchestrator (with its
@@ -506,7 +582,11 @@ class Config(ConfigModel):
                 rules=list(rules),
             )
             for sync_slug, sync in self.syncs.items()
-            if isinstance(self.volumes[self.source_endpoint(sync).volume], RemoteVolume)
+            if isinstance(sync, RsyncSyncConfig)
+            and isinstance(
+                self.volumes[self.source_endpoint(sync).volume],
+                RemoteVolume,
+            )
             and isinstance(
                 self.volumes[self.destination_endpoint(sync).volume],
                 RemoteVolume,

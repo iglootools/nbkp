@@ -22,22 +22,22 @@ from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
 from nbkp.snapshots.hardlinks import delete_snapshot as hl_delete_snapshot
 
 
-def _config_skip_reason(dst_ep: SyncEndpoint) -> SnapshotSkipReason | None:
+def _config_skip_reason(dst_ep: SyncEndpoint | None) -> SnapshotSkipReason | None:
     """Skip reason that follows from the config alone, before preflight."""
-    match (dst_ep.snapshot_mode, dst_ep.max_snapshots):
-        case ("none", _):
+    match dst_ep:
+        case None | SyncEndpoint(snapshot_mode="none"):
             return SnapshotSkipReason.NO_SNAPSHOTS
-        case (_, None):
+        case SyncEndpoint(max_snapshots=None):
             return SnapshotSkipReason.NO_MAX_SNAPSHOTS
         case _:
             return None
 
 
-def _delete_backend(dst_ep: SyncEndpoint) -> DeleteSnapshotFn | None:
-    match dst_ep.snapshot_mode:
-        case "btrfs":
+def _delete_backend(dst_ep: SyncEndpoint | None) -> DeleteSnapshotFn | None:
+    match dst_ep:
+        case SyncEndpoint(snapshot_mode="btrfs"):
             return btrfs_delete_snapshot
-        case "hard-link":
+        case SyncEndpoint(snapshot_mode="hard-link"):
             return hl_delete_snapshot
         case _:
             return None
@@ -74,10 +74,12 @@ def _skipped(
     existing snapshots are still counted; a failure to list them is
     reported as the result's error rather than as zero snapshots.
     """
+    dst_ep = config.destination_endpoint(status.config)
     countable = (
         status.active
         and error is None
-        and config.destination_endpoint(status.config).snapshot_mode != "none"
+        and dst_ep is not None
+        and dst_ep.snapshot_mode != "none"
     )
     kept, count_error = (
         _count_snapshots(status.config, config, resolved, run)
@@ -171,7 +173,8 @@ def _process_candidate(
         if config_skip is not None
         else preflight_disposition(status, strictness)
     )
-    match (skip_reason, error, _delete_backend(dst_ep), dst_ep.max_snapshots):
+    limit = dst_ep.max_snapshots if dst_ep is not None else None
+    match (skip_reason, error, _delete_backend(dst_ep), limit):
         case (None, None, delete_fn, int() as limit) if delete_fn is not None:
             return _execute_prune(
                 slug,

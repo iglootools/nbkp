@@ -364,7 +364,7 @@ class TestRunCommand:
         exit_code, output = _invoke(nas_config_file, "--dry-run", rsync=FakeRsync())
 
         assert exit_code == 0
-        preview = output.index("[dry-run] Rsync commands:")
+        preview = output.index("[dry-run] Sync commands:")
         assert preview < output.index("[dry-run] Sync results:")
         # The panel holding them is a block of dry-run output too.
         assert output.index("[dry-run] Sync Results") < preview
@@ -377,7 +377,7 @@ class TestRunCommand:
         exit_code, output = _invoke(nas_config_file, rsync=FakeRsync())
 
         assert exit_code == 0
-        assert "Rsync commands:" not in output
+        assert "Sync commands:" not in output
 
     def test_progress_streams_rsync_output(self, nas_config_file: str) -> None:
         rsync = FakeRsync(streamed="rsync-live-output\n")

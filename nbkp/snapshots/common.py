@@ -12,6 +12,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SyncConfig,
+    SyncEndpoint,
     Volume,
     resolve_endpoint_path,
 )
@@ -50,15 +51,27 @@ def create_snapshot_timestamp(
     return Snapshot.create(now, macos_local=macos_local)
 
 
+class NoDestinationError(ValueError):
+    """A snapshot operation on a sync that writes to no endpoint: a bug."""
+
+
+def _destination(sync: SyncConfig, config: Config) -> SyncEndpoint:
+    match config.destination_endpoint(sync):
+        case SyncEndpoint() as endpoint:
+            return endpoint
+        case None:
+            raise NoDestinationError(sync.slug)
+
+
 def resolve_dest_path(sync: SyncConfig, config: Config) -> str:
     """Return the absolute path of *sync*'s destination endpoint on its volume."""
-    dst = config.destination_endpoint(sync)
+    dst = _destination(sync, config)
     return resolve_endpoint_path(config.volumes[dst.volume], dst.subdir)
 
 
 def destination_volume(sync: SyncConfig, config: Config) -> Volume:
     """Return the volume that holds *sync*'s destination."""
-    return config.volumes[config.destination_endpoint(sync).volume]
+    return config.volumes[_destination(sync, config).volume]
 
 
 def snapshots_dir(sync: SyncConfig, config: Config) -> str:

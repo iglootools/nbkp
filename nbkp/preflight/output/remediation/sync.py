@@ -1,8 +1,6 @@
 """Fixes for sync errors."""
 
-from nbkp.config import (
-    SyncConfig,
-)
+from nbkp.config import BaseSyncConfig
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
     LATEST_LINK,
@@ -17,11 +15,16 @@ from nbkp.preflight.status.sync import SyncErrorKind
 
 
 def format_sync_error_fix(
-    sync: SyncConfig,
+    sync: BaseSyncConfig,
     error: SyncErrorKind,
     ctx: TroubleshootContext,
+    missing_programs: tuple[str, ...] = (),
 ) -> Lines:
-    """Return the fix for the sync-level error *error* on *sync*."""
+    """
+    Return the fix for the sync-level error *error* on *sync*.
+
+    *missing_programs* are those its host lacks, for a command sync.
+    """
     match error:
         case SyncErrorKind.DISABLED:
             return [format_line(FIX, "Enable the sync in the configuration file.")]
@@ -32,6 +35,17 @@ def format_sync_error_fix(
                     "A host this sync runs on is missing required tools. Fix the SSH"
                     " endpoint errors reported above (for local volumes, under"
                     " 'localhost').",
+                ),
+            ]
+        case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE if missing_programs:
+            return [
+                format_line(
+                    FIX,
+                    "Install what this sync's command needs on the host that holds its"
+                    " endpoints, where nbkp does not find it on the PATH: ",
+                    ", ".join(missing_programs),
+                    ". Until then, `nbkp run` skips this sync and fails once the"
+                    " others have run.",
                 ),
             ]
         case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE:
@@ -46,7 +60,11 @@ def format_sync_error_fix(
             ]
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
             src_ep = ctx.config.source_endpoint(sync)
-            path = endpoint_path(ctx.config.volumes[src_ep.volume], src_ep.subdir)
+            path = (
+                endpoint_path(ctx.config.volumes[src_ep.volume], src_ep.subdir)
+                if src_ep is not None
+                else ""
+            )
             return [
                 format_line(
                     FIX,

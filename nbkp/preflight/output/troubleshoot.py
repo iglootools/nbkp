@@ -15,7 +15,7 @@ from rich.console import Console, Group, RenderableType
 from rich.text import Text
 
 from nbkp.config import (
-    SyncConfig,
+    BaseSyncConfig,
 )
 from nbkp.preflight.issues import Layer, TroubleshootIssue
 from nbkp.preflight.output.messages import format_problem
@@ -73,10 +73,10 @@ def format_issue_fix(issue: TroubleshootIssue, ctx: TroubleshootContext) -> Line
             return format_ssh_endpoint_warning_fix(st, warning)
         case TroubleshootIssue(
             error=DestinationEndpointWarningKind() as warning,
-            sync=SyncConfig() as sync,
+            sync=BaseSyncConfig() as sync,
             dst_status=DestinationEndpointStatus() as st,
-        ):
-            return format_destination_endpoint_warning_fix(warning, sync, st, ctx)
+        ) if (endpoint := ctx.config.destination_endpoint(sync)) is not None:
+            return format_destination_endpoint_warning_fix(warning, endpoint, st, ctx)
         case TroubleshootIssue(
             error=SshEndpointErrorKind() as error,
             ssh_status=SshEndpointStatus() as st,
@@ -89,19 +89,19 @@ def format_issue_fix(issue: TroubleshootIssue, ctx: TroubleshootContext) -> Line
             return format_volume_error_fix(vs, error, ctx)
         case TroubleshootIssue(
             error=SourceEndpointErrorKind() as error,
-            sync=SyncConfig() as sync,
-        ):
-            return format_source_endpoint_error_fix(error, sync, ctx)
+            sync=BaseSyncConfig() as sync,
+        ) if (endpoint := ctx.config.source_endpoint(sync)) is not None:
+            return format_source_endpoint_error_fix(error, endpoint, ctx)
         case TroubleshootIssue(
             error=DestinationEndpointErrorKind() as error,
-            sync=SyncConfig() as sync,
-        ):
-            return format_destination_endpoint_error_fix(error, sync, ctx)
+            sync=BaseSyncConfig() as sync,
+        ) if (endpoint := ctx.config.destination_endpoint(sync)) is not None:
+            return format_destination_endpoint_error_fix(error, endpoint, ctx)
         case TroubleshootIssue(
             error=SyncErrorKind() as error,
-            sync=SyncConfig() as sync,
+            sync=BaseSyncConfig() as sync,
         ):
-            return format_sync_error_fix(sync, error, ctx)
+            return format_sync_error_fix(sync, error, ctx, issue.missing_programs)
         case _:
             return []
 

@@ -7,7 +7,7 @@ Sentinels, directories, snapshot layouts and ``latest``.
 from nbkp.config import (
     LocalVolume,
     RemoteVolume,
-    SyncConfig,
+    SyncEndpoint,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
@@ -45,13 +45,12 @@ from nbkp.remote.ssh import (
 
 def format_source_endpoint_error_fix(
     error: SourceEndpointErrorKind,
-    sync: SyncConfig,
+    endpoint: SyncEndpoint,
     ctx: TroubleshootContext,
 ) -> Lines:
-    """Return the fix for the error *error* on the source endpoint of *sync*."""
-    src_ep = ctx.config.source_endpoint(sync)
-    src_vol = ctx.config.volumes[src_ep.volume]
-    path = endpoint_path(src_vol, src_ep.subdir)
+    """Return the fix for the error *error* on the source *endpoint*."""
+    src_vol = ctx.config.volumes[endpoint.volume]
+    path = endpoint_path(src_vol, endpoint.subdir)
     match error:
         case SourceEndpointErrorKind.SENTINEL_NOT_FOUND:
             return sentinel_fix(src_vol, path, SOURCE_SENTINEL, ctx)
@@ -67,7 +66,7 @@ def format_source_endpoint_error_fix(
                     f"{path}/{LATEST_LINK}",
                     " symlink does not exist. Create it:",
                 ),
-                *reset_latest(src_vol, path, src_ep.slug, ctx),
+                *reset_latest(src_vol, path, endpoint.slug, ctx),
             ]
         case SourceEndpointErrorKind.LATEST_SYMLINK_INVALID:
             return [
@@ -78,7 +77,7 @@ def format_source_endpoint_error_fix(
                     " symlink points to an invalid target. Ensure the upstream sync"
                     " has run at least once, or reset it:",
                 ),
-                *reset_latest(src_vol, path, src_ep.slug, ctx),
+                *reset_latest(src_vol, path, endpoint.slug, ctx),
             ]
         case SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND:
             # Endpoint dir is expected to be user-writable by this point
@@ -91,13 +90,12 @@ def format_source_endpoint_error_fix(
 
 def format_destination_endpoint_error_fix(
     error: DestinationEndpointErrorKind,
-    sync: SyncConfig,
+    endpoint: SyncEndpoint,
     ctx: TroubleshootContext,
 ) -> Lines:
-    """Return the fix for the error *error* on the destination endpoint of *sync*."""
-    dst_ep = ctx.config.destination_endpoint(sync)
-    dst_vol = ctx.config.volumes[dst_ep.volume]
-    path = endpoint_path(dst_vol, dst_ep.subdir)
+    """Return the fix for the error *error* on the destination *endpoint*."""
+    dst_vol = ctx.config.volumes[endpoint.volume]
+    path = endpoint_path(dst_vol, endpoint.subdir)
     match error:
         case (
             DestinationEndpointErrorKind.SENTINEL_NOT_FOUND
@@ -110,24 +108,23 @@ def format_destination_endpoint_error_fix(
             | DestinationEndpointErrorKind.LATEST_SYMLINK_UNREADABLE
             | DestinationEndpointErrorKind.VOLUME_INACTIVE
         ):
-            return _destination_layout_fix(error, dst_vol, path, dst_ep.slug, ctx)
+            return _destination_layout_fix(error, dst_vol, path, endpoint.slug, ctx)
         case _:
             return _destination_snapshot_backend_fix(error, dst_vol, path, ctx)
 
 
 def format_destination_endpoint_warning_fix(
     warning: DestinationEndpointWarningKind,
-    sync: SyncConfig,
+    endpoint: SyncEndpoint,
     status: DestinationEndpointStatus,
     ctx: TroubleshootContext,
 ) -> Lines:
     """
-    Return the fix for the warning *warning* on the destination endpoint of *sync*.
+    Return the fix for the warning *warning* on the destination *endpoint*.
 
     *status* is that endpoint's status, whose diagnostics name the snapshot concerned.
     """
-    dst_ep = ctx.config.destination_endpoint(sync)
-    dst_vol = ctx.config.volumes[dst_ep.volume]
+    dst_vol = ctx.config.volumes[endpoint.volume]
     match warning:
         case DestinationEndpointWarningKind.LATEST_SNAPSHOT_WRITABLE:
             latest = status.diagnostics.latest if status.diagnostics else None
@@ -136,7 +133,7 @@ def format_destination_endpoint_warning_fix(
                 if latest is not None and latest.raw_target is not None
                 else f"{SNAPSHOTS_DIR}/<snapshot>"
             )
-            snapshot = f"{endpoint_path(dst_vol, dst_ep.subdir)}/{target}"
+            snapshot = f"{endpoint_path(dst_vol, endpoint.subdir)}/{target}"
             return [
                 format_line(
                     FIX,

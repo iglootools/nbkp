@@ -21,6 +21,7 @@ fakes.
 """
 
 import shutil
+from collections.abc import Collection
 
 from nbkp.config import LocalVolume, RemoteVolume, Volume
 from nbkp.disks import (
@@ -58,6 +59,7 @@ def observe_ssh_endpoint(
     resolved_endpoints: ResolvedEndpoints,
     *,
     probe_mount_tools: bool = False,
+    programs: Collection[str] = (),
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
 ) -> SshEndpointDiagnostics:
@@ -69,7 +71,7 @@ def observe_ssh_endpoint(
     For remote volumes, commands run over SSH via the resolved endpoint.
 
     *probe_mount_tools* should be True when any volume on this host has
-    mount config.
+    mount config. *programs* are those that command syncs need on it.
     """
     resolved = resolved_endpoints
     match volume:
@@ -78,6 +80,7 @@ def observe_ssh_endpoint(
                 volume,
                 resolved,
                 probe_mount_tools=probe_mount_tools,
+                programs=programs,
                 run=run,
                 which=which,
             )
@@ -86,6 +89,7 @@ def observe_ssh_endpoint(
                 volume,
                 resolved,
                 probe_mount_tools=probe_mount_tools,
+                programs=programs,
                 run=run,
                 which=which,
             )
@@ -96,10 +100,17 @@ def _observe_ssh_endpoint_local(
     resolved_endpoints: ResolvedEndpoints,
     *,
     probe_mount_tools: bool,
+    programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> SshEndpointDiagnostics:
-    host_tools = _probe_host_tools(volume, resolved_endpoints, run=run, which=which)
+    host_tools = _probe_host_tools(
+        volume,
+        resolved_endpoints,
+        programs=programs,
+        run=run,
+        which=which,
+    )
     mount_tools = (
         _probe_mount_tools(volume, resolved_endpoints, run=run, which=which)
         if probe_mount_tools
@@ -116,6 +127,7 @@ def _observe_ssh_endpoint_remote(
     resolved_endpoints: ResolvedEndpoints,
     *,
     probe_mount_tools: bool,
+    programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> SshEndpointDiagnostics:
@@ -135,6 +147,7 @@ def _observe_ssh_endpoint_remote(
             host_tools=_probe_host_tools(
                 volume,
                 resolved_endpoints,
+                programs=programs,
                 run=run,
                 which=which,
             ),
@@ -166,11 +179,12 @@ def _probe_host_tools(
     volume: Volume,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> HostToolCapabilities:
     """
-    Probe the host tools with ``which``.
+    Probe the host tools, and the *programs* that command syncs need.
 
     For remote volumes, any of these ``which`` probes implicitly tests SSH reachability:
     if the connection fails, the caller catches the exception.
@@ -198,6 +212,7 @@ def _probe_host_tools(
         has_btrfs=has_btrfs,
         has_stat=has_stat,
         has_findmnt=has_findmnt,
+        missing_programs=tuple(p for p in programs if not available(p)),
     )
 
 

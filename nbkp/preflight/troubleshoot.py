@@ -12,6 +12,7 @@ as JSON, is :mod:`nbkp.preflight.output`'s job, and does no I/O.
 """
 
 from nbkp.config import (
+    BaseSyncConfig,
     Config,
     LocalVolume,
     MountConfig,
@@ -150,9 +151,10 @@ def _destination_warning_issues(
 ) -> list[TroubleshootIssue]:
     """Warnings of destination endpoints, reported once per endpoint."""
     candidates = [
-        ((ss.destination_endpoint_status.endpoint_slug, warning), ss)
+        ((status.endpoint_slug, warning), (ss, status))
         for ss in sync_statuses.values()
-        for warning in ss.destination_endpoint_status.warnings
+        if (status := ss.destination_endpoint_status) is not None
+        for warning in status.warnings
     ]
     first = dict(reversed(candidates))
     return [
@@ -161,8 +163,8 @@ def _destination_warning_issues(
             slug,
             warning,
             Severity.WARNING,
-            sync=first[key].config,
-            dst_status=first[key].destination_endpoint_status,
+            sync=first[key][0].config,
+            dst_status=first[key][1],
         )
         for key in dict.fromkeys(key for key, _ in candidates)
         for slug, warning in [key]
@@ -180,6 +182,7 @@ def _sync_issues(
             error,
             severity_for_error(error, strictness),
             sync=ss.config,
+            missing_programs=ss.missing_programs,
         )
         for ss in sync_statuses.values()
         for error in ss.errors
@@ -199,14 +202,19 @@ def collect_issues(
         *_volume_issues(vol_statuses, strictness),
         *_endpoint_issues(
             Layer.SOURCE_ENDPOINT,
-            [(ss.source_endpoint_status, ss.config) for ss in sync_statuses.values()],
+            [
+                (status, ss.config)
+                for ss in sync_statuses.values()
+                if (status := ss.source_endpoint_status) is not None
+            ],
             strictness,
         ),
         *_endpoint_issues(
             Layer.DESTINATION_ENDPOINT,
             [
-                (ss.destination_endpoint_status, ss.config)
+                (status, ss.config)
                 for ss in sync_statuses.values()
+                if (status := ss.destination_endpoint_status) is not None
             ],
             strictness,
         ),
@@ -235,9 +243,9 @@ def _issue_volume(
             return vs.config
         case TroubleshootIssue(
             error=DestinationEndpointErrorKind(),
-            sync=SyncConfig() as sync,
-        ):
-            return config.volumes[config.destination_endpoint(sync).volume]
+            sync=BaseSyncConfig() as sync,
+        ) if (endpoint := config.destination_endpoint(sync)) is not None:
+            return config.volumes[endpoint.volume]
         case _:
             return None
 
@@ -283,11 +291,14 @@ _NEEDS_NEWEST_SNAPSHOT: frozenset[PreflightErrorKind] = frozenset(
 
 def _issue_endpoint(issue: TroubleshootIssue, config: Config) -> SyncEndpoint | None:
     match issue:
-        case TroubleshootIssue(error=SourceEndpointErrorKind(), sync=SyncConfig() as s):
+        case TroubleshootIssue(
+            error=SourceEndpointErrorKind(),
+            sync=BaseSyncConfig() as s,
+        ):
             return config.source_endpoint(s)
         case TroubleshootIssue(
             error=DestinationEndpointErrorKind(),
-            sync=SyncConfig() as s,
+            sync=BaseSyncConfig() as s,
         ):
             return config.destination_endpoint(s)
         case _:

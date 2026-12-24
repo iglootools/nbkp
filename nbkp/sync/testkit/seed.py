@@ -103,10 +103,15 @@ def create_seed_sentinels(
     # dict.fromkeys drops the repeats: several syncs may share an endpoint.
     syncs = config.syncs.values()
     for slug, sentinel_name in (
-        *((slug, SOURCE_SENTINEL) for slug in dict.fromkeys(s.source for s in syncs)),
+        *(
+            (slug, SOURCE_SENTINEL)
+            for slug in dict.fromkeys(s.source for s in syncs)
+            if slug is not None
+        ),
         *(
             (slug, DESTINATION_SENTINEL)
             for slug in dict.fromkeys(s.destination for s in syncs)
+            if slug is not None
         ),
     ):
         endpoint = config.sync_endpoints[slug]
