@@ -211,7 +211,7 @@ def sync_failure_message(result: SyncResult) -> str | None:
             return (
                 result.transport_error
                 if result.transport_error is not None
-                else f"rsync exited with code {result.rsync_exit_code}"
+                else f"rsync exited with code {result.exit_code}"
             )
         case SyncFailureKind.MKDIR:
             return f"Failed to create snapshot dir: {_step_failure(result)}"

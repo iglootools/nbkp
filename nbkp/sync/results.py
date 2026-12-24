@@ -193,8 +193,8 @@ class SyncResult(BaseModel):
     sync_slug: str
     outcome: SyncOutcome
     dry_run: bool
-    rsync_exit_code: int = -1
-    """``-1`` when rsync did not run to completion."""
+    exit_code: int | None = None
+    """``None`` when rsync did not run to completion."""
     output: str = ""
     """rsync's merged stdout and stderr; only their last 65,536 characters."""
     failure: SyncFailureKind | None = None
@@ -252,7 +252,7 @@ class SyncResult(BaseModel):
             sync_slug=slug,
             outcome=SyncOutcome.SUCCESS,
             dry_run=dry_run,
-            rsync_exit_code=proc.returncode,
+            exit_code=proc.returncode,
             output=proc.stdout + proc.stderr,
             snapshot_path=snapshot_path,
             pruned_paths=pruned_paths,
@@ -267,7 +267,7 @@ class SyncResult(BaseModel):
         failure: SyncFailureKind,
         snapshot_failure: SnapshotFailure | None = None,
         transport_error: str | None = None,
-        rsync_exit_code: int = -1,
+        exit_code: int | None = None,
         output: str = "",
         warnings: tuple[SyncWarning, ...] = (),
     ) -> SyncResult:
@@ -275,14 +275,14 @@ class SyncResult(BaseModel):
         Return the result of a sync that ran and failed at the step *failure* names.
 
         *snapshot_failure* holds the facts of a failed snapshot step, and
-        *transport_error* the error that kept rsync from running; *rsync_exit_code*
+        *transport_error* the error that kept rsync from running; *exit_code*
         and *output* are rsync's, when rsync ran.
         """
         return SyncResult(
             sync_slug=slug,
             outcome=SyncOutcome.FAILED,
             dry_run=dry_run,
-            rsync_exit_code=rsync_exit_code,
+            exit_code=exit_code,
             output=output,
             failure=failure,
             snapshot_failure=snapshot_failure,

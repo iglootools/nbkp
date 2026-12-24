@@ -111,7 +111,7 @@ def rsync_step(
         return SyncResult.failed(
             sync.slug,
             failure=SyncFailureKind.RSYNC,
-            rsync_exit_code=proc.returncode,
+            exit_code=proc.returncode,
             output=_rsync_output(proc),
         )
     else:
@@ -189,7 +189,7 @@ def failed_after_rsync(
         sync.slug,
         failure=failure,
         snapshot_failure=SnapshotFailure.from_error(error),
-        rsync_exit_code=proc.returncode,
+        exit_code=proc.returncode,
         output=_rsync_output(proc),
         warnings=_rsync_warnings(proc),
     )

@@ -43,7 +43,7 @@ class TestRunAllSyncs:
         results = run_syncs(config, sync_statuses, rsync=rsync)
         assert len(results) == 1
         assert results[0].success is True
-        assert results[0].rsync_exit_code == 0
+        assert results[0].exit_code == 0
 
     def test_attempted_sync_without_fakes_fails_the_test(self) -> None:
         """run_syncs never falls back to the real rsync: a stray sync must fail."""
@@ -86,7 +86,7 @@ class TestRunAllSyncs:
 
         results = run_syncs(config, sync_statuses, rsync=rsync)
         assert results[0].success is False
-        assert results[0].rsync_exit_code == 23
+        assert results[0].exit_code == 23
 
     def test_vanished_files_warn_succeeds_with_a_warning(self) -> None:
         config = make_local_config()
@@ -190,7 +190,7 @@ class TestFailurePropagation:
         r1 = next(r for r in results if r.sync_slug == "s1")
         assert r1.success is False
         assert r1.outcome == SyncOutcome.FAILED
-        assert r1.rsync_exit_code == 23
+        assert r1.exit_code == 23
 
         r2 = next(r for r in results if r.sync_slug == "s2")
         assert r2.success is False
@@ -212,7 +212,7 @@ class TestFailurePropagation:
         assert len(successes) == 1
         assert len(failures) == 1
         # The failure is a real rsync failure, not a cancellation
-        assert failures[0].rsync_exit_code == 23
+        assert failures[0].exit_code == 23
         assert failures[0].outcome == SyncOutcome.FAILED
 
     def test_transitive_cancellation(self) -> None:
@@ -264,7 +264,7 @@ class TestFailurePropagation:
 
         assert ra.success is False
         assert ra.outcome == SyncOutcome.FAILED
-        assert ra.rsync_exit_code == 23
+        assert ra.exit_code == 23
 
         assert rb.success is False
         assert rb.outcome == SyncOutcome.CANCELLED
