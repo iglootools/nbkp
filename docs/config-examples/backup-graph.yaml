@@ -90,7 +90,7 @@ syncs:
     type: database
     service: notes-db
     databases: [notes]
-    roles: false # reading them takes a superuser
+    roles: false # the notes alone, without the roles of the server
     destination: drive-databases
 
   # From the drive to the NAS

@@ -22,6 +22,14 @@ end in the [Tutorial](tutorial.md).
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+- [Set up credentials](#set-up-credentials)
+  - [Store a secret](#store-a-secret)
+  - [GitHub](#github)
+  - [SSH keys](#ssh-keys)
+  - [Git over HTTPS](#git-over-https)
+  - [Cloud storage, with rclone](#cloud-storage-with-rclone)
+  - [Databases](#databases)
+  - [Commands of your own](#commands-of-your-own)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
@@ -378,8 +386,8 @@ keyring set nbkp rclone-config
 nbkp preflight check
 ```
 
-The configuration reference says
-[how to create that GitHub token](config-reference.md#servicesslug--github).
+[Set up credentials](#set-up-credentials) says how to create the token and a
+database user that can only read.
 
 Usage:
 
@@ -396,6 +404,211 @@ nbkp run
 
 Away from the NAS, the drive and the cloud are backed up, and the NAS catches up
 on a later run. When GitHub does not answer, only the repositories wait.
+
+## Set up credentials
+
+nbkp takes the passwords and tokens it needs from the credential store of your
+system: the Keychain on macOS, or the Secret Service on Linux, such as GNOME
+Keyring. They are never in the config file, which only names them:
+
+| For | The secret to store | Named by |
+|---|---|---|
+| An encrypted drive | Its LUKS passphrase | `passphrase-id` of the volume |
+| [GitHub](#github) | A token that lists your repositories | `credential-id` of the service |
+| [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
+| [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
+| [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
+| [A command](#commands-of-your-own) | Whatever the command needs | `credentials` of the sync |
+
+Git over SSH, which GitHub syncs use too, needs an [SSH key](#ssh-keys) instead.
+
+### Store a secret
+
+1. Install nbkp with its `keyring` extra, and the `keyring` command, which
+   [does not come with it](installation.md):
+
+   ```bash
+   uv tool install 'nbkp[keyring]'   # [keyring,github] for GitHub syncs
+   uv tool install keyring
+   ```
+
+2. Store each secret under `nbkp` and the id that your config gives it, so
+   `credential-id: app-db` is:
+
+   ```bash
+   keyring set nbkp app-db   # asks for the secret
+   ```
+
+3. Check that nbkp finds them all:
+
+   ```bash
+   nbkp credentials keyring-status
+   ```
+
+4. Start a first run yourself. The system may ask whether nbkp can read each
+   secret, and a scheduled run could not answer. It may ask again after an
+   upgrade of nbkp or Python.
+
+To replace a secret, such as a token that expired, run `keyring set` again. To
+delete one, run `keyring del nbkp app-db`.
+
+**On a machine without a credential store**, such as a server, choose another
+[`credential-provider`](config-reference.md#encryption--luks-encryption-config):
+
+- `command` runs your password manager, with
+  `credential-command: ["pass", "show", "nbkp/{id}"]` for example.
+- `env` reads an environment variable: `NBKP_PASSPHRASE_APP_DB` for `app-db`.
+- `prompt` asks at each run.
+
+**When a sync runs on a remote host**, nbkp sends its secret there only if the
+sync has `allow-remote: true`, since whoever controls that host could read it.
+
+### GitHub
+
+The token only has to list your repositories: git reads them with your
+[SSH key](#ssh-keys). To create a token that can do nothing else:
+
+1. Open [this form][github-token], which is filled in with the one permission it
+   needs, read-only **Metadata**. That gives the names of private repositories,
+   not their code.
+2. Choose the **Resource owner**: your account, or an organization.
+3. Under **Repository access**, choose **All repositories**, or new ones will be
+   missed.
+4. Generate the token, and store it: `keyring set nbkp github-token`.
+5. Run `nbkp run --dry-run`, and look for your private repositories in the list.
+   An organization may have to approve the token. Until it does, GitHub lists
+   the public ones only, without an error.
+
+[github-token]:
+  https://github.com/settings/personal-access-tokens/new?name=nbkp&metadata=read
+
+- **A token opens the repositories of one owner.** For your account and an
+  organization, create two tokens, and use a service and a sync for each.
+- **A sync with `protocol: https` needs more**: read-only **Contents** too,
+  since git then uses the token to read the code.
+- **Avoid classic tokens.** To list private repositories they need the `repo`
+  scope, which can also change them.
+
+### SSH keys
+
+A key without a passphrase needs no setup. nbkp cannot answer a prompt, so a key
+that has one must be in an SSH agent, and each server must be a known host. Sign
+in once to accept its key, after comparing it with the one the server publishes:
+
+```bash
+ssh -T git@github.com   # must then greet you without asking anything
+```
+
+On macOS, the Keychain can hold the passphrase, so that it survives a restart:
+
+1. If the key has no passphrase yet, give it one:
+
+   ```bash
+   ssh-keygen -p -f ~/.ssh/id_ed25519
+   ```
+
+2. Store the passphrase in the Keychain, with Apple's `ssh-add`:
+
+   ```bash
+   /usr/bin/ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+   ```
+
+3. Let `ssh` use it, at the end of `~/.ssh/config`:
+
+   ```text
+   Host *
+     IgnoreUnknown UseKeychain
+     UseKeychain yes
+     AddKeysToAgent yes
+   ```
+
+4. If you back up to a remote host, load the keys into the agent at login, since
+   nbkp's own SSH connections read the agent and not the Keychain. Add this to
+   `~/.zprofile`, and before `nbkp` in a scheduled job:
+
+   ```bash
+   /usr/bin/ssh-add --apple-load-keychain
+   ```
+
+**If a server refuses you with several keys in the agent**, for example with
+`Too many authentication failures`, the right key may have come too late: most
+servers accept six tries, and `ssh-add -l` lists what is offered.
+
+- For git, name the key under the server's `Host` in `~/.ssh/config`, with
+  `IdentityFile ~/.ssh/id_ed25519`.
+- For a remote host of nbkp, that is not enough when the key has a passphrase:
+  keep at most six keys in the agent.
+
+### Git over HTTPS
+
+A git sync uses the credential helper that git already has, if any. Without one:
+
+1. Create a token that can only read the repositories: **Contents**, read-only,
+   for a fine-grained token on GitHub, or the `read_repository` scope on GitLab.
+2. Store it: `keyring set nbkp git-example-token`.
+3. Name it in the sync: `credential-id: git-example-token`. All the repositories
+   of that sync must be on the same server.
+
+### Cloud storage, with rclone
+
+rclone keeps the account's credentials in its own config, and nbkp only the
+password that opens it. On the host that holds the sync's endpoint:
+
+1. Set up the remote with `rclone config`, which guides you through each
+   provider. If the provider lets you, use a key that opens one bucket or folder
+   only.
+2. Encrypt rclone's config with `rclone config encryption set`. Before version
+   1.69, run `rclone config` and choose `s`.
+3. Store the same password for nbkp, on the machine that runs nbkp:
+   `keyring set nbkp rclone-config`.
+
+### Databases
+
+Give nbkp a user of its own, which can read everything and change nothing.
+SQLite files need none.
+
+**PostgreSQL 14 or later**, on the server:
+
+```bash
+sudo -u postgres createuser --pwprompt backup   # asks for a new password
+sudo -u postgres psql -c 'GRANT pg_read_all_data TO backup'
+```
+
+- If nbkp says `Peer authentication failed`, the server expects a system user
+  named `backup`: set `host: localhost` in the service to use the password.
+- If your tables have row-level security, the dump fails until you also run
+  `ALTER ROLE backup BYPASSRLS`.
+- If a database has large objects (`lo_create`), only their owner or a superuser
+  can dump them, unless you grant `SELECT` on each.
+
+**MySQL or MariaDB**, in `sudo mysql` or `sudo mariadb` on the server:
+
+```sql
+CREATE USER 'backup'@'localhost' IDENTIFIED BY 'a-long-password';
+GRANT SELECT, SHOW VIEW, TRIGGER, EVENT ON *.* TO 'backup'@'localhost';
+```
+
+- **Grant all four.** Without `TRIGGER`, the dump succeeds and leaves the
+  triggers out. `TRIGGER` and `EVENT` also let the user create triggers and
+  events: MySQL and MariaDB have no permission that only reads them.
+- If the dump runs on another host than the server, put the address of that host
+  in place of `localhost`.
+
+Then store the password with `keyring set nbkp app-db`, and run
+`nbkp preflight check`, which signs in to the server.
+
+### Commands of your own
+
+A `command` sync gets its secrets as environment variables. Store each one, then
+give the name of the variable and the id:
+
+```yaml
+credentials:
+  DAV_PASSWORD: dav-password # keyring set nbkp dav-password
+```
+
+Do not put a secret in `command` itself: it would be in clear in the config
+file, and visible to the other users of the host while the command runs.
 
 ## Mount management with udisks2
 
