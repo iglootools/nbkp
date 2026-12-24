@@ -255,7 +255,8 @@ later.
 
 `git` takes a list of URLs, or finds the repositories below a source endpoint
 and mirrors each as a bare repository. The second form leaves out uncommitted
-work and stashes: rsync the directory if those matter.
+work and stashes: rsync the directory if those matter. `exclude` leaves out
+folders below the endpoint, such as `vendor` or `work/old`.
 
 `github` has two parts:
 
