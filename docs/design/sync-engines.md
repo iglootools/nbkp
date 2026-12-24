@@ -2,8 +2,9 @@
 
 For whoever decides how nbkp backs up GitHub, git repositories, databases and
 cloud storage. It proposes that a sync can use an engine other than rsync, says
-what that changes in nbkp, and ends with the order of the work. Nothing here is
-implemented.
+what that changes in nbkp, and ends with the order of the work. Every engine is
+written, as the stack of draft pull requests listed in the [plan](#plan), and
+this text describes them as built. None is merged.
 
 It builds on the vocabulary of [Domain](../domain.md) and the runtime described
 in [Internals](../internals.md). If the design is accepted, its content moves
@@ -68,9 +69,13 @@ syncs:
   github-repos:                 # import, straight into a snapshot destination
     type: github
     service: github-sami
-    owners: [iglootools]
+    owners: [iglootools]        # default: the account the token belongs to
     exclude: ["*-archive"]
     destination: github-mirrors
+  notes:
+    type: git
+    repositories: ["git@example.com:notes.git"]
+    destination: git-mirrors
   photos-offsite:               # export
     type: rclone
     source: photos-backup
@@ -79,7 +84,8 @@ syncs:
   app-dump:
     type: database
     service: app-db
-    databases: [app]
+    databases: [app]            # default: every one
+    roles: false                # reading them takes a superuser
     destination: db-dumps
 ```
 
@@ -98,8 +104,9 @@ a sync already is. As syncs, they get existing rules instead of new ones:
 | Can a laptop copy to the cloud with no drive plugged in? | Yes, it is a sync of its own |
 | Can it be selected, disabled, reported? | Yes, as any sync |
 
-An export has no downstream, so its failure cancels nothing. Exports run after
-every other sync, so that a slow upload does not hold up a local copy.
+An export has no downstream, so its failure cancels nothing. Running exports
+after every other sync, so that a slow upload does not hold up a local copy, is
+**not built yet**: they run in dependency order, like any sync.
 
 **One consequence to know:** when GitHub is unreachable, syncs reading the
 mirrors are cancelled too, although the mirrors are still good. That is today's
@@ -121,7 +128,7 @@ are: the address and credential are stated once, however many syncs use them.
 | `github` | service | endpoint | yes, if [allowed](#secrets-on-remote-hosts) |
 | `git` | list of URLs, or an endpoint holding repositories | endpoint | yes; both endpoints on the same host |
 | `rclone` | endpoint or service | the other one | yes, if allowed |
-| `database` | service, or an SQLite file in an endpoint | endpoint | yes, if allowed |
+| `database` | service, or an endpoint holding SQLite files | endpoint | yes, if allowed |
 | `command` | endpoint, optional | endpoint, optional; at least one of the two | yes |
 
 Sentinels work as today for each endpoint a sync has. A sync with one endpoint
@@ -164,7 +171,7 @@ copy of the data. btrfs has no such limit, since its snapshots are read-only.
 | Config model | validates its fields when the config is loaded |
 | Health checks | the tool exists on the host that runs it, at a sufficient version |
 | Availability check | the service answers |
-| Discovery | read-only listing whose result the plan needs, such as an account's repositories |
+| Discovery | read-only listing that the transfer needs, such as an account's repositories |
 | Plan | the steps, as commands naming the credentials they need |
 | Result reading | exit codes and statistics, turned into nbkp's outcomes |
 
@@ -238,9 +245,9 @@ keep working. Each engine's models get a module of their own in
 config to find its models, which is the part to design if it comes to that.
 
 `nbkp sh` cannot read the keyring, which is why it already leaves out mounts. It
-refuses a config with a sync it cannot compile and names it, unless told to
-leave such syncs out. At first it compiles `rsync`, and `command` without
-credentials.
+compiles `rsync` syncs only, and refuses a config with an enabled sync of
+another type, naming it. `command` syncs without credentials could be added
+later.
 
 ## Engines
 
@@ -258,7 +265,8 @@ the directory if those matter.
    anywhere, and the token used for listing stays on the orchestrator.
 2. **Mirroring uses `git`** on the host that holds the volume, with the same
    code as the `git` engine. A remote host needs only `git`. It needs the token
-   for private repositories alone, and then `allow-remote: true`.
+   to clone the private ones. A sync whose service has a token is therefore
+   refused on a remote volume without `allow-remote: true`.
 
 PyGithub comes with an optional extra, `nbkp[github]`, as `keyring` does. When
 it is missing, preflight reports the sync as broken and gives the install
@@ -270,8 +278,7 @@ limit for the availability check: being offline must be found quickly.
   spread the loss to every backup.
 - **A mirror overwrites its refs,** so a force-push upstream discards history.
   The documentation recommends a btrfs destination.
-- Wikis and LFS files are options. Issues and pull request discussions are out
-  of scope.
+- Wikis, LFS files, issues and pull request discussions are not backed up.
 
 ### `rclone`
 
@@ -284,15 +291,23 @@ limit for the availability check: being offline must be found quickly.
   key. Rebuilding those would repeat rclone's work, and could not support Google
   Drive, Dropbox or OneDrive, whose refreshed tokens rclone writes back to its
   file.
-- **Preflight runs `rclone config encryption check`,** which fails on a file
-  that is not encrypted or that the password does not open. The fix it shows is
-  `rclone config encryption set`. It also reports a remote the file does not
-  have. rclone never prompts (`--ask-password=false`), so a missing password
+- **Preflight checks that the file is encrypted** when the service has a
+  `credential-id`, because rclone ignores a password it does not need. nbkp
+  looks for the marker rclone writes at the top of the file:
+  `rclone config encryption check` exists only since version 1.69. The fix shown
+  is `rclone config encryption set`. Without a `credential-id`, the file is used
+  as it is.
+- **Preflight also reports** a password that does not open the file, and a
+  remote the file does not have. rclone never prompts, so a missing password
   fails at once.
 - **On a remote host,** rclone uses that host's own config file.
 - It always excludes `.nbkp-*`. `rclone sync` deletes what the other side lacks,
   so an import would otherwise delete `.nbkp-dst`, and the next run would
   **skip the sync silently**.
+- **An import that finds nothing fails** instead of emptying the destination,
+  and two exports that would overwrite each other are refused when the config is
+  loaded. `path` is required for the same reason: `""`, the whole remote, has to
+  be written out.
 
 ### `database`
 
@@ -305,9 +320,14 @@ nbkp runs each database's own dump tool:
 | `mariadb` | `mariadb-dump --single-transaction` | the same; MariaDB is dropping the `mysqldump` name |
 | SQLite, a file in a source endpoint | `sqlite3 .backup` | no service or credential |
 
+A server's databases are all dumped unless the sync lists some, so a new one is
+not forgotten. One that fails does not stop the others. MySQL and MariaDB
+accounts are not dumped.
+
 The dump is written under a temporary name and renamed on success, so a failure
-never replaces a good dump. MongoDB, Redis and others can be added the same way;
-until then, `command` covers them.
+never replaces a good dump. The dump of a database that is gone is kept.
+MongoDB, Redis and others can be added the same way; until then, `command`
+covers them.
 
 #### Why not a tool that covers every database
 
@@ -365,35 +385,35 @@ passphrases use: keyring, environment, command or prompt. All but prompted ones
 are fetched before the run starts, for the reason
 [passphrases are](../internals.md#why-prefetch-every-passphrase).
 
-nbkp hands a secret to a tool in the first way the tool supports:
+**No secret is ever written to a file.** The first version of this design
+planned temporary files for the database tools. It turned out that each tool
+accepts its secret in one of these ways, so nbkp has no such file to protect or
+to clean up:
 
-1. **Standard input.**
-2. **An environment variable of that one process.** The same user and root can
-   read it while the process runs.
-3. **A temporary file**, when the tool offers nothing safer. PostgreSQL's
-   documentation advises against `PGPASSWORD` and for a password file.
+1. **Standard input**, up to the host that runs the tool.
+2. **An environment variable of that one process**, from there to the tool. Only
+   the same user and root can read it, and only while the process runs.
 
 | Tool | How |
 |---|---|
 | PyGithub | in memory, in nbkp's own process |
 | `git` | a credential helper set for that command, reading an environment variable; never in the URL, which git saves in the clone |
 | `rclone` | `RCLONE_CONFIG_PASS`, the password of its config file |
-| `pg_dump` | temporary file through `PGPASSFILE` |
-| `mysqldump`, `mariadb-dump` | temporary file through `--defaults-extra-file` |
+| `pg_dump`, `pg_dumpall` | `PGPASSWORD` |
+| `mysqldump`, `mariadb-dump` | `MYSQL_PWD` |
+
+PostgreSQL's documentation advises against `PGPASSWORD`, because some systems
+let any user read the environment of a process. Linux and macOS do not. A
+password file has a risk of its own: it stays behind when nbkp is killed.
+
+**One risk to know:** MySQL
+[deprecates `MYSQL_PWD`](https://dev.mysql.com/doc/refman/8.4/en/environment-variables.html)
+and plans to remove it. It works with MySQL 8.4 and 9. Once it is gone,
+preflight would report a refused sign-in, and MySQL alone would need another
+way.
 
 **Never on a command line**, which other users can see. Plans, dry runs and logs
 show the credential's id, and known secret values are masked in captured output.
-
-**Temporary files:**
-
-- Created with mode `0600` in a new `0700` directory, under `$XDG_RUNTIME_DIR`
-  where there is one, since it is normally kept in memory. Elsewhere, such as on
-  macOS, the user's own temporary directory.
-- Deleted as soon as the command ends, whether or not it succeeded.
-- A killed nbkp cannot clean up, so each run first deletes what an earlier one
-  left. The run lock guarantees that no other run is using it.
-- Not overwritten before deletion: on SSDs and copy-on-write filesystems that
-  does not erase the data. Disk encryption is the protection there.
 
 ### Secrets on remote hosts
 
@@ -401,11 +421,13 @@ A LUKS passphrase is already sent to the host for the unlock. A GitHub token or
 a cloud key is worse to lose: it gives access to things that are not on that
 host.
 
-So **a service's secret is never sent to a remote host** unless the service says
-`allow-remote: true`. Without it, a config with a sync that would need the
-secret on a remote host is rejected when loaded. The import then goes to a local
-volume, and rsync carries it to the server. The documentation recommends
-read-only tokens limited to what is backed up.
+So **a sync's secret is never sent to a remote host** unless the sync says
+`allow-remote: true`. It is the sync that says so, not the service: the same
+service may be used by one sync on the laptop and another on a server. Without
+it, a config with a sync that would need the secret on a remote host is rejected
+when loaded. The import then goes to a local volume, and rsync carries it to the
+server. The documentation recommends read-only tokens limited to what is backed
+up.
 
 ## Plan
 
@@ -419,8 +441,8 @@ with a refactoring:
    `command`, the smallest engine that exercises the whole path (#473).
 4. Skip a sync whose service does not answer (#475), and hand credentials to
    engines (#476).
-5. Add `git` and `github`, `rclone`, and `database`, in any order. `services`
-   comes with the first of them that needs it.
+5. Add the other engines: `git` (#477), `github` with the first `services`
+   (#478), `rclone` (#479), and `database` (#480).
 6. Reframe the user-facing documentation, starting with the README and its
    feature list. nbkp stops being an rsync tool and becomes one that runs
    several tools as a single graph of dependent steps (a DAG), each when its
