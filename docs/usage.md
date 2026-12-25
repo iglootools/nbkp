@@ -253,6 +253,8 @@ The script behaves like `nbkp run`:
 - It runs the syncs in dependency order, and cancels syncs downstream of a
   failed or skipped one.
 - It logs pruning failures as warnings.
+- It opens one SSH connection per host for all its commands, and one more for
+  each rsync.
 - It takes the lock `nbkp run` holds, so it never runs at the same time as a run
   or another command that mounts drives or modifies destinations. Without
   `flock` (util-linux, missing on stock macOS) it warns and runs unlocked.

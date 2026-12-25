@@ -330,6 +330,9 @@ def _build_script_context(
         "config_line": (
             f"# Config: {comment_text(str(options.config_path or '<stdin>'))}"
         ),
+        "has_remote_volume": any(
+            isinstance(volume, RemoteVolume) for volume in config.volumes.values()
+        ),
         "has_script_dir": any(has_shell_var(p) for p in vol_paths.values()),
         "portable": options.portable,
         # Rendered from the module nbkp's own commands lock through, so the

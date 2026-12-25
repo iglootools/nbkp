@@ -1,3 +1,5 @@
+import os
+import re
 import shlex
 import subprocess
 from datetime import UTC, datetime
@@ -407,6 +409,70 @@ def _run_script(script: str, *args: str) -> subprocess.CompletedProcess[str]:
         text=True,
         check=False,
     )
+
+
+# An `ssh` that logs its arguments, and leaves a file where the shared socket goes.
+_FAKE_SSH = """#!/bin/bash
+printf '%s\\n' "$*" >>"{log}"
+for arg in "$@"; do
+    case "$arg" in ControlPath=*/%C) touch "${{arg#ControlPath=}}";; esac
+done
+exit 255
+"""
+
+
+class TestSharedSshConnection:
+    def test_commands_share_a_connection_that_ends_with_the_script(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        config = _remote_to_local_config()
+        resolved = resolve_all_endpoints(config)
+        script = generate_script(
+            config,
+            _OPTIONS,
+            now=_NOW,
+            resolved_endpoints=resolved,
+        )
+        ssh = tmp_path / "ssh"
+        log = tmp_path / "ssh.log"
+        ssh.write_text(_FAKE_SSH.format(log=log))
+        ssh.chmod(0o755)
+
+        subprocess.run(
+            ["bash", "-s", "--", "--dry-run"],
+            input=script,
+            env={"PATH": f"{tmp_path}:{os.environ['PATH']}", "HOME": str(tmp_path)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        calls = log.read_text().splitlines()
+        sockets = {re.findall(r"ControlPath=(\S+)", call)[0] for call in calls}
+        assert len(sockets) == 1
+        assert not Path(sockets.pop()).parent.exists()
+        assert all("ControlMaster=auto" in call for call in calls)
+
+    def test_rsync_keeps_a_connection_of_its_own(self) -> None:
+        config = _remote_to_local_config()
+        resolved = resolve_all_endpoints(config)
+        script = generate_script(
+            config,
+            _OPTIONS,
+            now=_NOW,
+            resolved_endpoints=resolved,
+        )
+        # What rsync runs is in its -e option, which no shell function can stand in for.
+        function = script.index("ssh() {")
+        body = script[script.index("}", function) :]
+        assert "ssh -o ConnectTimeout" in body
+        assert "ControlMaster" not in body
+
+    def test_a_script_without_remote_volumes_has_no_use_for_ssh(self) -> None:
+        config = _local_to_local_config()
+        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        assert "ControlMaster" not in script
 
 
 class TestLocationExcluded:
