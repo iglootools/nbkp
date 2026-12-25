@@ -14,7 +14,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.git.mirror import check_service, mirror
 from nbkp.syncengine.service import ServiceState
-from tests._docker_fixtures import ssh_run
+from tests._storage_fixtures import ssh_run
 
 
 def _config(
@@ -41,8 +41,8 @@ def _config(
 
 def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
     repository = f"{base}/in dir/my app"
@@ -50,11 +50,11 @@ def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
         *("git", "-C", repository, "-c", "user.name=Me", "-c", "user.email=me@a.b"),
         *("commit", "--quiet", "--allow-empty", "-m"),
     ]
-    ssh_run(docker_ssh_endpoint, ["mkdir", "-p", f"{base}/out/snapshots"])
-    ssh_run(docker_ssh_endpoint, ["git", "init", "--quiet", repository])
-    ssh_run(docker_ssh_endpoint, [*commit, "first"])
+    ssh_run(storage_endpoint, ["mkdir", "-p", f"{base}/out/snapshots"])
+    ssh_run(storage_endpoint, ["git", "init", "--quiet", repository])
+    ssh_run(storage_endpoint, [*commit, "first"])
     sync = GitSyncConfig(slug="s", source="in", destination="out")
-    config = _config(docker_ssh_endpoint, docker_remote_volume, tmp_path.name, sync)
+    config = _config(storage_endpoint, remote_backup_volume, tmp_path.name, sync)
     endpoints = resolve_all_endpoints(config)
 
     first = mirror(
@@ -63,7 +63,7 @@ def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
         dest_suffix="snapshots/1",
         resolved_endpoints=endpoints,
     )
-    ssh_run(docker_ssh_endpoint, [*commit, "second"])
+    ssh_run(storage_endpoint, [*commit, "second"])
     second = mirror(
         sync,
         config,
@@ -76,7 +76,7 @@ def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
     assert second.returncode == 0, second.stdout
     messages = [
         ssh_run(
-            docker_ssh_endpoint,
+            storage_endpoint,
             [
                 *("git", "-C", f"{base}/out/snapshots/{name}/my app.git"),
                 *("log", "-1", "--format=%s"),
@@ -89,14 +89,14 @@ def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
 
 def test_whether_a_server_answers_is_asked_from_the_host(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     """Port 22 is the host's own ssh server: it refuses nbkp's lack of a key."""
 
     def available(url: str) -> bool:
         sync = GitSyncConfig(slug="s", destination="out", repositories=[url])
-        config = _config(docker_ssh_endpoint, docker_remote_volume, tmp_path.name, sync)
+        config = _config(storage_endpoint, remote_backup_volume, tmp_path.name, sync)
         answer = check_service(sync, config, resolve_all_endpoints(config))
         return answer.state is ServiceState.READY
 

@@ -21,8 +21,8 @@ from nbkp.disks.session import managed_mount
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync.testkit.seed import build_chain_config
-from tests._docker_fixtures import LUKS_PASSPHRASE
-from tests.e2e_docker._pipeline_helpers import (
+from tests._storage_fixtures import LUKS_PASSPHRASE
+from tests.e2e._pipeline_helpers import (
     assert_chain_results,
     setup_chain,
 )
@@ -33,8 +33,8 @@ class TestChainSyncSh:
     def test_generated_script_propagates_through_chain(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        bastion_container: SshEndpoint,
+        storage_endpoint: SshEndpoint,
+        bastion_endpoint: SshEndpoint,
         proxied_ssh_endpoint: SshEndpoint,
         luks_uuid: str,
     ) -> None:
@@ -49,7 +49,7 @@ class TestChainSyncSh:
         """
         config = build_chain_config(
             tmp_path,
-            bastion_container,
+            bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
         )
@@ -90,4 +90,4 @@ class TestChainSyncSh:
             assert result.returncode == 0, f"script failed:\n{result.stderr}"
             assert "All syncs completed" in result.stderr
 
-            assert_chain_results(src, tmp_path, config, docker_ssh_endpoint, resolved)
+            assert_chain_results(src, tmp_path, config, storage_endpoint, resolved)

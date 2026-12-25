@@ -1,5 +1,5 @@
 """
-Shared Docker test fixtures for e2e and integration tests.
+Fixtures the integration and end-to-end tests share: the storage host and its volumes.
 
 Tests share a single session-scoped container and unlock/mount/lock the same
 encrypted volume repeatedly.  This is reliable without any between-test reset
@@ -266,13 +266,13 @@ def _start_test_container(
 
 
 @pytest.fixture(scope="session")
-def docker_container(
+def storage_endpoint(
     ssh_key_pair: tuple[Path, Path],
     docker_image: str,
     docker_network: Network,
     luks_mapper_name: str,
 ) -> Generator[SshEndpoint]:
-    """Start Docker container and yield SshEndpoint."""
+    """Start the storage container and provide its endpoint."""
     private_key, public_key = ssh_key_pair
     container = _start_test_container(
         docker_image,
@@ -336,7 +336,7 @@ done
 
 
 @pytest.fixture(scope="session")
-def bastion_container(
+def bastion_endpoint(
     ssh_key_pair: tuple[Path, Path],
     docker_image: str,
     docker_network: Network,
@@ -365,8 +365,8 @@ def bastion_container(
 @pytest.fixture(scope="session")
 def proxied_ssh_endpoint(
     ssh_key_pair: tuple[Path, Path],
-    bastion_container: SshEndpoint,  # noqa: ARG001 -- requested to start it (pytest)
-    docker_container: SshEndpoint,  # noqa: ARG001 -- requested to start it (pytest)
+    bastion_endpoint: SshEndpoint,  # noqa: ARG001 -- requested to start it (pytest)
+    storage_endpoint: SshEndpoint,  # noqa: ARG001 -- requested to start it (pytest)
 ) -> SshEndpoint:
     """SshEndpoint that routes through the bastion."""
     private_key, _ = ssh_key_pair
@@ -380,16 +380,8 @@ def proxied_ssh_endpoint(
 
 
 @pytest.fixture(scope="session")
-def docker_ssh_endpoint(
-    docker_container: SshEndpoint,
-) -> SshEndpoint:
-    """SshEndpoint pointing at the Docker container."""
-    return docker_container
-
-
-@pytest.fixture(scope="session")
-def docker_remote_volume() -> RemoteVolume:
-    """RemoteVolume pointing at /srv/backups on the container."""
+def remote_backup_volume() -> RemoteVolume:
+    """RemoteVolume pointing at /srv/backups."""
     return RemoteVolume(
         slug="test-remote",
         ssh_endpoint="test-server",
@@ -438,17 +430,17 @@ def remote_hardlink_volume() -> RemoteVolume:
 
 
 @pytest.fixture(scope="session")
-def luks_metadata(docker_ssh_endpoint: SshEndpoint) -> LuksMetadata:
+def luks_metadata(storage_endpoint: SshEndpoint) -> LuksMetadata:
     """
     Lazily set up LUKS and read metadata from the Docker container.
 
     Triggers /setup-luks.sh on first use (idempotent), so tests that
     don't request this fixture skip the ~5-10s cryptsetup overhead.
     """
-    result = ssh_exec(docker_ssh_endpoint, "sudo /setup-luks.sh", check=False)
+    result = ssh_exec(storage_endpoint, "sudo /setup-luks.sh", check=False)
     # Fails, never skips: a skip would pass a run that tested no encryption.
     assert result.returncode == 0, result.stderr
-    return read_luks_metadata(docker_ssh_endpoint)
+    return read_luks_metadata(storage_endpoint)
 
 
 @pytest.fixture(scope="session")
@@ -527,10 +519,10 @@ def udisks_diagnostics(
 @pytest.fixture(scope="session")
 def unencrypted_uuid(
     luks_metadata: LuksMetadata,  # noqa: ARG001 -- requested to set the volume up (pytest)
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> str:
     """Filesystem UUID of the plain ext4 volume that ``setup-luks.sh`` creates too."""
-    return _read_volume_uuid(docker_ssh_endpoint, "unencrypted")
+    return _read_volume_uuid(storage_endpoint, "unencrypted")
 
 
 def _read_volume_uuid(endpoint: SshEndpoint, name: str) -> str:
@@ -558,10 +550,10 @@ def remote_unencrypted_volume(unencrypted_uuid: str) -> RemoteVolume:
 @pytest.fixture(scope="session")
 def remote_multi_device_volume(
     luks_metadata: LuksMetadata,  # noqa: ARG001 -- requested to set the volume up (pytest)
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> RemoteVolume:
     """RemoteVolume on an unencrypted btrfs filesystem that spans two devices."""
-    uuid = _read_volume_uuid(docker_ssh_endpoint, "multi-device")
+    uuid = _read_volume_uuid(storage_endpoint, "multi-device")
     return RemoteVolume(
         slug="test-multi-device",
         ssh_endpoint="test-server",
@@ -641,7 +633,7 @@ def reuse_connections(request: pytest.FixtureRequest) -> Generator[None]:
 
     Without it, each remote command opens its own, which took 40% of the suite's time.
     """
-    if "docker_ssh_endpoint" in request.fixturenames:
+    if "storage_endpoint" in request.fixturenames:
         with connection_scope():
             yield
     else:
@@ -660,10 +652,10 @@ def cleanup_remote(
     """
     yield
 
-    if "docker_ssh_endpoint" not in request.fixturenames:
+    if "storage_endpoint" not in request.fixturenames:
         return
 
-    server = cast("SshEndpoint", request.getfixturevalue("docker_ssh_endpoint"))
+    server = cast("SshEndpoint", request.getfixturevalue("storage_endpoint"))
     # luks_mapper_name is a cheap session-scoped string; requesting it
     # never triggers container/LUKS setup, so it is safe to resolve here.
     mapper = str(request.getfixturevalue("luks_mapper_name"))

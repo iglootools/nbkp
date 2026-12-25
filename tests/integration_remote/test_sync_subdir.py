@@ -1,8 +1,8 @@
 """
-Integration tests: subdir-to-subdir endpoint mapping (Docker).
+Integration tests: subdir-to-subdir endpoint mapping.
 
 Basic rsync for all direction combinations is covered by
-``e2e_docker/test_pipeline``.  These tests isolate subdir mapping
+``e2e/test_pipeline``.  These tests isolate subdir mapping
 for local-to-remote and remote-to-local syncs.
 """
 
@@ -20,15 +20,15 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
+from tests._storage_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
 
 
 class TestSubdirSync:
     def test_local_to_remote_with_subdir(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         src_dir = tmp_path / "src" / "photos"
         src_dir.mkdir(parents=True)
@@ -41,8 +41,8 @@ class TestSubdirSync:
             destination="ep-dst",
         )
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"src": src_vol, "dst": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"src": src_vol, "dst": remote_backup_volume},
             sync_endpoints={
                 "ep-src": SyncEndpoint(slug="ep-src", volume="src", subdir="photos"),
                 "ep-dst": SyncEndpoint(
@@ -55,7 +55,7 @@ class TestSubdirSync:
         )
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -64,26 +64,26 @@ class TestSubdirSync:
         assert result.returncode == 0
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/photos-backup/img.jpg",
         )
         assert check.returncode == 0
         assert check.stdout.strip() == "image-data"
 
-        assert_sentinels_after_sync(sync, config, docker_ssh_endpoint)
+        assert_sentinels_after_sync(sync, config, storage_endpoint)
 
     def test_remote_to_local_with_subdir(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"mkdir -p {REMOTE_BACKUP_PATH}/photos",
         )
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"echo 'image-data' > {REMOTE_BACKUP_PATH}/photos/img.jpg",
         )
 
@@ -97,8 +97,8 @@ class TestSubdirSync:
             destination="ep-dst",
         )
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"src": docker_remote_volume, "dst": dst_vol},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"src": remote_backup_volume, "dst": dst_vol},
             sync_endpoints={
                 "ep-src": SyncEndpoint(slug="ep-src", volume="src", subdir="photos"),
                 "ep-dst": SyncEndpoint(
@@ -111,7 +111,7 @@ class TestSubdirSync:
         )
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -123,4 +123,4 @@ class TestSubdirSync:
         assert local_file.exists()
         assert local_file.read_text().strip() == "image-data"
 
-        assert_sentinels_after_sync(sync, config, docker_ssh_endpoint)
+        assert_sentinels_after_sync(sync, config, storage_endpoint)

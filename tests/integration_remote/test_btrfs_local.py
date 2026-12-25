@@ -30,7 +30,7 @@ from nbkp.config import (
 from nbkp.remote.testkit.docker import check_docker
 from tests.docker_images import provide_image
 from tests.fixtures.config import rsync_sync
-from tests.integration_docker._btrfs_helpers import (
+from tests.integration_remote._btrfs_helpers import (
     BtrfsEnv,
     run_test_creates_readonly_snapshot,
     run_test_deletes_subvolume,
@@ -259,7 +259,7 @@ class TestBtrfsLocalViaDocker:
                 "run",
                 "--frozen",
                 "pytest",
-                "tests/integration_docker/test_btrfs_local.py",
+                "tests/integration_remote/test_btrfs_local.py",
                 "-v",
                 "-k",
                 "not ViaDocker",

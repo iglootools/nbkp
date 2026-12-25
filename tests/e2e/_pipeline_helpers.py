@@ -19,7 +19,7 @@ from nbkp.sync.testkit.seed import (
     create_seed_sentinels,
     seed_volume,
 )
-from tests._docker_fixtures import assert_sentinels_after_sync
+from tests._storage_fixtures import assert_sentinels_after_sync
 from tests.fixtures.config import rsync_sync
 
 # Re-export so test modules can import from here
@@ -117,7 +117,7 @@ def assert_chain_results(
     src: Path,
     tmp_path: Path,
     config: Config,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     resolved: ResolvedEndpoints,
 ) -> None:
     """
@@ -183,4 +183,4 @@ def assert_chain_results(
     )
 
     step6 = rsync_sync(config, "step-6")
-    assert_sentinels_after_sync(step6, config, docker_ssh_endpoint)
+    assert_sentinels_after_sync(step6, config, storage_endpoint)

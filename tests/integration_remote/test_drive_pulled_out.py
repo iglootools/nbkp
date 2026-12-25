@@ -32,7 +32,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_exec, ssh_run
 
 _LOST = "Input/output error"
 _GONE = "No such file or directory"
@@ -72,7 +72,7 @@ def test_the_sync_fails(
     reason: str,
     *,
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> None:
     def pulled_out_after_rsync(
         *args: Any,  # noqa: ANN401 -- passed on
@@ -80,12 +80,12 @@ def test_the_sync_fails(
     ) -> subprocess.CompletedProcess[str]:
         result = run_rsync(*args, **kwargs)
         assert result.returncode == 0
-        ssh_exec(docker_ssh_endpoint, f"sudo /breakable-volume.sh {pulled_out}")
+        ssh_exec(storage_endpoint, f"sudo /breakable-volume.sh {pulled_out}")
         return result
 
-    with _breakable_volume(docker_ssh_endpoint, filesystem) as volume:
+    with _breakable_volume(storage_endpoint, filesystem) as volume:
         config = Config(
-            ssh_endpoints={docker_ssh_endpoint.slug: docker_ssh_endpoint},
+            ssh_endpoints={storage_endpoint.slug: storage_endpoint},
             volumes={
                 "src": LocalVolume(slug="src", path=str(tmp_path / "src")),
                 "dst": volume,
@@ -104,7 +104,7 @@ def test_the_sync_fails(
         )
         create_seed_sentinels(
             config,
-            remote_exec=lambda _vol, cmd: ssh_run(docker_ssh_endpoint, cmd) and None,
+            remote_exec=lambda _vol, cmd: ssh_run(storage_endpoint, cmd) and None,
         )
         (tmp_path / "src" / "file").write_bytes(bytes(1_000_000))
 

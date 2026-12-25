@@ -23,7 +23,7 @@ from nbkp.config import (
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
-from tests._docker_fixtures import ssh_run
+from tests._storage_fixtures import ssh_run
 
 
 def _slow_config(
@@ -73,15 +73,15 @@ def _run_and_interrupt(sync: RsyncSyncConfig, config: Config) -> None:
 
 def test_no_rsync_is_left_on_the_host(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     """Regression: killing ssh left the rsync it had started on the host running."""
-    _seed_source(docker_ssh_endpoint, tmp_path.name)
+    _seed_source(storage_endpoint, tmp_path.name)
     sync, config = _slow_config(
-        docker_ssh_endpoint,
-        docker_remote_volume.model_copy(update={"slug": "src"}),
-        docker_remote_volume.model_copy(update={"slug": "dst"}),
+        storage_endpoint,
+        remote_backup_volume.model_copy(update={"slug": "src"}),
+        remote_backup_volume.model_copy(update={"slug": "dst"}),
         tmp_path.name,
     )
 
@@ -89,7 +89,7 @@ def test_no_rsync_is_left_on_the_host(
 
     # Matched on the test's own path: other tests share the container.
     left = ssh_run(
-        docker_ssh_endpoint,
+        storage_endpoint,
         ["pgrep", "-af", f"^rsync.*{tmp_path.name}-src"],
         check=False,
     )
@@ -98,14 +98,14 @@ def test_no_rsync_is_left_on_the_host(
 
 def test_nothing_is_written_here_after_the_interruption(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     """Regression: rsync was killed, and its receiving process went on writing."""
-    _seed_source(docker_ssh_endpoint, tmp_path.name)
+    _seed_source(storage_endpoint, tmp_path.name)
     sync, config = _slow_config(
-        docker_ssh_endpoint,
-        docker_remote_volume.model_copy(update={"slug": "src"}),
+        storage_endpoint,
+        remote_backup_volume.model_copy(update={"slug": "src"}),
         LocalVolume(slug="dst", path=str(tmp_path)),
         tmp_path.name,
     )

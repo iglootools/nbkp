@@ -35,7 +35,7 @@ from nbkp.remote.testkit.constants import (
     REMOTE_BTRFS_PATH,
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._docker_fixtures import (
+from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
     create_sentinels,
     resolved_endpoints_for,
@@ -68,30 +68,30 @@ class TestLocalVolumeCheck:
 class TestRemoteVolumeCheck:
     def test_remote_volume_active(
         self,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
-        create_sentinels(docker_ssh_endpoint, REMOTE_BACKUP_PATH, [".nbkp-vol"])
+        create_sentinels(storage_endpoint, REMOTE_BACKUP_PATH, [".nbkp-vol"])
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"test-remote": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"test-remote": remote_backup_volume},
         )
         resolved = resolve_all_endpoints(config)
-        status = check_volume(docker_remote_volume, resolved, platform=sys.platform)
+        status = check_volume(remote_backup_volume, resolved, platform=sys.platform)
         assert status.active is True
 
     def test_remote_volume_inactive(
         self,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         # No sentinel created
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"test-remote": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"test-remote": remote_backup_volume},
         )
         resolved = resolve_all_endpoints(config)
-        status = check_volume(docker_remote_volume, resolved, platform=sys.platform)
+        status = check_volume(remote_backup_volume, resolved, platform=sys.platform)
         assert status.active is False
 
 
@@ -99,14 +99,14 @@ class TestSyncCheck:
     def test_sync_status_active(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         src_path = tmp_path / "src"
         src_vol = LocalVolume(slug="src", path=str(src_path))
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"src": src_vol, "dst": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"src": src_vol, "dst": remote_backup_volume},
             sync_endpoints={
                 "ep-src": SyncEndpoint(slug="ep-src", volume="src"),
                 "ep-dst": SyncEndpoint(slug="ep-dst", volume="dst"),
@@ -122,7 +122,7 @@ class TestSyncCheck:
         sync = config.syncs["test-sync"]
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -141,11 +141,11 @@ class TestSyncCheck:
 class TestBtrfsFilesystemCheck:
     def test_btrfs_path_detected(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={"btrfs": remote_btrfs_volume},
         )
         resolved = resolve_all_endpoints(config)
@@ -156,16 +156,16 @@ class TestBtrfsFilesystemCheck:
 
     def test_non_btrfs_path_detected(
         self,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"data": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"data": remote_backup_volume},
         )
         resolved = resolve_all_endpoints(config)
         assert probe_filesystem_type(
-            docker_remote_volume,
+            remote_backup_volume,
             resolved,
             platform=sys.platform,
         ) not in (
@@ -177,15 +177,15 @@ class TestBtrfsFilesystemCheck:
 class TestBtrfsSubvolumeCheck:
     def test_subvolume_detected(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"btrfs subvolume create {REMOTE_BTRFS_PATH}/test-subvol",
         )
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={"btrfs": remote_btrfs_volume},
         )
         resolved = resolve_all_endpoints(config)
@@ -200,21 +200,21 @@ class TestBtrfsSubvolumeCheck:
 
         # Cleanup
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"btrfs subvolume delete {REMOTE_BTRFS_PATH}/test-subvol",
         )
 
     def test_regular_dir_not_subvolume(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"mkdir -p {REMOTE_BTRFS_PATH}/regular-dir",
         )
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={"btrfs": remote_btrfs_volume},
         )
         resolved = resolve_all_endpoints(config)
@@ -229,7 +229,7 @@ class TestBtrfsSubvolumeCheck:
 
         # Cleanup
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"rm -rf {REMOTE_BTRFS_PATH}/regular-dir",
         )
 
@@ -238,21 +238,21 @@ class TestSyncCheckBtrfs:
     def test_sync_inactive_when_not_subvolume(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         # Create a regular directory with staging/ (not a subvolume)
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"mkdir -p {REMOTE_BTRFS_PATH}/not-a-subvol/staging",
         )
         create_sentinels(
-            docker_ssh_endpoint,
+            storage_endpoint,
             REMOTE_BTRFS_PATH,
             [".nbkp-vol"],
         )
         create_sentinels(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"{REMOTE_BTRFS_PATH}/not-a-subvol",
             [".nbkp-dst"],
         )
@@ -264,7 +264,7 @@ class TestSyncCheckBtrfs:
 
         src_vol = LocalVolume(slug="src", path=str(src_path))
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={
                 "src": src_vol,
                 "dst": remote_btrfs_volume,
@@ -304,7 +304,7 @@ class TestSyncCheckBtrfs:
 
         # Cleanup
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"rm -rf {REMOTE_BTRFS_PATH}/not-a-subvol",
         )
 
@@ -312,24 +312,24 @@ class TestSyncCheckBtrfs:
 class TestObserveRemoteVolume:
     def test_observe_active_volume_capabilities(
         self,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
-        create_sentinels(docker_ssh_endpoint, REMOTE_BACKUP_PATH, [".nbkp-vol"])
+        create_sentinels(storage_endpoint, REMOTE_BACKUP_PATH, [".nbkp-vol"])
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"test-remote": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"test-remote": remote_backup_volume},
         )
         resolved = resolve_all_endpoints(config)
 
-        ssh_diag = observe_ssh_endpoint(docker_remote_volume, resolved)
+        ssh_diag = observe_ssh_endpoint(remote_backup_volume, resolved)
         assert ssh_diag.host_tools is not None
         assert ssh_diag.host_tools.has_rsync is True
         assert ssh_diag.host_tools.rsync_version_ok is True
         assert ssh_diag.host_tools.has_stat is True
 
         diag = observe_volume(
-            docker_remote_volume,
+            remote_backup_volume,
             host_tools=ssh_diag.host_tools,
             mount_tools=ssh_diag.mount_tools,
             resolved_endpoints=resolved,
@@ -344,12 +344,12 @@ class TestObserveRemoteVolume:
 
     def test_observe_btrfs_volume_capabilities(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
-        create_sentinels(docker_ssh_endpoint, REMOTE_BTRFS_PATH, [".nbkp-vol"])
+        create_sentinels(storage_endpoint, REMOTE_BTRFS_PATH, [".nbkp-vol"])
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={"test-btrfs": remote_btrfs_volume},
         )
         resolved = resolve_all_endpoints(config)
@@ -371,21 +371,21 @@ class TestObserveRemoteVolume:
 
     def test_observe_missing_sentinel_gives_safe_defaults(
         self,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         # No sentinel created
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"test-remote": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"test-remote": remote_backup_volume},
         )
         resolved = resolve_all_endpoints(config)
 
-        ssh_diag = observe_ssh_endpoint(docker_remote_volume, resolved)
+        ssh_diag = observe_ssh_endpoint(remote_backup_volume, resolved)
         assert ssh_diag.host_tools is not None
 
         diag = observe_volume(
-            docker_remote_volume,
+            remote_backup_volume,
             host_tools=ssh_diag.host_tools,
             mount_tools=ssh_diag.mount_tools,
             resolved_endpoints=resolved,
@@ -400,14 +400,14 @@ class TestObserveEndpoints:
     def test_observe_source_endpoint_with_snapshots(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         hl = SnapshotsConfig(engine="hard-link")
         src_vol = LocalVolume(slug="src", path=str(tmp_path / "src"))
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"src": src_vol, "dst": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"src": src_vol, "dst": remote_backup_volume},
             sync_endpoints={
                 "ep-src": SyncEndpoint(
                     slug="ep-src",
@@ -430,7 +430,7 @@ class TestObserveEndpoints:
         )
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
         resolved = resolve_all_endpoints(config)
@@ -448,14 +448,14 @@ class TestObserveEndpoints:
     def test_observe_destination_endpoint_with_snapshots(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         hl = SnapshotsConfig(engine="hard-link")
         src_vol = LocalVolume(slug="src", path=str(tmp_path / "src"))
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
-            volumes={"src": src_vol, "dst": docker_remote_volume},
+            ssh_endpoints={"test-server": storage_endpoint},
+            volumes={"src": src_vol, "dst": remote_backup_volume},
             sync_endpoints={
                 "ep-src": SyncEndpoint(
                     slug="ep-src",
@@ -478,7 +478,7 @@ class TestObserveEndpoints:
         )
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
         resolved = resolve_all_endpoints(config)
@@ -518,11 +518,11 @@ class TestMountCapabilities:
     @pytest.mark.usefixtures("luks_uuid")
     def test_udisks_mount_capabilities_encrypted(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         """Mount capabilities are probed for an encrypted volume after mounting."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -537,13 +537,13 @@ class TestMountCapabilities:
 
         try:
             create_sentinels(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 REMOTE_BTRFS_ENCRYPTED_PATH,
                 [".nbkp-vol"],
             )
 
             config = Config(
-                ssh_endpoints={"test-server": docker_ssh_endpoint},
+                ssh_endpoints={"test-server": storage_endpoint},
                 volumes={"test-encrypted": remote_encrypted_volume},
             )
             resolved = resolve_all_endpoints(config)
@@ -580,7 +580,7 @@ class TestMountCapabilities:
     @pytest.mark.usefixtures("luks_uuid")
     def test_udisks_mount_capabilities_device_not_present(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         """Mount capabilities report device_present=False for a fake UUID."""
         volume = RemoteVolume(
@@ -593,7 +593,7 @@ class TestMountCapabilities:
             ),
         )
         config = Config(
-            ssh_endpoints={"test-server": docker_ssh_endpoint},
+            ssh_endpoints={"test-server": storage_endpoint},
             volumes={"test-fake-device": volume},
         )
         resolved = resolve_all_endpoints(config)

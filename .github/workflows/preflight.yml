@@ -87,18 +87,18 @@ jobs:
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
       # Building the images the Docker suites run takes about a minute, while the tests wait.
       # The tests load them from here, or write them (tests/docker_images.py). A cache for each
-      # job, since the first job to finish writes a cache and only test-docker has both images.
+      # job, since the first job to finish writes a cache and only test-integration has both images.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.job == 'test-docker' || github.job == 'test-e2e'
+        if: github.job == 'test-integration' || github.job == 'test-e2e'
         with:
           path: /tmp/nbkp-test-images
           key: test-images-${{ github.job }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**') }}
-      # Each job is named after its task: preflight-quick runs ci-preflight-quick, test-docker
-      # ci-test-docker.
+      # Each job is named after its task: preflight-quick runs ci-preflight-quick, test-integration
+      # ci-test-integration.
       - run: mise run ci-${{ github.job }}
       - run: uv cache prune --ci
 
-  test-docker:
+  test-integration:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
@@ -157,7 +157,7 @@ jobs:
     # build is among them so that a pull request that breaks the package cannot merge
     # without a ruleset change.
     if: always()
-    needs: [preflight-quick, test-docker, test-e2e, test-zfs, build]
+    needs: [preflight-quick, test-integration, test-e2e, test-zfs, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

@@ -23,8 +23,8 @@ from nbkp.preflight.testkit import check_sync
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._docker_fixtures import ssh_exec, ssh_run
-from tests.integration_docker._whole_runs import WholeRun, run_nbkp, run_script
+from tests._storage_fixtures import ssh_exec, ssh_run
+from tests.integration_remote._whole_runs import WholeRun, run_nbkp, run_script
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024
@@ -67,14 +67,14 @@ def test_unchanged_files_take_no_more_space(
     volume: str,
     request: pytest.FixtureRequest,
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> None:
     destination = cast("RemoteVolume", request.getfixturevalue(volume))
     path = resolve_endpoint_path(destination, None)
-    config, resolved = _config(tmp_path, destination, docker_ssh_endpoint)
+    config, resolved = _config(tmp_path, destination, storage_endpoint)
     src = tmp_path / "src"
     (src / "big").write_bytes(os.urandom(_FILE_SIZE))
-    used_before = _used(docker_ssh_endpoint, path)
+    used_before = _used(storage_endpoint, path)
 
     # One more run than max-snapshots keeps, so that the last one prunes. rsync
     # skips a file of the same size and time, hence the different sizes.
@@ -84,13 +84,13 @@ def test_unchanged_files_take_no_more_space(
         assert failure is None
 
     listing = ssh_exec(
-        docker_ssh_endpoint,
+        storage_endpoint,
         f"cd {path} && cat snapshots/*/small && cat latest/small"
         " && cmp staging/big latest/big",
     )
     assert listing.stdout == "threefifteenfifteen"
     # staging/ and two snapshots hold the file, which takes its space once.
-    used = _used(docker_ssh_endpoint, path) - used_before
+    used = _used(storage_endpoint, path) - used_before
     assert used < 1.5 * _FILE_SIZE
 
 
@@ -102,13 +102,13 @@ def _used(endpoint: SshEndpoint, path: str) -> int:
 
 def test_an_xfs_formatted_without_reflinks_is_refused(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     remote_xfs_no_reflink_volume: RemoteVolume,
 ) -> None:
     config, resolved = _config(
         tmp_path,
         remote_xfs_no_reflink_volume,
-        docker_ssh_endpoint,
+        storage_endpoint,
     )
 
     status = check_sync(

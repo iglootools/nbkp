@@ -21,7 +21,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rclone.engine import check_service, transfer
 from nbkp.syncengine.service import ServiceState
-from tests._docker_fixtures import ssh_run
+from tests._storage_fixtures import ssh_run
 from tests.rclone_config import PASSWORD, write_config
 
 
@@ -50,7 +50,7 @@ def _config(
 
 
 @pytest.fixture
-def remote_base(tmp_path: Path, docker_ssh_endpoint: SshEndpoint) -> str:
+def remote_base(tmp_path: Path, storage_endpoint: SshEndpoint) -> str:
     """Set up rclone's own configuration on the host, and return a directory there."""
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
     write_config(tmp_path / "rclone.conf", f"{base}/cloud")
@@ -59,18 +59,18 @@ def remote_base(tmp_path: Path, docker_ssh_endpoint: SshEndpoint) -> str:
         ' printf %s "$1" >"$HOME/.config/rclone/rclone.conf"'
     )
     text = (tmp_path / "rclone.conf").read_text()
-    ssh_run(docker_ssh_endpoint, ["sh", "-c", install, "sh", text, base])
+    ssh_run(storage_endpoint, ["sh", "-c", install, "sh", text, base])
     return base
 
 
 def test_it_exports_then_imports_there(
     remote_base: str,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     subdir = f"{remote_base.removeprefix(f'{REMOTE_BACKUP_PATH}/')}/data"
     data = f"{remote_base}/data"
-    ssh_run(docker_ssh_endpoint, ["touch", f"{data}/a", f"{data}/.nbkp-src"])
+    ssh_run(storage_endpoint, ["touch", f"{data}/a", f"{data}/.nbkp-src"])
     export, import_ = (
         RcloneSyncConfig(
             slug="s",
@@ -84,7 +84,7 @@ def test_it_exports_then_imports_there(
     )
 
     def run(sync: RcloneSyncConfig) -> None:
-        config = _config(docker_ssh_endpoint, docker_remote_volume, subdir, sync)
+        config = _config(storage_endpoint, remote_backup_volume, subdir, sync)
         result = transfer(
             sync,
             config,
@@ -94,12 +94,12 @@ def test_it_exports_then_imports_there(
         assert result.returncode == 0, result.stdout
 
     run(export)
-    ssh_run(docker_ssh_endpoint, ["touch", f"{data}/old"])
+    ssh_run(storage_endpoint, ["touch", f"{data}/old"])
     run(import_)
 
-    listing = ssh_run(docker_ssh_endpoint, ["ls", "-A", f"{remote_base}/cloud/bucket"])
+    listing = ssh_run(storage_endpoint, ["ls", "-A", f"{remote_base}/cloud/bucket"])
     assert listing.stdout.split() == ["a"]
-    listing = ssh_run(docker_ssh_endpoint, ["ls", "-A", data])
+    listing = ssh_run(storage_endpoint, ["ls", "-A", data])
     assert listing.stdout.split() == [".nbkp-src", "a"]
 
 
@@ -109,8 +109,8 @@ def test_it_exports_then_imports_there(
 )
 def test_the_hosts_own_configuration_is_checked(
     remote_base: str,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
     password: str,
     state: ServiceState,
 ) -> None:
@@ -122,7 +122,7 @@ def test_the_hosts_own_configuration_is_checked(
         allow_remote=True,
     )
     subdir = f"{remote_base.removeprefix(f'{REMOTE_BACKUP_PATH}/')}/data"
-    config = _config(docker_ssh_endpoint, docker_remote_volume, subdir, sync)
+    config = _config(storage_endpoint, remote_backup_volume, subdir, sync)
     answer = check_service(
         sync,
         config,

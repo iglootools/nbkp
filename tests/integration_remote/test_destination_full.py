@@ -19,8 +19,8 @@ from nbkp.config import (
 from nbkp.config.protocol import SnapshotEngine
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._docker_fixtures import ssh_exec, ssh_run
-from tests.integration_docker._whole_runs import WholeRun, run_nbkp, run_script
+from tests._storage_fixtures import ssh_exec, ssh_run
+from tests.integration_remote._whole_runs import WholeRun, run_nbkp, run_script
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024
@@ -54,11 +54,11 @@ def test_the_last_backup_stays_and_the_next_one_works(
     *,
     request: pytest.FixtureRequest,
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> None:
     destination = cast("RemoteVolume", request.getfixturevalue(volume))
     config = Config(
-        ssh_endpoints={"test-server": docker_ssh_endpoint},
+        ssh_endpoints={"test-server": storage_endpoint},
         volumes={
             "src": LocalVolume(slug="src", path=str(tmp_path / "src")),
             "dst": destination,
@@ -75,9 +75,7 @@ def test_the_last_backup_stays_and_the_next_one_works(
     )
     create_seed_sentinels(
         config,
-        remote_exec=lambda _vol, command: (
-            ssh_run(docker_ssh_endpoint, command) and None
-        ),
+        remote_exec=lambda _vol, command: ssh_run(storage_endpoint, command) and None,
     )
     resolved = resolve_all_endpoints(config)
 
@@ -86,7 +84,7 @@ def test_the_last_backup_stays_and_the_next_one_works(
 
     def on_destination(script: str) -> str:
         return ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"set -e; cd {destination.path}; {script}",
         ).stdout
 

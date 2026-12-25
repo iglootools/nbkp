@@ -1,21 +1,7 @@
 """
 Integration tests: mount management detection and LUKS operations.
 
-These tests run against the Docker container with a real LUKS-encrypted
-file-backed volume. Tests that require dm-crypt (LUKS) are skipped
-automatically when the kernel module is not available.
-
-Docker-harness note (NEEDS REAL-DOCKER VALIDATION):
-The mount lifecycle migrated from direct ``cryptsetup``/``mount`` to udisks2
-(``udisksctl``).  These tests now drive ``udisksctl`` via the production
-``mount_volume`` / ``umount_volume`` / ``detection`` functions.  For them to
-pass against a real container, the image at
-``nbkp/remote/testkit/dockerbuild/`` (frozen in this change) must be updated
-to run ``udisksd`` + polkit and carry the ``50-nbkp.rules`` polkit grant plus
-an fstab entry mapping ``/dev/mapper/luks-<uuid>`` to the mount path.  See the
-``tests/_docker_fixtures`` module docstring for the full container checklist.
-These files are made import-clean / type-clean and internally consistent
-here; their actual execution requires that updated container.
+They mount the storage host's volumes, a LUKS-encrypted one included, through udisks.
 """
 
 import pytest
@@ -51,7 +37,7 @@ from nbkp.disks.udisks import (
 )
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from tests._docker_fixtures import (
+from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
     resolved_endpoints_for,
     ssh_exec,
@@ -94,21 +80,21 @@ def _cleanup(
 class TestDetectDevicePresent:
     def test_present(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """UUID symlink exists in /dev/disk/by-uuid/."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         assert detect_device_present(remote_encrypted_volume, luks_uuid, resolved)
 
     def test_not_present(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         """Fake UUID is not found."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         assert not detect_device_present(
             remote_encrypted_volume,
             "00000000-0000-0000-0000-000000000000",
@@ -119,12 +105,12 @@ class TestDetectDevicePresent:
 class TestDiscoverCleartextDevice:
     def test_none_when_locked(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """No cleartext device while the LUKS container is locked."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         assert (
             discover_cleartext_device(remote_encrypted_volume, luks_uuid, resolved)
             is None
@@ -132,12 +118,12 @@ class TestDiscoverCleartextDevice:
 
     def test_mapper_after_unlock(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """A ``/dev/mapper`` device appears after unlock."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         _unlock_luks(remote_encrypted_volume, resolved, luks_uuid)
         try:
             device = discover_cleartext_device(
@@ -152,11 +138,11 @@ class TestDiscoverCleartextDevice:
 
     def test_none_after_lock(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         _unlock_luks(remote_encrypted_volume, resolved, luks_uuid)
         _lock_luks(remote_encrypted_volume, resolved, luks_uuid)
         assert (
@@ -168,12 +154,12 @@ class TestDiscoverCleartextDevice:
 class TestLuksLifecycle:
     def test_unlock_mount_umount_lock(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """Full LUKS lifecycle via production mount_volume/umount_volume."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -184,7 +170,7 @@ class TestLuksLifecycle:
             lambda _: LUKS_PASSPHRASE,
         )
         assert result.success, udisks_diagnostics(
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_encrypted_volume,
             result.failure,
         )
@@ -193,11 +179,11 @@ class TestLuksLifecycle:
 
         try:
             ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"echo 'luks-test-data' > {remote_encrypted_volume.path}/test-file.txt",
             )
             read_result = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"cat {remote_encrypted_volume.path}/test-file.txt",
             )
             assert read_result.stdout.strip() == "luks-test-data"
@@ -210,7 +196,7 @@ class TestLuksLifecycle:
             assert umount_result.success, umount_result.failure
 
             ls_result = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"ls {remote_encrypted_volume.path}/test-file.txt 2>/dev/null",
                 check=False,
             )
@@ -220,12 +206,12 @@ class TestLuksLifecycle:
 
     def test_data_persists_across_remount(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """Data written to encrypted volume survives umount/remount."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -237,13 +223,13 @@ class TestLuksLifecycle:
                 lambda _: LUKS_PASSPHRASE,
             )
             assert result.success, udisks_diagnostics(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 remote_encrypted_volume,
                 result.failure,
             )
 
             ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"echo 'persist-test' > {remote_encrypted_volume.path}/persist.txt",
             )
             umount_volume(remote_encrypted_volume, mount_config, resolved)
@@ -255,13 +241,13 @@ class TestLuksLifecycle:
                 lambda _: LUKS_PASSPHRASE,
             )
             assert result.success, udisks_diagnostics(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 remote_encrypted_volume,
                 result.failure,
             )
 
             read_result = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"cat {remote_encrypted_volume.path}/persist.txt",
             )
             assert read_result.stdout.strip() == "persist-test"
@@ -286,10 +272,10 @@ class TestFindMountpoint:
     @pytest.mark.usefixtures("luks_uuid")
     def test_none_when_umounted(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
         # While locked there is no cleartext device, so target resolves to None.
@@ -301,11 +287,11 @@ class TestFindMountpoint:
 
     def test_target_after_mount(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -316,7 +302,7 @@ class TestFindMountpoint:
             lambda _: LUKS_PASSPHRASE,
         )
         assert result.success, udisks_diagnostics(
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_encrypted_volume,
             result.failure,
         )
@@ -337,12 +323,12 @@ class TestFindMountpoint:
 class TestMountVolumeIdempotency:
     def test_mount_already_mounted_succeeds(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
         luks_uuid: str,
     ) -> None:
         """Mounting an already-mounted volume succeeds (skip logic)."""
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -353,7 +339,7 @@ class TestMountVolumeIdempotency:
             lambda _: LUKS_PASSPHRASE,
         )
         assert result1.success, udisks_diagnostics(
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_encrypted_volume,
             mount_failure_detail(result1),
         )
@@ -365,7 +351,7 @@ class TestMountVolumeIdempotency:
                 lambda _: LUKS_PASSPHRASE,
             )
             assert result2.success, udisks_diagnostics(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 remote_encrypted_volume,
                 mount_failure_detail(result2),
             )
@@ -375,7 +361,7 @@ class TestMountVolumeIdempotency:
     @pytest.mark.usefixtures("luks_uuid")
     def test_mount_device_not_present_returns_structured_failure(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         """mount_volume with a fake UUID returns DEVICE_NOT_PRESENT."""
         volume = RemoteVolume(
@@ -387,7 +373,7 @@ class TestMountVolumeIdempotency:
                 encryption=LuksEncryptionConfig(passphrase_id="test-luks"),
             ),
         )
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, volume)
+        resolved = resolved_endpoints_for(storage_endpoint, volume)
         mount_config = volume.mount
         assert mount_config is not None
 
@@ -404,10 +390,10 @@ class TestMountVolumeIdempotency:
 class TestUmountVolumeIdempotency:
     def test_umount_already_umounted_succeeds(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, remote_encrypted_volume)
+        resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         mount_config = remote_encrypted_volume.mount
         assert mount_config is not None
 
@@ -419,11 +405,11 @@ class TestMountObservations:
     @pytest.mark.usefixtures("luks_uuid")
     def test_observations_after_successful_mount(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         """Observations from a successful mount reflect actual state."""
-        config, resolved = _make_config(docker_ssh_endpoint, remote_encrypted_volume)
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         mount_results = mount_volumes(
             config,
             resolved,
@@ -432,7 +418,7 @@ class TestMountObservations:
         try:
             assert len(mount_results) == 1
             assert mount_results[0].success, udisks_diagnostics(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 remote_encrypted_volume,
                 mount_failure_detail(mount_results[0]),
             )
@@ -450,7 +436,7 @@ class TestMountObservations:
     @pytest.mark.usefixtures("luks_uuid")
     def test_observations_after_device_not_present(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         """Observations from a failed mount capture device_present=False."""
         volume = RemoteVolume(
@@ -462,7 +448,7 @@ class TestMountObservations:
                 encryption=LuksEncryptionConfig(passphrase_id="test-luks"),
             ),
         )
-        config, resolved = _make_config(docker_ssh_endpoint, volume)
+        config, resolved = _make_config(storage_endpoint, volume)
         mount_results = mount_volumes(
             config,
             resolved,
@@ -482,26 +468,26 @@ class TestManagedMount:
     @pytest.mark.usefixtures("luks_uuid")
     def test_mounts_and_umounts(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
-        config, resolved = _make_config(docker_ssh_endpoint, remote_encrypted_volume)
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
             _resolved_config,
             _obs,
         ):
             ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"echo 'managed-test' > {remote_encrypted_volume.path}/managed.txt",
             )
             read = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"cat {remote_encrypted_volume.path}/managed.txt",
             )
             assert read.stdout.strip() == "managed-test"
 
         ls = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"ls {remote_encrypted_volume.path}/managed.txt 2>/dev/null",
             check=False,
         )
@@ -510,11 +496,11 @@ class TestManagedMount:
     @pytest.mark.usefixtures("luks_uuid")
     def test_yields_observations(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         """managed_mount yields observations with correct state."""
-        config, resolved = _make_config(docker_ssh_endpoint, remote_encrypted_volume)
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
             _resolved_config,
             observations,
@@ -529,11 +515,11 @@ class TestManagedMount:
     @pytest.mark.usefixtures("luks_uuid")
     def test_callbacks_invoked(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         """Mount/umount callbacks are called with correct arguments."""
-        config, resolved = _make_config(docker_ssh_endpoint, remote_encrypted_volume)
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         mount_starts: list[str] = []
         mount_ends: list[tuple[str, bool]] = []
         umount_starts: list[str] = []
@@ -559,10 +545,10 @@ class TestManagedMount:
     @pytest.mark.usefixtures("luks_uuid")
     def test_umounts_on_exception(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
-        config, resolved = _make_config(docker_ssh_endpoint, remote_encrypted_volume)
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         with (
             pytest.raises(BodyError),
             managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE),
@@ -581,7 +567,7 @@ class TestManagedMount:
 class TestUnencryptedMount:
     def test_mount_umount_unencrypted(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_unencrypted_volume: RemoteVolume,
     ) -> None:
         """
@@ -592,7 +578,7 @@ class TestUnencryptedMount:
         encryption block).
         """
         volume = remote_unencrypted_volume
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, volume)
+        resolved = resolved_endpoints_for(storage_endpoint, volume)
         mount_config = volume.mount
         assert mount_config is not None
         assert mount_config.encryption is None
@@ -602,11 +588,11 @@ class TestUnencryptedMount:
             assert result.success, result.failure
 
             ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"echo 'unencrypted-test' > {volume.path}/unencrypted.txt",
             )
             read = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"cat {volume.path}/unencrypted.txt",
             )
             assert read.stdout.strip() == "unencrypted-test"
@@ -622,18 +608,18 @@ class TestUnencryptedMount:
 class TestMultiDeviceBtrfs:
     def test_mount_is_found_and_unmounted_whichever_device_the_link_names(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_multi_device_volume: RemoteVolume,
     ) -> None:
         volume = remote_multi_device_volume
-        resolved = resolved_endpoints_for(docker_ssh_endpoint, volume)
+        resolved = resolved_endpoints_for(storage_endpoint, volume)
         mount_config = volume.mount
         assert mount_config is not None
 
         def kernel_mounts() -> list[str]:
             """Return the filesystem's mountpoints, wherever udisks put them."""
             result = ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"findmnt -t btrfs -n -l -o UUID,TARGET | grep {uuid} || true",
             )
             return [line.split()[1] for line in result.stdout.splitlines()]

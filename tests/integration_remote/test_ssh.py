@@ -1,7 +1,7 @@
 """
 Integration tests: SSH connection options.
 
-Tests exercise real SSH connections to Docker containers with
+Tests exercise real SSH connections to the storage host with
 various connection option combinations that are not covered by
 the standard test fixtures (which always disable host key
 checking).
@@ -44,7 +44,7 @@ from nbkp.remote.testkit.sshexec import (
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_exec, ssh_run
 from tests.fixtures.config import rsync_sync
 
 
@@ -92,20 +92,20 @@ def _generate_bogus_host_key() -> str:
 
 
 def _make_endpoint(
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     connection_options: SshConnectionOptions,
 ) -> SshEndpoint:
     """
-    Create an SshEndpoint like the Docker fixture's, with custom connection options.
+    Create an SshEndpoint like the fixture's, with custom connection options.
 
     It copies host/port/user/key from the fixture.
     """
     return SshEndpoint(
         slug="test-ssh",
-        host=docker_ssh_endpoint.host,
-        port=docker_ssh_endpoint.port,
-        user=docker_ssh_endpoint.user,
-        key=docker_ssh_endpoint.key,
+        host=storage_endpoint.host,
+        port=storage_endpoint.port,
+        user=storage_endpoint.user,
+        key=storage_endpoint.key,
         connection_options=connection_options,
     )
 
@@ -163,22 +163,22 @@ def _ssh_agent(*private_keys: Path) -> Generator[str]:
 
 
 class TestHostKeyVerification:
-    @pytest.mark.usefixtures("docker_remote_volume")
+    @pytest.mark.usefixtures("remote_backup_volume")
     def test_check_succeeds_with_correct_known_hosts(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
-        host_key = _extract_host_key(docker_ssh_endpoint)
+        host_key = _extract_host_key(storage_endpoint)
         known_hosts = _write_known_hosts(
             tmp_path,
-            docker_ssh_endpoint.host,
-            docker_ssh_endpoint.port,
+            storage_endpoint.host,
+            storage_endpoint.port,
             host_key,
         )
 
         endpoint = _make_endpoint(
-            docker_ssh_endpoint,
+            storage_endpoint,
             SshConnectionOptions(
                 strict_host_key_checking=True,
                 known_hosts_file=str(known_hosts),
@@ -196,7 +196,7 @@ class TestHostKeyVerification:
         )
 
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"touch {REMOTE_BACKUP_PATH}/.nbkp-vol",
         )
 
@@ -207,18 +207,18 @@ class TestHostKeyVerification:
     def test_check_fails_with_wrong_known_hosts(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         bogus_key = _generate_bogus_host_key()
         known_hosts = _write_known_hosts(
             tmp_path,
-            docker_ssh_endpoint.host,
-            docker_ssh_endpoint.port,
+            storage_endpoint.host,
+            storage_endpoint.port,
             bogus_key,
         )
 
         endpoint = _make_endpoint(
-            docker_ssh_endpoint,
+            storage_endpoint,
             SshConnectionOptions(
                 strict_host_key_checking=True,
                 known_hosts_file=str(known_hosts),
@@ -244,18 +244,18 @@ class TestHostKeyVerification:
     def test_rsync_succeeds_with_correct_known_hosts(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
-        host_key = _extract_host_key(docker_ssh_endpoint)
+        host_key = _extract_host_key(storage_endpoint)
         known_hosts = _write_known_hosts(
             tmp_path,
-            docker_ssh_endpoint.host,
-            docker_ssh_endpoint.port,
+            storage_endpoint.host,
+            storage_endpoint.port,
             host_key,
         )
 
         endpoint = _make_endpoint(
-            docker_ssh_endpoint,
+            storage_endpoint,
             SshConnectionOptions(
                 strict_host_key_checking=True,
                 known_hosts_file=str(known_hosts),
@@ -290,7 +290,7 @@ class TestHostKeyVerification:
         sync = rsync_sync(config, "test-sync")
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -299,7 +299,7 @@ class TestHostKeyVerification:
         assert result.returncode == 0
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/hello.txt",
         )
         assert check.stdout.strip() == "strict-ssh"
@@ -310,10 +310,10 @@ class TestExplicitKeyOnly:
 
     def test_check_with_explicit_key_only(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         endpoint = _make_endpoint(
-            docker_ssh_endpoint,
+            storage_endpoint,
             SshConnectionOptions(
                 strict_host_key_checking=False,
                 known_hosts_file="/dev/null",
@@ -333,7 +333,7 @@ class TestExplicitKeyOnly:
         )
 
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"touch {REMOTE_BACKUP_PATH}/.nbkp-vol",
         )
 
@@ -344,10 +344,10 @@ class TestExplicitKeyOnly:
     def test_rsync_with_explicit_key_only(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         endpoint = _make_endpoint(
-            docker_ssh_endpoint,
+            storage_endpoint,
             SshConnectionOptions(
                 strict_host_key_checking=False,
                 known_hosts_file="/dev/null",
@@ -384,7 +384,7 @@ class TestExplicitKeyOnly:
         sync = rsync_sync(config, "test-sync")
 
         def _run_remote(_vol: object, command: list[str]) -> None:
-            ssh_run(docker_ssh_endpoint, command)
+            ssh_run(storage_endpoint, command)
 
         create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -393,7 +393,7 @@ class TestExplicitKeyOnly:
         assert result.returncode == 0
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/data.txt",
         )
         assert check.stdout.strip() == "explicit-key"
@@ -431,7 +431,7 @@ class TestConnectionFailure:
     def test_unreachable_volume_wrong_key(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         # Generate a keypair that is NOT authorized
         wrong_key_dir = tmp_path / "wrong-keys"
@@ -440,8 +440,8 @@ class TestConnectionFailure:
 
         endpoint = SshEndpoint(
             slug="bad-key",
-            host=docker_ssh_endpoint.host,
-            port=docker_ssh_endpoint.port,
+            host=storage_endpoint.host,
+            port=storage_endpoint.port,
             user="testuser",
             key=str(wrong_private),
             connection_options=SshConnectionOptions(
@@ -508,11 +508,11 @@ class TestAgentForwarding:
         )
         return config, vol
 
-    @pytest.mark.usefixtures("docker_ssh_endpoint")
+    @pytest.mark.usefixtures("storage_endpoint")
     def test_fabric_forwarded_agent_on_destination(
         self,
         ssh_key_pair: tuple[Path, Path],
-        bastion_container: SshEndpoint,
+        bastion_endpoint: SshEndpoint,
     ) -> None:
         """ssh-add -l shows key on destination (Fabric)."""
         private_key, _ = ssh_key_pair
@@ -520,7 +520,7 @@ class TestAgentForwarding:
         with _ssh_agent(private_key):
             config, vol = self._forwarding_config(
                 private_key,
-                bastion_container,
+                bastion_endpoint,
             )
             resolved = resolve_all_endpoints(config)
             ep = resolved[vol.slug]
@@ -533,11 +533,11 @@ class TestAgentForwarding:
             assert result.returncode == 0
             assert "ED25519" in result.stdout
 
-    @pytest.mark.usefixtures("docker_ssh_endpoint")
+    @pytest.mark.usefixtures("storage_endpoint")
     def test_cli_forwarded_agent_on_destination(
         self,
         ssh_key_pair: tuple[Path, Path],
-        bastion_container: SshEndpoint,
+        bastion_endpoint: SshEndpoint,
     ) -> None:
         """ssh-add -l shows key on destination (SSH CLI)."""
         private_key, _ = ssh_key_pair
@@ -545,7 +545,7 @@ class TestAgentForwarding:
         with _ssh_agent(private_key):
             config, vol = self._forwarding_config(
                 private_key,
-                bastion_container,
+                bastion_endpoint,
             )
             resolved = resolve_all_endpoints(config)
             ep = resolved[vol.slug]
@@ -560,19 +560,19 @@ class TestAgentForwarding:
 
 
 class TestRemoteCommandInput:
-    def test_input_reaches_the_command(self, docker_ssh_endpoint: SshEndpoint) -> None:
-        result = fabric_run_remote(docker_ssh_endpoint, ["cat"], stdin="secret")
+    def test_input_reaches_the_command(self, storage_endpoint: SshEndpoint) -> None:
+        result = fabric_run_remote(storage_endpoint, ["cat"], stdin="secret")
 
         assert (result.returncode, result.stdout) == (0, "secret")
 
     def test_command_exiting_before_reading_input_keeps_stderr(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         # More input than the channel window holds, so the write is still
         # under way when the command closes its stdin and exits.
         result = fabric_run_remote(
-            docker_ssh_endpoint,
+            storage_endpoint,
             ["sh", "-c", "exec <&-; echo 'no such device' >&2; exit 3"],
             stdin="x" * (8 * 1024 * 1024),
         )
@@ -594,12 +594,12 @@ class TestTransportsAgree:
     )
     def test_leading_tilde_expands_to_remote_home(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         run_remote: _RunRemote,
     ) -> None:
-        home = ssh_exec(docker_ssh_endpoint, "echo ~").stdout.strip()
+        home = ssh_exec(storage_endpoint, "echo ~").stdout.strip()
 
-        result = run_remote(docker_ssh_endpoint, ["echo", "~/a b"])
+        result = run_remote(storage_endpoint, ["echo", "~/a b"])
 
         assert (result.returncode, result.stdout) == (0, f"{home}/a b\n")
 
@@ -634,13 +634,13 @@ class TestChosenKeyIsTriedFirst:
     def test_a_key_with_a_passphrase_that_the_agent_lists_last(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         ssh_key_pair: tuple[Path, Path],
         other_keys: list[Path],
         run_remote: _RunRemote,
     ) -> None:
         locked = _locked_copy(ssh_key_pair[0], tmp_path / "locked")
-        endpoint = docker_ssh_endpoint.model_copy(update={"key": str(locked)})
+        endpoint = storage_endpoint.model_copy(update={"key": str(locked)})
 
         with _ssh_agent(*other_keys, ssh_key_pair[0]):
             result = run_remote(endpoint, ["echo", "in"])
@@ -650,18 +650,18 @@ class TestChosenKeyIsTriedFirst:
     def test_the_same_key_named_by_the_ssh_config(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         ssh_key_pair: tuple[Path, Path],
         other_keys: list[Path],
         run_remote: _RunRemote,
     ) -> None:
         locked = _locked_copy(ssh_key_pair[0], tmp_path / "locked")
         ssh_config = paramiko.SSHConfig.from_text(
-            f"Host {docker_ssh_endpoint.host}\n  IdentityFile {locked}\n",
+            f"Host {storage_endpoint.host}\n  IdentityFile {locked}\n",
         )
         endpoint = enrich_from_ssh_config(
             SshEndpoint(
-                **docker_ssh_endpoint.model_dump(exclude={"key"}, exclude_unset=True),
+                **storage_endpoint.model_dump(exclude={"key"}, exclude_unset=True),
             ),
             ssh_config,
         )
@@ -673,11 +673,11 @@ class TestChosenKeyIsTriedFirst:
 
     def test_a_key_that_is_not_in_the_agent(
         self,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         other_keys: list[Path],
         run_remote: _RunRemote,
     ) -> None:
         with _ssh_agent(*other_keys):
-            result = run_remote(docker_ssh_endpoint, ["echo", "in"])
+            result = run_remote(storage_endpoint, ["echo", "in"])
 
         assert (result.returncode, result.stdout) == (0, "in\n")

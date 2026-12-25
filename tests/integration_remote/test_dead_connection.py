@@ -26,8 +26,8 @@ from nbkp.remote.pool import connection_scope
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
-from tests._docker_fixtures import ssh_run
-from tests._docker_fixtures.network import breakable_link
+from tests._storage_fixtures import ssh_run
+from tests._storage_fixtures.network import breakable_link
 
 _GIVES_UP_WITHIN_SECONDS = 30
 """Far more than the three unanswered keepalives, a second apart, that it takes."""
@@ -58,12 +58,12 @@ def _outcome[T](action: Callable[[], T]) -> T:
 @pytest.mark.parametrize("direction", ["push", "pull"])
 def test_rsync_fails(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
     direction: str,
 ) -> None:
     here: Volume = LocalVolume(slug="here", path=str(tmp_path))
-    there: Volume = docker_remote_volume.model_copy(update={"slug": "there"})
+    there: Volume = remote_backup_volume.model_copy(update={"slug": "there"})
     if direction == "push":
         source, destination = here, there
         (tmp_path / "src").mkdir()
@@ -72,9 +72,9 @@ def test_rsync_fails(
     else:
         source, destination = there, here
         remote_source = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}-src"
-        ssh_run(docker_ssh_endpoint, ["mkdir", remote_source])
+        ssh_run(storage_endpoint, ["mkdir", remote_source])
         ssh_run(
-            docker_ssh_endpoint,
+            storage_endpoint,
             ["truncate", "-s", "30M", f"{remote_source}/file"],
         )
         subdirs = (f"{tmp_path.name}-src", "dst")
@@ -86,7 +86,7 @@ def test_rsync_fails(
         rsync_options=RsyncOptions(extra_options=["--bwlimit=500"]),
     )
 
-    with breakable_link(_quick_to_give_up(docker_ssh_endpoint)) as (server, link):
+    with breakable_link(_quick_to_give_up(storage_endpoint)) as (server, link):
         config = Config(
             ssh_endpoints={server.slug: server},
             volumes={source.slug: source, destination.slug: destination},
@@ -117,7 +117,7 @@ def test_rsync_fails(
     assert result.returncode != 0
 
 
-def test_a_command_of_nbkps_own_fails(docker_ssh_endpoint: SshEndpoint) -> None:
+def test_a_command_of_nbkps_own_fails(storage_endpoint: SshEndpoint) -> None:
     """Regression: Paramiko's keepalives ask for no answer, so it waited forever."""
 
     def lose_the_network_between_two_commands() -> None:
@@ -127,7 +127,7 @@ def test_a_command_of_nbkps_own_fails(docker_ssh_endpoint: SshEndpoint) -> None:
             ssh_run(server, ["true"])
 
     with (
-        breakable_link(_quick_to_give_up(docker_ssh_endpoint)) as (server, link),
+        breakable_link(_quick_to_give_up(storage_endpoint)) as (server, link),
         pytest.raises(ssh_connection_errors()),
     ):
         _outcome(lose_the_network_between_two_commands)

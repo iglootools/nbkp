@@ -47,7 +47,7 @@ def _raise_fd_soft_limit(target: int = 8192) -> None:
 
 _raise_fd_soft_limit()
 
-pytest_plugins = ["tests._docker_fixtures"]
+pytest_plugins = ["tests._storage_fixtures"]
 
 
 def pytest_configure() -> None:

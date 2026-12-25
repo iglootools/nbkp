@@ -494,7 +494,7 @@ apt-packages = []
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
-ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/", "tests/integration_zfs/"]
+ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/", "tests/integration_zfs/"]
 quick = true
 
 [tool.iglootools.test.suites.integration-fs]
@@ -502,14 +502,14 @@ paths = ["tests/integration_fs/"]
 
 # Each worker brings up its own privileged container; the testkit keeps them independent
 # on the shared kernel (per-worker LUKS mapper names, a loop-node pool).
-[tool.iglootools.test.suites.integration-docker]
-paths = ["tests/integration_docker/"]
+[tool.iglootools.test.suites.integration-remote]
+paths = ["tests/integration_remote/"]
 needs = ["docker"]
 
 # One worker per test, each with its own multi-container topology: beyond one per test,
 # more workers only multiply container start-up.
-[tool.iglootools.test.suites.e2e-docker]
-paths = ["tests/e2e_docker/"]
+[tool.iglootools.test.suites.e2e]
+paths = ["tests/e2e/"]
 needs = ["docker"]
 workers = "3"
 

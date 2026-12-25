@@ -16,7 +16,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.command.availability import is_available
 from nbkp.syncengine.command.command import run_command
-from tests._docker_fixtures import ssh_run
+from tests._storage_fixtures import ssh_run
 
 
 def _config(
@@ -49,12 +49,12 @@ def _config(
 
 def test_it_runs_on_the_host_with_its_arguments_intact(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     sync, config = _config(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         "cp",
         "{source}/a file",
@@ -65,7 +65,7 @@ def test_it_runs_on_the_host_with_its_arguments_intact(
 
     assert result.returncode == 0, result.stdout
     listed = ssh_run(
-        docker_ssh_endpoint,
+        storage_endpoint,
         ["ls", f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out"],
     )
     assert listed.stdout.splitlines() == ["$HOME;copy"]
@@ -73,12 +73,12 @@ def test_it_runs_on_the_host_with_its_arguments_intact(
 
 def test_its_exit_code_is_the_commands(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     sync, config = _config(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         *("sh", "-c", "echo broken >&2; exit 7"),
     )
@@ -91,13 +91,13 @@ def test_its_exit_code_is_the_commands(
 
 def test_an_interruption_stops_it_on_the_host(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     marker = f"{tmp_path.name}-interrupted"
     sync, config = _config(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         *("sh", "-c", "echo started; exec tail -f /dev/null", marker),
     )
@@ -116,18 +116,18 @@ def test_an_interruption_stops_it_on_the_host(
 
     # Stopped by its input ending, not killed here once the grace period was over.
     assert time.monotonic() - started < 8
-    left = ssh_run(docker_ssh_endpoint, ["pgrep", "-af", marker], check=False)
+    left = ssh_run(storage_endpoint, ["pgrep", "-af", marker], check=False)
     assert left.stdout == ""
 
 
 def test_its_availability_is_checked_on_the_host(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     sync, config = _config(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         "true",
     )
@@ -145,14 +145,14 @@ def test_its_availability_is_checked_on_the_host(
 
 def test_its_secret_reaches_the_host_without_showing(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     """The output has the host's processes too: the secret would be masked there."""
     script = 'printf %s "$TOKEN" > "$1/token"; ps -ef'
     sync, config = _config(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         *("sh", "-c", script, "sh", "{destination}"),
     )
@@ -170,5 +170,5 @@ def test_its_secret_reaches_the_host_without_showing(
     assert "ps -ef" in result.stdout
     assert "***" not in result.stdout
     token = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out/token"
-    stored = ssh_run(docker_ssh_endpoint, ["cat", token]).stdout
+    stored = ssh_run(storage_endpoint, ["cat", token]).stdout
     assert stored == "nbkp's secret\nin two lines"

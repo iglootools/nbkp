@@ -44,8 +44,8 @@ from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.sync import RunOptions
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config
-from tests._docker_fixtures import LUKS_PASSPHRASE, ssh_exec
-from tests.e2e_docker._pipeline_helpers import (
+from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_exec
+from tests.e2e._pipeline_helpers import (
     assert_chain_results,
     setup_chain,
 )
@@ -55,8 +55,8 @@ class TestChainSync:
     def test_data_propagates_through_chain(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        bastion_container: SshEndpoint,
+        storage_endpoint: SshEndpoint,
+        bastion_endpoint: SshEndpoint,
         proxied_ssh_endpoint: SshEndpoint,
         luks_uuid: str,
     ) -> None:
@@ -67,7 +67,7 @@ class TestChainSync:
         """
         config = build_chain_config(
             tmp_path,
-            bastion_container,
+            bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
         )
@@ -101,13 +101,13 @@ class TestChainSync:
             for i in range(1, 6):
                 assert slugs.index(f"step-{i}") < slugs.index(f"step-{i + 1}")
 
-            assert_chain_results(src, tmp_path, config, docker_ssh_endpoint, resolved)
+            assert_chain_results(src, tmp_path, config, storage_endpoint, resolved)
 
     def test_failure_cancels_downstream_syncs(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        bastion_container: SshEndpoint,
+        storage_endpoint: SshEndpoint,
+        bastion_endpoint: SshEndpoint,
         proxied_ssh_endpoint: SshEndpoint,
         luks_uuid: str,
     ) -> None:
@@ -118,7 +118,7 @@ class TestChainSync:
         """
         config = build_chain_config(
             tmp_path,
-            bastion_container,
+            bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
         )
@@ -133,7 +133,7 @@ class TestChainSync:
             # Without the .nbkp-dst sentinel on its destination
             # (ep-stage-remote-bare), step-2 is inactive.
             ssh_exec(
-                docker_ssh_endpoint,
+                storage_endpoint,
                 f"rm -f {REMOTE_BACKUP_PATH}/bare/.nbkp-dst",
             )
 

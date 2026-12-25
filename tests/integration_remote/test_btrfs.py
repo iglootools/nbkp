@@ -1,5 +1,5 @@
 """
-Integration tests: btrfs module via remote Docker container.
+Integration tests: btrfs snapshots on the storage host.
 
 Includes both component-level tests (direct btrfs operations) and
 sync-flow tests (rsync into staging → snapshot → verify).
@@ -37,9 +37,9 @@ from nbkp.snapshotengine.common import (
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
+from tests._storage_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
 from tests.fixtures.config import rsync_sync
-from tests.integration_docker._btrfs_helpers import (
+from tests.integration_remote._btrfs_helpers import (
     BtrfsEnv,
     run_test_creates_readonly_snapshot,
     run_test_deletes_subvolume,
@@ -52,12 +52,12 @@ from tests.integration_docker._btrfs_helpers import (
 def _make_btrfs_config(
     src_path: str,
     remote_btrfs_volume: RemoteVolume,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build btrfs config and prepare remote destination."""
     src_vol = LocalVolume(slug="src", path=src_path)
     config = Config(
-        ssh_endpoints={"test-server": docker_ssh_endpoint},
+        ssh_endpoints={"test-server": storage_endpoint},
         volumes={"src": src_vol, "dst": remote_btrfs_volume},
         sync_endpoints={
             "ep-src": SyncEndpoint(slug="ep-src", volume="src"),
@@ -84,41 +84,40 @@ def _make_btrfs_config(
 @pytest.fixture
 def btrfs_env_remote(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     remote_btrfs_volume: RemoteVolume,
 ) -> BtrfsEnv:
-    """BtrfsEnv backed by the Docker SSH container."""
+    """BtrfsEnv on the storage host."""
     sync, config, resolved = _make_btrfs_config(
         str(tmp_path),
         remote_btrfs_volume,
-        docker_ssh_endpoint,
+        storage_endpoint,
     )
 
     def _create_staging() -> None:
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"btrfs subvolume create {REMOTE_BTRFS_PATH}/staging",
         )
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"mkdir -p {REMOTE_BTRFS_PATH}/snapshots",
         )
 
     def _seed_staging(content: str) -> None:
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"echo '{content}' > {REMOTE_BTRFS_PATH}/staging/data.txt",
         )
 
     def _check_exists(path: str) -> bool:
         return (
-            ssh_exec(docker_ssh_endpoint, f"test -d {path}", check=False).returncode
-            == 0
+            ssh_exec(storage_endpoint, f"test -d {path}", check=False).returncode == 0
         )
 
     def _check_readonly(path: str) -> bool:
         result = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"btrfs property get {path} ro",
             check=False,
         )
@@ -161,7 +160,7 @@ class TestPruneSnapshots:
 def _make_btrfs_sync_config(
     src_path: str,
     remote_btrfs_volume: RemoteVolume,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
 ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build btrfs config with seed sentinels for sync-flow tests."""
     src_vol = LocalVolume(slug="src", path=src_path)
@@ -171,7 +170,7 @@ def _make_btrfs_sync_config(
         destination="ep-dst",
     )
     config = Config(
-        ssh_endpoints={"test-server": docker_ssh_endpoint},
+        ssh_endpoints={"test-server": storage_endpoint},
         volumes={
             "src": src_vol,
             "dst": remote_btrfs_volume,
@@ -188,7 +187,7 @@ def _make_btrfs_sync_config(
     )
 
     def _run_remote(_vol: object, command: list[str]) -> None:
-        ssh_run(docker_ssh_endpoint, command)
+        ssh_run(storage_endpoint, command)
 
     create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -200,7 +199,7 @@ class TestBtrfsSnapshots:
     def test_snapshot_created(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -210,7 +209,7 @@ class TestBtrfsSnapshots:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
 
         result = run_rsync(
@@ -229,14 +228,14 @@ class TestBtrfsSnapshots:
             resolved_endpoints=resolved,
         )
 
-        check = ssh_exec(docker_ssh_endpoint, f"test -d {snapshot_path}")
+        check = ssh_exec(storage_endpoint, f"test -d {snapshot_path}")
         assert check.returncode == 0
 
         snapshot = Snapshot.from_path(snapshot_path)
         update_latest_symlink(sync, config, snapshot, resolved_endpoints=resolved)
 
         link = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"readlink {REMOTE_BTRFS_PATH}/latest",
         )
         assert f"snapshots/{snapshot.name}" in link.stdout
@@ -244,14 +243,14 @@ class TestBtrfsSnapshots:
         assert_sentinels_after_sync(
             sync,
             config,
-            docker_ssh_endpoint,
+            storage_endpoint,
             dest_suffix="staging",
         )
 
     def test_snapshot_readonly(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -261,7 +260,7 @@ class TestBtrfsSnapshots:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         run_rsync(sync, config, resolved_endpoints=resolved, dest_suffix="staging")
         snapshot_path = create_snapshot(
@@ -273,7 +272,7 @@ class TestBtrfsSnapshots:
         )
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"btrfs property get {snapshot_path} ro",
         )
         assert check.returncode == 0
@@ -282,7 +281,7 @@ class TestBtrfsSnapshots:
     def test_second_sync_link_dest(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -292,7 +291,7 @@ class TestBtrfsSnapshots:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
 
         run_rsync(sync, config, resolved_endpoints=resolved, dest_suffix="staging")
@@ -329,14 +328,14 @@ class TestBtrfsSnapshots:
             platform=sys.platform,
             resolved_endpoints=resolved,
         )
-        check = ssh_exec(docker_ssh_endpoint, f"test -d {snapshot_path}")
+        check = ssh_exec(storage_endpoint, f"test -d {snapshot_path}")
         assert check.returncode == 0
 
         snapshot = Snapshot.from_path(snapshot_path)
         update_latest_symlink(sync, config, snapshot, resolved_endpoints=resolved)
 
         link = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"readlink {REMOTE_BTRFS_PATH}/latest",
         )
         assert f"snapshots/{snapshot.name}" in link.stdout
@@ -344,18 +343,18 @@ class TestBtrfsSnapshots:
         assert_sentinels_after_sync(
             sync,
             config,
-            docker_ssh_endpoint,
+            storage_endpoint,
             dest_suffix="staging",
         )
 
     def test_dry_run_no_snapshot(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         before = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"ls {REMOTE_BTRFS_PATH}/snapshots 2>/dev/null || true",
         )
         count_before = len([s for s in before.stdout.strip().split("\n") if s.strip()])
@@ -367,7 +366,7 @@ class TestBtrfsSnapshots:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
 
         result = run_rsync(
@@ -380,7 +379,7 @@ class TestBtrfsSnapshots:
         assert result.returncode == 0
 
         after = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"ls {REMOTE_BTRFS_PATH}/snapshots 2>/dev/null || true",
         )
         count_after = len([s for s in after.stdout.strip().split("\n") if s.strip()])
@@ -414,7 +413,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
     def test_prune_deletes_oldest_snapshots(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -424,7 +423,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         run_rsync(sync, config, resolved_endpoints=resolved, dest_suffix="staging")
 
@@ -449,7 +448,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
     def test_prune_dry_run_keeps_all(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -459,7 +458,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         run_rsync(sync, config, resolved_endpoints=resolved, dest_suffix="staging")
 
@@ -483,7 +482,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
     def test_prune_noop_when_under_limit(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_btrfs_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -493,7 +492,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
         sync, config, resolved = _make_btrfs_sync_config(
             str(src),
             remote_btrfs_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         run_rsync(sync, config, resolved_endpoints=resolved, dest_suffix="staging")
 

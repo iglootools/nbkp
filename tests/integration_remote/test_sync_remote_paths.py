@@ -1,5 +1,5 @@
 """
-Integration tests: remote rsync paths reach the remote rsync as written (Docker).
+Integration tests: remote rsync paths reach the remote rsync as written.
 
 rsync runs with ``--protect-args``, so the remote shell neither splits nor expands
 a remote path, and a leading ``~`` is sent relative to the SSH user's home.
@@ -18,7 +18,7 @@ from nbkp.config import (
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_exec, ssh_run
 
 # A space, a semicolon and a `$`: each one the remote shell would act on.
 _AWKWARD = "my photos; $HOME"
@@ -56,14 +56,14 @@ class TestRemotePaths:
     def test_local_to_remote_path_with_shell_characters(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         subdir = f"{tmp_path.name} {_AWKWARD}"
         sync, config = _config(
             _local_source(tmp_path),
-            docker_remote_volume.model_copy(update={"slug": "dst"}),
-            docker_ssh_endpoint,
+            remote_backup_volume.model_copy(update={"slug": "dst"}),
+            storage_endpoint,
             dst_subdir=subdir,
         )
 
@@ -75,7 +75,7 @@ class TestRemotePaths:
 
         assert result.returncode == 0, result.stdout
         check = ssh_run(
-            docker_ssh_endpoint,
+            storage_endpoint,
             ["cat", f"{REMOTE_BACKUP_PATH}/{subdir}/img.jpg"],
         )
         assert check.stdout.strip() == "image-data"
@@ -83,22 +83,22 @@ class TestRemotePaths:
     def test_remote_to_local_path_with_shell_characters(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
-        docker_remote_volume: RemoteVolume,
+        storage_endpoint: SshEndpoint,
+        remote_backup_volume: RemoteVolume,
     ) -> None:
         subdir = f"{tmp_path.name} {_AWKWARD}"
         remote_dir = f"{REMOTE_BACKUP_PATH}/{subdir}"
-        ssh_run(docker_ssh_endpoint, ["mkdir", "-p", remote_dir])
+        ssh_run(storage_endpoint, ["mkdir", "-p", remote_dir])
         ssh_run(
-            docker_ssh_endpoint,
+            storage_endpoint,
             ["sh", "-c", 'echo image-data > "$1/img.jpg"', "sh", remote_dir],
         )
         dst_dir = tmp_path / "dst"
         dst_dir.mkdir()
         sync, config = _config(
-            docker_remote_volume.model_copy(update={"slug": "src"}),
+            remote_backup_volume.model_copy(update={"slug": "src"}),
             LocalVolume(slug="dst", path=str(dst_dir)),
-            docker_ssh_endpoint,
+            storage_endpoint,
             src_subdir=subdir,
         )
 
@@ -114,14 +114,14 @@ class TestRemotePaths:
     def test_local_to_remote_tilde_path(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
     ) -> None:
         """No shell expands ``~`` under ``--protect-args``: nbkp makes it relative."""
         subdir = f"{tmp_path.name} tilde"
         sync, config = _config(
             _local_source(tmp_path),
             RemoteVolume(slug="dst", ssh_endpoint="test-server", path="~"),
-            docker_ssh_endpoint,
+            storage_endpoint,
             dst_subdir=subdir,
         )
 
@@ -132,5 +132,5 @@ class TestRemotePaths:
         )
 
         assert result.returncode == 0, result.stdout
-        check = ssh_exec(docker_ssh_endpoint, f'cat "$HOME/{subdir}/img.jpg"')
+        check = ssh_exec(storage_endpoint, f'cat "$HOME/{subdir}/img.jpg"')
         assert check.stdout.strip() == "image-data"

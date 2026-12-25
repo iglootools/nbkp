@@ -19,7 +19,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.database.engine import check_service, dump, inconsistent_dumps
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
-from tests._docker_fixtures import ssh_run
+from tests._storage_fixtures import ssh_run
 
 _PASSWORD = "p#a\"s\\w'd"
 # Outside the backup directory, which is emptied after every test.
@@ -65,30 +65,30 @@ create table old (a int) engine = myisam;
 
 
 @pytest.fixture(scope="module")
-def postgres(docker_ssh_endpoint: SshEndpoint) -> Iterator[None]:
+def postgres(storage_endpoint: SshEndpoint) -> Iterator[None]:
     data = f"{_SERVERS}-postgres"
     ssh_run(
-        docker_ssh_endpoint,
+        storage_endpoint,
         ["sh", "-c", _START_POSTGRES, "sh", data, _PASSWORD, str(_POSTGRES_PORT)],
     )
     yield
     stop = 'kill -INT "$(head -n 1 "$1/postmaster.pid")"'
-    ssh_run(docker_ssh_endpoint, ["sh", "-c", stop, "sh", data])
+    ssh_run(storage_endpoint, ["sh", "-c", stop, "sh", data])
 
 
 @pytest.fixture(scope="module")
-def mariadb(docker_ssh_endpoint: SshEndpoint) -> Iterator[None]:
+def mariadb(storage_endpoint: SshEndpoint) -> Iterator[None]:
     data = f"{_SERVERS}-mariadb"
     ssh_run(
-        docker_ssh_endpoint,
+        storage_endpoint,
         ["sh", "-c", _START_MARIADB, "sh", data, _MARIADB_SETUP, str(_MARIADB_PORT)],
     )
     yield
-    ssh_run(docker_ssh_endpoint, ["sh", "-c", 'kill "$(cat "$1.pid")"', "sh", data])
+    ssh_run(storage_endpoint, ["sh", "-c", 'kill "$(cat "$1.pid")"', "sh", data])
 
 
 class _Setup:
-    """A sync of one server into a directory of the Docker host."""
+    """A sync of one server into a directory of the storage host."""
 
     def __init__(
         self,
@@ -159,12 +159,12 @@ def _service(
 @pytest.mark.usefixtures("postgres")
 def test_every_postgresql_database_is_dumped_with_the_roles(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     setup = _Setup(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         _service("postgresql", _POSTGRES_PORT),
     )
@@ -187,14 +187,14 @@ def test_every_postgresql_database_is_dumped_with_the_roles(
 @pytest.mark.parametrize("database_type", ["mariadb", "mysql"])
 def test_every_mariadb_database_is_dumped(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
     database_type: Literal["mysql", "mariadb"],
 ) -> None:
     """Debian installs MariaDB's tools under the names of MySQL's too."""
     setup = _Setup(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         _service(database_type, _MARIADB_PORT),
     )
@@ -221,15 +221,15 @@ def test_every_mariadb_database_is_dumped(
 )
 def test_a_wrong_password_is_a_refusal_and_a_silent_port_is_not(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
     service: DatabaseService,
     detail: str,
 ) -> None:
     def setup(service: DatabaseService) -> _Setup:
         return _Setup(
-            docker_ssh_endpoint,
-            docker_remote_volume,
+            storage_endpoint,
+            remote_backup_volume,
             tmp_path.name,
             service,
         )
@@ -244,13 +244,13 @@ def test_a_wrong_password_is_a_refusal_and_a_silent_port_is_not(
 @pytest.mark.usefixtures("postgres")
 def test_a_database_that_does_not_exist_does_not_stop_the_others(
     tmp_path: Path,
-    docker_ssh_endpoint: SshEndpoint,
-    docker_remote_volume: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
 ) -> None:
     # The first would name another server, were it not given to the tool as a name only.
     setup = _Setup(
-        docker_ssh_endpoint,
-        docker_remote_volume,
+        storage_endpoint,
+        remote_backup_volume,
         tmp_path.name,
         _service("postgresql", _POSTGRES_PORT),
         "host=nowhere.invalid",

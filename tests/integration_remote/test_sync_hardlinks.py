@@ -1,4 +1,4 @@
-"""Integration tests: hard-link snapshots via remote Docker container."""
+"""Integration tests: hard-link snapshots on the storage host."""
 
 import sys
 from datetime import UTC, datetime, timedelta
@@ -31,7 +31,7 @@ from nbkp.snapshotengine.directories import (
 from nbkp.snapshotengine.hardlink.engine import create_snapshot_dir
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
+from tests._storage_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 """The clock snapshots are named from, rather than the wall clock, which could step
@@ -46,7 +46,7 @@ def _at(seconds: int) -> datetime:
 def _make_hl_config(
     src_path: str,
     remote_hl_volume: RemoteVolume,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     max_snapshots: int | None = 5,
 ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build hard-link config and create seed sentinels."""
@@ -57,7 +57,7 @@ def _make_hl_config(
         destination="ep-dst",
     )
     config = Config(
-        ssh_endpoints={"test-server": docker_ssh_endpoint},
+        ssh_endpoints={"test-server": storage_endpoint},
         volumes={
             "src": src_vol,
             "dst": remote_hl_volume,
@@ -77,7 +77,7 @@ def _make_hl_config(
     )
 
     def _run_remote(_vol: object, command: list[str]) -> None:
-        ssh_run(docker_ssh_endpoint, command)
+        ssh_run(storage_endpoint, command)
 
     create_seed_sentinels(config, remote_exec=_run_remote)
 
@@ -87,7 +87,7 @@ def _make_hl_config(
 
 def _do_sync(
     src: Path,
-    docker_ssh_endpoint: SshEndpoint,
+    storage_endpoint: SshEndpoint,
     remote_hl_volume: RemoteVolume,
     max_snapshots: int | None = 5,
     now: datetime = _T0,
@@ -100,7 +100,7 @@ def _do_sync(
     sync, config, resolved = _make_hl_config(
         str(src),
         remote_hl_volume,
-        docker_ssh_endpoint,
+        storage_endpoint,
         max_snapshots,
     )
     snapshot_path = create_snapshot_dir(
@@ -125,7 +125,7 @@ def _do_sync(
     assert_sentinels_after_sync(
         sync,
         config,
-        docker_ssh_endpoint,
+        storage_endpoint,
         dest_suffix=f"snapshots/{snapshot.name}",
     )
 
@@ -136,7 +136,7 @@ class TestHardLinkSnapshots:
     def test_snapshot_dir_created(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -146,7 +146,7 @@ class TestHardLinkSnapshots:
         sync, config, resolved = _make_hl_config(
             str(src),
             remote_hardlink_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         snapshot_path = create_snapshot_dir(
             sync,
@@ -156,13 +156,13 @@ class TestHardLinkSnapshots:
             resolved_endpoints=resolved,
         )
 
-        check = ssh_exec(docker_ssh_endpoint, f"test -d {snapshot_path}")
+        check = ssh_exec(storage_endpoint, f"test -d {snapshot_path}")
         assert check.returncode == 0
 
     def test_rsync_into_snapshot(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -172,7 +172,7 @@ class TestHardLinkSnapshots:
         sync, config, resolved = _make_hl_config(
             str(src),
             remote_hardlink_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         snapshot_path = create_snapshot_dir(
             sync,
@@ -192,7 +192,7 @@ class TestHardLinkSnapshots:
         assert result.returncode == 0
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {snapshot_path}/hello.txt",
         )
         assert check.returncode == 0
@@ -201,14 +201,14 @@ class TestHardLinkSnapshots:
         assert_sentinels_after_sync(
             sync,
             config,
-            docker_ssh_endpoint,
+            storage_endpoint,
             dest_suffix=f"snapshots/{snapshot.name}",
         )
 
     def test_latest_symlink_updated(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -217,7 +217,7 @@ class TestHardLinkSnapshots:
 
         sync, config, resolved, snap_name = _do_sync(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
         )
 
@@ -226,7 +226,7 @@ class TestHardLinkSnapshots:
         assert latest.name == snap_name
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/latest/data.txt",
         )
         assert check.returncode == 0
@@ -235,7 +235,7 @@ class TestHardLinkSnapshots:
     def test_second_sync_uses_link_dest(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -244,7 +244,7 @@ class TestHardLinkSnapshots:
 
         sync, config, resolved, snap1 = _do_sync(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
         )
 
@@ -269,7 +269,7 @@ class TestHardLinkSnapshots:
         update_latest_symlink(sync, config, snap2, resolved_endpoints=resolved)
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/snapshots/{snap2.name}/file.txt",
         )
         assert check.returncode == 0
@@ -282,7 +282,7 @@ class TestHardLinkSnapshots:
     def test_incremental_hard_links(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         """Unchanged files should be hard-linked between snapshots."""
@@ -293,7 +293,7 @@ class TestHardLinkSnapshots:
 
         sync, config, resolved, snap1 = _do_sync(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
         )
 
@@ -317,17 +317,17 @@ class TestHardLinkSnapshots:
         assert result.returncode == 0
 
         inode1 = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"stat -c %i {REMOTE_BACKUP_PATH}/snapshots/{snap1}/unchanged.txt",
         )
         inode2 = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"stat -c %i {REMOTE_BACKUP_PATH}/snapshots/{snap2}/unchanged.txt",
         )
         assert inode1.stdout.strip() == inode2.stdout.strip()
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"cat {REMOTE_BACKUP_PATH}/snapshots/{snap2}/changed.txt",
         )
         assert check.stdout.strip() == "v2 is different"
@@ -335,7 +335,7 @@ class TestHardLinkSnapshots:
     def test_dry_run_no_symlink_update(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -345,7 +345,7 @@ class TestHardLinkSnapshots:
         sync, config, resolved = _make_hl_config(
             str(src),
             remote_hardlink_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
         snapshot_path = create_snapshot_dir(
             sync,
@@ -374,7 +374,7 @@ class TestHardLinkOrphanCleanup:
     def test_orphan_cleaned_up(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -383,19 +383,19 @@ class TestHardLinkOrphanCleanup:
 
         sync, config, resolved, snap1 = _do_sync(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
         )
 
         # Simulate a failed sync: create a snapshot dir newer than
         # latest but don't update the symlink
         ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             (f"mkdir -p {REMOTE_BACKUP_PATH}/snapshots/9999-01-01T00:00:00.000Z"),
         )
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             (f"test -d {REMOTE_BACKUP_PATH}/snapshots/9999-01-01T00:00:00.000Z"),
         )
         assert check.returncode == 0
@@ -405,14 +405,14 @@ class TestHardLinkOrphanCleanup:
         assert "9999-01-01T00:00:00.000Z" in deleted[0]
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             (f"test -d {REMOTE_BACKUP_PATH}/snapshots/9999-01-01T00:00:00.000Z"),
             check=False,
         )
         assert check.returncode != 0
 
         check = ssh_exec(
-            docker_ssh_endpoint,
+            storage_endpoint,
             f"test -d {REMOTE_BACKUP_PATH}/snapshots/{snap1}",
         )
         assert check.returncode == 0
@@ -420,7 +420,7 @@ class TestHardLinkOrphanCleanup:
     def test_nothing_to_clean_before_first_sync(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -429,11 +429,11 @@ class TestHardLinkOrphanCleanup:
         sync, config, resolved = _make_hl_config(
             str(src),
             remote_hardlink_volume,
-            docker_ssh_endpoint,
+            storage_endpoint,
         )
 
         # latest -> /dev/null and no snapshot yet: nothing to remove
-        ssh_exec(docker_ssh_endpoint, f"ln -sfn /dev/null {REMOTE_BACKUP_PATH}/latest")
+        ssh_exec(storage_endpoint, f"ln -sfn /dev/null {REMOTE_BACKUP_PATH}/latest")
         deleted = cleanup_orphaned_snapshots(sync, config, resolved_endpoints=resolved)
         assert deleted == []
 
@@ -442,7 +442,7 @@ class TestHardLinkPrune:
     def _create_snapshots(
         self,
         src: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hl_volume: RemoteVolume,
         count: int,
         max_snapshots: int | None = None,
@@ -456,7 +456,7 @@ class TestHardLinkPrune:
         for i in range(count):
             sync, config, resolved, snap_name = _do_sync(
                 src,
-                docker_ssh_endpoint,
+                storage_endpoint,
                 remote_hl_volume,
                 max_snapshots=max_snapshots,
                 now=_at(i),
@@ -471,7 +471,7 @@ class TestHardLinkPrune:
     def test_prune_deletes_oldest(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -480,7 +480,7 @@ class TestHardLinkPrune:
 
         sync, config, resolved, names = self._create_snapshots(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
             3,
         )
@@ -501,7 +501,7 @@ class TestHardLinkPrune:
     def test_prune_never_deletes_latest(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -510,7 +510,7 @@ class TestHardLinkPrune:
 
         sync, config, resolved, names = self._create_snapshots(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
             2,
         )
@@ -535,7 +535,7 @@ class TestHardLinkPrune:
     def test_prune_dry_run_keeps_all(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -544,7 +544,7 @@ class TestHardLinkPrune:
 
         sync, config, resolved, _names = self._create_snapshots(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
             3,
         )
@@ -563,7 +563,7 @@ class TestHardLinkPrune:
     def test_prune_noop_under_limit(
         self,
         tmp_path: Path,
-        docker_ssh_endpoint: SshEndpoint,
+        storage_endpoint: SshEndpoint,
         remote_hardlink_volume: RemoteVolume,
     ) -> None:
         src = tmp_path / "src"
@@ -572,7 +572,7 @@ class TestHardLinkPrune:
 
         sync, config, resolved, _ = self._create_snapshots(
             src,
-            docker_ssh_endpoint,
+            storage_endpoint,
             remote_hardlink_volume,
             2,
         )

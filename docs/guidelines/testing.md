@@ -30,8 +30,8 @@ and how to run each suite is in
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | local syncs with real rsync, hard links, symlinks, the generated shell script | a filesystem with hard links |
-| Docker integration | `test-integration-docker` | `tests/integration_docker/` | one module at a time against real SSH, btrfs and LUKS | Docker |
-| End-to-end | `test-e2e-docker` | `tests/e2e_docker/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | Docker |
+| Docker integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | Docker |
+| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | Docker |
 | ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
 
 `mise run preflight` runs every suite but the ZFS one, which runs
@@ -46,7 +46,7 @@ The end-to-end suite runs with 3 workers, one per test, because each test starts
 several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
 when adding a test.
 
-[The integration suite's conftest](../../tests/integration_docker/conftest.py)
+[The integration suite's conftest](../../tests/integration_remote/conftest.py)
 sets what makes it finish sooner:
 
 - **A worker per core, up to 8.** On a Mac with 12 cores, 12 workers took 29 s
@@ -79,7 +79,7 @@ them from disturbing each other:
   The 256 nodes leave room for loops that killed runs leaked.
 - **Free every loop device.** `mount -o loop` frees its own when the container
   stops. The images of the volumes nbkp mounts itself need an explicit
-  `losetup`, so the `docker_container` fixture detaches every `/srv/*.img`.
+  `losetup`, so the `storage_endpoint` fixture detaches every `/srv/*.img`.
 - **Never run `losetup -D`**, which detaches the other containers' devices.
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers.
