@@ -1,6 +1,12 @@
 #!/bin/bash
 set -e
 
+# This container's /dev has only the loop nodes that existed when it started. The other
+# test containers can hold all of those, and mount then has no node for the next one.
+for n in $(seq 0 255); do
+    [ -e "/dev/loop$n" ] || mknod "/dev/loop$n" b 7 "$n"
+done
+
 truncate -s 128M /srv/btrfs-backups.img
 mkfs.btrfs -f /srv/btrfs-backups.img
 mkdir -p /srv/btrfs-backups
