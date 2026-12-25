@@ -30,22 +30,22 @@ production, a fake in tests."""
 class MountAction(enum.StrEnum):
     """A mutating lifecycle step."""
 
-    UNLOCK = "unlock"
-    MOUNT = "mount"
-    UNMOUNT = "unmount"
-    LOCK = "lock"
+    UNLOCK = enum.auto()
+    MOUNT = enum.auto()
+    UNMOUNT = enum.auto()
+    LOCK = enum.auto()
 
 
 class PlanReasonKind(enum.StrEnum):
     """Why a plan holds no (further) action, or cannot say what the run would do."""
 
-    DEVICE_NOT_PRESENT = "device-not-present"
-    ALREADY_MOUNTED = "already-mounted"
-    NOT_MOUNTED = "not-mounted"
-    STATE_UNKNOWN = "state-unknown"
+    DEVICE_NOT_PRESENT = enum.auto()
+    ALREADY_MOUNTED = enum.auto()
+    NOT_MOUNTED = enum.auto()
+    STATE_UNKNOWN = enum.auto()
     """A probe left the device state unknown."""
-    TOOL_NOT_INSTALLED = "tool-not-installed"
-    UNREACHABLE = "unreachable"
+    TOOL_NOT_INSTALLED = enum.auto()
+    UNREACHABLE = enum.auto()
 
 
 #: The reasons a volume's state could not be probed.

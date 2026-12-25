@@ -12,7 +12,7 @@ import os
 import subprocess
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import suppress
-from enum import StrEnum
+from enum import StrEnum, auto
 from types import MappingProxyType
 from typing import Protocol
 
@@ -26,9 +26,9 @@ from nbkp.syncengine.masking import SecretMask
 class StopMethod(StrEnum):
     """How a command is told to stop when the run is interrupted."""
 
-    SIGNAL = "signal"
+    SIGNAL = auto()
     """``SIGTERM``, for a command that does its work on this machine."""
-    END_OF_INPUT = "end-of-input"
+    END_OF_INPUT = auto()
     """Closing its standard input, for an ``ssh`` that runs
     :func:`stoppable_remote_command`."""
 

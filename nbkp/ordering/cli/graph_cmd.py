@@ -28,10 +28,10 @@ class GraphOutput(enum.StrEnum):
     second selector.
     """
 
-    HUMAN = "human"
-    JSON = "json"
-    MERMAID = "mermaid"
-    MERMAID_ASCII = "mermaid-ascii"
+    HUMAN = enum.auto()
+    JSON = enum.auto()
+    MERMAID = enum.auto()
+    MERMAID_ASCII = enum.auto()
 
 
 def graph_cmd(

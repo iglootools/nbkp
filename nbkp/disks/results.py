@@ -22,38 +22,38 @@ class MountFailureKind(enum.StrEnum):
     literals.
     """
 
-    DEVICE_NOT_PRESENT = "device-not-present"
-    PASSPHRASE_NOT_AVAILABLE = "passphrase-not-available"  # noqa: S105 -- a failure kind, not a secret
-    UNLOCK_FAILED = "unlock-failed"
-    MOUNT_FAILED = "mount-failed"
-    NOT_AUTHORIZED = "not-authorized"
-    UDISKS_NOT_AVAILABLE = "udisks-not-available"
-    PROBE_FAILED = "probe-failed"
+    DEVICE_NOT_PRESENT = enum.auto()
+    PASSPHRASE_NOT_AVAILABLE = enum.auto()
+    UNLOCK_FAILED = enum.auto()
+    MOUNT_FAILED = enum.auto()
+    NOT_AUTHORIZED = enum.auto()
+    UDISKS_NOT_AVAILABLE = enum.auto()
+    PROBE_FAILED = enum.auto()
     """A read-only probe (e.g. ``lsblk``) failed, so the device state is
     unknown — distinct from "locked" or "not mounted"."""
-    UNREACHABLE = "unreachable"
+    UNREACHABLE = enum.auto()
 
 
 class UmountFailureKind(enum.StrEnum):
     """How an umount lifecycle step failed."""
 
-    UNMOUNT_FAILED = "unmount-failed"
-    LOCK_FAILED = "lock-failed"
+    UNMOUNT_FAILED = enum.auto()
+    LOCK_FAILED = enum.auto()
     """Unmounted (or not mounted) but the LUKS container is still unlocked."""
-    NOT_AUTHORIZED = "not-authorized"
+    NOT_AUTHORIZED = enum.auto()
     """polkit refused the unmount or lock: no rule grants it."""
-    UDISKS_NOT_AVAILABLE = "udisks-not-available"
-    PROBE_FAILED = "probe-failed"
-    UNREACHABLE = "unreachable"
+    UDISKS_NOT_AVAILABLE = enum.auto()
+    PROBE_FAILED = enum.auto()
+    UNREACHABLE = enum.auto()
 
 
 class LifecycleStep(enum.StrEnum):
     """A ``udisksctl`` step of the mount lifecycle."""
 
-    UNLOCK = "unlock"
-    MOUNT = "mount"
-    UMOUNT = "umount"
-    LOCK = "lock"
+    UNLOCK = enum.auto()
+    MOUNT = enum.auto()
+    UMOUNT = enum.auto()
+    LOCK = enum.auto()
 
 
 @dataclass(frozen=True)

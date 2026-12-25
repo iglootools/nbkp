@@ -3,7 +3,7 @@
 import os
 import stat
 from collections.abc import Callable, Mapping
-from enum import StrEnum
+from enum import StrEnum, auto
 from pathlib import Path
 from typing import Any, override
 
@@ -26,13 +26,13 @@ type ConfigDirFn = Callable[[str], str]
 class ConfigErrorKind(StrEnum):
     """Why the config could not be loaded: the ``kind`` of a :class:`ConfigError`."""
 
-    FILE_NOT_FOUND = "file-not-found"
-    UNREADABLE = "unreadable"
-    NO_CONFIG_FOUND = "no-config-found"
-    INVALID_YAML = "invalid-yaml"
-    NOT_A_MAPPING = "not-a-mapping"
-    VALIDATION = "validation"
-    INVALID_SSH_CONFIG = "invalid-ssh-config"
+    FILE_NOT_FOUND = auto()
+    UNREADABLE = auto()
+    NO_CONFIG_FOUND = auto()
+    INVALID_YAML = auto()
+    NOT_A_MAPPING = auto()
+    VALIDATION = auto()
+    INVALID_SSH_CONFIG = auto()
 
 
 class ConfigError(Exception):

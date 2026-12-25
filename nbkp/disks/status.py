@@ -6,7 +6,7 @@ Probed, or why it was not.
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, auto
 from typing import Protocol
 
 from nbkp.config import Config, MountConfig, Volume
@@ -51,11 +51,11 @@ class MountStatusData(Protocol):
 class VolumeStatusKind(StrEnum):
     """Whether a volume was probed and, if not, why."""
 
-    PROBED = "probed"
-    UNREACHABLE = "unreachable"
-    TOOL_NOT_INSTALLED = "tool-not-installed"
-    NOT_MANAGED = "not-managed"
-    LOCATION_EXCLUDED = "location-excluded"
+    PROBED = auto()
+    UNREACHABLE = auto()
+    TOOL_NOT_INSTALLED = auto()
+    NOT_MANAGED = auto()
+    LOCATION_EXCLUDED = auto()
 
 
 _UNKNOWN_STATE = MountObservation()

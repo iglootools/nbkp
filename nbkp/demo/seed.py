@@ -11,7 +11,7 @@ import tempfile
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, auto
 from importlib.util import find_spec
 from pathlib import Path
 
@@ -73,19 +73,19 @@ DEMO_CREDENTIAL_COMMAND = [
 class SeedErrorKind(StrEnum):
     """Why seeding the demo failed: the ``kind`` of a :class:`SeedError`."""
 
-    DOCKER_EXTRA_MISSING = "docker-extra-missing"
-    DOCKER_UNAVAILABLE = "docker-unavailable"
-    DOCKER_DIR_MISSING = "docker-dir-missing"
-    DOCKER_FAILED = "docker-failed"
-    SSH_NOT_READY = "ssh-not-ready"
-    REMOTE_COMMAND_FAILED = "remote-command-failed"
-    LUKS_UNAVAILABLE = "luks-unavailable"
-    MOUNT_FAILED = "mount-failed"
-    UMOUNT_FAILED = "umount-failed"
-    FILE_OPERATION_FAILED = "file-operation-failed"
-    SEED_DIR_REUSED = "seed-dir-reused"
-    SSH_FAILED = "ssh-failed"
-    SSH_CONFIG_INVALID = "ssh-config-invalid"
+    DOCKER_EXTRA_MISSING = auto()
+    DOCKER_UNAVAILABLE = auto()
+    DOCKER_DIR_MISSING = auto()
+    DOCKER_FAILED = auto()
+    SSH_NOT_READY = auto()
+    REMOTE_COMMAND_FAILED = auto()
+    LUKS_UNAVAILABLE = auto()
+    MOUNT_FAILED = auto()
+    UMOUNT_FAILED = auto()
+    FILE_OPERATION_FAILED = auto()
+    SEED_DIR_REUSED = auto()
+    SSH_FAILED = auto()
+    SSH_CONFIG_INVALID = auto()
 
 
 # Raised before any container starts.

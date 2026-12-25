@@ -22,14 +22,14 @@ from nbkp.remote.errors import ssh_connection_errors
 class SnapshotOp(enum.StrEnum):
     """Which snapshot operation failed, carried by :class:`SnapshotOperationError`."""
 
-    CREATE = "create"
-    MKDIR = "mkdir"
-    MAKE_WRITABLE = "make-writable"
-    MAKE_READONLY = "make-readonly"
-    DELETE = "delete"
-    LIST = "list"
-    READ_LATEST = "read-latest"
-    UPDATE_LATEST = "update-latest"
+    CREATE = enum.auto()
+    MKDIR = enum.auto()
+    MAKE_WRITABLE = enum.auto()
+    MAKE_READONLY = enum.auto()
+    DELETE = enum.auto()
+    LIST = enum.auto()
+    READ_LATEST = enum.auto()
+    UPDATE_LATEST = enum.auto()
 
 
 class SnapshotOperationError(Exception):

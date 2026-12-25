@@ -16,18 +16,18 @@ class SnapshotSkipReason(enum.StrEnum):
     A skip is never a failure: failures go in the result's ``error``.
     """
 
-    NO_SNAPSHOTS = "no-snapshots"
-    NO_MAX_SNAPSHOTS = "no-max-snapshots"
-    INACTIVE = "inactive"
+    NO_SNAPSHOTS = enum.auto()
+    NO_MAX_SNAPSHOTS = enum.auto()
+    INACTIVE = enum.auto()
 
 
 class SnapshotErrorKind(enum.StrEnum):
     """How a sync failed in ``snapshots show`` / ``snapshots prune``."""
 
-    INACTIVE = "inactive"
+    INACTIVE = enum.auto()
     """Expected inactivity, fatal under ``--strictness ignore-none``."""
-    PREFLIGHT_ERRORS = "preflight-errors"
-    OPERATION_FAILED = "operation-failed"
+    PREFLIGHT_ERRORS = enum.auto()
+    OPERATION_FAILED = enum.auto()
     """Listing, reading ``latest`` or deleting a snapshot failed."""
 
 

@@ -12,7 +12,7 @@ import importlib.resources
 import os
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
+from enum import StrEnum, auto
 from pathlib import Path
 
 lazy from jinja2 import Environment, Template
@@ -113,11 +113,11 @@ def generate_script(
 class _StubKind(StrEnum):
     """Why a sync's body is not rendered."""
 
-    LOCATION_EXCLUDED = "location-excluded"
+    LOCATION_EXCLUDED = auto()
     """A volume's SSH endpoints are all at an excluded location."""
-    NO_PATH = "no-path"
+    NO_PATH = auto()
     """A disabled sync's volume has no path."""
-    ENGINE = "engine"
+    ENGINE = auto()
     """A disabled sync has an engine that scripts do not support."""
 
 

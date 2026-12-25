@@ -6,7 +6,7 @@ the operator's hints (:class:`EndpointFilter`) go in, the SSH endpoint
 chosen for each remote volume (:class:`ResolvedEndpoint`) comes out.
 """
 
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from pydantic import Field
 
@@ -16,8 +16,8 @@ from nbkp.config import ConfigModel, RemoteVolume, SshEndpoint, Volume
 class NetworkType(StrEnum):
     """Whether a host's addresses are all private (LAN, VPN) or any is public."""
 
-    PRIVATE = "private"
-    PUBLIC = "public"
+    PRIVATE = auto()
+    PUBLIC = auto()
 
 
 class EndpointFilter(ConfigModel):

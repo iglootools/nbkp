@@ -3,7 +3,7 @@
 import json
 import sys
 from collections.abc import Mapping
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from pydantic import BaseModel
 from pydantic_core import PydanticSerializationError, to_jsonable_python
@@ -14,8 +14,8 @@ from nbkp.kebab import kebab
 class OutputFormat(StrEnum):
     """How a command prints its result: Rich tables for a human, or JSON."""
 
-    HUMAN = "human"
-    JSON = "json"
+    HUMAN = auto()
+    JSON = auto()
 
 
 class NotJsonSerializableError(TypeError):

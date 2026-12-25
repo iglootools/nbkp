@@ -3,7 +3,7 @@
 import ipaddress
 import socket
 from collections.abc import Callable, Collection
-from enum import StrEnum
+from enum import StrEnum, auto
 from functools import cache, partial, reduce
 from pathlib import Path
 from typing import cast
@@ -26,7 +26,7 @@ type AddressLookupFn = Callable[[str], set[str] | None]
 class SshConfigErrorKind(StrEnum):
     """Which SSH config value nbkp could not use."""
 
-    INVALID_PORT = "invalid-port"
+    INVALID_PORT = auto()
 
 
 class SshConfigError(ValueError):

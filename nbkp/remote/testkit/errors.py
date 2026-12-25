@@ -5,7 +5,7 @@ Separated from ``docker.py``, like ``constants.py``, so that callers can catch
 them without the optional ``docker`` package installed.
 """
 
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from nbkp.kebab import kebab
 
@@ -13,9 +13,9 @@ from nbkp.kebab import kebab
 class DockerErrorKind(StrEnum):
     """Which Docker step of the harness failed."""
 
-    UNAVAILABLE = "unavailable"
-    IMAGE_BUILD_FAILED = "image-build-failed"
-    REQUEST_FAILED = "request-failed"
+    UNAVAILABLE = auto()
+    IMAGE_BUILD_FAILED = auto()
+    REQUEST_FAILED = auto()
 
 
 class DockerError(OSError):

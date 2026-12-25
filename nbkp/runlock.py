@@ -56,9 +56,9 @@ def is_run_lock_needed(*, writes: bool, mounts_drives: bool) -> bool:
 class RunLockErrorKind(enum.StrEnum):
     """Why the run lock could not be taken."""
 
-    RUN_IN_PROGRESS = "run-in-progress"
+    RUN_IN_PROGRESS = enum.auto()
     """Another process holds the lock: a run, a mount, a prune, …"""
-    RUN_LOCK_UNAVAILABLE = "run-lock-unavailable"
+    RUN_LOCK_UNAVAILABLE = enum.auto()
     """The lock file could not be created, opened or locked."""
 
 
