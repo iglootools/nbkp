@@ -359,7 +359,8 @@ syncs:
       - "+ /.bash*"
       - "+ /.gitconfig"
       - "+ /.gnupg/***"
-      - "+ /.local/bin/**"
+      - "+ /.local/"
+      - "+ /.local/bin/***"
       - "+ /.rsync-filter"
       - "+ /.ssb-src"
       - "+ /.ssh/***"
@@ -369,6 +370,7 @@ syncs:
       - "- /Movies/iMovie Library.imovielibrary/***"
       - "+ /Movies/***"
       - "+ /Music/***"
+      - "+ /Pictures/"
       - "+ /Pictures/to-upload/***"
       - "+ /Pictures/Scans/***"
       # cruft
