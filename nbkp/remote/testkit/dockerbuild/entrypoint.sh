@@ -56,16 +56,8 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     chown -R testuser:testuser "$BACKUP_PATH"
     chown -R testuser:testuser "$BTRFS_PATH"
 
-    # The LUKS-encrypted volume is disabled by default to speed up container startup (~5-10s).
-    # Tests that need LUKS trigger setup lazily via SSH
-    # (calling /setup-luks.sh), or set NBKP_LUKS_ENABLED=1 to
-    # run it at startup.
-    LUKS_ENABLED="${NBKP_LUKS_ENABLED:-0}"
-    if [ "$LUKS_ENABLED" = "1" ]; then
-        /setup-luks.sh
-    else
-        echo "0" > /srv/luks-available
-    fi
+    # Until setup-luks.sh says otherwise, at the end of this script or later.
+    echo "0" > /srv/luks-available
 fi
 
 # nbkp drives mount management through udisksctl, which talks to udisksd
@@ -98,12 +90,11 @@ for u in /usr/libexec/udisks2/udisksd /usr/lib/udisks2/udisksd; do
     [ -x "$u" ] && { "$u" & break; }
 done
 
-# udisksd enumerates block devices asynchronously after it starts, and the test harness only
-# waits for sshd, so a test that unlocks early would reach udisks before it has an object for
-# the LUKS device: the intermittent unlock failures in TestLuksLifecycle and
-# TestDiscoverCleartextDevice. setup-luks.sh waits the same way when LUKS is set up lazily.
-if [ -f /srv/luks-uuid ]; then
-    /wait-for-udisks.sh "/dev/disk/by-uuid/$(cat /srv/luks-uuid)"
+# Setting up the LUKS volume takes 5 to 10 seconds, so the tests that need it do it on
+# demand, over SSH. The demo sets NBKP_LUKS_ENABLED=1 to have it done here. It must come
+# after udisksd starts: setup-luks.sh waits until udisks knows the devices.
+if [ "${NBKP_LUKS_ENABLED:-0}" = "1" ]; then
+    /setup-luks.sh
 fi
 
 ssh-keygen -A
