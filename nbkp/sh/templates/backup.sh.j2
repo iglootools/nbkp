@@ -21,6 +21,7 @@ ${{ config_line }}
 # Preserved from nbkp run:
 #   - All 4 rsync command variants (local→local, local→remote, remote→local, remote→remote)
 #   - SSH options (port, key, -o options, proxy jumps as nested ProxyCommand hops)
+#   - One SSH connection per host for all commands but rsync
 #   - Rsync filters and filter-file support
 #   - Btrfs: snapshot creation, latest symlink, pruning
 #   - Hard-link: incremental backups via --link-dest, orphan cleanup, latest symlink,
@@ -355,6 +356,30 @@ nbkp_run_sync() {
     fi
     return 0
 }
+<% if has_remote_volume %>
+
+# --- SSH connections ---
+# The commands below share one connection per host, as in nbkp run. rsync keeps a
+# connection of its own: it runs ssh itself, not this function.
+# In /tmp, not $TMPDIR: a socket's path cannot exceed 104 characters on macOS.
+NBKP_SSH_SOCKETS="$(mktemp -d /tmp/nbkp.XXXXXX)"
+ssh() {
+    # Closed after an idle minute: during a long rsync, a router can drop an idle
+    # connection without a word, and the next command would hang on it.
+    command ssh -o ControlMaster=auto -o ControlPath="$NBKP_SSH_SOCKETS/%C" \
+        -o ControlPersist=60 "$@"
+}
+nbkp_close_connections() {
+    local socket
+    for socket in "$NBKP_SSH_SOCKETS"/*; do
+        if [ -S "$socket" ]; then
+            command ssh -o ControlPath="$socket" -O exit nbkp 2>/dev/null || true
+        fi
+    done
+    rm -rf "$NBKP_SSH_SOCKETS"
+}
+trap nbkp_close_connections EXIT
+<% endif %>
 
 # --- Sync functions ---
 <% for sync in syncs %>
