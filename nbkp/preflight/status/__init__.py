@@ -33,7 +33,6 @@ from nbkp.disks import MountCapabilities, MountToolCapabilities
 from nbkp.preflight.status.endpoint import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     DestinationEndpointStatus,
@@ -43,6 +42,7 @@ from nbkp.preflight.status.endpoint import (
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
+    StagingDiagnostics,
 )
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.status.ssh import (
@@ -69,7 +69,6 @@ __all__ = [
     "INACTIVE_SSH_ERRORS",
     "INACTIVE_SYNC_ERRORS",
     "INACTIVE_VOLUME_ERRORS",
-    "BtrfsStagingSubvolumeDiagnostics",
     "DestinationEndpointDiagnostics",
     "DestinationEndpointErrorKind",
     "DestinationEndpointStatus",
@@ -88,6 +87,7 @@ __all__ = [
     "SshEndpointStatus",
     "SshEndpointToolNeeds",
     "SshEndpointWarningKind",
+    "StagingDiagnostics",
     "SyncErrorKind",
     "SyncStatus",
     "VolumeCapabilities",

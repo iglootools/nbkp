@@ -24,11 +24,11 @@ from nbkp.snapshotengine.common import (
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshotengine.hardlink.engine import (
+from nbkp.snapshotengine.directories import (
     cleanup_orphaned_snapshots,
-    create_snapshot_dir,
     delete_snapshot,
 )
+from nbkp.snapshotengine.hardlink.engine import create_snapshot_dir
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
 from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run

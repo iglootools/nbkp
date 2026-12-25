@@ -17,13 +17,13 @@ from nbkp.config.testkit import (
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     LatestSymlinkState,
     MountCapabilities,
     SnapshotDirsDiagnostics,
     SshEndpointDiagnostics,
     SshEndpointStatus,
+    StagingDiagnostics,
     SyncErrorKind,
     SyncStatus,
     VolumeCapabilities,
@@ -144,12 +144,14 @@ def check_data(
         sentinel_exists=True,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
     )
     _usb_caps = VolumeCapabilities(
         sentinel_exists=True,
         is_btrfs_filesystem=True,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=True,
     )
 
@@ -206,6 +208,7 @@ def check_data(
                 sentinel_exists=False,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
                 mount=MountCapabilities(
                     device_present=True,
@@ -226,6 +229,7 @@ def check_data(
                 sentinel_exists=True,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
                 mount=MountCapabilities(
                     has_fstab_entry=True,
@@ -256,10 +260,10 @@ def check_data(
             endpoint_slug="usb-photos",
             sentinel_exists=True,
             endpoint_writable=True,
-            btrfs=BtrfsStagingSubvolumeDiagnostics(
-                staging_exists=True,
-                staging_is_subvolume=True,
-                staging_writable=True,
+            staging=StagingDiagnostics(
+                exists=True,
+                is_subvolume=True,
+                writable=True,
             ),
             snapshot_dirs=SnapshotDirsDiagnostics(exists=True, writable=True),
             latest=LatestSymlinkState(

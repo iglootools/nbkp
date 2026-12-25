@@ -14,7 +14,6 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     DestinationEndpointStatus,
@@ -24,6 +23,7 @@ from nbkp.preflight import (
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
+    StagingDiagnostics,
     SyncErrorKind,
     SyncStatus,
 )
@@ -100,16 +100,16 @@ def _btrfs_mount_issues_statuses(
                     endpoint_slug="dst-btrfs-mount",
                     sentinel_exists=True,
                     endpoint_writable=True,
-                    btrfs=BtrfsStagingSubvolumeDiagnostics(
-                        staging_exists=False,
-                        staging_is_subvolume=False,
+                    staging=StagingDiagnostics(
+                        exists=False,
+                        is_subvolume=False,
                     ),
                     snapshot_dirs=SnapshotDirsDiagnostics(exists=False),
                     latest=_LATEST_DEVNULL,
                 ),
                 errors=[
                     DestinationEndpointErrorKind.VOL_NOT_MOUNTED_USER_SUBVOL_RM,
-                    DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND,
+                    DestinationEndpointErrorKind.STAGING_NOT_FOUND,
                     DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
                 ],
             ),
@@ -177,6 +177,84 @@ HARDLINK_ISSUES = Scenario(
         ),
     ),
     syncs=(sync_from_laptop("hardlink-issues", "dst-hardlink"),),
+)
+
+
+def _reflink_issues_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT on one volume, and a missing
+    # staging/ on another that supports reflinks (Layer 3)
+    ext4 = volume_status(
+        config,
+        "usb-ext4",
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
+    xfs = volume_status(
+        config,
+        "usb-xfs",
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(reflinks=True),
+    )
+    return ScenarioStatuses(
+        syncs=(
+            broken_destination(
+                config,
+                shared,
+                "reflink-unsupported",
+                ext4,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-reflink-ext4",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT],
+            ),
+            broken_destination(
+                config,
+                shared,
+                "reflink-staging-missing",
+                xfs,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug="dst-reflink-xfs",
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    staging=StagingDiagnostics(exists=False),
+                    snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                    latest=_LATEST_DEVNULL,
+                ),
+                errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
+            ),
+        ),
+    )
+
+
+REFLINK_ISSUES = Scenario(
+    statuses=_reflink_issues_statuses,
+    volumes=(
+        LocalVolume(slug="usb-ext4", path="/mnt/usb-ext4"),
+        LocalVolume(slug="usb-xfs", path="/mnt/usb-xfs"),
+    ),
+    sync_endpoints=(
+        SyncEndpoint(
+            slug="dst-reflink-ext4",
+            volume="usb-ext4",
+            snapshots=SnapshotsConfig(engine="reflink"),
+        ),
+        SyncEndpoint(
+            slug="dst-reflink-xfs",
+            volume="usb-xfs",
+            snapshots=SnapshotsConfig(engine="reflink"),
+        ),
+    ),
+    syncs=(
+        sync_from_laptop("reflink-unsupported", "dst-reflink-ext4"),
+        sync_from_laptop("reflink-staging-missing", "dst-reflink-xfs"),
+    ),
 )
 
 
@@ -604,10 +682,10 @@ def _latest_snapshot_writable_statuses(
                         endpoint_slug="dst-latest-writable",
                         sentinel_exists=True,
                         endpoint_writable=True,
-                        btrfs=BtrfsStagingSubvolumeDiagnostics(
-                            staging_exists=True,
-                            staging_is_subvolume=True,
-                            staging_writable=True,
+                        staging=StagingDiagnostics(
+                            exists=True,
+                            is_subvolume=True,
+                            writable=True,
                         ),
                         snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
                         latest=LatestSymlinkState(

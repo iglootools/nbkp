@@ -117,6 +117,7 @@ def vol_status(
                 sentinel_exists=sentinel_exists,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
             ),
         )

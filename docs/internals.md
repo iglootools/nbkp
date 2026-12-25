@@ -38,6 +38,7 @@ graph, see [Architecture](./architecture.md).
   - [rclone syncs](#rclone-syncs-1)
   - [Database syncs](#database-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
+  - [Reflink snapshot operations](#reflink-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
   - [Mount management (udisks)](#mount-management-udisks)
@@ -53,7 +54,7 @@ out.
 
 ### Snapshot Lifecycle
 
-Both snapshot backends follow the same directory layout and lifecycle. Snapshot
+Every snapshot engine follows the same directory layout and lifecycle. Snapshot
 directories are named with ISO 8601 UTC timestamps (e.g.
 `2026-03-06T14:30:00.000Z`). On macOS local volumes, colons are replaced with
 hyphens (`2026-03-06T14-30-00.000Z`) because APFS/HFS+ forbids colons in
@@ -67,12 +68,29 @@ name.
     2026-03-06T14:30:00.000Z/
     2026-03-05T10:00:00.000Z/
     ...
-  staging/         (btrfs only — writable subvolume for rsync)
+  staging/         (btrfs and reflink — what the sync writes to)
 ```
 
 **Btrfs flow** — Rsync writes to a `staging/` subvolume. After a successful
 sync, a read-only btrfs snapshot is created at `snapshots/{timestamp}`, and the
 `latest` symlink is updated.
+
+**Reflink flow** — Rsync writes to a `staging/` directory. After a successful
+sync, `cp` clones it into a new `snapshots/{timestamp}/` directory: the files
+are new ones that share their data with those of `staging/`, and the filesystem
+copies a block only when one side changes it. Then `latest` is updated.
+
+- **The clone is asked for, never assumed.** GNU `cp` gets `--reflink=always`,
+  which fails where it cannot clone. macOS's `cp -c` copies the data instead,
+  without a word, so preflight refuses a filesystem not known to support it.
+- **Only tested filesystems are accepted:** xfs, btrfs, and apfs on a local
+  macOS volume (`REFLINK_FILESYSTEMS`). Preflight also asks `xfs_info` whether
+  an XFS filesystem was formatted with reflinks. Without `xfs_info` it assumes
+  so, and `cp` then fails the sync if it was not.
+- **It is not atomic,** unlike a btrfs snapshot. When `cp` fails, the partial
+  snapshot is removed, and orphan cleanup handles what an interruption leaves.
+- **The snapshots are ordinary writable directories,** as with hard links, but
+  they share data and not files: an edit in one does not reach the others.
 
 **Hard-link flow** — Rsync writes directly into a new `snapshots/{timestamp}/`
 directory, using `--link-dest` to hard-link unchanged files from the previous
@@ -88,7 +106,7 @@ demand.
 - **Snapshots newer than the one `latest` points to are left alone:** they are
   neither counted toward the limit nor deleted. Failed syncs leave them behind,
   possibly incomplete, and counting them would push complete snapshots out.
-  Orphan cleanup removes the hard-link ones.
+  Orphan cleanup removes the hard-link and reflink ones.
 - **A deletion that fails partway** still reports the snapshots already deleted:
   `pruned_paths` in `run`, `deleted` in `snapshots prune`, whose `kept` is then
   counted afresh.
@@ -101,9 +119,9 @@ demand.
   says whether restoring the flag worked; the generated script logs a warning
   when it did not.
 
-**Orphan cleanup** — Before each run, a hard-link sync removes its orphans:
-snapshot directories (`snapshots/{timestamp}/`) that a failed sync left behind.
-Which directories count as orphans depends on `latest`:
+**Orphan cleanup** — Before each run, a hard-link or reflink sync removes its
+orphans: snapshot directories (`snapshots/{timestamp}/`) that a failed sync left
+behind. Which directories count as orphans depends on `latest`:
 
 | `latest` | Orphans | Why |
 |---|---|---|
@@ -118,7 +136,8 @@ Which directories count as orphans depends on `latest`:
 - **An absent `latest` is reported by preflight** as an infrastructure error, so
   `run` never attempts such a sync. The cleanup's handling covers a link removed
   after preflight.
-- **After a failed rsync,** the new snapshot directory is removed straight away.
+- **After a failed rsync,** or a failed clone of `staging/`, the new snapshot
+  directory is removed straight away.
 - **The generated script does the same:** it removes every snapshot when
   `latest` points to `/dev/null`, fails the sync when a removal fails, and skips
   the cleanup when it cannot read `latest`.
@@ -135,7 +154,7 @@ orphan cleanup would remove every complete snapshot newer than it.
   writing, and `latest` stays where it was. The name comes before it when the
   clock is behind (a host whose clock NTP has not set yet, a manual change). It
   equals it when two runs fall within the same name resolution.
-- **The failure** is `mkdir` for hard-link, `snapshot` for btrfs.
+- **The failure** is `mkdir` for hard-link, `snapshot` for btrfs and reflink.
 - **A dry run applies the check too,** since it only reads `latest`, so it fails
   where the real run would. The generated script applies the same rule.
 
@@ -224,14 +243,14 @@ older snapshot too, without an error.
 - **The way around it** is a plain endpoint and an rsync sync from there into
   the snapshots. It costs one more full copy, so nbkp leaves the choice to the
   user rather than do it unasked.
-- **Btrfs has no such limit.** The tool works in `staging/`, and a snapshot
-  shares blocks, not files: an edit in `staging/` writes new blocks and leaves
-  the read-only snapshots as they were.
+- **Btrfs and reflink snapshots have no such limit.** The tool works in
+  `staging/`, and a snapshot shares blocks, not files: an edit in `staging/`
+  writes new blocks and leaves the snapshots as they were.
 
 ### The `latest` Symlink
 
-Snapshot-enabled syncs (btrfs and hard-link) maintain a `latest` symlink at the
-destination endpoint root. It always uses a relative target:
+Snapshot-enabled syncs maintain a `latest` symlink at the destination endpoint
+root. It always uses a relative target:
 
 - **`/dev/null`** — The canonical "no snapshot yet" marker. This is the initial
   state before the first successful sync. For hard-link syncs, `--link-dest` is
@@ -239,7 +258,7 @@ destination endpoint root. It always uses a relative target:
   snapshot directory as an orphan (see
   [Snapshot Lifecycle](#snapshot-lifecycle)). **Never point `latest` at
   `/dev/null` by hand while the endpoint holds snapshots**: the next hard-link
-  sync deletes them all.
+  or reflink sync deletes them all.
 - **`snapshots/{timestamp}`** — Points to the most recent complete snapshot.
 
 The `latest` symlink is only updated after a successful sync. If a sync fails
@@ -260,20 +279,20 @@ snapshot of the endpoint, `preflight troubleshoot` lists the endpoint's
   (`ln -sfn snapshots/<newest> latest`). If that snapshot was being written when
   a run was interrupted, point `latest` at the one before it.
 - **Point it at `/dev/null` only when there is no snapshot,** since a hard-link
-  sync deletes every snapshot while `latest` points to `/dev/null`.
+  or reflink sync deletes every snapshot while `latest` points to `/dev/null`.
 - **When the listing fails,** the suggestion shows a `<newest-snapshot>`
   placeholder to replace.
 
 ### The Run Lock
 
 Two runs writing the same destination at once would corrupt it: the second run's
-orphan cleanup deletes the snapshot the first is still writing, two btrfs syncs
-share one `staging/`, and the second run's umount pulls a drive from under the
-first. A scheduled run that is still going when the next one starts is the usual
-way to get there. Other commands do the same damage from the side: a
-`disks umount`, or the umount at the end of a `preflight check`, pulls a drive
-from under a run, and a run's umount pulls it from under a `snapshots prune`
-that is deleting snapshots on it.
+orphan cleanup deletes the snapshot the first is still writing, two btrfs or
+reflink syncs share one `staging/`, and the second run's umount pulls a drive
+from under the first. A scheduled run that is still going when the next one
+starts is the usual way to get there. Other commands do the same damage from the
+side: a `disks umount`, or the umount at the end of a `preflight check`, pulls a
+drive from under a run, and a run's umount pulls it from under a
+`snapshots prune` that is deleting snapshots on it.
 
 Every command that mounts (and so later umounts) a drive, or modifies a
 destination, therefore holds an exclusive, non-blocking `flock(2)` on
@@ -762,6 +781,8 @@ Checks include:
     requirement, to the syncs given.
 - **Btrfs readiness** — Correct filesystem type, subvolume existence, mount
   options, required directories
+- **Reflink readiness** — A filesystem that supports reflinks, a writable
+  `staging/`, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
   structure
 - **`latest` symlink validity** — It must exist and point to `/dev/null` or to
@@ -992,6 +1013,8 @@ decisions:
   isn't installed
 - `is_btrfs_filesystem` and `hardlink_supported` require `has_stat` — need
   `stat -f -c %T`
+- `reflink_supported` requires a known filesystem type, and asks `xfs_info` only
+  on XFS
 - `btrfs_user_subvol_rm` requires `has_findmnt AND is_btrfs`
 - the cleartext device discovery (`lsblk` of the LUKS container) requires
   `has_udisksctl` and a present LUKS container — can't mount/unmount/lock
@@ -1016,8 +1039,8 @@ round-trips (each check is a remote call):
 
 - `snapshot_dirs` and `latest` symlink checks only run when
   `endpoint.snapshot_mode != "none"`
-- `BtrfsStagingSubvolumeDiagnostics` only probed when `endpoint.snapshot_mode`
-  is `btrfs` (plus physical prerequisites)
+- `StagingDiagnostics` only probed when `endpoint.snapshot_mode` is `btrfs` or
+  `reflink` (plus physical prerequisites)
 
 The error interpretation layer already filters based on these same config flags,
 so these probes could theoretically always run. However, always-probing would
@@ -1173,8 +1196,8 @@ the user nbkp runs as there, without a shell.
 
 - **Directories.** `{source}` and `{destination}` are replaced in one pass, by
   the directories rsync would use: `latest/` for a source with snapshots, and
-  `staging/` for a btrfs destination, which is snapshotted once the command
-  succeeds.
+  `staging/` for a btrfs or reflink destination, which is snapshotted once the
+  command succeeds.
 - **No hard-link destination**, since the command may edit files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 - **Sentinels.** rsync is told not to touch them. A command that mirrors a
@@ -1437,7 +1460,7 @@ What is retried, and when:
 | A mount or umount step | Its connection drops during an `udisksctl` action, or udisksd exits before answering one ("Message recipient disconnected from message bus") | 3 in all, from the device detection, after 1 s then 3 s |
 | Any remote command on a reused connection | The connection proves dead before the command starts | 2 in all, at once, on a new connection |
 | An `udisksctl` action | udisks has not caught up with udev yet ("looking up object", "no such interface", "is not a mountable filesystem") | Up to 20, 0.5 s apart, settling udev before each |
-| A hard-link snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
+| A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 
 **Only a host that has answered is retried.** A connection that fails while the
 host has not answered during this run is not retried: that host is most likely
@@ -1492,7 +1515,8 @@ does on their system.
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
-| `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links) |
+| `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
+| `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
 | `stat -c %i <path>` | Check btrfs subvolume (inode == 256) |
 | `btrfs property get <snapshot> ro` | Check that the snapshot `latest` points to is still read-only |
@@ -1562,6 +1586,15 @@ All run by `mirror.sh`, on the host of the volumes:
 | `btrfs property set <snapshot> ro false` | Make snapshot writable (for deletion) |
 | `btrfs property set <snapshot> ro true` | Make snapshot read-only again when its deletion fails |
 | `btrfs subvolume delete <snapshot>` | Delete snapshot |
+
+### Reflink snapshot operations
+
+| Command | Purpose |
+|---|---|
+| `mkdir <snapshots/timestamp>` | Create snapshot directory (fails if it already exists) |
+| `cp -a --reflink=always <staging>/. <snapshots/timestamp>/` | Clone the files of `staging/` into it |
+| `/bin/cp -cpR <staging>/. <snapshots/timestamp>/` | The same on a local macOS volume. The full path keeps a GNU `cp` in the `PATH` out of the way |
+| `rm -rf <snapshot>` | Delete snapshot directory (remote only; local uses Python `shutil.rmtree`) |
 
 ### Hard-link snapshot operations
 

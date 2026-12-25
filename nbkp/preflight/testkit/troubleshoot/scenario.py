@@ -99,6 +99,7 @@ def healthy_caps(
     *,
     btrfs: bool | None = False,
     hardlinks: bool = True,
+    reflinks: bool = False,
     subvol_rm: bool = False,
 ) -> VolumeCapabilities:
     """Capabilities of a mounted volume whose sentinel is present."""
@@ -106,6 +107,7 @@ def healthy_caps(
         sentinel_exists=True,
         is_btrfs_filesystem=btrfs,
         hardlink_supported=hardlinks,
+        reflink_supported=reflinks,
         btrfs_user_subvol_rm=subvol_rm,
     )
 

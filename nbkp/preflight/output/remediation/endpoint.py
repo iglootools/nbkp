@@ -7,6 +7,7 @@ Sentinels, directories, snapshot layouts and ``latest``.
 from nbkp.config import (
     LocalVolume,
     RemoteVolume,
+    SnapshotMode,
     SyncEndpoint,
 )
 from nbkp.config.output import endpoint_path
@@ -110,7 +111,13 @@ def format_destination_endpoint_error_fix(
         ):
             return _destination_layout_fix(error, dst_vol, path, endpoint.slug, ctx)
         case _:
-            return _destination_snapshot_backend_fix(error, dst_vol, path, ctx)
+            return _destination_snapshot_backend_fix(
+                error,
+                dst_vol,
+                path,
+                endpoint.snapshot_mode,
+                ctx,
+            )
 
 
 def format_destination_endpoint_warning_fix(
@@ -223,6 +230,7 @@ def _destination_snapshot_backend_fix(
     error: DestinationEndpointErrorKind,
     vol: LocalVolume | RemoteVolume,
     path: str,
+    snapshot_mode: SnapshotMode,
     ctx: TroubleshootContext,
 ) -> Lines:
     staging = f"{path}/{STAGING_DIR}"
@@ -256,7 +264,9 @@ def _destination_snapshot_backend_fix(
                     " once the next sync has succeeded.",
                 ),
             ]
-        case DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND:
+        case DestinationEndpointErrorKind.STAGING_NOT_FOUND if snapshot_mode != "btrfs":
+            return mkdir_lines(vol, staging, ctx)
+        case DestinationEndpointErrorKind.STAGING_NOT_FOUND:
             # Endpoint dir is expected to be user-writable by this point
             # (fixed via NOT_WRITABLE if needed), so subvolume create runs
             # without sudo (kernel 5.8+).
@@ -269,7 +279,7 @@ def _destination_snapshot_backend_fix(
                     ),
                 ),
             ]
-        case DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE:
+        case DestinationEndpointErrorKind.STAGING_NOT_WRITABLE:
             return [
                 format_line(
                     FIX,
@@ -314,6 +324,21 @@ def _destination_snapshot_backend_fix(
                     "The destination filesystem does not support hard links (e.g."
                     " FAT/exFAT). Use a filesystem like ext4, xfs, or btrfs, or use"
                     " `engine: btrfs` in its `snapshots` on a btrfs volume.",
+                ),
+            ]
+        case DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT:
+            return [
+                format_line(
+                    FIX,
+                    "Files cannot be cloned on the destination filesystem. nbkp takes"
+                    " reflink snapshots on XFS, btrfs and APFS (local volumes on a Mac"
+                    " only). An XFS filesystem formatted without reflinks has to be"
+                    " reformatted to gain them.",
+                ),
+                format_line(
+                    FIX,
+                    "Move the destination to such a volume, or set"
+                    " `engine: hard-link` in its `snapshots` instead.",
                 ),
             ]
         case _:

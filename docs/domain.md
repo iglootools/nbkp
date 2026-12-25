@@ -137,7 +137,7 @@ run and unmounts and locks it afterwards. See
 ### Sync Endpoint
 
 *A specific directory inside a volume*: a `(volume, subdir)` pair plus an
-optional **snapshot mode** (`btrfs` or `hard-link`).
+optional **snapshot mode** (`btrfs`, `reflink` or `hard-link`).
 
 Sync endpoints are the nodes of the backup graph. Two invariants keep that graph
 unambiguous:
@@ -365,20 +365,21 @@ copies, each a complete browsable directory tree:
     2026-03-05T10:00:00.000Z/
 ```
 
-Two interchangeable backends trade portability against efficiency:
+Three interchangeable engines trade portability against efficiency:
 
-| | **btrfs** | **hard-link** |
-|---|---|---|
-| Filesystem | btrfs only | any with hard links (ext4, xfs, btrfs, … — not FAT/exFAT) |
-| Mechanism | rsync into a `staging` subvolume, then an atomic read-only copy-on-write snapshot | rsync into a new directory, hard-linking unchanged files to the previous snapshot (`--link-dest`) |
-| Cost of an unchanged file | shared blocks | a hard link (one inode, no data) |
+| | **btrfs** | **reflink** | **hard-link** |
+|---|---|---|---|
+| Filesystem | btrfs only | xfs, btrfs, and apfs on a local macOS volume | any with hard links (ext4, xfs, btrfs, … — not FAT/exFAT) |
+| Mechanism | rsync into a `staging` subvolume, then an atomic read-only copy-on-write snapshot | rsync into a `staging` directory, then a copy of it whose files share their data with the originals (`cp --reflink`) | rsync into a new directory, hard-linking unchanged files to the previous snapshot (`--link-dest`) |
+| Cost of an unchanged file | shared blocks | shared blocks, and an inode | a hard link (one inode, no data) |
 
-Concepts common to both:
+Concepts common to all:
 
 - **`latest`** points to the newest *complete* snapshot and moves only after a
   sync succeeds. A failed sync never changes what `latest` designates. Before
-  the first success it points to `/dev/null`, and a hard-link sync then treats
-  every snapshot directory as the leftover of a failed run and deletes it.
+  the first success it points to `/dev/null`, and a hard-link or reflink sync
+  then treats every snapshot directory as the leftover of a failed run and
+  deletes it.
 - **Snapshots as sources** — a downstream sync reading from a snapshot-enabled
   endpoint reads `latest`, so it always sees a consistent, completed backup,
   never one half-written. Within a run, [failure propagation](#the-backup-graph)

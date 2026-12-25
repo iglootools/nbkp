@@ -25,11 +25,13 @@ from nbkp.fsprotocol import (
     LATEST_LINK,
     NEAREST_DIR_SEARCHABLE_SCRIPT,
     NO_HARDLINK_FILESYSTEMS,
+    REFLINK_FILESYSTEMS,
     SNAPSHOTS_DIR,
     SOURCE_SENTINEL,
     STAGING_DIR,
     UNSEARCHABLE_EXIT,
     VOLUME_SENTINEL,
+    XFS_REFLINK_DISABLED_SCRIPT,
 )
 from nbkp.sh.commands import (
     BROKEN,
@@ -47,6 +49,7 @@ from nbkp.sh.spec import SyncSpec
 # Tools the snapshot steps run on the destination host.
 _BTRFS_TOOLS = ("btrfs", "stat", "findmnt", "readlink", "ls", "ln")
 _HARD_LINK_TOOLS = ("stat", "readlink", "ls", "ln", "mkdir", "rm")
+_REFLINK_TOOLS = (*_HARD_LINK_TOOLS, "cp")
 
 
 def build_preflight_block(spec: SyncSpec) -> str:
@@ -248,7 +251,21 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
                     spec,
                 ),
             ]
-        case _:
+        case "reflink":
+            return [
+                *_tool_checks(_REFLINK_TOOLS, spec),
+                *_reflink_support_checks(spec),
+                *_staging_checks(spec),
+                *_snapshot_dir_checks(spec),
+                *_latest_checks(
+                    spec.dst_vol,
+                    spec.dst_path,
+                    "destination",
+                    "NBKP_DST_LATEST",
+                    spec,
+                ),
+            ]
+        case "none":
             return []
 
 
@@ -274,20 +291,27 @@ def _btrfs_checks(spec: SyncSpec) -> list[str]:
             " user_subvol_rm_allowed",
             BROKEN,
         ),
-        guard(
-            _test(vol, ["-d", staging], spec),
-            f"destination {STAGING_DIR}/ directory not found ({staging})",
-            BROKEN,
-        ),
-        guard(
-            _test(vol, ["-w", staging], spec),
-            f"destination {STAGING_DIR}/ directory not writable ({staging})",
-            BROKEN,
-        ),
+        *_staging_checks(spec),
         # A btrfs subvolume root always has inode number 256.
         guard(
             f"[ {inode} = 256 ]",
             f"destination {STAGING_DIR}/ is not a btrfs subvolume ({staging})",
+            BROKEN,
+        ),
+    ]
+
+
+def _staging_checks(spec: SyncSpec) -> list[str]:
+    staging = spec.staging_dir
+    return [
+        guard(
+            _test(spec.dst_vol, ["-d", staging], spec),
+            f"destination {STAGING_DIR}/ directory not found ({staging})",
+            BROKEN,
+        ),
+        guard(
+            _test(spec.dst_vol, ["-w", staging], spec),
+            f"destination {STAGING_DIR}/ directory not writable ({staging})",
             BROKEN,
         ),
     ]
@@ -314,9 +338,9 @@ def _latest_readonly_warning(spec: SyncSpec) -> str:
     )
 
 
-def _hardlink_support_checks(spec: SyncSpec) -> list[str]:
+def _filesystem_type_checks(spec: SyncSpec) -> list[str]:
     """
-    Reject FAT/exFAT, and a filesystem whose type cannot be read (as in run).
+    Read the filesystem type into ``$NBKP_DST_FS_TYPE``, which must be known.
 
     BSD ``stat`` cannot print the type, so a local volume under macOS reads it
     with ``nbkp_macos_fs_type`` (``df`` and ``mount``), as run's preflight does.
@@ -330,7 +354,6 @@ def _hardlink_support_checks(spec: SyncSpec) -> list[str]:
             spec.resolved_endpoints,
         )
     )
-    rejected = "|".join(NO_HARDLINK_FILESYSTEMS)
     return [
         f"NBKP_DST_FS_TYPE={fs_type}",
         guard(
@@ -339,9 +362,41 @@ def _hardlink_support_checks(spec: SyncSpec) -> list[str]:
             f" {spec.dst_vol_path}",
             BROKEN,
         ),
+    ]
+
+
+def _hardlink_support_checks(spec: SyncSpec) -> list[str]:
+    """Reject FAT/exFAT, and a filesystem whose type cannot be read (as in run)."""
+    rejected = "|".join(NO_HARDLINK_FILESYSTEMS)
+    return [
+        *_filesystem_type_checks(spec),
         guard(
             f"! nbkp_matches \"$NBKP_DST_FS_TYPE\" '{rejected}'",
             f"destination volume {spec.dst_vol_path} does not support hard links",
+            BROKEN,
+        ),
+    ]
+
+
+def _reflink_support_checks(spec: SyncSpec) -> list[str]:
+    """Reject a filesystem that cannot clone files, as ``nbkp preflight`` does."""
+    accepted = "|".join(REFLINK_FILESYSTEMS)
+    xfs_disabled = vol_cmd(
+        spec.dst_vol,
+        ["sh", "-c", XFS_REFLINK_DISABLED_SCRIPT, "sh", spec.dst_vol_path],
+        spec.resolved_endpoints,
+    )
+    message = f"destination volume {spec.dst_vol_path} does not support reflinks"
+    return [
+        *_filesystem_type_checks(spec),
+        guard(
+            f"nbkp_matches \"$NBKP_DST_FS_TYPE\" '{accepted}'",
+            message,
+            BROKEN,
+        ),
+        guard(
+            f'[ "$NBKP_DST_FS_TYPE" != xfs ] || ! {xfs_disabled}',
+            f"{message}: it was formatted without them",
             BROKEN,
         ),
     ]

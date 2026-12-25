@@ -86,8 +86,7 @@ rsync only.
   of URLs or every repository below a directory, except in the folders you
   exclude
   - A mirror has every branch, tag and other ref with their history, and only
-    fetches what changed. Snapshots, btrfs or hard-link, keep what was rewritten
-    or deleted since
+    fetches what changed. Snapshots keep what was rewritten or deleted since
   - The mirror of a repository that is gone is kept, and reported
   - A server that does not answer makes the sync inactive, like an absent drive
   - Your own git setup signs in, or a token from the credential provider, which
@@ -113,7 +112,7 @@ rsync only.
 - **Command syncs**: where rsync is not the right tool, a sync runs a command of
   yours instead (`type: command`), between two endpoints of one host, or from or
   to somewhere nbkp does not manage. It takes part in availability checks,
-  ordering, btrfs snapshots and reports like any other sync
+  ordering, btrfs or reflink snapshots and reports like any other sync
   - Passwords and tokens it needs come from the credential provider, such as the
     system keyring (`credentials`). They reach only that command, are never on a
     command line, and are masked in its output
@@ -121,9 +120,17 @@ rsync only.
 ## Snapshots
 
 Each sync can optionally maintain point-in-time snapshots of the destination.
-Two snapshot backends are supported: btrfs (for btrfs filesystems) and hard-link
-(for any filesystem with hard-link support). Both provide space-efficient
-incremental history with automatic pruning.
+Three snapshot engines are supported. Each keeps a space-efficient incremental
+history with automatic pruning, and the filesystem of the destination decides
+which one to use:
+
+| Filesystem | Engine | Why |
+|---|---|---|
+| btrfs | `btrfs` | Its own snapshots: instant, read-only, and they share unchanged data |
+| XFS | `reflink` | Files that share their data. XFS formatted with xfsprogs before 5.1 (2019) usually lacks it: use `hard-link` there |
+| APFS, on a drive of the Mac that runs nbkp | `reflink` | As on XFS |
+| ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
+| FAT, exFAT | none | No way to share files: use a plain destination |
 
 - **A complete copy at every step of the graph**: a sync that fails halfway
   leaves a plain directory half-updated, but not the last snapshot, which is
@@ -131,6 +138,16 @@ incremental history with automatic pruning.
   that copy may be the only one
 - **Btrfs snapshots**: rsync to staging area, then create read-only btrfs
   snapshot with `latest` symlink
+- **Reflink snapshots**: rsync to staging area, then copy it to a new snapshot
+  with `cp`, whose files share their data with the originals until one side
+  changes. Unlike with hard links, editing a file in one snapshot leaves the
+  others as they were. What it costs:
+  - Every file is created anew in every snapshot, without its data. With
+    millions of files, that takes time, and some space of its own.
+  - A file that changed is stored again whole, as with hard links, since rsync
+    writes a new file. For large files that change a little, such as disk
+    images, `extra-options: ["--inplace", "--no-whole-file"]` stores only the
+    parts that changed.
 - **Hard-link snapshots**: rsync with `--link-dest` for space-efficient
   incremental snapshots on any filesystem supporting hard links (ext4, xfs,
   btrfs, etc.). How the filesystem type is read:
@@ -140,8 +157,8 @@ incremental history with automatic pruning.
   - On a local macOS volume, with `df` and `mount` instead.
 - **Not every sync can write straight into hard-link snapshots**: rclone and
   command syncs cannot, because an older snapshot could change with the new one.
-  Give them btrfs snapshots, or a plain directory that an rsync sync then copies
-  into the snapshots. See
+  Give them btrfs or reflink snapshots, or a plain directory that an rsync sync
+  then copies into the snapshots. See
   [what works with which sync](config-reference.md#which-syncs-can-write-into-snapshots)
   and
   [why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots).
@@ -277,6 +294,8 @@ filesystem capabilities match the configured snapshot mode.
   sync (`available-when`), and skips the sync when it does not
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
+- **Reflink readiness**: a filesystem that supports reflinks, required
+  directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
   structure
 - **Orphan detection**: warns about SSH endpoints, volumes, and sync endpoints
@@ -323,9 +342,9 @@ embedding scripts alongside the data they protect.
 - **Runtime flags**: generated scripts support `--dry-run`, `--progress`,
   `--strictness` and `--help`, and exit with `nbkp run`'s codes (2 on a usage
   error)
-- **Full feature parity for rsync syncs**: rsync, SSH options, filters, btrfs
-  snapshots, hard-link snapshots, pre-flight checks (sentinels gate syncs
-  exactly as in `run`), strictness, dependency ordering, failure propagation
+- **Full feature parity for rsync syncs**: rsync, SSH options, filters,
+  snapshots with every engine, pre-flight checks (sentinels gate syncs exactly
+  as in `run`), strictness, dependency ordering, failure propagation
 - **Only rsync syncs yet**: a config with an enabled sync of another type is
   refused, naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy

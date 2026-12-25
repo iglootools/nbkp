@@ -30,7 +30,7 @@ def _placeholder_paths(sync: CommandSyncConfig, config: Config) -> dict[str, str
     Return the directory that replaces each placeholder.
 
     The source is read from ``latest/`` when it has snapshots, and the destination
-    written in ``staging/`` when btrfs snapshots are taken of it, as rsync does.
+    written in ``staging/`` when snapshots are taken of it, as rsync does.
     """
     source = config.source_endpoint(sync)
     destination = config.destination_endpoint(sync)
@@ -53,11 +53,7 @@ def _placeholder_paths(sync: CommandSyncConfig, config: Config) -> dict[str, str
                             config.volumes[destination.volume],
                             destination.subdir,
                         ),
-                        *(
-                            [STAGING_DIR]
-                            if destination.snapshot_mode == "btrfs"
-                            else []
-                        ),
+                        *([STAGING_DIR] if destination.has_staging else []),
                     ],
                 ),
             }

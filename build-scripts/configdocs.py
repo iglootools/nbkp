@@ -195,13 +195,13 @@ Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs` | `hard-link` |
-|---|---|---|
-| `rsync` | yes | yes |
-| `git`, `github` | yes | yes |
-| `database` | yes | yes, but each snapshot takes the space of full dumps |
-| `rclone` | yes | no |
-| `command` | yes | no |
+| Sync `type` | `btrfs` | `reflink` | `hard-link` |
+|---|---|---|---|
+| `rsync` | yes | yes | yes |
+| `git`, `github` | yes | yes | yes |
+| `database` | yes | yes | yes, but each snapshot takes the space of full dumps |
+| `rclone` | yes | yes | no |
+| `command` | yes | yes | no |
 
 Hard-link snapshots share the files that did not change, so a tool that edits a file
 in place would change the older snapshots too. nbkp refuses a configuration where that
@@ -274,7 +274,7 @@ syncs:
     lower case differ.
   - A mirror made before you excluded its repository is kept, as if it were gone.
 - **A mirror follows its repository**, deleted branches and rewritten history included.
-  Use a destination with snapshots, btrfs or hard-link, to keep what was there before.
+  Use a destination with snapshots to keep what was there before.
 - **The mirror of a repository that is gone is kept**, and the run says so: delete it
   yourself once you do not want it.
 - **One repository that fails does not stop the others**, but the sync then fails.
@@ -487,8 +487,8 @@ syncs:
 - **No shell runs it**: a pipe, a `*` or a `$VARIABLE` means nothing. For those, make
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
-  **`{destination}`** becomes `staging/` when it has btrfs snapshots. A destination
-  with hard-link snapshots is refused: see
+  **`{destination}`** becomes `staging/` when it has btrfs or reflink snapshots. A
+  destination with hard-link snapshots is refused: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
   files alone: the sync fails when one is gone afterwards.

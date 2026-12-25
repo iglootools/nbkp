@@ -19,9 +19,8 @@ from nbkp.snapshotengine.common import (
     prune_oldest_snapshots,
     update_latest_symlink,
 )
-from nbkp.snapshotengine.engines import deletion_of
+from nbkp.snapshotengine.engines import creation_of, deletion_of
 from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.sync.modes.btrfs import check_btrfs_snapshot, take_btrfs_snapshot
 from nbkp.sync.modes.common import (
     RunContext,
     Transfer,
@@ -29,11 +28,12 @@ from nbkp.sync.modes.common import (
     transfer_succeeded,
 )
 from nbkp.sync.modes.hardlink import (
-    clean_up_orphans,
     discard_snapshot_dir,
     make_snapshot_dir,
     name_snapshot_dir,
 )
+from nbkp.sync.modes.orphans import clean_up_orphans
+from nbkp.sync.modes.staging import check_snapshot, take_snapshot
 from nbkp.sync.modes.transfer import transfer_step
 from nbkp.sync.plan import SyncPlan, SyncStep, SyncStepKind, TransferTarget
 from nbkp.sync.results import (
@@ -104,14 +104,14 @@ class SyncSteps(Protocol):
     def create_snapshot(
         self,
         sync: SyncConfig,
-        latest: Snapshot | None,
+        plan: SyncPlan,
         ctx: RunContext,
     ) -> str | None:
         """
-        Snapshot ``staging/`` read-only, and return its path; ``None`` when previewed.
+        Snapshot ``staging/``, and return its path; ``None`` when previewed.
 
         Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
-        snapshot would not come after *latest*, or cannot be taken.
+        snapshot would not come after *plan*'s ``latest``, or cannot be taken.
         """
         ...
 
@@ -184,10 +184,13 @@ class _Executing:
     def create_snapshot(
         self,
         sync: SyncConfig,
-        latest: Snapshot | None,
+        plan: SyncPlan,
         ctx: RunContext,
     ) -> str | None:
-        return take_btrfs_snapshot(sync, latest, ctx)
+        create = creation_of(plan.snapshot_mode)
+        if create is None:
+            raise PlanStepOrderError(sync.slug, SyncStepKind.CREATE_SNAPSHOT)
+        return take_snapshot(sync, create, plan.latest, ctx)
 
     def update_latest(
         self,
@@ -284,11 +287,11 @@ class _Previewing:
     def create_snapshot(
         self,
         sync: SyncConfig,
-        latest: Snapshot | None,
+        plan: SyncPlan,
         ctx: RunContext,
     ) -> str | None:
-        """Check that the snapshot would come after *latest*: the check only reads."""
-        check_btrfs_snapshot(sync, latest, ctx)
+        """Check that it would come after ``latest``: the check only reads."""
+        check_snapshot(sync, plan.latest, ctx)
         return None
 
     def update_latest(
@@ -481,7 +484,7 @@ def _create_snapshot(
 ) -> _Progress | SyncResult:
     transfer = _done_transfer(sync, progress, SyncStepKind.CREATE_SNAPSHOT)
     try:
-        snapshot_path = steps.create_snapshot(sync, plan.latest, ctx)
+        snapshot_path = steps.create_snapshot(sync, plan, ctx)
     except SnapshotOperationError as e:
         return failed_after_transfer(sync, transfer, SyncFailureKind.SNAPSHOT, e)
     else:

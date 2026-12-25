@@ -33,9 +33,11 @@ from nbkp.preflight.status.endpoint import (
     DestinationEndpointStatus,
     DestinationEndpointWarningKind,
     LatestSymlinkState,
+    SnapshotDirsDiagnostics,
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
+    StagingDiagnostics,
 )
 from nbkp.preflight.status.ssh import (
     INACTIVE_SSH_ERRORS,
@@ -151,6 +153,7 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
         sentinel_exists=True,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
     )
     src_vs, dst_vs = (
@@ -408,6 +411,7 @@ _BTRFS_CAPS = VolumeCapabilities(
     sentinel_exists=True,
     is_btrfs_filesystem=True,
     hardlink_supported=True,
+    reflink_supported=False,
     btrfs_user_subvol_rm=True,
 )
 
@@ -521,6 +525,7 @@ class TestFsTypeUnknown:
                     sentinel_exists=True,
                     is_btrfs_filesystem=None,
                     hardlink_supported=True,
+                    reflink_supported=False,
                     btrfs_user_subvol_rm=False,
                 ),
             ),
@@ -562,3 +567,82 @@ class TestDisabledSyncNeverFatal:
 
     def test_expected_inactive(self) -> None:
         assert self._disabled()["s"].is_expected_inactive() is True
+
+
+class TestReflinkDestination:
+    """What a destination with reflink snapshots needs of its volume."""
+
+    def _errors(
+        self,
+        *,
+        reflinks: bool | None,
+        staging: StagingDiagnostics | None = None,
+    ) -> list[DestinationEndpointErrorKind]:
+        endpoint = SyncEndpoint(
+            slug="ep",
+            volume="dst",
+            snapshots=SnapshotsConfig(engine="reflink"),
+        )
+        volume_status = VolumeStatus(
+            slug="dst",
+            config=LocalVolume(slug="dst", path="/mnt/dst"),
+            ssh_endpoint_status=_ssh(SshEndpointDiagnostics(host_tools=_TOOLS)),
+            diagnostics=VolumeDiagnostics(
+                capabilities=VolumeCapabilities(
+                    sentinel_exists=True,
+                    is_btrfs_filesystem=False,
+                    hardlink_supported=True,
+                    reflink_supported=reflinks,
+                    btrfs_user_subvol_rm=False,
+                ),
+            ),
+            errors=[],
+        )
+        diagnostics = DestinationEndpointDiagnostics(
+            endpoint_slug="ep",
+            sentinel_exists=True,
+            endpoint_writable=True,
+            staging=staging,
+            snapshot_dirs=SnapshotDirsDiagnostics(exists=True, writable=True),
+            latest=LatestSymlinkState(exists=True, raw_target="/dev/null"),
+        )
+        return DestinationEndpointStatus.from_diagnostics(
+            endpoint,
+            volume_status,
+            diagnostics,
+        ).errors
+
+    @pytest.mark.parametrize(
+        ("reflinks", "error"),
+        [
+            (False, DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT),
+            (None, DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN),
+        ],
+    )
+    def test_a_filesystem_not_known_to_support_reflinks_is_refused(
+        self,
+        reflinks: bool | None,  # noqa: FBT001 -- a parametrized case
+        error: DestinationEndpointErrorKind,
+    ) -> None:
+        assert self._errors(reflinks=reflinks) == [error]
+
+    @pytest.mark.parametrize(
+        ("exists", "writable", "errors"),
+        [
+            (True, True, []),
+            (True, False, [DestinationEndpointErrorKind.STAGING_NOT_WRITABLE]),
+            (False, None, [DestinationEndpointErrorKind.STAGING_NOT_FOUND]),
+        ],
+    )
+    def test_staging_is_an_ordinary_writable_directory(
+        self,
+        exists: bool,  # noqa: FBT001 -- a parametrized case
+        writable: bool | None,  # noqa: FBT001 -- a parametrized case
+        errors: list[DestinationEndpointErrorKind],
+    ) -> None:
+        staging = StagingDiagnostics(
+            exists=exists,
+            is_subvolume=None,
+            writable=writable,
+        )
+        assert self._errors(reflinks=True, staging=staging) == errors

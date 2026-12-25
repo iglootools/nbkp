@@ -51,11 +51,11 @@ class SyncFailureKind(StrEnum):
     MKDIR = "mkdir"
     """The hard-link snapshot directory could not be created."""
     SNAPSHOT = "snapshot"
-    """The btrfs snapshot could not be taken."""
+    """The snapshot of ``staging/`` could not be taken."""
     SYMLINK = "symlink"
     """The ``latest`` symlink could not be updated."""
     ORPHAN_CLEANUP = "orphan-cleanup"
-    """A failed sync's hard-link snapshot could not be removed, so no new one was
+    """A failed sync's half-written snapshot could not be removed, so no new one was
     made: moving ``latest`` past it would make it pass for a complete snapshot."""
 
     # SKIPPED: preflight kept the sync from running.
@@ -139,7 +139,7 @@ class SyncWarningKind(StrEnum):
     """What went wrong without failing the sync."""
 
     ORPHAN_CLEANUP = "orphan-cleanup"
-    """Orphaned hard-link snapshots could not be looked for, because ``latest`` is
+    """Orphaned snapshots could not be looked for, because ``latest`` is
     absent or the listing failed. A deletion that fails is a failure instead."""
     PRUNE = "prune"
     """Best-effort: old snapshots could not be pruned."""

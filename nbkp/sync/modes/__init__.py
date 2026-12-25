@@ -1,8 +1,9 @@
 """
-The sync modes: plain, hard-link snapshots and btrfs snapshots.
+The sync modes: plain, or into snapshots, whichever engine takes them.
 
-Every sync carries out its plan through :mod:`.steps`; :mod:`.btrfs` and
-:mod:`.hardlink` hold each snapshot mode's own steps.
+Every sync carries out its plan through :mod:`.steps`; :mod:`.staging` holds the steps
+of the engines that snapshot ``staging/``, and :mod:`.hardlink` those of hard-link
+snapshots, which the sync writes into directly.
 """
 
 from nbkp.sync.modes.common import RsyncRunner, RunContext

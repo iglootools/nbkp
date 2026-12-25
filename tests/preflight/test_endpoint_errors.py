@@ -54,6 +54,7 @@ def _vol_status() -> VolumeStatus:
                 sentinel_exists=True,
                 is_btrfs_filesystem=False,
                 hardlink_supported=True,
+                reflink_supported=False,
                 btrfs_user_subvol_rm=False,
             ),
         ),

@@ -189,6 +189,7 @@ def plan_syncs(
             config,
             options.resolved_endpoints,
             prune=options.prune,
+            platform=options.platform,
         )
         for slug, status in select_syncs(sync_statuses, options).items()
         if status.active

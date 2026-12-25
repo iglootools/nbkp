@@ -19,7 +19,7 @@ SOURCE_SENTINEL = ".nbkp-src"
 #: Sentinel file placed at a destination endpoint to confirm it is ready.
 DESTINATION_SENTINEL = ".nbkp-dst"
 
-#: Directory name that holds timestamped snapshots (both btrfs and hard-link).
+#: Directory name that holds timestamped snapshots (whichever engine takes them).
 SNAPSHOTS_DIR = "snapshots"
 
 #: Symlink name that points to the most recent complete snapshot.
@@ -28,7 +28,7 @@ LATEST_LINK = "latest"
 #: Canonical symlink target meaning "no snapshot yet".
 DEVNULL_TARGET = "/dev/null"
 
-#: Directory name used as the btrfs staging subvolume for rsync writes.
+#: Directory name syncs write into when the engine snapshots what they wrote.
 STAGING_DIR = "staging"
 
 #: Shell script run as ``sh -c NEAREST_DIR_SEARCHABLE_SCRIPT sh <path>`` after
@@ -50,6 +50,20 @@ UNSEARCHABLE_EXIT = 3
 #: Filesystem types (as reported by ``stat -f -c %T``) that cannot hold hard links,
 #: so hard-link snapshots are rejected on them.
 NO_HARDLINK_FILESYSTEMS = ("vfat", "msdos", "exfat")
+
+#: Filesystem types (``stat -f -c %T``, or macOS's ``mount``) on which nbkp's reflink
+#: snapshots are tested. Any other is refused: on macOS ``cp`` would silently copy the
+#: data, and elsewhere it would fail only once the whole transfer is done.
+REFLINK_FILESYSTEMS = ("apfs", "btrfs", "xfs")
+
+#: Shell script run as ``sh -c XFS_REFLINK_DISABLED_SCRIPT sh <path>``: exit 0 when the
+#: XFS filesystem at *path* was formatted without reflink support, as it was by default
+#: before xfsprogs 5.1. Any other exit means it has it, or that nobody can tell
+#: (``xfs_info`` is missing). ``xfs_info`` is in a directory Debian leaves out of a
+#: normal user's ``PATH``.
+XFS_REFLINK_DISABLED_SCRIPT = (
+    'PATH="$PATH:/usr/sbin:/sbin"; xfs_info "$1" 2>/dev/null | grep -q "reflink=0"'
+)
 
 
 def format_snapshot_name(now: datetime, *, macos_local: bool = False) -> str:

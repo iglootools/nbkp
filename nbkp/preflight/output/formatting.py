@@ -106,6 +106,7 @@ def format_capabilities(caps: VolumeCapabilities | None) -> Text:
             (caps.sentinel_exists, "sentinel"),
             (caps.is_btrfs_filesystem, "btrfs-fs"),
             (caps.hardlink_supported, "hardlink"),
+            (caps.reflink_supported, "reflink"),
             (caps.btrfs_user_subvol_rm, "user_subvol_rm"),
             *(mount_capability_items(caps.mount) if caps.mount is not None else []),
         ]

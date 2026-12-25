@@ -19,7 +19,7 @@ def resolve_source_path(
     """
     Return the path an engine reads the source from.
 
-    When the source endpoint has snapshots configured (btrfs or hard-link), that is the
+    When the source endpoint has snapshots, whichever engine takes them, that is the
     ``latest/`` directory rather than the endpoint's own. For hard-link snapshots,
     ``latest`` is a symlink: rsync's trailing slash causes it to follow the symlink and
     copy the target's contents.

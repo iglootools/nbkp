@@ -10,11 +10,11 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.preflight import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
     LatestSymlinkState,
     SnapshotDirsDiagnostics,
+    StagingDiagnostics,
     SyncErrorKind,
     SyncStatus,
 )
@@ -108,9 +108,9 @@ def _btrfs_not_detected_statuses(
                     endpoint_slug="dst-btrfs-detect",
                     sentinel_exists=True,
                     endpoint_writable=True,
-                    btrfs=BtrfsStagingSubvolumeDiagnostics(
-                        staging_exists=True,
-                        staging_is_subvolume=False,
+                    staging=StagingDiagnostics(
+                        exists=True,
+                        is_subvolume=False,
                     ),
                     snapshot_dirs=SnapshotDirsDiagnostics(exists=True, writable=True),
                     latest=LatestSymlinkState(exists=True, raw_target="/dev/null"),

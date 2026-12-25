@@ -20,6 +20,8 @@ first config and run it.
 - rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
+- `xfsprogs` (only if using reflink snapshots on XFS), so that preflight can
+  tell whether the filesystem supports them
 - git and ssh (only for git and GitHub syncs), on the host that holds their
   destination
 - [rclone](https://rclone.org/install/) (only for rclone syncs), on the host

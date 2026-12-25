@@ -1,20 +1,22 @@
-"""Btrfs snapshot sync: a read-only snapshot of ``staging/`` once rsync filled it."""
+"""Snapshots taken of ``staging/`` once the sync filled it."""
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import Snapshot
-from nbkp.snapshotengine.btrfs.engine import create_snapshot
-from nbkp.snapshotengine.common import ensure_after_latest
+from nbkp.snapshotengine.common import CreateSnapshotFn, ensure_after_latest
 from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.modes.common import RunContext
 
 
-def take_btrfs_snapshot(
+def take_snapshot(
     sync: SyncConfig,
+    create_snapshot: CreateSnapshotFn,
     latest: Snapshot | None,
     ctx: RunContext,
 ) -> str:
     """
-    Snapshot ``staging/`` read-only, named from the clock, and return its path.
+    Snapshot ``staging/`` with *create_snapshot*, and return the snapshot's path.
+
+    The clock names it.
 
     Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the snapshot
     would not come after *latest* (see
@@ -39,7 +41,7 @@ def take_btrfs_snapshot(
     )
 
 
-def check_btrfs_snapshot(
+def check_snapshot(
     sync: SyncConfig,
     latest: Snapshot | None,
     ctx: RunContext,

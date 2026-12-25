@@ -49,6 +49,7 @@ def _base_caps(
         sentinel_exists=sentinel_exists,
         is_btrfs_filesystem=False,
         hardlink_supported=True,
+        reflink_supported=False,
         btrfs_user_subvol_rm=False,
         mount=_base_mount_caps(**mount_overrides),
     )

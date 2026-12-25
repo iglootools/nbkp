@@ -31,6 +31,7 @@ from nbkp.preflight.snapshot_checks import (
     check_btrfs_subvolume,
     is_btrfs_filesystem,
     probe_filesystem_type,
+    probe_reflink_support,
     supports_hard_links,
 )
 from nbkp.preflight.status.endpoint import (
@@ -102,6 +103,7 @@ class TestVolumeStatus:
             sentinel_exists=False,
             is_btrfs_filesystem=False,
             hardlink_supported=True,
+            reflink_supported=False,
             btrfs_user_subvol_rm=False,
         )
         vs = VolumeStatus(
@@ -613,6 +615,25 @@ class TestCheckVolumeCapabilitiesFilesystemProbe:
         assert run.commands == [["stat", "-f", "-c", "%T", "/backup"]]
 
 
+class TestProbeReflinkSupport:
+    _VOL = LocalVolume(slug="data", path="/mnt/data")
+
+    @pytest.mark.parametrize(
+        ("fs_type", "supported"),
+        [("btrfs", True), ("apfs", True), ("ext2/ext3", False), (None, None)],
+    )
+    def test_the_type_tells(self, fs_type: str | None, supported: bool | None) -> None:  # noqa: FBT001 -- a parametrized expectation
+        run = FakeCommandRunner()
+        assert probe_reflink_support(self._VOL, fs_type, {}, run=run) is supported
+        assert run.commands == []
+
+    @pytest.mark.parametrize(("disabled_exit", "supported"), [(0, False), (1, True)])
+    def test_xfs_is_asked(self, disabled_exit: int, supported: bool) -> None:  # noqa: FBT001 -- a parametrized expectation
+        run = FakeCommandRunner().on("sh", returns=completed(disabled_exit))
+        assert probe_reflink_support(self._VOL, "xfs", {}, run=run) is supported
+        assert run.commands[0][-1] == "/mnt/data"
+
+
 class TestCheckBtrfsSubvolumeLocal:
     def test_is_subvolume(self) -> None:
         run = FakeCommandRunner().on("stat", returns=completed(stdout="256\n"))
@@ -1079,7 +1100,7 @@ class TestCheckSync:
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
-        assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND not in dst_ep_errors
 
     def test_destination_snapshots_dir_not_found(
@@ -1096,9 +1117,7 @@ class TestCheckSync:
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
-        assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND not in dst_ep_errors
-        )
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND not in dst_ep_errors
 
     def test_destination_latest_and_snapshots_both_missing(
         self,
@@ -1111,7 +1130,7 @@ class TestCheckSync:
         status = _check(sync, config, fs_type="btrfs")
         assert status.active is False
         dst_ep_errors = destination_status(status).errors
-        assert DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND in dst_ep_errors
+        assert DestinationEndpointErrorKind.STAGING_NOT_FOUND in dst_ep_errors
         assert DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND in dst_ep_errors
 
     def test_btrfs_check_skipped_when_not_enabled(
@@ -1399,7 +1418,7 @@ class TestCheckSyncRemoteCommands:
         )
         assert status.active is False
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             in destination_status(status).errors
         )
         assert (
@@ -1432,7 +1451,7 @@ class TestCheckSyncRemoteCommands:
             in destination_status(status).errors
         )
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             not in destination_status(status).errors
         )
 
@@ -2205,7 +2224,7 @@ class TestCheckHardLinkDest:
             not in destination_status(status).errors
         )
         assert (
-            DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND
+            DestinationEndpointErrorKind.STAGING_NOT_FOUND
             not in destination_status(status).errors
         )
 

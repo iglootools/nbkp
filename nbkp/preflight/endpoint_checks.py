@@ -21,11 +21,11 @@ from nbkp.fsprotocol import (
 )
 from nbkp.preflight.snapshot_checks import check_btrfs_subvolume, probe_btrfs_readonly
 from nbkp.preflight.status.endpoint import (
-    BtrfsStagingSubvolumeDiagnostics,
     DestinationEndpointDiagnostics,
     LatestSymlinkState,
     SnapshotDirsDiagnostics,
     SourceEndpointDiagnostics,
+    StagingDiagnostics,
 )
 from nbkp.preflight.status.ssh import HostToolCapabilities
 from nbkp.preflight.status.volume import VolumeCapabilities
@@ -100,7 +100,7 @@ def observe_destination_endpoint(
     Return what the destination endpoint's directory holds and allows.
 
     Looks for the destination sentinel and whether the directory is writable, and,
-    per snapshot mode, the btrfs staging subvolume, snapshot directories, ``latest``
+    per snapshot mode, the staging directory, snapshot directories, ``latest``
     symlink and whether the latest btrfs snapshot is read-only. *capabilities* and
     *host_tools* skip the probes the volume or its host cannot answer. When the
     sentinel's presence cannot be told, nothing else is probed.
@@ -136,7 +136,7 @@ def observe_destination_endpoint(
             resolved_endpoints,
             run=run,
         ),
-        btrfs=_check_btrfs_diagnostics(
+        staging=_check_staging(
             endpoint,
             volume,
             capabilities,
@@ -168,7 +168,7 @@ def observe_destination_endpoint(
     )
 
 
-def _check_btrfs_diagnostics(
+def _check_staging(
     endpoint: SyncEndpoint,
     volume: Volume,
     capabilities: VolumeCapabilities,
@@ -177,12 +177,12 @@ def _check_btrfs_diagnostics(
     *,
     host_tools: HostToolCapabilities,
     run: VolumeCommandRunner,
-) -> BtrfsStagingSubvolumeDiagnostics | None:
-    if not (
-        endpoint.snapshot_mode == "btrfs"
-        and host_tools.has_stat
-        and capabilities.is_btrfs_filesystem is True
-    ):
+) -> StagingDiagnostics | None:
+    supported = {
+        "btrfs": capabilities.is_btrfs_filesystem,
+        "reflink": capabilities.reflink_supported,
+    }
+    if not (host_tools.has_stat and supported.get(endpoint.snapshot_mode) is True):
         return None
 
     staging_subdir = (
@@ -197,14 +197,20 @@ def _check_btrfs_diagnostics(
         resolved_endpoints,
         run=run,
     )
-    return BtrfsStagingSubvolumeDiagnostics(
-        staging_exists=staging_exists,
-        staging_is_subvolume=(
-            check_btrfs_subvolume(volume, staging_subdir, resolved_endpoints, run=run)
-            if staging_exists
-            else False
+    return StagingDiagnostics(
+        exists=staging_exists,
+        is_subvolume=(
+            staging_exists
+            and check_btrfs_subvolume(
+                volume,
+                staging_subdir,
+                resolved_endpoints,
+                run=run,
+            )
+            if endpoint.snapshot_mode == "btrfs"
+            else None
         ),
-        staging_writable=(
+        writable=(
             check_directory_writable(volume, staging_path, resolved_endpoints, run=run)
             if staging_exists
             else None

@@ -29,9 +29,15 @@ from nbkp.config import (
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR, Snapshot
 from nbkp.preflight import SyncStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshotengine.btrfs.engine import build_create_snapshot_args
-from nbkp.snapshotengine.common import build_update_latest_args, resolve_dest_path
-from nbkp.snapshotengine.hardlink.engine import build_mkdir_snapshot_args
+from nbkp.snapshotengine.btrfs import engine as btrfs
+from nbkp.snapshotengine.common import (
+    build_update_latest_args,
+    destination_volume,
+    is_macos_local,
+    resolve_dest_path,
+)
+from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
+from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.syncengine.command.command import build_command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror as git
@@ -51,13 +57,13 @@ class SyncStepKind(StrEnum):
     """A step of a sync's run."""
 
     CLEANUP_ORPHANS = "cleanup-orphans"
-    """Delete the hard-link snapshots failed syncs left after ``latest``."""
+    """Delete the half-written snapshots failed syncs left after ``latest``."""
     MKDIR_SNAPSHOT = "mkdir-snapshot"
     """Create the hard-link snapshot directory the transfer writes into."""
     TRANSFER = "transfer"
     """Run the sync's engine, which moves the data."""
     CREATE_SNAPSHOT = "create-snapshot"
-    """Snapshot ``staging/`` read-only (btrfs)."""
+    """Snapshot ``staging/``."""
     UPDATE_LATEST = "update-latest"
     """Point ``latest`` at the new snapshot."""
     PRUNE = "prune"
@@ -70,7 +76,7 @@ class TransferTarget(StrEnum):
     DESTINATION = "destination"
     """The destination itself, without snapshots."""
     STAGING = "staging"
-    """``staging/``, which a btrfs snapshot is taken of."""
+    """``staging/``, which a snapshot is taken of."""
     NEW_SNAPSHOT = "new-snapshot"
     """The hard-link snapshot directory the ``MKDIR_SNAPSHOT`` step made."""
 
@@ -147,12 +153,14 @@ def plan_sync(
     resolved_endpoints: ResolvedEndpoints,
     *,
     prune: bool,
+    platform: str,
 ) -> SyncPlan:
     """
     Return the steps a run takes for the sync *status* describes.
 
     *prune* ``False`` leaves out the ``PRUNE`` step (``run --no-prune``), which a
-    destination without ``max-snapshots`` never has.
+    destination without ``max-snapshots`` never has. *platform* (``sys.platform``)
+    decides which ``cp`` clones a reflink snapshot.
 
     Raises :class:`KeyError` when a remote volume the sync touches is missing from
     *resolved_endpoints*, as
@@ -194,11 +202,24 @@ def plan_sync(
 
     match dst.snapshot_mode:
         case "btrfs":
-            create = build_create_snapshot_args(
+            create = btrfs.build_create_snapshot_args(
                 f"{dest_path}/{STAGING_DIR}",
                 f"{dest_path}/{snapshot}",
             )
             steps = (
+                transfer(TransferTarget.STAGING, STAGING_DIR),
+                SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
+                update_latest,
+                *prunes,
+            )
+        case "reflink":
+            create = reflink.build_create_snapshot_args(
+                f"{dest_path}/{STAGING_DIR}",
+                f"{dest_path}/{snapshot}",
+                macos=is_macos_local(destination_volume(sync, config), platform),
+            )
+            steps = (
+                SyncStep(SyncStepKind.CLEANUP_ORPHANS),
                 transfer(TransferTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,

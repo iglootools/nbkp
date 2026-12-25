@@ -65,6 +65,8 @@ class VolumeCapabilities(BaseModel):
     """``None`` when the filesystem type probe failed: type unknown."""
     hardlink_supported: bool | None
     """``None`` when the filesystem type probe failed: support unknown."""
+    reflink_supported: bool | None
+    """Whether files can be cloned. ``None`` when the filesystem type is unknown."""
     btrfs_user_subvol_rm: bool
     mount: MountCapabilities | None = None
 

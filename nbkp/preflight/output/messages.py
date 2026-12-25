@@ -134,14 +134,14 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     DestinationEndpointErrorKind.LATEST_SYMLINK_UNREADABLE: (
         f"{LATEST_LINK} symlink exists but cannot be read"
     ),
-    DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND: (
+    DestinationEndpointErrorKind.STAGING_NOT_FOUND: (
         f"{STAGING_DIR}/ directory not found"
     ),
     DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME: (
         f"{STAGING_DIR}/ is not a btrfs subvolume"
     ),
-    DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE: (
-        f"{STAGING_DIR}/ subvolume not writable"
+    DestinationEndpointErrorKind.STAGING_NOT_WRITABLE: (
+        f"{STAGING_DIR}/ directory not writable"
     ),
     DestinationEndpointErrorKind.VOL_NOT_BTRFS: "volume not on btrfs filesystem",
     DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN: (
@@ -152,6 +152,9 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     ),
     DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT: (
         "volume filesystem does not support hard links"
+    ),
+    DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT: (
+        "volume filesystem does not support reflinks"
     ),
     DestinationEndpointErrorKind.VOLUME_INACTIVE: "volume inactive",
 }

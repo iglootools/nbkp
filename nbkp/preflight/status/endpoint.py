@@ -57,9 +57,9 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     LATEST_SYMLINK_NOT_FOUND = "latest-symlink-not-found"
     LATEST_SYMLINK_INVALID = "latest-symlink-invalid"
     LATEST_SYMLINK_UNREADABLE = "latest-symlink-unreadable"
-    STAGING_SUBVOL_NOT_FOUND = "staging-subvol-not-found"
+    STAGING_NOT_FOUND = "staging-not-found"
     STAGING_NOT_BTRFS_SUBVOLUME = "staging-not-btrfs-subvolume"
-    STAGING_SUBVOL_NOT_WRITABLE = "staging-subvol-not-writable"
+    STAGING_NOT_WRITABLE = "staging-not-writable"
 
     # Capability-gated: probed at volume level, error because endpoint config
     # requires the capability.
@@ -67,6 +67,7 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     VOL_FS_TYPE_UNKNOWN = "vol-fs-type-unknown"
     VOL_NOT_MOUNTED_USER_SUBVOL_RM = "vol-not-mounted-user-subvol-rm"
     VOL_NO_HARDLINK_SUPPORT = "vol-no-hardlink-support"
+    VOL_NO_REFLINK_SUPPORT = "vol-no-reflink-support"
 
     # Cascade — lower layer inactive
     VOLUME_INACTIVE = "volume-inactive"
@@ -119,27 +120,28 @@ class LatestSymlinkState(BaseModel):
     symlink is there, so ``exists`` stays ``True``."""
 
 
-class BtrfsStagingSubvolumeDiagnostics(BaseModel):
+class StagingDiagnostics(BaseModel):
     """
-    The state of the btrfs ``staging`` subvolume.
+    The state of ``staging/``, which a sync writes into before it is snapshotted.
 
-    Present only when btrfs snapshots are enabled, the filesystem is btrfs, and ``stat``
-    is available on the host.
+    Present only when the endpoint's snapshot engine has one, the filesystem supports
+    that engine, and ``stat`` is available on the host.
     """
 
     model_config = ConfigDict(frozen=True)
 
-    staging_exists: bool
-    staging_is_subvolume: bool
+    exists: bool
+    is_subvolume: bool | None = None
     """Whether ``staging/`` is a btrfs subvolume (inode 256).
-    ``False`` when staging does not exist."""
-    staging_writable: bool | None = None
+    ``False`` when staging does not exist, and ``None`` when the engine does not
+    need a subvolume."""
+    writable: bool | None = None
     """``None`` when staging does not exist."""
 
 
 class SnapshotDirsDiagnostics(BaseModel):
     """
-    Snapshot directory diagnostics shared by btrfs and hard-link modes.
+    Snapshot directory diagnostics, whichever engine takes the snapshots.
 
     Present only when the endpoint has any snapshot mode enabled.
     """
@@ -190,7 +192,7 @@ class DestinationEndpointDiagnostics(BaseModel):
     its path is not searchable), or ``None`` when it could. When set, nothing
     else was probed: every other field keeps its default."""
     endpoint_writable: bool
-    btrfs: BtrfsStagingSubvolumeDiagnostics | None = None
+    staging: StagingDiagnostics | None = None
     snapshot_dirs: SnapshotDirsDiagnostics | None = None
     latest: LatestSymlinkState | None = None
     latest_snapshot_readonly: bool | None = None
@@ -424,6 +426,8 @@ def _destination_snapshot_backend_ep_errors(
             return _btrfs_destination_ep_errors(diag, caps, host_tools)
         case "hard-link":
             return _hardlink_destination_ep_errors(diag, caps, host_tools)
+        case "reflink":
+            return _reflink_destination_ep_errors(diag, caps, host_tools)
         case "none":
             return []
 
@@ -468,27 +472,27 @@ def _btrfs_volume_ep_errors(
             if host_tools.has_findmnt and not caps.btrfs_user_subvol_rm
             else []
         ),
-        *_btrfs_staging_ep_errors(diag),
+        *_staging_ep_errors(diag),
         *(
             [DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME]
-            if diag.btrfs is not None
-            and diag.btrfs.staging_exists
-            and not diag.btrfs.staging_is_subvolume
+            if diag.staging is not None
+            and diag.staging.exists
+            and diag.staging.is_subvolume is False
             else []
         ),
         *_snapshot_dirs_ep_errors(diag),
     ]
 
 
-def _btrfs_staging_ep_errors(
+def _staging_ep_errors(
     diag: DestinationEndpointDiagnostics,
 ) -> list[DestinationEndpointErrorKind]:
-    if diag.btrfs is None:
+    if diag.staging is None:
         return []
-    if not diag.btrfs.staging_exists:
-        return [DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_FOUND]
-    elif diag.btrfs.staging_writable is False:
-        return [DestinationEndpointErrorKind.STAGING_SUBVOL_NOT_WRITABLE]
+    if not diag.staging.exists:
+        return [DestinationEndpointErrorKind.STAGING_NOT_FOUND]
+    elif diag.staging.writable is False:
+        return [DestinationEndpointErrorKind.STAGING_NOT_WRITABLE]
     else:
         return []
 
@@ -505,6 +509,23 @@ def _hardlink_destination_ep_errors(
         return []
     else:
         return [*_hardlink_support_ep_errors(caps), *_snapshot_dirs_ep_errors(diag)]
+
+
+def _reflink_destination_ep_errors(
+    diag: DestinationEndpointDiagnostics,
+    caps: VolumeCapabilities | None,
+    host_tools: HostToolCapabilities | None,
+) -> list[DestinationEndpointErrorKind]:
+    match (caps, host_tools):
+        case (None, _) | (_, None) | (_, HostToolCapabilities(has_stat=False)):
+            # stat error handled at SSH endpoint level
+            return []
+        case (VolumeCapabilities(reflink_supported=None), _):
+            return [DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN]
+        case (VolumeCapabilities(reflink_supported=False), _):
+            return [DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT]
+        case _:
+            return [*_staging_ep_errors(diag), *_snapshot_dirs_ep_errors(diag)]
 
 
 def _hardlink_support_ep_errors(

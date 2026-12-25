@@ -48,6 +48,8 @@ from nbkp.remote.testkit.docker import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
+    REMOTE_XFS_NO_REFLINK_PATH,
+    REMOTE_XFS_PATH,
     SSH_PORT,
     SSH_PORT_ON_LOOPBACK,
     ContainerSpec,
@@ -382,6 +384,26 @@ def remote_btrfs_volume() -> RemoteVolume:
 
 
 @pytest.fixture(scope="session")
+def remote_xfs_volume() -> RemoteVolume:
+    """RemoteVolume pointing at an XFS filesystem with reflinks."""
+    return RemoteVolume(
+        slug="test-xfs",
+        ssh_endpoint="test-server",
+        path=REMOTE_XFS_PATH,
+    )
+
+
+@pytest.fixture(scope="session")
+def remote_xfs_no_reflink_volume() -> RemoteVolume:
+    """RemoteVolume pointing at an XFS filesystem formatted without reflinks."""
+    return RemoteVolume(
+        slug="test-xfs-no-reflink",
+        ssh_endpoint="test-server",
+        path=REMOTE_XFS_NO_REFLINK_PATH,
+    )
+
+
+@pytest.fixture(scope="session")
 def remote_hardlink_volume() -> RemoteVolume:
     """RemoteVolume pointing at /srv/backups."""
     return RemoteVolume(
@@ -542,12 +564,18 @@ clean_btrfs_base() {{
         done
     fi
     btrfs subvolume delete "$base/staging" 2>/dev/null || true
+    # A plain directory, for reflink snapshots.
+    rm -rf "$base/staging" 2>/dev/null || true
     rm -f "$base/latest" 2>/dev/null || true
     rm -rf "$base/snapshots" 2>/dev/null || true
 }}
 
 rm -rf {REMOTE_BACKUP_PATH}/*
 find {REMOTE_BACKUP_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
+
+for xfs in {REMOTE_XFS_PATH} {REMOTE_XFS_NO_REFLINK_PATH}; do
+    find "$xfs" -mindepth 1 -delete 2>/dev/null || true
+done
 
 clean_btrfs_base {REMOTE_BTRFS_PATH}
 clean_btrfs_base {REMOTE_BTRFS_PATH}/snapshots
@@ -582,7 +610,7 @@ def cleanup_remote(
     request: pytest.FixtureRequest,
 ) -> Generator[None]:
     """
-    Clean up /srv/backups and /srv/btrfs-backups between tests.
+    Clean up the storage container's volumes between tests.
 
     All cleanup runs in a single SSH round-trip for performance.
     """

@@ -21,12 +21,12 @@ from nbkp.snapshotengine.common import (
     prune_oldest_snapshots,
     update_latest_symlink,
 )
-from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshotengine.hardlink.engine import (
+from nbkp.snapshotengine.directories import (
     cleanup_orphaned_snapshots,
-    create_snapshot_dir,
     delete_snapshot,
 )
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import create_snapshot_dir
 from nbkp.syncengine.rsync.command import run_rsync
 
 

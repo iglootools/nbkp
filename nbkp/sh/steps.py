@@ -27,13 +27,14 @@ from nbkp.sh.quoting import (
     quote_args,
 )
 from nbkp.sh.spec import SyncSpec
-from nbkp.snapshotengine.btrfs.engine import build_create_snapshot_args
-from nbkp.snapshotengine.common import build_update_latest_args
-from nbkp.snapshotengine.hardlink.engine import (
+from nbkp.snapshotengine.btrfs import engine as btrfs
+from nbkp.snapshotengine.common import build_update_latest_args, is_macos_local
+from nbkp.snapshotengine.directories import (
     build_mkdir_snapshot_args,
     build_owner_rwx_dirs_args,
     build_rm_tree_args,
 )
+from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
     build_rsync_command,
@@ -73,7 +74,18 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
-        case _:
+        case "reflink":
+            return (
+                Step("Cleanup orphaned snapshots", _orphan_cleanup_block(spec)),
+                Step("Rsync", _rsync_block(spec, STAGING_DIR)),
+                Step(
+                    "Reflink snapshot (skip if dry-run)",
+                    _reflink_snapshot_block(spec),
+                ),
+                Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
+                *prune,
+            )
+        case "none":
             return (Step("Rsync", _rsync_block(spec, None)),)
 
 
@@ -110,7 +122,7 @@ def _list_snapshots(spec: SyncSpec, *, quiet: bool = False) -> str:
 
 def _rm_snapshot(spec: SyncSpec, name: str) -> str:
     """
-    Delete a hard-link snapshot, as ``delete_snapshot`` does.
+    Delete a snapshot that is a directory, as ``delete_snapshot`` does.
 
     When the plain deletion fails (read-only directories that ``rsync -a``
     preserved), its directories get their owner's ``rwx`` and the deletion is
@@ -328,17 +340,38 @@ def _rsync_failure_cleanup(spec: SyncSpec) -> list[str]:
 def _btrfs_snapshot_block(spec: SyncSpec) -> str:
     snap = _on_dst(
         spec,
-        build_create_snapshot_args(
+        btrfs.build_create_snapshot_args(
             spec.staging_dir,
             f"{spec.snapshots_dir}/{SNAPSHOT_TS}",
         ),
     )
+    return _new_snapshot_block(spec, snap)
+
+
+def _reflink_snapshot_block(spec: SyncSpec) -> str:
+    """Clone ``staging/``; as in run, a failed copy removes the partial snapshot."""
+    path = f"{spec.snapshots_dir}/{SNAPSHOT_TS}"
+    mkdir = _on_dst(spec, build_mkdir_snapshot_args(path))
+    clone = _on_dst(
+        spec,
+        reflink.build_create_snapshot_args(
+            spec.staging_dir,
+            path,
+            macos=is_macos_local(spec.dst_vol, spec.platform),
+        ),
+    )
+    discard = f"{{ {_rm_snapshot(spec, SNAPSHOT_TS)} || true; false; }}"
+    return _new_snapshot_block(spec, f"{mkdir}\n{clone} || {discard}")
+
+
+def _new_snapshot_block(spec: SyncSpec, commands: str) -> str:
+    """Name the new snapshot, check that it comes after latest, and take it."""
     return "\n".join(
         [
             _timestamp_line(spec),
             _after_latest_guard(spec),
             'if [ "$NBKP_DRY_RUN" = false ]; then',
-            _indent(snap, 1),
+            _indent(commands, 1),
             "fi",
         ],
     )

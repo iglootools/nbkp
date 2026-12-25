@@ -7,7 +7,7 @@ from pydantic import Field, field_validator
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 
-SnapshotEngine = Literal["btrfs", "hard-link"]
+SnapshotEngine = Literal["btrfs", "hard-link", "reflink"]
 
 SnapshotMode = Literal["none"] | SnapshotEngine
 
@@ -79,6 +79,19 @@ class SyncEndpoint(ConfigModel):
     def snapshot_mode(self) -> SnapshotMode:
         """Return the snapshot engine, or ``"none"`` without snapshots."""
         return "none" if self.snapshots is None else self.snapshots.engine
+
+    @property
+    def has_staging(self) -> bool:
+        """
+        Return whether a sync writes into ``staging/``, which is then snapshotted.
+
+        Hard-link snapshots have none: the sync writes into the new one directly.
+        """
+        match self.snapshot_mode:
+            case "btrfs" | "reflink":
+                return True
+            case "hard-link" | "none":
+                return False
 
     @property
     def max_snapshots(self) -> int | None:

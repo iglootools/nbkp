@@ -19,6 +19,7 @@ RUN apt-get update && \
     openssh-server \
     rsync \
     btrfs-progs \
+    xfsprogs \
     cryptsetup \
     sudo \
     e2fsprogs \
