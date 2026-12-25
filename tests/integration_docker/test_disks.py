@@ -617,3 +617,39 @@ class TestUnencryptedMount:
             device = resolve_target_device(volume, mount_config, resolved)
             if device is not None:
                 run_on_volume(build_unmount_command(device), volume, resolved)
+
+
+class TestMultiDeviceBtrfs:
+    def test_mount_is_found_and_unmounted_whichever_device_the_link_names(
+        self,
+        docker_ssh_endpoint: SshEndpoint,
+        remote_multi_device_volume: RemoteVolume,
+    ) -> None:
+        volume = remote_multi_device_volume
+        resolved = resolved_endpoints_for(docker_ssh_endpoint, volume)
+        mount_config = volume.mount
+        assert mount_config is not None
+
+        def kernel_mounts() -> list[str]:
+            """Return the filesystem's mountpoints, wherever udisks put them."""
+            result = ssh_exec(
+                docker_ssh_endpoint,
+                f"findmnt -t btrfs -n -l -o UUID,TARGET | grep {uuid} || true",
+            )
+            return [line.split()[1] for line in result.stdout.splitlines()]
+
+        uuid = mount_config.device_uuid
+        try:
+            mounted = mount_volume(volume, mount_config, resolved, lambda _: "")
+            assert mounted.success, mounted.failure
+            assert mounted.effective_path == volume.path
+
+            again = mount_volume(volume, mount_config, resolved, lambda _: "")
+            assert again.success, again.failure
+            assert kernel_mounts() == [volume.path]
+
+            umounted = umount_volume(volume, mount_config, resolved)
+            assert umounted.success, umounted.failure
+            assert kernel_mounts() == []
+        finally:
+            umount_volume(volume, mount_config, resolved)

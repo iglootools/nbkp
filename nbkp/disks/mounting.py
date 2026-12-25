@@ -31,6 +31,7 @@ from nbkp.disks.detection import (
     DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
+    find_mount,
     find_mountpoint,
     resolve_target_device,
     settle_udev,
@@ -575,12 +576,14 @@ def _umount_volume_inner(
 
     device = resolve_target_device(volume, mount_config, resolved_endpoints, run=run)
 
-    if (
-        device is not None
-        and find_mountpoint(volume, device, resolved_endpoints, run=run) is not None
-    ):
+    mount = (
+        find_mount(volume, device, resolved_endpoints, run=run)
+        if device is not None
+        else None
+    )
+    if mount is not None:
         result = run_udisks(
-            build_unmount_command(device),
+            build_unmount_command(mount.device),
             volume,
             resolved_endpoints,
             sleep=sleep,

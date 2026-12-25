@@ -1,3 +1,6 @@
+import json
+import subprocess
+
 import pytest
 
 from nbkp.config import (
@@ -6,9 +9,11 @@ from nbkp.config import (
     MountConfig,
 )
 from nbkp.disks.detection import (
+    ActiveMount,
     DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
+    find_mount,
     find_mountpoint,
     resolve_effective_path,
     resolve_target_device,
@@ -199,6 +204,64 @@ class TestFindMountpoint:
             "findmnt",
             returncode,
         )
+
+
+class TestFindMount:
+    """
+    A btrfs filesystem on several devices, mounted by another than its link's.
+
+    ``findmnt --source <by-uuid link>`` then finds nothing.
+    """
+
+    _LINK = f"/dev/disk/by-uuid/{_UUID}"
+
+    @staticmethod
+    def _host(btrfs: subprocess.CompletedProcess[str]) -> FakeCommandRunner:
+        return (
+            FakeCommandRunner()
+            .on("findmnt", "--source", returns=completed(1))
+            .on("findmnt", "-t", "btrfs", returns=btrfs)
+        )
+
+    @staticmethod
+    def _btrfs_mounts(*uuids: str | None) -> subprocess.CompletedProcess[str]:
+        mounts = [
+            {"uuid": uuid, "source": f"/dev/sd{letter}", "target": f"/mnt/{letter}"}
+            for uuid, letter in zip(uuids, "abc", strict=False)
+        ]
+        return completed(0, json.dumps({"filesystems": mounts}))
+
+    def test_single_device_is_unmounted_by_the_device_asked_for(self) -> None:
+        run = FakeCommandRunner().on("findmnt", returns=completed(0, "/mnt/disk\n"))
+        assert find_mount(_local_vol(), self._LINK, {}, run=run) == ActiveMount(
+            device=self._LINK,
+            mountpoint="/mnt/disk",
+        )
+        assert run.commands == [_FINDMNT]
+
+    def test_btrfs_mounted_by_another_device_is_found_by_uuid(self) -> None:
+        run = self._host(self._btrfs_mounts(None, "another-uuid", _UUID))
+        assert find_mount(_local_vol(), self._LINK, {}, run=run) == ActiveMount(
+            device="/dev/sdc",
+            mountpoint="/mnt/c",
+        )
+
+    @pytest.mark.parametrize(
+        "uuids",
+        [pytest.param((), id="none"), pytest.param(("another-uuid",), id="another")],
+    )
+    def test_other_btrfs_mounts_are_not_the_volume(self, uuids: tuple[str]) -> None:
+        run = self._host(self._btrfs_mounts(*uuids))
+        assert find_mount(_local_vol(), self._LINK, {}, run=run) is None
+
+    def test_host_without_btrfs_mounts_returns_none(self) -> None:
+        run = self._host(completed(1))
+        assert find_mount(_local_vol(), self._LINK, {}, run=run) is None
+
+    def test_failed_btrfs_query_raises(self) -> None:
+        run = self._host(completed(1, stderr="findmnt: cannot open mountinfo"))
+        with pytest.raises(DeviceProbeError):
+            find_mount(_local_vol(), self._LINK, {}, run=run)
 
 
 class TestResolveEffectivePath:

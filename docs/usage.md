@@ -877,6 +877,12 @@ nbkp preflight troubleshoot
   expected volume. There is no longer any reliance on a pre-configured systemd
   mount unit for this guarantee.
 
+- **An encrypted volume is one device.** A btrfs filesystem spanning several
+  devices works unencrypted, with the filesystem UUID they share as
+  `device-uuid`. Spread over several LUKS containers, it does not: nbkp unlocks
+  only the container `device-uuid` names. Unlock and mount such a volume
+  yourself, and leave out its `mount` section.
+
 - **The passphrase is piped without a trailing newline.** udisks
   `--key-file /dev/stdin` reads the raw bytes as the key, so nbkp delivers the
   passphrase exactly (no newline). This is transparent to the credential

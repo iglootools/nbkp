@@ -41,7 +41,10 @@ from nbkp.config import (
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.constants import REMOTE_UNENCRYPTED_PATH
+from nbkp.remote.testkit.constants import (
+    REMOTE_MULTI_DEVICE_PATH,
+    REMOTE_UNENCRYPTED_PATH,
+)
 from nbkp.remote.testkit.docker import (
     DOCKER_DIR,
     LUKS_PASSPHRASE,
@@ -512,16 +515,21 @@ def unencrypted_uuid(
     Created by ``setup-luks.sh`` alongside the LUKS volume (same
     loop-device-available gate), so it shares the LUKS availability skip.
     """
-    if not luks_metadata.available:
+    return _read_volume_uuid(luks_metadata, docker_ssh_endpoint, "unencrypted")
+
+
+def _read_volume_uuid(metadata: LuksMetadata, endpoint: SshEndpoint, name: str) -> str:
+    """Read the UUID ``setup-luks.sh`` saved for volume *name*; skip without one."""
+    if not metadata.available:
         pytest.skip("loop devices unavailable (cannot create test volumes)")
     result = ssh_exec(
-        docker_ssh_endpoint,
-        "cat /srv/unencrypted-uuid 2>/dev/null || true",
+        endpoint,
+        f"cat /srv/{name}-uuid 2>/dev/null || true",
         check=False,
     )
     uuid = result.stdout.strip()
     if not uuid:
-        pytest.skip("unencrypted test device unavailable (loop allocation failed)")
+        pytest.skip(f"{name} test device unavailable (loop allocation failed)")
     return uuid
 
 
@@ -539,6 +547,21 @@ def remote_unencrypted_volume(unencrypted_uuid: str) -> RemoteVolume:
         ssh_endpoint="test-server",
         path=REMOTE_UNENCRYPTED_PATH,
         mount=MountConfig(device_uuid=unencrypted_uuid),
+    )
+
+
+@pytest.fixture(scope="session")
+def remote_multi_device_volume(
+    luks_metadata: LuksMetadata,
+    docker_ssh_endpoint: SshEndpoint,
+) -> RemoteVolume:
+    """RemoteVolume on an unencrypted btrfs filesystem that spans two devices."""
+    uuid = _read_volume_uuid(luks_metadata, docker_ssh_endpoint, "multi-device")
+    return RemoteVolume(
+        slug="test-multi-device",
+        ssh_endpoint="test-server",
+        path=REMOTE_MULTI_DEVICE_PATH,
+        mount=MountConfig(device_uuid=uuid),
     )
 
 
