@@ -27,6 +27,7 @@ lazy from nbkp.demo.seed import (
 )
 lazy from nbkp.remote.testkit.constants import (
     BASTION_CONTAINER_NAME,
+    DETACH_DRIVES,
     LUKS_PASSPHRASE,
     NETWORK_NAME,
     STORAGE_CONTAINER_NAME,
@@ -166,10 +167,11 @@ def format_seed_error(e: SeedError) -> str:
             return f"A demo container did not start SSH: {e.detail}"
         case SeedErrorKind.REMOTE_COMMAND_FAILED:
             return f"A command in a demo container failed: {e.detail}"
-        case SeedErrorKind.LUKS_UNAVAILABLE:
+        case SeedErrorKind.STORAGE_SETUP_FAILED:
             return (
-                "LUKS unavailable (dm-crypt kernel module missing?)."
-                " Use --no-luks to skip encrypted volume setup."
+                f"Setting up the storage container failed: {e.detail}\n"
+                "If Docker's kernel has no dm-crypt, --no-luks leaves the encrypted"
+                " volume out."
             )
         case SeedErrorKind.MOUNT_FAILED:
             return f"Mount failed: {_lifecycle_failure(e)}"
@@ -303,6 +305,7 @@ _SUGGESTED_COMMANDS = dedent("""\
 def _docker_teardown() -> str:
     return dedent(f"""\
         # Teardown containers and network
+        docker exec {STORAGE_CONTAINER_NAME} {shlex.join(DETACH_DRIVES)}
         docker rm -f {STORAGE_CONTAINER_NAME} {BASTION_CONTAINER_NAME}
         docker network rm {NETWORK_NAME}""")
 

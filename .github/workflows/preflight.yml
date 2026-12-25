@@ -93,7 +93,7 @@ jobs:
         if: github.job == 'test-integration' || github.job == 'test-e2e'
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ github.job }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**') }}
+          key: test-images-${{ github.job }}-${{ runner.os }}-${{ hashFiles('tests/_runtimes/**') }}
       # Each job is named after its task: preflight-quick runs ci-preflight-quick, test-integration
       # ci-test-integration.
       - run: mise run ci-${{ github.job }}

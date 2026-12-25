@@ -325,8 +325,7 @@ class TestSeedErrorRendering:
     @pytest.mark.parametrize(
         "kind",
         sorted(
-            set(SeedErrorKind)
-            - {SeedErrorKind.DOCKER_EXTRA_MISSING, SeedErrorKind.LUKS_UNAVAILABLE},
+            set(SeedErrorKind) - {SeedErrorKind.DOCKER_EXTRA_MISSING},
         ),
     )
     def test_a_kind_with_a_detail_renders_it(self, kind: SeedErrorKind) -> None:

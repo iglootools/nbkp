@@ -18,8 +18,10 @@ REMOTE_UNENCRYPTED_PATH = "/srv/unencrypted-backups"
 REMOTE_MULTI_DEVICE_PATH = "/srv/multi-device-backups"
 
 LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo LUKS passphrase
-LUKS_MAPPER_NAME = "test-encrypted"
 
 STORAGE_CONTAINER_NAME = "nbkp-demo"
 BASTION_CONTAINER_NAME = "nbkp-demo-bastion"
 NETWORK_NAME = "nbkp-demo-net"
+
+# To run in the storage container before it is removed.
+DETACH_DRIVES = ["bash", "/detach-drives.sh"]

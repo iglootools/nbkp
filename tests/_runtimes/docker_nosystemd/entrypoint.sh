@@ -8,8 +8,8 @@ if [ -n "$NBKP_AUTHORIZED_KEY" ]; then
 fi
 
 if [ -z "$NBKP_BASTION_ONLY" ]; then
-    # Constants — passed via environment from Python test fixtures
-    # and the demo CLI to avoid hardcoding values here.
+    # Constants — passed via environment from Python test fixtures to avoid hardcoding
+    # values here.
     BACKUP_PATH="${NBKP_BACKUP_PATH:-/srv/backups}"
     BTRFS_PATH="${NBKP_BTRFS_PATH:-/srv/btrfs-backups}"
 
@@ -58,7 +58,7 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     chown -R testuser:testuser "$BACKUP_PATH"
     chown -R testuser:testuser "$BTRFS_PATH"
 
-    # Until setup-luks.sh says otherwise, at the end of this script or later.
+    # Until setup-luks.sh says otherwise, which the runtime runs over SSH.
     echo "0" > /srv/luks-available
 fi
 
@@ -91,14 +91,6 @@ done
 for u in /usr/libexec/udisks2/udisksd /usr/lib/udisks2/udisksd; do
     [ -x "$u" ] && { "$u" & break; }
 done
-
-# Setting up the LUKS volume takes 5 to 10 seconds, so the tests that need it do it on
-# demand, over SSH. The demo sets NBKP_LUKS_ENABLED=1 to have it done here. It must come
-# after udisksd starts: setup-luks.sh waits until udisks knows the devices.
-if [ "${NBKP_LUKS_ENABLED:-0}" = "1" ]; then
-    # On failure the demo still gets its SSH, reads that LUKS is unavailable, and says so.
-    /setup-luks.sh || true
-fi
 
 ssh-keygen -A
 

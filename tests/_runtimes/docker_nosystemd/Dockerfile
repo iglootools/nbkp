@@ -1,0 +1,55 @@
+# Built from tests/_runtimes, for shared/breakable-volume.sh.
+#
+# Pinned to a point release and its digest, not `latest`: udisks2, polkitd, rsync,
+# cryptsetup and openssh all come from this release, so a new Debian major would change the
+# software under test with no diff in the repository. Renovate's dockerfile manager bumps
+# both the tag and the digest.
+FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+
+# udisks2 + udisks2-btrfs provide the production mount backend; dbus and
+# policykit-1 provide the system bus and polkitd that udisksd authorizes
+# against (no systemd in this image — the daemons are started directly by
+# entrypoint.sh).  cryptsetup/btrfs-progs are still needed by setup-luks.sh
+# to *create* the encrypted btrfs volume that udisks later unlocks/mounts.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    git \
+    rclone \
+    postgresql \
+    mariadb-server \
+    sqlite3 \
+    openssh-server \
+    rsync \
+    btrfs-progs \
+    xfsprogs \
+    cryptsetup \
+    sudo \
+    e2fsprogs \
+    udisks2 \
+    udisks2-btrfs \
+    polkitd \
+    dbus \
+    udev \
+    util-linux \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -s /bin/bash testuser && \
+    mkdir -p /home/testuser/.ssh && \
+    chmod 700 /home/testuser/.ssh && \
+    chown testuser:testuser /home/testuser/.ssh
+
+RUN mkdir -p /run/sshd
+
+COPY docker_nosystemd/entrypoint.sh /entrypoint.sh
+COPY docker_nosystemd/setup-luks.sh /setup-luks.sh
+COPY docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
+COPY shared/breakable-volume.sh /breakable-volume.sh
+RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh && \
+    printf '%s\n' \
+      'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh' \
+      > /etc/sudoers.d/nbkp-setup && \
+    chmod 440 /etc/sudoers.d/nbkp-setup
+
+EXPOSE 22
+
+ENTRYPOINT ["/entrypoint.sh"]

@@ -69,9 +69,8 @@ them from.
 
 In the Docker integration suite, each worker starts its own privileged
 container. The containers share the host kernel's loop devices, device-mapper
-names, `/dev` and udev, so a change to
-[the testkit](../../nbkp/remote/testkit/dockerbuild/) or its fixtures must keep
-them from disturbing each other:
+names, `/dev` and udev, so a change to [the runtime](../../tests/_runtimes/) or
+its fixtures must keep them from disturbing each other:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -118,7 +117,7 @@ reflinks, such as ext4, since the Docker suite covers XFS.
 `test_btrfs_local.py` runs directly on a machine with a btrfs volume at
 `/srv/btrfs-backups` (`NBKP_BTRFS_MOUNT`). Elsewhere, as in CI, it runs itself
 again, serially, in a privileged container built from
-[`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
+[its own Dockerfile](../../tests/_runtimes/shared/docker_on_host/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 
