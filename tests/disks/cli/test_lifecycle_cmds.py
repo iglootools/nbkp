@@ -49,7 +49,7 @@ from tests.preflight.fake_hosts import FAILS
 
 _CLEARTEXT = f"/dev/mapper/luks-{UUID}"
 _UNLOCKED = completed(stdout=f"sdb part\nluks-{UUID} crypt\n")
-_MOUNTED = completed(stdout="/mnt/enc\n")
+_MOUNTED = completed(stdout=f"/dev/mapper/luks-{UUID} /mnt/enc\n")
 _NOT_MOUNTED = completed(1)
 
 
@@ -425,7 +425,10 @@ class TestPromptProvider:
                 "findmnt",
                 "--source",
                 volume=slug,
-                returns=[_NOT_MOUNTED, completed(stdout=f"/mnt/{slug}\n")],
+                returns=[
+                    _NOT_MOUNTED,
+                    completed(stdout=f"/dev/mapper/luks-{uuid} /mnt/{slug}\n"),
+                ],
             )
 
         exit_code, output = _invoke_prompting(

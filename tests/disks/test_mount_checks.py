@@ -128,7 +128,11 @@ class TestObservationReuse:
         run = (
             _fstab_line("/dev/mapper/luks-x", "/mnt/encrypted")
             .on("lsblk", returns=completed(0, "sdb part\nluks-x crypt\n"))
-            .on("findmnt", "--source", returns=completed(0, "/mnt/encrypted\n"))
+            .on(
+                "findmnt",
+                "--source",
+                returns=completed(0, "/dev/mapper/luks-x /mnt/encrypted\n"),
+            )
         )
         result = check_mount_capabilities(
             _encrypted_vol(),
@@ -142,7 +146,15 @@ class TestObservationReuse:
         assert run.commands == [
             ["test", "-e", f"/dev/disk/by-uuid/{_ENC_UUID}"],
             ["lsblk", "-rno", "NAME,TYPE", f"/dev/disk/by-uuid/{_ENC_UUID}"],
-            ["findmnt", "--source", "/dev/mapper/luks-x", "-n", "-o", "TARGET"],
+            [
+                "findmnt",
+                "--source",
+                "/dev/mapper/luks-x",
+                "-n",
+                "--nofsroot",
+                "-o",
+                "SOURCE,TARGET",
+            ],
             [
                 "findmnt",
                 "--fstab",

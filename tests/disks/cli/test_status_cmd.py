@@ -50,7 +50,7 @@ def _host() -> FakeCommandRunner:
             "findmnt",
             "--source",
             f"/dev/disk/by-uuid/{_PLAIN_UUID}",
-            returns=completed(stdout="/mnt/plain\n"),
+            returns=completed(stdout="/dev/sdc1 /mnt/plain\n"),
         )
     )
 

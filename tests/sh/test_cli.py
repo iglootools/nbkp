@@ -140,7 +140,7 @@ class TestShCommand:
         config_path = write_config(tmp_path, mount_managed_config())
         mounted = FakeCommandRunner().on(
             "findmnt",
-            returns=completed(stdout="/run/media/backup/usb\n"),
+            returns=completed(stdout="/dev/sdb1 /run/media/backup/usb\n"),
         )
 
         result = runner.invoke(

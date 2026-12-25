@@ -197,28 +197,30 @@ def find_mount(
     """
     Return the current mount of ``device``, or ``None`` if unmounted.
 
-    Runs ``findmnt --source <device> -n -o TARGET``.  Authoritative for both
-    fstab-declared paths and udisks's ``/run/media`` defaults, and works for
-    the already-mounted idempotent case.  Raises :class:`DeviceProbeError`
+    Runs ``findmnt --source <device>``.  Authoritative for both fstab-declared
+    paths and udisks's ``/run/media`` defaults, and works for the
+    already-mounted idempotent case.  Raises :class:`DeviceProbeError`
     when ``findmnt`` itself fails, so that a failed probe is not mistaken for
     "not mounted" (which would make umount skip the unmount).
 
-    The mount's device is ``device``, except for a btrfs filesystem spanning
-    several devices, whose ``by-uuid`` link may name another device than the one
-    it is mounted by.
+    The mount's device is the one the kernel reports, never a ``by-uuid`` link:
+    udev can point the link at another device of the same btrfs filesystem a
+    moment later.
     """
     # findmnt, not udisks' Filesystem.MountPoints.
     # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
     result = run(
-        ["findmnt", "--source", device, "-n", "-o", "TARGET"],
+        ["findmnt", "--source", device, "-n", "--nofsroot", "-o", "SOURCE,TARGET"],
         volume,
         resolved_endpoints,
         idempotent=True,
     )
     stdout = findmnt_stdout(result)
-    targets = stdout.strip().splitlines() if stdout is not None else []
-    if targets:
-        return ActiveMount(device=device, mountpoint=targets[0].strip())
+    mounts = stdout.strip().splitlines() if stdout is not None else []
+    if mounts:
+        # A device path has no space, a mountpoint can.
+        source, mountpoint = mounts[0].split(maxsplit=1)
+        return ActiveMount(device=source, mountpoint=mountpoint.strip())
     elif device.startswith(_BY_UUID_DIR):
         return _find_btrfs_mount(
             volume,

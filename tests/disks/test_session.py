@@ -241,7 +241,7 @@ def _online_drive() -> FakeCommandRunner:
             returns=completed(0, "sdb part\nluks-online crypt\n"),
         )
         .on("lsblk", returns=completed(32))
-        .on("findmnt", returns=completed(0, "/mnt/online\n"))
+        .on("findmnt", returns=completed(0, "/dev/sdb1 /mnt/online\n"))
     )
 
 
