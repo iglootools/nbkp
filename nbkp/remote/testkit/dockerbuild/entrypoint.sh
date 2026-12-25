@@ -94,7 +94,8 @@ done
 # demand, over SSH. The demo sets NBKP_LUKS_ENABLED=1 to have it done here. It must come
 # after udisksd starts: setup-luks.sh waits until udisks knows the devices.
 if [ "${NBKP_LUKS_ENABLED:-0}" = "1" ]; then
-    /setup-luks.sh
+    # On failure the demo still gets its SSH, reads that LUKS is unavailable, and says so.
+    /setup-luks.sh || true
 fi
 
 ssh-keygen -A
