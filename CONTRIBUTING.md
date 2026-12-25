@@ -7,6 +7,8 @@
   plugin
 - [docs/building-and-testing.md](docs/building-and-testing.md) — follow to
   build, test, format and lint
+- [docs/test-runtimes.md](docs/test-runtimes.md) — choose what the integration
+  and end-to-end tests run against: containers with or without systemd
 - [docs/continuous-integration.md](docs/continuous-integration.md) — look up
   what each workflow runs, and the GitHub settings the repository depends on
 - [docs/releasing-and-publishing.md](docs/releasing-and-publishing.md) — follow

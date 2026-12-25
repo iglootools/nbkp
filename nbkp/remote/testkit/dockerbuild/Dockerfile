@@ -1,6 +1,6 @@
-# The storage host of `nbkp demo seed --docker`: a Debian that boots with systemd, as a server
-# does. provision-storage-host.sh sets up the rest, as on a machine. The bastion runs bastion.sh
-# in it instead.
+# The storage host of `nbkp demo seed --docker` and of the docker-systemd test runtime: a
+# Debian that boots with systemd, as a server does. provision-storage-host.sh sets up the rest,
+# as on a machine. The bastion runs bastion.sh in it instead.
 #
 # Pinned to a point release and its digest, not `latest`: udisks2, polkitd, rsync,
 # cryptsetup and openssh all come from this release, so a new Debian major would change the

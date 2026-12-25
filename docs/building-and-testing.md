@@ -35,9 +35,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run build-verify` | Fail if the built wheel carries the 0.0.0 fallback version |
 | `mise run ci-build` | Install, build the package and verify its version (the preflight build job and the publish workflows) |
 | `mise run ci-demo-record` | Record the demo on CI |
-| `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests (CI job 1/3) |
-| `mise run ci-test-e2e` | Run the end-to-end Docker tests (CI job 3/3) |
-| `mise run ci-test-integration` | Run the Docker integration tests (CI job 2/3) |
+| `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
+| `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
 | `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
@@ -96,10 +95,10 @@ fail without writing, and `lint` runs every one of them.
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
-| `mise run test-e2e` | Run the e2e tests: tests/e2e/ |
+| `mise run test-e2e` | Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime) |
 | `mise run test-integration` | Run test-integration-fs, test-integration-remote |
 | `mise run test-integration-fs` | Run the integration-fs tests: tests/integration\_fs/ |
-| `mise run test-integration-remote` | Run the integration-remote tests: tests/integration\_remote/ |
+| `mise run test-integration-remote` | Run the integration-remote tests: tests/integration\_remote/ (on docker-systemd, or --test-runtime) |
 | `mise run test-unit` | Run the unit tests: tests/ |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
 | `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |

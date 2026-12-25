@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Make a Debian machine the storage host of the demo.
+# Make a Debian machine the storage host of the demo and of the docker-systemd test runtime.
 # Runs as root, any number of times: provision-storage-host.sh <authorized key>
 #
 # It sets the machine up as docs/usage.md tells users to, with disk images in place of
-# drives.
+# drives. Keep it free of workarounds: they belong to docker-nosystemd. One that turns
+# out to be needed here too is listed in docs/test-runtimes.md.
 set -euo pipefail
 
 authorized_key="$1"
@@ -16,6 +17,8 @@ install -d -m 700 -o testuser -g testuser /home/testuser/.ssh
 echo "$authorized_key" >/home/testuser/.ssh/authorized_keys
 chown testuser:testuser /home/testuser/.ssh/authorized_keys
 chmod 600 /home/testuser/.ssh/authorized_keys
+# The drive a test pulls out. The test runtime copies the script there.
+echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh" >/etc/sudoers.d/nbkp-breakable-volume
 
 mkdir -p "$images"
 install -d -o testuser -g testuser /srv/backups

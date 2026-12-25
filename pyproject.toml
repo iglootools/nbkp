@@ -492,6 +492,17 @@ lint-exclude = ["marketing/**"]
 [tool.iglootools.demo]
 apt-packages = []
 
+# What the suites marked on-runtime run against (docs/test-runtimes.md). `--test-runtime` of
+# the preflight and the test tasks picks another than the default.
+[tool.iglootools.test]
+default-runtime = "docker-systemd"
+
+[tool.iglootools.test.runtimes.docker-systemd]
+needs = ["docker"]
+
+[tool.iglootools.test.runtimes.docker-nosystemd]
+needs = ["docker"]
+
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
 ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/", "tests/integration_zfs/"]
@@ -504,13 +515,13 @@ paths = ["tests/integration_fs/"]
 # on the shared kernel (per-worker LUKS mapper names, a loop-node pool).
 [tool.iglootools.test.suites.integration-remote]
 paths = ["tests/integration_remote/"]
-needs = ["docker"]
+on-runtime = true
 
 # One worker per test, each with its own multi-container topology: beyond one per test,
 # more workers only multiply container start-up.
 [tool.iglootools.test.suites.e2e]
 paths = ["tests/e2e/"]
-needs = ["docker"]
+on-runtime = true
 workers = "3"
 
 # The config models are nbkp's own, so their generator is a project script.

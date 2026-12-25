@@ -2,7 +2,7 @@
 The docker-nosystemd runtime: a storage and a bastion container per pytest worker.
 
 Containers share the kernel's loop devices, device-mapper and udev, and have no systemd.
-The workarounds that takes are in this directory.
+The workarounds that takes are in this directory; docs/test-runtimes.md lists them.
 """
 
 import contextlib
@@ -43,7 +43,7 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     wait_for_ssh,
 )
-from tests._runtimes import KeyPair
+from tests._runtimes import KeyPair, Runtime
 from tests._runtimes.shared.docker_images import provide_image_once
 
 _DOCKERFILE = Path(__file__).resolve().parent / "Dockerfile"
@@ -263,3 +263,6 @@ done
     # Best-effort cleanup — never fail teardown over a leaked loop.
     with contextlib.suppress(Exception):
         wrapped.exec_run(["bash", "-c", script])
+
+
+RUNTIME = Runtime(open_hosts=open_docker_nosystemd_hosts)
