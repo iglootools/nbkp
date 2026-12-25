@@ -1,9 +1,10 @@
 """The config model of a GitHub sync."""
 
-from typing import Annotated, Literal, override
+from typing import Annotated, Literal, Self, override
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
+from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
@@ -45,6 +46,14 @@ class GithubSyncConfig(ServiceSyncConfig):
             " the destination, or `https`, with the token of the service"
         ),
     )
+    layout: Literal["nested", "flat"] = Field(
+        default="nested",
+        description=(
+            "Where the mirrors go in `destination`: `nested`, as"
+            " `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most"
+            " one owner"
+        ),
+    )
     destination: str = Field(
         ...,
         min_length=1,
@@ -55,3 +64,10 @@ class GithubSyncConfig(ServiceSyncConfig):
     @override
     def service_types(self) -> tuple[str, ...]:
         return ("github",)
+
+    @model_validator(mode="after")
+    def _check_layout(self) -> Self:
+        # Two owners may each have a repository of the same name, now or later.
+        if self.layout == "flat" and len(self.owners) > 1:
+            raise config_error(ConfigValidationErrorKind.GITHUB_FLAT_OWNERS)
+        return self

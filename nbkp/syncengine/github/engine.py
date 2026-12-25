@@ -127,6 +127,18 @@ def _repository_url(
     )
 
 
+def _mirror_path(
+    full_name: str,
+    sync: GithubSyncConfig,
+    service: GithubService,
+) -> str:
+    return (
+        f"{full_name.partition('/')[2]}.git"
+        if sync.layout == "flat"
+        else f"{_host(service)}/{full_name}.git"
+    )
+
+
 def describe_mirroring(
     sync: GithubSyncConfig,
     config: Config,
@@ -182,7 +194,7 @@ def mirror_accounts(
     repositories = [
         Repository(
             url=_repository_url(repository.full_name, sync, service),
-            mirror_path=f"{_host(service)}/{repository.full_name}.git",
+            mirror_path=_mirror_path(repository.full_name, sync, service),
         )
         for repository in listed
         if _is_wanted(repository, sync)

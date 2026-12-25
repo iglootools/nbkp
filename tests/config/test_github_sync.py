@@ -62,6 +62,14 @@ def test_without_a_token_the_owners_must_be_named() -> None:
     Config.model_validate(_raw({"owners": ["a"]}, service={"credential-id": None}))
 
 
+def test_a_flat_layout_takes_one_owner() -> None:
+    """Two owners may have repositories of the same name."""
+    kind, _ = _problem(_raw({"layout": "flat", "owners": ["a", "b"]}))
+    assert kind == ConfigValidationErrorKind.GITHUB_FLAT_OWNERS
+    Config.model_validate(_raw({"layout": "flat", "owners": ["a"]}))
+    Config.model_validate(_raw({"layout": "flat"}))
+
+
 def test_the_token_reaches_a_remote_host_only_when_allowed() -> None:
     https = {"protocol": "https"}
     kind, message = _problem(_raw(https, volume="there"))

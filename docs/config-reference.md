@@ -669,6 +669,7 @@ syncs:
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
 | `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to GitHub: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
+| `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
 A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
 one needs no change in the configuration:
@@ -697,9 +698,15 @@ syncs:
   repositories without any sign-in.
 - **What it mirrors is what the token can see.** A user in `owners` other than the
   token's own gives public repositories only.
-- **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they are filed under
-  `github.com/<owner>/<name>.git`, follow their repository, and are kept once it is
-  gone. A renamed repository gets a new mirror, and the old one is kept.
+- **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they follow their
+  repository, and are kept once it is gone. A renamed repository gets a new mirror, and
+  the old one is kept.
+- **They are filed under `github.com/<owner>/<name>.git`**, or under `<name>.git` with
+  `layout: flat`. That one takes a single owner, since two may have repositories of the
+  same name.
+- **Changing the layout clones everything again**, and the old mirrors are kept beside
+  the new ones. To avoid that, first move the mirrors in `staging/`, or in the endpoint
+  itself when it has no snapshots.
 - **The token stays on this machine**, unless `protocol` is `https`: a remote
   destination then needs `allow-remote: true`. Without it, a sync whose service has no
   `credential-id` leaves the token of the environment unused.

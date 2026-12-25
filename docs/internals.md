@@ -1337,6 +1337,9 @@ from GitHub's API.
   repositories only, even with that user's token. So the token's own account is
   listed with the request for the signed-in user, and an organization with its
   own.
+- **A flat layout takes one owner.** `layout: flat` leaves the server and the
+  owner out of a mirror's path. Validation refuses it for two owners even when
+  no name is shared, since either could create a repository that is, later.
 - **Timeouts and retries.** PyGithub retries 10 times by default, and waits as
   long as a rate limit asks. nbkp retries 3 times and waits 90 seconds at most
   when listing. In preflight it does not retry, as being offline must be found

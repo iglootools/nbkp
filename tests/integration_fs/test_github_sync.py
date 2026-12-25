@@ -235,6 +235,31 @@ def test_it_mirrors_what_the_token_can_see(
     assert _preview(_config(tmp_path, github, sync, token=token)) == expected
 
 
+@pytest.mark.parametrize(
+    ("layout", "expected"),
+    [("nested", "127.0.0.1/Me/mine.git"), ("flat", "mine.git")],
+)
+def test_the_layout_decides_where_a_mirror_goes(
+    tmp_path: Path,
+    github: _Github,
+    layout: Literal["nested", "flat"],
+    expected: str,
+) -> None:
+    _serve(tmp_path, "Me/mine")
+    sync = _sync("me", forks=False).model_copy(update={"layout": layout})
+
+    result = mirror_accounts(
+        sync,
+        _config(tmp_path, github, sync),
+        resolved_endpoints={},
+        credential_fn=lambda _: _TOKEN,
+    )
+
+    assert result.returncode == 0, result.stdout
+    mirrors = [str(p.relative_to(tmp_path / "v")) for p in tmp_path.glob("v/**/*.git")]
+    assert mirrors == [expected]
+
+
 def test_a_service_without_a_credential_uses_the_token_of_gh(
     tmp_path: Path,
     github: _Github,

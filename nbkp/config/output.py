@@ -409,6 +409,7 @@ type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.GIT_SHARED_MIRROR,
     ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
     ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES,
+    ConfigValidationErrorKind.GITHUB_FLAT_OWNERS,
 ]
 
 
@@ -444,6 +445,11 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"Sync '{ctx['sync']}' does not say whose repositories to mirror: list"
                 f" 'owners', or give the service '{ctx['service']}' a 'credential-id'"
                 " to mirror those of its account"
+            )
+        case ConfigValidationErrorKind.GITHUB_FLAT_OWNERS:
+            return (
+                "'layout: flat' takes one owner, since two may have repositories of the"
+                " same name: use a sync for each owner, or 'layout: nested'"
             )
         case ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER:
             return (
@@ -596,6 +602,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.GIT_SHARED_MIRROR
             | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
             | ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
+            | ConfigValidationErrorKind.GITHUB_FLAT_OWNERS
         ):
             return _git_sync_problem(kind, ctx)
         case (
