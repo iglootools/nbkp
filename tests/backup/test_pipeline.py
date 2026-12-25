@@ -332,15 +332,16 @@ class TestRunFailed:
 
     def test_a_clean_run_succeeds(self) -> None:
         ok = UmountResult("enc", success=True)
-        assert not run_failed(self._pipeline(), [ok])
+        assert not run_failed(self._pipeline(), [ok], Strictness.IGNORE_NONE)
 
     @pytest.mark.parametrize(("aborted", "failed"), [(True, True), (False, True)])
     def test_abort_or_sync_failure_fails(self, *, aborted: bool, failed: bool) -> None:
-        assert run_failed(self._pipeline(aborted=aborted, failed=failed), [])
+        pipeline = self._pipeline(aborted=aborted, failed=failed)
+        assert run_failed(pipeline, [], Strictness.IGNORE_INACTIVE)
 
     def test_a_volume_left_mounted_fails_a_successful_run(self) -> None:
         stuck = UmountResult("enc", success=False)
-        assert run_failed(self._pipeline(), [stuck])
+        assert run_failed(self._pipeline(), [stuck], Strictness.IGNORE_INACTIVE)
 
 
 _ENVIRON = {"NBKP_PASSPHRASE_ENC": "secret"}

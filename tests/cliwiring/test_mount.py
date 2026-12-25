@@ -12,10 +12,27 @@ from nbkp.cliwiring.mount import lifecycle_session, managed_mount_or_exit
 from nbkp.cliwiring.mount_progress import LifecycleProgress
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.config import Config, CredentialProvider
-from tests.fakes import BodyError, completed, fake_runtime
+from nbkp.policy import Strictness
+from tests.fakes import BodyError, FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.disks import BUSY, encrypted_volume, mounted_drive_host
 
 _CONFIG = Config(volumes={"enc": encrypted_volume()})
+
+
+def _exit_code(run: FakeCommandRunner, strictness: Strictness) -> int:
+    try:
+        with managed_mount_or_exit(
+            _CONFIG,
+            {},
+            runtime=fake_runtime(run=run),
+            writes=False,
+            output_format=OutputFormat.JSON,
+            strictness=strictness,
+        ):
+            pass
+    except typer.Exit as e:
+        return e.exit_code
+    return 0
 
 
 class TestUmountFailure:
@@ -61,6 +78,38 @@ class TestUmountFailure:
         assert "Umount failed: enc: lock failed (exit 1): busy" in (
             capsys.readouterr().err
         )
+
+    @pytest.mark.parametrize("strictness", list(Strictness))
+    def test_a_host_never_reached_fails_the_command_only_when_strict(
+        self,
+        strictness: Strictness,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        run = FakeCommandRunner().on(returns=TimeoutError("timed out"))
+        code = _exit_code(run, strictness)
+
+        strict = strictness is Strictness.IGNORE_NONE
+        assert code == (1 if strict else 0)
+        # What mounting said is enough otherwise: no drive was touched.
+        assert ("not attempted" in capsys.readouterr().err) is strict
+        # Asked once, by the mount.
+        assert run.commands_starting_with("lsblk") == []
+
+    @pytest.mark.parametrize("strictness", list(Strictness))
+    def test_a_host_lost_after_mounting_is_always_reported(
+        self,
+        strictness: Strictness,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        run = mounted_drive_host(completed()).on(
+            "udisksctl",
+            "unmount",
+            returns=TimeoutError("timed out"),
+        )
+        code = _exit_code(run, strictness)
+
+        assert code == (1 if strictness is Strictness.IGNORE_NONE else 0)
+        assert "may still be mounted" in capsys.readouterr().err
 
     def test_successful_umount_passes(self) -> None:
         run = mounted_drive_host(completed())

@@ -6,11 +6,15 @@ table and the preflight check display, which render the result with their own
 icons.
 """
 
+from collections.abc import Iterable
+
 from nbkp.disks.results import (
     LUKS_STAGE_FAILURES,
     MOUNT_STAGE_FAILURES,
     MountFailureKind,
     MountResult,
+    UmountFailureKind,
+    UmountResult,
 )
 from nbkp.policy import Severity, Strictness, classify_severity
 
@@ -102,3 +106,36 @@ def mount_result_severity(
             strictness=strictness,
         )
     )
+
+
+_INACTIVE_UMOUNT_REASONS: frozenset[UmountFailureKind] = frozenset(
+    {
+        UmountFailureKind.UNREACHABLE,
+        UmountFailureKind.NOT_ATTEMPTED,
+    },
+)
+
+
+def umount_result_severity(
+    result: UmountResult,
+    strictness: Strictness = Strictness.IGNORE_INACTIVE,
+) -> Severity:
+    """
+    Map an umount result to its severity under *strictness*.
+
+    A host that is out of reach is an expected condition, as it is for a mount. A drive
+    that could not be unmounted or locked on a host that answers never is.
+    """
+    return (
+        Severity.OK
+        if result.success
+        else classify_severity(
+            is_inactive=result.failure_reason in _INACTIVE_UMOUNT_REASONS,
+            strictness=strictness,
+        )
+    )
+
+
+def any_umount_fatal(results: Iterable[UmountResult], strictness: Strictness) -> bool:
+    """Return whether unmounting fails the command that mounted the drives."""
+    return any(umount_result_severity(r, strictness) is Severity.ERROR for r in results)

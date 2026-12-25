@@ -27,6 +27,7 @@ from nbkp.disks.mount_checks import check_mount_status
 from nbkp.disks.mounting import umount_volumes
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.disks.results import UmountResult, any_failed
+from nbkp.policy import Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 
@@ -119,6 +120,8 @@ def _umount_with_progress(
             names=names,
             credentials=False,
             mounting=False,
+            # Unmounting is all this command does, so a host out of reach fails it.
+            strictness=Strictness.IGNORE_NONE,
         )
         try:
             return umount_volumes(

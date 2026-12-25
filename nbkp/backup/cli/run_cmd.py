@@ -167,7 +167,11 @@ def run_cmd(
             # The run failed (or was interrupted) and exits with its own
             # error, but a drive left mounted or unlocked must still be
             # reported: with -o json no progress line has shown it.
-            print_umount_failures(display.umount_results, mount_display_names(cfg))
+            print_umount_failures(
+                display.umount_results,
+                mount_display_names(cfg),
+                strictness,
+            )
             raise
     _print_outcome(outcome, resolved, output, strictness, dry_run=dry_run, hint=hint)
     if outcome.failed:
@@ -361,5 +365,6 @@ def _print_outcome(
             format_umount_failures(
                 outcome.umount_results,
                 mount_display_names(outcome.config),
+                strictness,
             ),
         )
