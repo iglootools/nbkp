@@ -114,6 +114,13 @@ For **hard-link snapshot** destinations, create the snapshots directory:
 mkdir -p /mnt/backups/photos/snapshots
 ```
 
+**With snapshots of any kind**, also create the `latest` link. Until the first
+backup, it points to `/dev/null`:
+
+```bash
+ln -s /dev/null /mnt/backups/photos/latest
+```
+
 3. Verify everything is healthy:
 
 ```bash
