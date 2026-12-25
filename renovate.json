@@ -5,8 +5,8 @@
   ],
   "extends": [
     "config:recommended",
-    "github>iglootools/common//renovate/base#v6.8.0",
-    "github>iglootools/common//renovate/python#v6.8.0"
+    "github>iglootools/common//renovate/base#v6.9.0",
+    "github>iglootools/common//renovate/python#v6.9.0"
   ],
   "separateMajorMinor": false,
   "packageRules": [
