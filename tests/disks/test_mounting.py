@@ -61,8 +61,11 @@ _UNLOCKED = completed(0, f"sdb part\nluks-{_ENC_UUID} crypt\n")
 _NOT_MOUNTED = completed(1)
 
 
-def _mounted_at(path: str) -> subprocess.CompletedProcess[str]:
-    return completed(0, f"{path}\n")
+def _mounted_at(
+    path: str,
+    source: str = f"/dev/mapper/luks-{_ENC_UUID}",
+) -> subprocess.CompletedProcess[str]:
+    return completed(0, f"{source} {path}\n")
 
 
 def _encrypted_vol() -> LocalVolume:
@@ -700,7 +703,10 @@ class TestUmountVolume:
         ]
 
     def test_unencrypted_umount_no_lock(self) -> None:
-        run = FakeCommandRunner().on("findmnt", returns=_mounted_at("/mnt/usb"))
+        run = FakeCommandRunner().on(
+            "findmnt",
+            returns=_mounted_at("/mnt/usb", source="/dev/sdb1"),
+        )
         result = _umount(_unencrypted_vol(), run)
         assert result.success
         # Only unmount, no lock for unencrypted.
@@ -709,7 +715,7 @@ class TestUmountVolume:
                 "udisksctl",
                 "unmount",
                 "-b",
-                f"/dev/disk/by-uuid/{_USB_UUID}",
+                "/dev/sdb1",
                 "--no-user-interaction",
             ],
         ]

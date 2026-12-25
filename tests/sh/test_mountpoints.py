@@ -9,7 +9,10 @@ _MOUNTPOINT = "/run/media/backup/usb"
 
 
 def _mounted_at(path: str) -> FakeCommandRunner:
-    return FakeCommandRunner().on("findmnt", returns=completed(stdout=f"{path}\n"))
+    return FakeCommandRunner().on(
+        "findmnt",
+        returns=completed(stdout=f"/dev/sdb1 {path}\n"),
+    )
 
 
 class TestDiscoverMountpoints:

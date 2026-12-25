@@ -435,16 +435,19 @@ with `udisksctl unmount -b <device>` and locked with
 **Unencrypted volumes** — For unencrypted volumes, only `device-uuid` (the
 filesystem UUID) is needed. The volume is mounted with
 `udisksctl mount -b /dev/disk/by-uuid/<fs-uuid>` and unmounted with
-`udisksctl unmount -b /dev/disk/by-uuid/<fs-uuid>`.
+`udisksctl unmount -b <device>`, where `<device>` is the node the kernel reports
+as mounted, such as `/dev/sdb1`.
 
 **Btrfs across several devices** — All the devices of a btrfs filesystem carry
 its UUID, but the `by-uuid` link names only one of them, and the kernel reports
 the filesystem mounted by one that may be another. `findmnt --source <link>`
 then finds nothing, and udisks refuses to unmount by the link. So when that
 query finds no mount for an unencrypted volume, nbkp looks its UUID up among the
-mounted btrfs filesystems, and unmounts by the device the kernel reports.
-Encrypted volumes are limited to one device: a volume has one `device-uuid`, so
-nbkp could unlock only one of the LUKS containers.
+mounted btrfs filesystems. Either way it unmounts by the device the kernel
+reports, never by the link: udev may point the link at another of the devices
+between the query and the unmount. Encrypted volumes are limited to one device:
+a volume has one `device-uuid`, so nbkp could unlock only one of the LUKS
+containers.
 
 **Mount options (e.g. `user_subvol_rm_allowed`)** — nbkp runs `udisksctl mount`
 **without `-o`**: it never injects mount options. The operator supplies them,
@@ -702,10 +705,10 @@ models:
 - **Omitted `path` (discovered)** — When `volume.path` is omitted, udisks mounts
   the volume at its default `/run/media/<user>/<label>` location. nbkp
   **discovers** the effective mountpoint after mounting (via
-  `findmnt --source <device> -n -o TARGET`) and uses it as the volume's path for
-  the rest of the run — sentinels, rsync source/destination, snapshot
-  directories, and directory checks all use the discovered path. This requires
-  zero system configuration beyond the polkit rule.
+  `findmnt --source <device> -n --nofsroot -o SOURCE,TARGET`) and uses it as the
+  volume's path for the rest of the run — sentinels, rsync source/destination,
+  snapshot directories, and directory checks all use the discovered path. This
+  requires zero system configuration beyond the polkit rule.
 
 **Safety model** — In both models, udisks mounts strictly by UUID, so the
 *correct physical device* is guaranteed regardless of where it lands in the
@@ -1049,7 +1052,7 @@ nbkp asks three questions about mounts, and runs `findmnt` for each of them:
 
 | Question | Command | What udisks offers |
 |---|---|---|
-| Where is this device mounted? | `findmnt --source <device> -n -o TARGET`, then `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | `Filesystem.MountPoints` |
+| Where is this device mounted? | `findmnt --source <device> -n --nofsroot -o SOURCE,TARGET`, then `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | `Filesystem.MountPoints` |
 | Which device does the fstab entry for this path name? | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | `Block.Configuration` |
 | Which options is this filesystem mounted with? | `findmnt -T <path> -n -o OPTIONS` | nothing |
 
@@ -1626,7 +1629,7 @@ does on their system.
 | `sh -c <script> sh 30 5 sh -c <reachable.sh> …` | Ask the servers of a git sync whether one answers, with `git ls-remote`, stopped after 30 seconds |
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
-| `findmnt --source <dev> -n -o TARGET` | Check if a device is mounted and discover its mountpoint |
+| `findmnt --source <dev> -n --nofsroot -o SOURCE,TARGET` | Check if a device is mounted, and discover its mountpoint and the device node the kernel mounted |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted volume the query above did not find, which may be a btrfs filesystem on several devices |
 | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | fstab entry for a declared mountpoint, and the device it names |
 | `sh -c 'ls <udisks2-modules-dir>/libudisks2_btrfs.so … 2>/dev/null \| grep -q .'` | Detect the udisks2 btrfs module (`udisks2-btrfs` package) in the usual module directories |
@@ -1732,9 +1735,9 @@ All mount operations go through `udisksctl`, authorized by polkit (no `sudo`);
 | `udisksctl unlock -b /dev/disk/by-uuid/<luks-uuid> --key-file /dev/stdin --no-user-interaction` | Unlock LUKS container (passphrase piped via stdin, without a trailing newline) |
 | `lsblk -rno NAME,TYPE /dev/disk/by-uuid/<luks-uuid>` | Discover the unlocked cleartext device (`crypt` child → `/dev/mapper/<name>`) |
 | `udisksctl mount -b <device> --no-user-interaction` | Mount volume (`<device>` = discovered cleartext mapper for encrypted, or `/dev/disk/by-uuid/<fs-uuid>` for unencrypted) |
-| `findmnt --source <device> -n -o TARGET` | Discover the effective mountpoint (fstab path or `/run/media/<user>/<label>`) |
+| `findmnt --source <device> -n --nofsroot -o SOURCE,TARGET` | Discover the effective mountpoint (fstab path or `/run/media/<user>/<label>`) |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted btrfs filesystem on several devices |
-| `udisksctl unmount -b <device> --no-user-interaction` | Umount volume (`<device>` = the one it was mounted by, or the one the kernel reports for btrfs on several devices) |
+| `udisksctl unmount -b <device> --no-user-interaction` | Umount volume (`<device>` = the node the kernel reports as mounted) |
 | `udisksctl lock -b /dev/disk/by-uuid/<luks-uuid> --no-user-interaction` | Lock LUKS container |
 
 ### SSH transport

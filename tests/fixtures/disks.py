@@ -49,7 +49,7 @@ def locked_drive_host() -> FakeCommandRunner:
         .on(
             "findmnt",
             "--source",
-            returns=[completed(1), completed(stdout="/mnt/enc\n")],
+            returns=[completed(1), completed(stdout="/dev/mapper/luks-enc /mnt/enc\n")],
         )
     )
 
@@ -67,7 +67,7 @@ def mounted_drive_host(
     return (
         FakeCommandRunner()
         .on("lsblk", returns=completed(stdout=f"sdb part\nluks-{UUID} crypt\n"))
-        .on("findmnt", "--source", returns=completed(stdout=f"{path}\n"))
+        .on("findmnt", "--source", returns=completed(stdout=f"/dev/sdb1 {path}\n"))
         .on("udisksctl", "lock", returns=lock)
     )
 

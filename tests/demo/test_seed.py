@@ -152,7 +152,9 @@ def _drive(
         "--source",
         returns=[
             completed(1),
-            completed(stdout="/mnt/enc\n") if mounts else completed(1),
+            completed(stdout=f"/dev/mapper/luks-{UUID} /mnt/enc\n")
+            if mounts
+            else completed(1),
         ],
     )
 

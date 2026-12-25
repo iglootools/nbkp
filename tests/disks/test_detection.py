@@ -22,7 +22,15 @@ from nbkp.disks.detection import (
 from tests.fakes import FakeCommandRunner, completed
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
-_FINDMNT = ["findmnt", "--source", f"/dev/disk/by-uuid/{_UUID}", "-n", "-o", "TARGET"]
+_FINDMNT = [
+    "findmnt",
+    "--source",
+    f"/dev/disk/by-uuid/{_UUID}",
+    "-n",
+    "--nofsroot",
+    "-o",
+    "SOURCE,TARGET",
+]
 
 
 def _local_vol(path: str | None = "/mnt/disk") -> LocalVolume:
@@ -165,14 +173,28 @@ class TestResolveTargetDevice:
 
 class TestFindMountpoint:
     def test_passes_findmnt_command(self) -> None:
-        run = FakeCommandRunner().on("findmnt", returns=completed(0, "/mnt/disk\n"))
+        run = FakeCommandRunner().on(
+            "findmnt",
+            returns=completed(0, "/dev/sdb1 /mnt/disk\n"),
+        )
         find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run)
         assert run.commands == [
-            ["findmnt", "--source", "/dev/mapper/x", "-n", "-o", "TARGET"],
+            [
+                "findmnt",
+                "--source",
+                "/dev/mapper/x",
+                "-n",
+                "--nofsroot",
+                "-o",
+                "SOURCE,TARGET",
+            ],
         ]
 
     def test_mounted_returns_target(self) -> None:
-        run = FakeCommandRunner().on("findmnt", returns=completed(0, "/mnt/disk\n"))
+        run = FakeCommandRunner().on(
+            "findmnt",
+            returns=completed(0, "/dev/sdb1 /mnt/disk\n"),
+        )
         assert find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run) == (
             "/mnt/disk"
         )
@@ -231,11 +253,15 @@ class TestFindMount:
         ]
         return completed(0, json.dumps({"filesystems": mounts}))
 
-    def test_single_device_is_unmounted_by_the_device_asked_for(self) -> None:
-        run = FakeCommandRunner().on("findmnt", returns=completed(0, "/mnt/disk\n"))
+    def test_mount_is_reported_by_its_node_not_its_link(self) -> None:
+        """Regression: udev can repoint the link before udisks resolves it."""
+        run = FakeCommandRunner().on(
+            "findmnt",
+            returns=completed(0, "/dev/sdb1 /mnt/my disk\n"),
+        )
         assert find_mount(_local_vol(), self._LINK, {}, run=run) == ActiveMount(
-            device=self._LINK,
-            mountpoint="/mnt/disk",
+            device="/dev/sdb1",
+            mountpoint="/mnt/my disk",
         )
         assert run.commands == [_FINDMNT]
 
@@ -281,7 +307,7 @@ class TestResolveEffectivePath:
         # Option B: no volume.path — discover via findmnt.
         run = FakeCommandRunner().on(
             "findmnt",
-            returns=completed(0, "/run/media/backup/label\n"),
+            returns=completed(0, "/dev/sdb1 /run/media/backup/label\n"),
         )
         path = resolve_effective_path(
             _local_vol(None),
