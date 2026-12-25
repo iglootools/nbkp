@@ -58,8 +58,8 @@ them from disturbing each other:
   them on demand, and `losetup` fails with `device node is lost` without one.
   The 256 nodes leave room for loops that killed runs leaked.
 - **Free every loop device.** `mount -o loop` frees its own when the container
-  stops. The LUKS image needs an explicit `losetup`, so the `docker_container`
-  fixture detaches it.
+  stops. The images of the volumes nbkp mounts itself need an explicit
+  `losetup`, so the `docker_container` fixture detaches every `/srv/*.img`.
 - **Never run `losetup -D`**, which detaches the other containers' devices.
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers.

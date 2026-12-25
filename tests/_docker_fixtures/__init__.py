@@ -282,13 +282,14 @@ def _detach_container_loop_devices(wrapped: Container) -> None:
     """
     Detach this container's loop devices before it is destroyed.
 
-    The encrypted-volume LUKS image is attached with an explicit
-    ``losetup`` (it needs a stable ``/dev/disk/by-uuid`` entry for the
-    production mount path), which — unlike a ``mount -o loop`` — does not
+    The images of the volumes nbkp mounts itself are attached with an
+    explicit ``losetup`` (they need a stable ``/dev/disk/by-uuid`` entry for
+    the production mount path), which — unlike a ``mount -o loop`` — does not
     carry the autoclear flag and therefore would leak a loop device on
     the shared host VM kernel every time this container stops. Across
     repeated local runs those leaked loops accumulate and eventually
-    exhaust the pool.
+    exhaust the pool. Every image in ``/srv`` is covered, so that one added
+    later cannot be forgotten here.
 
     We match loops by backing file: ``losetup -j`` associates by the
     file's device+inode, so from inside this container it resolves to
@@ -300,7 +301,7 @@ def _detach_container_loop_devices(wrapped: Container) -> None:
     script = r"""
 mapper=$(cat /srv/luks-mapper-name 2>/dev/null || true)
 [ -n "$mapper" ] && cryptsetup close "$mapper" 2>/dev/null || true
-for img in /srv/btrfs-encrypted-backups.img /srv/btrfs-backups.img; do
+for img in /srv/*.img; do
     for dev in $(losetup -j "$img" -O NAME -n 2>/dev/null); do
         losetup -d "$dev" 2>/dev/null || true
     done
