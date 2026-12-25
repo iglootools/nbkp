@@ -28,6 +28,7 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.remote.testkit.docker import check_docker
+from tests.docker_images import provide_image
 from tests.fixtures.config import rsync_sync
 from tests.integration_docker._btrfs_helpers import (
     BtrfsEnv,
@@ -245,14 +246,7 @@ class TestBtrfsLocalViaDocker:
     @pytest.mark.slow
     def test_all_pass_in_docker(self) -> None:
         check_docker()
-        # The docker CLI, not the SDK, whose legacy builder neither sets TARGETARCH
-        # nor supports `ADD --checksum`, both of which the Dockerfile's uv stages use.
-        subprocess.run(
-            ["docker", "build", "--quiet", "-f", _DOCKERFILE, "-t", _IMAGE_TAG, "."],
-            cwd=_PROJECT_ROOT,
-            check=True,
-            stdout=subprocess.DEVNULL,
-        )
+        provide_image(_IMAGE_TAG, "--file", _DOCKERFILE, ".", cwd=_PROJECT_ROOT)
 
         client = dockerlib.from_env()
         container = client.containers.run(

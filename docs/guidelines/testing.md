@@ -63,8 +63,8 @@ CLI command does. A test that connects for each remote command spends most of
 its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
-In CI, the image the Docker suites build is cached. `NBKP_TEST_IMAGE_ARCHIVE`
-names the file the fixtures load it from.
+In CI, the images the Docker suites build are cached. `NBKP_TEST_IMAGES` names
+the directory [the tests](../../tests/docker_images.py) load them from.
 
 In the Docker integration suite, each worker starts its own privileged
 container. The containers share the host kernel's loop devices, device-mapper
