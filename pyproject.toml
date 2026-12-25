@@ -197,6 +197,7 @@ filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExcep
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
 # [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
+markers = ["slow: takes seconds more than most, so the slow suites start it first"]
 
 # Type-checked with ty, every rule an error (iglootools/common's
 # guidelines/project-setup/python-tooling.md › Type-check with ty).

@@ -42,6 +42,7 @@ from nbkp.config import (
     SshEndpoint,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.pool import connection_scope
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import (
     REMOTE_MULTI_DEVICE_PATH,
@@ -633,8 +634,23 @@ fi
 
 
 @pytest.fixture(autouse=True)
+def reuse_connections(request: pytest.FixtureRequest) -> Generator[None]:
+    """
+    Keep SSH connections open for the length of a test, as a CLI command does.
+
+    Without it, each remote command opens its own, which took 40% of the suite's time.
+    """
+    if "docker_ssh_endpoint" in request.fixturenames:
+        with connection_scope():
+            yield
+    else:
+        yield
+
+
+@pytest.fixture(autouse=True)
 def cleanup_remote(
     request: pytest.FixtureRequest,
+    reuse_connections: None,  # noqa: ARG001 -- the cleanup uses the test's connection (pytest)
 ) -> Generator[None]:
     """
     Clean up the storage container's volumes between tests.

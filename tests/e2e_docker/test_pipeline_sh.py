@@ -12,6 +12,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from nbkp.config import (
     SshEndpoint,
 )
@@ -27,6 +29,7 @@ from tests.e2e_docker._pipeline_helpers import (
 
 
 class TestChainSyncSh:
+    @pytest.mark.slow
     def test_generated_script_propagates_through_chain(
         self,
         tmp_path: Path,

@@ -242,6 +242,7 @@ class TestBtrfsLocalViaDocker:
     than skips, so that a run never passes without the btrfs tests running somewhere.
     """
 
+    @pytest.mark.slow
     def test_all_pass_in_docker(self) -> None:
         check_docker()
         # The docker CLI, not the SDK, whose legacy builder neither sets TARGETARCH
