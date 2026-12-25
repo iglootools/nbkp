@@ -15,6 +15,7 @@ from pathlib import Path
 
 from rich.text import Text
 
+from nbkp.kebab import kebab
 from nbkp.policy import Strictness
 
 
@@ -106,7 +107,7 @@ class Invocation:
             "preflight",
             "troubleshoot",
             *(
-                ["-S", self.strictness.value]
+                ["-S", kebab(self.strictness)]
                 if self.strictness is not Strictness.IGNORE_INACTIVE
                 else []
             ),

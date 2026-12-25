@@ -30,33 +30,33 @@ class SyncErrorKind(enum.StrEnum):
     The rest are at the SSH endpoint, volume or sync endpoint level.
     """
 
-    DISABLED = "disabled"
-    ENDPOINT_HOST_ERRORS = "endpoint-host-errors"
+    DISABLED = enum.auto()
+    ENDPOINT_HOST_ERRORS = enum.auto()
     """The host of either side (localhost included) has non-inactive SSH
     endpoint errors, such as btrfs or udisks tools missing.
     Remote hosts already cascade through ``VolumeErrorKind.SSH_ENDPOINT_INACTIVE``;
     this is what makes *localhost* tool errors stop the sync too."""
-    ENGINE_TOOL_UNAVAILABLE = "engine-tool-unavailable"
+    ENGINE_TOOL_UNAVAILABLE = enum.auto()
     """The host of either side lacks a tool this sync runs, or has too old a one.
     It keeps this sync from running, and no other (see
     :func:`~nbkp.preflight.strictness.aborts_run`)."""
-    SERVICE_UNAVAILABLE = "service-unavailable"
+    SERVICE_UNAVAILABLE = enum.auto()
     """What the sync reads or writes outside the volumes does not answer."""
-    SERVICE_REFUSED = "service-refused"
+    SERVICE_REFUSED = enum.auto()
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
-    ENGINE_EXTRA_MISSING = "engine-extra-missing"
+    ENGINE_EXTRA_MISSING = enum.auto()
     """nbkp was installed without the optional package this sync's engine needs. The
     other syncs can still run."""
-    CREDENTIAL_UNAVAILABLE = "credential-unavailable"
+    CREDENTIAL_UNAVAILABLE = enum.auto()
     """The credential provider does not give a secret this sync needs. As with a
     missing tool, the other syncs can still run."""
-    SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = "src-ep-latest-devnull-no-upstream"
-    DRY_RUN_SRC_EP_SNAPSHOT_PENDING = "dry-run-src-ep-snapshot-pending"
+    SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = enum.auto()
+    DRY_RUN_SRC_EP_SNAPSHOT_PENDING = enum.auto()
 
     # Cascade — lower layer inactive
-    SOURCE_ENDPOINT_INACTIVE = "source-endpoint-inactive"
-    DESTINATION_ENDPOINT_INACTIVE = "destination-endpoint-inactive"
+    SOURCE_ENDPOINT_INACTIVE = enum.auto()
+    DESTINATION_ENDPOINT_INACTIVE = enum.auto()
 
 
 OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(

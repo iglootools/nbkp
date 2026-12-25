@@ -115,7 +115,7 @@ class TestVolumeErrorsMountUpgrades:
                 device_present=True,
                 luks_unlocked=False,
                 mounted=None,
-                mount_failure_reason="not-authorized",
+                mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
             ),
             _encrypted_mount(),
         )
@@ -141,7 +141,7 @@ class TestVolumeErrorsMountUpgrades:
                 device_present=True,
                 luks_unlocked=False,
                 mounted=None,
-                mount_failure_reason="unlock-failed",
+                mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
             ),
             _encrypted_mount(),
         )
@@ -154,7 +154,7 @@ class TestVolumeErrorsMountUpgrades:
                 device_present=True,
                 luks_unlocked=True,
                 mounted=False,
-                mount_failure_reason="mount-failed",
+                mount_failure_reason=MountFailureKind.MOUNT_FAILED,
             ),
             _encrypted_mount(),
         )
@@ -221,7 +221,7 @@ class TestVolumeStatusFromDiagnostics:
             device_present=True,
             luks_unlocked=False,
             mounted=None,
-            mount_failure_reason="not-authorized",
+            mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
         )
         diag = VolumeDiagnostics(capabilities=caps)
         status = VolumeStatus.from_diagnostics(
@@ -291,7 +291,7 @@ class TestFormatMountStatus:
             device_present=True,
             luks_unlocked=False,
             mounted=None,
-            mount_failure_reason="unlock-failed",
+            mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
         )
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
@@ -302,7 +302,7 @@ class TestFormatMountStatus:
             device_present=True,
             luks_unlocked=True,
             mounted=False,
-            mount_failure_reason="mount-failed",
+            mount_failure_reason=MountFailureKind.MOUNT_FAILED,
         )
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result

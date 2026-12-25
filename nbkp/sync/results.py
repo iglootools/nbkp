@@ -1,7 +1,7 @@
 """The result of a sync: its outcome, why it did not succeed, and its warnings."""
 
 import subprocess
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
@@ -22,58 +22,58 @@ class SyncOutcome(StrEnum):
     not succeed, or skipped by preflight.
     """
 
-    SUCCESS = "success"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-    SKIPPED = "skipped"
+    SUCCESS = auto()
+    FAILED = auto()
+    CANCELLED = auto()
+    SKIPPED = auto()
 
 
 class SyncFailureKind(StrEnum):
     """Why a sync did not succeed.  ``None`` on a successful result."""
 
     # FAILED: the sync ran and a step failed.
-    RSYNC = "rsync"
+    RSYNC = auto()
     """rsync exited non-zero, or could not be started (SSH, spawn)."""
-    COMMAND = "command"
+    COMMAND = auto()
     """A command sync's command exited non-zero, or could not be started."""
-    GIT = "git"
+    GIT = auto()
     """A git or GitHub sync could not mirror a repository, or could not start git."""
-    LISTING = "listing"
+    LISTING = auto()
     """The repositories of a GitHub sync could not be listed, so nothing ran."""
-    RCLONE = "rclone"
+    RCLONE = auto()
     """rclone exited non-zero, or could not be started."""
-    DATABASE = "database"
+    DATABASE = auto()
     """A database could not be dumped, or its tool could not be started."""
-    SENTINEL_LOST = "sentinel-lost"
+    SENTINEL_LOST = auto()
     """The tool of a command or rclone sync deleted an endpoint's sentinel."""
-    CREDENTIAL = "credential"
+    CREDENTIAL = auto()
     """A credential the sync needs could not be retrieved, so nothing ran."""
-    MKDIR = "mkdir"
+    MKDIR = auto()
     """The hard-link snapshot directory could not be created."""
-    SNAPSHOT = "snapshot"
+    SNAPSHOT = auto()
     """The snapshot of ``staging/`` could not be taken."""
-    SYMLINK = "symlink"
+    SYMLINK = auto()
     """The ``latest`` symlink could not be updated."""
-    ORPHAN_CLEANUP = "orphan-cleanup"
+    ORPHAN_CLEANUP = auto()
     """A failed sync's half-written snapshot could not be removed, so no new one was
     made: moving ``latest`` past it would make it pass for a complete snapshot."""
 
     # SKIPPED: preflight kept the sync from running.
-    INACTIVE = "inactive"
+    INACTIVE = auto()
     """Expected inactivity: a missing sentinel, an unreachable host."""
-    DRY_RUN_PENDING = "dry-run-pending"
+    DRY_RUN_PENDING = auto()
     """Dry run: the source snapshot only exists once the upstream really runs."""
-    PREFLIGHT = "preflight"
+    PREFLIGHT = auto()
     """Infrastructure errors, and presence could not be proven."""
-    DISABLED = "disabled"
+    DISABLED = auto()
     """The sync is ``enabled: false``: never run, and never fatal."""
 
     # CANCELLED: an upstream sync did not succeed.
-    UPSTREAM_FAILED = "upstream-failed"
+    UPSTREAM_FAILED = auto()
     """An upstream sync failed (directly or transitively)."""
-    UPSTREAM_SKIPPED = "upstream-skipped"
+    UPSTREAM_SKIPPED = auto()
     """An upstream sync was skipped (directly or transitively)."""
-    UPSTREAM_DISABLED = "upstream-disabled"
+    UPSTREAM_DISABLED = auto()
     """An upstream sync is disabled (directly or transitively)."""
 
 
@@ -138,22 +138,22 @@ _INACTIVE_FAILURES: frozenset[SyncFailureKind] = frozenset(
 class SyncWarningKind(StrEnum):
     """What went wrong without failing the sync."""
 
-    ORPHAN_CLEANUP = "orphan-cleanup"
+    ORPHAN_CLEANUP = auto()
     """Orphaned snapshots could not be looked for, because ``latest`` is
     absent or the listing failed. A deletion that fails is a failure instead."""
-    PRUNE = "prune"
+    PRUNE = auto()
     """Best-effort: old snapshots could not be pruned."""
-    SNAPSHOT_DIR_CLEANUP = "snapshot-dir-cleanup"
+    SNAPSHOT_DIR_CLEANUP = auto()
     """Best-effort: a failed sync's snapshot directory could not be removed."""
-    VANISHED_FILES = "vanished-files"
+    VANISHED_FILES = auto()
     """Files vanished from the source during the transfer, which the sync's
     ``vanished-files: warn`` accepts."""
-    MIRROR_KEPT = "mirror-kept"
+    MIRROR_KEPT = auto()
     """A git or GitHub sync kept mirrors whose repository is no longer in its source."""
-    DUMP_INCONSISTENT = "dump-inconsistent"
+    DUMP_INCONSISTENT = auto()
     """Some MySQL or MariaDB tables have no transactions, so what changed during the
     dump may be half in it."""
-    NOT_PREVIEWED = "not-previewed"
+    NOT_PREVIEWED = auto()
     """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
 
 

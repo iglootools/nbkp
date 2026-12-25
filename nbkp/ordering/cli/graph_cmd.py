@@ -6,6 +6,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
+from nbkp.cliwiring.choices import kebab_choice
 from nbkp.cliwiring.config import load_config_or_exit
 from nbkp.cliwiring.options import CONFIG_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
@@ -27,10 +28,10 @@ class GraphOutput(enum.StrEnum):
     second selector.
     """
 
-    HUMAN = "human"
-    JSON = "json"
-    MERMAID = "mermaid"
-    MERMAID_ASCII = "mermaid-ascii"
+    HUMAN = enum.auto()
+    JSON = enum.auto()
+    MERMAID = enum.auto()
+    MERMAID_ASCII = enum.auto()
 
 
 def graph_cmd(
@@ -41,6 +42,7 @@ def graph_cmd(
         typer.Option(
             "--output",
             "-o",
+            **kebab_choice(GraphOutput),
             help=(
                 "Output format: human (a tree), json, mermaid (Mermaid syntax)"
                 " or mermaid-ascii (the Mermaid graph drawn as ASCII art)"

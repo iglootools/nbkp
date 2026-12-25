@@ -33,8 +33,8 @@ class Strictness(enum.StrEnum):
     vouch for.
     """
 
-    IGNORE_NONE = "ignore-none"
-    IGNORE_INACTIVE = "ignore-inactive"
+    IGNORE_NONE = enum.auto()
+    IGNORE_INACTIVE = enum.auto()
 
 
 class Severity(enum.StrEnum):
@@ -45,9 +45,9 @@ class Severity(enum.StrEnum):
     (fatal).
     """
 
-    OK = "ok"
-    WARNING = "warning"
-    ERROR = "error"
+    OK = enum.auto()
+    WARNING = enum.auto()
+    ERROR = enum.auto()
 
 
 def classify_severity(*, is_inactive: bool, strictness: Strictness) -> Severity:

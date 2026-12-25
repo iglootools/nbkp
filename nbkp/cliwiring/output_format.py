@@ -1,17 +1,21 @@
 """The ``--output`` formats, and printing a command's result as JSON."""
 
-import enum
 import json
 import sys
+from collections.abc import Mapping
+from enum import StrEnum, auto
 
 from pydantic import BaseModel
+from pydantic_core import PydanticSerializationError, to_jsonable_python
+
+from nbkp.kebab import kebab
 
 
-class OutputFormat(enum.StrEnum):
+class OutputFormat(StrEnum):
     """How a command prints its result: Rich tables for a human, or JSON."""
 
-    HUMAN = "human"
-    JSON = "json"
+    HUMAN = auto()
+    JSON = auto()
 
 
 class NotJsonSerializableError(TypeError):
@@ -29,28 +33,37 @@ class NotJsonSerializableError(TypeError):
 
 def _as_json_value(value: object) -> object:
     """
-    Fallback encoder for values :mod:`json` cannot serialize on its own.
+    Return *value* as JSON-native data, its enum members in kebab-case.
 
-    Only Pydantic models are handled, and deliberately via ``mode="json"``:
-    that is what turns ``datetime`` — and every other field whose Python type
-    has no JSON counterpart — into a JSON-native value.  A bare
-    ``model_dump()`` leaves them as Python objects for ``json.dumps`` to
-    choke on.
+    Models are dumped as Python values, so their enum members are still members here
+    and can be told from text; pydantic then gives a ``datetime``, and every other
+    leaf without a JSON counterpart, the form ``mode="json"`` would.
     """
-    if isinstance(value, BaseModel):
-        return value.model_dump(mode="json")
-    raise NotJsonSerializableError(value)
+    match value:
+        case StrEnum():
+            return kebab(value)
+        case BaseModel():
+            return _as_json_value(value.model_dump())
+        case Mapping():
+            return {str(_as_json_value(k)): _as_json_value(v) for k, v in value.items()}
+        case list() | tuple() | set() | frozenset():
+            return [_as_json_value(item) for item in value]
+        case _:
+            try:
+                return to_jsonable_python(value)
+            except PydanticSerializationError as error:
+                raise NotJsonSerializableError(value) from error
 
 
 def echo_json(data: object) -> None:
     """
     Print *data* as indented JSON, serializing any Pydantic models within.
 
-    Commands pass their models through as-is instead of dumping them at the
-    call site, so the ``mode="json"`` decision above is made in exactly one
-    place.  Dumping per call site is what let ``datetime`` fields through
+    Commands pass their models and enum members through as they are instead of
+    dumping them at the call site, so what each becomes in JSON is decided in exactly
+    one place. Dumping per call site is what let ``datetime`` fields through
     unserialized: the failure only surfaces once an optional field like a
     ``latest`` symlink's snapshot is actually populated, so a fixture that
     leaves it unset reports success either way.
     """
-    sys.stdout.write(json.dumps(data, indent=2, default=_as_json_value) + "\n")
+    sys.stdout.write(json.dumps(_as_json_value(data), indent=2) + "\n")

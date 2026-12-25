@@ -12,6 +12,7 @@ from rich.text import Text
 
 from nbkp.backup.output.pipeline import abort_message, build_results_panel, run_json
 from nbkp.backup.pipeline import RunObserver, RunOutcome, run_backup
+from nbkp.cliwiring.choices import kebab_choice
 from nbkp.cliwiring.config import (
     load_config_or_exit,
     require_known_syncs,
@@ -68,6 +69,7 @@ def run_cmd(
         typer.Option(
             "--progress",
             "-p",
+            **kebab_choice(ProgressMode),
             help=("Progress mode: none, overall, per-file, or full"),
         ),
     ] = None,
@@ -83,6 +85,8 @@ def run_cmd(
         typer.Option(
             "--strictness",
             "-S",
+            **kebab_choice(Strictness),
+            show_default=False,
             help=(
                 "How to handle preflight errors:"
                 " ignore-none (all errors fatal),"

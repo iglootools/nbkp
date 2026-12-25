@@ -298,7 +298,7 @@ class TestRunResultsWarnings:
         )
         assert sync_result_json(result)["warnings"] == [
             {
-                "kind": "vanished-files",
+                "kind": SyncWarningKind.VANISHED_FILES,
                 "exit_code": 24,
                 "message": (
                     "Some files vanished from the source during the transfer"

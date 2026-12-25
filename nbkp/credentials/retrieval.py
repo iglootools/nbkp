@@ -9,7 +9,7 @@ import os
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from enum import StrEnum
+from enum import StrEnum, auto
 from pathlib import Path
 from types import MappingProxyType
 
@@ -25,14 +25,14 @@ from nbkp.config import (
 class CredentialErrorKind(StrEnum):
     """Why a secret could not be retrieved from its provider."""
 
-    NOT_INSTALLED = "not-installed"
-    NOT_FOUND = "not-found"
-    BACKEND_UNAVAILABLE = "backend-unavailable"
-    ENV_UNSET = "env-unset"
-    COMMAND_MISSING = "command-missing"
-    COMMAND_FAILED = "command-failed"
-    COMMAND_NOT_RUNNABLE = "command-not-runnable"
-    EMPTY = "empty"
+    NOT_INSTALLED = auto()
+    NOT_FOUND = auto()
+    BACKEND_UNAVAILABLE = auto()
+    ENV_UNSET = auto()
+    COMMAND_MISSING = auto()
+    COMMAND_FAILED = auto()
+    COMMAND_NOT_RUNNABLE = auto()
+    EMPTY = auto()
 
 
 class CredentialError(Exception):

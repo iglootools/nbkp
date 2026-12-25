@@ -18,16 +18,16 @@ from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
 class SourceEndpointErrorKind(enum.StrEnum):
     """Why a source endpoint cannot be read from."""
 
-    SENTINEL_NOT_FOUND = "sentinel-not-found"
+    SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search.
-    SENTINEL_UNREADABLE = "sentinel-unreadable"
-    SNAPSHOTS_DIR_NOT_FOUND = "snapshots-dir-not-found"
-    LATEST_SYMLINK_NOT_FOUND = "latest-symlink-not-found"
-    LATEST_SYMLINK_INVALID = "latest-symlink-invalid"
-    LATEST_SYMLINK_UNREADABLE = "latest-symlink-unreadable"
+    SENTINEL_UNREADABLE = enum.auto()
+    SNAPSHOTS_DIR_NOT_FOUND = enum.auto()
+    LATEST_SYMLINK_NOT_FOUND = enum.auto()
+    LATEST_SYMLINK_INVALID = enum.auto()
+    LATEST_SYMLINK_UNREADABLE = enum.auto()
 
     # Cascade — lower layer inactive
-    VOLUME_INACTIVE = "volume-inactive"
+    VOLUME_INACTIVE = enum.auto()
 
 
 INACTIVE_SRC_ENDPOINT_ERRORS: frozenset[SourceEndpointErrorKind] = frozenset(
@@ -48,33 +48,33 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     or change the endpoint config (e.g. switch to hard-link snapshots).
     """
 
-    SENTINEL_NOT_FOUND = "sentinel-not-found"
+    SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search.
-    SENTINEL_UNREADABLE = "sentinel-unreadable"
-    NOT_WRITABLE = "not-writable"
-    SNAPSHOTS_DIR_NOT_FOUND = "snapshots-dir-not-found"
-    SNAPSHOTS_DIR_NOT_WRITABLE = "snapshots-dir-not-writable"
-    LATEST_SYMLINK_NOT_FOUND = "latest-symlink-not-found"
-    LATEST_SYMLINK_INVALID = "latest-symlink-invalid"
-    LATEST_SYMLINK_UNREADABLE = "latest-symlink-unreadable"
-    STAGING_NOT_FOUND = "staging-not-found"
-    STAGING_NOT_BTRFS_SUBVOLUME = "staging-not-btrfs-subvolume"
-    STAGING_NOT_WRITABLE = "staging-not-writable"
-    STAGING_NOT_ZFS_DATASET = "staging-not-zfs-dataset"
-    ZFS_SNAPDIR_NOT_HIDDEN = "zfs-snapdir-not-hidden"
-    ZFS_PERMISSIONS_MISSING = "zfs-permissions-missing"
-    SNAPSHOTS_NOT_ZFS_LINK = "snapshots-not-zfs-link"
+    SENTINEL_UNREADABLE = enum.auto()
+    NOT_WRITABLE = enum.auto()
+    SNAPSHOTS_DIR_NOT_FOUND = enum.auto()
+    SNAPSHOTS_DIR_NOT_WRITABLE = enum.auto()
+    LATEST_SYMLINK_NOT_FOUND = enum.auto()
+    LATEST_SYMLINK_INVALID = enum.auto()
+    LATEST_SYMLINK_UNREADABLE = enum.auto()
+    STAGING_NOT_FOUND = enum.auto()
+    STAGING_NOT_BTRFS_SUBVOLUME = enum.auto()
+    STAGING_NOT_WRITABLE = enum.auto()
+    STAGING_NOT_ZFS_DATASET = enum.auto()
+    ZFS_SNAPDIR_NOT_HIDDEN = enum.auto()
+    ZFS_PERMISSIONS_MISSING = enum.auto()
+    SNAPSHOTS_NOT_ZFS_LINK = enum.auto()
 
     # Capability-gated: probed at volume level, error because endpoint config
     # requires the capability.
-    VOL_NOT_BTRFS = "vol-not-btrfs"
-    VOL_FS_TYPE_UNKNOWN = "vol-fs-type-unknown"
-    VOL_NOT_MOUNTED_USER_SUBVOL_RM = "vol-not-mounted-user-subvol-rm"
-    VOL_NO_HARDLINK_SUPPORT = "vol-no-hardlink-support"
-    VOL_NO_REFLINK_SUPPORT = "vol-no-reflink-support"
+    VOL_NOT_BTRFS = enum.auto()
+    VOL_FS_TYPE_UNKNOWN = enum.auto()
+    VOL_NOT_MOUNTED_USER_SUBVOL_RM = enum.auto()
+    VOL_NO_HARDLINK_SUPPORT = enum.auto()
+    VOL_NO_REFLINK_SUPPORT = enum.auto()
 
     # Cascade — lower layer inactive
-    VOLUME_INACTIVE = "volume-inactive"
+    VOLUME_INACTIVE = enum.auto()
 
 
 INACTIVE_DST_ENDPOINT_ERRORS: frozenset[DestinationEndpointErrorKind] = frozenset(
@@ -97,7 +97,7 @@ class DestinationEndpointWarningKind(enum.StrEnum):
     # The snapshot ``latest`` points to has lost its btrfs read-only flag
     # (a delete that failed after clearing it, or a manual change), so it
     # can be modified.
-    LATEST_SNAPSHOT_WRITABLE = "latest-snapshot-writable"
+    LATEST_SNAPSHOT_WRITABLE = enum.auto()
 
 
 class LatestSymlinkState(BaseModel):

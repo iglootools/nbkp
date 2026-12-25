@@ -11,7 +11,7 @@ them. The snapshot name the clock gives at run time is the placeholder
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from nbkp.config import (
     CommandSyncConfig,
@@ -60,28 +60,28 @@ PLANNED_DATASET = "<dataset>"
 class SyncStepKind(StrEnum):
     """A step of a sync's run."""
 
-    CLEANUP_ORPHANS = "cleanup-orphans"
+    CLEANUP_ORPHANS = auto()
     """Delete the half-written snapshots failed syncs left after ``latest``."""
-    MKDIR_SNAPSHOT = "mkdir-snapshot"
+    MKDIR_SNAPSHOT = auto()
     """Create the hard-link snapshot directory the transfer writes into."""
-    TRANSFER = "transfer"
+    TRANSFER = auto()
     """Run the sync's engine, which moves the data."""
-    CREATE_SNAPSHOT = "create-snapshot"
+    CREATE_SNAPSHOT = auto()
     """Snapshot ``staging/``."""
-    UPDATE_LATEST = "update-latest"
+    UPDATE_LATEST = auto()
     """Point ``latest`` at the new snapshot."""
-    PRUNE = "prune"
+    PRUNE = auto()
     """Delete the oldest snapshots beyond the destination's ``max-snapshots``."""
 
 
 class TransferTarget(StrEnum):
     """Where a ``TRANSFER`` step writes on the destination."""
 
-    DESTINATION = "destination"
+    DESTINATION = auto()
     """The destination itself, without snapshots."""
-    STAGING = "staging"
+    STAGING = auto()
     """``staging/``, which a snapshot is taken of."""
-    NEW_SNAPSHOT = "new-snapshot"
+    NEW_SNAPSHOT = auto()
     """The hard-link snapshot directory the ``MKDIR_SNAPSHOT`` step made."""
 
 

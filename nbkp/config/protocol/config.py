@@ -41,10 +41,10 @@ from nbkp.config.protocol.volume import RemoteVolume, Volume
 class CredentialProvider(enum.StrEnum):
     """Where nbkp gets the secrets it uses, LUKS passphrases among them."""
 
-    KEYRING = "keyring"
-    PROMPT = "prompt"
-    ENV = "env"
-    COMMAND = "command"
+    KEYRING = enum.auto()
+    PROMPT = enum.auto()
+    ENV = enum.auto()
+    COMMAND = enum.auto()
 
 
 PASSPHRASE_ENV_PREFIX = "NBKP_PASSPHRASE_"  # noqa: S105 -- a variable name

@@ -17,26 +17,26 @@ class VolumeErrorKind(enum.StrEnum):
     not volume errors.
     """
 
-    VOLUME_NOT_MOUNTED = "volume-not-mounted"
+    VOLUME_NOT_MOUNTED = enum.auto()
 
-    SENTINEL_NOT_FOUND = "sentinel-not-found"
+    SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search: an
     # infrastructure error, never an expected-inactive skip.
-    SENTINEL_UNREADABLE = "sentinel-unreadable"
+    SENTINEL_UNREADABLE = enum.auto()
 
-    DEVICE_NOT_PRESENT = "device-not-present"
-    UNLOCK_FAILED = "unlock-failed"
-    MOUNT_FAILED = "mount-failed"
-    PASSPHRASE_NOT_AVAILABLE = "passphrase-not-available"  # noqa: S105 -- an error kind, not a secret
+    DEVICE_NOT_PRESENT = enum.auto()
+    UNLOCK_FAILED = enum.auto()
+    MOUNT_FAILED = enum.auto()
+    PASSPHRASE_NOT_AVAILABLE = enum.auto()
 
     # fstab config: fixed-path (Option A) mounts only
-    FSTAB_MOUNTPOINT_MISMATCH = "fstab-mountpoint-mismatch"
+    FSTAB_MOUNTPOINT_MISMATCH = enum.auto()
 
     # Auth rules (polkit only — udisks has no sudoers path)
-    POLKIT_RULES_MISSING = "polkit-rules-missing"
+    POLKIT_RULES_MISSING = enum.auto()
 
     # Cascade — lower layer inactive
-    SSH_ENDPOINT_INACTIVE = "ssh-endpoint-inactive"
+    SSH_ENDPOINT_INACTIVE = enum.auto()
 
 
 INACTIVE_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(

@@ -70,7 +70,7 @@ class TestHoldRunLock:
         path = tmp_path / "state" / "nbkp" / "run.lock"
         with pytest.raises(RunLockError) as exc, hold_run_lock(path):
             pass
-        assert exc.value.kind is RunLockErrorKind.LOCK_UNAVAILABLE
+        assert exc.value.kind is RunLockErrorKind.RUN_LOCK_UNAVAILABLE
         assert exc.value.detail
 
 

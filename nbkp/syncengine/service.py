@@ -1,18 +1,18 @@
 """What a service said when preflight asked whether a sync can use it."""
 
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, auto
 
 
 class ServiceState(StrEnum):
     """Whether a sync can use the service it talks to."""
 
-    READY = "ready"
-    NO_ANSWER = "no-answer"
+    READY = auto()
+    NO_ANSWER = auto()
     """Nobody answered, as when offline: expected, like an absent drive."""
-    REFUSED = "refused"
+    REFUSED = auto()
     """It answered, and said no. Waiting will not change that."""
-    EXTRA_MISSING = "extra-missing"
+    EXTRA_MISSING = auto()
     """nbkp lacks the optional package it talks to the service with."""
 
 

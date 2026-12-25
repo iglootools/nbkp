@@ -23,11 +23,11 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 class Layer(enum.StrEnum):
     """Where an issue originates; the value is the JSON ``layer`` field."""
 
-    SSH_ENDPOINT = "ssh-endpoint"
-    VOLUME = "volume"
-    SOURCE_ENDPOINT = "source-endpoint"
-    DESTINATION_ENDPOINT = "destination-endpoint"
-    SYNC = "sync"
+    SSH_ENDPOINT = enum.auto()
+    VOLUME = enum.auto()
+    SOURCE_ENDPOINT = enum.auto()
+    DESTINATION_ENDPOINT = enum.auto()
+    SYNC = enum.auto()
 
 
 @dataclass(frozen=True)

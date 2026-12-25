@@ -110,7 +110,7 @@ def _error_json(e: CommonError, *, only_mounting: bool) -> dict[str, object]:
         case RunLockError():
             return {
                 "error": {
-                    "reason": e.kind.value,
+                    "reason": e.kind,
                     "message": format_run_lock_error(e, only_mounting=only_mounting),
                     "lock_path": str(e.path),
                 },

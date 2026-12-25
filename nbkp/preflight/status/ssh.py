@@ -16,31 +16,31 @@ class SshEndpointErrorKind(enum.StrEnum):
     host, shared by all volumes on that host.
     """
 
-    UNREACHABLE = "unreachable"
-    LOCATION_EXCLUDED = "location-excluded"
-    AUTH_FAILED = "auth-failed"
+    UNREACHABLE = enum.auto()
+    LOCATION_EXCLUDED = enum.auto()
+    AUTH_FAILED = enum.auto()
 
     # Needed by the syncs that run rsync, and only those (see ENGINE_TOOL_ERRORS)
-    RSYNC_NOT_FOUND = "rsync-not-found"
-    RSYNC_TOO_OLD = "rsync-too-old"
+    RSYNC_NOT_FOUND = enum.auto()
+    RSYNC_TOO_OLD = enum.auto()
 
     # Needed when any endpoint on this host has btrfs snapshots
-    BTRFS_NOT_FOUND = "btrfs-not-found"
+    BTRFS_NOT_FOUND = enum.auto()
 
     # Needed when any endpoint on this host has ZFS snapshots
-    ZFS_NOT_FOUND = "zfs-not-found"
+    ZFS_NOT_FOUND = enum.auto()
 
     # Needed when any endpoint on this host has snapshots
-    STAT_NOT_FOUND = "stat-not-found"
+    STAT_NOT_FOUND = enum.auto()
 
     # Needed when any endpoint on this host has btrfs snapshots,
     # or any mount-managed volume needs mountpoint discovery
-    FINDMNT_NOT_FOUND = "findmnt-not-found"
+    FINDMNT_NOT_FOUND = enum.auto()
 
     # Needed when any volume on this host has mount config (udisks backend)
-    UDISKSCTL_NOT_FOUND = "udisksctl-not-found"
-    UDISKSD_NOT_RUNNING = "udisksd-not-running"
-    LSBLK_NOT_FOUND = "lsblk-not-found"
+    UDISKSCTL_NOT_FOUND = enum.auto()
+    UDISKSD_NOT_RUNNING = enum.auto()
+    LSBLK_NOT_FOUND = enum.auto()
 
 
 INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
@@ -74,7 +74,7 @@ class SshEndpointWarningKind(enum.StrEnum):
 
     # Btrfs-backed mount volumes: udisks mounts btrfs without its btrfs
     # module, but cannot manage btrfs-specific features.
-    UDISKS_BTRFS_MODULE_MISSING = "udisks-btrfs-module-missing"
+    UDISKS_BTRFS_MODULE_MISSING = enum.auto()
 
 
 @dataclass(frozen=True)

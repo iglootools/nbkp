@@ -13,6 +13,7 @@ import subprocess
 from collections.abc import Callable
 
 from nbkp.config import Volume
+from nbkp.kebab import kebab
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
@@ -21,14 +22,14 @@ from nbkp.remote.errors import ssh_connection_errors
 class SnapshotOp(enum.StrEnum):
     """Which snapshot operation failed, carried by :class:`SnapshotOperationError`."""
 
-    CREATE = "create"
-    MKDIR = "mkdir"
-    MAKE_WRITABLE = "make-writable"
-    MAKE_READONLY = "make-readonly"
-    DELETE = "delete"
-    LIST = "list"
-    READ_LATEST = "read-latest"
-    UPDATE_LATEST = "update-latest"
+    CREATE = enum.auto()
+    MKDIR = enum.auto()
+    MAKE_WRITABLE = enum.auto()
+    MAKE_READONLY = enum.auto()
+    DELETE = enum.auto()
+    LIST = enum.auto()
+    READ_LATEST = enum.auto()
+    UPDATE_LATEST = enum.auto()
 
 
 class SnapshotOperationError(Exception):
@@ -45,7 +46,7 @@ class SnapshotOperationError(Exception):
         self.op = op
         self.path = path
         self.stderr = stderr
-        super().__init__(f"{op.value} failed for {path}: {stderr.strip()}")
+        super().__init__(f"{kebab(op)} failed for {path}: {stderr.strip()}")
 
 
 class SnapshotOutOfOrderError(SnapshotOperationError):
@@ -61,7 +62,7 @@ class SnapshotOutOfOrderError(SnapshotOperationError):
         """Build the error from the refused operation, its path and the latest name."""
         super().__init__(op, path, "")
         self.latest = latest
-        self.args = (f"{op.value} refused for {path}: not after {latest}",)
+        self.args = (f"{kebab(op)} refused for {path}: not after {latest}",)
 
 
 class SnapshotPruneError(SnapshotOperationError):

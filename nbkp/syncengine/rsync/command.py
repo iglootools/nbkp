@@ -2,7 +2,7 @@
 
 import subprocess
 from collections.abc import Callable
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from nbkp.config import (
     Config,
@@ -38,10 +38,10 @@ class ProgressMode(StrEnum):
     Overall progress and stats, per-file progress, both, or none.
     """
 
-    NONE = "none"
-    OVERALL = "overall"
-    PER_FILE = "per-file"
-    FULL = "full"
+    NONE = auto()
+    OVERALL = auto()
+    PER_FILE = auto()
+    FULL = auto()
 
 
 _DEFAULT_RSYNC_OPTIONS: list[str] = [

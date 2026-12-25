@@ -502,7 +502,7 @@ class TestPreflightAbort:
         results = {
             r["sync_slug"]: r["preflight_errors"] for r in json.loads(output)["results"]
         }
-        tool_error = [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE.value]
+        tool_error = ["engine-tool-unavailable"]
         assert results == {"music": tool_error, "photos": tool_error}
         assert rsync.calls == []
 

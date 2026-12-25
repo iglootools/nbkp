@@ -590,7 +590,7 @@ def _umount_volume_inner(
             reason, failure = _classify_udisks_failure(
                 result,
                 UmountFailureKind.UNMOUNT_FAILED,
-                LifecycleStep.UNMOUNT,
+                LifecycleStep.UMOUNT,
             )
             return UmountResult(
                 volume_slug=slug,

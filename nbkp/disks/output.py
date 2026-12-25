@@ -10,7 +10,6 @@ from nbkp.credentials.output import credential_error_message
 from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
 from nbkp.disks.results import (
     LifecycleFailure,
-    LifecycleStep,
     MountFailureKind,
     MountResult,
     UmountFailureKind,
@@ -22,6 +21,7 @@ from nbkp.disks.severity import (
     mounted_fail_severity,
 )
 from nbkp.disks.status import MountStatusData, VolumeStatus, VolumeStatusKind
+from nbkp.kebab import kebab
 from nbkp.policy import Severity, Strictness
 from nbkp.theme import dry_run_labeled, severity_icon, severity_style, severity_symbol
 
@@ -175,7 +175,7 @@ def volume_status_json(status: VolumeStatus) -> dict[str, object]:
     """
     return {
         "volume": status.volume_slug,
-        "status": status.kind.value,
+        "status": status.kind,
         "device_present": status.state.device_present,
         "luks_unlocked": status.state.luks_unlocked,
         "mounted": status.state.mounted,
@@ -191,7 +191,7 @@ def volume_status_json(status: VolumeStatus) -> dict[str, object]:
 
 
 def _step(failure: LifecycleFailure) -> str:
-    return failure.step.value if failure.step is not None else "command"
+    return kebab(failure.step) if failure.step is not None else "command"
 
 
 def _step_failed(failure: LifecycleFailure) -> str:
@@ -297,7 +297,7 @@ def _credential_error_line(failure: LifecycleFailure) -> str | None:
 
 def _failure_json(failure: LifecycleFailure) -> dict[str, object]:
     facts: dict[str, object] = {
-        f.name: value.value if isinstance(value, LifecycleStep) else value
+        f.name: value
         for f in fields(failure)
         if f.name != "credential_error"
         and (value := getattr(failure, f.name)) is not None
@@ -309,7 +309,7 @@ def _failure_json(failure: LifecycleFailure) -> dict[str, object]:
         else {
             **facts,
             "message": _credential_error_line(failure),
-            "credential_error": error.kind.value,
+            "credential_error": error.kind,
         }
     )
 
@@ -323,7 +323,7 @@ def mount_result_json(result: MountResult) -> dict[str, object]:
     """
     return (
         {
-            "failure_reason": result.failure_reason.value,
+            "failure_reason": result.failure_reason,
             "detail": mount_failure_detail(result),
             "failure": _failure_json(result.failure),
         }
@@ -336,7 +336,7 @@ def umount_result_json(result: UmountResult) -> dict[str, object]:
     """Like :func:`mount_result_json`, plus what the failure leaves behind."""
     return (
         {
-            "failure_reason": result.failure_reason.value,
+            "failure_reason": result.failure_reason,
             "detail": umount_failure_detail(result),
             "warning": umount_failure_warning(result),
             "failure": _failure_json(result.failure),
@@ -354,7 +354,7 @@ def format_plan_line(plan: VolumePlan, name: str) -> Text:
     could not be probed.
     """
     severity = Severity.ERROR if plan.probe_failed else Severity.OK
-    verbs = ", ".join(action.value for action in plan.actions)
+    verbs = ", ".join(map(kebab, plan.actions))
     return dry_run_labeled(
         Text.assemble(
             (severity_symbol(severity), severity_style(severity)),
@@ -400,8 +400,8 @@ def plan_json(plans: Sequence[VolumePlan]) -> list[dict[str, object]]:
     return [
         {
             "volume": plan.volume_slug,
-            "actions": [action.value for action in plan.actions],
-            "reason": plan.reason.kind.value if plan.reason is not None else None,
+            "actions": list(plan.actions),
+            "reason": plan.reason.kind if plan.reason is not None else None,
             "detail": (
                 plan_reason_text(plan.reason) if plan.reason is not None else None
             ),

@@ -12,7 +12,7 @@ generated again.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import StrEnum, auto
 
 from nbkp.config import Config, MountConfig, Volume
 from nbkp.disks import DeviceProbeError, resolve_effective_path
@@ -24,12 +24,12 @@ from nbkp.remote.errors import describe_error, ssh_connection_errors
 class MountpointErrorKind(StrEnum):
     """Why no mountpoint was found for a mount-managed volume without a path."""
 
-    NOT_MOUNTED = "not-mounted"
-    PROBE_FAILED = "probe-failed"
+    NOT_MOUNTED = auto()
+    PROBE_FAILED = auto()
     """The volume's mount state could not be read."""
-    TOOL_NOT_INSTALLED = "tool-not-installed"
+    TOOL_NOT_INSTALLED = auto()
     """A local probe tool (``lsblk``, ``findmnt``) is not installed."""
-    UNREACHABLE = "unreachable"
+    UNREACHABLE = auto()
 
 
 @dataclass(frozen=True)

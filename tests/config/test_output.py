@@ -34,7 +34,7 @@ class TestFormatConfigError:
     def test_reason_survives_in_title(self) -> None:
         """The title's own brackets are literal, not a Rich style tag."""
         e = ConfigError(ConfigErrorKind.INVALID_YAML, detail="boom")
-        assert f"[{ConfigErrorKind.INVALID_YAML}]" in _render(e)
+        assert "[invalid-yaml]" in _render(e)
 
     def test_message_brackets_survive(self) -> None:
         """YAML parser messages quote the offending text, brackets included."""
