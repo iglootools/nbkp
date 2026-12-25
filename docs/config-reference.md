@@ -302,7 +302,7 @@ Fields not explicitly set (`port`, `user`, `key`) are automatically filled from 
 |---|---|---|---|
 | `connect-timeout` | integer (>= 1) | `10` | Connection timeout in seconds |
 | `compress` | boolean | `false` | Enable SSH compression |
-| `server-alive-interval` | integer (>= 1) | `null` | Keepalive interval in seconds |
+| `server-alive-interval` | integer (>= 1) | `15` | Keepalive interval in seconds. A server that leaves three unanswered is given up on; with `null`, a lost network can leave a backup waiting forever |
 | `allow-agent` | boolean | `true` | Use SSH agent for authentication |
 | `look-for-keys` | boolean | `true` | Search ~/.ssh/ for keys |
 | `banner-timeout` | float (>= 0) | `null` | Wait time for SSH banner |

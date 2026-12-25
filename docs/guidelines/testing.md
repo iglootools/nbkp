@@ -190,7 +190,7 @@ The integration and end-to-end suites leave these out on purpose:
 | Credential providers (keyring, prompt, env, command) | Docker has no OS secret store, a prompt is interactive, and the other two are trivial | unit tests; the LUKS mount tests pipe a real passphrase through stdin |
 | Paramiko timeouts (`banner_timeout`, `auth_timeout`, `channel_timeout`) | they need a slow or broken SSH server | unit tests of the options |
 | `disabled_algorithms` | it needs a server that requires specific algorithms | unit tests of the options |
-| SSH `compress` and `server_alive_interval` | their effect on the wire is impractical to observe | unit tests of the options |
+| SSH `compress` | its effect on the wire is impractical to observe | unit tests of the options |
 | Different connection options per hop | the proxy tests use the same options on every hop | unit tests |
 | Sync ordering | it is graph logic, with no external command | unit tests; the end-to-end chain checks the order of its steps |
 | Shell script generation internals | the filesystem suite already generates and runs a full script | that suite |

@@ -53,11 +53,15 @@ class SshConnectionOptions(ConfigModel):
     )
     # Maps to ssh's Compression and Paramiko's compress
     compress: bool = Field(default=False, description="Enable SSH compression")
-    # Maps to ssh's ServerAliveInterval and Paramiko's transport.set_keepalive()
+    # Maps to ssh's ServerAliveInterval, which nbkp.remote.keepalive does for Paramiko
     server_alive_interval: int | None = Field(
-        default=None,
+        default=15,
         ge=1,
-        description="Keepalive interval in seconds",
+        description=(
+            "Keepalive interval in seconds. A server that leaves three unanswered is"
+            " given up on; with `null`, a lost network can leave a backup waiting"
+            " forever"
+        ),
     )
 
     # Maps to Paramiko's allow_agent

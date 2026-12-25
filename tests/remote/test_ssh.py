@@ -34,6 +34,8 @@ _DEFAULT_O_OPTIONS = [
     "ConnectTimeout=10",
     "-o",
     "BatchMode=yes",
+    "-o",
+    "ServerAliveInterval=15",
 ]
 
 
@@ -167,6 +169,8 @@ class TestBuildSshBaseArgs:
             "ConnectTimeout=30",
             "-o",
             "BatchMode=yes",
+            "-o",
+            "ServerAliveInterval=15",
             "slow.example.com",
         ]
 
@@ -179,9 +183,14 @@ class TestBuildSshBaseArgs:
         args = build_ssh_base_args(server)
         assert args == [
             "ssh",
-            *_DEFAULT_O_OPTIONS,
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "BatchMode=yes",
             "-o",
             "Compression=yes",
+            "-o",
+            "ServerAliveInterval=15",
             "host.example.com",
         ]
 
@@ -211,7 +220,10 @@ class TestBuildSshBaseArgs:
         args = build_ssh_base_args(server)
         assert args == [
             "ssh",
-            *_DEFAULT_O_OPTIONS,
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "BatchMode=yes",
             "-o",
             "ServerAliveInterval=60",
             "host.example.com",
@@ -230,7 +242,7 @@ class TestBuildSshBaseArgs:
         )
         args = build_ssh_base_args(server, [proxy])
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             " -W %h:%p admin@bastion.example.com"
         )
@@ -254,7 +266,7 @@ class TestBuildSshBaseArgs:
         )
         args = build_ssh_base_args(server, [proxy])
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -W %h:%p admin@bastion.example.com"
         )
         assert args == [
@@ -277,7 +289,7 @@ class TestBuildSshBaseArgs:
         )
         args = build_ssh_base_args(server, [proxy])
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             " -W %h:%p bastion.example.com"
         )
@@ -306,13 +318,13 @@ class TestBuildSshBaseArgs:
         )
         args = build_ssh_base_args(server, [proxy1, proxy2])
         inner = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -W %%h:%%p user1@bastion1.example.com"
         )
         # The hop runs through ``sh -c``: the nested ProxyCommand is one
         # shell word, so it must be quoted.
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             f" -o {shlex.quote(f'ProxyCommand={inner}')}"
             " -W %h:%p bastion2.example.com"
@@ -375,7 +387,9 @@ class TestBuildSshBaseArgs:
         ]
 
 
-_DEFAULT_E_PREFIX = "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+_DEFAULT_E_PREFIX = (
+    "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
+)
 
 
 class TestBuildSshEOption:
@@ -423,7 +437,7 @@ class TestBuildSshEOption:
         )
         result = build_ssh_e_option(server, [proxy])
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             " -W %h:%p admin@bastion.example.com"
         )
@@ -450,13 +464,13 @@ class TestBuildSshEOption:
         )
         result = build_ssh_e_option(server, [proxy1, proxy2])
         inner = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -W %%h:%%p user1@bastion1.example.com"
         )
         # The hop runs through ``sh -c``: the nested ProxyCommand is one
         # shell word, so it must be quoted.
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             f" -o {shlex.quote(f'ProxyCommand={inner}')}"
             " -W %h:%p bastion2.example.com"
@@ -644,16 +658,6 @@ def mock_conn_cls() -> Iterator[MagicMock]:
         yield cls
 
 
-class _Transport:
-    """The Paramiko transport of an open connection, recording keepalives."""
-
-    def __init__(self) -> None:
-        self.keepalives: list[int] = []
-
-    def set_keepalive(self, interval: int) -> None:
-        self.keepalives.append(interval)
-
-
 class TestRunRemoteCommand:
     def test_leading_tilde_left_for_the_remote_shell(
         self,
@@ -756,30 +760,6 @@ class TestRunRemoteCommand:
             forward_agent=False,
             gateway=None,
         )
-
-    def test_server_alive_interval_calls_set_keepalive(
-        self,
-        mock_conn_cls: MagicMock,
-    ) -> None:
-        server = SshEndpoint(
-            slug="keepalive",
-            host="host.example.com",
-            connection_options=SshConnectionOptions(
-                server_alive_interval=60,
-            ),
-        )
-        transport = _Transport()
-
-        def no_transport_until_open(conn: MagicMock) -> None:
-            # Like Fabric, no transport until the connection is opened.
-            conn.transport = None
-            conn.open.side_effect = lambda: setattr(conn, "transport", transport)
-
-        mock_conn_cls.configure = no_transport_until_open
-
-        run_remote_command(server, ["echo", "ok"])
-
-        assert transport.keepalives == [60]
 
     def test_input_is_sent_then_closed(self, mock_conn_cls: MagicMock) -> None:
         channel = _Channel(stdout="unlocked\n")

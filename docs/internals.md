@@ -1761,7 +1761,7 @@ SSH arguments are constructed dynamically per endpoint
 | `-o ConnectTimeout=X` | Connection timeout |
 | `-o BatchMode=yes` | Disable interactive prompts |
 | `-o Compression=yes` | Enable SSH compression |
-| `-o ServerAliveInterval=X` | Keepalive interval |
+| `-o ServerAliveInterval=X` | Keepalive interval: ssh gives up on a server that leaves three unanswered, and [`keepalive.py`](../nbkp/remote/keepalive.py) does the same for the commands nbkp runs itself |
 | `-o StrictHostKeyChecking=no` | Disable host key verification (when configured) |
 | `-o UserKnownHostsFile=X` | Custom known hosts file (double-quoted when the path holds whitespace, which OpenSSH would otherwise split into several files) |
 | `-o LogLevel=ERROR` | Suppress SSH warnings, only when host key verification is fully disabled (`strict-host-key-checking: false` with `known-hosts-file: /dev/null`) |
