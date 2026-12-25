@@ -31,6 +31,7 @@ from nbkp.remote.agentkeys import agent_keys, find_key
 from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.errors import is_auth_error, ssh_connection_errors
 from nbkp.remote.hostkeys import UnknownHostKeyError
+from nbkp.remote.keepalive import close_when_silent
 from nbkp.remote.pool import ConnectionPool, active_pool
 from nbkp.remote.ssh import only_offers_its_key, shell_join
 
@@ -212,10 +213,13 @@ def _open_connection(
         # Fabric connects lazily: the transport only exists once open.
         conn.open()
         if server.connection_options.server_alive_interval is not None:
-            # fabric declares ``transport = None`` on the class; open() above
-            # has just set it.
-            cast("paramiko.Transport", conn.transport).set_keepalive(
-                server.connection_options.server_alive_interval,
+            resources.enter_context(
+                close_when_silent(
+                    # fabric declares ``transport = None`` on the class; open() above
+                    # has just set it.
+                    cast("paramiko.Transport", conn.transport),
+                    server.connection_options.server_alive_interval,
+                ),
             )
         return _OpenConnection(conn, resources.pop_all())
 

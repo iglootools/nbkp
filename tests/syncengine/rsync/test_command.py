@@ -105,7 +105,8 @@ class TestBuildRsyncCommandLocalToRemote:
             "--protect-args",
             "-e",
             (
-                "ssh -o ConnectTimeout=10 -o BatchMode=yes -p 5022"
+                "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+                " -o ServerAliveInterval=15 -p 5022"
                 f" -o IdentitiesOnly=yes -i {_SSH_KEY}"
             ),
             "/mnt/src/photos/",
@@ -144,7 +145,7 @@ class TestBuildRsyncCommandRemoteToLocal:
             "--filter=P .nbkp-*",
             "--protect-args",
             "-e",
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes",
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15",
             "admin@server.local:/data/",
             "/mnt/dst/backup/",
         ]
@@ -518,7 +519,7 @@ class TestBuildRsyncCommandProxyJump:
         cmd = build_rsync_command(sync, config, resolved_endpoints=resolved)
 
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             " -W %h:%p admin@bastion.example.com"
         )
@@ -535,7 +536,7 @@ class TestBuildRsyncCommandProxyJump:
             "--protect-args",
             "-e",
             (
-                "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+                "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
                 f" -p 5022 -o IdentitiesOnly=yes -i {_SSH_KEY}"
                 f" -o {quoted}"
             ),
@@ -569,7 +570,7 @@ class TestBuildRsyncCommandProxyJump:
         cmd = build_rsync_command(sync, config, resolved_endpoints=resolved)
 
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -W %h:%p admin@bastion.example.com"
         )
         quoted = shlex.quote(f"ProxyCommand={proxy_cmd}")
@@ -584,7 +585,10 @@ class TestBuildRsyncCommandProxyJump:
             "--filter=P .nbkp-*",
             "--protect-args",
             "-e",
-            f"ssh -o ConnectTimeout=10 -o BatchMode=yes -o {quoted}",
+            (
+                "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+                f" -o ServerAliveInterval=15 -o {quoted}"
+            ),
             "backup@server.internal:/data/",
             "/mnt/dst/",
         ]
@@ -624,11 +628,11 @@ class TestBuildRsyncCommandMultiHopProxy:
         cmd = build_rsync_command(sync, config, resolved_endpoints=resolved)
 
         inner = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -W %%h:%%p admin@bastion1.example.com"
         )
         proxy_cmd = (
-            "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+            "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
             " -p 2222"
             f" -o {shlex.quote(f'ProxyCommand={inner}')}"
             " -W %h:%p bastion2.example.com"
@@ -646,7 +650,7 @@ class TestBuildRsyncCommandMultiHopProxy:
             "--protect-args",
             "-e",
             (
-                "ssh -o ConnectTimeout=10 -o BatchMode=yes"
+                "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15"
                 f" -p 5022 -o IdentitiesOnly=yes -i {_SSH_KEY}"
                 f" -o {quoted}"
             ),
