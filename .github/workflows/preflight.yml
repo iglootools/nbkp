@@ -59,6 +59,16 @@ jobs:
       - name: Install the ZFS tools
         if: github.job == 'test-zfs'
         run: sudo apt-get update && sudo apt-get install -y zfsutils-linux
+      # The package adds the udev rule that opens /dev/zfs to every user, then loads the module.
+      # udev can handle the new device before it has read the rule, and /dev/zfs then stays
+      # root's. `zfs list` fails the step if it still is, before the tests fail less clearly.
+      - name: Let normal users use ZFS
+        if: github.job == 'test-zfs'
+        run: |
+          sudo udevadm control --reload
+          sudo udevadm trigger --settle /dev/zfs
+          ls -l /dev/zfs
+          zfs list
       # Locked install of the committed pins: every tool is on a backend that `mise lock` can
       # record per-platform URLs and checksums for, so the action's default
       # `mise install --locked` works.
