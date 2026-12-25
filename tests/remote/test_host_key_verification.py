@@ -50,7 +50,7 @@ class _LocalSshServer:
             transport = paramiko.Transport(sock)
             transport.add_server_key(self.host_key)
             self._transports.append(transport)
-            with contextlib.suppress(paramiko.SSHException, EOFError):
+            with contextlib.suppress(paramiko.SSHException, EOFError, ConnectionError):
                 transport.start_server(server=_NoAuthServer())
 
     def close(self) -> None:
