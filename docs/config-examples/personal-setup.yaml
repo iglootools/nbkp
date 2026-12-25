@@ -95,7 +95,7 @@ volumes:
 
 services:
   # One token per owner: a fine-grained token only opens the repositories of one.
-  # Without them, nbkp uses the one in GH_TOKEN, as the gh command does.
+  # Without them, nbkp uses the token that the gh command would.
   github-samidalouche:
     type: github
     credential-id: github-samidalouche

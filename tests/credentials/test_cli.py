@@ -133,7 +133,21 @@ def _github_config() -> Config:
 
 
 class TestGithubToken:
-    """The variables of `gh` stand in for a token the provider does not have."""
+    """What `gh` uses stands in for a token the provider does not have."""
+
+    def test_the_status_names_the_command_of_gh(self, tmp_path: Path) -> None:
+        result = _invoke(
+            write_config(tmp_path, _github_config()),
+            "--output",
+            "json",
+            environ={},
+            run_credential_command=lambda _: completed(stdout="s3cret"),
+        )
+
+        assert result.exit_code == 0
+        assert "s3cret" not in result.output
+        status = json.loads(result.output)["credentials"]["gh"]
+        assert status["source"] == "gh auth token --hostname github.com"
 
     def test_the_status_names_the_variable(self, tmp_path: Path) -> None:
         path = write_config(tmp_path, _github_config())
@@ -149,7 +163,7 @@ class TestGithubToken:
             "volumes": [],
             "syncs": ["repos"],
             "available": True,
-            "variable": "GITHUB_TOKEN",
+            "source": "GITHUB_TOKEN",
         }
 
     def test_a_missing_token_says_which_variables_would_do(
@@ -161,6 +175,7 @@ class TestGithubToken:
             "--output",
             "json",
             environ={},
+            run_credential_command=lambda _: completed(returncode=1),
         )
 
         assert result.exit_code == 1

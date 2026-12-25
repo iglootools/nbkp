@@ -66,6 +66,16 @@ def _fix(credential_id: str | None, error: SyncErrorKind) -> str:
             SyncErrorKind.SERVICE_REFUSED,
             "the one in GH_TOKEN or GITHUB_TOKEN in the environment",
         ),
+        (
+            "token",
+            SyncErrorKind.CREDENTIAL_UNAVAILABLE,
+            "gh auth login --hostname github.com",
+        ),
+        (
+            None,
+            SyncErrorKind.SERVICE_REFUSED,
+            "gh auth login --hostname github.com",
+        ),
     ],
 )
 def test_the_fix_says_where_the_token_comes_from(

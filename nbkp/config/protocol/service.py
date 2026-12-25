@@ -1,11 +1,28 @@
 """The config models of services: what holds data outside nbkp's volumes."""
 
+from dataclasses import dataclass
 from typing import Annotated, Literal, override
 from urllib.parse import urlsplit
 
 from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel, Slug
+
+
+@dataclass(frozen=True)
+class SecretFallback:
+    """
+    Where a service's own tool finds its secret.
+
+    Used, in this order, when the ``credential-provider`` has none for the service.
+    """
+
+    variables: tuple[str, ...]
+    """The environment variables the tool reads, first one first."""
+    command: tuple[str, ...]
+    """What prints the secret of the account the tool is signed in to."""
+    sign_in: tuple[str, ...]
+    """What signs the tool in, for a person to run."""
 
 
 class BaseService(ConfigModel):
@@ -19,14 +36,9 @@ class BaseService(ConfigModel):
     )
 
     @property
-    def secret_variables(self) -> tuple[str, ...]:
-        """
-        Return the environment variables that may hold the secret, first one first.
-
-        They are those the service's own tool reads, and used when the
-        ``credential-provider`` has no secret for the service.
-        """
-        return ()
+    def secret_fallback(self) -> SecretFallback | None:
+        """Return where else the secret may be, ``None`` for nowhere."""
+        return None
 
 
 class GithubService(BaseService):
@@ -44,19 +56,23 @@ class GithubService(BaseService):
         description=(
             "Id that the access token has in the `credential-provider`. When it is not"
             " set, or not found there, the token is the one that the `gh` command would"
-            " use, from `GH_TOKEN` or `GITHUB_TOKEN`"
+            " use, from `GH_TOKEN`, `GITHUB_TOKEN` or the account it is signed in to"
         ),
     )
 
     @property
     @override
-    def secret_variables(self) -> tuple[str, ...]:
-        """Return the variables `gh` reads for this server (``gh help environment``)."""
+    def secret_fallback(self) -> SecretFallback:
+        """Return where `gh` has the token of this server (``gh help environment``)."""
         host = (urlsplit(self.url).hostname or "").lower()
-        return (
-            ("GH_TOKEN", "GITHUB_TOKEN")
-            if host == "github.com" or host.endswith(".ghe.com")
-            else ("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
+        return SecretFallback(
+            variables=(
+                ("GH_TOKEN", "GITHUB_TOKEN")
+                if host == "github.com" or host.endswith(".ghe.com")
+                else ("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
+            ),
+            command=("gh", "auth", "token", "--hostname", host),
+            sign_in=("gh", "auth", "login", "--hostname", host),
         )
 
 

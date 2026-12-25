@@ -1343,13 +1343,14 @@ from GitHub's API.
   since neither will change by itself. Over HTTPS, `reachable.sh` asks a remote
   host whether it reaches GitHub, and the token goes to git.
 - **Where the token comes from.** The credential provider first, then the
-  variables `gh` reads (`gh help environment`). `gh` does it the other way
-  round, but a `credential-id` is an explicit choice, often of a token that can
-  do less than the one a shell happens to export. nbkp never lets that second
-  token go further than the config allows:
-  - Only a credential that GitHub services alone use, all on the same kind of
-    server, has such variables, so a LUKS passphrase never comes from
-    `GH_TOKEN`.
+  variables `gh` reads (`gh help environment`), then `gh auth token`. That
+  command finds the token wherever `gh` stored it, a keychain or a file. When it
+  fails or is not installed, there is no token. `gh` puts the variables first,
+  but a `credential-id` is an explicit choice, often of a token that can do less
+  than the one a shell happens to export. nbkp never lets that second token go
+  further than the config allows:
+  - Only a credential that GitHub services alone use, all on the same server,
+    falls back to them, so a LUKS passphrase never comes from `GH_TOKEN`.
   - Without a `credential-id`, validation cannot ask for `allow-remote`. The
     token is then left out of an HTTPS sync to a remote host.
 - **An empty list is a failure.** Success would hide a typo in an owner, or a

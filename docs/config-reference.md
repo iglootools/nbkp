@@ -398,7 +398,7 @@ What holds data outside nbkp's volumes, stated once however many syncs use it.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"github"` | **required** | GitHub |
-| `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. When it is not set, or not found there, the token is the one that the `gh` command would use, from `GH_TOKEN` or `GITHUB_TOKEN` |
+| `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. When it is not set, or not found there, the token is the one that the `gh` command would use, from `GH_TOKEN`, `GITHUB_TOKEN` or the account it is signed in to |
 | `url` | string | `"https://github.com"` | Address of the server, for GitHub Enterprise Server |
 
 ```yaml

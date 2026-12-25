@@ -668,8 +668,8 @@ keyring set nbkp iomega1tb
 ```
 
 The two GitHub syncs need a token each, which only has to list repositories:
-[how to create them](./usage.md#github). To try the setup first, leave them out
-and run nbkp with `GH_TOKEN=$(gh auth token)`.
+[how to create them](./usage.md#github). To try the setup first, leave them out:
+nbkp then uses the account that `gh` is signed in to.
 
 ```bash
 keyring set nbkp github-samidalouche
