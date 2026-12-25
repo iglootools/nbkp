@@ -8,8 +8,9 @@ This walks through building a real, multi-drive backup setup from scratch:
   **LUKS-encrypted btrfs** drives that nbkp unlocks, mounts, writes to, and
   locks again automatically,
 - a couple of **local USB SSDs** on the laptop as well,
-- **btrfs snapshots** on the hub's drives and **hard-link snapshots** on the
-  local SSDs for point-in-time recovery,
+- **btrfs snapshots** on the hub's drives and **reflink snapshots** on the local
+  SSDs for point-in-time recovery,
+- a mirror of your **GitHub repositories**, on an SSD and then on the hub,
 - **chained backups**, where a drive that *receives* a backup then serves as the
   *source* for further backups to other drives — the hub's `seagate8tb`
   **relay** drive fans data out to the hub's remaining drives, all on the hub
@@ -76,10 +77,10 @@ Two more concepts you'll meet below:
   *skipped*, never silently created. See
   [Sentinels](./domain.md#sentinels-presence-is-proven).
 - **Snapshots** — point-in-time copies. **btrfs** snapshots (on the hub's btrfs
-  drives) are copy-on-write and cheap; **hard-link** snapshots (on the local
-  SSDs) work on almost any filesystem; **reflink** snapshots, which this setup
-  does not use, suit XFS and a Mac's APFS drives, and **zfs** ones a ZFS pool.
-  See [Snapshots](./domain.md#snapshots).
+  drives) are copy-on-write and cheap; **reflink** snapshots (on the local SSDs)
+  suit a Mac's APFS drives, and XFS. This setup uses neither **hard-link**
+  snapshots, which work on almost any filesystem, nor **zfs** ones. See
+  [Snapshots](./domain.md#snapshots).
 
 ---
 
@@ -90,17 +91,19 @@ ORIGINALS — where the only copy of something lives
    laptop          laptop-home (~), laptop-docs (/Volumes/docs)
    rocketnano1tb   applications, audio, education   ┐ local USB SSDs
    rocketnano2tb   photos                           ┘
+   GitHub          the repositories of a user and an organization
 
-──── ① LOCAL BACKUPS ─── laptop → USB SSD ─── hard-link snapshots ───────────
+──── ① LOCAL BACKUPS ─── laptop, GitHub → USB SSD ─── reflink snapshots ─────
    docs         →  rocketnano1tb, rocketnano2tb
    home-config  →  rocketnano1tb, rocketnano2tb   (~/.config/{nbkp,photree,mise})
+   github       →  rocketnano1tb
    ⇒ the SSDs are DUAL-ROLE: they hold originals *and* receive these backups
 
 ──── ② REMOTE BACKUPS ─── laptop + SSDs ─ssh─► the relay ─── btrfs snapshots ─
    laptop-docs, laptop-home   ┐
    rn1tb apps, audio, edu     ├─►  seagate8tb          ← "the relay"
-   rn2tb photos               ┘    /backups/{applications, audio, docs,
-                                              education, home, photos}
+   rn1tb github mirrors       │    /backups/{applications, audio, docs,
+   rn2tb photos               ┘              education, github, home, photos}
 
 ──── ③ RELAY FAN-OUT ─── hub → hub, never through the laptop ────────────────
    seagate8tb │ applications  →  seagate1tb, wd6tb
@@ -115,8 +118,8 @@ ORIGINALS — where the only copy of something lives
 ```
 
 Every arrow above is a `sync` in
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — 24
-of them across 30 sync endpoints. B4 has you start from that file rather than
+[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — 28
+of them across 34 sync endpoints. B4 has you start from that file rather than
 retype it.
 
 Two things make this more than a star of independent copies:
@@ -129,12 +132,13 @@ Two things make this more than a star of independent copies:
   in step ③.
 - **Dual-role volumes need no special declaration.** The SSDs are the *source*
   of some syncs (their own originals, in ②) and the *destination* of others (the
-  laptop's docs and `~/.config`, in ①). A volume is whatever the syncs
-  referencing it make it.
+  laptop's docs and `~/.config`, in ①). The GitHub mirrors are both at once. A
+  volume is whatever the syncs referencing it make it.
 
-Not every drive gets everything, as ③ shows: `seagate1tb` skips `home`/`photos`,
-`seagate2tb`/`iomega1tb` take only `docs`+`photos`, and `iomega1tb` keeps only
-recent photos (it's the smallest). That selectivity is just per-sync filters.
+Not every drive gets everything, as ③ shows: the GitHub mirrors stay on the
+relay, `seagate1tb` skips `home`/`photos`, `seagate2tb`/`iomega1tb` take only
+`docs`+`photos`, and `iomega1tb` keeps only recent photos (it's the smallest).
+That selectivity is just per-sync filters.
 
 ---
 
@@ -251,7 +255,7 @@ RELAY_DRIVE=seagate8tb
 # One entry per destination endpoint on that drive: the endpoint's `subdir`,
 # copied from `sync-endpoints` in your config so the two can be diffed.
 declare -A SUBDIRS=(
-  [seagate8tb]="backups/applications backups/audio backups/docs backups/education backups/home backups/photos"
+  [seagate8tb]="backups/applications backups/audio backups/docs backups/education backups/github/samidalouche backups/github/iglootools backups/home backups/photos"
   [wd6tb]="backups/applications backups/audio backups/docs backups/education backups/home backups/photos"
   [seagate1tb]="backups/applications backups/audio backups/docs backups/education"
   [seagate2tb]="backups/docs backups/photos"
@@ -454,6 +458,7 @@ for drive in "${DRIVES[@]}"; do
     path="/mnt/$subdir"
     sudo mkdir -p "$path/snapshots"
     sudo btrfs subvolume create "$path/staging"
+    sudo ln -s /dev/null "$path/latest"        # no snapshot yet
     sudo touch "$path/.nbkp-dst"
     if [[ "$drive" == "$RELAY_DRIVE" ]]; then
       sudo touch "$path/.nbkp-src"
@@ -476,8 +481,10 @@ The sentinel rules the loop implements, in one place:
 | `.nbkp-dst` | each path written *to* | this destination is ready |
 
 Plus, per snapshot destination: a `staging` subvolume + `snapshots/` dir for
-**btrfs**, or just a `snapshots/` dir for **hard-link** — which is why the loop
-creates both for every subdir. Details and the symlink lifecycle:
+**btrfs**, two plain directories for **reflink**, or just a `snapshots/` dir for
+**hard-link** — which is why the loop creates both for every subdir. And a
+`latest` link to `/dev/null`, which says that there is no snapshot yet. Details
+and the symlink lifecycle:
 [Snapshot Lifecycle](./internals.md#snapshot-lifecycle).
 
 Read back what was created. Unlike the two loops above this one is **read-only**
@@ -498,7 +505,7 @@ for drive in "${DRIVES[@]}"; do
   sudo cryptsetup open "UUID=$uuid" check
   sudo mount /dev/mapper/check /mnt
   echo "== $drive  (fs label: $(lsblk -dnro LABEL /dev/mapper/check))"
-  find /mnt -maxdepth 3 \( -name '.nbkp-*' -o -name snapshots -o -name staging \) \
+  find /mnt -maxdepth 4 \( -name '.nbkp-*' -o -name snapshots -o -name staging \) \
     | sort | sed 's|^/mnt|  |'
   sudo umount /mnt
   sudo cryptsetup close check
@@ -611,11 +618,12 @@ nbkp owns the unlock → mount → sync → umount → lock lifecycle from here 
 
 ### B1. Install nbkp
 
-The `keyring` extra pulls in the macOS Keychain backend for passphrases:
+The `keyring` extra pulls in the macOS Keychain backend for passphrases, and the
+`github` extra lists your repositories:
 
 ```bash
 brew install uv
-uv tool install 'nbkp[keyring]'
+uv tool install 'nbkp[keyring,github]'
 nbkp --version
 ```
 
@@ -657,6 +665,15 @@ keyring set nbkp seagate1tb
 keyring set nbkp seagate2tb
 keyring set nbkp wd6tb
 keyring set nbkp iomega1tb
+```
+
+The two GitHub syncs need a token each, which only has to list repositories:
+[how to create them](./usage.md#github). To try the setup first, leave them out
+and run nbkp with `GH_TOKEN=$(gh auth token)`.
+
+```bash
+keyring set nbkp github-samidalouche
+keyring set nbkp github-iglootools
 ```
 
 Both apps read the same macOS Keychain, so it doesn't matter that they live in
@@ -713,7 +730,7 @@ A few things worth knowing, each with a reference for the full story:
   model used throughout this tutorial. Set `path` only if you went the
   fixed-path (fstab) route in A4's advanced note on crypttab + fstab — see the
   [fstab × crypttab matrix](./usage.md#mount-point-models-fstab--crypttab).
-- **Snapshots are per-endpoint.** btrfs on the hub's drives, hard-link on the
+- **Snapshots are per-endpoint.** btrfs on the hub's drives, reflink on the
   local SSDs. Add `max-snapshots` to prune automatically.
 - **Filters** trim what each sync copies — `dir-merge: .rsync-filter` reads
   per-directory rule files; you can also inline `+`/`-` rules. See
@@ -727,14 +744,23 @@ A few things worth knowing, each with a reference for the full story:
 
 The hub's drives got their sentinels in Part A. Do the same for the laptop's
 local volumes and SSDs — `.nbkp-vol` at each root, `.nbkp-src`/`.nbkp-dst` per
-endpoint, and a `snapshots/` dir for hard-link destinations:
+endpoint, and for reflink destinations two directories and a `latest` link:
 
 ```bash
 touch /Volumes/docs/.nbkp-vol
 touch /Volumes/docs/.nbkp-src                     # laptop-docs is a source
 touch /Volumes/rocketnano1tb/.nbkp-vol
-mkdir -p /Volumes/rocketnano1tb/backups/docs/snapshots
-touch    /Volumes/rocketnano1tb/backups/docs/.nbkp-dst
+mkdir -p /Volumes/rocketnano1tb/backups/docs/{staging,snapshots}
+ln -s /dev/null /Volumes/rocketnano1tb/backups/docs/latest
+touch /Volumes/rocketnano1tb/backups/docs/.nbkp-dst
+
+# The mirrors are a destination, and the source of the copy on the hub
+for owner in samidalouche iglootools; do
+  path="/Volumes/rocketnano1tb/backups/github/$owner"
+  mkdir -p "$path"/{staging,snapshots}
+  ln -s /dev/null "$path/latest"
+  touch "$path/.nbkp-dst" "$path/.nbkp-src"
+done
 ```
 
 ---

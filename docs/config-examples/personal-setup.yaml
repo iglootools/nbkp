@@ -2,7 +2,8 @@
 # Raspberry Pi "backup hub" holding five LUKS-encrypted btrfs drives.
 #
 # Three tiers of syncs are declared below:
-#   1. local backups   — laptop -> the two USB SSDs (hard-link snapshots)
+#   1. local backups   — laptop -> the two USB SSDs, GitHub -> one of them
+#                        (reflink snapshots)
 #   2. remote backups  — laptop + SSDs -> seagate8tb on the hub, over ssh
 #   3. relay fan-out   — seagate8tb -> the hub's other four drives, hub-internal
 #
@@ -92,6 +93,17 @@ volumes:
         type: luks
         passphrase-id: iomega1tb
 
+services:
+  # One token per owner: a fine-grained token only opens the repositories of one.
+  # Without them, nbkp uses the one in GH_TOKEN, as the gh command does.
+  github-samidalouche:
+    type: github
+    credential-id: github-samidalouche
+
+  github-iglootools:
+    type: github
+    credential-id: github-iglootools
+
 sync-endpoints:
   laptop-docs:
     volume: laptop-docs
@@ -117,13 +129,25 @@ sync-endpoints:
     volume: rocketnano1tb
     subdir: backups/docs
     snapshots:
-      engine: hard-link
+      engine: reflink
       max-snapshots: 10
   rocketnano1tb-backups-home-config:
     volume: rocketnano1tb
     subdir: backups/home-config
     snapshots:
-      engine: hard-link
+      engine: reflink
+      max-snapshots: 30
+  rocketnano1tb-backups-github-samidalouche:
+    volume: rocketnano1tb
+    subdir: backups/github/samidalouche
+    snapshots:
+      engine: reflink
+      max-snapshots: 30
+  rocketnano1tb-backups-github-iglootools:
+    volume: rocketnano1tb
+    subdir: backups/github/iglootools
+    snapshots:
+      engine: reflink
       max-snapshots: 30
 
   # rocketnano2tb: original data
@@ -136,13 +160,13 @@ sync-endpoints:
     volume: rocketnano2tb
     subdir: backups/docs
     snapshots:
-      engine: hard-link
+      engine: reflink
       max-snapshots: 10
   rocketnano2tb-backups-home-config:
     volume: rocketnano2tb
     subdir: backups/home-config
     snapshots:
-      engine: hard-link
+      engine: reflink
       max-snapshots: 30
 
   # seagate1tb: backups
@@ -229,6 +253,20 @@ sync-endpoints:
   seagate8tb-backups-education:
     volume: seagate8tb
     subdir: backups/education
+    snapshots:
+      engine: btrfs
+      max-snapshots: 30
+
+  seagate8tb-backups-github-samidalouche:
+    volume: seagate8tb
+    subdir: backups/github/samidalouche
+    snapshots:
+      engine: btrfs
+      max-snapshots: 30
+
+  seagate8tb-backups-github-iglootools:
+    volume: seagate8tb
+    subdir: backups/github/iglootools
     snapshots:
       engine: btrfs
       max-snapshots: 30
@@ -357,6 +395,19 @@ syncs:
       # cruft
       - "- /**"
 
+  # github
+  github-samidalouche-to-rocketnano1tb:
+    type: github
+    service: github-samidalouche
+    owners: [samidalouche]
+    destination: rocketnano1tb-backups-github-samidalouche
+
+  github-iglootools-to-rocketnano1tb:
+    type: github
+    service: github-iglootools
+    owners: [iglootools]
+    destination: rocketnano1tb-backups-github-iglootools
+
   # rocketnano1tb
   rocketnano1tb-applications-to-seagate8tb:
     source: rocketnano1tb-applications
@@ -373,6 +424,18 @@ syncs:
   rocketnano1tb-education-to-seagate8tb:
     source: rocketnano1tb-education
     destination: seagate8tb-backups-education
+    rsync-options:
+      checksum: false
+
+  rocketnano1tb-github-samidalouche-to-seagate8tb:
+    source: rocketnano1tb-backups-github-samidalouche
+    destination: seagate8tb-backups-github-samidalouche
+    rsync-options:
+      checksum: false
+
+  rocketnano1tb-github-iglootools-to-seagate8tb:
+    source: rocketnano1tb-backups-github-iglootools
+    destination: seagate8tb-backups-github-iglootools
     rsync-options:
       checksum: false
 
