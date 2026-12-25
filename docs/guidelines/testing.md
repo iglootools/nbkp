@@ -51,8 +51,8 @@ runtime in [tests/_runtimes/](../../tests/_runtimes/) provides them.
 
 | | `docker` (default) | `docker-systemd` | `systemd` |
 |---|---|---|---|
-| Storage host | a privileged container per worker | the same | a VM per worker, started by `mise run systemd-vm <count>` |
-| Run with | `mise run preflight`, in CI on every pull request | `mise run docker-systemd-tests`, and in CI by `test-systemd.yml` | `mise run systemd-tests`, and in CI by `test-systemd.yml` |
+| Storage host | a privileged container per worker | the same | a VM per worker, started by `mise run systemd-vm <count>`. In CI, the runner itself |
+| Run with | `mise run preflight`, in CI on every pull request | `mise run docker-systemd-tests`, and in CI by `test-systemd.yml` | `mise run systemd-tests`, and in CI by `test-systemd.yml`, on two runners |
 | Kernel, `/dev` | shared by the containers | the same | its own |
 | systemd | none: the entrypoint starts the daemons | the distribution's | the distribution's |
 | Set up by | `entrypoint.sh`, `setup-luks.sh` | `provision-systemd.sh` | the same |
@@ -69,15 +69,15 @@ or the tests, so that each can change or go without the others.
 Update this table with every change to a runtime, or to what the tests need of
 one. "Tested" means that a suite runs it there.
 
-|  | Docker Desktop, on a Mac | Docker on Colima, on a Mac | Docker, in CI | docker-systemd, on a Mac | docker-systemd, in CI | systemd VM, on a Mac | systemd VM, in CI | The runner itself, in CI |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SSH, bastion, rsync, databases | tested | tested | tested | tested | tested | tested | tested |  |
-| btrfs, XFS reflink and hard-link snapshots | tested | tested | tested | tested | tested | tested | tested |  |
-| btrfs with nbkp on the same machine | tested, in [a container of its own](#the-local-btrfs-container) | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested | tested |  |
-| LUKS, udisks and polkit | tested, with workarounds | tested, with workarounds | tested, with workarounds | tested | tested | tested | tested |  |
-| Services and udev as the distribution sets them up | no | no | no | tested, but `/dev` is shared | tested, but `/dev` is shared | tested | tested |  |
-| ZFS snapshots | no: not in the kernel | not tried | not tried | no: not in the kernel | not tried | tested, less `snapdir=disabled` | tested, less `snapdir=disabled` | tested |
-| Parallel workers | yes | yes | yes | yes | yes | yes, a VM each | yes, a VM each | no |
+|  | Docker Desktop, on a Mac | Docker on Colima, on a Mac | Docker, in CI | docker-systemd, on a Mac | docker-systemd, in CI | systemd VM, on a Mac | The runner itself, in CI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SSH, bastion, rsync, databases | tested | tested | tested | tested | tested | tested | tested |
+| btrfs, XFS reflink and hard-link snapshots | tested | tested | tested | tested | tested | tested | tested |
+| btrfs with nbkp on the same machine | tested, in [a container of its own](#the-local-btrfs-container) | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested | tested |
+| LUKS, udisks and polkit | tested, with workarounds | tested, with workarounds | tested, with workarounds | tested | tested | tested | tested |
+| Services and udev as the distribution sets them up | no | no | no | tested, but `/dev` is shared | tested, but `/dev` is shared | tested | tested |
+| ZFS snapshots | no: not in the kernel | not tried | not tried | no: not in the kernel | not tried | tested, less `snapdir=disabled` | tested |
+| Parallel workers | yes | yes | yes | yes | yes | yes, a VM each | no: one set of volumes, so the suites are split over two runners |
 
 The engines nbkp [leaves out](../internals.md#which-snapshots-nbkp-leaves-out)
 can be tried on the systemd VM too, with Ubuntu's `linux-modules-extra` package.
@@ -129,10 +129,8 @@ it in CI a third:
   restarts.
 - **Wait for udev after attaching a disk image, before formatting it.**
   Otherwise the new filesystem sometimes gets no `by-uuid` link.
-- **Keep QEMU 10.2 out of CI.** It
-  [aborts under network traffic](https://github.com/lima-vm/lima/issues/5722),
-  and the tests then hang. So `test-systemd.yml` runs on Ubuntu 24.04, whose
-  QEMU is older. A Mac does not use QEMU.
+- **Use Ubuntu 24.04 in CI.** On the runner of Ubuntu 26.04, MariaDB does not
+  start in the directory the tests give it.
 
 #### How the runtimes scale
 
@@ -149,7 +147,7 @@ times leave out the native btrfs tests, which `systemd-tests` runs apart:
 | 8 | 22 | 62 | 37 | 79 | 21 |
 | 12 | 29 | 86 | 47 | 87 | |
 
-The VMs in CI, with the end-to-end tests too:
+VMs in CI, with the end-to-end tests too, before the runner took their place:
 
 | VMs | Creating them | Tests | Both |
 |---|---|---|---|
@@ -160,8 +158,12 @@ The VMs in CI, with the end-to-end tests too:
 
 - **Run a container runtime with a worker per core, up to 8.** Past that,
   starting more containers costs more than they save.
-- **Create two VMs in CI, and up to 8 on a Mac**, where they take about a minute
-  to create and stay for the next run.
+- **Create up to 8 VMs on a Mac**, where they take about a minute to create and
+  stay for the next run.
+- **Create none in CI**, where the runner is a VM with systemd already. Those
+  above ran inside it, with QEMU. Provisioning the runner itself takes about 50
+  s, and the integration suite then runs in 136 s with one worker, reusing SSH
+  connections.
 - **Hand out the tests one at a time, the longest first**, with
   `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
   gives a worker several tests in a row, and the three end-to-end ones then wait

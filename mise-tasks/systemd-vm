@@ -15,25 +15,9 @@ start() {
 }
 
 provision() {
-  local profile="nbkp-systemd-$1" state="$states/$1"
-  in_vm() { colima ssh --profile "$profile" -- "$@"; }
-
-  mkdir -p "$state"
-  [ -e "$state/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C nbkp-test -f "$state/id_ed25519"
-
-  in_vm sudo bash -s -- "$(cat "$state/id_ed25519.pub")" \
-    <tests/_runtimes/provision-systemd.sh
-  in_vm sudo install -m 755 /dev/stdin /breakable-volume.sh \
-    <nbkp/remote/testkit/dockerbuild/breakable-volume.sh
-  # The rule nbkp tells users to install, so the tests check that it is enough. It is the
-  # same for any config with a volume to mount; without --config, nbkp reads the developer's.
-  uv run --no-sync nbkp disks setup-auth --user testuser --output json \
-    --config docs/config-examples/encrypted-removable-drives.yaml \
-    | jq -er '.rules[0].content' \
-    | in_vm sudo tee /etc/polkit-1/rules.d/50-nbkp.rules >/dev/null
-
-  colima ssh-config --profile "$profile" | awk '$1 == "Port" { print $2; exit }' >"$state/port"
-  echo "VM $1 is ready on port $(cat "$state/port")."
+  local profile="nbkp-systemd-$1" port
+  port="$(colima ssh-config --profile "$profile" | awk '$1 == "Port" { print $2; exit }')"
+  tests/_runtimes/provision-host.sh "$1" "$port" colima ssh --profile "$profile" -- sudo
 }
 
 # `systemd-tests` runs a worker per port file, so an earlier run's must not count.

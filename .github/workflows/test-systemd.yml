@@ -1,8 +1,8 @@
 name: test-systemd
 
-# Runs the integration, end-to-end and ZFS tests on systemd VMs that Colima starts, and the
-# first two in containers that boot systemd, beside the containers preflight.yml uses. An experiment: no ruleset requires it. What it
-# compares is in docs/guidelines/testing.md, "Test runtimes".
+# Runs the integration, end-to-end and ZFS tests with the runner as the systemd host, and the
+# first two in containers that boot systemd, beside the containers preflight.yml uses. An
+# experiment: no ruleset requires it. What it compares is in docs/guidelines/testing.md, "Test runtimes".
 
 on:
   # Manually trigger the workflow using
@@ -28,23 +28,21 @@ env:
   UV_LOCKED: 1
 
 jobs:
+  # The runner is the storage host itself. It has one set of volumes, which allows one test at
+  # a time, so the suites are split over two runners.
   test-systemd:
-    # Not ubuntu-latest: the QEMU 10.2 of Ubuntu 26.04 aborts under network traffic, in 7 runs
-    # of 8, against none of 8 here (https://github.com/lima-vm/lima/issues/5722). Go back once
-    # it is fixed there.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, e2e]
+    # Not ubuntu-latest: MariaDB does not start there in the tests' own directory.
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # Colima runs its VMs with QEMU on Linux. The runner has KVM, but opens it to root only.
-      - name: Install QEMU and let the runner use KVM
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
-          sudo chmod 666 /dev/kvm
       - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
         with:
           # renovate: datasource=github-releases depName=jdx/mise
@@ -54,13 +52,9 @@ jobs:
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-      - run: mise run ci-test-systemd
-        # Under the job's limit, so that the next step still runs when this one hangs.
-        timeout-minutes: 14
-      # When QEMU dies, whatever talks to the VM hangs without a word. Lima's log says why.
-      - name: Show what happened to the VMs
-        if: failure()
-        run: tail -n 40 "$HOME"/.config/colima/_lima/colima-nbkp-systemd-*/{ha.stderr,serial}.log
+      - run: mise run "ci-test-systemd-$SUITE"
+        env:
+          SUITE: ${{ matrix.suite }}
       - run: uv cache prune --ci
 
   test-docker-systemd:

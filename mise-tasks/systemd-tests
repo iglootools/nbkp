@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-#MISE description="Run the integration and end-to-end tests on the VMs `mise run systemd-vm` started"
-# In two parts, in the order that fails fastest: the suites that must run on the machine that
-# holds the filesystems, on the first VM, then those that reach it over SSH from here, with a
-# worker per VM.
+#MISE description="Run the integration and end-to-end tests on the VMs `mise run systemd-vm` started: all, or only the parts given (native, e2e, integration)"
+# In the order that fails fastest: the suites that must run on the machine that holds the
+# filesystems, on the first VM, then those that reach it over SSH from here, with a worker
+# per VM.
 set -euo pipefail
+
+parts=" ${*:-native e2e integration} "
+runs() { [[ "$parts" == *" $1 "* ]]; }
 
 states=.cache/systemd-vm
 state=$states/0
@@ -14,6 +17,7 @@ in_vm() {
     -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR testuser@127.0.0.1 "$@"
 }
 
+native_tests() {
 # The uv mise.lock pins for the VM's platform, by checksum.
 case "$(in_vm uname -m)" in
   aarch64) platform=linux-arm64 ;;
@@ -45,10 +49,17 @@ cd nbkp
 ~/bin/uv run --no-sync pytest tests/integration_zfs tests/integration_docker/test_btrfs_local.py \
   -k 'not ViaDocker' -rs
 VM
+}
+if runs native; then native_tests; fi
+
+suites=()
+if runs e2e; then suites+=(tests/e2e_docker); fi
+if runs integration; then suites+=(tests/integration_docker); fi
+[ "${#suites[@]}" -gt 0 ] || exit 0
 
 # The longest tests first and one test at a time: by default pytest-xdist gives a worker several
 # in a row, and the three long end-to-end tests then wait for each other.
-uv run --no-sync pytest tests/e2e_docker tests/integration_docker --runtime systemd \
+uv run --no-sync pytest "${suites[@]}" --runtime systemd \
   --maxschedchunk 1 \
   -n "$(find "$states" -name port | wc -l | tr -d ' ')" \
   --ignore tests/integration_docker/test_btrfs_local.py

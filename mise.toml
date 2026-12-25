@@ -119,12 +119,20 @@ run = [
 
 # The systemd runtime (docs/guidelines/testing.md, "Test runtimes"). Not test-* tasks either:
 # the VMs take minutes to create, and the Docker runtime already covers the tests.
-[tasks.ci-test-systemd]
-description = "Run the integration and end-to-end tests on systemd VMs (experimental, not part of preflight)"
+[tasks.ci-test-systemd-integration]
+description = "Run the integration tests with the CI runner as their systemd host (experimental, not part of preflight)"
 run = [
   { task = "install" },
-  { task = "systemd-vm", args = ["2"] },
-  { task = "systemd-tests" },
+  { task = "systemd-runner" },
+  { task = "systemd-tests", args = ["integration"] },
+]
+
+[tasks.ci-test-systemd-e2e]
+description = "Run the end-to-end, native btrfs and ZFS tests with the CI runner as their systemd host (experimental, not part of preflight)"
+run = [
+  { task = "install" },
+  { task = "systemd-runner" },
+  { task = "systemd-tests", args = ["native", "e2e"] },
 ]
 
 [tasks.docker-systemd-tests]

@@ -39,7 +39,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-test-docker` | Run the Docker integration tests (CI job 2/3) |
 | `mise run ci-test-docker-systemd` | Run the integration and end-to-end tests in containers that boot systemd (experimental, not part of preflight) |
 | `mise run ci-test-e2e` | Run the end-to-end Docker tests (CI job 3/3) |
-| `mise run ci-test-systemd` | Run the integration and end-to-end tests on systemd VMs (experimental, not part of preflight) |
+| `mise run ci-test-systemd-e2e` | Run the end-to-end, native btrfs and ZFS tests with the CI runner as their systemd host (experimental, not part of preflight) |
+| `mise run ci-test-systemd-integration` | Run the integration tests with the CI runner as their systemd host (experimental, not part of preflight) |
 | `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
@@ -97,7 +98,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
-| `mise run systemd-tests` | Run the integration and end-to-end tests on the VMs `mise run systemd-vm` started |
+| `mise run systemd-runner` | Make this GitHub Actions runner the storage host of the systemd test runtime |
+| `mise run systemd-tests` | Run the integration and end-to-end tests on the VMs `mise run systemd-vm` started: all, or only the parts given (native, e2e, integration) |
 | `mise run systemd-vm` | Start and provision the VMs of the systemd test runtime (Colima): one, or as many as given |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
