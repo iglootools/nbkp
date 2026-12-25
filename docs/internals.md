@@ -1543,6 +1543,13 @@ that answered and then dropped points to a flaky network (a Wi-Fi roam, a NAT
 rebinding), which a few seconds can outlast. The connection pool remembers which
 hosts have answered, for the whole `nbkp` invocation.
 
+**A host that did not answer is waited for once.** The pool remembers that too:
+later commands to that host fail at once with the same error, so a server with
+four drives costs one `connect-timeout`, not four. A host that comes within
+reach during a run is therefore picked up by the next run. This applies to each
+SSH endpoint and its proxy chain, not to a refused authentication, which is
+quick, nor to a host that has already answered during the run.
+
 **A refused authentication is never retried**: the host answered, and asking
 again gets the same answer. A **local command** has no connection to lose and
 runs once.
