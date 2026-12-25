@@ -1,0 +1,64 @@
+name: test-systemd
+
+# Runs the integration, end-to-end and ZFS tests on a systemd VM that Colima starts, beside
+# the Docker containers preflight.yml uses. An experiment: no ruleset requires it. What it
+# compares is in docs/guidelines/testing.md, "Test runtimes".
+
+on:
+  # Manually trigger the workflow using
+  # gh workflow run test-systemd.yml # --ref <branch>
+  # gh run list --workflow test-systemd.yml # --branch <branch>
+  workflow_dispatch:
+  repository_dispatch:
+  pull_request:
+  push:
+    branches:
+      - "main"
+
+concurrency:
+  # Cancels the run in flight for a pull request, never a push to main
+  # (workflows.md › Supersede runs that can be redone, but never a push to `main`, in
+  # iglootools/common).
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.event.workflow_run.head_sha || github.sha) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_EXPERIMENTAL: true
+  # See preflight.yml.
+  UV_LOCKED: 1
+
+jobs:
+  test-systemd:
+    # Not ubuntu-latest: the QEMU 10.2 of Ubuntu 26.04 aborts under network traffic, in 7 runs
+    # of 8, against none of 8 here (https://github.com/lima-vm/lima/issues/5722). Go back once
+    # it is fixed there.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Checkout only. Declared so the job does not inherit the repository's read-write default.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # Colima runs its VM with QEMU on Linux. The runner has KVM, but opens it to root only.
+      - name: Install QEMU and let the runner use KVM
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          sudo chmod 666 /dev/kvm
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+      # The same uv cache as preflight.yml's jobs, for the pyyaml wheel built from its sdist.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - run: mise run ci-test-systemd
+        # Under the job's limit, so that the next step still runs when this one hangs.
+        timeout-minutes: 14
+      # When QEMU dies, whatever talks to the VM hangs without a word. Lima's log says why.
+      - name: Show what happened to the VM
+        if: failure()
+        run: tail -n 40 "$HOME"/.config/colima/_lima/colima-nbkp-systemd/{ha.stderr,serial}.log
+      - run: uv cache prune --ci

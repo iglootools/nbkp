@@ -105,13 +105,18 @@ What the Docker runtime works around, and what the systemd one showed about it:
 | Give testcontainers the socket's path in the VM | `_runtimes/docker.py` | not needed: no testcontainers |
 
 Provisioning the systemd VM took two precautions of its own, both in
-[provision-systemd.sh](../../tests/_runtimes/provision-systemd.sh):
+[provision-systemd.sh](../../tests/_runtimes/provision-systemd.sh), and running
+it in CI a third:
 
 - **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
   udisks2 starts before polkitd can, and refuses every request until it
   restarts.
 - **Wait for udev after attaching a disk image, before formatting it.**
   Otherwise the new filesystem sometimes gets no `by-uuid` link.
+- **Keep QEMU 10.2 out of CI.** It
+  [aborts under network traffic](https://github.com/lima-vm/lima/issues/5722),
+  and the tests then hang. So `test-systemd.yml` runs on Ubuntu 24.04, whose
+  QEMU is older. A Mac does not use QEMU.
 
 #### Runtimes on the short list
 
