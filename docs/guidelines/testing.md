@@ -51,13 +51,13 @@ runtime in [tests/_runtimes/](../../tests/_runtimes/) provides them.
 
 | | `docker` (default) | `docker-systemd` | `systemd` |
 |---|---|---|---|
-| Storage host | a privileged container per worker | the same | one VM, started by `mise run systemd-vm` |
+| Storage host | a privileged container per worker | the same | a VM per worker, started by `mise run systemd-vm <count>` |
 | Run with | `mise run preflight`, in CI on every pull request | `mise run docker-systemd-tests`, and in CI by `test-systemd.yml` | `mise run systemd-tests`, and in CI by `test-systemd.yml` |
 | Kernel, `/dev` | shared by the containers | the same | its own |
 | systemd | none: the entrypoint starts the daemons | the distribution's | the distribution's |
 | Set up by | `entrypoint.sh`, `setup-luks.sh` | `provision-systemd.sh` | the same |
 | Volumes | created by each container | the same | kept between runs |
-| Workers | several | several | one |
+| Workers | several | several | one per VM |
 | Also runs | | | the native btrfs tests and the [ZFS suite](#zfs), in the VM |
 
 A new runtime is a module of its own that implements `StorageRuntime`.
@@ -77,7 +77,7 @@ one. "Tested" means that a suite runs it there.
 | LUKS, udisks and polkit | tested, with workarounds | tested, with workarounds | tested, with workarounds | tested | tested | tested | tested |  |
 | Services and udev as the distribution sets them up | no | no | no | tested, but `/dev` is shared | tested, but `/dev` is shared | tested | tested |  |
 | ZFS snapshots | no: not in the kernel | not tried | not tried | no: not in the kernel | not tried | tested, less `snapdir=disabled` | tested, less `snapdir=disabled` | tested |
-| Parallel workers | yes | yes | yes | yes | yes | no | no | no |
+| Parallel workers | yes | yes | yes | yes | yes | yes, a VM each | yes, a VM each | no |
 
 The engines nbkp [leaves out](../internals.md#which-snapshots-nbkp-leaves-out)
 can be tried on the systemd VM too, with Ubuntu's `linux-modules-extra` package.
@@ -104,7 +104,7 @@ is about devices, and what it does not is about the missing systemd.
 | Create the `by-uuid` links by hand | `setup-luks.sh` | not needed | not needed |
 | `DM_DISABLE_UDEV=1` | `setup-luks.sh` | not needed | not needed |
 | Wait for udisks to know a device | `wait-for-udisks.sh` | not needed | not needed |
-| A LUKS mapper name per worker | `_runtimes/docker.py` | **needed** | not needed: one worker |
+| A LUKS mapper name per worker | `_runtimes/docker.py` | **needed** | not needed: a kernel per worker |
 | Add `users` to the fstab entries | `setup-luks.sh` | not needed so far, though its Debian 13 has [the bug](#udisks-first-mount-attempt). nbkp retries when it strikes | not needed: Ubuntu 24.04 does not have the bug |
 | Copy the polkit rule | `setup-luks.sh` | not needed: nbkp generates it | the same |
 | Build the image under a file lock | `_runtimes/docker.py` | not needed so far: it builds with the `docker` command | not needed: no image |
@@ -133,6 +133,39 @@ it in CI a third:
   [aborts under network traffic](https://github.com/lima-vm/lima/issues/5722),
   and the tests then hang. So `test-systemd.yml` runs on Ubuntu 24.04, whose
   QEMU is older. A Mac does not use QEMU.
+
+#### How the runtimes scale
+
+Measured on 2026-12-25, in seconds, on a Mac with 12 cores (8 of them fast) and
+on CI runners with 4. The integration suite, once the images are built. The VM
+times leave out the native btrfs tests, which `systemd-tests` runs apart:
+
+| Workers | `docker`, Mac | `docker`, CI | `docker-systemd`, Mac | `docker-systemd`, CI | `systemd`, a VM each, Mac |
+|---|---|---|---|---|---|
+| 1 | | | | | 94 |
+| 2 | 55 | | 54 | | 50 |
+| 4 | 37 | 45 | 40 | 54 | 29 |
+| 6 | 26 | 50 | | 55 | 24 |
+| 8 | 22 | 62 | 37 | 79 | 21 |
+| 12 | 29 | 86 | 47 | 87 | |
+
+The VMs in CI, with the end-to-end tests too:
+
+| VMs | Creating them | Tests | Both |
+|---|---|---|---|
+| 1 | 102 | 330 | 432 |
+| 2 | 124 | 155 | **279** |
+| 4 | 177 | 125 | 302 |
+| 6 | 247 | 119 | 366 |
+
+- **Run a container runtime with a worker per core, up to 8.** Past that,
+  starting more containers costs more than they save.
+- **Create two VMs in CI, and up to 8 on a Mac**, where they take about a minute
+  to create and stay for the next run.
+- **Hand out the tests one at a time, the longest first**, with
+  `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
+  gives a worker several tests in a row, and the three end-to-end ones then wait
+  for each other. On 8 VMs this took both suites from 58 s to 34 s.
 
 #### Runtimes on the short list
 

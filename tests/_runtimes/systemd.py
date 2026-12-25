@@ -1,7 +1,7 @@
 """
-The systemd runtime: one VM that is both the storage host and the bastion.
+The systemd runtime: a VM per worker, both the storage host and the bastion.
 
-`mise run systemd-vm` starts and provisions it. The VM has its own kernel, udev and
+`mise run systemd-vm` starts and provisions them. A VM has its own kernel, udev and
 systemd, as a real server does, so nothing here works around a container.
 """
 
@@ -17,27 +17,21 @@ _STATE_DIR = Path(__file__).resolve().parents[2] / ".cache" / "systemd-vm"
 
 
 class VmNotStartedError(RuntimeError):
-    """No VM was provisioned from this checkout."""
+    """The worker's VM was not provisioned from this checkout."""
 
-    def __init__(self) -> None:
-        super().__init__("start the VM first, with `mise run systemd-vm`")
-
-
-class ParallelRunError(RuntimeError):
-    """Several pytest workers would share the VM's one set of volumes."""
-
-    def __init__(self) -> None:
-        super().__init__("run the systemd runtime without workers (-n 0)")
+    def __init__(self, vm: int) -> None:
+        super().__init__(
+            f"no VM {vm}: start one per worker, with `mise run systemd-vm {vm + 1}`",
+        )
 
 
 class SystemdRuntime:
-    """Serves the VM that `mise run systemd-vm` left running."""
+    """Serves the worker's own VM, which `mise run systemd-vm` left running."""
 
     def __init__(self, worker_id: str, state_dir: Path = _STATE_DIR) -> None:
-        """Refuse to run in parallel: every test uses the VM's one set of volumes."""
-        if worker_id != "master":
-            raise ParallelRunError
-        self._state_dir = state_dir
+        """Pick the VM: `gw1` has the second one, a run without workers the first."""
+        self._vm = 0 if worker_id == "master" else int(worker_id.removeprefix("gw"))
+        self._state_dir = state_dir / str(self._vm)
 
     @contextmanager
     def open_key_pair(self) -> Generator[KeyPair]:
@@ -60,7 +54,7 @@ class SystemdRuntime:
     def _endpoint(self, slug: str, key_pair: KeyPair) -> SshEndpoint:
         port_file = self._state_dir / "port"
         if not port_file.is_file():
-            raise VmNotStartedError
+            raise VmNotStartedError(self._vm)
         port = int(port_file.read_text())
         endpoint = create_test_ssh_endpoint(slug, "127.0.0.1", port, key_pair[0])
         wait_for_ssh(endpoint)

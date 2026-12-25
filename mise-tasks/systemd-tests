@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Run the integration and end-to-end tests on the VM `mise run systemd-vm` started"
+#MISE description="Run the integration and end-to-end tests on the VMs `mise run systemd-vm` started"
 # In two parts, in the order that fails fastest: the suites that must run on the machine that
-# holds the filesystems, then those that reach it over SSH from here.
+# holds the filesystems, on the first VM, then those that reach it over SSH from here, with a
+# worker per VM.
 set -euo pipefail
 
-state=.cache/systemd-vm
-port="$(cat "$state/port")" || { echo "Start the VM first: mise run systemd-vm" >&2; exit 1; }
+states=.cache/systemd-vm
+state=$states/0
+port="$(cat "$state/port")" || { echo "Start a VM first: mise run systemd-vm" >&2; exit 1; }
 
 in_vm() {
   ssh -p "$port" -i "$state/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
@@ -44,5 +46,9 @@ cd nbkp
   -k 'not ViaDocker' -rs
 VM
 
-uv run --no-sync pytest tests/integration_docker tests/e2e_docker --runtime systemd \
+# The longest tests first and one test at a time: by default pytest-xdist gives a worker several
+# in a row, and the three long end-to-end tests then wait for each other.
+uv run --no-sync pytest tests/e2e_docker tests/integration_docker --runtime systemd \
+  --maxschedchunk 1 \
+  -n "$(find "$states" -name port | wc -l | tr -d ' ')" \
   --ignore tests/integration_docker/test_btrfs_local.py

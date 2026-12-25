@@ -118,18 +118,20 @@ run = [
 ]
 
 # The systemd runtime (docs/guidelines/testing.md, "Test runtimes"). Not test-* tasks either:
-# the VM takes minutes to create, and the Docker runtime already covers the tests.
+# the VMs take minutes to create, and the Docker runtime already covers the tests.
 [tasks.ci-test-systemd]
-description = "Run the integration and end-to-end tests on a systemd VM (experimental, not part of preflight)"
+description = "Run the integration and end-to-end tests on systemd VMs (experimental, not part of preflight)"
 run = [
   { task = "install" },
-  { task = "systemd-vm" },
+  { task = "systemd-vm", args = ["2"] },
   { task = "systemd-tests" },
 ]
 
 [tasks.docker-systemd-tests]
 description = "Run the integration and end-to-end tests in containers that boot systemd"
-run = "uv run --no-sync pytest tests/integration_docker tests/e2e_docker --runtime docker-systemd -n 4"
+# In the order mise-tasks/systemd-tests explains. Past 8 workers, starting more containers
+# costs more than they save.
+run = "uv run --no-sync pytest tests/e2e_docker tests/integration_docker --runtime docker-systemd -n auto --maxprocesses 8 --maxschedchunk 1"
 
 [tasks.ci-test-docker-systemd]
 description = "Run the integration and end-to-end tests in containers that boot systemd (experimental, not part of preflight)"

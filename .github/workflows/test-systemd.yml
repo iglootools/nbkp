@@ -1,6 +1,6 @@
 name: test-systemd
 
-# Runs the integration, end-to-end and ZFS tests on a systemd VM that Colima starts, and the
+# Runs the integration, end-to-end and ZFS tests on systemd VMs that Colima starts, and the
 # first two in containers that boot systemd, beside the containers preflight.yml uses. An experiment: no ruleset requires it. What it
 # compares is in docs/guidelines/testing.md, "Test runtimes".
 
@@ -39,7 +39,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # Colima runs its VM with QEMU on Linux. The runner has KVM, but opens it to root only.
+      # Colima runs its VMs with QEMU on Linux. The runner has KVM, but opens it to root only.
       - name: Install QEMU and let the runner use KVM
         run: |
           sudo apt-get update
@@ -58,9 +58,9 @@ jobs:
         # Under the job's limit, so that the next step still runs when this one hangs.
         timeout-minutes: 14
       # When QEMU dies, whatever talks to the VM hangs without a word. Lima's log says why.
-      - name: Show what happened to the VM
+      - name: Show what happened to the VMs
         if: failure()
-        run: tail -n 40 "$HOME"/.config/colima/_lima/colima-nbkp-systemd/{ha.stderr,serial}.log
+        run: tail -n 40 "$HOME"/.config/colima/_lima/colima-nbkp-systemd-*/{ha.stderr,serial}.log
       - run: uv cache prune --ci
 
   test-docker-systemd:
