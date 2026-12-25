@@ -10,8 +10,10 @@ so a fresh unlock always succeeds after a prior test's lock.
 
 import contextlib
 import fcntl
+import os
 import shlex
 import shutil
+import subprocess
 import tempfile
 import uuid
 from collections.abc import Generator
@@ -181,7 +183,23 @@ def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> st
 
 
 def _build_test_image() -> None:
-    DockerImage(path=str(DOCKER_DIR), tag=_TEST_IMAGE_TAG).build()
+    """
+    Build the image, or load it from the archive `NBKP_TEST_IMAGE_ARCHIVE` names.
+
+    A build that finds no archive there writes one. CI caches it, under a key that
+    changes with the image's files: building takes about a minute, loading seconds.
+    """
+    archive = os.environ.get("NBKP_TEST_IMAGE_ARCHIVE")
+    if archive is not None and Path(archive).exists():
+        _docker("load", "--input", archive)
+    else:
+        DockerImage(path=str(DOCKER_DIR), tag=_TEST_IMAGE_TAG).build()
+        if archive is not None:
+            _docker("save", "--output", archive, _TEST_IMAGE_TAG)
+
+
+def _docker(*args: str) -> None:
+    subprocess.run(["docker", *args], check=True, stdout=subprocess.DEVNULL)
 
 
 @pytest.fixture(scope="session")
