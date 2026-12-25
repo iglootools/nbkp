@@ -1,5 +1,6 @@
 """The images the Docker suites build, which CI caches between runs."""
 
+import fcntl
 import os
 import subprocess
 from pathlib import Path
@@ -31,6 +32,31 @@ def provide_image(tag: str, *build_args: str | Path, cwd: Path | None = None) ->
                 f"type=docker,dest={archive},compression=zstd,force-compression=true"
             )
             _docker("build", "--tag", tag, "--output", output, *build_args, cwd=cwd)
+
+
+def provide_image_once(
+    shared_dir: Path,
+    worker_id: str,
+    tag: str,
+    *build_args: str | Path,
+) -> None:
+    """
+    Provide the image in the first worker, while the others wait for it.
+
+    Concurrent builds of one tag race inside the Docker daemon ("already exists, but
+    accessing it also failed"). *shared_dir* is common to the workers of this run, and
+    to no other run.
+    """
+    if worker_id == "master":
+        provide_image(tag, *build_args)
+    else:
+        name = tag.partition(":")[0]
+        built = shared_dir / f"{name}.built"
+        with (shared_dir / f"{name}.lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if not built.exists():
+                provide_image(tag, *build_args)
+                built.touch()
 
 
 def _docker(*args: str | Path, cwd: Path | None = None) -> None:

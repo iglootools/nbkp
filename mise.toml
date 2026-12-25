@@ -78,10 +78,10 @@ run = "mise deps install uv"
 # that fails without writing is a lint-*, and preflight runs every lint and test before a push,
 # the lints and the tests in parallel.
 
-# CI runs three jobs in parallel, one per ci-* task: the two Docker suites take about a
-# minute each and do not need each other, so running them one after the other only made
-# CI wait. Together the three cover preflight; the first adds the filesystem suite, which
-# needs no Docker, to preflight-quick.
+# CI runs these in parallel: the two suites that need a storage host do not need each other, so
+# running them one after the other only made CI wait. Together the three cover preflight; the
+# first adds the filesystem suite, which needs no storage host, to preflight-quick. The jobs set
+# NBKP_TEST_RUNTIME for the other two (docs/test-runtimes.md).
 [tasks.ci-preflight-quick]
 description = "Install, then run every lint and the unit and filesystem tests (CI job 1/3)"
 run = [
@@ -90,60 +90,19 @@ run = [
   { task = "test-integration-fs" },
 ]
 
-[tasks.ci-test-docker]
-description = "Run the Docker integration tests (CI job 2/3)"
+[tasks.ci-test-integration]
+description = "Run the integration tests on the runtime NBKP_TEST_RUNTIME selects (CI job 2/3)"
 run = [
   { task = "install" },
-  { task = "test-integration-docker" },
+  { task = "test-integration-remote" },
 ]
 
 [tasks.ci-test-e2e]
-description = "Run the end-to-end Docker tests (CI job 3/3)"
+description = "Run the end-to-end tests on the runtime NBKP_TEST_RUNTIME selects (CI job 3/3)"
 run = [
   { task = "install" },
-  { task = "test-e2e-docker" },
+  { task = "test-e2e" },
 ]
-
-# Not a test-* task, which `mise run preflight` would run: it needs a Linux kernel with ZFS,
-# which neither a Mac nor Docker Desktop has (docs/guidelines/testing.md, "ZFS").
-[tasks.zfs-tests]
-description = "Run the ZFS tests, tests/integration_zfs/, on a Linux with ZFS where sudo asks for no password"
-run = "uv run --no-sync pytest tests/integration_zfs/ -n auto"
-
-[tasks.ci-test-zfs]
-description = "Run the ZFS tests (a CI job of their own, not part of preflight)"
-run = [
-  { task = "install" },
-  { task = "zfs-tests" },
-]
-
-# The systemd runtime (docs/guidelines/testing.md, "Test runtimes"). Not test-* tasks either:
-# the VMs take minutes to create, and the Docker runtime already covers the tests.
-[tasks.ci-test-systemd-integration]
-description = "Run the integration tests with the CI runner as their systemd host (experimental, not part of preflight)"
-run = [
-  { task = "install" },
-  { task = "systemd-runner" },
-  { task = "systemd-tests", args = ["integration"] },
-]
-
-[tasks.ci-test-systemd-e2e]
-description = "Run the end-to-end, native btrfs and ZFS tests with the CI runner as their systemd host (experimental, not part of preflight)"
-run = [
-  { task = "install" },
-  { task = "systemd-runner" },
-  { task = "systemd-tests", args = ["native", "e2e"] },
-]
-
-[tasks.docker-systemd-tests]
-description = "Run the integration and end-to-end tests in containers that boot systemd"
-# In the order mise-tasks/systemd-tests explains. Past 8 workers, starting more containers
-# costs more than they save.
-run = "uv run --no-sync pytest tests/e2e_docker tests/integration_docker --runtime docker-systemd -n auto --maxprocesses 8 --maxschedchunk 1"
-
-[tasks.ci-test-docker-systemd]
-description = "Run the integration and end-to-end tests in containers that boot systemd (experimental, not part of preflight)"
-run = [{ task = "install" }, { task = "docker-systemd-tests" }]
 
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
@@ -202,6 +161,14 @@ run = "uv run --no-sync python build-scripts/configdocs.py"
 [tasks.lint-configdocs]
 description = "Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`)"
 run = "uv run --no-sync python build-scripts/configdocs.py --check"
+
+[tasks.testmatrix]
+description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
+run = "uv run --no-sync python build-scripts/testmatrix.py"
+
+[tasks.lint-testmatrix]
+description = "Check that the matrix in docs/test-runtimes.md is up to date (fix with `mise run testmatrix`)"
+run = "uv run --no-sync python build-scripts/testmatrix.py --check"
 
 [tasks.depgraph-ascii]
 description = "Generate module dependency graph (ASCII art)"
@@ -398,7 +365,7 @@ description = "Run every test"
 run = "uv run --no-sync iglootools repo test"
 
 [tasks.test-integration]
-description = "Run test-integration-fs, test-integration-docker"
+description = "Run test-integration-fs, test-integration-remote"
 run = "uv run --no-sync iglootools repo test integration"
 
 [tasks.test-unit]
@@ -409,12 +376,12 @@ run = "uv run --no-sync iglootools repo test unit"
 description = "Run the integration-fs tests: tests/integration_fs/"
 run = "uv run --no-sync iglootools repo test integration-fs"
 
-[tasks.test-integration-docker]
-description = "Run the integration-docker tests: tests/integration_docker/"
-run = "uv run --no-sync iglootools repo test integration-docker"
+[tasks.test-integration-remote]
+description = "Run the integration-remote tests: tests/integration_remote/"
+run = "uv run --no-sync iglootools repo test integration-remote"
 
-[tasks.test-e2e-docker]
-description = "Run the e2e-docker tests: tests/e2e_docker/"
-run = "uv run --no-sync iglootools repo test e2e-docker"
+[tasks.test-e2e]
+description = "Run the e2e tests: tests/e2e/"
+run = "uv run --no-sync iglootools repo test e2e"
 
 # END IGLOOTOOLS TASKS

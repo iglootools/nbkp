@@ -1,6 +1,6 @@
 # The storage host of the docker-systemd test runtime: a Debian that boots with systemd, as
-# a server does. provision-systemd.sh sets up the rest, as on the VM.
-# The same release as the Docker runtime's image, so that the two compare.
+# a server does. provision-systemd.sh sets up the rest, as on a machine.
+# The same release as docker-nosystemd's image, so that the two compare.
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
 RUN apt-get update && \

@@ -24,7 +24,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from tests._docker_fixtures import ssh_exec, ssh_run
-from tests.integration_docker._whole_runs import WholeRun, run_nbkp, run_script
+from tests.integration_remote._whole_runs import WholeRun, run_nbkp, run_script
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024

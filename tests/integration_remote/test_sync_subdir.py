@@ -2,7 +2,7 @@
 Integration tests: subdir-to-subdir endpoint mapping (Docker).
 
 Basic rsync for all direction combinations is covered by
-``e2e_docker/test_pipeline``.  These tests isolate subdir mapping
+``e2e/test_pipeline``.  These tests isolate subdir mapping
 for local-to-remote and remote-to-local syncs.
 """
 

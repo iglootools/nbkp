@@ -37,9 +37,7 @@ from nbkp.snapshotengine.common import (
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
-from tests.fixtures.config import rsync_sync
-from tests.integration_docker._btrfs_helpers import (
+from tests._btrfs_helpers import (
     BtrfsEnv,
     run_test_creates_readonly_snapshot,
     run_test_deletes_subvolume,
@@ -47,6 +45,8 @@ from tests.integration_docker._btrfs_helpers import (
     run_test_lists_sorted_oldest_first,
     run_test_prunes_oldest_beyond_limit,
 )
+from tests._docker_fixtures import assert_sentinels_after_sync, ssh_exec, ssh_run
+from tests.fixtures.config import rsync_sync
 
 
 def _make_btrfs_config(

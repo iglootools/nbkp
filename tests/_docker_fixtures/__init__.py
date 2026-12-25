@@ -1,7 +1,7 @@
 """
 Fixtures the integration and end-to-end tests share, whatever runtime they run on.
 
-`pytest --runtime` selects who provides the storage host and the bastion; see
+`NBKP_TEST_RUNTIME` selects who provides the storage host and the bastion; see
 tests/_runtimes/.
 """
 
@@ -42,10 +42,11 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     ssh_run,
 )
-from tests._runtimes import KeyPair, RuntimeKind, StorageRuntime
-from tests._runtimes.docker import open_docker_runtime
-from tests._runtimes.docker_systemd import open_docker_systemd_runtime
-from tests._runtimes.systemd import SystemdRuntime
+from tests._runtimes import KeyPair, RuntimeKind, StorageHosts, selected_runtime
+from tests._runtimes.capabilities import skip_what_is_not_provided
+from tests._runtimes.docker_nosystemd import open_docker_nosystemd_hosts
+from tests._runtimes.docker_systemd import open_docker_systemd_hosts
+from tests._runtimes.machine import MachineHosts
 
 
 def assert_sentinels_after_sync(
@@ -118,63 +119,60 @@ def resolved_endpoints_for(
     return resolve_all_endpoints(config)
 
 
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addoption(
-        "--runtime",
-        type=RuntimeKind,
-        choices=list(RuntimeKind),
-        default=RuntimeKind.DOCKER,
-        help="where the storage host of the slow suites runs"
-        " (docs/guidelines/testing.md, Test runtimes)",
-    )
+def pytest_configure() -> None:
+    """Refuse an unknown runtime once, not in every test that needs its hosts."""
+    selected_runtime()
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Run each test where the runtime provides what it needs."""
+    skip_what_is_not_provided(items, selected_runtime())
 
 
 @pytest.fixture(scope="session")
-def runtime(
-    request: pytest.FixtureRequest,
+def storage_hosts(
     tmp_path_factory: pytest.TempPathFactory,
     worker_id: str,
-) -> Generator[StorageRuntime]:
-    """Provide the runtime `--runtime` selects."""
-    kind = RuntimeKind(request.config.getoption("--runtime"))
-    match kind:
-        case RuntimeKind.DOCKER:
-            # The parent is shared by the workers of one run only, so every run
-            # rebuilds the image and picks up Dockerfile changes.
-            shared_dir = tmp_path_factory.getbasetemp().parent
-            with open_docker_runtime(shared_dir, worker_id) as docker_runtime:
-                yield docker_runtime
+) -> Generator[StorageHosts]:
+    """Provide the hosts of the runtime `NBKP_TEST_RUNTIME` selects."""
+    # The parent is shared by the workers of one run only, so every run rebuilds the
+    # image and picks up Dockerfile changes.
+    shared_dir = tmp_path_factory.getbasetemp().parent
+    match selected_runtime():
         case RuntimeKind.DOCKER_SYSTEMD:
-            with open_docker_systemd_runtime() as systemd_runtime:
-                yield systemd_runtime
-        case RuntimeKind.SYSTEMD:
-            yield SystemdRuntime(worker_id)
+            with open_docker_systemd_hosts(shared_dir, worker_id) as systemd:
+                yield systemd
+        case RuntimeKind.DOCKER_NOSYSTEMD:
+            with open_docker_nosystemd_hosts(shared_dir, worker_id) as nosystemd:
+                yield nosystemd
+        case RuntimeKind.MACHINE:
+            yield MachineHosts(worker_id)
 
 
 @pytest.fixture(scope="session")
-def ssh_key_pair(runtime: StorageRuntime) -> Generator[KeyPair]:
+def ssh_key_pair(storage_hosts: StorageHosts) -> Generator[KeyPair]:
     """Provide the SSH key pair the tests log in with."""
-    with runtime.open_key_pair() as key_pair:
+    with storage_hosts.open_key_pair() as key_pair:
         yield key_pair
 
 
 @pytest.fixture(scope="session")
 def docker_container(
-    runtime: StorageRuntime,
+    storage_hosts: StorageHosts,
     ssh_key_pair: KeyPair,
 ) -> Generator[SshEndpoint]:
     """Provide the storage host."""
-    with runtime.open_storage(ssh_key_pair) as endpoint:
+    with storage_hosts.open_storage(ssh_key_pair) as endpoint:
         yield endpoint
 
 
 @pytest.fixture(scope="session")
 def bastion_container(
-    runtime: StorageRuntime,
+    storage_hosts: StorageHosts,
     ssh_key_pair: KeyPair,
 ) -> Generator[SshEndpoint]:
     """Provide the bastion (jump proxy)."""
-    with runtime.open_bastion(ssh_key_pair) as endpoint:
+    with storage_hosts.open_bastion(ssh_key_pair) as endpoint:
         yield endpoint
 
 
@@ -255,11 +253,11 @@ def remote_hardlink_volume() -> RemoteVolume:
 
 @pytest.fixture(scope="session")
 def luks_metadata(
-    runtime: StorageRuntime,
+    storage_hosts: StorageHosts,
     docker_ssh_endpoint: SshEndpoint,
 ) -> LuksMetadata:
     """Have the runtime set up the disks nbkp mounts, and read the LUKS metadata."""
-    runtime.prepare_disks(docker_ssh_endpoint)
+    storage_hosts.prepare_disks(docker_ssh_endpoint)
     return read_luks_metadata(docker_ssh_endpoint)
 
 

@@ -78,7 +78,7 @@ names, or else that of the current Docker context, as the `docker` command does:
 
 ```bash
 # One command on Colima
-DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-docker
+DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-remote
 
 # Every command from now on; `docker context use desktop-linux` goes back
 docker context use colima-nbkp

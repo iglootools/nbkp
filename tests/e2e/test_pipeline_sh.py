@@ -22,7 +22,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync.testkit.seed import build_chain_config
 from tests._docker_fixtures import LUKS_PASSPHRASE
-from tests.e2e_docker._pipeline_helpers import (
+from tests.e2e._pipeline_helpers import (
     assert_chain_results,
     setup_chain,
 )

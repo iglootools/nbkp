@@ -1,8 +1,8 @@
 name: preflight
 
-# Runs every lint and test, the Docker suites included, on each pull request, push to main and
-# tag, and checks that the package builds. The `preflight` job waits on the others and is the
-# check the main ruleset requires before a merge.
+# Runs every lint and test on each pull request, push to main and tag, the slow suites on every
+# test runtime (docs/test-runtimes.md), and checks that the package builds. The `preflight` job
+# waits on the others and is the check the main ruleset requires before a merge.
 
 on:
   # Manually trigger the workflow using
@@ -34,10 +34,10 @@ env:
   NBKP_TEST_IMAGES: /tmp/nbkp-test-images
 
 jobs:
-  # Three jobs in parallel, one per ci-* task, so the two minute-long Docker suites do not
-  # wait for each other, and together they are what `mise run preflight` runs. The `test-zfs`
-  # and `build` jobs run beside them, and the `preflight` job at the end gathers all five
-  # under the one check name the main ruleset requires.
+  # In parallel: `preflight-quick`, and the `test` job for each suite on each runtime, which
+  # together are what `mise run preflight` runs. The `build` job runs beside them, and the
+  # `preflight` job at the end gathers them all under the one check name the main ruleset
+  # requires.
   preflight-quick:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -50,26 +50,12 @@ jobs:
     # unless others install the package".
     steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # graphviz is not available on mise. The Docker jobs below run these same steps
+      # graphviz is not available on mise. The test jobs below run these same steps
       # (`steps: *steps`), but only lint-depgraph, in preflight-quick, needs graphviz's `dot`:
       # the condition spares them the apt round-trip, and a failure when an apt mirror is down.
       - name: Install system dependencies
         if: github.job == 'preflight-quick'
         run: sudo apt-get update && sudo apt-get install -y graphviz
-      # The runner's kernel comes with the ZFS module, but not with the tools.
-      - name: Install the ZFS tools
-        if: github.job == 'test-zfs'
-        run: sudo apt-get update && sudo apt-get install -y zfsutils-linux
-      # The package adds the udev rule that opens /dev/zfs to every user, then loads the module.
-      # udev can handle the new device before it has read the rule, and /dev/zfs then stays
-      # root's. `zfs list` fails the step if it still is, before the tests fail less clearly.
-      - name: Let normal users use ZFS
-        if: github.job == 'test-zfs'
-        run: |
-          sudo udevadm control --reload
-          sudo udevadm trigger --settle /dev/zfs
-          ls -l /dev/zfs
-          zfs list
       # Locked install of the committed pins: every tool is on a backend that `mise lock` can
       # record per-platform URLs and checksums for, so the action's default
       # `mise install --locked` works.
@@ -85,42 +71,37 @@ jobs:
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-      # Building the images the Docker suites run takes about a minute, while the tests wait.
+      # Building the images of the Docker runtimes takes about a minute, while the tests wait.
       # The tests load them from here, or write them (tests/docker_images.py). A cache for each
-      # job, since the first job to finish writes a cache and only test-docker has both images.
+      # job of the matrix, since the first to finish writes one and no two use the same images.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.job == 'test-docker' || github.job == 'test-e2e'
+        if: startsWith(env.NBKP_TEST_RUNTIME, 'docker')
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ github.job }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**') }}
-      # Each job is named after its task: preflight-quick runs ci-preflight-quick, test-docker
-      # ci-test-docker.
-      - run: mise run ci-${{ github.job }}
+          key: test-images-${{ env.TASK }}-${{ env.NBKP_TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker-systemd/**') }}
+      # Each job is named after its task: preflight-quick runs ci-preflight-quick. The test job
+      # sets TASK, as it runs one of two.
+      - run: mise run "ci-${TASK:-$GITHUB_JOB}"
       - run: uv cache prune --ci
 
-  test-docker:
+  test:
+    # What to run to reproduce a failure: `NBKP_TEST_RUNTIME=<runtime> mise run ci-test-<suite>`.
+    name: ${{ matrix.suite }} (${{ matrix.runtime }})
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [integration, e2e]
+        runtime: [docker-systemd, docker-nosystemd, machine]
+    # The runner is itself the host of the machine runtime.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
     permissions:
       contents: read
-    steps: *steps
-
-  test-e2e:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Checkout only. Declared so the job does not inherit the repository's read-write default.
-    permissions:
-      contents: read
-    steps: *steps
-
-  # The only place these tests run: they create a pool, which takes a kernel with ZFS.
-  test-zfs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Checkout only. Declared so the job does not inherit the repository's read-write default.
-    permissions:
-      contents: read
+    # Here, since the steps are shared with jobs that have no matrix.
+    env:
+      TASK: test-${{ matrix.suite }}
+      NBKP_TEST_RUNTIME: ${{ matrix.runtime }}
     steps: *steps
 
   # The pull-request build: ci-preflight-quick does not build (mise.md, "Give each workflow job
@@ -153,15 +134,15 @@ jobs:
 
   preflight:
     # The main ruleset requires a check named "preflight". A job skipped because a dependency
-    # failed would count as passing, so this one always runs and fails unless all five did.
+    # failed would count as passing, so this one always runs and fails unless all the others did.
     # build is among them so that a pull request that breaks the package cannot merge
     # without a ruleset change.
     if: always()
-    needs: [preflight-quick, test-docker, test-e2e, test-zfs, build]
+    needs: [preflight-quick, test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: '[ "$RESULTS" = "success success success success success" ]'
+        run: '[ "$RESULTS" = "success success success" ]'

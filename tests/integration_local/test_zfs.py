@@ -26,7 +26,10 @@ from nbkp.preflight.testkit import check_sync
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync import RunOptions, SyncOutcome, SyncResult, SyncWarningKind
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests.integration_zfs.conftest import ZfsDestination, sudo
+from tests._runtimes.capabilities import Capability
+from tests.integration_local.conftest import ZfsDestination, sudo
+
+pytestmark = pytest.mark.needs(Capability.LOCAL_ZFS)
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 
@@ -161,10 +164,6 @@ def _show_snapdir(destination: ZfsDestination) -> None:
 
 
 def _disable_snapdir(destination: ZfsDestination) -> None:
-    # `zfs get` lists the values each property takes, in the error for naming none.
-    usage = subprocess.run(["zfs", "get"], capture_output=True, text=True, check=False)
-    if "disabled | hidden | visible" not in usage.stderr:
-        pytest.skip("this ZFS has no snapdir=disabled")
     sudo("zfs", "set", "snapdir=disabled", destination.dataset)
 
 

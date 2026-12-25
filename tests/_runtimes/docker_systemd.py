@@ -1,7 +1,7 @@
 """
 The docker-systemd runtime: a container per worker that boots systemd.
 
-The container is provisioned by the script that provisions the VM of the systemd
+The container is provisioned by the script that provisions the machine
 runtime, and starts its services itself. What is left to work around is what containers
 share: the kernel's loop devices and device-mapper names, and `/dev`.
 """
@@ -29,6 +29,8 @@ from nbkp.remote.testkit.docker import (
     wait_for_ssh,
 )
 from tests._runtimes import KeyPair
+from tests._runtimes.docker_on_host import run_pytest_in_container
+from tests.docker_images import provide_image_once
 
 _HERE = Path(__file__).resolve().parent
 _IMAGE_TAG = "nbkp-test-systemd:latest"
@@ -56,15 +58,13 @@ class ContainerSetupError(RuntimeError):
 
 
 @contextmanager
-def open_docker_systemd_runtime() -> Generator[DockerSystemdRuntime]:
+def open_docker_systemd_hosts(
+    shared_dir: Path,
+    worker_id: str,
+) -> Generator[DockerSystemdHosts]:
     """Boot and provision a container, for as long as the block."""
     check_docker()
-    # Not the SDK, whose legacy builder shares no cache with the docker command.
-    subprocess.run(
-        ["docker", "build", "-q", "-t", _IMAGE_TAG, _HERE / "docker-systemd"],
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
+    provide_image_once(shared_dir, worker_id, _IMAGE_TAG, _HERE / "docker-systemd")
     with (
         tempfile.TemporaryDirectory(prefix="nbkp-test-ssh-") as directory,
         _open_container() as container,
@@ -73,10 +73,10 @@ def open_docker_systemd_runtime() -> Generator[DockerSystemdRuntime]:
         _provision(container, key_pair[1].read_text().strip())
         container.reload()
         port = int(container.ports[SSH_PORT][0]["HostPort"])
-        yield DockerSystemdRuntime(port, key_pair)
+        yield DockerSystemdHosts(port, key_pair)
 
 
-class DockerSystemdRuntime:
+class DockerSystemdHosts:
     """Serves one container, which is both the storage host and the bastion."""
 
     def __init__(self, port: int, key_pair: KeyPair) -> None:
@@ -97,6 +97,10 @@ class DockerSystemdRuntime:
     def open_bastion(self, key_pair: KeyPair) -> Generator[SshEndpoint]:
         """Provide the container again, whose /etc/hosts names it `backup-server`."""
         yield self._endpoint("bastion", key_pair)
+
+    def run_pytest_on_host(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run pytest in a container of its own (:mod:`.docker_on_host`)."""
+        return run_pytest_in_container(*args)
 
     def prepare_disks(self, storage: SshEndpoint) -> None:
         """Do nothing: provisioning set the disks up."""

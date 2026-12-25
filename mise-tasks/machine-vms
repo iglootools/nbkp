@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+#MISE description="Start and provision the VMs of the machine test runtime (Lima): one, or as many as given"
+#MISE tools={lima="2.3.1"}
+# Each pytest worker has a VM of its own, since a VM has one set of volumes.
+# The VMs are disposable: `limactl delete --force nbkp-test-machine-0` removes the first, and
+# this makes a new one.
+set -euo pipefail
+
+count="${1:-1}"
+states=.cache/test-machine
+# The Ubuntu of GitHub's ubuntu-latest runner, on which CI runs the same tests.
+template=template:ubuntu-26.04
+
+start() {
+  local name="nbkp-test-machine-$1"
+  if grep -qx "$name" <<<"$(limactl list --quiet)"; then
+    limactl start --tty=false "$name"
+  else
+    # None of the host's directories: the tests only use SSH. Over TCP, as with a real server:
+    # over vsock, systemd starts an sshd for each connection, and some were dropped.
+    limactl start --tty=false --name "$name" --cpus 2 --memory 2 --disk 20 --mount-none \
+      --containerd none --set ".ssh.overVsock = false" "$template"
+  fi
+}
+
+provision() {
+  local name="nbkp-test-machine-$1" port
+  port="$(limactl list --format '{{.SSHLocalPort}}' "$name")"
+  tests/_runtimes/machine/provision-host.sh "$1" "$port" \
+    limactl shell --workdir / "$name" sudo
+}
+
+# The tests run a worker per port file, so an earlier start's must not count.
+rm -f "$states"/*/port
+
+# The first one alone: it downloads the image, which the others then share.
+start 0
+provision 0 &
+jobs=($!)
+for ((vm = 1; vm < count; vm++)); do
+  (start "$vm"; provision "$vm") &
+  jobs+=($!)
+done
+failed=0
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+exit "$failed"

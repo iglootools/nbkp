@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Make a Debian or Ubuntu machine the storage host of the systemd test runtime.
+# Make a Debian or Ubuntu machine the storage host of the tests, for the machine and docker-systemd
+# runtimes.
 # Runs as root, any number of times: provision-systemd.sh <authorized key>
 #
 # It sets the machine up as docs/usage.md tells users to, with disk images in place of
-# drives. Keep it free of workarounds: they belong to the Docker runtime. One that turns
-# out to be needed here too is listed in docs/guidelines/testing.md, "Test runtimes".
+# drives. Keep it free of workarounds: they belong to docker-nosystemd. One that turns
+# out to be needed here too is listed in docs/test-runtimes.md.
 set -euo pipefail
 
 authorized_key="$1"
@@ -12,21 +13,35 @@ images=/var/lib/nbkp-test
 mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
-if [ "${NBKP_PACKAGES:-}" != installed ]; then
-export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-# First: installed together with it, udisks2 starts before polkitd has its user, and then
-# authorizes nobody until it restarts.
-apt-get install -qy --no-install-recommends polkitd
-apt-get install -qy --no-install-recommends \
-    btrfs-progs cryptsetup e2fsprogs git mariadb-server postgresql rclone rsync \
+packages=(
+    btrfs-progs cryptsetup e2fsprogs git mariadb-server polkitd postgresql rclone rsync
     sqlite3 udisks2 udisks2-btrfs xfsprogs zfsutils-linux
+)
+# Not on a machine that has them: one that was stopped may have no DNS for minutes after it
+# starts again, and apt waits for it.
+if [ "${NBKP_PACKAGES:-}" != installed ] && ! dpkg --status "${packages[@]}" >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -q
+    # First: installed together with it, udisks2 starts before polkitd has its user, and then
+    # authorizes nobody until it restarts.
+    apt-get install -qy --no-install-recommends polkitd
+    apt-get install -qy --no-install-recommends "${packages[@]}"
+fi
+
+# Ubuntu 26.04 confines mariadbd to the directories of its package. The tests start one of
+# their own, as testuser, on a directory of their own.
+profile=/etc/apparmor.d/mariadbd
+if [ -e "$profile" ] && [ ! -e /etc/apparmor.d/disable/mariadbd ]; then
+    ln -s "$profile" /etc/apparmor.d/disable/
+    apparmor_parser --remove "$profile"
 fi
 
 id testuser >/dev/null 2>&1 || useradd -m -s /bin/bash testuser
 install -d -m 700 -o testuser -g testuser /home/testuser/.ssh
-install -m 600 -o testuser -g testuser /dev/stdin /home/testuser/.ssh/authorized_keys \
-    <<<"$authorized_key"
+# Not `install /dev/stdin`: the one of Ubuntu 26.04 fails when the file exists already.
+echo "$authorized_key" >/home/testuser/.ssh/authorized_keys
+chown testuser:testuser /home/testuser/.ssh/authorized_keys
+chmod 600 /home/testuser/.ssh/authorized_keys
 # What the ZFS suite runs as root to create its pool. nbkp itself never calls sudo.
 echo "testuser ALL=(root) NOPASSWD: /usr/sbin/zpool, /usr/sbin/zfs, /usr/bin/chown, /usr/bin/chmod" \
     >/etc/sudoers.d/nbkp-zfs-tests

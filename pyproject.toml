@@ -197,7 +197,10 @@ filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExcep
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
 # [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
-markers = ["slow: takes seconds more than most, so the slow suites start it first"]
+markers = [
+  "slow: takes seconds more than most, so the slow suites start it first",
+  "needs(*capabilities): runs only on the test runtimes that provide them (docs/test-runtimes.md)",
+]
 
 # Type-checked with ty, every rule an error (iglootools/common's
 # guidelines/project-setup/python-tooling.md › Type-check with ty).
@@ -494,26 +497,22 @@ apt-packages = []
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
-ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/", "tests/integration_zfs/"]
+ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/", "tests/integration_local/"]
 quick = true
 
 [tool.iglootools.test.suites.integration-fs]
 paths = ["tests/integration_fs/"]
 
-# Each worker brings up its own privileged container; the testkit keeps them independent
-# on the shared kernel (per-worker LUKS mapper names, a loop-node pool).
-[tool.iglootools.test.suites.integration-docker]
-paths = ["tests/integration_docker/"]
-needs = ["docker"]
+# This suite and the end-to-end one run against the storage host NBKP_TEST_RUNTIME selects,
+# which also decides their number of workers (docs/test-runtimes.md). They declare
+# no need for Docker, since machine has none; the runtimes that do check for it.
+[tool.iglootools.test.suites.integration-remote]
+paths = ["tests/integration_remote/"]
 
-# One worker per test, each with its own multi-container topology: beyond one per test,
-# more workers only multiply container start-up.
-[tool.iglootools.test.suites.e2e-docker]
-paths = ["tests/e2e_docker/"]
-needs = ["docker"]
-workers = "3"
+[tool.iglootools.test.suites.e2e]
+paths = ["tests/e2e/"]
 
 # The config models are nbkp's own, so their generator is a project script.
 [tool.iglootools.tasks]
-lint = ["lint-configdocs"]
-gen = ["configdocs"]
+lint = ["lint-configdocs", "lint-testmatrix"]
+gen = ["configdocs", "testmatrix"]

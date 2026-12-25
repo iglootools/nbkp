@@ -5,12 +5,14 @@ import uuid
 import pytest
 
 from nbkp.remote.testkit.docker import storage_container_spec
-from tests._runtimes import KeyPair, StorageRuntime
-from tests._runtimes.docker import DockerRuntime
+from tests._runtimes import KeyPair, StorageHosts
+from tests._runtimes.capabilities import Capability
+from tests._runtimes.docker_nosystemd import DockerNosystemdHosts
 
 
+@pytest.mark.needs(Capability.DEMO_CONTAINER)
 def test_luks_set_up_at_startup_is_ready_for_udisks(
-    runtime: StorageRuntime,
+    storage_hosts: StorageHosts,
     ssh_key_pair: KeyPair,
 ) -> None:
     """
@@ -20,8 +22,7 @@ def test_luks_set_up_at_startup_is_ready_for_udisks(
     that comes before udisks waits in vain for it, for longer than the demo waits for
     SSH.
     """
-    if not isinstance(runtime, DockerRuntime):
-        pytest.skip("the demo's container belongs to the docker runtime")
+    assert isinstance(storage_hosts, DockerNosystemdHosts)
     spec = storage_container_spec(
         ssh_key_pair[1].read_text(),
         luks_mapper_name=f"test-enc-{uuid.uuid4().hex[:12]}",
@@ -29,7 +30,7 @@ def test_luks_set_up_at_startup_is_ready_for_udisks(
     )
 
     # It opens once sshd listens.
-    with runtime.open_container(spec) as container:
+    with storage_hosts.open_container(spec) as container:
         logs = b"".join(container.get_logs()).decode()
         available = container.exec(["cat", "/srv/luks-available"]).output
 

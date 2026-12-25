@@ -32,167 +32,33 @@ and how to run each suite is in
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | local syncs with real rsync, hard links, symlinks, the generated shell script | a filesystem with hard links |
-| Docker integration | `test-integration-docker` | `tests/integration_docker/` | one module at a time against real SSH, btrfs and LUKS | Docker |
-| End-to-end | `test-e2e-docker` | `tests/e2e_docker/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | Docker |
-| ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
+| Integration, remote volumes | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | a [test runtime](#test-runtimes): Docker by default |
+| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
+| Integration, local volumes | `test-integration-remote` runs it | `tests/integration_local/` | nbkp where the volumes are: btrfs commands, and runs of nbkp and of the generated shell script on a ZFS pool | a test runtime that has it |
 
-`mise run preflight` runs every suite but the ZFS one, which runs
-[in CI only](#zfs).
+`mise run preflight` runs every suite on one
+[test runtime](../test-runtimes.md).
+[Its matrix](../test-runtimes.md#the-matrix) says which tests run on which.
 
-Without Docker, the Docker suites fail rather than skip: a skip would let a run
-that tested nothing pass.
+Without Docker, the Docker runtimes fail rather than skip: a skip would let a
+run that tested nothing pass.
 
 ### Test runtimes
 
-The integration and end-to-end tests need a storage host with real btrfs, LUKS
-and udisks, and a bastion in front of it. They reach both over SSH, and a
-runtime in [tests/_runtimes/](../../tests/_runtimes/) provides them.
-`pytest --runtime` selects it:
-
-| | `docker` (default) | `docker-systemd` | `systemd` |
-|---|---|---|---|
-| Storage host | a privileged container per worker | the same | a VM per worker, started by `mise run systemd-vm <count>`. In CI, the runner itself |
-| Run with | `mise run preflight`, in CI on every pull request | `mise run docker-systemd-tests`, and in CI by `test-systemd.yml` | `mise run systemd-tests`, and in CI by `test-systemd.yml`, on two runners |
-| Kernel, `/dev` | shared by the containers | the same | its own |
-| systemd | none: the entrypoint starts the daemons | the distribution's | the distribution's |
-| Set up by | `entrypoint.sh`, `setup-luks.sh` | `provision-systemd.sh` | the same |
-| Volumes | created by each container | the same | kept between runs |
-| Workers | several | several | one per VM |
-| Also runs | | | the native btrfs tests and the [ZFS suite](#zfs), in the VM |
-
-A new runtime is a module of its own that implements `StorageRuntime`.
-**Keep a runtime's workarounds in its own files**, never in the shared fixtures
-or the tests, so that each can change or go without the others.
-
-#### What works where
-
-Update this table with every change to a runtime, or to what the tests need of
-one. "Tested" means that a suite runs it there.
-
-|  | Docker Desktop, on a Mac | Docker on Colima, on a Mac | Docker, in CI | docker-systemd, on a Mac | docker-systemd, in CI | systemd VM, on a Mac | The runner itself, in CI |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| SSH, bastion, rsync, databases | tested | tested | tested | tested | tested | tested | tested |
-| btrfs, XFS reflink and hard-link snapshots | tested | tested | tested | tested | tested | tested | tested |
-| btrfs with nbkp on the same machine | tested, in [a container of its own](#the-local-btrfs-container) | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested, in a container of its own | tested | tested |
-| LUKS, udisks and polkit | tested, with workarounds | tested, with workarounds | tested, with workarounds | tested | tested | tested | tested |
-| Services and udev as the distribution sets them up | no | no | no | tested, but `/dev` is shared | tested, but `/dev` is shared | tested | tested |
-| ZFS snapshots | no: not in the kernel | not tried | not tried | no: not in the kernel | not tried | tested, less `snapdir=disabled` | tested |
-| Parallel workers | yes | yes | yes | yes | yes | yes, a VM each | no: one set of volumes, so the suites are split over two runners |
-
-The engines nbkp [leaves out](../internals.md#which-snapshots-nbkp-leaves-out)
-can be tried on the systemd VM too, with Ubuntu's `linux-modules-extra` package.
-There, by hand, a normal user could take and delete bcachefs snapshots, but not
-NILFS2 ones. The module for LVM thin volumes is there, but was not tried. Docker
-Desktop's kernel has none of the three.
-
-#### Workarounds
-
-What the Docker runtime works around, and what the other two showed about it.
-The kernel is what containers cannot escape: what `docker-systemd` still needs
-is about devices, and what it does not is about the missing systemd.
-
-| Workaround | Where | On `docker-systemd` | On `systemd` |
-|---|---|---|---|
-| Run privileged, with the host's `/dev` | `storage_container_spec` | **needed**: without it, an unlocked device has no node | not needed |
-| Bind-mount the host's `/run/udev` | `storage_container_spec` | not needed: it runs its own udev | not needed |
-| Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed | not needed |
-| Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the native btrfs container](#the-local-btrfs-container) beside it does | not needed |
-| Detach the loops of removed containers at startup | `entrypoint.sh` | not needed | not needed |
-| Detach the container's own loops at the end | `_runtimes/docker.py` | **needed** | not needed |
-| Format the unlocked device through a node of its own | `setup-luks.sh`, `provision-systemd.sh` | **needed** | not needed, but the script is shared |
-| Trigger udev for the container's own loops | `entrypoint.sh`, `setup-luks.sh` | not needed | not needed |
-| Create the `by-uuid` links by hand | `setup-luks.sh` | not needed | not needed |
-| `DM_DISABLE_UDEV=1` | `setup-luks.sh` | not needed | not needed |
-| Wait for udisks to know a device | `wait-for-udisks.sh` | not needed | not needed |
-| A LUKS mapper name per worker | `_runtimes/docker.py` | **needed** | not needed: a kernel per worker |
-| Add `users` to the fstab entries | `setup-luks.sh` | not needed so far, though its Debian 13 has [the bug](#udisks-first-mount-attempt). nbkp retries when it strikes | not needed: Ubuntu 24.04 does not have the bug |
-| Copy the polkit rule | `setup-luks.sh` | not needed: nbkp generates it | the same |
-| Build the image under a file lock | `_runtimes/docker.py` | not needed so far: it builds with the `docker` command | not needed: no image |
-| Give testcontainers the socket's path in the VM | `_runtimes/docker.py` | not needed: no testcontainers | the same |
-
-`docker-systemd` needs two of its own:
-
-- **Mask every unit that changes the kernel**, which is the host's, in
-  [its Dockerfile](../../tests/_runtimes/docker-systemd/Dockerfile). Unmasked,
-  `systemd-binfmt` erased what Docker Desktop runs images of other architectures
-  with, until it was restarted.
-- **Give each container a `/dev/shm` of its own.** When a user logs out, logind
-  deletes the user's shared memory. In the shared `/dev`, that was also the
-  other containers' PostgreSQL's.
-
-Provisioning the systemd VM took two precautions of its own, both in
-[provision-systemd.sh](../../tests/_runtimes/provision-systemd.sh), and running
-it in CI a third:
-
-- **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
-  udisks2 starts before polkitd can, and refuses every request until it
-  restarts.
-- **Wait for udev after attaching a disk image, before formatting it.**
-  Otherwise the new filesystem sometimes gets no `by-uuid` link.
-- **Use Ubuntu 24.04 in CI.** On the runner of Ubuntu 26.04, MariaDB does not
-  start in the directory the tests give it.
-
-#### How the runtimes scale
-
-Measured on 2026-12-25, in seconds, on a Mac with 12 cores (8 of them fast) and
-on CI runners with 4. The integration suite, once the images are built. The VM
-times leave out the native btrfs tests, which `systemd-tests` runs apart:
-
-| Workers | `docker`, Mac | `docker`, CI | `docker-systemd`, Mac | `docker-systemd`, CI | `systemd`, a VM each, Mac |
-|---|---|---|---|---|---|
-| 1 | | | | | 94 |
-| 2 | 55 | | 54 | | 50 |
-| 4 | 37 | 45 | 40 | 54 | 29 |
-| 6 | 26 | 50 | | 55 | 24 |
-| 8 | 22 | 62 | 37 | 79 | 21 |
-| 12 | 29 | 86 | 47 | 87 | |
-
-VMs in CI, with the end-to-end tests too, before the runner took their place:
-
-| VMs | Creating them | Tests | Both |
-|---|---|---|---|
-| 1 | 102 | 330 | 432 |
-| 2 | 124 | 155 | **279** |
-| 4 | 177 | 125 | 302 |
-| 6 | 247 | 119 | 366 |
-
-- **Run a container runtime with a worker per core, up to 8.** Past that,
-  starting more containers costs more than they save.
-- **Create up to 8 VMs on a Mac**, where they take about a minute to create and
-  stay for the next run.
-- **Create none in CI**, where the runner is a VM with systemd already. Those
-  above ran inside it, with QEMU. Provisioning the runner itself takes about 50
-  s, and the integration suite then runs in 136 s with one worker, reusing SSH
-  connections.
-- **Hand out the tests one at a time, the longest first**, with
-  `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
-  gives a worker several tests in a row, and the three end-to-end ones then wait
-  for each other. On 8 VMs this took both suites from 58 s to 34 s.
-
-#### Runtimes on the short list
-
-Neither is implemented. Podman was tried on 2026-12-25 with a probe that creates
-a LUKS volume, then unlocks, mounts, unmounts and locks it with udisks.
-
-| Candidate | What the probe showed | What it would add |
-|---|---|---|
-| Podman, `--systemd=always` | As root, the same as `docker-systemd`. Rootless, `losetup` is refused. | No Docker daemon, and no flags to set for systemd. Nothing more for storage. |
-| Talos Kubernetes | Not tried. The storage host would be a privileged pod, since [Talos has no systemd, shell or SSH](https://docs.siderolabs.com/talos/v1.14/learn-more/philosophy). | Worth it only if nbkp is to run in a cluster, or back one up. |
-
-Images that come with systemd, such as `jrei/systemd-debian` and
-`geerlingguy/docker-debian12-ansible`, were left out: they add little to the
-lines in [our own](../../tests/_runtimes/docker-systemd/Dockerfile), and would
-be one more image to trust with a privileged container.
+`NBKP_TEST_RUNTIME` selects what the integration and end-to-end tests run
+against: containers with systemd (the default), containers without, or a
+machine. [test-runtimes.md](../test-runtimes.md) says when to use which, what
+runs on each and how to add one.
 
 ### Parallel test execution
 
-This section is about the `docker` runtime.
+This section is about the Docker runtimes, mostly `docker-nosystemd`.
 
 The end-to-end suite runs with 3 workers, one per test, because each test starts
-several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
-when adding a test.
+several containers. Raise the count in
+[its conftest](../../tests/e2e/conftest.py) when adding a test.
 
-[The integration suite's conftest](../../tests/integration_docker/conftest.py)
+[The integration suite's conftest](../../tests/integration_remote/conftest.py)
 sets what makes it finish sooner:
 
 - **A worker per core, up to 8.** On a Mac with 12 cores, 12 workers took 29 s
@@ -209,14 +75,13 @@ CLI command does. A test that connects for each remote command spends most of
 its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
-In CI, the images the Docker suites build are cached. `NBKP_TEST_IMAGES` names
+In CI, the images the Docker runtimes build are cached. `NBKP_TEST_IMAGES` names
 the directory [the tests](../../tests/docker_images.py) load them from.
 
-In the Docker integration suite, each worker starts its own privileged
-container. The containers share the host kernel's loop devices, device-mapper
-names, `/dev` and udev, so a change to
-[the testkit](../../nbkp/remote/testkit/dockerbuild/) or its fixtures must keep
-them from disturbing each other:
+In the integration suite, each worker starts its own privileged container. The
+containers share the host kernel's loop devices, device-mapper names, `/dev` and
+udev, so a change to [the testkit](../../nbkp/remote/testkit/dockerbuild/) or
+its fixtures must keep them from disturbing each other:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -225,7 +90,7 @@ them from disturbing each other:
   The 256 nodes leave room for loops that killed runs leaked.
 - **Free every loop device.** `mount -o loop` frees its own when the container
   stops. The images of the volumes nbkp mounts itself need an explicit
-  `losetup`, so the `docker_container` fixture detaches every `/srv/*.img`.
+  `losetup`, so the runtime detaches every `/srv/*.img`.
 - **Never run `losetup -D`**, which detaches the other containers' devices.
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers.
@@ -256,14 +121,15 @@ between tests.
 
 `integration_fs/test_reflink.py` takes local reflink snapshots on the filesystem
 of `tmp_path`: APFS on a Mac. It is skipped where that filesystem has no
-reflinks, such as ext4, since the Docker suite covers XFS.
+reflinks, such as ext4, since the integration suite covers XFS.
 
 ### The local btrfs container
 
-`test_btrfs_local.py` runs directly on a machine with a btrfs volume at
-`/srv/btrfs-backups` (`NBKP_BTRFS_MOUNT`). Elsewhere, as in CI, it runs itself
-again, serially, in a privileged container built from
-[`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
+The tests of `tests/integration_local/` need a btrfs volume where nbkp itself
+runs, at `/srv/btrfs-backups` or at `NBKP_BTRFS_MOUNT`. On the Docker runtimes,
+[test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py)
+runs them, one at a time, in a privileged container built from
+[its own Dockerfile](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 
@@ -288,18 +154,13 @@ Two choices look wrong but are deliberate:
 
 ### ZFS
 
-The ZFS suite needs a kernel with the ZFS module, which neither macOS nor Docker
-Desktop has. So `mise run preflight` leaves it out, and the `test-zfs` job of
-`preflight.yml` runs it on GitHub's Ubuntu runner, whose kernel has it. **A
-change to the ZFS engine or to its preflight checks is not tested by
-`mise run preflight`**: wait for that job, or run the suite on the VM of the
-[systemd runtime](#test-runtimes) with `mise run systemd-tests`. That VM's ZFS
-2.2 has no `snapdir=disabled`, so one case is skipped there.
-
-To run it by hand on a Linux host with ZFS, use `mise run zfs-tests`. It creates
-a pool in a file, as root through `sudo`, and destroys it at the end. nbkp
-itself runs as a normal user there, with the permissions
-[usage.md](../usage.md#quick-start) tells users to give.
+ZFS needs its module in the kernel, which neither macOS nor Docker Desktop has.
+So **the default `mise run preflight` does not test a change to the ZFS engine
+or to its preflight checks**: run the integration suite on the `machine`
+[runtime](../test-runtimes.md), or wait for CI. The tests create a pool in a
+file, as root through `sudo`, and destroy it at the end. nbkp itself runs as a
+normal user there, with the permissions [usage.md](../usage.md#quick-start)
+tells users to give.
 
 ## Building blocks
 
@@ -328,10 +189,10 @@ the real interactions.
 
 ### Do not leave a feature out because one runtime cannot test it
 
-A feature needs one [runtime](#test-runtimes) that can test it, in CI, not all
-of them. Where a runtime cannot run a test, skip it there with a reason that
-names what is missing, and record it in [What works where](#what-works-where).
-When no runtime can, add one beside the others.
+A feature needs one [runtime](../test-runtimes.md) that can test it, in CI, not
+all of them. Have the test declare
+[what it needs](../test-runtimes.md#axis-2-the-scope), never skip it by hand.
+When no runtime provides that, add one beside the others.
 
 **Why:** a container shares its host's kernel and udev, so what Docker supports
 says little about what nbkp's users can run.

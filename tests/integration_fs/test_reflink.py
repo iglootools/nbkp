@@ -2,7 +2,7 @@
 Integration tests: reflink snapshots on the filesystem of the tests' directory.
 
 They run on a Mac, whose APFS clones files, and are skipped where the filesystem cannot
-(ext4, on CI). tests/integration_docker/test_reflink.py covers XFS.
+(ext4, on CI). tests/integration_remote/test_reflink.py covers XFS.
 """
 
 import os

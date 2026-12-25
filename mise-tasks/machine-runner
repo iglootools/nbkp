@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-#MISE description="Make this GitHub Actions runner the storage host of the systemd test runtime"
+#MISE description="Make this GitHub Actions runner the storage host of the machine test runtime"
 # A runner is a VM with systemd already, thrown away after the job. So it needs no VM inside
-# it, which `mise run systemd-vm` starts elsewhere.
+# it, which `mise run machine-vms` starts elsewhere.
 set -euo pipefail
 
 # It adds a user, filesystems and an sshd to the machine.
-[ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only for a GitHub Actions runner: use mise run systemd-vm" >&2; exit 1; }
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "Only for a GitHub Actions runner: use mise run machine-vms" >&2; exit 1; }
 
 # Not port 22: a test writes known_hosts entries as [host]:port, which ssh ignores for 22.
 sudo mkdir -p /run/sshd
 sudo /usr/sbin/sshd -p 2222
-tests/_runtimes/provision-host.sh 0 2222 sudo
+tests/_runtimes/machine/provision-host.sh 0 2222 sudo

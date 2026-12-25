@@ -1,14 +1,14 @@
 """
-The Docker runtime: a storage and a bastion container per pytest worker.
+The docker-nosystemd runtime: a storage and a bastion container per pytest worker.
 
 Containers share the kernel's loop devices, device-mapper and udev, and have no systemd.
 The workarounds that takes are here, in the testkit's container specs and in its
-entrypoint; "Test runtimes" in docs/guidelines/testing.md lists them.
+entrypoint; docs/test-runtimes.md lists them.
 """
 
 import contextlib
-import fcntl
 import os
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -21,8 +21,8 @@ import docker.errors as docker_errors
 from docker.models.containers import Container
 from docker.models.networks import Network
 
-# Deferred: every test run loads this module through the fixtures, and only the Docker
-# runtime starts containers.
+# Deferred: every test run loads this module through the fixtures, and only this
+# runtime uses testcontainers.
 lazy from testcontainers.core.container import DockerContainer
 lazy from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
@@ -41,13 +41,17 @@ from nbkp.remote.testkit.docker import (
     wait_for_ssh,
 )
 from tests._runtimes import KeyPair
-from tests.docker_images import provide_image
+from tests._runtimes.docker_on_host import run_pytest_in_container
+from tests.docker_images import provide_image_once
 
-_TEST_IMAGE_TAG = "nbkp-test-server:latest"
+_IMAGE_TAG = "nbkp-test-server:latest"
 
 
 @contextlib.contextmanager
-def open_docker_runtime(shared_dir: Path, worker_id: str) -> Generator[DockerRuntime]:
+def open_docker_nosystemd_hosts(
+    shared_dir: Path,
+    worker_id: str,
+) -> Generator[DockerNosystemdHosts]:
     """
     Build the image and create a network, for as long as the block.
 
@@ -57,12 +61,12 @@ def open_docker_runtime(shared_dir: Path, worker_id: str) -> Generator[DockerRun
     """
     check_docker()
     _set_reaper_docker_socket()
-    _build_image_once(shared_dir, worker_id)
+    provide_image_once(shared_dir, worker_id, _IMAGE_TAG, DOCKER_DIR)
     with _open_network() as network:
-        yield DockerRuntime(network)
+        yield DockerNosystemdHosts(network)
 
 
-class DockerRuntime:
+class DockerNosystemdHosts:
     """Starts the containers on *network*, from the image already built."""
 
     def __init__(self, network: Network) -> None:
@@ -91,6 +95,10 @@ class DockerRuntime:
         with self.open_container(spec) as container:
             yield _wait_for_endpoint("bastion", container, key_pair)
 
+    def run_pytest_on_host(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run pytest in a container of its own (:mod:`.docker_on_host`)."""
+        return run_pytest_in_container(*args)
+
     def prepare_disks(self, storage: SshEndpoint) -> None:
         """Create the volumes on first use: it takes 5 to 10 seconds."""
         result = ssh_exec(storage, "sudo /setup-luks.sh", check=False)
@@ -106,7 +114,7 @@ class DockerRuntime:
     ) -> Generator[DockerContainer]:
         """Run a container from *spec* on the network, once its sshd listens."""
         container = (
-            DockerContainer(_TEST_IMAGE_TAG)
+            DockerContainer(_IMAGE_TAG)
             .with_kwargs(privileged=spec.privileged)
             # Generous startup timeout: the entrypoint formats a btrfs loop image and
             # brings up dbus/udevd/udisksd before sshd logs "Server listening".  On a
@@ -160,24 +168,6 @@ def _set_reaper_docker_socket() -> None:
             "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE",
             "/var/run/docker.sock",
         )
-
-
-def _build_image_once(shared_dir: Path, worker_id: str) -> None:
-    """
-    Build the image in the first worker, while the others wait for it.
-
-    Concurrent builds of one tag race inside the Docker daemon ("already exists, but
-    accessing it also failed").
-    """
-    if worker_id == "master":
-        provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
-    else:
-        built = shared_dir / "docker-image.built"
-        with (shared_dir / "docker-image.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if not built.exists():
-                provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
-                built.touch()
 
 
 @contextlib.contextmanager
