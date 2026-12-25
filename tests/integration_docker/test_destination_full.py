@@ -25,6 +25,16 @@ from tests.integration_docker._whole_runs import WholeRun, run_nbkp, run_script
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024
 
+# btrfs frees the space of deleted snapshots, here of earlier tests, in the background.
+# It takes up to 30 s, or a second or two on this volume, mounted with commit=1.
+_WAIT_FOR_ROOM = """
+for _ in $(seq 300); do
+    [ "$(df -BM --output=avail . | tail -1 | tr -dc 0-9)" -ge 100 ] && exit 0
+    sleep 0.2
+done
+exit 1
+"""
+
 
 @pytest.mark.slow
 @pytest.mark.parametrize(
@@ -87,16 +97,15 @@ def test_the_last_backup_stays_and_the_next_one_works(
 
     small, big = tmp_path / "src" / "small", tmp_path / "src" / "big"
     small.write_text("one")
+    on_destination(_WAIT_FOR_ROOM)
     assert backup(day=0) is None
     before = backups()
 
-    # Room for the new small file, and for half of the big one.
-    on_destination(
-        "sync -f .; free=$(df -B1 --output=avail . | tail -1);"
-        f" fallocate -l $((free - {20 * _MIB})) filler; sync -f .",
-    )
+    # Larger than the volume, not sized to the space left, which can still grow.
+    size = on_destination("df -B1 --output=size . | tail -1")
     small.write_text("three")
-    big.write_bytes(os.urandom(40 * _MIB))
+    big.touch()
+    os.truncate(big, int(size) + _MIB)
 
     failure = backup(day=1)
 
@@ -104,7 +113,7 @@ def test_the_last_backup_stays_and_the_next_one_works(
     assert "No space left on device" in failure
     assert backups() == before
 
-    on_destination("rm filler; sync -f .")
+    big.write_bytes(os.urandom(40 * _MIB))
 
     assert backup(day=2) is None
     assert on_destination("cat snapshots/*/small; stat -c %s latest/big") == (

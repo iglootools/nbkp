@@ -39,7 +39,9 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     # `-o loop`, not an explicit losetup, so the loop is freed when the container
     # stops.
     # See "Parallel test execution" in docs/guidelines/testing.md.
-    mount -o loop -o user_subvol_rm_allowed "$BTRFS_IMG" "$BTRFS_PATH"
+    # commit=1: btrfs frees the space of deleted snapshots at its next commit, which is
+    # every 30 s by default, and the volume is small.
+    mount -o loop,user_subvol_rm_allowed,commit=1 "$BTRFS_IMG" "$BTRFS_PATH"
 
     # mkfs.xfs refuses anything smaller than 300M. The files are sparse.
     make_xfs() {
