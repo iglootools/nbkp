@@ -48,6 +48,8 @@ class SyncFailureKind(StrEnum):
     """The tool of a command or rclone sync deleted an endpoint's sentinel."""
     CREDENTIAL = auto()
     """A credential the sync needs could not be retrieved, so nothing ran."""
+    FLUSH = auto()
+    """What the engine wrote could not all reach the destination's disk."""
     MKDIR = auto()
     """The hard-link snapshot directory could not be created."""
     SNAPSHOT = auto()
@@ -86,6 +88,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.DATABASE: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
+    SyncFailureKind.FLUSH: SyncOutcome.FAILED,
     SyncFailureKind.MKDIR: SyncOutcome.FAILED,
     SyncFailureKind.SNAPSHOT: SyncOutcome.FAILED,
     SyncFailureKind.SYMLINK: SyncOutcome.FAILED,
@@ -111,6 +114,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.DATABASE,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,
+        SyncFailureKind.FLUSH,
         SyncFailureKind.MKDIR,
         SyncFailureKind.SNAPSHOT,
         SyncFailureKind.SYMLINK,
@@ -245,6 +249,8 @@ class SyncResult(BaseModel):
     transport_error: str | None = None
     """For an ``RSYNC``, ``COMMAND`` or ``GIT`` failure that kept the engine from
     running (SSH, spawn), the error's message. For a ``LISTING`` failure, GitHub's."""
+    flush_error: str | None = None
+    """For a ``FLUSH`` failure, what the flush said."""
     lost_sentinel: str | None = None
     """For a ``SENTINEL_LOST`` failure, the endpoint and the sentinel it lost."""
     missing_credential: str | None = None
@@ -311,6 +317,7 @@ class SyncResult(BaseModel):
         failure: SyncFailureKind,
         snapshot_failure: SnapshotFailure | None = None,
         transport_error: str | None = None,
+        flush_error: str | None = None,
         lost_sentinel: str | None = None,
         missing_credential: str | None = None,
         exit_code: int | None = None,
@@ -322,6 +329,7 @@ class SyncResult(BaseModel):
 
         *snapshot_failure* holds the facts of a failed snapshot step,
         *transport_error* the error that kept the engine from running,
+        *flush_error* what a failed flush said,
         *missing_credential* the credential that did, and *lost_sentinel* the sentinel
         the engine deleted; *exit_code* and *output* are the
         engine's, when it ran.
@@ -335,6 +343,7 @@ class SyncResult(BaseModel):
             failure=failure,
             snapshot_failure=snapshot_failure,
             transport_error=transport_error,
+            flush_error=flush_error,
             lost_sentinel=lost_sentinel,
             missing_credential=missing_credential,
             warnings=warnings,

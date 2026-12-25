@@ -257,6 +257,12 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 f"The credential '{result.missing_credential}' could not be retrieved,"
                 " so nothing was run"
             )
+        case SyncFailureKind.FLUSH:
+            return (
+                "The destination's disk did not keep all that was written to it:"
+                f" {result.flush_error}. Check that the drive is still connected and"
+                " healthy"
+            )
         case SyncFailureKind.MKDIR:
             return f"Failed to create snapshot dir: {_step_failure(result)}"
         case SyncFailureKind.SNAPSHOT:

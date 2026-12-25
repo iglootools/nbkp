@@ -41,9 +41,10 @@ RUN mkdir -p /run/sshd
 COPY entrypoint.sh /entrypoint.sh
 COPY setup-luks.sh /setup-luks.sh
 COPY wait-for-udisks.sh /wait-for-udisks.sh
-RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh && \
+COPY breakable-volume.sh /breakable-volume.sh
+RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh && \
     printf '%s\n' \
-      'testuser ALL=(root) NOPASSWD: /setup-luks.sh' \
+      'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh' \
       > /etc/sudoers.d/nbkp-setup && \
     chmod 440 /etc/sudoers.d/nbkp-setup
 

@@ -33,6 +33,7 @@ graph, see [Architecture](./architecture.md).
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
+  - [Flushing to the disk](#flushing-to-the-disk)
   - [Command syncs](#command-syncs-1)
   - [Git syncs](#git-syncs-1)
   - [rclone syncs](#rclone-syncs-1)
@@ -274,6 +275,26 @@ read/update `latest`, …), the path, and the underlying message.
   object: `kind` `operation-failed`, with `operation`, `path` and `message`.
 - **A sync that preflight failed** carries `kind` `inactive` or
   `preflight-errors`, with the `preflight_errors` codes, instead.
+
+#### Why a sync ends with a flush
+
+rsync succeeds once its writes are in the host's memory. When the drive is
+pulled out before they reach it, nothing says so: rsync has exited with 0, and
+so does the unmount. Without a check, nbkp would report a backup that is not on
+the disk.
+
+So nbkp runs `sync -f` once everything is written, before it updates `latest`.
+It fails when a write was lost, and the sync then fails too (`flush`).
+
+- **It names the `.nbkp-dst` sentinel, not the directory.** Once the drive is
+  gone, udisks unmounts it. The destination is then a directory of the system's
+  own disk, whose flush succeeds. Only the drive has the sentinel.
+- **It runs once.** The kernel reports a lost write to one flush only, so a
+  retry would succeed.
+- **btrfs and ZFS snapshots need none:** taking one already writes everything to
+  the disk, and fails when it cannot.
+- **On macOS it finds nothing out.** Its `sync` flushes every filesystem and
+  always succeeds.
 
 #### Why some engines cannot write into hard-link snapshots
 
@@ -1644,6 +1665,12 @@ does on their system.
 | `--link-dest=<prev-snapshot>` | Hard-link snapshots: reference previous snapshot for deduplication |
 | `-e ssh ...` | SSH transport for remote syncs |
 | `--protect-args` | Remote syncs: send paths through rsync's protocol, so the remote shell does not split or expand them (rsync before 3.2.4); a leading `~/` of a remote path is sent relative to the SSH user's home directory instead |
+
+### Flushing to the disk
+
+| Command | Purpose |
+|---|---|
+| `sync -f <destination>/.nbkp-dst` | Write to the disk what a sync wrote, and fail if some of it was lost ([why](#why-a-sync-ends-with-a-flush)) |
 
 ### Command syncs
 

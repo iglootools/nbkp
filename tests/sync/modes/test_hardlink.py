@@ -108,6 +108,7 @@ class TestHardLinkSync:
             ["ls", "/dst/snapshots"],
             ["mkdir", "-p", "/dst/snapshots"],
             ["mkdir", _NEW_SNAPSHOT],
+            ["sync", "-f", "/dst/.nbkp-dst"],
             ["ln", "-sfn", f"snapshots/{NEW_SNAPSHOT_NAME}", "/dst/latest"],
         ]
 
@@ -302,6 +303,35 @@ class TestHardLinkSync:
         assert [w.kind for w in results[0].warnings] == [
             SyncWarningKind.SNAPSHOT_DIR_CLEANUP,
         ]
+
+    def test_a_failed_flush_leaves_latest_and_is_not_tried_again(self) -> None:
+        """What the disk lost is reported once: a second flush would succeed."""
+        config = _make_hard_link_config()
+        _, statuses = active_statuses(config)
+        runner = _fresh_destination().on(
+            "sync",
+            returns=[completed(1, stderr="Input/output error\n"), completed(0)],
+        )
+
+        [result] = run_syncs(config, statuses, rsync=FakeRsync(), run_command=runner)
+
+        assert result.outcome == SyncOutcome.FAILED
+        assert result.failure == SyncFailureKind.FLUSH
+        assert result.flush_error == "Input/output error"
+        assert runner.commands_starting_with("sync") == [
+            ["sync", "-f", "/dst/.nbkp-dst"],
+        ]
+        assert runner.commands_starting_with("ln") == []
+
+    def test_a_host_lost_before_the_flush_fails_the_sync(self) -> None:
+        config = _make_hard_link_config()
+        _, statuses = active_statuses(config)
+        runner = _fresh_destination().on("sync", returns=OSError("No route to host"))
+
+        [result] = run_syncs(config, statuses, rsync=FakeRsync(), run_command=runner)
+
+        assert result.failure == SyncFailureKind.FLUSH
+        assert result.flush_error == "No route to host"
 
     def test_symlink_failure(self) -> None:
         config = _make_hard_link_config()

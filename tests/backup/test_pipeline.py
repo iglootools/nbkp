@@ -151,6 +151,7 @@ def _run(
             resolved_endpoints={},
             strictness=strictness,
             rsync=rsync,
+            run_command=FakeCommandRunner(),
         ),
     )
 
@@ -511,8 +512,12 @@ class TestRunBackup:
 
 
 class TestRetryableCommands:
-    def test_only_the_udisks_actions_are_never_retried(self) -> None:
-        """Every probe a run makes is declared idempotent; udisks' actions are not."""
+    def test_only_the_udisks_actions_and_the_flush_are_never_retried(self) -> None:
+        """
+        Every probe a run makes is declared idempotent; udisks' actions are not.
+
+        Nor is the flush: a second one no longer reports what the first one did.
+        """
         config = _config()
         run = healthy_nas(locked_drive_host())
 
@@ -527,4 +532,5 @@ class TestRetryableCommands:
             ("udisksctl", "mount"),
             ("udisksctl", "unmount"),
             ("udisksctl", "lock"),
+            ("sync", "-f"),
         }

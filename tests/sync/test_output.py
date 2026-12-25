@@ -423,6 +423,17 @@ class TestSyncFailureMessage:
             " 2026-01-02T00:00:00.000Z; is the clock behind?"
         )
 
+    def test_a_failed_flush_asks_about_the_drive(self) -> None:
+        result = SyncResult.failed(
+            "s",
+            failure=SyncFailureKind.FLUSH,
+            flush_error="Input/output error",
+        )
+        assert sync_failure_message(result) == (
+            "The destination's disk did not keep all that was written to it:"
+            " Input/output error. Check that the drive is still connected and healthy"
+        )
+
     def test_cancellation_names_the_upstream(self) -> None:
         result = SyncResult.cancelled(
             "b",
