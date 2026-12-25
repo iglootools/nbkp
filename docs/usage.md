@@ -6,6 +6,9 @@ every command in the [CLI Reference](cli-reference.md) and every config field in
 the [Configuration Reference](config-reference.md); learn the whole setup end to
 end in the [Tutorial](tutorial.md).
 
+Some features are still experimental: before choosing one, look up its level in
+[Production Readiness](features.md#production-readiness).
+
 <!-- toc -->
 **On this page**
 
