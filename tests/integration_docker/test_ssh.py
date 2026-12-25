@@ -37,10 +37,8 @@ from nbkp.remote.fabricssh import (
     run_remote_command as fabric_run_remote,
 )
 from nbkp.remote.resolution import enrich_from_ssh_config, resolve_all_endpoints
-from nbkp.remote.testkit.docker import (
-    REMOTE_BACKUP_PATH,
-    generate_ssh_keypair,
-)
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.docker import generate_ssh_keypair
 from nbkp.remote.testkit.sshexec import (
     run_remote_command as ssh_run_remote,
 )

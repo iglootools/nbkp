@@ -13,9 +13,7 @@ from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.probes import check_directory_exists, read_symlink
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import (
-    REMOTE_BACKUP_PATH,
-)
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.sync.testkit.seed import (
     build_chain_config,
     create_seed_sentinels,

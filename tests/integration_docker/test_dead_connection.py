@@ -24,7 +24,7 @@ from nbkp.config import (
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.remote.pool import connection_scope
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
 from tests._docker_fixtures import ssh_run
 from tests._docker_fixtures.network import breakable_link

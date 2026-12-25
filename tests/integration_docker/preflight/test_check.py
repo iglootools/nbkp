@@ -29,7 +29,7 @@ from nbkp.preflight.snapshot_checks import (
 from nbkp.preflight.testkit import check_sync, check_volume
 from nbkp.preflight.volume_checks import observe_ssh_endpoint, observe_volume
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import (
+from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,

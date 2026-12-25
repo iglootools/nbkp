@@ -13,7 +13,7 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.command.availability import is_available
 from nbkp.syncengine.command.command import run_command
 from tests._docker_fixtures import ssh_run

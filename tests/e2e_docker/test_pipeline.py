@@ -40,7 +40,7 @@ from nbkp.config import (
 from nbkp.disks.session import managed_mount
 from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.sync import RunOptions
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config
