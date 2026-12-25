@@ -79,10 +79,28 @@ name.
 | btrfs | `btrfs` | Atomic, read-only snapshots a normal user can take and delete |
 | ZFS on Linux | `zfs` | The same, once root has delegated the permissions |
 | XFS | `reflink` | It has no snapshots of its own, but can clone files |
-| APFS, on a local macOS volume | `reflink` | Its own snapshots cover a whole volume, not a directory |
+| APFS, on a local macOS volume | `reflink` | Files that share their data, as on XFS. Its own snapshots are [left out](#which-snapshots-nbkp-leaves-out) |
 | ext4 and others with hard links | `hard-link` | It needs nothing else of the filesystem |
-| bcachefs | none of its own, `hard-link` works | It is no longer in the kernel, and most distributions do not package it: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
-| LVM thin volumes | that of the filesystem on them | A snapshot is a block device to mount, of the whole volume: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+
+#### Which snapshots nbkp leaves out
+
+nbkp runs as a normal user. Root may prepare a destination once, but not act in
+each run. So the first question about any kind of snapshot is whether a normal
+user can take one, and for most of these the answer is no, or not safely:
+
+| Snapshots | Can a normal user take them? | What else is in the way | Engine to use there |
+|---|---|---|---|
+| NILFS2 | No, only root | Each one has to be mounted before it can be read | `hard-link` |
+| APFS's own, through the system call | No: root, and [an entitlement](https://keith.github.io/xcode-man-pages/fs_snapshot_create.2.html) that Apple grants on request | They cover a whole volume, and have to be mounted | `reflink` |
+| APFS's own, through `tmutil localsnapshot` | Yes, but not of one volume | It snapshots every volume Time Machine backs up, macOS decides when to delete the result, and they have to be mounted | `reflink` |
+| LVM thin | Only with a permission that also allows deleting any logical volume of the host | They cover a whole volume, and have to be mounted | that of the filesystem on the volume |
+| bcachefs | Yes | It is no longer in the kernel, and most distributions do not package it | `hard-link` |
+
+- **Why a snapshot that has to be mounted does not fit:** `latest` would point
+  to nothing after a reboot.
+- **For bcachefs and LVM thin**,
+  [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin)
+  has the details, and what would reopen the question.
 
 #### How each engine works
 

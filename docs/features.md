@@ -137,8 +137,9 @@ which one to use:
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
 | FAT, exFAT | none | No way to share files: use a plain destination |
 
-bcachefs and LVM thin snapshots were considered and left out:
-[which filesystem uses what, and why](internals.md#which-engine-for-which-filesystem).
+NILFS2, LVM thin, bcachefs and APFS's own snapshots are left out, mainly because
+nbkp runs as a normal user, who cannot take most of them safely:
+[what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out).
 
 - **A complete copy at every step of the graph**: a sync that fails halfway
   leaves a plain directory half-updated, but not the last snapshot, which is
