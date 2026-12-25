@@ -26,17 +26,19 @@ from nbkp.disks import (
     MountObserver,
     MountResult,
     UmountResult,
-    any_failed,
+    any_umount_fatal,
     managed_session,
+    umount_result_severity,
 )
 from nbkp.disks.output import (
     build_mount_status_table,
     umount_failure_detail,
     umount_failure_warning,
 )
-from nbkp.policy import Strictness
+from nbkp.policy import Severity, Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.runlock import RunLockError
+from nbkp.theme import severity_style
 
 
 def _format_mount_status(
@@ -252,13 +254,14 @@ def managed_mount_or_exit(
     output_format:
         Controls whether Rich spinner / result lines are printed.
     strictness:
-        Picks the per-mount severity icon when the operation fails.
-        See :func:`nbkp.disks.mount_result_severity`.
-
+        Decides whether a drive that is absent, or on a host out of reach, is a
+        failure. See :func:`nbkp.disks.mount_result_severity` and
+        :func:`nbkp.disks.umount_result_severity`.
 
     A failed umount (a drive possibly left mounted or unlocked) is reported
     on stderr. It fails a command that would have succeeded (exit 1); when
-    the block raises, it is reported and the block's error goes on.
+    the block raises, it is reported and the block's error goes on. A host out
+    of reach only fails it under ``Strictness.IGNORE_NONE``.
 
     """
     observer = MountProgressObserver(
@@ -288,14 +291,21 @@ def managed_mount_or_exit(
         # but a drive left mounted or unlocked must still be reported: with
         # -o json no progress line has shown it.
         if session is not None:
-            print_umount_failures(session.umount_results, mount_display_names(cfg))
+            print_umount_failures(
+                session.umount_results,
+                mount_display_names(cfg),
+                strictness,
+            )
         raise
-    _exit_on_umount_failure(session.umount_results, mount_display_names(cfg))
+    print_umount_failures(session.umount_results, mount_display_names(cfg), strictness)
+    if any_umount_fatal(session.umount_results, strictness):
+        raise typer.Exit(1)
 
 
 def print_umount_failures(
     results: list[UmountResult],
     display_names: dict[str, str],
+    strictness: Strictness,
 ) -> None:
     """
     Print the umount failures to stderr.
@@ -303,34 +313,41 @@ def print_umount_failures(
     Printed to stderr in every output format, since stdout already holds the command's
     report.
     """
-    if any_failed(results):
-        Console(stderr=True).print(format_umount_failures(results, display_names))
-
-
-def _exit_on_umount_failure(
-    results: list[UmountResult],
-    display_names: dict[str, str],
-) -> None:
-    """Fail a completed command when a volume stayed mounted or unlocked."""
-    print_umount_failures(results, display_names)
-    if any_failed(results):
-        raise typer.Exit(1)
+    lines = format_umount_failures(results, display_names, strictness)
+    if lines.renderables:
+        Console(stderr=True).print(lines)
 
 
 def format_umount_failures(
     results: list[UmountResult],
     display_names: dict[str, str],
+    strictness: Strictness,
 ) -> Group:
-    """One line per volume that could not be unmounted or locked, for stderr."""
+    """
+    One line per volume that could not be unmounted or locked, for stderr.
+
+    A warning too, when a drive may be left mounted. One about a host that never
+    answered has nothing to add to what mounting said.
+    """
     return Group(
         *(
-            Text.assemble(
-                ("Umount failed: ", "bold red"),
-                f"{display_names.get(r.volume_slug, r.volume_slug)}: ",
-                umount_failure_detail(r) or "",
-                f" ({umount_failure_warning(r)})",
-            )
+            _umount_failure_line(r, display_names, severity)
             for r in results
-            if not r.success
+            if (severity := umount_result_severity(r, strictness)) is Severity.ERROR
+            or umount_failure_warning(r) is not None
         ),
+    )
+
+
+def _umount_failure_line(
+    result: UmountResult,
+    display_names: dict[str, str],
+    severity: Severity,
+) -> Text:
+    warning = umount_failure_warning(result)
+    return Text.assemble(
+        ("Umount failed: ", f"bold {severity_style(severity)}"),
+        f"{display_names.get(result.volume_slug, result.volume_slug)}: ",
+        umount_failure_detail(result) or "",
+        f" ({warning})" if warning is not None else "",
     )

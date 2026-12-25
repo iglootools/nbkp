@@ -20,6 +20,7 @@ from nbkp.disks import (
     format_volume_name,
     mount_count,
     mount_result_severity,
+    umount_result_severity,
 )
 from nbkp.disks.output import (
     mount_failure_detail,
@@ -127,11 +128,11 @@ class LifecycleProgress:
             self.umount_bar.on_start(f"Umounting {self._name(slug)}...")
 
     def on_umount_end(self, slug: str, result: UmountResult) -> None:
-        """Record an umount's outcome; a failure is an error."""
+        """Record an umount's outcome, its severity set by the strictness."""
         if self.umount_bar is not None:
             self.umount_bar.on_end(
                 f"umount {self._name(slug)}",
-                Severity.OK if result.success else Severity.ERROR,
+                umount_result_severity(result, self.strictness),
                 umount_failure_detail(result),
                 umount_failure_warning(result),
             )

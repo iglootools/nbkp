@@ -33,7 +33,7 @@ from nbkp.disks import (
     MountObserver,
     SessionPorts,
     UmountResult,
-    any_failed,
+    any_umount_fatal,
     managed_session,
 )
 from nbkp.policy import Severity, Strictness
@@ -120,6 +120,8 @@ class RunOutcome:
     """Preflight's result, and the syncs' when preflight let them run."""
     umount_results: list[UmountResult]
     """How unmounting and locking each volume went."""
+    strictness: Strictness
+    """Whether a host out of reach is a failure."""
 
     @property
     def failed(self) -> bool:
@@ -129,7 +131,7 @@ class RunOutcome:
         Preflight aborted it, a sync failed under its strictness, or a volume could not
         be unmounted or locked afterwards.
         """
-        return run_failed(self.pipeline, self.umount_results)
+        return run_failed(self.pipeline, self.umount_results, self.strictness)
 
 
 def run_backup(
@@ -184,7 +186,12 @@ def run_backup(
             exclude_locations=exclude_locations,
             which=ports.which,
         )
-    return RunOutcome(session.config, pipeline, session.umount_results)
+    return RunOutcome(
+        session.config,
+        pipeline,
+        session.umount_results,
+        options.strictness,
+    )
 
 
 @dataclass(frozen=True)
@@ -360,15 +367,20 @@ def fatal_sync_errors(
     }
 
 
-def run_failed(pipeline: PipelineResult, umount_results: list[UmountResult]) -> bool:
+def run_failed(
+    pipeline: PipelineResult,
+    umount_results: list[UmountResult],
+    strictness: Strictness,
+) -> bool:
     """
     Return whether a run exits non-zero.
 
     Preflight aborted it, a sync failed under its strictness, or a volume could not be
-    unmounted or locked afterwards (a drive possibly left mounted or unlocked).
+    unmounted or locked afterwards (a drive possibly left mounted or unlocked). That
+    its host is out of reach only counts under ``Strictness.IGNORE_NONE``.
     """
     return (
         pipeline.has_preflight_errors
         or pipeline.has_sync_failures
-        or any_failed(umount_results)
+        or any_umount_fatal(umount_results, strictness)
     )

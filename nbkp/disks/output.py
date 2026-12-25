@@ -258,6 +258,8 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
             return _probe_failed(failure)
         case UmountFailureKind.UNREACHABLE:
             return f"unreachable: {failure.message}"
+        case UmountFailureKind.NOT_ATTEMPTED:
+            return "not attempted: the host was already unreachable when mounting"
         case UmountFailureKind.UDISKS_NOT_AVAILABLE if failure.step is None:
             return f"udisks2 not available: {failure.command} not found"
         case UmountFailureKind.UDISKS_NOT_AVAILABLE:
@@ -271,7 +273,7 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
 def umount_failure_warning(result: UmountResult) -> str | None:
     """Describe what a failed umount leaves behind for the operator to clean up."""
     match result.failure_reason:
-        case None:
+        case None | UmountFailureKind.NOT_ATTEMPTED:
             return None
         case UmountFailureKind.UNMOUNT_FAILED:
             return "device may still be mounted, manual umount needed"

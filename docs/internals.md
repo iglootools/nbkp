@@ -506,6 +506,14 @@ volumes before they start, and umount in a `finally` block, so even on failure.
 - **Umounting always tries to unmount and lock every volume with mount config,**
   whoever mounted it. This avoids fragile tracking of who did what across failed
   and restarted runs.
+- **A host out of reach is no failure,** unless `--strictness` is `ignore-none`,
+  as for an [inactive error](#strictness).
+  - When it never answered while mounting, umounting does not ask it again: no
+    drive there was touched, and another try would only wait for the timeout.
+    `run -o json` lists its volumes as `not-attempted`.
+  - When it was lost after that, the `Umount failed:` line below is still
+    printed, since a drive may be left unlocked there.
+  - `disks umount` does fail, as unmounting is all it does.
 - **A volume that cannot be unmounted or locked fails the command** (exit 1),
   with an `Umount failed:` line on stderr, since the drive may have been left
   mounted or unlocked. A command that failed or was interrupted on its own keeps
@@ -895,6 +903,7 @@ exit code:
 | **rsync, or another engine's program or credential, missing** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
+| **Host out of reach when umounting** | Not fatal | Fatal |
 | **Exit code** | 0 if only inactive syncs were skipped (and their downstream syncs cancelled) | 1 if any sync is inactive |
 
 **Why a missing program or credential does not abort the run.** It only says

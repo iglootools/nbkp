@@ -283,6 +283,13 @@ def managed_mount(
     """
     do_mount = mount and any(v.mount is not None for v in config.volumes.values())
     do_umount = do_mount and umount
+    unreached: set[str] = set()
+
+    def note_mount_end(slug: str, result: MountResult) -> None:
+        if not result.host_answered:
+            unreached.add(slug)
+        if on_mount_end is not None:
+            on_mount_end(slug, result)
 
     # The ``try`` covers prefetch and mounting, not just the body: a Ctrl-C or
     # a callback exception half-way through mounting must still umount/lock
@@ -298,7 +305,7 @@ def managed_mount(
                 on_prefetch_start=on_prefetch_start,
                 on_prefetch_end=on_prefetch_end,
                 on_mount_start=on_mount_start,
-                on_mount_end=on_mount_end,
+                on_mount_end=note_mount_end,
                 run=run,
             )
             if do_mount
@@ -310,6 +317,7 @@ def managed_mount(
                 config,
                 resolved,
                 names=names,
+                unreached=unreached,
                 on_umount_start=on_umount_start,
                 on_umount_end=on_umount_end,
                 run=run,

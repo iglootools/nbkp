@@ -10,7 +10,7 @@ state, and :mod:`.session` runs these steps around a command.
 
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import replace
 from functools import partial
 from typing import cast
@@ -271,6 +271,27 @@ def mount_volume(
     device probe yields ``PROBE_FAILED``.  Anything else — a programming
     error — propagates.
     """
+    answered = False
+
+    def noting_answers(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        idempotent: bool = False,
+        stdin: str | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        nonlocal answered
+        result = run(
+            cmd,
+            volume,
+            resolved_endpoints,
+            idempotent=idempotent,
+            stdin=stdin,
+        )
+        answered = True
+        return result
+
     try:
         return _redone_when_interrupted(
             partial(
@@ -279,7 +300,7 @@ def mount_volume(
                 mount_config,
                 resolved_endpoints,
                 passphrase_fn,
-                run=run,
+                run=noting_answers,
                 sleep=sleep,
             ),
             sleep,
@@ -303,6 +324,7 @@ def mount_volume(
                 else MountFailureKind.UNREACHABLE
             ),
             failure=failure,
+            host_answered=answered or tool_missing,
         )
 
 
@@ -667,6 +689,7 @@ def umount_volumes(
     resolved_endpoints: ResolvedEndpoints,
     *,
     names: list[str] | None = None,
+    unreached: Collection[str] = (),
     on_umount_start: Callable[[str], None] | None = None,
     on_umount_end: Callable[[str, UmountResult], None] | None = None,
     run: VolumeCommandRunner = run_on_volume,
@@ -676,16 +699,29 @@ def umount_volumes(
 
     Always umounts regardless of who mounted — avoids fragile
     action tracking across failed/restarted runs.  Umounts in reverse order.
+
+    *unreached* are the volumes whose host never answered while mounting. Asking it
+    again would only wait for the same timeout, so they are reported as
+    ``NOT_ATTEMPTED``.
     """
 
     def _umount_one(slug: str, vol: Volume, mount_cfg: MountConfig) -> UmountResult:
         if on_umount_start is not None:
             on_umount_start(slug)
-        result = umount_volume(
-            volume=vol,
-            mount_config=mount_cfg,
-            resolved_endpoints=resolved_endpoints,
-            run=run,
+        result = (
+            UmountResult(
+                volume_slug=slug,
+                success=False,
+                failure_reason=UmountFailureKind.NOT_ATTEMPTED,
+                failure=LifecycleFailure(),
+            )
+            if slug in unreached
+            else umount_volume(
+                volume=vol,
+                mount_config=mount_cfg,
+                resolved_endpoints=resolved_endpoints,
+                run=run,
+            )
         )
         if on_umount_end is not None:
             on_umount_end(slug, result)

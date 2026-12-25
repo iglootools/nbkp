@@ -45,6 +45,9 @@ class UmountFailureKind(enum.StrEnum):
     UDISKS_NOT_AVAILABLE = enum.auto()
     PROBE_FAILED = enum.auto()
     UNREACHABLE = enum.auto()
+    """The host stopped answering, so a drive may be left mounted or unlocked."""
+    NOT_ATTEMPTED = enum.auto()
+    """The host never answered while mounting, so there was nothing to undo."""
 
 
 class LifecycleStep(enum.StrEnum):
@@ -136,6 +139,8 @@ class MountResult:
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None
+    host_answered: bool = True
+    """Whether the volume's host ran any command. If not, the drive is as it was."""
 
 
 @dataclass(frozen=True)
@@ -152,7 +157,8 @@ def any_failed(results: Sequence[MountResult | UmountResult]) -> bool:
     """
     Return whether a mount or umount pass left a volume short of its target state.
 
-    Such a pass fails the command that ran it.
+    Such a pass fails a command whose purpose it was. For one that mounts drives to do
+    something else, :func:`nbkp.disks.severity.any_umount_fatal` decides.
     """
     return any(not r.success for r in results)
 

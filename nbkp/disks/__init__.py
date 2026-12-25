@@ -69,10 +69,12 @@ from nbkp.disks.session import (
     mount_phase,
 )
 from nbkp.disks.severity import (
+    any_umount_fatal,
     device_fail_severity,
     luks_fail_severity,
     mount_result_severity,
     mounted_fail_severity,
+    umount_result_severity,
 )
 from nbkp.disks.status import (
     ProbeEndFn,
@@ -112,6 +114,7 @@ __all__ = [
     "VolumePlan",
     "VolumeStatus",
     "any_failed",
+    "any_umount_fatal",
     "apply_effective_paths",
     "build_lock_command",
     "build_mount_command",
@@ -145,6 +148,7 @@ __all__ = [
     "refused_by_polkit",
     "resolve_effective_path",
     "resolve_target_device",
+    "umount_result_severity",
     "umount_volume",
     "umount_volumes",
     "unknown_volume_names",
