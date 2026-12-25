@@ -42,11 +42,15 @@ def test_a_test_lacks_what_the_runtime_does_not_provide() -> None:
 
 
 def test_needs_that_no_runtime_provides_together_run_nowhere() -> None:
-    together = frozenset({Capability.LOCAL_ZFS, Capability.DEMO_CONTAINER})
+    btrfs, zfs = Capability.LOCAL_BTRFS, Capability.LOCAL_ZFS
+    provides = {
+        RuntimeKind.DOCKER_SYSTEMD: frozenset({btrfs}),
+        RuntimeKind.MACHINE: frozenset({zfs}),
+    }
 
-    assert runs_nowhere(together)
-    assert not runs_nowhere(frozenset({Capability.LOCAL_ZFS}))
-    assert not runs_nowhere(frozenset())
+    assert runs_nowhere(frozenset({btrfs, zfs}), provides)
+    assert not runs_nowhere(frozenset({zfs}), provides)
+    assert not runs_nowhere(frozenset(), provides)
 
 
 def test_every_runtime_says_what_it_provides_and_runs_in_ci() -> None:

@@ -78,7 +78,7 @@ jobs:
         if: startsWith(env.NBKP_TEST_RUNTIME, 'docker')
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ env.TASK }}-${{ env.NBKP_TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker-systemd/**') }}
+          key: test-images-${{ env.TASK }}-${{ env.NBKP_TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker-*/**', 'tests/_runtimes/breakable-volume.sh') }}
       # Each job is named after its task: preflight-quick runs ci-preflight-quick. The test job
       # sets TASK, as it runs one of two.
       - run: mise run "ci-${TASK:-$GITHUB_JOB}"

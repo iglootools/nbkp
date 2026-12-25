@@ -80,8 +80,8 @@ the directory [the tests](../../tests/docker_images.py) load them from.
 
 In the integration suite, each worker starts its own privileged container. The
 containers share the host kernel's loop devices, device-mapper names, `/dev` and
-udev, so a change to [the testkit](../../nbkp/remote/testkit/dockerbuild/) or
-its fixtures must keep them from disturbing each other:
+udev, so a change to [the runtimes](../../tests/_runtimes/) or its fixtures must
+keep them from disturbing each other:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -129,7 +129,7 @@ The tests of `tests/integration_local/` need a btrfs volume where nbkp itself
 runs, at `/srv/btrfs-backups` or at `NBKP_BTRFS_MOUNT`. On the Docker runtimes,
 [test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py)
 runs them, one at a time, in a privileged container built from
-[its own Dockerfile](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
+[its own Dockerfile](../../tests/_runtimes/docker-on-host/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 

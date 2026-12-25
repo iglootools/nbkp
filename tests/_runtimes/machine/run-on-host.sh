@@ -42,7 +42,7 @@ fi
 shift 2
 mkdir -p bin && tar -xzf uv.tar.gz --strip-components=1 -C bin
 cd nbkp
-# grimp and import-linter: see btrfs-local-entrypoint.sh.
+# grimp and import-linter: see ../docker-on-host/entrypoint.sh.
 ~/bin/uv sync --frozen --all-extras --quiet \
   --no-install-package grimp --no-install-package import-linter
 NBKP_TEST_RUNTIME=machine ~/bin/uv run --no-sync pytest "$@"

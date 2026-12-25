@@ -32,7 +32,6 @@ cell on each pull request, and a merge waits for all of them.
 | Unit | `tests` | nothing | once, without a runtime |  |  |
 | Filesystem integration | `tests/integration_fs` | nothing | once, without a runtime |  |  |
 | Integration, remote volumes | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
-| Integration, remote volumes | `tests/integration_remote/test_storage_container.py` | a storage host and a bastion, over SSH; the container of `nbkp demo seed --docker` | no | **runs** | no |
 | Integration, local volumes | `tests/integration_local/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
 | Integration, local volumes | `tests/integration_local/test_btrfs.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
 | End-to-end | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
@@ -63,14 +62,15 @@ NBKP_TEST_RUNTIME=machine mise run test-e2e            # one suite
 | | `docker-systemd` (default) | `docker-nosystemd` | `machine` |
 |---|---|---|---|
 | The hosts are | containers that boot systemd | containers whose entrypoint starts each daemon | machines with a kernel of their own: VMs on a developer's machine, the runner itself in CI |
-| Use it | every day: the most a container can check | to change the container of `nbkp demo seed --docker` | to work on ZFS, or to learn whether a failure is nbkp's or a container's |
+| Use it | every day: the most a container can check | to learn whether a failure comes from systemd or its udev | to work on ZFS, or to learn whether a failure is nbkp's or a container's |
 | Needs | Docker | Docker | on a Mac, nothing installed: mise fetches Lima. In CI, nothing |
 | System | Debian 13 | Debian 13 | Ubuntu 26.04, as `ubuntu-latest` |
 | Services and udev | the distribution's, but `/dev` is shared | [worked around](#workarounds) | the distribution's |
 | Set up by | `provision-systemd.sh` | `entrypoint.sh`, `setup-luks.sh` | `provision-systemd.sh` |
+| Shared with | `nbkp demo seed --docker`, which starts the same containers | | |
 | Workers | one per core, up to 8 | the same | one per VM, one in CI |
 | Volumes | new for each run | new for each run | kept between runs |
-| Its files | `docker_systemd.py`, `docker-systemd/` | `docker_nosystemd.py`, and the testkit's `dockerbuild/` | `machine.py`, `machine/` |
+| Its files | `docker_systemd.py`, and [the testkit](../nbkp/remote/testkit/)'s `docker.py` and `dockerbuild/` | `docker_nosystemd.py`, `docker-nosystemd/` | `machine.py`, `machine/` |
 
 **To reproduce a CI failure**, run its suite with the runtime its job names:
 `integration (machine)` is
@@ -125,12 +125,12 @@ is about devices, and what it does not is about the missing systemd.
 
 | Workaround | Where | On `docker-systemd` | On `machine` |
 |---|---|---|---|
-| Run privileged, with the host's `/dev` | `storage_container_spec` | **needed**: without it, an unlocked device has no node | not needed |
-| Bind-mount the host's `/run/udev` | `storage_container_spec` | not needed: it runs its own udev | not needed |
+| Run privileged, with the host's `/dev` | `_runtimes/docker_nosystemd.py` | **needed**: without it, an unlocked device has no node | not needed |
+| Bind-mount the host's `/run/udev` | `_runtimes/docker_nosystemd.py` | not needed: it runs its own udev | not needed |
 | Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed | not needed |
 | Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the native btrfs container](guidelines/testing.md#the-local-btrfs-container) beside it does | not needed |
 | Detach the loops of removed containers at startup | `entrypoint.sh` | not needed | not needed |
-| Detach the container's own loops at the end | `_runtimes/docker_nosystemd.py` | **needed** | not needed |
+| Detach the container's own loops at the end | `_runtimes/docker_nosystemd.py`, `detach-drives.sh` | **needed** | not needed |
 | Format the unlocked device through a node of its own | `setup-luks.sh`, `provision-systemd.sh` | **needed** | not needed, but the script is shared |
 | Trigger udev for the container's own loops | `entrypoint.sh`, `setup-luks.sh` | not needed | not needed |
 | Create the `by-uuid` links by hand | `setup-luks.sh` | not needed | not needed |
@@ -145,7 +145,7 @@ is about devices, and what it does not is about the missing systemd.
 `docker-systemd` needs two of its own:
 
 - **Mask every unit that changes the kernel**, which is the host's, in
-  [its Dockerfile](../tests/_runtimes/docker-systemd/Dockerfile). Unmasked,
+  [its Dockerfile](../nbkp/remote/testkit/dockerbuild/Dockerfile). Unmasked,
   `systemd-binfmt` erased what Docker Desktop runs images of other architectures
   with, until it was restarted.
 - **Give each container a `/dev/shm` of its own.** When a user logs out, logind
@@ -153,7 +153,8 @@ is about devices, and what it does not is about the missing systemd.
   other containers' PostgreSQL's.
 
 `machine` needs a few precautions, all in
-[provision-systemd.sh](../tests/_runtimes/provision-systemd.sh) or in
+[provision-systemd.sh](../nbkp/remote/testkit/dockerbuild/provision-systemd.sh)
+or in
 [machine-vms](../mise-tasks/machine-vms):
 
 - **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
@@ -225,5 +226,5 @@ a LUKS volume, then unlocks, mounts, unmounts and locks it with udisks.
 
 Images that come with systemd, such as `jrei/systemd-debian` and
 `geerlingguy/docker-debian12-ansible`, were left out: they add little to the
-lines in [our own](../tests/_runtimes/docker-systemd/Dockerfile), and would be
+lines in [our own](../nbkp/remote/testkit/dockerbuild/Dockerfile), and would be
 one more image to trust with a privileged container.

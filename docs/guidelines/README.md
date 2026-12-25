@@ -53,8 +53,7 @@ a bare number as seconds.
 
 Overrides
 [dependency-automation.md › Give every copy of a pin the same datasource](https://github.com/iglootools/common/blob/main/guidelines/project-setup/dependency-automation.md#give-every-copy-of-a-pin-the-same-datasource):
-the Python base image of
-`nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test` copies
+the Python base image of `tests/_runtimes/docker-on-host/Dockerfile` copies
 `mise.toml`'s `[tools] python` pin, but Renovate tracks it through its
 dockerfile manager. The image's uv pin follows the rule.
 

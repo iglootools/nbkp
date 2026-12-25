@@ -20,7 +20,6 @@ class Capability(StrEnum):
     STORAGE_HOST = "a storage host and a bastion, over SSH"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"
-    DEMO_CONTAINER = "the container of `nbkp demo seed --docker`"
 
 
 PROVIDES: Mapping[RuntimeKind, frozenset[Capability]] = {
@@ -28,11 +27,7 @@ PROVIDES: Mapping[RuntimeKind, frozenset[Capability]] = {
         {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS},
     ),
     RuntimeKind.DOCKER_NOSYSTEMD: frozenset(
-        {
-            Capability.STORAGE_HOST,
-            Capability.LOCAL_BTRFS,
-            Capability.DEMO_CONTAINER,
-        },
+        {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS},
     ),
     RuntimeKind.MACHINE: frozenset(
         {
@@ -62,9 +57,12 @@ def missing(needs: frozenset[Capability], runtime: RuntimeKind) -> list[Capabili
     return [need for need in Capability if need in needs - PROVIDES[runtime]]
 
 
-def runs_nowhere(needs: frozenset[Capability]) -> bool:
+def runs_nowhere(
+    needs: frozenset[Capability],
+    provides: Mapping[RuntimeKind, frozenset[Capability]] = PROVIDES,
+) -> bool:
     """Tell whether no runtime provides all of *needs*."""
-    return all(missing(needs, runtime) for runtime in RuntimeKind)
+    return not any(needs <= provided for provided in provides.values())
 
 
 def skip_what_is_not_provided(

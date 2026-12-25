@@ -5,8 +5,7 @@
 # (checks /srv/luks-available marker).
 #
 # Requires: cryptsetup, dm-crypt kernel module, privileged container.
-# Called lazily by test fixtures that need encryption, or at container
-# startup when NBKP_LUKS_ENABLED=1.
+# Called lazily by test fixtures that need encryption.
 set -e
 
 # No device-mapper udev sync for this script's cryptsetup and dmsetup calls:

@@ -1,53 +1,35 @@
+# The storage host of `nbkp demo seed --docker` and of the docker-systemd test runtime: a
+# Debian that boots with systemd, as a server does. provision-systemd.sh sets up the rest, as
+# on a machine. The bastion runs bastion.sh in it instead.
+#
 # Pinned to a point release and its digest, not `latest`: udisks2, polkitd, rsync,
 # cryptsetup and openssh all come from this release, so a new Debian major would change the
 # software under test with no diff in the repository. Renovate's dockerfile manager bumps
 # both the tag and the digest.
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
-# udisks2 + udisks2-btrfs provide the production mount backend; dbus and
-# policykit-1 provide the system bus and polkitd that udisksd authorizes
-# against (no systemd in this image — the daemons are started directly by
-# entrypoint.sh).  cryptsetup/btrfs-progs are still needed by setup-luks.sh
-# to *create* the encrypted btrfs volume that udisks later unlocks/mounts.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    git \
-    rclone \
-    postgresql \
-    mariadb-server \
-    sqlite3 \
-    openssh-server \
-    rsync \
-    btrfs-progs \
-    xfsprogs \
-    cryptsetup \
-    sudo \
-    e2fsprogs \
-    udisks2 \
-    udisks2-btrfs \
-    polkitd \
-    dbus \
-    udev \
-    util-linux \
+    btrfs-progs cryptsetup dbus e2fsprogs git mariadb-server openssh-server polkitd \
+    postgresql rclone rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
+    udisks2-btrfs xfsprogs \
     && rm -rf /var/lib/apt/lists/*
 
-RUN useradd -m -s /bin/bash testuser && \
-    mkdir -p /home/testuser/.ssh && \
-    chmod 700 /home/testuser/.ssh && \
-    chown testuser:testuser /home/testuser/.ssh
+# Units that change the kernel, which is the host's. At every boot, systemd-binfmt erases
+# the binary formats Docker Desktop runs other architectures with, systemd-sysctl and
+# systemd-modules-load set the host's, and a global udev trigger makes other containers'
+# by-uuid links vanish.
+RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
+    proc-sys-fs-binfmt_misc.mount systemd-sysctl.service systemd-modules-load.service \
+    systemd-udev-trigger.service
 
-RUN mkdir -p /run/sshd
+# There is no terminal to log in on, and a unit that fails makes the boot look degraded.
+RUN systemctl mask getty@tty1.service && \
+    systemctl disable mariadb postgresql
 
-COPY entrypoint.sh /entrypoint.sh
-COPY setup-luks.sh /setup-luks.sh
-COPY wait-for-udisks.sh /wait-for-udisks.sh
-COPY breakable-volume.sh /breakable-volume.sh
-RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh && \
-    printf '%s\n' \
-      'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh' \
-      > /etc/sudoers.d/nbkp-setup && \
-    chmod 440 /etc/sudoers.d/nbkp-setup
+COPY provision-systemd.sh bastion.sh detach-drives.sh /
 
 EXPOSE 22
-
-ENTRYPOINT ["/entrypoint.sh"]
+# What systemd takes as a request to shut down.
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

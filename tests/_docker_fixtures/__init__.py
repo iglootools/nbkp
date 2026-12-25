@@ -25,16 +25,16 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.pool import connection_scope
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import (
-    REMOTE_MULTI_DEVICE_PATH,
-    REMOTE_UNENCRYPTED_PATH,
-)
-from nbkp.remote.testkit.docker import (
     LUKS_PASSPHRASE as LUKS_PASSPHRASE,
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
+    REMOTE_MULTI_DEVICE_PATH,
+    REMOTE_UNENCRYPTED_PATH,
     REMOTE_XFS_NO_REFLINK_PATH,
     REMOTE_XFS_PATH,
+)
+from nbkp.remote.testkit.docker import (
     LuksMetadata,
     create_sentinels as create_sentinels,
     create_test_ssh_endpoint,

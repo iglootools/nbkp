@@ -16,7 +16,7 @@ from nbkp.config import (
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,

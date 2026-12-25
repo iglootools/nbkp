@@ -2,8 +2,8 @@
 The docker-nosystemd runtime: a storage and a bastion container per pytest worker.
 
 Containers share the kernel's loop devices, device-mapper and udev, and have no systemd.
-The workarounds that takes are here, in the testkit's container specs and in its
-entrypoint; docs/test-runtimes.md lists them.
+The workarounds that takes are here and in docker-nosystemd/; docs/test-runtimes.md
+lists them.
 """
 
 import contextlib
@@ -13,6 +13,7 @@ import sys
 import tempfile
 import uuid
 from collections.abc import Generator
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -27,24 +28,29 @@ lazy from testcontainers.core.container import DockerContainer
 lazy from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from nbkp.config import SshEndpoint
+from nbkp.remote.testkit.constants import (
+    LUKS_PASSPHRASE,
+    REMOTE_BACKUP_PATH,
+    REMOTE_BTRFS_ENCRYPTED_PATH,
+    REMOTE_BTRFS_PATH,
+    REMOTE_XFS_NO_REFLINK_PATH,
+    REMOTE_XFS_PATH,
+)
 from nbkp.remote.testkit.docker import (
-    DOCKER_DIR,
     SSH_PORT,
     SSH_PORT_ON_LOOPBACK,
-    ContainerSpec,
-    bastion_container_spec,
     check_docker,
     create_test_ssh_endpoint,
     generate_ssh_keypair,
     ssh_exec,
-    storage_container_spec,
     wait_for_ssh,
 )
 from tests._runtimes import KeyPair
 from tests._runtimes.docker_on_host import run_pytest_in_container
 from tests.docker_images import provide_image_once
 
-_IMAGE_TAG = "nbkp-test-server:latest"
+_HERE = Path(__file__).resolve().parent
+_IMAGE_TAG = "nbkp-test-nosystemd:latest"
 
 
 @contextlib.contextmanager
@@ -61,9 +67,53 @@ def open_docker_nosystemd_hosts(
     """
     check_docker()
     _set_reaper_docker_socket()
-    provide_image_once(shared_dir, worker_id, _IMAGE_TAG, DOCKER_DIR)
+    dockerfile = _HERE / "docker-nosystemd" / "Dockerfile"
+    build = ("--file", dockerfile, _HERE)
+    provide_image_once(shared_dir, worker_id, _IMAGE_TAG, *build)
     with _open_network() as network:
         yield DockerNosystemdHosts(network)
+
+
+@dataclass(frozen=True)
+class _ContainerSpec:
+    """*binds* maps each host path to its container path and mode (``ro`` or ``rw``)."""
+
+    environment: dict[str, str]
+    binds: dict[str, tuple[str, str]]
+    privileged: bool = False
+
+
+def _storage_container_spec(authorized_key: str, luks_mapper: str) -> _ContainerSpec:
+    # The key is passed as text: a bind mount needs the daemon to see the host's
+    # temporary directory, which Colima's VM does not by default, and Docker then mounts
+    # an empty directory instead.
+    return _ContainerSpec(
+        environment={
+            "NBKP_AUTHORIZED_KEY": authorized_key,
+            "NBKP_BACKUP_PATH": REMOTE_BACKUP_PATH,
+            "NBKP_BTRFS_PATH": REMOTE_BTRFS_PATH,
+            "NBKP_BTRFS_ENCRYPTED_PATH": REMOTE_BTRFS_ENCRYPTED_PATH,
+            "NBKP_XFS_PATH": REMOTE_XFS_PATH,
+            "NBKP_XFS_NO_REFLINK_PATH": REMOTE_XFS_NO_REFLINK_PATH,
+            "NBKP_LUKS_PASSPHRASE": LUKS_PASSPHRASE,
+            "NBKP_LUKS_MAPPER_NAME": luks_mapper,
+        },
+        binds={
+            # So that udev probes the devices udisks mounts.
+            # See "Parallel test execution" in docs/guidelines/testing.md.
+            "/dev": ("/dev", "rw"),
+            "/run/udev": ("/run/udev", "rw"),
+        },
+        privileged=True,
+    )
+
+
+def _bastion_container_spec(authorized_key: str) -> _ContainerSpec:
+    """Return the spec of the same image running sshd alone, as a jump proxy."""
+    return _ContainerSpec(
+        environment={"NBKP_AUTHORIZED_KEY": authorized_key, "NBKP_BASTION_ONLY": "1"},
+        binds={},
+    )
 
 
 class DockerNosystemdHosts:
@@ -84,15 +134,15 @@ class DockerNosystemdHosts:
         # Containers share the kernel's device-mapper names, so a fixed one would
         # collide between workers.
         mapper = f"test-enc-{uuid.uuid4().hex[:12]}"
-        spec = storage_container_spec(key_pair[1].read_text(), luks_mapper_name=mapper)
-        with self.open_container(spec, aliases=["backup-server"]) as container:
+        spec = _storage_container_spec(key_pair[1].read_text(), mapper)
+        with self._open_container(spec, aliases=["backup-server"]) as container:
             yield _wait_for_endpoint("test-server", container, key_pair)
 
     @contextlib.contextmanager
     def open_bastion(self, key_pair: KeyPair) -> Generator[SshEndpoint]:
         """Start a bastion container."""
-        spec = bastion_container_spec(key_pair[1].read_text())
-        with self.open_container(spec) as container:
+        spec = _bastion_container_spec(key_pair[1].read_text())
+        with self._open_container(spec) as container:
             yield _wait_for_endpoint("bastion", container, key_pair)
 
     def run_pytest_on_host(self, *args: str) -> subprocess.CompletedProcess[str]:
@@ -106,9 +156,9 @@ class DockerNosystemdHosts:
         assert result.returncode == 0, result.stderr
 
     @contextlib.contextmanager
-    def open_container(
+    def _open_container(
         self,
-        spec: ContainerSpec,
+        spec: _ContainerSpec,
         *,
         aliases: list[str] | None = None,
     ) -> Generator[DockerContainer]:

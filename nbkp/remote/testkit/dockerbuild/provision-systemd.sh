@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Make a Debian or Ubuntu machine the storage host of the tests, for the machine and docker-systemd
-# runtimes.
+# Make a Debian or Ubuntu machine the storage host of the demo, and of the machine and
+# docker-systemd test runtimes.
 # Runs as root, any number of times: provision-systemd.sh <authorized key>
 #
 # It sets the machine up as docs/usage.md tells users to, with disk images in place of
@@ -74,6 +74,9 @@ mounted_image() {
 mounted_image btrfs-backups 256M btrfs loop,user_subvol_rm_allowed,commit=1 mkfs.btrfs -q
 mounted_image xfs-backups 320M xfs loop mkfs.xfs -q -m reflink=1
 mounted_image xfs-no-reflink 320M xfs loop mkfs.xfs -q -m reflink=0
+
+# The demo without encryption needs no drive, and then works where the kernel has no dm-crypt.
+[ "${NBKP_DRIVES:-yes}" = yes ] || exit 0
 
 # plug_in <name> <size>: print the device of an image that stands for a drive
 plug_in() {

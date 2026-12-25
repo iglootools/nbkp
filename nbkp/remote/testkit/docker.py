@@ -6,26 +6,23 @@ import os
 import socket
 import subprocess
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 import docker as dockerlib
 import docker.errors as docker_errors
+from docker.models.containers import Container
 lazy from cryptography.hazmat.primitives import serialization
 lazy from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from nbkp.config import SshConnectionOptions, SshEndpoint
 from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.testkit.constants import (
-    LUKS_MAPPER_NAME,
-    LUKS_PASSPHRASE,
+    DETACH_DRIVES,
     NETWORK_NAME,
-    REMOTE_BACKUP_PATH,
-    REMOTE_BTRFS_ENCRYPTED_PATH,
-    REMOTE_BTRFS_PATH,
-    REMOTE_XFS_NO_REFLINK_PATH,
-    REMOTE_XFS_PATH,
 )
 from nbkp.remote.testkit.errors import (
     DockerError,
@@ -35,7 +32,14 @@ from nbkp.remote.testkit.errors import (
 )
 
 DOCKER_DIR = Path(__file__).resolve().parent / "dockerbuild"
-_IMAGE_TAG = "nbkp-demo-server:latest"
+IMAGE_TAG = "nbkp-demo-server:latest"
+
+_TMPFS = ("/run", "/tmp", "/dev/shm")  # noqa: S108 -- the container's own
+
+_WAIT_FOR_BOOT = """
+timeout 30 sh -c 'until [ -S /run/systemd/private ]; do sleep 0.1; done'
+timeout 60 systemctl is-system-running --wait || { systemctl --failed; exit 1; }
+"""
 
 SSH_PORT = "22/tcp"
 SSH_PORT_ON_LOOPBACK = ("127.0.0.1", 0)
@@ -147,11 +151,11 @@ def generate_ssh_keypair(
 
 
 @_as_docker_error
-def create_docker_network() -> str:
+def create_docker_network(name: str = NETWORK_NAME) -> str:
     """Recreate the network, force-disconnecting containers left on the old one."""
     client = dockerlib.from_env()
     try:
-        old = client.networks.get(NETWORK_NAME)
+        old = client.networks.get(name)
         old.reload()
         for cid in list(old.attrs.get("Containers") or {}):
             # The container may have left the network on its own meanwhile.
@@ -160,8 +164,8 @@ def create_docker_network() -> str:
         old.remove()
     except docker_errors.NotFound:
         pass
-    client.networks.create(NETWORK_NAME, driver="bridge")
-    return NETWORK_NAME
+    client.networks.create(name, driver="bridge")
+    return name
 
 
 @_as_docker_error
@@ -175,120 +179,153 @@ def build_docker_image() -> None:
     try:
         client.images.build(
             path=str(DOCKER_DIR),
-            tag=_IMAGE_TAG,
+            tag=IMAGE_TAG,
             nocache=True,
         )
     except docker_errors.BuildError as exc:
         raise DockerError(DockerErrorKind.IMAGE_BUILD_FAILED, str(exc)) from exc
 
 
-@dataclass(frozen=True)
-class ContainerSpec:
+def run_storage_container(image: str, name: str | None = None) -> Container:
     """
-    How a demo or test container runs, apart from its name, ports and network.
+    Boot a container that runs systemd, for :func:`provision_storage_container`.
 
-    The demo starts its containers through :func:`start_container` and the Docker test
-    fixtures through testcontainers, but both build them from one spec, so a change to
-    a container needs one edit. *binds* maps each host path to its container path and
-    mode (``ro`` or ``rw``).
+    The demo and the docker-systemd test runtime both start theirs here.
     """
-
-    environment: dict[str, str]
-    binds: dict[str, tuple[str, str]]
-    privileged: bool = False
-
-
-def storage_container_spec(
-    authorized_key: str,
-    *,
-    luks_mapper_name: str = LUKS_MAPPER_NAME,
-    luks_enabled: bool = False,
-) -> ContainerSpec:
-    """
-    Spec of the storage container: sshd, rsync, btrfs, XFS, udisks and a LUKS volume.
-
-    *authorized_key* is the public key ``testuser`` accepts. It is passed as text: a
-    bind mount needs the daemon to see the host's temporary directory, which Colima's
-    VM does not by default, and Docker then mounts an empty directory instead.
-
-    *luks_enabled* sets up the LUKS volume at startup; otherwise ``/setup-luks.sh``
-    does it on demand. Each concurrent container needs its own *luks_mapper_name*,
-    since privileged containers share the host kernel's device-mapper namespace.
-    """
-    return ContainerSpec(
-        environment={
-            "NBKP_AUTHORIZED_KEY": authorized_key,
-            "NBKP_BACKUP_PATH": REMOTE_BACKUP_PATH,
-            "NBKP_BTRFS_PATH": REMOTE_BTRFS_PATH,
-            "NBKP_BTRFS_ENCRYPTED_PATH": REMOTE_BTRFS_ENCRYPTED_PATH,
-            "NBKP_XFS_PATH": REMOTE_XFS_PATH,
-            "NBKP_XFS_NO_REFLINK_PATH": REMOTE_XFS_NO_REFLINK_PATH,
-            "NBKP_LUKS_PASSPHRASE": LUKS_PASSPHRASE,
-            "NBKP_LUKS_MAPPER_NAME": luks_mapper_name,
-            "NBKP_LUKS_ENABLED": "1" if luks_enabled else "0",
-        },
-        binds={
-            # So that udev probes the devices udisks mounts.
-            # See "Parallel test execution" in docs/guidelines/testing.md.
-            "/dev": ("/dev", "rw"),
-            "/run/udev": ("/run/udev", "rw"),
-        },
+    container = dockerlib.from_env().containers.run(
+        image,
+        detach=True,
+        name=name,
         privileged=True,
+        cgroupns="private",
+        # What systemd expects to find mounted, and a /dev/shm apart from the host's.
+        # When testuser logs out, logind deletes its shared memory there, which would
+        # be that of the other containers' PostgreSQL too.
+        tmpfs=dict.fromkeys(_TMPFS, ""),
+        # In a /dev of its own, an unlocked device has no node.
+        volumes={"/dev": {"bind": "/dev", "mode": "rw"}},
+        ports={SSH_PORT: SSH_PORT_ON_LOOPBACK},
     )
+    # docker leaves run() unannotated; retire the cast when it annotates it.
+    return cast("Container", container)
 
 
-def bastion_container_spec(authorized_key: str) -> ContainerSpec:
-    """Spec of the bastion: the same image running sshd alone, as a jump proxy."""
-    return ContainerSpec(
+def provision_storage_container(
+    container: Container,
+    authorized_key: str,
+    polkit_rules: str,
+    *,
+    drives: bool = True,
+) -> None:
+    """
+    Wait for the container to boot, then set up its user, volumes and drives.
+
+    *authorized_key* is the public key ``testuser`` accepts, and *polkit_rules* what
+    nbkp tells users to install. Without *drives* there is no volume for nbkp to mount,
+    the encrypted one included.
+
+    Raises :class:`DockerError` (``PROVISIONING_FAILED``) with what a script printed.
+    """
+    run_in_container(container, ["bash", "-ec", _WAIT_FOR_BOOT])
+    run_in_container(
+        container,
+        ["bash", "/provision-systemd.sh", authorized_key],
         environment={
-            "NBKP_AUTHORIZED_KEY": authorized_key,
-            "NBKP_BASTION_ONLY": "1",
+            "NBKP_PACKAGES": "installed",
+            "NBKP_DRIVES": "yes" if drives else "no",
+            # Containers share the kernel's device-mapper names.
+            "NBKP_MAPPER": f"nbkp-{uuid.uuid4().hex[:12]}",
         },
-        binds={},
+    )
+    write_in_container(container, "/etc/polkit-1/rules.d/50-nbkp.rules", polkit_rules)
+
+
+def run_in_container(
+    container: Container,
+    command: list[str],
+    *,
+    environment: dict[str, str] | None = None,
+) -> None:
+    """Run *command* as root, raising :class:`DockerError` when it fails."""
+    done = container.exec_run(command, environment=environment)
+    if done.exit_code != 0:
+        output = done.output.decode(errors="replace").strip()
+        raise DockerError(DockerErrorKind.PROVISIONING_FAILED, output[-4000:])
+
+
+def write_in_container(
+    container: Container,
+    path: str,
+    content: str,
+    mode: str = "644",
+) -> None:
+    """Write *content* to a file of root's in *container*."""
+    # Through the environment, since the SDK's exec takes no input.
+    script = 'printf %s "$CONTENT" >"$2" && chmod "$1" "$2"'
+    run_in_container(
+        container,
+        ["bash", "-ec", script, "bash", mode, path],
+        environment={"CONTENT": content},
     )
 
 
 @_as_docker_error
-def start_container(
+def start_storage_container(
     name: str,
-    spec: ContainerSpec,
     network_name: str,
+    authorized_key: str,
+    polkit_rules: str,
     *,
-    network_alias: str | None = None,
+    drives: bool = True,
 ) -> int:
     """
     Replace any container named *name*; return the host port mapped to its SSH.
 
-    The image must already be built via build_docker_image().
+    It is ``backup-server`` on the network. The image must already be built, with
+    :func:`build_docker_image`.
     """
+    remove_container(name)
+    container = run_storage_container(IMAGE_TAG, name)
+    network = dockerlib.from_env().networks.get(network_name)
+    network.connect(container, aliases=["backup-server"])
+    provision_storage_container(container, authorized_key, polkit_rules, drives=drives)
+    return ssh_port_of(container)
+
+
+@_as_docker_error
+def start_bastion_container(name: str, network_name: str, authorized_key: str) -> int:
+    """
+    Replace any container named *name*; return the host port mapped to its SSH.
+
+    It runs sshd alone, as a jump proxy, from the image of the storage container.
+    """
+    remove_container(name)
     client = dockerlib.from_env()
-
-    try:
-        old = client.containers.get(name)
-        old.remove(force=True)
-    except docker_errors.NotFound:
-        pass
-
     container = client.containers.run(
-        _IMAGE_TAG,
+        IMAGE_TAG,
+        command=["bash", "/bastion.sh", authorized_key],
         detach=True,
         name=name,
-        privileged=spec.privileged,
         ports={SSH_PORT: SSH_PORT_ON_LOOPBACK},
-        environment=spec.environment,
-        volumes={
-            host: {"bind": path, "mode": mode}
-            for host, (path, mode) in spec.binds.items()
-        },
     )
+    client.networks.get(network_name).connect(container)
+    return ssh_port_of(container)
 
-    network = client.networks.get(network_name)
-    aliases = [network_alias] if network_alias is not None else None
-    network.connect(container, aliases=aliases)
 
+def remove_container(name: str) -> None:
+    """Remove the container *name*, if there is one, and release its drives."""
+    with contextlib.suppress(docker_errors.NotFound):
+        container = dockerlib.from_env().containers.get(name)
+        # Docker refuses this when the container does not run.
+        with contextlib.suppress(docker_errors.APIError):
+            container.exec_run(DETACH_DRIVES)
+        container.remove(force=True, v=True)
+
+
+def ssh_port_of(container: Container) -> int:
+    """Return the host port mapped to the container's SSH."""
     container.reload()
-    port_info = container.attrs["NetworkSettings"]["Ports"][SSH_PORT]
-    return int(port_info[0]["HostPort"])
+    return int(container.ports[SSH_PORT][0]["HostPort"])
 
 
 def wait_for_ssh(
