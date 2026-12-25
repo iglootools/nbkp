@@ -90,6 +90,7 @@ def lifecycle_session(
         prompt=prompt,
         environ=runtime.environ,
         run=runtime.run_credential_command,
+        fallback_variables=cfg.secret_variables(),
     )
     try:
         yield passphrase_fn, progress

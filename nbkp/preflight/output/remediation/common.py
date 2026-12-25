@@ -465,6 +465,7 @@ def _udisks_persistence(
 
 def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) -> Lines:
     """Return how to see which credentials are missing, and to add *credential_ids*."""
+    variables = ctx.config.secret_variables()
     return [
         format_line(FIX, "Check credential status:"),
         format_command(
@@ -501,6 +502,23 @@ def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) ->
                     "command: ensure the credential-command prints it for id ",
                     credential_id,
                 ),
+                *variable_lines(variables.get(credential_id, ())),
             )
         ),
     ]
+
+
+def variable_lines(variables: Sequence[str]) -> Lines:
+    """Return how to give a secret in one of *variables*, whatever the provider."""
+    return (
+        [
+            format_line(
+                STEP,
+                "any provider: when it has none, nbkp reads ",
+                " or ".join(variables),
+                " in the environment",
+            ),
+        ]
+        if variables
+        else []
+    )

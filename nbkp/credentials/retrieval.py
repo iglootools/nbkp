@@ -7,10 +7,11 @@ prefetched before a run that would otherwise prompt midway.
 
 import os
 import subprocess
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
+from types import MappingProxyType
 
 from pydantic import SecretStr
 
@@ -41,7 +42,8 @@ class CredentialError(Exception):
     The fields that apply to *kind* are set: *credential_id* for the keyring,
     *env_var* for the environment, *command* (and *exit_code*) for a credential
     command, *detail* for the underlying error or the command's stderr, and
-    *provider* and *credential_id* for an empty secret. The message users
+    *provider* and *credential_id* for an empty secret. *fallback_variables* are the
+    environment variables that could have held the secret instead. The message users
     see is rendered by ``nbkp.credentials.output`` from these fields.
     """
 
@@ -55,6 +57,7 @@ class CredentialError(Exception):
         exit_code: int | None = None,
         detail: str | None = None,
         provider: CredentialProvider | None = None,
+        fallback_variables: tuple[str, ...] = (),
     ) -> None:
         """Build the error from its kind and the fields that apply to it."""
         self.kind = kind
@@ -64,6 +67,7 @@ class CredentialError(Exception):
         self.exit_code = exit_code
         self.detail = detail
         self.provider = provider
+        self.fallback_variables = fallback_variables
         super().__init__(
             ": ".join(
                 str(part)
@@ -212,6 +216,11 @@ def _first_line(output: str) -> str:
     return output.partition("\n")[0].removesuffix("\r")
 
 
+def find_variable(variables: Sequence[str], environ: Mapping[str, str]) -> str | None:
+    """Return the first of *variables* that is set, an empty one counting as not."""
+    return next((name for name in variables if environ.get(name, "") != ""), None)
+
+
 def retrieve_credential(
     credential_id: str,
     provider: CredentialProvider,
@@ -286,27 +295,38 @@ def build_credential_fn(
     prompt: PromptFn,
     environ: Mapping[str, str] = os.environ,
     run: CommandFn = run_captured,
+    fallback_variables: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
 ) -> tuple[CredentialFn, CredentialCache]:
     """
     Build a secret retrieval function backed by a per-run cache.
 
     *prompt*, *environ* and *run* are handed to :func:`retrieve_credential`:
-    each is used only by its own provider.
+    each is used only by its own provider. *fallback_variables* are the variables of
+    *environ* to read when the provider has no secret for an id, by id
+    (:meth:`~nbkp.config.Config.secret_variables`).
     """
     cache = CredentialCache()
 
-    def credential_fn(credential_id: str) -> str:
-        return cache.get_or_retrieve(
-            credential_id,
-            lambda wanted: retrieve_credential(
-                wanted,
+    def retrieve(credential_id: str) -> str:
+        variables = fallback_variables.get(credential_id, ())
+        try:
+            return retrieve_credential(
+                credential_id,
                 provider,
                 command_template,
                 environ,
                 prompt,
                 run=run,
-            ),
-        )
+            )
+        except CredentialError as e:
+            variable = find_variable(variables, environ)
+            if variable is None:
+                e.fallback_variables = variables
+                raise
+            return environ[variable]
+
+    def credential_fn(credential_id: str) -> str:
+        return cache.get_or_retrieve(credential_id, retrieve)
 
     return credential_fn, cache
 
@@ -378,6 +398,8 @@ class CredentialPrefetch:
     uses: CredentialUses
     success: bool
     error: CredentialError | None = None
+    variable: str | None = None
+    """The environment variable that has it, when the provider does not."""
 
 
 def prefetch_credentials(
@@ -446,6 +468,25 @@ def _prefetch_one(
         )
     if on_prefetch_end is not None:
         on_prefetch_end(credential_id, result)
+    return result
+
+
+def apply_fallback(
+    result: CredentialPrefetch,
+    variables: tuple[str, ...],
+    environ: Mapping[str, str],
+) -> CredentialPrefetch:
+    """
+    Return *result* as a run sees it, which also looks in *variables* of *environ*.
+
+    That is what :func:`build_credential_fn` does, but this says which one it was.
+    """
+    if result.error is None:
+        return result
+    variable = find_variable(variables, environ)
+    if variable is not None:
+        return replace(result, success=True, error=None, variable=variable)
+    result.error.fallback_variables = variables
     return result
 
 

@@ -300,7 +300,17 @@ services:
 ```
 
 The token only has to list the repositories, unless a sync has `protocol: https`.
-[How to create it](usage.md#github), for an account or an organization."""
+[How to create it](usage.md#github), for an account or an organization.
+
+The token comes from the first of these that has one:
+
+1. the `credential-provider`, under `credential-id`
+2. the environment variables that the `gh` command reads: `GH_TOKEN` then `GITHUB_TOKEN`
+   for github.com, or `GH_ENTERPRISE_TOKEN` then `GITHUB_ENTERPRISE_TOKEN` for a GitHub
+   Enterprise Server
+
+When neither has one, a service with a `credential-id` blocks its syncs. A service
+without one sees public repositories only, and may make 60 requests an hour."""
 
 _GITHUB_SYNC_NOTES = """\
 A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
@@ -334,7 +344,8 @@ syncs:
   `github.com/<owner>/<name>.git`, follow their repository, and are kept once it is
   gone. A renamed repository gets a new mirror, and the old one is kept.
 - **The token stays on this machine**, unless `protocol` is `https`: a remote
-  destination then needs `allow-remote: true`.
+  destination then needs `allow-remote: true`. Without it, a sync whose service has no
+  `credential-id` leaves the token of the environment unused.
 - **When GitHub does not answer, the sync is skipped**, like one whose drive is absent.
   When it refuses the token, such as one that expired, that is an error.
 - **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions

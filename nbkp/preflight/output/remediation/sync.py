@@ -185,7 +185,22 @@ def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Line
                 *credential_lines(ids, ctx),
             ]
             if ids
-            else []
+            else _variable_fix(sync, ctx)
+        ),
+    ]
+
+
+def _variable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    """Return the fix for a token that the config does not name."""
+    if not isinstance(sync, GithubSyncConfig):
+        return []
+    variables = ctx.config.service_of(sync, GithubService).secret_variables
+    return [
+        format_line(
+            FIX,
+            "If it refused the token, that is the one in ",
+            " or ".join(variables),
+            " in the environment, which `gh` uses too: replace or unset it.",
         ),
     ]
 
