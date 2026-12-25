@@ -425,15 +425,15 @@ def luks_metadata(docker_ssh_endpoint: SshEndpoint) -> LuksMetadata:
     Triggers /setup-luks.sh on first use (idempotent), so tests that
     don't request this fixture skip the ~5-10s cryptsetup overhead.
     """
-    ssh_exec(docker_ssh_endpoint, "sudo /setup-luks.sh")
+    result = ssh_exec(docker_ssh_endpoint, "sudo /setup-luks.sh", check=False)
+    # Fails, never skips: a skip would pass a run that tested no encryption.
+    assert result.returncode == 0, result.stderr
     return read_luks_metadata(docker_ssh_endpoint)
 
 
 @pytest.fixture(scope="session")
 def luks_uuid(luks_metadata: LuksMetadata) -> str:
-    """LUKS container UUID — skips test session if LUKS unavailable."""
-    if not luks_metadata.available:
-        pytest.skip("LUKS not available (dm-crypt kernel module missing?)")
+    """UUID of the LUKS container."""
     assert luks_metadata.uuid is not None
     return luks_metadata.uuid
 
@@ -506,31 +506,16 @@ def udisks_diagnostics(
 
 @pytest.fixture(scope="session")
 def unencrypted_uuid(
-    luks_metadata: LuksMetadata,
+    luks_metadata: LuksMetadata,  # noqa: ARG001 -- requested to set the volume up (pytest)
     docker_ssh_endpoint: SshEndpoint,
 ) -> str:
-    """
-    Filesystem UUID of the container's plain (unencrypted) ext4 volume.
-
-    Created by ``setup-luks.sh`` alongside the LUKS volume (same
-    loop-device-available gate), so it shares the LUKS availability skip.
-    """
-    return _read_volume_uuid(luks_metadata, docker_ssh_endpoint, "unencrypted")
+    """Filesystem UUID of the plain ext4 volume that ``setup-luks.sh`` creates too."""
+    return _read_volume_uuid(docker_ssh_endpoint, "unencrypted")
 
 
-def _read_volume_uuid(metadata: LuksMetadata, endpoint: SshEndpoint, name: str) -> str:
-    """Read the UUID ``setup-luks.sh`` saved for volume *name*; skip without one."""
-    if not metadata.available:
-        pytest.skip("loop devices unavailable (cannot create test volumes)")
-    result = ssh_exec(
-        endpoint,
-        f"cat /srv/{name}-uuid 2>/dev/null || true",
-        check=False,
-    )
-    uuid = result.stdout.strip()
-    if not uuid:
-        pytest.skip(f"{name} test device unavailable (loop allocation failed)")
-    return uuid
+def _read_volume_uuid(endpoint: SshEndpoint, name: str) -> str:
+    """Read the UUID ``setup-luks.sh`` saved for volume *name*."""
+    return ssh_run(endpoint, ["cat", f"/srv/{name}-uuid"]).stdout.strip()
 
 
 @pytest.fixture(scope="session")
@@ -552,11 +537,11 @@ def remote_unencrypted_volume(unencrypted_uuid: str) -> RemoteVolume:
 
 @pytest.fixture(scope="session")
 def remote_multi_device_volume(
-    luks_metadata: LuksMetadata,
+    luks_metadata: LuksMetadata,  # noqa: ARG001 -- requested to set the volume up (pytest)
     docker_ssh_endpoint: SshEndpoint,
 ) -> RemoteVolume:
     """RemoteVolume on an unencrypted btrfs filesystem that spans two devices."""
-    uuid = _read_volume_uuid(luks_metadata, docker_ssh_endpoint, "multi-device")
+    uuid = _read_volume_uuid(docker_ssh_endpoint, "multi-device")
     return RemoteVolume(
         slug="test-multi-device",
         ssh_endpoint="test-server",
