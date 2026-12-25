@@ -1574,7 +1574,7 @@ What is retried, and when:
 | A read-only probe on a remote host | Its connection drops, and the host has answered during this run | 3 in all, on a fresh connection, after 1 s then 3 s |
 | A mount or umount step | Its connection drops during an `udisksctl` action, or udisksd exits before answering one ("Message recipient disconnected from message bus") | 3 in all, from the device detection, after 1 s then 3 s |
 | Any remote command on a reused connection | The connection proves dead before the command starts | 2 in all, at once, on a new connection |
-| An `udisksctl` action | udisks has not caught up with udev yet ("looking up object", "no such interface", "is not a mountable filesystem") | Up to 20, 0.5 s apart, settling udev before each |
+| An `udisksctl` action | udisks has not caught up with udev yet ("looking up object", "no such interface", "is not a mountable filesystem"), or an unlock finds the mapping of a drive that was pulled out ("Failed to activate device: File exists") | Up to 20, 0.5 s apart, settling udev before each |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 
 **Only a host that has answered is retried.** A connection that fails while the
@@ -1613,6 +1613,15 @@ udisksd. Rare on a quiet host, it is more likely while udev events arrive, as
 they do right after an unlock. The step is redone as after a dropped connection.
 A NoReply for a call that timed out is not redone: its action may still be
 running.
+
+**A pulled-out encrypted drive leaves its mapping behind.** When the drive goes,
+udisks unmounts it and tries to remove `/dev/mapper/luks-<uuid>`, but a command
+that still has a file open there makes that fail, and udisks does not try again
+until something makes it check its devices. The umount at the end of the run
+cannot: the drive's `by-uuid` link is gone, and udisks only locks a container
+through its drive. Once the drive is back, the first unlock fails because the
+mapping's name is taken, and that failure makes udisks remove the old mapping.
+The second attempt then unlocks the drive.
 
 **The cost is bounded.** A probe that keeps failing waits 4 s in all before it
 reports the host unreachable; a mount step that keeps dropping waits 4 s more

@@ -157,6 +157,33 @@ class TestRunUdisks:
         assert result.stderr.startswith(_LOOKUP_ERROR)
         assert f"after {attempts} attempts over {sum(sleeps):g} s" in result.stderr
 
+    def test_unlocks_again_once_udisks_removed_a_pulled_out_drives_mapping(
+        self,
+    ) -> None:
+        run = FakeCommandRunner().on(
+            "udisksctl",
+            returns=[
+                completed(
+                    1,
+                    stderr=(
+                        "Error unlocking /dev/sdb: GDBus.Error:org.freedesktop."
+                        "UDisks2.Error.Failed: Error unlocking /dev/sdb: "
+                        "Failed to activate device: File exists"
+                    ),
+                ),
+                completed(0, "Unlocked /dev/sdb as /dev/dm-0."),
+            ],
+        )
+        result = run_udisks(
+            ["udisksctl", "unlock"],
+            _encrypted_vol(),
+            {},
+            stdin="secret",
+            sleep=lambda _: None,
+            run=run,
+        )
+        assert result.returncode == 0
+
     def test_wrong_passphrase_is_not_retried(self) -> None:
         sleeps: list[float] = []
         run = FakeCommandRunner().on(

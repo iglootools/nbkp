@@ -87,10 +87,15 @@ _UDISKS_UNAVAILABLE_SIGNATURES = (
 # not have probed it ("no such interface", "is not a mountable filesystem"). Also
 # covers slow or loaded remote hosts where udev lags. A wrong passphrase or a
 # refused authorization matches none of these, so it is reported at once.
+#
+# "file exists" is an unlock that found the mapping a pulled-out drive left behind.
+# The failed unlock makes udisks remove it, so the next attempt works.
+# See "A pulled-out encrypted drive" in docs/internals.md.
 _TRANSIENT_UDISKS_SIGNATURES = (
     "is not a mountable filesystem",
     "looking up object",
     "no such interface",
+    "failed to activate device: file exists",
 )
 
 # About 10 s. A loaded host or a re-probe after a lock has kept udisks without an
