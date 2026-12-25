@@ -44,6 +44,7 @@ from nbkp.remote.testkit.docker import (
 )
 from tests._runtimes import KeyPair, RuntimeKind, StorageRuntime
 from tests._runtimes.docker import open_docker_runtime
+from tests._runtimes.docker_systemd import open_docker_systemd_runtime
 from tests._runtimes.systemd import SystemdRuntime
 
 
@@ -143,6 +144,9 @@ def runtime(
             shared_dir = tmp_path_factory.getbasetemp().parent
             with open_docker_runtime(shared_dir, worker_id) as docker_runtime:
                 yield docker_runtime
+        case RuntimeKind.DOCKER_SYSTEMD:
+            with open_docker_systemd_runtime() as systemd_runtime:
+                yield systemd_runtime
         case RuntimeKind.SYSTEMD:
             yield SystemdRuntime(worker_id)
 

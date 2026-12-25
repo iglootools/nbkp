@@ -1,0 +1,28 @@
+# The storage host of the docker-systemd test runtime: a Debian that boots with systemd, as
+# a server does. provision-systemd.sh sets up the rest, as on the VM.
+# The same release as the Docker runtime's image, so that the two compare.
+FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    btrfs-progs cryptsetup dbus e2fsprogs git mariadb-server openssh-server polkitd \
+    postgresql rclone rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
+    udisks2-btrfs xfsprogs \
+    && rm -rf /var/lib/apt/lists/*
+
+# Units that change the kernel, which is the host's. At every boot, systemd-binfmt erases
+# the binary formats Docker Desktop runs other architectures with, systemd-sysctl and
+# systemd-modules-load set the host's, and a global udev trigger makes other containers'
+# by-uuid links vanish.
+RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
+    proc-sys-fs-binfmt_misc.mount systemd-sysctl.service systemd-modules-load.service \
+    systemd-udev-trigger.service
+
+# There is no terminal to log in on, and a unit that fails makes the boot look degraded.
+RUN systemctl mask getty@tty1.service && \
+    systemctl disable mariadb postgresql
+
+EXPOSE 22
+# What systemd takes as a request to shut down.
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

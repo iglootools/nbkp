@@ -9,8 +9,10 @@ set -euo pipefail
 
 authorized_key="$1"
 images=/var/lib/nbkp-test
+mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
+if [ "${NBKP_PACKAGES:-}" != installed ]; then
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 # First: installed together with it, udisks2 starts before polkitd has its user, and then
@@ -19,6 +21,7 @@ apt-get install -qy --no-install-recommends polkitd
 apt-get install -qy --no-install-recommends \
     btrfs-progs cryptsetup e2fsprogs git mariadb-server postgresql rclone rsync \
     sqlite3 udisks2 udisks2-btrfs xfsprogs zfsutils-linux
+fi
 
 id testuser >/dev/null 2>&1 || useradd -m -s /bin/bash testuser
 install -d -m 700 -o testuser -g testuser /home/testuser/.ssh
@@ -81,12 +84,18 @@ if ! cryptsetup isLuks "$encrypted"; then
     echo -n "$passphrase" | cryptsetup luksFormat --batch-mode \
         --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$encrypted" -
     uuid=$(cryptsetup luksUUID "$encrypted")
-    echo -n "$passphrase" | cryptsetup open "$encrypted" nbkp-provision -
-    mkfs.btrfs -q /dev/mapper/nbkp-provision
+    echo -n "$passphrase" | cryptsetup open "$encrypted" "$mapper" -
+    # Not /dev/mapper/$mapper: containers share /dev, and another's udev can remove the name
+    # between two of these commands. No udev knows this node.
+    cleartext=/srv/luks-cleartext
+    numbers=$(dmsetup info --columns --noheadings --options major,minor "$mapper")
+    mknod "$cleartext" b "${numbers%%:*}" "${numbers##*:}"
+    mkfs.btrfs -q "$cleartext"
     fstab_entry "/dev/mapper/luks-$uuid" "$path" btrfs \
         noauto,nofail,x-udisks-auth,user_subvol_rm_allowed
-    owned_by_testuser /dev/mapper/nbkp-provision "$path"
-    cryptsetup close nbkp-provision
+    owned_by_testuser "$cleartext" "$path"
+    rm "$cleartext"
+    cryptsetup close "$mapper"
     echo "$uuid" >/srv/luks-uuid
     echo 1 >/srv/luks-available
 fi

@@ -21,6 +21,7 @@ class RuntimeKind(StrEnum):
     """Which runtime `pytest --runtime` selects."""
 
     DOCKER = auto()
+    DOCKER_SYSTEMD = "docker-systemd"
     SYSTEMD = auto()
 
 

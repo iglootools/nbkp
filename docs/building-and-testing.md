@@ -37,6 +37,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-demo-record` | Record the demo on CI |
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests (CI job 1/3) |
 | `mise run ci-test-docker` | Run the Docker integration tests (CI job 2/3) |
+| `mise run ci-test-docker-systemd` | Run the integration and end-to-end tests in containers that boot systemd (experimental, not part of preflight) |
 | `mise run ci-test-e2e` | Run the end-to-end Docker tests (CI job 3/3) |
 | `mise run ci-test-systemd` | Run the integration and end-to-end tests on a systemd VM (experimental, not part of preflight) |
 | `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
@@ -51,6 +52,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run depgraph` | Regenerate the module graph in docs/architecture.md |
 | `mise run depgraph-ascii` | Generate module dependency graph (ASCII art) |
 | `mise run depgraph-mermaid` | Print module dependency graph (mermaid syntax) to stdout |
+| `mise run docker-systemd-tests` | Run the integration and end-to-end tests in containers that boot systemd |
 | `mise run fmt` | Format every file (rewrites files; lint verifies only) |
 | `mise run fmt-dprint` | Format the JSON, TOML, YAML and Dockerfiles with dprint |
 | `mise run fmt-ruff` | Format the Python with ruff |

@@ -127,6 +127,14 @@ run = [
   { task = "systemd-tests" },
 ]
 
+[tasks.docker-systemd-tests]
+description = "Run the integration and end-to-end tests in containers that boot systemd"
+run = "uv run --no-sync pytest tests/integration_docker tests/e2e_docker --runtime docker-systemd -n 4"
+
+[tasks.ci-test-docker-systemd]
+description = "Run the integration and end-to-end tests in containers that boot systemd (experimental, not part of preflight)"
+run = [{ task = "install" }, { task = "docker-systemd-tests" }]
+
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [
