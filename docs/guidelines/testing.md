@@ -46,6 +46,15 @@ The end-to-end suite runs with 3 workers, one per test, because each test starts
 several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
 when adding a test.
 
+The Docker integration suite runs with a worker per core, up to 8:
+[its conftest](../../tests/integration_docker/conftest.py) caps `-n auto`. On a
+Mac with 12 cores, it took 29 s with 12 workers and 22 s with 8. On a CI runner,
+with 4 cores, it took 45 s with 4 workers, 62 s with 8 and 86 s with 12. So
+**measure on both before changing the count**, and do not set a fixed one.
+
+In CI, the image the Docker suites build is cached. `NBKP_TEST_IMAGE_ARCHIVE`
+names the file the fixtures load it from.
+
 In the Docker integration suite, each worker starts its own privileged
 container. The containers share the host kernel's loop devices, device-mapper
 names, `/dev` and udev, so a change to

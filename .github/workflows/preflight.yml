@@ -31,6 +31,7 @@ env:
   # than a --locked flag so the [deps.uv] command in mise.toml stays identical to local runs
   # and only the strictness differs.
   UV_LOCKED: 1
+  NBKP_TEST_IMAGE_ARCHIVE: /tmp/nbkp-test-image.tar
 
 jobs:
   # Three jobs in parallel, one per ci-* task, so the two minute-long Docker suites do not
@@ -84,6 +85,13 @@ jobs:
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      # Both Docker jobs start by building the same image, which takes about a minute while
+      # every test waits. The fixtures load it from this file, or write it (NBKP_TEST_IMAGE_ARCHIVE).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.job == 'test-docker' || github.job == 'test-e2e'
+        with:
+          path: /tmp/nbkp-test-image.tar
+          key: test-image-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**') }}
       # Each job is named after its task: preflight-quick runs ci-preflight-quick, test-docker
       # ci-test-docker.
       - run: mise run ci-${{ github.job }}
