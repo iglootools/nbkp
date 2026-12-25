@@ -94,8 +94,9 @@ reflinks, such as ext4, since the Docker suite covers XFS.
 
 ### The local btrfs container
 
-`test_btrfs_local.py` runs directly where btrfs is installed. Elsewhere it runs
-itself again, serially, in a privileged container built from
+`test_btrfs_local.py` runs directly on a machine with a btrfs volume at
+`/srv/btrfs-backups` (`NBKP_BTRFS_MOUNT`). Elsewhere, as in CI, it runs itself
+again, serially, in a privileged container built from
 [`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
@@ -109,6 +110,8 @@ it:
 - **`UV_CACHE_DIR` and `UV_LINK_MODE`** keep the cache, and the files installed
   from it, in the container.
 - **`UV_PYTHON` and `UV_PYTHON_DOWNLOADS`** make uv use the image's Python.
+- **`-p no:cacheprovider` and `PYTHONDONTWRITEBYTECODE`** keep pytest and Python
+  from writing `.pytest_cache` and `__pycache__`, which root would then own.
 
 Two choices look wrong but are deliberate:
 

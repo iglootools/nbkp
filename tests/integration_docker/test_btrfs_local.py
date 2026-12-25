@@ -38,15 +38,21 @@ from tests.integration_docker._btrfs_helpers import (
     run_test_prunes_oldest_beyond_limit,
 )
 
-_btrfs_available = platform.system() == "Linux" and shutil.which("btrfs") is not None
+# The btrfs mount point — set by the Docker entrypoint or CI
+BTRFS_MOUNT = os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups")
+
+# The volume too, not just the command: GitHub's runner has only the command, and the
+# native tests and the container that stands in for them would then all be skipped.
+_btrfs_available = (
+    platform.system() == "Linux"
+    and shutil.which("btrfs") is not None
+    and Path(BTRFS_MOUNT).is_dir()
+)
 
 _skip_no_btrfs = pytest.mark.skipif(
     not _btrfs_available,
     reason="btrfs not available (runs via Docker proxy)",
 )
-
-# The btrfs mount point — set by the Docker entrypoint or CI
-BTRFS_MOUNT = os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups")
 
 
 def _make_btrfs_config(
@@ -82,55 +88,50 @@ def btrfs_dst() -> Generator[Path]:
     """
     Create a destination directory on the btrfs mount.
 
-    Uses a subdirectory of BTRFS_MOUNT to ensure btrfs ops work, and skips the
-    test when BTRFS_MOUNT doesn't exist.
+    Uses a subdirectory of BTRFS_MOUNT to ensure btrfs ops work.
     """
-    mount = Path(BTRFS_MOUNT)
-    if mount.is_dir():
-        dst = mount / f"test-{os.getpid()}"
-        dst.mkdir(exist_ok=True)
-        yield dst
-        # Cleanup: delete any snapshot subvolumes first
-        snaps_dir = dst / "snapshots"
-        if snaps_dir.is_dir():
-            for snap in sorted(snaps_dir.iterdir()):
-                subprocess.run(
-                    [
-                        "btrfs",
-                        "property",
-                        "set",
-                        str(snap),
-                        "ro",
-                        "false",
-                    ],
-                    capture_output=True,
-                    check=False,
-                )
-                subprocess.run(
-                    [
-                        "btrfs",
-                        "subvolume",
-                        "delete",
-                        str(snap),
-                    ],
-                    capture_output=True,
-                    check=False,
-                )
-        staging_sub = dst / "staging"
-        if staging_sub.is_dir():
+    dst = Path(BTRFS_MOUNT) / f"test-{os.getpid()}"
+    dst.mkdir(exist_ok=True)
+    yield dst
+    # Cleanup: delete any snapshot subvolumes first
+    snaps_dir = dst / "snapshots"
+    if snaps_dir.is_dir():
+        for snap in sorted(snaps_dir.iterdir()):
+            subprocess.run(
+                [
+                    "btrfs",
+                    "property",
+                    "set",
+                    str(snap),
+                    "ro",
+                    "false",
+                ],
+                capture_output=True,
+                check=False,
+            )
             subprocess.run(
                 [
                     "btrfs",
                     "subvolume",
                     "delete",
-                    str(staging_sub),
+                    str(snap),
                 ],
                 capture_output=True,
                 check=False,
             )
-        shutil.rmtree(dst, ignore_errors=True)
-    else:
-        pytest.skip(f"btrfs mount not found: {BTRFS_MOUNT}")
+    staging_sub = dst / "staging"
+    if staging_sub.is_dir():
+        subprocess.run(
+            [
+                "btrfs",
+                "subvolume",
+                "delete",
+                str(staging_sub),
+            ],
+            capture_output=True,
+            check=False,
+        )
+    shutil.rmtree(dst, ignore_errors=True)
 
 
 @pytest.fixture
@@ -267,6 +268,9 @@ class TestBtrfsLocalViaDocker:
                 "-v",
                 "-k",
                 "not ViaDocker",
+                # The checkout is mounted at /app, and root would own the cache there.
+                "-p",
+                "no:cacheprovider",
             ],
             volumes={
                 str(_PROJECT_ROOT): {

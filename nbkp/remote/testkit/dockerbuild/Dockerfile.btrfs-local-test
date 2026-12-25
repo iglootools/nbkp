@@ -33,10 +33,11 @@ COPY --from=uv /uv.tar.gz /tmp/uv.tar.gz
 RUN tar -xzf /tmp/uv.tar.gz --strip-components=1 -C /usr/local/bin \
     && rm /tmp/uv.tar.gz
 
-# /app is a read-write bind mount of the host checkout, so every uv write is kept
-# off it.
+# /app is a read-write bind mount of the host checkout, so everything that
+# would write to it is told not to.
 # See "The local btrfs container" in docs/guidelines/testing.md.
-ENV UV_PROJECT_ENVIRONMENT=/tmp/venv \
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    UV_PROJECT_ENVIRONMENT=/tmp/venv \
     UV_FROZEN=1 \
     UV_NO_SYNC=1 \
     UV_CACHE_DIR=/tmp/uv-cache \
