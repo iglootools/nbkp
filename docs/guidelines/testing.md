@@ -52,8 +52,8 @@ Mac with 12 cores, it took 29 s with 12 workers and 22 s with 8. On a CI runner,
 with 4 cores, it took 45 s with 4 workers, 62 s with 8 and 86 s with 12. So
 **measure on both before changing the count**, and do not set a fixed one.
 
-In CI, the image the Docker suites build is cached. `NBKP_TEST_IMAGE_ARCHIVE`
-names the file the fixtures load it from.
+In CI, the images the Docker suites build are cached. `NBKP_TEST_IMAGES` names
+the directory [the tests](../../tests/docker_images.py) load them from.
 
 In the Docker integration suite, each worker starts its own privileged
 container. The containers share the host kernel's loop devices, device-mapper

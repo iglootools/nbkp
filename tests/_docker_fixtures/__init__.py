@@ -10,10 +10,8 @@ so a fresh unlock always succeeds after a prior test's lock.
 
 import contextlib
 import fcntl
-import os
 import shlex
 import shutil
-import subprocess
 import tempfile
 import uuid
 from collections.abc import Generator
@@ -29,7 +27,6 @@ from docker.models.networks import Network
 # Deferred: every test run loads these fixtures as a plugin, and only the Docker
 # suites start containers.
 lazy from testcontainers.core.container import DockerContainer
-lazy from testcontainers.core.image import DockerImage
 lazy from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from nbkp.config import (
@@ -70,6 +67,7 @@ from nbkp.remote.testkit.docker import (
     storage_container_spec,
     wait_for_ssh,
 )
+from tests.docker_images import provide_image
 
 
 def assert_sentinels_after_sync(
@@ -170,36 +168,16 @@ def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> st
     # for it. The basetemp's parent is shared by the workers of one run only, so
     # every run still rebuilds and picks up Dockerfile changes.
     if worker_id == "master":
-        _build_test_image()
+        provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
     else:
         shared = tmp_path_factory.getbasetemp().parent
         built = shared / "docker-image.built"
         with (shared / "docker-image.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if not built.exists():
-                _build_test_image()
+                provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
                 built.touch()
     return _TEST_IMAGE_TAG
-
-
-def _build_test_image() -> None:
-    """
-    Build the image, or load it from the archive `NBKP_TEST_IMAGE_ARCHIVE` names.
-
-    A build that finds no archive there writes one. CI caches it, under a key that
-    changes with the image's files: building takes about a minute, loading seconds.
-    """
-    archive = os.environ.get("NBKP_TEST_IMAGE_ARCHIVE")
-    if archive is not None and Path(archive).exists():
-        _docker("load", "--input", archive)
-    else:
-        DockerImage(path=str(DOCKER_DIR), tag=_TEST_IMAGE_TAG).build()
-        if archive is not None:
-            _docker("save", "--output", archive, _TEST_IMAGE_TAG)
-
-
-def _docker(*args: str) -> None:
-    subprocess.run(["docker", *args], check=True, stdout=subprocess.DEVNULL)
 
 
 @pytest.fixture(scope="session")
