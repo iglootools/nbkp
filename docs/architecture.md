@@ -218,6 +218,7 @@ graph TD
     sh --> remote
     sh --> runlock
     sh --> snapshotengine
+    sh --> sync
     sh --> syncengine
     snapshotengine --> config
     snapshotengine --> fsprotocol

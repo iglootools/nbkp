@@ -911,6 +911,22 @@ class TestGeneratedScriptExecution:
         assert "is the clock behind?" in result.stderr
         assert _snapshot_names(tmp_path) == [future]
 
+    def test_a_failed_flush_leaves_latest(self, tmp_path: Path) -> None:
+        """What rsync wrote did not reach the disk, as on a drive pulled out."""
+        config = _seeded_chain(tmp_path)
+        fake_bin = tmp_path / "bin"
+        fake_bin.mkdir()
+        fake_sync = fake_bin / "sync"
+        fake_sync.write_text("#!/bin/sh\nexit 1\n")
+        fake_sync.chmod(0o755)
+        env = {**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"}
+
+        result = _run_script(config, tmp_path, env=env)
+
+        assert result.returncode == 1
+        assert "did not keep all that was written" in result.stderr
+        assert str((_stage(tmp_path) / LATEST_LINK).readlink()) == "/dev/null"
+
     def test_existing_snapshot_dir_is_not_reused(self, tmp_path: Path) -> None:
         """
         Mkdir without -p: a name collision fails the sync.

@@ -41,7 +41,12 @@ class TestRunAllSyncs:
         _, sync_statuses = active_statuses(config)
         rsync = FakeRsync()
 
-        results = run_syncs(config, sync_statuses, rsync=rsync)
+        results = run_syncs(
+            config,
+            sync_statuses,
+            rsync=rsync,
+            run_command=FakeCommandRunner(),
+        )
         assert len(results) == 1
         assert results[0].success is True
         assert results[0].exit_code == 0
@@ -101,6 +106,7 @@ class TestRunAllSyncs:
             config,
             sync_statuses,
             rsync=FakeRsync([completed(24)]),
+            run_command=FakeCommandRunner(),
         )
 
         assert result.outcome == SyncOutcome.SUCCESS
@@ -205,7 +211,12 @@ class TestFailurePropagation:
 
         rsync = FakeRsync([completed(23, stderr="error"), completed(0, "done\n")])
 
-        results = run_syncs(config, sync_statuses, rsync=rsync)
+        results = run_syncs(
+            config,
+            sync_statuses,
+            rsync=rsync,
+            run_command=FakeCommandRunner(),
+        )
         assert len(results) == 2
         # Independent syncs, so the result order is not fixed.
         successes = [r for r in results if r.success]

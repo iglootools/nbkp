@@ -27,6 +27,7 @@ from nbkp.sync.modes.common import (
     failed_after_transfer,
     transfer_succeeded,
 )
+from nbkp.sync.modes.flush import flush_step
 from nbkp.sync.modes.hardlink import (
     discard_snapshot_dir,
     make_snapshot_dir,
@@ -68,6 +69,16 @@ class SyncSteps(Protocol):
         link_dest: str | None,
     ) -> Transfer | SyncResult:
         """Run the sync's engine; a failed result when it does not succeed."""
+        ...
+
+    def flush(
+        self,
+        step: SyncStep,
+        sync: SyncConfig,
+        transfer: Transfer,
+        ctx: RunContext,
+    ) -> SyncResult | None:
+        """Write to the disk what *transfer* wrote; a failed result when it cannot."""
         ...
 
     def clean_up_orphans(
@@ -181,6 +192,15 @@ class _Executing:
             dry_run=False,
         )
 
+    def flush(
+        self,
+        step: SyncStep,
+        sync: SyncConfig,
+        transfer: Transfer,
+        ctx: RunContext,
+    ) -> SyncResult | None:
+        return flush_step(step.args, sync, transfer, ctx)
+
     def create_snapshot(
         self,
         sync: SyncConfig,
@@ -283,6 +303,15 @@ class _Previewing:
             link_dest=link_dest,
             dry_run=True,
         )
+
+    def flush(
+        self,
+        step: SyncStep,  # noqa: ARG002 -- SyncSteps' signature
+        sync: SyncConfig,  # noqa: ARG002 -- SyncSteps' signature
+        transfer: Transfer,  # noqa: ARG002 -- SyncSteps' signature
+        ctx: RunContext,  # noqa: ARG002 -- SyncSteps' signature
+    ) -> SyncResult | None:
+        return None
 
     def create_snapshot(
         self,
@@ -403,6 +432,9 @@ def _carry_out_step(
     match step.kind:
         case SyncStepKind.TRANSFER:
             return _transfer(step, sync, progress, steps, ctx)
+        case SyncStepKind.FLUSH:
+            transfer = _done_transfer(sync, progress, SyncStepKind.FLUSH)
+            return steps.flush(step, sync, transfer, ctx) or progress
         case SyncStepKind.CREATE_SNAPSHOT:
             return _create_snapshot(plan, sync, progress, steps, ctx)
         case SyncStepKind.UPDATE_LATEST:

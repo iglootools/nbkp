@@ -37,6 +37,7 @@ from nbkp.snapshotengine.directories import (
 )
 from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
+from nbkp.sync.plan import build_flush_args
 from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
     build_rsync_command,
@@ -56,6 +57,7 @@ class Step:
 def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
     """Return the steps of *spec*'s sync function, in run order, per snapshot mode."""
     prune = _prune_steps(spec)
+    flush = Step("Flush to the disk (skip if dry-run)", _flush_block(spec))
     match spec.dst_ep.snapshot_mode:
         case "hard-link":
             return (
@@ -66,6 +68,7 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                 ),
                 Step("Create snapshot directory", _mkdir_block(spec)),
                 Step("Rsync", _rsync_block(spec, hard_link_dest_suffix(SNAPSHOT_TS))),
+                flush,
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
@@ -84,6 +87,7 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                     "Reflink snapshot (skip if dry-run)",
                     _reflink_snapshot_block(spec),
                 ),
+                flush,
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
@@ -95,7 +99,7 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                 *prune,
             )
         case "none":
-            return (Step("Rsync", _rsync_block(spec, None)),)
+            return (Step("Rsync", _rsync_block(spec, None)), flush)
 
 
 def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
@@ -344,6 +348,19 @@ def _rsync_failure_cleanup(spec: SyncSpec) -> list[str]:
             ]
         case _:
             return []
+
+
+def _flush_block(spec: SyncSpec) -> str:
+    """Fail the sync when what it wrote cannot reach the disk, as in run."""
+    flush = _on_dst(spec, build_flush_args(spec.dst_path))
+    error = "ERROR: the destination's disk did not keep all that was written to it"
+    return "\n".join(
+        [
+            'if [ "$NBKP_DRY_RUN" = false ]; then',
+            _indent(f'{flush} || {{ nbkp_log "{error}"; return 1; }}', 1),
+            "fi",
+        ],
+    )
 
 
 def _btrfs_snapshot_block(spec: SyncSpec) -> str:

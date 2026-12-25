@@ -26,7 +26,13 @@ from nbkp.config import (
     SnapshotMode,
     SyncConfig,
 )
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR, Snapshot
+from nbkp.fsprotocol import (
+    DESTINATION_SENTINEL,
+    LATEST_LINK,
+    SNAPSHOTS_DIR,
+    STAGING_DIR,
+    Snapshot,
+)
 from nbkp.preflight import SyncStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.btrfs import engine as btrfs
@@ -66,6 +72,14 @@ class SyncStepKind(StrEnum):
     """Create the hard-link snapshot directory the transfer writes into."""
     TRANSFER = auto()
     """Run the sync's engine, which moves the data."""
+    FLUSH = auto()
+    """
+    Have the destination's filesystem write what it still holds in memory to the disk.
+
+    An engine succeeds once its writes are in memory, and unmounting says nothing when
+    they then fail: this is what finds out that the drive was pulled out. A btrfs or ZFS
+    snapshot needs none, since taking one already writes everything to the disk.
+    """
     CREATE_SNAPSHOT = auto()
     """Snapshot ``staging/``."""
     UPDATE_LATEST = auto()
@@ -151,6 +165,19 @@ class SyncPlan:
         return tuple(step for step in self.steps if step.kind in _SNAPSHOT_STEPS)
 
 
+def build_flush_args(dest_path: str) -> list[str]:
+    """
+    Return the command that flushes the filesystem of the destination *dest_path*.
+
+    It fails when anything written there since the last flush could not reach the disk,
+    and when the filesystem is gone: it is named by the sentinel, which only the drive
+    has. When a drive is pulled out, udisks unmounts it, and *dest_path* is then a
+    directory of the system's own disk, whose flush succeeds. macOS flushes every
+    filesystem instead, and reports no failure.
+    """
+    return ["sync", "-f", f"{dest_path}/{DESTINATION_SENTINEL}"]
+
+
 def plan_sync(
     status: SyncStatus,
     config: Config,
@@ -188,10 +215,14 @@ def plan_sync(
             summary=_transfer_summary(sync, config, resolved_endpoints, dest_suffix),
         )
 
-    if dst is None or dst.snapshot_mode == "none":
+    if dst is None:
         steps = (transfer(TransferTarget.DESTINATION, None),)
         return SyncPlan(sync.slug, "none", steps, None, credentials=credentials)
     dest_path = resolve_dest_path(sync, config)
+    flush = SyncStep(SyncStepKind.FLUSH, tuple(build_flush_args(dest_path)))
+    if dst.snapshot_mode == "none":
+        steps = (transfer(TransferTarget.DESTINATION, None), flush)
+        return SyncPlan(sync.slug, "none", steps, None, credentials=credentials)
     latest = status.destination_latest_snapshot
     snapshot = f"{SNAPSHOTS_DIR}/{PLANNED_SNAPSHOT_NAME}"
     update_latest = SyncStep(
@@ -226,6 +257,7 @@ def plan_sync(
                 SyncStep(SyncStepKind.CLEANUP_ORPHANS),
                 transfer(TransferTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
+                flush,
                 update_latest,
                 *prunes,
             )
@@ -250,6 +282,7 @@ def plan_sync(
                     hard_link_dest_suffix(PLANNED_SNAPSHOT_NAME),
                     hard_link_link_dest(latest.name if latest else None),
                 ),
+                flush,
                 update_latest,
                 *prunes,
             )

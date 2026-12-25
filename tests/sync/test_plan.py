@@ -11,14 +11,18 @@ from tests.fixtures.preflight import local_vol_statuses, sync_status
 
 
 class TestPlanSync:
-    def test_a_plain_sync_only_runs_rsync(self) -> None:
+    def test_a_plain_sync_runs_rsync_then_flushes(self) -> None:
         _, config = two_volume_config()
         status = sync_status(config, local_vol_statuses(config), "s1")
 
         plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
-        assert [step.kind for step in plan.steps] == [SyncStepKind.TRANSFER]
+        assert [step.kind for step in plan.steps] == [
+            SyncStepKind.TRANSFER,
+            SyncStepKind.FLUSH,
+        ]
         assert plan.steps[0].transfer_target is TransferTarget.DESTINATION
+        assert plan.steps[1].args == ("sync", "-f", "/mnt/dst/.nbkp-dst")
         assert plan.transfer_args[-1] == "/mnt/dst/"
 
     def test_a_btrfs_sync_snapshots_staging_moves_latest_then_prunes(self) -> None:
@@ -59,6 +63,7 @@ class TestPlanSync:
             SyncStepKind.CLEANUP_ORPHANS,
             SyncStepKind.TRANSFER,
             SyncStepKind.CREATE_SNAPSHOT,
+            SyncStepKind.FLUSH,
             SyncStepKind.UPDATE_LATEST,
             SyncStepKind.PRUNE,
         ]
@@ -143,6 +148,7 @@ class TestPlanSync:
             SyncStepKind.CLEANUP_ORPHANS,
             SyncStepKind.MKDIR_SNAPSHOT,
             SyncStepKind.TRANSFER,
+            SyncStepKind.FLUSH,
             SyncStepKind.UPDATE_LATEST,
         ]
         rsync = plan.steps[2]
