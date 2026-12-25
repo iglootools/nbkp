@@ -307,6 +307,8 @@ syncs:
     source: laptop-home
     destination: rocketnano1tb-backups-home-config
     filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
       - "+ /.config/nbkp/***"
       - "+ /.config/photree/***"
       - "+ /.config/mise/***"
@@ -317,6 +319,8 @@ syncs:
     source: laptop-home
     destination: rocketnano2tb-backups-home-config
     filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
       - "+ /.config/nbkp/***"
       - "+ /.config/photree/***"
       - "+ /.config/mise/***"
@@ -333,7 +337,8 @@ syncs:
       - "+ /.bash*"
       - "+ /.gitconfig"
       - "+ /.gnupg/***"
-      - "+ /.local/bin/**"
+      - "+ /.local/"
+      - "+ /.local/bin/***"
       - "+ /.rsync-filter"
       - "+ /.ssb-src"
       - "+ /.ssh/***"
@@ -343,6 +348,7 @@ syncs:
       - "- /Movies/iMovie Library.imovielibrary/***"
       - "+ /Movies/***"
       - "+ /Music/***"
+      - "+ /Pictures/"
       - "+ /Pictures/to-upload/***"
       - "+ /Pictures/Scans/***"
       # cruft
@@ -459,9 +465,9 @@ syncs:
     rsync-options:
       checksum: false
     filters:
-      # Only recent photos (from 2020 onwards: photos/albums/YYYY/) as the disk is only 1TB
-      - "+ /photos/albums/"
-      - "+ /photos/albums/202[0-9]/***"
-      - "+ /photos/albums/203[0-9]/***"
-      - "+ /photos/albums/204[0-9]/***"
+      # Only recent photos (from 2020 onwards: albums/YYYY/) as the disk is only 1TB
+      - "+ /albums/"
+      - "+ /albums/202[0-9]/***"
+      - "+ /albums/203[0-9]/***"
+      - "+ /albums/204[0-9]/***"
       - "- /**"
