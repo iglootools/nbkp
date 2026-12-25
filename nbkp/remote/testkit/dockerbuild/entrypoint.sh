@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-if [ -f /mnt/ssh-authorized-keys ]; then
-    cp /mnt/ssh-authorized-keys /home/testuser/.ssh/authorized_keys
+if [ -n "$NBKP_AUTHORIZED_KEY" ]; then
+    echo "$NBKP_AUTHORIZED_KEY" > /home/testuser/.ssh/authorized_keys
     chmod 600 /home/testuser/.ssh/authorized_keys
     chown testuser:testuser /home/testuser/.ssh/authorized_keys
 fi

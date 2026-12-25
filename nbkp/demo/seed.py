@@ -461,7 +461,7 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
     with steps.run(_START_BASTION):
         bastion_port = start_container(
             BASTION_CONTAINER_NAME,
-            bastion_container_spec(pub_key),
+            bastion_container_spec(pub_key.read_text()),
             network_name,
         )
     bastion = create_test_ssh_endpoint(
@@ -476,7 +476,7 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
     with steps.run(_START_STORAGE):
         storage_port = start_container(
             STORAGE_CONTAINER_NAME,
-            storage_container_spec(pub_key, luks_enabled=luks),
+            storage_container_spec(pub_key.read_text(), luks_enabled=luks),
             network_name,
             network_alias="backup-server",
         )

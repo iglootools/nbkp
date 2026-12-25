@@ -256,7 +256,10 @@ def docker_container(
     private_key, public_key = ssh_key_pair
     container = _start_test_container(
         docker_image,
-        storage_container_spec(public_key, luks_mapper_name=luks_mapper_name),
+        storage_container_spec(
+            public_key.read_text(),
+            luks_mapper_name=luks_mapper_name,
+        ),
         docker_network,
         # The alias the bastion reaches it by.
         aliases=["backup-server"],
@@ -322,7 +325,7 @@ def bastion_container(
     private_key, public_key = ssh_key_pair
     container = _start_test_container(
         docker_image,
-        bastion_container_spec(public_key),
+        bastion_container_spec(public_key.read_text()),
         docker_network,
     )
 

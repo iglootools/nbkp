@@ -37,8 +37,6 @@ from nbkp.remote.testkit.errors import (
 DOCKER_DIR = Path(__file__).resolve().parent / "dockerbuild"
 _IMAGE_TAG = "nbkp-demo-server:latest"
 
-SSH_AUTHORIZED_KEYS_PATH = "/mnt/ssh-authorized-keys"
-
 SSH_PORT = "22/tcp"
 SSH_PORT_ON_LOOPBACK = ("127.0.0.1", 0)
 """Where the containers publish sshd: on loopback only, on a random port.
@@ -201,7 +199,7 @@ class ContainerSpec:
 
 
 def storage_container_spec(
-    pub_key: Path,
+    authorized_key: str,
     *,
     luks_mapper_name: str = LUKS_MAPPER_NAME,
     luks_enabled: bool = False,
@@ -209,12 +207,17 @@ def storage_container_spec(
     """
     Spec of the storage container: sshd, rsync, btrfs, XFS, udisks and a LUKS volume.
 
+    *authorized_key* is the public key ``testuser`` accepts. It is passed as text: a
+    bind mount needs the daemon to see the host's temporary directory, which Colima's
+    VM does not by default, and Docker then mounts an empty directory instead.
+
     *luks_enabled* sets up the LUKS volume at startup; otherwise ``/setup-luks.sh``
     does it on demand. Each concurrent container needs its own *luks_mapper_name*,
     since privileged containers share the host kernel's device-mapper namespace.
     """
     return ContainerSpec(
         environment={
+            "NBKP_AUTHORIZED_KEY": authorized_key,
             "NBKP_BACKUP_PATH": REMOTE_BACKUP_PATH,
             "NBKP_BTRFS_PATH": REMOTE_BTRFS_PATH,
             "NBKP_BTRFS_ENCRYPTED_PATH": REMOTE_BTRFS_ENCRYPTED_PATH,
@@ -225,7 +228,6 @@ def storage_container_spec(
             "NBKP_LUKS_ENABLED": "1" if luks_enabled else "0",
         },
         binds={
-            str(pub_key): (SSH_AUTHORIZED_KEYS_PATH, "ro"),
             # So that udev probes the devices udisks mounts.
             # See "Parallel test execution" in docs/guidelines/testing.md.
             "/dev": ("/dev", "rw"),
@@ -235,11 +237,14 @@ def storage_container_spec(
     )
 
 
-def bastion_container_spec(pub_key: Path) -> ContainerSpec:
+def bastion_container_spec(authorized_key: str) -> ContainerSpec:
     """Spec of the bastion: the same image running sshd alone, as a jump proxy."""
     return ContainerSpec(
-        environment={"NBKP_BASTION_ONLY": "1"},
-        binds={str(pub_key): (SSH_AUTHORIZED_KEYS_PATH, "ro")},
+        environment={
+            "NBKP_AUTHORIZED_KEY": authorized_key,
+            "NBKP_BASTION_ONLY": "1",
+        },
+        binds={},
     )
 
 
