@@ -354,6 +354,8 @@ syncs:
     source: laptop-home
     destination: rocketnano1tb-backups-home-config
     filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
       - "+ /.config/nbkp/***"
       - "+ /.config/photree/***"
       - "+ /.config/mise/***"
@@ -364,6 +366,8 @@ syncs:
     source: laptop-home
     destination: rocketnano2tb-backups-home-config
     filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
       - "+ /.config/nbkp/***"
       - "+ /.config/photree/***"
       - "+ /.config/mise/***"
