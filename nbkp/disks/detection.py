@@ -6,7 +6,9 @@ directories and symlinks on a volume: these find a block device, its unlocked
 mapper and its mountpoint.
 """
 
+import json
 import subprocess
+from dataclasses import dataclass
 
 from nbkp.config import MountConfig, Volume
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -33,6 +35,10 @@ class DeviceProbeError(Exception):
 # Long enough for udev to finish a lock/unlock or a drive being plugged in; settle
 # returns as soon as the queue is empty, so this only bounds the worst case.
 _UDEV_SETTLE_TIMEOUT_S = 10
+
+
+# udev's links from a filesystem or LUKS container's UUID to its device.
+_BY_UUID_DIR = "/dev/disk/by-uuid/"
 
 
 # The shell's exit statuses for a command it could not run: not executable (126)
@@ -173,21 +179,33 @@ def resolve_target_device(
     )
 
 
-def find_mountpoint(
+@dataclass(frozen=True)
+class ActiveMount:
+    """Where a filesystem is mounted, and the device udisks unmounts it by."""
+
+    device: str
+    mountpoint: str
+
+
+def find_mount(
     volume: Volume,
     device: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
-) -> str | None:
+) -> ActiveMount | None:
     """
-    Return the current mountpoint of ``device``, or ``None`` if unmounted.
+    Return the current mount of ``device``, or ``None`` if unmounted.
 
     Runs ``findmnt --source <device> -n -o TARGET``.  Authoritative for both
     fstab-declared paths and udisks's ``/run/media`` defaults, and works for
     the already-mounted idempotent case.  Raises :class:`DeviceProbeError`
     when ``findmnt`` itself fails, so that a failed probe is not mistaken for
     "not mounted" (which would make umount skip the unmount).
+
+    The mount's device is ``device``, except for a btrfs filesystem spanning
+    several devices, whose ``by-uuid`` link may name another device than the one
+    it is mounted by.
     """
     # findmnt, not udisks' Filesystem.MountPoints.
     # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
@@ -198,8 +216,77 @@ def find_mountpoint(
         idempotent=True,
     )
     stdout = findmnt_stdout(result)
-    target = stdout.strip().splitlines() if stdout is not None else []
-    return target[0].strip() if target and target[0].strip() else None
+    targets = stdout.strip().splitlines() if stdout is not None else []
+    if targets:
+        return ActiveMount(device=device, mountpoint=targets[0].strip())
+    elif device.startswith(_BY_UUID_DIR):
+        return _find_btrfs_mount(
+            volume,
+            device.removeprefix(_BY_UUID_DIR),
+            resolved_endpoints,
+            run=run,
+        )
+    else:
+        return None
+
+
+def _find_btrfs_mount(
+    volume: Volume,
+    fs_uuid: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> ActiveMount | None:
+    """
+    Return the mount of the btrfs filesystem *fs_uuid*, whichever device it names.
+
+    See "Btrfs across several devices" in docs/internals.md.
+    """
+    result = run(
+        [
+            "findmnt",
+            "-t",
+            "btrfs",
+            "--list",
+            "--json",
+            "--nofsroot",
+            "-o",
+            "UUID,SOURCE,TARGET",
+        ],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    stdout = findmnt_stdout(result)
+    mounts = (
+        json.loads(stdout)["filesystems"]
+        if stdout is not None and stdout.strip()
+        else []
+    )
+    return next(
+        (
+            ActiveMount(device=mount["source"], mountpoint=mount["target"])
+            for mount in mounts
+            if (mount["uuid"] or "").lower() == fs_uuid.lower()
+        ),
+        None,
+    )
+
+
+def find_mountpoint(
+    volume: Volume,
+    device: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> str | None:
+    """
+    Return the current mountpoint of ``device``, or ``None`` if unmounted.
+
+    Raises :class:`DeviceProbeError` as :func:`find_mount` does.
+    """
+    mount = find_mount(volume, device, resolved_endpoints, run=run)
+    return mount.mountpoint if mount is not None else None
 
 
 def findmnt_stdout(result: subprocess.CompletedProcess[str]) -> str | None:

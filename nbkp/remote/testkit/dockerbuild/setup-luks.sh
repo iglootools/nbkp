@@ -159,6 +159,33 @@ POLKIT
             udevadm settle 2>/dev/null || true
             echo "$UNENC_UUID" > /srv/unencrypted-uuid
         fi
+
+        # Plain btrfs volume on two devices.  The kernel reports it mounted by
+        # the first one, while the by-uuid link goes to the last one udev
+        # processed, so the second is triggered last: nbkp has to find the
+        # mount although the link names the other device.  Best-effort, as above.
+        MULTI_PATH="/srv/multi-device-backups"
+        if truncate -s 256M "$MULTI_PATH-1.img" "$MULTI_PATH-2.img" 2>/dev/null \
+                && MULTI_1=$(losetup --find --show "$MULTI_PATH-1.img" 2>/dev/null) \
+                && MULTI_2=$(losetup --find --show "$MULTI_PATH-2.img" 2>/dev/null) \
+                && mkfs.btrfs -q -f -d raid1 -m raid1 "$MULTI_1" "$MULTI_2" 2>/dev/null; then
+            MULTI_UUID=$(blkid -s UUID -o value "$MULTI_1")
+            mkdir -p "$MULTI_PATH"
+            mount "$MULTI_1" "$MULTI_PATH"
+            chown testuser:testuser "$MULTI_PATH"
+            umount "$MULTI_PATH"
+            # `users`: see the encrypted volume's fstab entry above.
+            echo "UUID=${MULTI_UUID} $MULTI_PATH btrfs noauto,nofail,x-udisks-auth,users 0 0" \
+                >> /etc/fstab
+            for dev in "$MULTI_1" "$MULTI_2"; do
+                udevadm trigger "$dev" 2>/dev/null || true
+                udevadm settle 2>/dev/null || true
+            done
+            ln -sf "$MULTI_2" "/dev/disk/by-uuid/$MULTI_UUID"
+            /wait-for-udisks.sh "$MULTI_1"
+            /wait-for-udisks.sh "$MULTI_2"
+            echo "$MULTI_UUID" > /srv/multi-device-uuid
+        fi
     else
         losetup -d "$LOOP_DEV" 2>/dev/null || true
         rm -f "$LUKS_IMG"

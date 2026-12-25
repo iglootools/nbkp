@@ -18,9 +18,11 @@ from nbkp.disks.auth import (
 )
 from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.disks.detection import (
+    ActiveMount,
     DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
+    find_mount,
     find_mountpoint,
     resolve_effective_path,
     resolve_target_device,
@@ -88,6 +90,7 @@ from nbkp.disks.udisks import (
 
 __all__ = [
     "POLKIT_RULES_PATH",
+    "ActiveMount",
     "AuthRuleBlock",
     "AuthRules",
     "DeviceProbeError",
@@ -121,6 +124,7 @@ __all__ = [
     "detect_device_present",
     "device_fail_severity",
     "discover_cleartext_device",
+    "find_mount",
     "find_mountpoint",
     "format_volume_name",
     "generate_auth_rules",

@@ -8,6 +8,7 @@ the commands that reached the host.  Unscripted commands succeed with empty
 output: the device is present, the LUKS container locked, nothing mounted.
 """
 
+import json
 import subprocess
 from collections.abc import Callable
 
@@ -192,6 +193,7 @@ class TestMountVolume:
         # findmnt: not mounted before the mount, mounted after it.
         run = FakeCommandRunner().on(
             "findmnt",
+            "--source",
             returns=[_NOT_MOUNTED, _mounted_at("/mnt/usb")],
         )
         result = _mount(_unencrypted_vol(), run)
@@ -682,6 +684,20 @@ class TestUmountVolume:
             message="findmnt: command not found",
         )
         assert _udisks_steps(run) == []  # no unmount on a guess
+
+    def test_btrfs_on_several_devices_is_unmounted_by_the_one_mounted(self) -> None:
+        """The ``by-uuid`` link names another of its devices, which is not mounted."""
+        mounts = [{"uuid": _USB_UUID, "source": "/dev/sdb", "target": "/mnt/usb"}]
+        run = (
+            FakeCommandRunner()
+            .on("findmnt", "--source", returns=_NOT_MOUNTED)
+            .on("findmnt", returns=completed(0, json.dumps({"filesystems": mounts})))
+        )
+        result = _umount(_unencrypted_vol(), run)
+        assert result.success
+        assert run.commands_starting_with("udisksctl") == [
+            ["udisksctl", "unmount", "-b", "/dev/sdb", "--no-user-interaction"],
+        ]
 
     def test_unencrypted_umount_no_lock(self) -> None:
         run = FakeCommandRunner().on("findmnt", returns=_mounted_at("/mnt/usb"))

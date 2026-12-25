@@ -14,6 +14,8 @@ REMOTE_XFS_PATH = "/srv/xfs-backups"
 REMOTE_XFS_NO_REFLINK_PATH = "/srv/xfs-no-reflink"
 # Plain (unencrypted) ext4 volume for the udisks unencrypted-mount test.
 REMOTE_UNENCRYPTED_PATH = "/srv/unencrypted-backups"
+# Plain btrfs volume on two devices, for the udisks multi-device test.
+REMOTE_MULTI_DEVICE_PATH = "/srv/multi-device-backups"
 
 LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo LUKS passphrase
 LUKS_MAPPER_NAME = "test-encrypted"
