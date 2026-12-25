@@ -137,7 +137,7 @@ run and unmounts and locks it afterwards. See
 ### Sync Endpoint
 
 *A specific directory inside a volume*: a `(volume, subdir)` pair plus an
-optional **snapshot mode** (`btrfs` or `hard-link`, mutually exclusive).
+optional **snapshot mode** (`btrfs` or `hard-link`).
 
 Sync endpoints are the nodes of the backup graph. Two invariants keep that graph
 unambiguous:

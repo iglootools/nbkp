@@ -1,11 +1,11 @@
 """Scenarios about mount-managed volumes: udisks, fstab, LUKS, polkit."""
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
@@ -238,7 +238,7 @@ MOUNT_BTRFS_SUBVOLRM = Scenario(
         SyncEndpoint(
             slug="mount-btrfs-subvolrm-dst",
             volume="mount-btrfs-subvolrm",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(

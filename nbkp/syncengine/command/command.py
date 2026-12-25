@@ -53,7 +53,11 @@ def _placeholder_paths(sync: CommandSyncConfig, config: Config) -> dict[str, str
                             config.volumes[destination.volume],
                             destination.subdir,
                         ),
-                        *([STAGING_DIR] if destination.btrfs_snapshots.enabled else []),
+                        *(
+                            [STAGING_DIR]
+                            if destination.snapshot_mode == "btrfs"
+                            else []
+                        ),
                     ],
                 ),
             }

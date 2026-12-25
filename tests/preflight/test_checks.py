@@ -10,12 +10,11 @@ import paramiko
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -800,7 +799,7 @@ def _local_sync(
                 slug="ep-dst",
                 volume="dst",
                 subdir="backup",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=dst_btrfs),
+                snapshots=SnapshotsConfig(engine="btrfs") if dst_btrfs else None,
             ),
         },
         syncs={"s1": sync},
@@ -930,7 +929,7 @@ class TestCheckSync:
                     slug="ep-btrfs",
                     volume="dst",
                     subdir="btrfs",
-                    btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="btrfs"),
                 ),
             },
             syncs={
@@ -1206,7 +1205,7 @@ def _sync_with_remote(
                 slug="ep-dst",
                 volume="dst",
                 subdir="backup",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=dst_btrfs),
+                snapshots=SnapshotsConfig(engine="btrfs") if dst_btrfs else None,
             ),
         },
         syncs={"s1": sync},
@@ -2070,7 +2069,7 @@ class TestCheckHardLinkDest:
                     slug="ep-hl-dst",
                     volume="dst",
                     subdir="backup",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
             },
             syncs={"s1": sync},
@@ -2242,7 +2241,7 @@ class TestCheckHardLinkDest:
                     slug="ep-rhl-dst",
                     volume="dst",
                     subdir="backup",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
             },
             syncs={"s1": sync},
@@ -2279,14 +2278,14 @@ class TestCheckSourceLatest:
                 slug="ep-srclatest-src",
                 volume="src",
                 subdir="data",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             )
             if source_snapshot == "btrfs"
             else SyncEndpoint(
                 slug="ep-srclatest-src",
                 volume="src",
                 subdir="data",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="hard-link"),
             )
         )
         sync = RsyncSyncConfig(
@@ -2460,14 +2459,14 @@ class TestCheckSourceSnapshots:
                 slug="ep-srcsnap-src",
                 volume="src",
                 subdir="data",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             )
             if source_snapshot == "btrfs"
             else SyncEndpoint(
                 slug="ep-srcsnap-src",
                 volume="src",
                 subdir="data",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="hard-link"),
             )
         )
         sync = RsyncSyncConfig(
@@ -2606,14 +2605,14 @@ class TestCheckDevnullLatest:
                 slug="ep-devnull-dst",
                 volume="dst",
                 subdir="backup",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="hard-link"),
             )
             if snapshot_mode == "hard-link"
             else SyncEndpoint(
                 slug="ep-devnull-dst",
                 volume="dst",
                 subdir="backup",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             )
         )
         sync = RsyncSyncConfig(
@@ -2628,7 +2627,7 @@ class TestCheckDevnullLatest:
                     slug="ep-devnull-src",
                     volume="src",
                     subdir="data",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
                 "ep-devnull-dst": dst_ep,
             },
@@ -2669,13 +2668,13 @@ class TestCheckDevnullLatest:
                     slug="ep-up-src",
                     volume="src",
                     subdir="data",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
                 "ep-up-dst": SyncEndpoint(
                     slug="ep-up-dst",
                     volume="dst",
                     subdir="backup",
-                    hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="hard-link"),
                 ),
                 "ep-up-usrc": SyncEndpoint(
                     slug="ep-up-usrc",

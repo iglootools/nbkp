@@ -10,12 +10,11 @@ healthy host does.  Commands run against it with::
 """
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     RemoteVolume,
     RsyncSyncConfig,
     SnapshotMode,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -55,13 +54,10 @@ def nas_config(
                     slug=f"{name}-dst",
                     volume="backup",
                     subdir=name,
-                    btrfs_snapshots=BtrfsSnapshotConfig(
-                        enabled=snapshots == "btrfs",
-                        max_snapshots=max_snapshots,
-                    ),
-                    hard_link_snapshots=HardLinkSnapshotConfig(
-                        enabled=snapshots == "hard-link",
-                        max_snapshots=max_snapshots,
+                    snapshots=(
+                        SnapshotsConfig(engine=snapshots, max_snapshots=max_snapshots)
+                        if snapshots != "none"
+                        else None
                     ),
                 )
                 for name in syncs

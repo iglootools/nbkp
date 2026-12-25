@@ -146,7 +146,7 @@ def test_a_filter_can_only_add_a_rule(rule: str) -> None:
 
 
 def test_an_import_into_hard_link_snapshots_is_refused() -> None:
-    raw = _raw({"destination": "out"}, **{"hard-link-snapshots": {"enabled": True}})
+    raw = _raw({"destination": "out"}, snapshots={"engine": "hard-link"})
     assert _problem(raw)[0] == ConfigValidationErrorKind.HARD_LINK_DESTINATION
 
 

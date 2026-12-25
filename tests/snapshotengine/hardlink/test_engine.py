@@ -7,10 +7,10 @@ import pytest
 
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
@@ -39,8 +39,8 @@ def _local_config() -> tuple[RsyncSyncConfig, Config]:
     return two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
         dst=LocalVolume(slug="dst", path="/dst"),
-        dst_hard_link=HardLinkSnapshotConfig(
-            enabled=True,
+        dst_snapshots=SnapshotsConfig(
+            engine="hard-link",
             max_snapshots=5,
         ),
     )
@@ -52,8 +52,8 @@ def _remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndpoin
         src=LocalVolume(slug="src", path="/src"),
         dst=RemoteVolume(slug="dst", ssh_endpoint="nas", path="/backup"),
         ssh_endpoints=[server],
-        dst_hard_link=HardLinkSnapshotConfig(
-            enabled=True,
+        dst_snapshots=SnapshotsConfig(
+            engine="hard-link",
             max_snapshots=3,
         ),
     )
@@ -126,7 +126,7 @@ class TestCleanupOrphanedSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
 
         snaps = tmp_path / "snapshots"
@@ -145,7 +145,7 @@ class TestCleanupOrphanedSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         latest = tmp_path / "latest"
         latest.symlink_to("snapshots/2024-01-02T00:00:00.000Z")
@@ -158,7 +158,7 @@ class TestCleanupOrphanedSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         (tmp_path / "snapshots" / "2024-01-01T00:00:00.000Z").mkdir(parents=True)
         return sync, config
@@ -296,8 +296,8 @@ class TestPruneSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(
-                enabled=True,
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
                 max_snapshots=2,
             ),
         )
@@ -323,8 +323,8 @@ class TestPruneSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(
-                enabled=True,
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
                 max_snapshots=1,
             ),
         )
@@ -358,7 +358,7 @@ class TestPruneSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         snaps = tmp_path / "snapshots"
         snaps.mkdir()
@@ -384,7 +384,7 @@ class TestPruneSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
 
         snaps = tmp_path / "snapshots"
@@ -403,7 +403,7 @@ class TestPruneSnapshots:
         sync, config = two_volume_config(
             src=LocalVolume(slug="src", path="/src"),
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
-            dst_hard_link=HardLinkSnapshotConfig(enabled=True),
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
         )
         (tmp_path / "snapshots" / _S1).mkdir(parents=True)
 

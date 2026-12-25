@@ -59,8 +59,8 @@ sync-endpoints:
   # and as source for step-2 (reads from latest/ snapshot)
   ep-stage-local:
     volume: stage-local
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 7
 
   ep-remote-bare:
@@ -70,8 +70,8 @@ sync-endpoints:
   # and as source for step-4 (reads from latest/ snapshot)
   ep-remote-btrfs:
     volume: stage-remote-btrfs
-    btrfs-snapshots:
-      enabled: true
+    snapshots:
+      engine: btrfs
       max-snapshots: 14
 
   ep-remote-btrfs-bare:
@@ -81,8 +81,8 @@ sync-endpoints:
   # and as source for step-6 (reads from latest/ snapshot)
   ep-remote-hl:
     volume: stage-remote-hl
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 5
 
   ep-dst:

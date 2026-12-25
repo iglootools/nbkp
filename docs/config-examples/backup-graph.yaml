@@ -45,22 +45,22 @@ sync-endpoints:
   drive-documents:
     volume: drive
     subdir: documents
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 30
 
   drive-repositories:
     volume: drive
     subdir: repositories
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 30
 
   drive-databases:
     volume: drive
     subdir: databases
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 30
 
   nas-documents:

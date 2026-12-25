@@ -6,14 +6,13 @@ from pathlib import Path
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -276,7 +275,7 @@ class TestSyncCheckBtrfs:
                     slug="ep-dst",
                     volume="dst",
                     subdir="not-a-subvol",
-                    btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                    snapshots=SnapshotsConfig(engine="btrfs"),
                 ),
             },
             syncs={
@@ -404,7 +403,7 @@ class TestObserveEndpoints:
         docker_ssh_endpoint: SshEndpoint,
         docker_remote_volume: RemoteVolume,
     ) -> None:
-        hl = HardLinkSnapshotConfig(enabled=True)
+        hl = SnapshotsConfig(engine="hard-link")
         src_vol = LocalVolume(slug="src", path=str(tmp_path / "src"))
         config = Config(
             ssh_endpoints={"test-server": docker_ssh_endpoint},
@@ -413,12 +412,12 @@ class TestObserveEndpoints:
                 "ep-src": SyncEndpoint(
                     slug="ep-src",
                     volume="src",
-                    hard_link_snapshots=hl,
+                    snapshots=hl,
                 ),
                 "ep-dst": SyncEndpoint(
                     slug="ep-dst",
                     volume="dst",
-                    hard_link_snapshots=hl,
+                    snapshots=hl,
                 ),
             },
             syncs={
@@ -452,7 +451,7 @@ class TestObserveEndpoints:
         docker_ssh_endpoint: SshEndpoint,
         docker_remote_volume: RemoteVolume,
     ) -> None:
-        hl = HardLinkSnapshotConfig(enabled=True)
+        hl = SnapshotsConfig(engine="hard-link")
         src_vol = LocalVolume(slug="src", path=str(tmp_path / "src"))
         config = Config(
             ssh_endpoints={"test-server": docker_ssh_endpoint},
@@ -461,12 +460,12 @@ class TestObserveEndpoints:
                 "ep-src": SyncEndpoint(
                     slug="ep-src",
                     volume="src",
-                    hard_link_snapshots=hl,
+                    snapshots=hl,
                 ),
                 "ep-dst": SyncEndpoint(
                     slug="ep-dst",
                     volume="dst",
-                    hard_link_snapshots=hl,
+                    snapshots=hl,
                 ),
             },
             syncs={

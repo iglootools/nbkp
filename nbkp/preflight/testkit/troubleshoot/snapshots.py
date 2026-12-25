@@ -6,11 +6,10 @@ sync.
 """
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
@@ -67,7 +66,7 @@ def _hard_link_endpoint(
         slug=slug,
         volume=volume,
         subdir=subdir,
-        hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+        snapshots=SnapshotsConfig(engine="hard-link"),
     )
 
 
@@ -125,7 +124,7 @@ BTRFS_MOUNT_ISSUES = Scenario(
             slug="dst-btrfs-mount",
             volume="nas-backup",
             subdir="btrfs-mount",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("btrfs-mount-issues", "dst-btrfs-mount"),),
@@ -174,7 +173,7 @@ HARDLINK_ISSUES = Scenario(
         SyncEndpoint(
             slug="dst-hardlink",
             volume="usb-5",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True, max_snapshots=5),
+            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
         ),
     ),
     syncs=(sync_from_laptop("hardlink-issues", "dst-hardlink"),),
@@ -225,7 +224,7 @@ SOURCE_LATEST_MISSING = Scenario(
             # Subdir (not volume root) so it doesn't overlap the other usb-drive
             # source endpoints (hl-stage, src-latest-invalid, …).
             subdir="btrfs-src",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
         SyncEndpoint(slug="dst-src-latest", volume="nas-backup", subdir="src-latest"),
     ),
@@ -566,7 +565,7 @@ FS_TYPE_UNKNOWN = Scenario(
         SyncEndpoint(
             slug="dst-fs-unknown",
             volume="usb-15",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("fs-type-unknown", "dst-fs-unknown"),),
@@ -635,7 +634,7 @@ LATEST_SNAPSHOT_WRITABLE = Scenario(
         SyncEndpoint(
             slug="dst-latest-writable",
             volume="usb-16",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     ),
     syncs=(sync_from_laptop("latest-snapshot-writable", "dst-latest-writable"),),

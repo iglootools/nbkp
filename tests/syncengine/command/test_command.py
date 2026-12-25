@@ -7,12 +7,11 @@ from collections.abc import Callable
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     CommandSyncConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
     Volume,
@@ -75,13 +74,13 @@ def test_snapshots_are_read_from_latest_and_written_through_staging() -> None:
             slug="in",
             volume="v",
             subdir="in",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         ),
         destination=SyncEndpoint(
             slug="out",
             volume="v",
             subdir="out",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="btrfs"),
         ),
     )
     cmd = build_command(_SYNC, config, resolved_endpoints={})

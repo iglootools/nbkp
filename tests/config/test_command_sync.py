@@ -90,14 +90,14 @@ def test_endpoints_on_two_hosts_are_refused(source: str, destination: str) -> No
 
 
 def test_a_hard_link_destination_is_refused() -> None:
-    raw = _raw({"destination": "out"}, **{"hard-link-snapshots": {"enabled": True}})
+    raw = _raw({"destination": "out"}, snapshots={"engine": "hard-link"})
     [(kind, message)] = _problems(raw)
     assert kind == ConfigValidationErrorKind.HARD_LINK_DESTINATION
     assert "'out'" in message
 
 
 def test_a_hard_link_source_is_accepted() -> None:
-    raw = _raw({"source": "out"}, **{"hard-link-snapshots": {"enabled": True}})
+    raw = _raw({"source": "out"}, snapshots={"engine": "hard-link"})
     assert Config.model_validate(raw).syncs["s"].source == "out"
 
 

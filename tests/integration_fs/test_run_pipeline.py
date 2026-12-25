@@ -11,9 +11,9 @@ from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
     Volume,
 )
@@ -43,8 +43,8 @@ def _config(tmp_path: Path, max_snapshots: int | None = None) -> Config:
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                hard_link_snapshots=HardLinkSnapshotConfig(
-                    enabled=True,
+                snapshots=SnapshotsConfig(
+                    engine="hard-link",
                     max_snapshots=max_snapshots,
                 ),
             ),

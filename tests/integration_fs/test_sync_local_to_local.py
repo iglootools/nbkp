@@ -1,13 +1,12 @@
 """Integration tests: local-to-local sync (no Docker needed)."""
 
 from pathlib import Path
-from typing import Any
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.syncengine.rsync.command import run_rsync
@@ -18,7 +17,7 @@ def _make_local_config(
     dst_path: str,
     src_subdir: str | None = None,
     dst_subdir: str | None = None,
-    btrfs_snapshots: BtrfsSnapshotConfig | None = None,
+    snapshots: SnapshotsConfig | None = None,
 ) -> tuple[RsyncSyncConfig, Config]:
     src_vol = LocalVolume(slug="src", path=src_path)
     dst_vol = LocalVolume(slug="dst", path=dst_path)
@@ -27,14 +26,12 @@ def _make_local_config(
         volume="src",
         subdir=src_subdir,
     )
-    ep_dst_kwargs: dict[str, Any] = {
-        "slug": "ep-dst",
-        "volume": "dst",
-        "subdir": dst_subdir,
-    }
-    if btrfs_snapshots is not None:
-        ep_dst_kwargs["btrfs_snapshots"] = btrfs_snapshots
-    ep_dst = SyncEndpoint(**ep_dst_kwargs)
+    ep_dst = SyncEndpoint(
+        slug="ep-dst",
+        volume="dst",
+        subdir=dst_subdir,
+        snapshots=snapshots,
+    )
     sync = RsyncSyncConfig(
         slug="test-sync",
         source="ep-src",

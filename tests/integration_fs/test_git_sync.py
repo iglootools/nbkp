@@ -22,8 +22,8 @@ from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
     GitSyncConfig,
-    HardLinkSnapshotConfig,
     LocalVolume,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.sync import RunOptions, SyncFailureKind, SyncResult, SyncWarningKind
@@ -70,7 +70,7 @@ def _config(tmp_path: Path, sync: GitSyncConfig, *, hard_links: bool = False) ->
                 slug="mirrors",
                 volume="v",
                 subdir="mirrors",
-                hard_link_snapshots=HardLinkSnapshotConfig(enabled=hard_links),
+                snapshots=SnapshotsConfig(engine="hard-link") if hard_links else None,
             ),
         },
         syncs={"s": sync},

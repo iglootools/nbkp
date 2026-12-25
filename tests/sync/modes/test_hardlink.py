@@ -1,6 +1,6 @@
 """Tests for nbkp.sync.modes.hardlink: snapshot dirs, --link-dest, cleanup."""
 
-from nbkp.config import Config, HardLinkSnapshotConfig, RsyncOptions
+from nbkp.config import Config, RsyncOptions, SnapshotsConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.results import SyncFailureKind, SyncOutcome, SyncWarningKind
 from tests.fakes import FakeCommandRunner, FakeRsync, completed
@@ -15,7 +15,7 @@ from tests.sync.runner_helpers import (
 
 def _make_hard_link_config(max_snapshots: int | None = None) -> Config:
     return make_snapshot_config(
-        hard_link=HardLinkSnapshotConfig(enabled=True, max_snapshots=max_snapshots),
+        SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots),
     )
 
 

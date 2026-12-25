@@ -43,7 +43,7 @@ from nbkp.config.protocol.sync import (
     RsyncOptions,
     RsyncSyncConfig,
 )
-from nbkp.config.protocol.sync_endpoint import BtrfsSnapshotConfig, SyncEndpoint
+from nbkp.config.protocol.sync_endpoint import SnapshotsConfig, SyncEndpoint
 from nbkp.config.protocol.volume import (
     LocalVolume,
     LuksEncryptionConfig,
@@ -184,17 +184,18 @@ Providers:
   later lines hold metadata); spaces are kept."""  # noqa: E501 -- a Markdown table row cannot wrap
 
 _SYNC_ENDPOINT_NOTES = """\
-Only one of `btrfs-snapshots` and `hard-link-snapshots` can be enabled per endpoint.
 Each (volume, subdir) pair must be unique across all sync endpoints.
 
-When used as a **source**, enabling snapshots tells rsync to read from the `latest/`
-directory instead of the volume root. When used as a **destination**, enabling snapshots
-activates snapshot creation after each successful sync."""
+`snapshots` turns snapshots on. When the endpoint is a **destination**, each successful
+sync takes one. When it is a **source**, the sync reads from the `latest/` directory
+instead of the endpoint's own directory."""
 
 _SNAPSHOT_NOTES = """\
+Each engine has its own requirements: see [Snapshots](features.md#snapshots).
+
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs-snapshots` | `hard-link-snapshots` |
+| Sync `type` | `btrfs` | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
 | `git`, `github` | yes | yes |
@@ -219,8 +220,8 @@ sync-endpoints:
   drive-files-history:
     volume: drive
     subdir: drive-files-history
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
 
 syncs:
   drive-import:
@@ -792,8 +793,8 @@ def _sync_endpoints_section() -> str:
         ),
         "---",
         _table_section(
-            "`btrfs-snapshots` / `hard-link-snapshots`",
-            BtrfsSnapshotConfig,
+            "`sync-endpoints.<slug>.snapshots`",
+            SnapshotsConfig,
             _SNAPSHOT_NOTES,
         ),
     )

@@ -13,11 +13,10 @@ import pydantic
 import pytest
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
 )
@@ -310,7 +309,7 @@ class TestLatestSymlinkTarget:
         endpoint = SyncEndpoint(
             slug="ep",
             volume="v",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         )
         (tmp_path / "latest").symlink_to(target)
         diag = observe_source_endpoint(endpoint, vol, {}, run=FakeCommandRunner())
@@ -365,7 +364,7 @@ class TestLatestSymlinkTarget:
         endpoint = SyncEndpoint(
             slug="ep",
             volume="data",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         )
         run = FakeCommandRunner().on("readlink", returns=completed(0, "/dev/null\n"))
         diag = observe_source_endpoint(endpoint, vol, resolved, run=run)
@@ -378,7 +377,7 @@ class TestLatestSymlinkTarget:
         endpoint = SyncEndpoint(
             slug="ep",
             volume="data",
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=True),
+            snapshots=SnapshotsConfig(engine="hard-link"),
         )
         # ``latest`` is a symlink (``test -L`` succeeds), but readlink fails.
         run = FakeCommandRunner().on(
@@ -431,8 +430,7 @@ class TestLatestSnapshotReadOnly:
         endpoint = SyncEndpoint(
             slug="ep",
             volume="data",
-            btrfs_snapshots=BtrfsSnapshotConfig(enabled=btrfs),
-            hard_link_snapshots=HardLinkSnapshotConfig(enabled=not btrfs),
+            snapshots=SnapshotsConfig(engine="btrfs" if btrfs else "hard-link"),
         )
         return observe_destination_endpoint(
             endpoint,
@@ -532,7 +530,7 @@ class TestFsTypeUnknown:
             SyncEndpoint(
                 slug="ep",
                 volume="dst",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             ),
             vol_status,
             DestinationEndpointDiagnostics(

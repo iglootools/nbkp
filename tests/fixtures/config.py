@@ -4,12 +4,11 @@ from collections.abc import Sequence
 from typing import TypedDict, Unpack
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RsyncOptions,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
     Volume,
@@ -33,10 +32,8 @@ def two_volume_config(
     ssh_endpoints: Sequence[SshEndpoint] = (),
     src_subdir: str | None = None,
     dst_subdir: str | None = None,
-    src_btrfs: BtrfsSnapshotConfig | None = None,
-    src_hard_link: HardLinkSnapshotConfig | None = None,
-    dst_btrfs: BtrfsSnapshotConfig | None = None,
-    dst_hard_link: HardLinkSnapshotConfig | None = None,
+    src_snapshots: SnapshotsConfig | None = None,
+    dst_snapshots: SnapshotsConfig | None = None,
     **sync_fields: Unpack[SyncFields],
 ) -> tuple[RsyncSyncConfig, Config]:
     """
@@ -63,15 +60,13 @@ def two_volume_config(
                 slug="ep-src",
                 volume="src",
                 subdir=src_subdir,
-                btrfs_snapshots=src_btrfs or BtrfsSnapshotConfig(),
-                hard_link_snapshots=src_hard_link or HardLinkSnapshotConfig(),
+                snapshots=src_snapshots,
             ),
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
                 subdir=dst_subdir,
-                btrfs_snapshots=dst_btrfs or BtrfsSnapshotConfig(),
-                hard_link_snapshots=dst_hard_link or HardLinkSnapshotConfig(),
+                snapshots=dst_snapshots,
             ),
         },
         syncs={slug: sync},

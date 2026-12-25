@@ -9,12 +9,11 @@ from rich.console import Console, RenderableType
 
 from nbkp.cli import app
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     CommandSyncConfig,
     Config,
-    HardLinkSnapshotConfig,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.config.testkit import write_config
@@ -140,14 +139,14 @@ def _chain_config() -> Config:
                 slug="server-docs",
                 volume="server",
                 subdir="docs",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True, max_snapshots=10),
+                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
             ),
             "usb-docs": SyncEndpoint(
                 slug="usb-docs",
                 volume="usb",
                 subdir="docs",
-                hard_link_snapshots=HardLinkSnapshotConfig(
-                    enabled=True,
+                snapshots=SnapshotsConfig(
+                    engine="hard-link",
                     max_snapshots=5,
                 ),
             ),

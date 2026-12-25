@@ -37,8 +37,8 @@ sync-endpoints:
   nas-photos:
     volume: nas-backups
     subdir: photos
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 30
 
   nas-documents:
@@ -47,8 +47,8 @@ sync-endpoints:
 
   usb-documents:
     volume: usb-drive
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 10
 
 syncs:

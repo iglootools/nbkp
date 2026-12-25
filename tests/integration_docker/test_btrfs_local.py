@@ -21,10 +21,10 @@ import pytest
 from docker.types import Mount
 
 from nbkp.config import (
-    BtrfsSnapshotConfig,
     Config,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotsConfig,
     SyncEndpoint,
 )
 from nbkp.remote.testkit.docker import check_docker
@@ -62,7 +62,7 @@ def _make_btrfs_config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                btrfs_snapshots=BtrfsSnapshotConfig(enabled=True),
+                snapshots=SnapshotsConfig(engine="btrfs"),
             ),
         },
         syncs={

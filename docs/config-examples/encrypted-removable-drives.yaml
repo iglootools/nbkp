@@ -38,8 +38,8 @@ sync-endpoints:
   seagate-photos:
     volume: seagate8tb
     subdir: photos
-    hard-link-snapshots:
-      enabled: true
+    snapshots:
+      engine: hard-link
       max-snapshots: 30
 
   iomega-photos:
