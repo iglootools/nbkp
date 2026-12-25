@@ -381,12 +381,14 @@ syncs:
     type: github
     service: github-samidalouche
     owners: [samidalouche]
+    layout: flat
     destination: rocketnano1tb-backups-github-samidalouche
 
   github-iglootools-to-rocketnano1tb:
     type: github
     service: github-iglootools
     owners: [iglootools]
+    layout: flat
     destination: rocketnano1tb-backups-github-iglootools
 
   # rocketnano1tb
