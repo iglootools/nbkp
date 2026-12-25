@@ -22,6 +22,7 @@ from nbkp.sh.quoting import (
     PID,
     SNAP,
     SNAPSHOT_TS,
+    ZFS_DATASET,
     format_command,
     quote,
     quote_args,
@@ -35,6 +36,7 @@ from nbkp.snapshotengine.directories import (
     build_rm_tree_args,
 )
 from nbkp.snapshotengine.reflink import engine as reflink
+from nbkp.snapshotengine.zfs import engine as zfs
 from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
     build_rsync_command,
@@ -82,6 +84,13 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                     "Reflink snapshot (skip if dry-run)",
                     _reflink_snapshot_block(spec),
                 ),
+                Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
+                *prune,
+            )
+        case "zfs":
+            return (
+                Step("Rsync", _rsync_block(spec, STAGING_DIR)),
+                Step("ZFS snapshot (skip if dry-run)", _zfs_snapshot_block(spec)),
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
@@ -364,6 +373,17 @@ def _reflink_snapshot_block(spec: SyncSpec) -> str:
     return _new_snapshot_block(spec, f"{mkdir}\n{clone} || {discard}")
 
 
+def _zfs_snapshot_block(spec: SyncSpec) -> str:
+    snap = _on_dst(spec, zfs.build_create_snapshot_args(ZFS_DATASET, SNAPSHOT_TS))
+    return _new_snapshot_block(spec, f"{_zfs_dataset_line(spec)}\n{snap}")
+
+
+def _zfs_dataset_line(spec: SyncSpec) -> str:
+    """Read the dataset at ``staging/``; ``set -e`` stops when there is none."""
+    name = _on_dst(spec, zfs.build_dataset_name_args(spec.staging_dir))
+    return f"NBKP_DATASET=$({name})"
+
+
 def _new_snapshot_block(spec: SyncSpec, commands: str) -> str:
     """Name the new snapshot, check that it comes after latest, and take it."""
     return "\n".join(
@@ -423,6 +443,11 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
             return [
                 _on_dst(spec, ["btrfs", "property", "set", path, "ro", "false"]),
                 f"{delete} || {{ {restore} || {left_writable}; false; }}",
+            ]
+        case "zfs":
+            return [
+                _zfs_dataset_line(spec),
+                _on_dst(spec, zfs.build_delete_snapshot_args(ZFS_DATASET, SNAP)),
             ]
         case _:
             return [_rm_snapshot(spec, SNAP)]

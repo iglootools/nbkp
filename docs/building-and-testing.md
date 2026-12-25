@@ -37,6 +37,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests (CI job 1/3) |
 | `mise run ci-test-docker` | Run the Docker integration tests (CI job 2/3) |
 | `mise run ci-test-e2e` | Run the end-to-end Docker tests (CI job 3/3) |
+| `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
@@ -101,6 +102,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-unit` | Run the unit tests: tests/ |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
 | `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
+| `mise run zfs-tests` | Run the ZFS tests, tests/integration\_zfs/, on a Linux with ZFS where sudo asks for no password |
 
 <!-- END TASKS -->
 

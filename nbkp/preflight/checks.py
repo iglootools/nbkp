@@ -524,6 +524,7 @@ def _compute_tool_needs(
         has_rsync_syncs=not host_syncs
         or any(isinstance(sync, RsyncSyncConfig) for sync in host_syncs),
         has_btrfs_endpoints=bool(btrfs_volumes),
+        has_zfs_endpoints=any(ep.snapshot_mode == "zfs" for ep in endpoints),
         has_snapshot_endpoints=any(ep.snapshot_mode != "none" for ep in endpoints),
         has_mount_volumes=bool(mount_volumes),
         # A mount-managed volume backing a btrfs-snapshot endpoint is on

@@ -4,6 +4,8 @@ Fixes for source and destination endpoint errors and warnings.
 Sentinels, directories, snapshot layouts and ``latest``.
 """
 
+from rich.padding import Padding
+
 from nbkp.config import (
     LocalVolume,
     RemoteVolume,
@@ -17,6 +19,7 @@ from nbkp.fsprotocol import (
     SNAPSHOTS_DIR,
     SOURCE_SENTINEL,
     STAGING_DIR,
+    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.preflight.output.remediation.common import (
     FIX,
@@ -83,8 +86,12 @@ def format_source_endpoint_error_fix(
         case SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND:
             # Endpoint dir is expected to be user-writable by this point
             # (fixed via NOT_WRITABLE if needed), so a plain mkdir suffices
-            # regardless of snapshot backend.
-            return mkdir_lines(src_vol, f"{path}/{SNAPSHOTS_DIR}", ctx)
+            # regardless of snapshot backend, except ZFS's, which is a link.
+            return (
+                _zfs_link_lines(src_vol, path, ctx)
+                if endpoint.snapshot_mode == "zfs"
+                else mkdir_lines(src_vol, f"{path}/{SNAPSHOTS_DIR}", ctx)
+            )
         case SourceEndpointErrorKind.VOLUME_INACTIVE:
             return [format_line(FIX, "Fix the volume errors reported above.")]
 
@@ -110,6 +117,17 @@ def format_destination_endpoint_error_fix(
             | DestinationEndpointErrorKind.VOLUME_INACTIVE
         ):
             return _destination_layout_fix(error, dst_vol, path, endpoint.slug, ctx)
+        case (
+            DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET
+            | DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN
+            | DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING
+            | DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK
+        ):
+            return _zfs_fix(error, dst_vol, path, ctx)
+        case DestinationEndpointErrorKind.STAGING_NOT_FOUND if (
+            endpoint.snapshot_mode == "zfs"
+        ):
+            return _zfs_create_lines(dst_vol, path, ctx)
         case _:
             return _destination_snapshot_backend_fix(
                 error,
@@ -224,6 +242,130 @@ def _destination_layout_fix(
             return latest_unreadable_fix(vol, path, ctx)
         case _:
             return [format_line(FIX, "Fix the volume errors reported above.")]
+
+
+# The names a fix cannot know: which pool to use is the user's choice.
+_DATASET = "<pool>/<dataset>"
+_ZFS_USER = "<user>"
+
+
+def _zfs_fix(
+    error: DestinationEndpointErrorKind,
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the fixes for a destination with ZFS snapshots."""
+    staging = f"{path}/{STAGING_DIR}"
+    match error:
+        case DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET:
+            return [
+                format_line(
+                    FIX,
+                    f"No ZFS dataset is mounted at the destination {STAGING_DIR}/ (",
+                    staging,
+                    "). If it has one, mount it: its pool may not be imported, or its"
+                    " encryption key not loaded. Otherwise, move the directory aside"
+                    " and create the dataset:",
+                ),
+                _command(["mv", staging, f"{staging}.old"], vol, ctx),
+                *_zfs_create_lines(vol, path, ctx),
+                format_line(
+                    FIX,
+                    "On another filesystem, set another `engine` in the endpoint's"
+                    " `snapshots`.",
+                ),
+            ]
+        case DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN:
+            return [
+                format_line(
+                    FIX,
+                    "ZFS must keep the .zfs directory of ",
+                    staging,
+                    " hidden: visible, a sync would try to delete it, and disabled,"
+                    " nobody could read the snapshots. Hide it:",
+                ),
+                _command(["sudo", "zfs", "set", "snapdir=hidden", _DATASET], vol, ctx),
+                _dataset_name_line(vol, staging, ctx),
+            ]
+        case DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "The user nbkp runs as may not snapshot the dataset at ",
+                    staging,
+                    ", or not delete its snapshots. Allow it to:",
+                ),
+                _zfs_allow_line(vol, ctx),
+                _dataset_name_line(vol, staging, ctx),
+            ]
+        case _:
+            return _zfs_link_lines(vol, path, ctx)
+
+
+def _zfs_create_lines(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    staging = f"{path}/{STAGING_DIR}"
+    mountpoint = f"mountpoint={staging}"
+    return [
+        _command(["sudo", "zfs", "create", "-o", mountpoint, _DATASET], vol, ctx),
+        _command(["sudo", "chown", "<user>:<group>", staging], vol, ctx),
+        _zfs_allow_line(vol, ctx),
+    ]
+
+
+def _zfs_allow_line(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Padding:
+    permissions = "snapshot,destroy,mount"
+    return _command(
+        ["sudo", "zfs", "allow", _ZFS_USER, permissions, _DATASET],
+        vol,
+        ctx,
+    )
+
+
+def _dataset_name_line(
+    vol: LocalVolume | RemoteVolume,
+    staging: str,
+    ctx: TroubleshootContext,
+) -> Padding:
+    command = ["zfs", "list", "-H", "-o", "name", staging]
+    return format_line(
+        FIX,
+        "Its name is what this prints: ",
+        wrap_cmd(command, vol, ctx.resolved_endpoints),
+    )
+
+
+def _zfs_link_lines(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    snapshots = f"{path}/{SNAPSHOTS_DIR}"
+    return [
+        format_line(
+            FIX,
+            "With ZFS snapshots, ",
+            snapshots,
+            " is a symlink to where ZFS shows them. If it is a directory, move it"
+            " aside first. Create the link:",
+        ),
+        _command(["ln", "-sfn", ZFS_SNAPSHOTS_TARGET, snapshots], vol, ctx),
+    ]
+
+
+def _command(
+    args: list[str],
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Padding:
+    return format_command(wrap_cmd(args, vol, ctx.resolved_endpoints))
 
 
 def _destination_snapshot_backend_fix(

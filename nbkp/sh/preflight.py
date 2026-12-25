@@ -32,6 +32,8 @@ from nbkp.fsprotocol import (
     UNSEARCHABLE_EXIT,
     VOLUME_SENTINEL,
     XFS_REFLINK_DISABLED_SCRIPT,
+    ZFS_PERMISSIONS_MISSING_SCRIPT,
+    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.sh.commands import (
     BROKEN,
@@ -50,6 +52,7 @@ from nbkp.sh.spec import SyncSpec
 _BTRFS_TOOLS = ("btrfs", "stat", "findmnt", "readlink", "ls", "ln")
 _HARD_LINK_TOOLS = ("stat", "readlink", "ls", "ln", "mkdir", "rm")
 _REFLINK_TOOLS = (*_HARD_LINK_TOOLS, "cp")
+_ZFS_TOOLS = ("zfs", "stat", "readlink", "ls", "ln")
 
 
 def build_preflight_block(spec: SyncSpec) -> str:
@@ -265,6 +268,19 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
                     spec,
                 ),
             ]
+        case "zfs":
+            return [
+                *_tool_checks(_ZFS_TOOLS, spec),
+                *_staging_checks(spec),
+                *_zfs_checks(spec),
+                *_latest_checks(
+                    spec.dst_vol,
+                    spec.dst_path,
+                    "destination",
+                    "NBKP_DST_LATEST",
+                    spec,
+                ),
+            ]
         case "none":
             return []
 
@@ -397,6 +413,44 @@ def _reflink_support_checks(spec: SyncSpec) -> list[str]:
         guard(
             f'[ "$NBKP_DST_FS_TYPE" != xfs ] || ! {xfs_disabled}',
             f"{message}: it was formatted without them",
+            BROKEN,
+        ),
+    ]
+
+
+def _zfs_checks(spec: SyncSpec) -> list[str]:
+    """Check the dataset at ``staging/`` and the link to its snapshots, as in run."""
+    vol, resolved = spec.dst_vol, spec.resolved_endpoints
+    staging = spec.staging_dir
+    snapdir = output_of(vol, ["zfs", "list", "-H", "-o", "snapdir", staging], resolved)
+    is_root = _test(vol, ["-d", f"{spec.dst_path}/{ZFS_SNAPSHOTS_TARGET}"], spec)
+    permissions_missing = vol_cmd(
+        vol,
+        ["sh", "-c", ZFS_PERMISSIONS_MISSING_SCRIPT, "sh", staging],
+        resolved,
+    )
+    link = output_of(vol, ["readlink", spec.snapshots_dir], resolved)
+    return [
+        f"NBKP_DST_SNAPDIR={snapdir}",
+        guard(
+            f'[ "$NBKP_DST_SNAPDIR" = disabled ] || {is_root}',
+            f"destination {STAGING_DIR}/ is not a mounted ZFS dataset ({staging})",
+            BROKEN,
+        ),
+        guard(
+            '[ "$NBKP_DST_SNAPDIR" = hidden ]',
+            f"snapdir of the ZFS dataset at {staging} is not hidden",
+            BROKEN,
+        ),
+        guard(
+            f"! {permissions_missing}",
+            f"ZFS permissions missing on the dataset at {staging}",
+            BROKEN,
+        ),
+        guard(
+            f"[ {link} = {ZFS_SNAPSHOTS_TARGET} ]",
+            f"destination {SNAPSHOTS_DIR} is not a symlink to {ZFS_SNAPSHOTS_TARGET}"
+            f" ({spec.snapshots_dir})",
             BROKEN,
         ),
     ]

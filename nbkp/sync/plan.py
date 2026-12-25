@@ -38,6 +38,7 @@ from nbkp.snapshotengine.common import (
 )
 from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
 from nbkp.snapshotengine.reflink import engine as reflink
+from nbkp.snapshotengine.zfs import engine as zfs
 from nbkp.syncengine.command.command import build_command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror as git
@@ -51,6 +52,9 @@ from nbkp.syncengine.rsync.command import (
 
 PLANNED_SNAPSHOT_NAME = "<timestamp>"
 """Stands for the new snapshot's name, which the clock gives when the run takes it."""
+
+PLANNED_DATASET = "<dataset>"
+"""Stands for the ZFS dataset of ``staging/`` when preflight could not read its name."""
 
 
 class SyncStepKind(StrEnum):
@@ -220,6 +224,17 @@ def plan_sync(
             )
             steps = (
                 SyncStep(SyncStepKind.CLEANUP_ORPHANS),
+                transfer(TransferTarget.STAGING, STAGING_DIR),
+                SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
+                update_latest,
+                *prunes,
+            )
+        case "zfs":
+            create = zfs.build_create_snapshot_args(
+                status.destination_zfs_dataset or PLANNED_DATASET,
+                PLANNED_SNAPSHOT_NAME,
+            )
+            steps = (
                 transfer(TransferTarget.STAGING, STAGING_DIR),
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,

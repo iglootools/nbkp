@@ -60,6 +60,10 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     STAGING_NOT_FOUND = "staging-not-found"
     STAGING_NOT_BTRFS_SUBVOLUME = "staging-not-btrfs-subvolume"
     STAGING_NOT_WRITABLE = "staging-not-writable"
+    STAGING_NOT_ZFS_DATASET = "staging-not-zfs-dataset"
+    ZFS_SNAPDIR_NOT_HIDDEN = "zfs-snapdir-not-hidden"
+    ZFS_PERMISSIONS_MISSING = "zfs-permissions-missing"
+    SNAPSHOTS_NOT_ZFS_LINK = "snapshots-not-zfs-link"
 
     # Capability-gated: probed at volume level, error because endpoint config
     # requires the capability.
@@ -139,6 +143,28 @@ class StagingDiagnostics(BaseModel):
     """``None`` when staging does not exist."""
 
 
+class ZfsDiagnostics(BaseModel):
+    """
+    What ZFS snapshots need of a destination, beyond a writable ``staging/``.
+
+    Present only when the endpoint has ZFS snapshots, ``staging/`` exists, and the host
+    has the ``zfs`` tool.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    dataset: str | None = None
+    """The dataset that holds ``staging/``; ``None`` when it is not on ZFS."""
+    snapdir: str | None = None
+    """That dataset's ``snapdir`` property: whether ``.zfs/`` is ``hidden``,
+    ``visible`` or ``disabled``."""
+    is_dataset_root: bool = False
+    """Whether ``staging/`` holds ``.zfs/snapshot/``, which only the directory a dataset
+    is mounted at has. Always ``False`` when ``snapdir`` is ``disabled``."""
+    permissions_missing: bool = False
+    """Whether the user is known to lack a permission nbkp needs on the dataset."""
+
+
 class SnapshotDirsDiagnostics(BaseModel):
     """
     Snapshot directory diagnostics, whichever engine takes the snapshots.
@@ -150,7 +176,11 @@ class SnapshotDirsDiagnostics(BaseModel):
 
     exists: bool
     writable: bool | None = None
-    """``None`` when snapshots dir does not exist."""
+    """``None`` when snapshots dir does not exist, and with ZFS snapshots, which
+    nothing writes to."""
+    links_to_zfs: bool | None = None
+    """Whether it is a symlink to where ZFS shows the snapshots of ``staging/``.
+    ``None`` when the endpoint has another snapshot engine."""
 
 
 class SourceEndpointDiagnostics(BaseModel):
@@ -193,6 +223,7 @@ class DestinationEndpointDiagnostics(BaseModel):
     else was probed: every other field keeps its default."""
     endpoint_writable: bool
     staging: StagingDiagnostics | None = None
+    zfs: ZfsDiagnostics | None = None
     snapshot_dirs: SnapshotDirsDiagnostics | None = None
     latest: LatestSymlinkState | None = None
     latest_snapshot_readonly: bool | None = None
@@ -428,6 +459,8 @@ def _destination_snapshot_backend_ep_errors(
             return _hardlink_destination_ep_errors(diag, caps, host_tools)
         case "reflink":
             return _reflink_destination_ep_errors(diag, caps, host_tools)
+        case "zfs":
+            return _zfs_destination_ep_errors(diag, host_tools)
         case "none":
             return []
 
@@ -526,6 +559,45 @@ def _reflink_destination_ep_errors(
             return [DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT]
         case _:
             return [*_staging_ep_errors(diag), *_snapshot_dirs_ep_errors(diag)]
+
+
+def _zfs_destination_ep_errors(
+    diag: DestinationEndpointDiagnostics,
+    host_tools: HostToolCapabilities | None,
+) -> list[DestinationEndpointErrorKind]:
+    """
+    Return the errors of a destination with ZFS snapshots.
+
+    A missing ``zfs`` tool is reported at the SSH endpoint level. The volume's own
+    filesystem is not checked: what counts is that ``staging/`` is a dataset.
+    """
+    if host_tools is None or not (host_tools.has_zfs and host_tools.has_stat):
+        return []
+    links = diag.snapshot_dirs is not None and diag.snapshot_dirs.links_to_zfs is True
+    return [
+        *_staging_ep_errors(diag),
+        *(_zfs_dataset_ep_errors(diag.zfs) if diag.zfs is not None else []),
+        *([] if links else [DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK]),
+    ]
+
+
+def _zfs_dataset_ep_errors(zfs: ZfsDiagnostics) -> list[DestinationEndpointErrorKind]:
+    if zfs.dataset is None or (zfs.snapdir != "disabled" and not zfs.is_dataset_root):
+        # The other properties are then those of a dataset above.
+        return [DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET]
+    else:
+        return [
+            *(
+                [DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN]
+                if zfs.snapdir != "hidden"
+                else []
+            ),
+            *(
+                [DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING]
+                if zfs.permissions_missing
+                else []
+            ),
+        ]
 
 
 def _hardlink_support_ep_errors(

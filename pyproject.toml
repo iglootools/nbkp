@@ -352,7 +352,7 @@ type = "layers"
 # Keeps each engine readable, and removable, on its own: they share only the modules
 # below them. Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.snapshotengine"]
-layers = ["engines", "btrfs | hardlink | reflink", "directories", "output", "common", "errors"]
+layers = ["engines", "btrfs | hardlink | reflink | zfs", "directories", "output", "common", "errors"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -493,7 +493,7 @@ apt-packages = []
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
-ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/"]
+ignore = ["tests/e2e_docker/", "tests/integration_docker/", "tests/integration_fs/", "tests/integration_zfs/"]
 quick = true
 
 [tool.iglootools.test.suites.integration-fs]

@@ -27,7 +27,10 @@ class SshEndpointErrorKind(enum.StrEnum):
     # Needed when any endpoint on this host has btrfs snapshots
     BTRFS_NOT_FOUND = "btrfs-not-found"
 
-    # Needed when any endpoint on this host has btrfs or hardlink snapshots
+    # Needed when any endpoint on this host has ZFS snapshots
+    ZFS_NOT_FOUND = "zfs-not-found"
+
+    # Needed when any endpoint on this host has snapshots
     STAT_NOT_FOUND = "stat-not-found"
 
     # Needed when any endpoint on this host has btrfs snapshots,
@@ -87,9 +90,11 @@ class SshEndpointToolNeeds:
     runs something else."""
     has_btrfs_endpoints: bool = False
     """Any sync endpoint on a volume using this host has btrfs snapshots."""
+    has_zfs_endpoints: bool = False
+    """Any sync endpoint on a volume using this host has ZFS snapshots."""
     has_snapshot_endpoints: bool = False
-    """Any sync endpoint on a volume using this host has btrfs or hardlink
-    snapshots (stat is needed for both)."""
+    """Any sync endpoint on a volume using this host has snapshots (stat is needed
+    whatever the engine)."""
     has_mount_volumes: bool = False
     """Any volume on this host has mount config (needs udisks tools)."""
     has_btrfs_mount: bool = False
@@ -107,6 +112,7 @@ class HostToolCapabilities(BaseModel):
     has_btrfs: bool
     has_stat: bool
     has_findmnt: bool
+    has_zfs: bool = False
     missing_programs: tuple[str, ...] = ()
     """The programs that syncs on this host say they need, and that it lacks."""
 
@@ -255,6 +261,11 @@ def _ssh_snapshot_tool_errors(
         *(
             [SshEndpointErrorKind.BTRFS_NOT_FOUND]
             if needs.has_btrfs_endpoints and not tools.has_btrfs
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.ZFS_NOT_FOUND]
+            if needs.has_zfs_endpoints and not tools.has_zfs
             else []
         ),
         *(

@@ -137,6 +137,14 @@ class SyncStatus(BaseModel):
     """What the service it talks to said when it refused."""
 
     @property
+    def destination_zfs_dataset(self) -> str | None:
+        """Return the ZFS dataset the destination snapshots, if preflight read it."""
+        endpoint = self.destination_endpoint_status
+        diagnostics = endpoint.diagnostics if endpoint is not None else None
+        zfs = diagnostics.zfs if diagnostics is not None else None
+        return zfs.dataset if zfs is not None else None
+
+    @property
     def endpoint_statuses(
         self,
     ) -> tuple[SourceEndpointStatus | DestinationEndpointStatus, ...]:

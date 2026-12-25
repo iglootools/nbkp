@@ -137,7 +137,7 @@ run and unmounts and locks it afterwards. See
 ### Sync Endpoint
 
 *A specific directory inside a volume*: a `(volume, subdir)` pair plus an
-optional **snapshot mode** (`btrfs`, `reflink` or `hard-link`).
+optional **snapshot mode** (`btrfs`, `zfs`, `reflink` or `hard-link`).
 
 Sync endpoints are the nodes of the backup graph. Two invariants keep that graph
 unambiguous:
@@ -365,13 +365,13 @@ copies, each a complete browsable directory tree:
     2026-03-05T10:00:00.000Z/
 ```
 
-Three interchangeable engines trade portability against efficiency:
+Four interchangeable engines trade portability against efficiency:
 
-| | **btrfs** | **reflink** | **hard-link** |
-|---|---|---|---|
-| Filesystem | btrfs only | xfs, btrfs, and apfs on a local macOS volume | any with hard links (ext4, xfs, btrfs, … — not FAT/exFAT) |
-| Mechanism | rsync into a `staging` subvolume, then an atomic read-only copy-on-write snapshot | rsync into a `staging` directory, then a copy of it whose files share their data with the originals (`cp --reflink`) | rsync into a new directory, hard-linking unchanged files to the previous snapshot (`--link-dest`) |
-| Cost of an unchanged file | shared blocks | shared blocks, and an inode | a hard link (one inode, no data) |
+| | **btrfs** | **zfs** | **reflink** | **hard-link** |
+|---|---|---|---|---|
+| Filesystem | btrfs only | zfs only | xfs, btrfs, and apfs on a local macOS volume | any with hard links (ext4, xfs, btrfs, … — not FAT/exFAT) |
+| Mechanism | rsync into a `staging` subvolume, then an atomic read-only copy-on-write snapshot | rsync into a `staging` dataset, then an atomic read-only snapshot of it | rsync into a `staging` directory, then a copy of it whose files share their data with the originals (`cp --reflink`) | rsync into a new directory, hard-linking unchanged files to the previous snapshot (`--link-dest`) |
+| Cost of an unchanged file | shared blocks | shared blocks | shared blocks, and an inode | a hard link (one inode, no data) |
 
 Concepts common to all:
 

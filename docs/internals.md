@@ -38,6 +38,7 @@ graph, see [Architecture](./architecture.md).
   - [rclone syncs](#rclone-syncs-1)
   - [Database syncs](#database-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
+  - [ZFS snapshot operations](#zfs-snapshot-operations)
   - [Reflink snapshot operations](#reflink-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
@@ -68,12 +69,49 @@ name.
     2026-03-06T14:30:00.000Z/
     2026-03-05T10:00:00.000Z/
     ...
-  staging/         (btrfs and reflink — what the sync writes to)
+  staging/         (all but hard-link — what the sync writes to)
 ```
+
+#### Which engine for which filesystem
+
+| Filesystem | Engine | Why |
+|---|---|---|
+| btrfs | `btrfs` | Atomic, read-only snapshots a normal user can take and delete |
+| ZFS on Linux | `zfs` | The same, once root has delegated the permissions |
+| XFS | `reflink` | It has no snapshots of its own, but can clone files |
+| APFS, on a local macOS volume | `reflink` | Its own snapshots cover a whole volume, not a directory |
+| ext4 and others with hard links | `hard-link` | It needs nothing else of the filesystem |
+| bcachefs | none of its own, `hard-link` works | It is no longer in the kernel, and most distributions do not package it: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+| LVM thin volumes | that of the filesystem on them | A snapshot is a block device to mount, of the whole volume: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+
+#### How each engine works
 
 **Btrfs flow** — Rsync writes to a `staging/` subvolume. After a successful
 sync, a read-only btrfs snapshot is created at `snapshots/{timestamp}`, and the
 `latest` symlink is updated.
+
+**ZFS flow** — `staging/` is a dataset of its own, mounted there, and Rsync
+writes to it. After a successful sync, `zfs snapshot` takes a read-only snapshot
+of it, named by the timestamp, and `latest` is updated.
+
+- **`snapshots` is a symlink** to `staging/.zfs/snapshot`, the only place where
+  ZFS shows the snapshots of a dataset. Everything that reads snapshots,
+  `latest` included, then finds them where the other engines put theirs. ZFS
+  mounts each one when something first reads it, and unmounts it later by
+  itself.
+- **The dataset is looked up from `staging/`** (`zfs list`) each time, so the
+  configuration does not name it. When none is mounted there, `zfs list` answers
+  with the one above, whose snapshots would be the wrong ones. So preflight
+  requires `staging/.zfs/snapshot`, which only the root of a dataset has.
+- **`snapdir` must stay `hidden`,** its default. `visible`, a sync that deletes
+  what the source does not have would try to delete `.zfs`. `disabled`, the
+  snapshots could not be read.
+- **No root:** `zfs allow` delegates `snapshot`, `destroy` and `mount`. Without
+  `mount`, ZFS refuses to destroy a snapshot. Preflight reports a permission
+  that nobody has. It accepts what it cannot be sure of, such as a permission
+  set or another user's, and the snapshot then fails with ZFS's own message.
+- **A snapshot in use is not deleted,** for instance when a shell is in it:
+  pruning records a warning, and the next run tries again.
 
 **Reflink flow** — Rsync writes to a `staging/` directory. After a successful
 sync, `cp` clones it into a new `snapshots/{timestamp}/` directory: the files
@@ -142,9 +180,9 @@ behind. Which directories count as orphans depends on `latest`:
   `latest` points to `/dev/null`, fails the sync when a removal fails, and skips
   the cleanup when it cannot read `latest`.
 
-Btrfs snapshots need no orphan cleanup. A snapshot is created atomically from a
-complete sync to `staging/`: a failed sync leaves `staging/` partial, but never
-creates a snapshot directory.
+Btrfs and ZFS snapshots need no orphan cleanup. A snapshot is created atomically
+from a complete sync to `staging/`: a failed sync leaves `staging/` partial, but
+never creates a snapshot directory.
 
 **Snapshots only move forward** — A new snapshot must be named after the one
 `latest` designates. Otherwise `latest` would move back in time, and the next
@@ -154,7 +192,7 @@ orphan cleanup would remove every complete snapshot newer than it.
   writing, and `latest` stays where it was. The name comes before it when the
   clock is behind (a host whose clock NTP has not set yet, a manual change). It
   equals it when two runs fall within the same name resolution.
-- **The failure** is `mkdir` for hard-link, `snapshot` for btrfs and reflink.
+- **The failure** is `mkdir` for hard-link, `snapshot` for the others.
 - **A dry run applies the check too,** since it only reads `latest`, so it fails
   where the real run would. The generated script applies the same rule.
 
@@ -243,7 +281,7 @@ older snapshot too, without an error.
 - **The way around it** is a plain endpoint and an rsync sync from there into
   the snapshots. It costs one more full copy, so nbkp leaves the choice to the
   user rather than do it unasked.
-- **Btrfs and reflink snapshots have no such limit.** The tool works in
+- **Btrfs, ZFS and reflink snapshots have no such limit.** The tool works in
   `staging/`, and a snapshot shares blocks, not files: an edit in `staging/`
   writes new blocks and leaves the snapshots as they were.
 
@@ -286,13 +324,13 @@ snapshot of the endpoint, `preflight troubleshoot` lists the endpoint's
 ### The Run Lock
 
 Two runs writing the same destination at once would corrupt it: the second run's
-orphan cleanup deletes the snapshot the first is still writing, two btrfs or
-reflink syncs share one `staging/`, and the second run's umount pulls a drive
-from under the first. A scheduled run that is still going when the next one
-starts is the usual way to get there. Other commands do the same damage from the
-side: a `disks umount`, or the umount at the end of a `preflight check`, pulls a
-drive from under a run, and a run's umount pulls it from under a
-`snapshots prune` that is deleting snapshots on it.
+orphan cleanup deletes the snapshot the first is still writing, two syncs share
+one `staging/`, and the second run's umount pulls a drive from under the first.
+A scheduled run that is still going when the next one starts is the usual way to
+get there. Other commands do the same damage from the side: a `disks umount`, or
+the umount at the end of a `preflight check`, pulls a drive from under a run,
+and a run's umount pulls it from under a `snapshots prune` that is deleting
+snapshots on it.
 
 Every command that mounts (and so later umounts) a drive, or modifies a
 destination, therefore holds an exclusive, non-blocking `flock(2)` on
@@ -781,6 +819,8 @@ Checks include:
     requirement, to the syncs given.
 - **Btrfs readiness** — Correct filesystem type, subvolume existence, mount
   options, required directories
+- **ZFS readiness** — The `zfs` tool, a dataset mounted at `staging/`, its
+  `snapdir`, the permissions on it, and the `snapshots` link
 - **Reflink readiness** — A filesystem that supports reflinks, a writable
   `staging/`, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
@@ -1013,6 +1053,7 @@ decisions:
   isn't installed
 - `is_btrfs_filesystem` and `hardlink_supported` require `has_stat` — need
   `stat -f -c %T`
+- `ZfsDiagnostics` requires `has_zfs` and an existing `staging/`
 - `reflink_supported` requires a known filesystem type, and asks `xfs_info` only
   on XFS
 - `btrfs_user_subvol_rm` requires `has_findmnt AND is_btrfs`
@@ -1039,8 +1080,8 @@ round-trips (each check is a remote call):
 
 - `snapshot_dirs` and `latest` symlink checks only run when
   `endpoint.snapshot_mode != "none"`
-- `StagingDiagnostics` only probed when `endpoint.snapshot_mode` is `btrfs` or
-  `reflink` (plus physical prerequisites)
+- `StagingDiagnostics` only probed when `endpoint.snapshot_mode` is `btrfs`,
+  `zfs` or `reflink` (plus physical prerequisites)
 
 The error interpretation layer already filters based on these same config flags,
 so these probes could theoretically always run. However, always-probing would
@@ -1196,8 +1237,8 @@ the user nbkp runs as there, without a shell.
 
 - **Directories.** `{source}` and `{destination}` are replaced in one pass, by
   the directories rsync would use: `latest/` for a source with snapshots, and
-  `staging/` for a btrfs or reflink destination, which is snapshotted once the
-  command succeeds.
+  `staging/` for a btrfs, ZFS or reflink destination, which is snapshotted once
+  the command succeeds.
 - **No hard-link destination**, since the command may edit files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 - **Sentinels.** rsync is told not to touch them. A command that mirrors a
@@ -1517,6 +1558,8 @@ does on their system.
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
+| `zfs list -H -o name,snapdir <staging>` | Find the dataset at `staging/`, and whether its `.zfs` directory is hidden |
+| `sh -c <script> sh <staging>` | Ask `zfs allow` whether the user lacks a permission on it (`ZFS_PERMISSIONS_MISSING_SCRIPT`) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
 | `stat -c %i <path>` | Check btrfs subvolume (inode == 256) |
 | `btrfs property get <snapshot> ro` | Check that the snapshot `latest` points to is still read-only |
@@ -1586,6 +1629,14 @@ All run by `mirror.sh`, on the host of the volumes:
 | `btrfs property set <snapshot> ro false` | Make snapshot writable (for deletion) |
 | `btrfs property set <snapshot> ro true` | Make snapshot read-only again when its deletion fails |
 | `btrfs subvolume delete <snapshot>` | Delete snapshot |
+
+### ZFS snapshot operations
+
+| Command | Purpose |
+|---|---|
+| `zfs list -H -o name <staging>` | Name the dataset mounted at `staging/` |
+| `zfs snapshot <dataset>@<timestamp>` | Create read-only snapshot |
+| `zfs destroy <dataset>@<timestamp>` | Delete snapshot |
 
 ### Reflink snapshot operations
 

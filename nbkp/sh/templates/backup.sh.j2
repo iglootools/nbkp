@@ -27,16 +27,17 @@ ${{ config_line }}
 #     pruning, removal of the new snapshot after a failed rsync
 #   - Reflink: snapshot creation, orphan cleanup, latest symlink, pruning, removal of
 #     the new snapshot after a failed copy
+#   - ZFS: snapshot creation, latest symlink, pruning
 #   - Pre-flight checks, run for every sync before any sync starts:
 #       inactive (expected, transient): volume sentinels (.nbkp-vol), endpoint
 #         sentinels (.nbkp-src/.nbkp-dst), unreachable hosts
 #       broken (infrastructure): rsync presence and version (GNU rsync 3.0+, no
 #         openrsync), snapshot tools (btrfs, stat, findmnt, readlink, ls, ln,
-#         mkdir, rm, cp), btrfs filesystem / user_subvol_rm_allowed / staging
+#         mkdir, rm, cp, zfs), btrfs filesystem / user_subvol_rm_allowed / staging
 #         subvolume, FAT/exFAT rejection for hard links, a filesystem that can clone
-#         files for reflinks, snapshots/ and staging/
-#         directories, source and destination latest symlink validity,
-#         destination writability
+#         files for reflinks, the ZFS dataset at staging/ with its snapdir and
+#         permissions, snapshots/ and staging/ directories, source and destination
+#         latest symlink validity, destination writability
 #   - Strictness (--strictness ignore-inactive|ignore-none, default
 #     ignore-inactive): inactive syncs are skipped without failing the run,
 #     infrastructure errors abort it before any sync starts; ignore-none also

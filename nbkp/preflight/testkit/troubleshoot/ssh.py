@@ -16,6 +16,7 @@ HOST_TOOLS = HostToolCapabilities(
     has_findmnt=True,
 )
 BTRFS_HOST_TOOLS = HOST_TOOLS.model_copy(update={"has_btrfs": True})
+ZFS_HOST_TOOLS = HOST_TOOLS.model_copy(update={"has_zfs": True})
 
 UDISKS_TOOLS = MountToolCapabilities(
     has_udisksctl=True,

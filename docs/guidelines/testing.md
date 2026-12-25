@@ -14,6 +14,7 @@ and how to run each suite is in
 - [Suites](#suites)
   - [Parallel test execution](#parallel-test-execution)
   - [The local btrfs container](#the-local-btrfs-container)
+  - [ZFS](#zfs)
 - [Building blocks](#building-blocks)
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
@@ -31,6 +32,10 @@ and how to run each suite is in
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | local syncs with real rsync, hard links, symlinks, the generated shell script | a filesystem with hard links |
 | Docker integration | `test-integration-docker` | `tests/integration_docker/` | one module at a time against real SSH, btrfs and LUKS | Docker |
 | End-to-end | `test-e2e-docker` | `tests/e2e_docker/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | Docker |
+| ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
+
+`mise run preflight` runs every suite but the ZFS one, which runs
+[in CI only](#zfs).
 
 Without Docker, the Docker suites fail rather than skip: a skip would let a run
 that tested nothing pass.
@@ -111,6 +116,19 @@ Two choices look wrong but are deliberate:
   legacy builder supports neither `TARGETARCH` nor `ADD --checksum`.
 - **The container runs `uv run --frozen pytest`, not a mise task**: the image
   has no mise.
+
+### ZFS
+
+The ZFS suite needs a kernel with the ZFS module, which neither macOS nor Docker
+Desktop has. So `mise run preflight` leaves it out, and the `test-zfs` job of
+`preflight.yml` runs it on GitHub's Ubuntu runner, whose kernel has it. **A
+change to the ZFS engine or to its preflight checks is not tested by
+`mise run preflight`**: wait for that job.
+
+To run it by hand on a Linux host with ZFS, use `mise run zfs-tests`. It creates
+a pool in a file, as root through `sudo`, and destroys it at the end. nbkp
+itself runs as a normal user there, with the permissions
+[usage.md](../usage.md#quick-start) tells users to give.
 
 ## Building blocks
 

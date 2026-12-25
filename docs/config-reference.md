@@ -339,20 +339,20 @@ instead of the endpoint's own directory.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `engine` | `"btrfs"` \| `"hard-link"` \| `"reflink"` | **required** | What takes the snapshots |
+| `engine` | `"btrfs"` \| `"hard-link"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
 
 Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs` | `reflink` | `hard-link` |
-|---|---|---|---|
-| `rsync` | yes | yes | yes |
-| `git`, `github` | yes | yes | yes |
-| `database` | yes | yes | yes, but each snapshot takes the space of full dumps |
-| `rclone` | yes | yes | no |
-| `command` | yes | yes | no |
+| Sync `type` | `btrfs`, `zfs`, `reflink` | `hard-link` |
+|---|---|---|
+| `rsync` | yes | yes |
+| `git`, `github` | yes | yes |
+| `database` | yes | yes, but each snapshot takes the space of full dumps |
+| `rclone` | yes | no |
+| `command` | yes | no |
 
 Hard-link snapshots share the files that did not change, so a tool that edits a file
 in place would change the older snapshots too. nbkp refuses a configuration where that
@@ -859,7 +859,7 @@ syncs:
 - **No shell runs it**: a pipe, a `*` or a `$VARIABLE` means nothing. For those, make
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
-  **`{destination}`** becomes `staging/` when it has btrfs or reflink snapshots. A
+  **`{destination}`** becomes `staging/` when it has btrfs, zfs or reflink snapshots. A
   destination with hard-link snapshots is refused: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`

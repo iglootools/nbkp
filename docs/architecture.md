@@ -68,12 +68,16 @@ to each for the hard parts:
   taken. Pruning needs the `user_subvol_rm_allowed` mount option:
   [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
   [Btrfs snapshot operations](./internals.md#btrfs-snapshot-operations).
+- **ZFS** (`zfs`) — copy-on-write snapshots of the dataset mounted at `staging`,
+  taken by a normal user that `zfs allow` gave the permissions to:
+  [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
+  [ZFS snapshot operations](./internals.md#zfs-snapshot-operations).
 - **Reflinks** (`cp --reflink`, or `cp -c` on macOS) — copy-on-write without a
   snapshot feature in the filesystem, for XFS and APFS: rsync writes to a
   `staging` directory, then its files are cloned into a new one:
   [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
   [Reflink snapshot operations](./internals.md#reflink-snapshot-operations).
-- **Hard links** — the filesystem-agnostic alternative to both: rsync
+- **Hard links** — the filesystem-agnostic alternative to them: rsync
   `--link-dest` references the previous snapshot so unchanged files are shared.
   Works on any filesystem with hard-link support:
   [Snapshot Lifecycle](./internals.md#snapshot-lifecycle),
@@ -411,8 +415,8 @@ Domain cores:
     It also holds the sentence each problem kind is shown as (`messages.py`).
 
 - **`snapshotengine/`** — the engines that keep a destination's snapshots, one
-  package per mechanism (`btrfs/`, `hardlink/`, `reflink/`). Engines do not
-  import each other: what they share sits beside them. That is listing
+  package per mechanism (`btrfs/`, `hardlink/`, `reflink/`, `zfs/`). Engines do
+  not import each other: what they share sits beside them. That is listing
   snapshots, moving `latest` and pruning (`common.py`), deleting a snapshot that
   is an ordinary directory and cleaning up the half-written ones
   (`directories.py`), and their errors (`errors.py`). `engines.py` sits above

@@ -17,15 +17,22 @@ from nbkp.fsprotocol import (
     SNAPSHOTS_DIR,
     SOURCE_SENTINEL,
     STAGING_DIR,
+    ZFS_SNAPSHOTS_TARGET,
     Snapshot,
 )
-from nbkp.preflight.snapshot_checks import check_btrfs_subvolume, probe_btrfs_readonly
+from nbkp.preflight.snapshot_checks import (
+    check_btrfs_subvolume,
+    probe_btrfs_readonly,
+    probe_zfs_dataset,
+    probe_zfs_permissions_missing,
+)
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointDiagnostics,
     LatestSymlinkState,
     SnapshotDirsDiagnostics,
     SourceEndpointDiagnostics,
     StagingDiagnostics,
+    ZfsDiagnostics,
 )
 from nbkp.preflight.status.ssh import HostToolCapabilities
 from nbkp.preflight.status.volume import VolumeCapabilities
@@ -127,6 +134,16 @@ def observe_destination_endpoint(
         else None
     )
 
+    staging = _check_staging(
+        endpoint,
+        volume,
+        capabilities,
+        dst_ep,
+        resolved_endpoints,
+        host_tools=host_tools,
+        run=run,
+    )
+
     return DestinationEndpointDiagnostics(
         endpoint_slug=endpoint.slug,
         sentinel_exists=sentinel_exists,
@@ -136,19 +153,20 @@ def observe_destination_endpoint(
             resolved_endpoints,
             run=run,
         ),
-        staging=_check_staging(
+        staging=staging,
+        zfs=(
+            _check_zfs(volume, dst_ep, resolved_endpoints, run=run)
+            if endpoint.snapshot_mode == "zfs"
+            and staging is not None
+            and staging.exists
+            else None
+        ),
+        snapshot_dirs=_check_destination_snapshot_dirs(
             endpoint,
             volume,
-            capabilities,
             dst_ep,
             resolved_endpoints,
-            host_tools=host_tools,
             run=run,
-        ),
-        snapshot_dirs=(
-            _check_snapshot_dirs(volume, dst_ep, resolved_endpoints, run=run)
-            if endpoint.snapshot_mode != "none"
-            else None
         ),
         latest=latest,
         latest_snapshot_readonly=(
@@ -181,6 +199,8 @@ def _check_staging(
     supported = {
         "btrfs": capabilities.is_btrfs_filesystem,
         "reflink": capabilities.reflink_supported,
+        # Whether staging/ is a dataset is checked on its own, once it exists.
+        "zfs": host_tools.has_zfs,
     }
     if not (host_tools.has_stat and supported.get(endpoint.snapshot_mode) is True):
         return None
@@ -216,6 +236,77 @@ def _check_staging(
             else None
         ),
     )
+
+
+def _check_zfs(
+    volume: Volume,
+    dst_ep: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> ZfsDiagnostics:
+    staging = f"{dst_ep}/{STAGING_DIR}"
+    dataset = probe_zfs_dataset(volume, staging, resolved_endpoints, run=run)
+    if dataset is None:
+        return ZfsDiagnostics()
+    name, snapdir = dataset
+    return ZfsDiagnostics(
+        dataset=name,
+        snapdir=snapdir,
+        is_dataset_root=check_directory_exists(
+            volume,
+            f"{dst_ep}/{ZFS_SNAPSHOTS_TARGET}",
+            resolved_endpoints,
+            run=run,
+        ),
+        permissions_missing=probe_zfs_permissions_missing(
+            volume,
+            staging,
+            resolved_endpoints,
+            run=run,
+        ),
+    )
+
+
+def _check_destination_snapshot_dirs(
+    endpoint: SyncEndpoint,
+    volume: Volume,
+    dst_ep: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> SnapshotDirsDiagnostics | None:
+    match endpoint.snapshot_mode:
+        case "none":
+            return None
+        case "zfs":
+            path = f"{dst_ep}/{SNAPSHOTS_DIR}"
+            return SnapshotDirsDiagnostics(
+                exists=check_directory_exists(
+                    volume,
+                    path,
+                    resolved_endpoints,
+                    run=run,
+                ),
+                links_to_zfs=_links_to_zfs(volume, path, resolved_endpoints, run=run),
+            )
+        case _:
+            return _check_snapshot_dirs(volume, dst_ep, resolved_endpoints, run=run)
+
+
+def _links_to_zfs(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> bool:
+    try:
+        target = read_symlink(volume, path, resolved_endpoints, run=run)
+    except VolumeReadError:
+        return False
+    else:
+        return target == ZFS_SNAPSHOTS_TARGET
 
 
 def _check_snapshot_dirs(

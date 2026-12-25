@@ -66,6 +66,28 @@ XFS_REFLINK_DISABLED_SCRIPT = (
 )
 
 
+#: What ``snapshots/`` links to with ZFS snapshots: where ZFS shows those of the dataset
+#: mounted at ``staging/``.
+ZFS_SNAPSHOTS_TARGET = f"{STAGING_DIR}/.zfs/snapshot"
+
+#: Shell script run as ``sh -c ZFS_PERMISSIONS_MISSING_SCRIPT sh <staging>``: exit 0
+#: when the user is known to lack a permission nbkp needs on the dataset at *staging*,
+#: which ``zfs allow`` grants. ``mount`` is one: ZFS destroys no snapshot without it.
+#: Any other exit means that the user has them or that it cannot tell, as with a
+#: permission set (``@name``) or a permission somebody else was granted.
+ZFS_PERMISSIONS_MISSING_SCRIPT = (
+    '[ "$(id -u)" -ne 0 ] || exit 1;'
+    ' dataset=$(zfs list -H -o name "$1" 2>/dev/null) || exit 1;'
+    ' granted=$(zfs allow "$dataset" 2>/dev/null) || exit 1;'
+    ' granted=$(printf "%s\\n" "$granted" | grep -v "^---- ");'
+    ' case "$granted" in *@*) exit 1;; esac;'
+    " for permission in snapshot destroy mount; do"
+    ' printf "%s\\n" "$granted" | grep -qw "$permission" || exit 0;'
+    " done;"
+    " exit 1"
+)
+
+
 def format_snapshot_name(now: datetime, *, macos_local: bool = False) -> str:
     """
     Format a UTC timestamp as a snapshot directory name.
