@@ -1015,13 +1015,29 @@ class TestRunRemoteCommandInScope:
         (target,) = _built(mock_conn_cls, "target.example.com")
         target.close.assert_called_once()
 
-    def test_a_failed_connect_is_not_kept(self, mock_conn_cls: MagicMock) -> None:
-        def refuse(conn: MagicMock) -> None:
-            conn.open.side_effect = OSError("refused")
+    def test_a_host_that_did_not_answer_is_not_asked_again(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        def time_out(conn: MagicMock) -> None:
+            conn.open.side_effect = TimeoutError("timed out")
 
+        mock_conn_cls.configure = time_out
         with connection_scope():
-            mock_conn_cls.configure = refuse
-            with pytest.raises(OSError, match="refused"):
+            for _ in range(2):
+                with pytest.raises(TimeoutError, match="timed out"):
+                    run_remote_command(_TARGET, ["true"])
+
+        (target,) = _built(mock_conn_cls, "target.example.com")
+        target.close.assert_called_once()
+
+    def test_a_refused_authentication_is_not_remembered(
+        self,
+        mock_conn_cls: MagicMock,
+    ) -> None:
+        with connection_scope():
+            mock_conn_cls.configure = _fail_to_open
+            with pytest.raises(paramiko.AuthenticationException):
                 run_remote_command(_TARGET, ["true"])
             mock_conn_cls.configure = _leave_as_built
             result = run_remote_command(_TARGET, ["true"])

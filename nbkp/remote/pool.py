@@ -8,9 +8,12 @@ TCP and SSH handshake plus authentication each time, once more per proxy hop.
 A command opts in with :func:`connection_scope`. Inside the scope,
 ``run_remote_command`` keeps one connection per (endpoint, proxy chain) and
 closes them all when the scope ends; outside any scope it connects for each
-command as before. The scope is held in a context variable rather than passed
-down because every remote call site sits several layers below the CLI, and a
-parameter would have to thread through all of them.
+command as before. The scope also remembers which hosts did not answer, so
+that a CLI command waits for an absent host once, not once per drive on it.
+
+The scope is held in a context variable rather than passed down because every
+remote call site sits several layers below the CLI, and a parameter would have
+to thread through all of them.
 
 This module imports neither Fabric nor Paramiko, so the CLI can open a scope
 without paying their import cost on commands that never connect.
@@ -47,28 +50,40 @@ class ConnectionPool:
         """Build an empty pool."""
         self._connections: dict[Hashable, Closeable] = {}
         self._answered: set[Hashable] = set()
+        self._absent: dict[Hashable, Exception] = {}
         self._lock = threading.Lock()
 
     def get_or_open(
         self,
         key: Hashable,
         open_: Callable[[], Closeable],
+        *,
+        means_absent: Callable[[Exception], bool],
     ) -> tuple[Closeable, bool]:
         """
         Return the connection for *key*, and whether it was already open.
 
-        A connection that fails to open is not kept: the exception
-        propagates and the next call tries again.
+        A connection that fails to open raises. When *means_absent* says the error
+        is that of a host that did not answer, and the host has never answered during
+        this scope, later calls raise the same error at once instead of waiting for
+        the host again. After any other error, the next call tries again.
         """
         with self._lock:
             cached = self._connections.get(key)
             if cached is not None:
                 return (cached, True)
-            else:
+            absent = self._absent.get(key)
+            if absent is not None:
+                raise absent
+            try:
                 opened = open_()
-                self._connections[key] = opened
-                self._answered.add(key)
-                return (opened, False)
+            except Exception as error:
+                if key not in self._answered and means_absent(error):
+                    self._absent[key] = error
+                raise
+            self._connections[key] = opened
+            self._answered.add(key)
+            return (opened, False)
 
     def has_answered(self, key: Hashable) -> bool:
         """

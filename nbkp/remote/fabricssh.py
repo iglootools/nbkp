@@ -312,6 +312,9 @@ def run_remote_command(
     command that is not *idempotent*: it may have done its work before the drop. A
     command that returns, whatever its exit status, is never retried: that is its
     answer.
+
+    Once a host did not answer, later commands to it in the same scope, idempotent or
+    not, fail at once with the same error rather than wait for it again.
     """
     attempt = partial(_run_once, server, proxy_chain, shell_join(command), stdin)
     if not idempotent:
@@ -409,11 +412,16 @@ def _pool_key(server: SshEndpoint, proxy_chain: list[SshEndpoint] | None) -> Has
     return tuple(ep.model_dump_json() for ep in [server, *(proxy_chain or [])])
 
 
+def _means_absent(error: Exception) -> bool:
+    """Tell whether *error*, raised on connecting, is that of a host out of reach."""
+    return isinstance(error, ssh_connection_errors()) and not is_auth_error(error)
+
+
 def _get_or_open(
     pool: ConnectionPool,
     key: Hashable,
     open_: Callable[[], _OpenConnection],
 ) -> tuple[_OpenConnection, bool]:
-    opened, reused = pool.get_or_open(key, open_)
+    opened, reused = pool.get_or_open(key, open_, means_absent=_means_absent)
     # Only this module fills the pool, always with _OpenConnection values.
     return (cast("_OpenConnection", opened), reused)
