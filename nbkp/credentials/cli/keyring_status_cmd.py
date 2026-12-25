@@ -10,6 +10,7 @@ from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import Config
 from nbkp.credentials import (
     CredentialPrefetch,
+    apply_fallback,
     collect_credential_uses,
     is_prefetchable,
     prefetch_credentials,
@@ -26,16 +27,17 @@ def keyring_status_cmd(
     """
     Check whether the secrets nbkp needs are available in the credential store.
 
-    They are LUKS passphrases and the credentials of syncs. Exits 1 when
-    one the provider was asked for is missing, so a setup script can check the
-    store before scheduling a run.
+    They are LUKS passphrases and the credentials of syncs. A GitHub token may be in
+    the environment variable that `gh` reads instead. Exits 1 when one the provider
+    was asked for is missing, so a setup script can check the store before scheduling
+    a run.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output)
     # Same sweep as the one run/mount perform before touching any device, so
     # this command triggers exactly the approval prompts a run would — and,
     # like it, never prompts interactively for the ``prompt`` provider.
-    results = prefetch_credentials(
+    prefetched = prefetch_credentials(
         cfg,
         lambda pid: retrieve_credential(
             pid,
@@ -45,6 +47,15 @@ def keyring_status_cmd(
             run=runtime.run_credential_command,
         ),
     )
+    variables = cfg.secret_variables()
+    results = [
+        apply_fallback(
+            result,
+            variables.get(result.credential_id, ()),
+            runtime.environ,
+        )
+        for result in prefetched
+    ]
     match output:
         case OutputFormat.JSON:
             echo_json(keyring_status_json(cfg, results))

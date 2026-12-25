@@ -1,7 +1,8 @@
 """Mirroring the repositories of GitHub accounts."""
 
+import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from fnmatch import fnmatchcase
 from importlib.util import find_spec
 from urllib.parse import urlencode, urlsplit
@@ -9,7 +10,7 @@ from urllib.parse import urlencode, urlsplit
 from pydantic import SecretStr
 
 from nbkp.config import Config, GithubService, GithubSyncConfig, RemoteVolume
-from nbkp.credentials import CredentialFn, no_credential_fn
+from nbkp.credentials import CredentialFn, find_variable, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.git.repositories import (
@@ -57,10 +58,29 @@ def _service(sync: GithubSyncConfig, config: Config) -> GithubService:
     return config.service_of(sync, GithubService)
 
 
-def _token(service: GithubService, credential_fn: CredentialFn | None) -> str | None:
+def find_token(
+    sync: GithubSyncConfig,
+    config: Config,
+    credential_fn: CredentialFn | None,
+    environ: Mapping[str, str],
+) -> str | None:
+    """
+    Return the token to sign in with, ``None`` to see public repositories only.
+
+    A service without a ``credential-id`` gets the one `gh` would use. The config says
+    nothing about that token, so a remote host only gets it with ``allow-remote``.
+    """
+    service = _service(sync, config)
+    if service.credential_id is not None:
+        return credential_fn(service.credential_id) if credential_fn else None
+    stays_here = sync.protocol == "ssh" or not isinstance(
+        host_volume(sync, config),
+        RemoteVolume,
+    )
+    variable = find_variable(service.secret_variables, environ)
     return (
-        credential_fn(service.credential_id)
-        if service.credential_id is not None and credential_fn is not None
+        environ[variable]
+        if variable is not None and (stays_here or sync.allow_remote)
         else None
     )
 
@@ -135,6 +155,7 @@ def mirror_accounts(
     on_output: Callable[[str], None] | None = None,
     resolved_endpoints: ResolvedEndpoints,
     credential_fn: CredentialFn = no_credential_fn,
+    environ: Mapping[str, str] = os.environ,
     run_process: ProcessRunner = run_local_process,
 ) -> subprocess.CompletedProcess[str]:
     """
@@ -147,7 +168,7 @@ def mirror_accounts(
     :class:`~nbkp.credentials.CredentialError` of a token that cannot be retrieved.
     """
     service = _service(sync, config)
-    token = _token(service, credential_fn)
+    token = find_token(sync, config, credential_fn, environ)
     try:
         listed = list_repositories(service.url, token, sync.owners)
     except GithubApiError as e:
@@ -187,6 +208,7 @@ def check_service(
     resolved_endpoints: ResolvedEndpoints,
     *,
     credential_fn: CredentialFn | None,
+    environ: Mapping[str, str] = os.environ,
     run: VolumeCommandRunner = run_on_volume,
 ) -> ServiceAnswer:
     """
@@ -199,7 +221,7 @@ def check_service(
         return ServiceAnswer(ServiceState.EXTRA_MISSING)
     service = _service(sync, config)
     try:
-        check_access(service.url, _token(service, credential_fn))
+        check_access(service.url, find_token(sync, config, credential_fn, environ))
     except GithubApiError as e:
         return ServiceAnswer(e.state, e.detail)
     volume = host_volume(sync, config)

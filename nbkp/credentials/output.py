@@ -25,6 +25,15 @@ from nbkp.theme import severity_style, severity_symbol
 
 def credential_error_message(e: CredentialError) -> str:
     """Render why a credential could not be retrieved, and how to fix it."""
+    instead = (
+        f" Or set {' or '.join(e.fallback_variables)} in the environment."
+        if e.fallback_variables
+        else ""
+    )
+    return f"{_provider_error_message(e)}{instead}"
+
+
+def _provider_error_message(e: CredentialError) -> str:
     command = e.command or []
     match e.kind:
         case CredentialErrorKind.NOT_INSTALLED:
@@ -102,6 +111,7 @@ def _result_json(result: CredentialPrefetch) -> dict[str, Any]:
     error = result.error
     return {
         "available": result.success,
+        **({"variable": result.variable} if result.variable is not None else {}),
         **(
             {"error": credential_error_message(error), "reason": error.kind.value}
             if error is not None
@@ -146,6 +156,8 @@ def _status_text(result: CredentialPrefetch) -> Text:
 
 def _status(result: CredentialPrefetch) -> tuple[Severity, str]:
     match result:
+        case CredentialPrefetch(success=True, variable=str(variable)):
+            return Severity.OK, f"available (from {variable})"
         case CredentialPrefetch(success=True):
             return Severity.OK, "available"
         case CredentialPrefetch(error=CredentialError() as error):

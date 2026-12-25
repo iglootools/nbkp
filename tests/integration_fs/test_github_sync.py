@@ -18,11 +18,14 @@ from nbkp.config import (
     GithubService,
     GithubSyncConfig,
     LocalVolume,
+    RemoteVolume,
+    SshEndpoint,
     SyncEndpoint,
 )
 from nbkp.syncengine.github.engine import (
     GithubListingError,
     check_service,
+    find_token,
     mirror_accounts,
 )
 from nbkp.syncengine.process import (
@@ -230,6 +233,54 @@ def test_it_mirrors_what_the_token_can_see(
     token: bool,
 ) -> None:
     assert _preview(_config(tmp_path, github, sync, token=token)) == expected
+
+
+def test_a_service_without_a_credential_uses_the_token_of_gh(
+    tmp_path: Path,
+    github: _Github,
+) -> None:
+    sync = _sync("org")
+    config = _config(tmp_path, github, sync, token=False)
+    listed = mirror_accounts(
+        sync,
+        config,
+        dry_run=True,
+        resolved_endpoints={},
+        environ={"GH_ENTERPRISE_TOKEN": _TOKEN},
+    )
+    assert "org/private" in listed.stdout
+
+    answer = check_service(
+        sync,
+        config,
+        {},
+        credential_fn=None,
+        environ={"GH_ENTERPRISE_TOKEN": "expired"},
+    )
+    assert answer.state is ServiceState.REFUSED
+
+
+@pytest.mark.parametrize(
+    ("protocol", "allow_remote", "expected"),
+    [("https", False, None), ("https", True, _TOKEN), ("ssh", False, _TOKEN)],
+)
+def test_the_token_of_gh_reaches_a_remote_host_only_when_allowed(
+    protocol: Literal["ssh", "https"],
+    expected: str | None,
+    *,
+    allow_remote: bool,
+) -> None:
+    sync = _sync("org", protocol=protocol).model_copy(
+        update={"allow_remote": allow_remote},
+    )
+    config = Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas")},
+        volumes={"v": RemoteVolume(slug="v", ssh_endpoint="nas", path="/v")},
+        services={"hub": GithubService(slug="hub", type="github")},
+        sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="v")},
+        syncs={"s": sync},
+    )
+    assert find_token(sync, config, None, {"GH_TOKEN": _TOKEN}) == expected
 
 
 def test_private_repositories_are_mirrored_with_the_token(

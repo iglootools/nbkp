@@ -383,6 +383,37 @@ class Config(ConfigModel):
             else self.credential_ids_of(sync)
         )
 
+    def secret_variables(self) -> dict[str, tuple[str, ...]]:
+        """
+        Map credential ids to the variables that may hold their secret instead.
+
+        An id that something else uses too is left out, a service on another server
+        included: a variable must not give its secret to what it is not meant for.
+        """
+        uses = [
+            *(
+                (service.credential_id, service.secret_variables)
+                for service in self.services.values()
+                if service.credential_id is not None
+            ),
+            *(
+                (credential_id, ())
+                for sync in self.syncs.values()
+                for credential_id in sync.credential_ids
+            ),
+            *(
+                (vol.mount.encryption.passphrase_id, ())
+                for vol in self.volumes.values()
+                if vol.mount is not None and vol.mount.encryption is not None
+            ),
+        ]
+        return {
+            credential_id: variables
+            for credential_id, variables in uses
+            if variables
+            and all(other == variables for used, other in uses if used == credential_id)
+        }
+
     def service_of[S: BaseService](
         self,
         sync: ServiceSyncConfig,

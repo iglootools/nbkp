@@ -177,6 +177,7 @@ def managed_session(
             prompt=ports.prompt_credential,
             environ=ports.environ,
             run=ports.run_credential_command,
+            fallback_variables=config.secret_variables(),
         )
         stack.callback(cache.clear)
         umount_results: list[UmountResult] = []

@@ -97,9 +97,9 @@ rsync only.
     only its server gets
 - **GitHub syncs**: mirror every repository of a user or an organization
   (`type: github`), new ones included, without listing them
-  - Private repositories too. A token from the credential provider lists them
-    and needs no access to the code: git clones with your SSH key, or with the
-    token if you prefer
+  - Private repositories too. A token from the credential provider, or the one
+    in `GH_TOKEN`, lists them and needs no access to the code: git clones with
+    your SSH key, or with the token if you prefer
   - Patterns leave repositories out, and forks can be
   - Mirrors work as those of git syncs
 - **rclone syncs**: copy an endpoint to cloud storage, or cloud storage into an

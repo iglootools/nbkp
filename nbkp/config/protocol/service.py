@@ -1,6 +1,7 @@
 """The config models of services: what holds data outside nbkp's volumes."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, override
+from urllib.parse import urlsplit
 
 from pydantic import Field
 
@@ -17,6 +18,16 @@ class BaseService(ConfigModel):
         description="Id that the service's secret has in the `credential-provider`",
     )
 
+    @property
+    def secret_variables(self) -> tuple[str, ...]:
+        """
+        Return the environment variables that may hold the secret, first one first.
+
+        They are those the service's own tool reads, and used when the
+        ``credential-provider`` has no secret for the service.
+        """
+        return ()
+
 
 class GithubService(BaseService):
     """A GitHub server, and the token that opens an account on it."""
@@ -31,11 +42,22 @@ class GithubService(BaseService):
         default=None,
         min_length=1,
         description=(
-            "Id that the access token has in the `credential-provider`. Without a"
-            " token, only public repositories can be seen, and only 60 requests an hour"
-            " are allowed"
+            "Id that the access token has in the `credential-provider`. When it is not"
+            " set, or not found there, the token is the one that the `gh` command would"
+            " use, from `GH_TOKEN` or `GITHUB_TOKEN`"
         ),
     )
+
+    @property
+    @override
+    def secret_variables(self) -> tuple[str, ...]:
+        """Return the variables `gh` reads for this server (``gh help environment``)."""
+        host = (urlsplit(self.url).hostname or "").lower()
+        return (
+            ("GH_TOKEN", "GITHUB_TOKEN")
+            if host == "github.com" or host.endswith(".ghe.com")
+            else ("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
+        )
 
 
 class RcloneService(BaseService):

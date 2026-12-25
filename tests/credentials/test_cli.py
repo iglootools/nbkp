@@ -17,9 +17,12 @@ from nbkp.cli import app
 from nbkp.config import (
     Config,
     CredentialProvider,
+    GithubService,
+    GithubSyncConfig,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    SyncEndpoint,
 )
 from nbkp.config.testkit import write_config
 from nbkp.credentials import (
@@ -108,6 +111,61 @@ class TestKeyringStatusJson:
             "checked": False,
             "credentials": {"disk[1]": {"volumes": ["usb"], "syncs": []}},
         }
+
+
+def _github_config() -> Config:
+    return Config(
+        credential_provider=CredentialProvider.ENV,
+        volumes={"usb": LocalVolume(slug="usb", path="/mnt/usb")},
+        services={
+            "hub": GithubService(slug="hub", type="github", credential_id="gh"),
+        },
+        sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="usb")},
+        syncs={
+            "repos": GithubSyncConfig(
+                slug="repos",
+                service="hub",
+                owners=["me"],
+                destination="mirrors",
+            ),
+        },
+    )
+
+
+class TestGithubToken:
+    """The variables of `gh` stand in for a token the provider does not have."""
+
+    def test_the_status_names_the_variable(self, tmp_path: Path) -> None:
+        path = write_config(tmp_path, _github_config())
+        environ = {"GH_TOKEN": "", "GITHUB_TOKEN": "s3cret"}
+
+        human = _invoke(path, environ=environ)
+        json_result = _invoke(path, "--output", "json", environ=environ)
+
+        assert human.exit_code == 0
+        assert "GITHUB_TOKEN" in human.output
+        assert "s3cret" not in human.output + json_result.output
+        assert json.loads(json_result.output)["credentials"]["gh"] == {
+            "volumes": [],
+            "syncs": ["repos"],
+            "available": True,
+            "variable": "GITHUB_TOKEN",
+        }
+
+    def test_a_missing_token_says_which_variables_would_do(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        result = _invoke(
+            write_config(tmp_path, _github_config()),
+            "--output",
+            "json",
+            environ={},
+        )
+
+        assert result.exit_code == 1
+        error = json.loads(result.output)["credentials"]["gh"]["error"]
+        assert "GH_TOKEN or GITHUB_TOKEN" in error
 
 
 class TestKeyringStatus:
