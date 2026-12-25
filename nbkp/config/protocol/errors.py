@@ -37,6 +37,7 @@ class ConfigValidationErrorKind(StrEnum):
     GIT_EXCLUDE_WITHOUT_SOURCE = auto()
     GIT_SHARED_MIRROR = auto()
     GITHUB_WHOSE_REPOSITORIES = auto()
+    GITHUB_FLAT_OWNERS = auto()
     SERVICE_TYPE = auto()
     RCLONE_DIRECTION = auto()
     RCLONE_SHARED_PATH = auto()
