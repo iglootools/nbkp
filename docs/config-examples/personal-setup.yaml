@@ -1,11 +1,11 @@
 # Sami's personal backup setup: a macOS laptop, two local USB SSDs, and a
-# Raspberry Pi "backup hub" holding five LUKS-encrypted btrfs drives.
+# Raspberry Pi "backup hub" holding four LUKS-encrypted btrfs drives.
 #
 # Three tiers of syncs are declared below:
 #   1. local backups   — laptop -> the two USB SSDs, GitHub -> one of them
 #                        (reflink snapshots)
 #   2. remote backups  — laptop + SSDs -> seagate8tb on the hub, over ssh
-#   3. relay fan-out   — seagate8tb -> the hub's other four drives, hub-internal
+#   3. relay fan-out   — seagate8tb -> the hub's other three drives, hub-internal
 #
 # seagate8tb is the "relay": it is the destination of tier 2 and the source of
 # tier 3, which is what makes nbkp order those syncs automatically. The SSDs are
@@ -82,16 +82,6 @@ volumes:
       encryption:
         type: luks
         passphrase-id: wd6tb
-
-  # btrfs, luks
-  iomega1tb:
-    type: remote
-    ssh-endpoint: raspberry-pi4-lan
-    mount:
-      device-uuid: ad5542e5-5365-4951-a1f2-fe81c4d6fe43
-      encryption:
-        type: luks
-        passphrase-id: iomega1tb
 
 services:
   # One token per owner: a fine-grained token only opens the repositories of one.
@@ -208,21 +198,6 @@ sync-endpoints:
 
   seagate2tb-backups-photos:
     volume: seagate2tb
-    subdir: backups/photos
-    snapshots:
-      engine: btrfs
-      max-snapshots: 30
-
-  # iomega1tb: backups
-  iomega1tb-backups-docs:
-    volume: iomega1tb
-    subdir: backups/docs
-    snapshots:
-      engine: btrfs
-      max-snapshots: 30
-
-  iomega1tb-backups-photos:
-    volume: iomega1tb
     subdir: backups/photos
     snapshots:
       engine: btrfs
@@ -522,22 +497,3 @@ syncs:
     destination: seagate2tb-backups-photos
     rsync-options:
       checksum: false
-
-  seagate8tb-backups-docs-to-iomega1tb:
-    source: seagate8tb-backups-docs
-    destination: iomega1tb-backups-docs
-    rsync-options:
-      checksum: false
-
-  seagate8tb-backups-photos-to-iomega1tb:
-    source: seagate8tb-backups-photos
-    destination: iomega1tb-backups-photos
-    rsync-options:
-      checksum: false
-    filters:
-      # Only recent photos (from 2020 onwards: photos/albums/YYYY/) as the disk is only 1TB
-      - "+ /photos/albums/"
-      - "+ /photos/albums/202[0-9]/***"
-      - "+ /photos/albums/203[0-9]/***"
-      - "+ /photos/albums/204[0-9]/***"
-      - "- /**"
