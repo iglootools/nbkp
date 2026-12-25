@@ -12,6 +12,15 @@
 - [docs/releasing-and-publishing.md](docs/releasing-and-publishing.md) — follow
   to cut a release and publish it to PyPI
 
+## Try the experimental features
+
+Many features are tested automatically but not yet proven on real backups. You
+can help without writing code: use one on your own data, and report how it went.
+
+- [docs/features.md › Production Readiness](docs/features.md#production-readiness)
+  — look up which features are production-ready, which are experimental, and
+  what to report
+
 ## Guidelines
 
 This project follows the shared
