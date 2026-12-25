@@ -185,23 +185,25 @@ def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Line
                 *credential_lines(ids, ctx),
             ]
             if ids
-            else _variable_fix(sync, ctx)
+            else _fallback_fix(sync, ctx)
         ),
     ]
 
 
-def _variable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the fix for a token that the config does not name."""
     if not isinstance(sync, GithubSyncConfig):
         return []
-    variables = ctx.config.service_of(sync, GithubService).secret_variables
+    fallback = ctx.config.service_of(sync, GithubService).secret_fallback
     return [
         format_line(
             FIX,
             "If it refused the token, that is the one in ",
-            " or ".join(variables),
-            " in the environment, which `gh` uses too: replace or unset it.",
+            " or ".join(fallback.variables),
+            " in the environment, or else that of the account `gh` is signed in to."
+            " Replace or unset the variable, or sign in again:",
         ),
+        format_command(shlex.join(fallback.sign_in)),
     ]
 
 

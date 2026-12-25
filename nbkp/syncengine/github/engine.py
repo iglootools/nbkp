@@ -10,7 +10,13 @@ from urllib.parse import urlencode, urlsplit
 from pydantic import SecretStr
 
 from nbkp.config import Config, GithubService, GithubSyncConfig, RemoteVolume
-from nbkp.credentials import CredentialFn, find_variable, no_credential_fn
+from nbkp.credentials import (
+    CommandFn,
+    CredentialFn,
+    find_fallback,
+    no_credential_fn,
+    run_captured,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.git.repositories import (
@@ -63,6 +69,7 @@ def find_token(
     config: Config,
     credential_fn: CredentialFn | None,
     environ: Mapping[str, str],
+    run_command: CommandFn,
 ) -> str | None:
     """
     Return the token to sign in with, ``None`` to see public repositories only.
@@ -77,12 +84,10 @@ def find_token(
         host_volume(sync, config),
         RemoteVolume,
     )
-    variable = find_variable(service.secret_variables, environ)
-    return (
-        environ[variable]
-        if variable is not None and (stays_here or sync.allow_remote)
-        else None
-    )
+    if not (stays_here or sync.allow_remote):
+        return None
+    found = find_fallback(service.secret_fallback, environ, run_command)
+    return found.secret.get_secret_value() if found is not None else None
 
 
 def required_programs(sync: GithubSyncConfig) -> tuple[str, ...]:
@@ -156,6 +161,7 @@ def mirror_accounts(
     resolved_endpoints: ResolvedEndpoints,
     credential_fn: CredentialFn = no_credential_fn,
     environ: Mapping[str, str] = os.environ,
+    run_command: CommandFn = run_captured,
     run_process: ProcessRunner = run_local_process,
 ) -> subprocess.CompletedProcess[str]:
     """
@@ -168,7 +174,7 @@ def mirror_accounts(
     :class:`~nbkp.credentials.CredentialError` of a token that cannot be retrieved.
     """
     service = _service(sync, config)
-    token = find_token(sync, config, credential_fn, environ)
+    token = find_token(sync, config, credential_fn, environ, run_command)
     try:
         listed = list_repositories(service.url, token, sync.owners)
     except GithubApiError as e:
@@ -209,6 +215,7 @@ def check_service(
     *,
     credential_fn: CredentialFn | None,
     environ: Mapping[str, str] = os.environ,
+    run_command: CommandFn = run_captured,
     run: VolumeCommandRunner = run_on_volume,
 ) -> ServiceAnswer:
     """
@@ -221,7 +228,10 @@ def check_service(
         return ServiceAnswer(ServiceState.EXTRA_MISSING)
     service = _service(sync, config)
     try:
-        check_access(service.url, find_token(sync, config, credential_fn, environ))
+        check_access(
+            service.url,
+            find_token(sync, config, credential_fn, environ, run_command),
+        )
     except GithubApiError as e:
         return ServiceAnswer(e.state, e.detail)
     volume = host_volume(sync, config)

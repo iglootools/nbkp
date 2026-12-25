@@ -517,16 +517,11 @@ The token only has to list your repositories: git reads them with your
 [github-token]:
   https://github.com/settings/personal-access-tokens/new?name=nbkp&metadata=read
 
-- **The keyring entry is optional.** Without one, nbkp reads the variables that
-  the `gh` command uses, `GH_TOKEN` then `GITHUB_TOKEN`. To back up with the
-  account that `gh` is signed in to, without creating a token:
-
-  ```bash
-  GH_TOKEN=$(gh auth token) nbkp run
-  ```
-
-  That token can usually do much more than list repositories, so prefer one of
-  your own for scheduled runs.
+- **The keyring entry is optional.** Without one, nbkp uses the token that the
+  `gh` command would: the one in `GH_TOKEN` or `GITHUB_TOKEN`, or else that of
+  the account it is signed in to. `nbkp credentials keyring-status` says which.
+  The token of `gh` can usually do much more than list repositories, so prefer
+  one of your own for scheduled runs.
 
 - **A token opens the repositories of one owner.** For your account and an
   organization, create two tokens, and use a service and a sync for each.

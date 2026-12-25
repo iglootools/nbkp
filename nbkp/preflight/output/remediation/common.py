@@ -23,6 +23,7 @@ from nbkp.config import (
     LocalVolume,
     MountConfig,
     RemoteVolume,
+    SecretFallback,
     SshEndpoint,
     passphrase_env_var,
 )
@@ -465,7 +466,7 @@ def _udisks_persistence(
 
 def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) -> Lines:
     """Return how to see which credentials are missing, and to add *credential_ids*."""
-    variables = ctx.config.secret_variables()
+    fallbacks = ctx.config.secret_fallbacks()
     return [
         format_line(FIX, "Check credential status:"),
         format_command(
@@ -502,23 +503,24 @@ def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) ->
                     "command: ensure the credential-command prints it for id ",
                     credential_id,
                 ),
-                *variable_lines(variables.get(credential_id, ())),
+                *fallback_lines(fallbacks.get(credential_id)),
             )
         ),
     ]
 
 
-def variable_lines(variables: Sequence[str]) -> Lines:
-    """Return how to give a secret in one of *variables*, whatever the provider."""
+def fallback_lines(fallback: SecretFallback | None) -> Lines:
+    """Return how to give a secret through *fallback*, whatever the provider."""
     return (
         [
             format_line(
                 STEP,
                 "any provider: when it has none, nbkp reads ",
-                " or ".join(variables),
-                " in the environment",
+                " or ".join(fallback.variables),
+                " in the environment, or what this signs in to: ",
+                shlex.join(fallback.sign_in),
             ),
         ]
-        if variables
+        if fallback is not None
         else []
     )

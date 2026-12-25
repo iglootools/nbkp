@@ -280,7 +280,9 @@ def test_the_token_of_gh_reaches_a_remote_host_only_when_allowed(
         sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="v")},
         syncs={"s": sync},
     )
-    assert find_token(sync, config, None, {"GH_TOKEN": _TOKEN}) == expected
+    signed_in = partial(subprocess.CompletedProcess[str], returncode=0, stdout=_TOKEN)
+    assert find_token(sync, config, None, {"GH_TOKEN": _TOKEN}, signed_in) == expected
+    assert find_token(sync, config, None, {}, signed_in) == expected
 
 
 def test_private_repositories_are_mirrored_with_the_token(

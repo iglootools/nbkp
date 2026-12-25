@@ -6,8 +6,9 @@ prefetched before a run that would otherwise prompt midway.
 """
 
 import os
+import shlex
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 from pathlib import Path
@@ -18,6 +19,7 @@ from pydantic import SecretStr
 from nbkp.config import (
     Config,
     CredentialProvider,
+    SecretFallback,
     passphrase_env_var,
 )
 
@@ -42,9 +44,9 @@ class CredentialError(Exception):
     The fields that apply to *kind* are set: *credential_id* for the keyring,
     *env_var* for the environment, *command* (and *exit_code*) for a credential
     command, *detail* for the underlying error or the command's stderr, and
-    *provider* and *credential_id* for an empty secret. *fallback_variables* are the
-    environment variables that could have held the secret instead. The message users
-    see is rendered by ``nbkp.credentials.output`` from these fields.
+    *provider* and *credential_id* for an empty secret. *fallback* is where the secret
+    could have been instead. The message users see is rendered by
+    ``nbkp.credentials.output`` from these fields.
     """
 
     def __init__(
@@ -57,7 +59,7 @@ class CredentialError(Exception):
         exit_code: int | None = None,
         detail: str | None = None,
         provider: CredentialProvider | None = None,
-        fallback_variables: tuple[str, ...] = (),
+        fallback: SecretFallback | None = None,
     ) -> None:
         """Build the error from its kind and the fields that apply to it."""
         self.kind = kind
@@ -67,7 +69,7 @@ class CredentialError(Exception):
         self.exit_code = exit_code
         self.detail = detail
         self.provider = provider
-        self.fallback_variables = fallback_variables
+        self.fallback = fallback
         super().__init__(
             ": ".join(
                 str(part)
@@ -216,9 +218,37 @@ def _first_line(output: str) -> str:
     return output.partition("\n")[0].removesuffix("\r")
 
 
-def find_variable(variables: Sequence[str], environ: Mapping[str, str]) -> str | None:
-    """Return the first of *variables* that is set, an empty one counting as not."""
-    return next((name for name in variables if environ.get(name, "") != ""), None)
+@dataclass(frozen=True)
+class FoundSecret:
+    """A secret that did not come from the provider."""
+
+    source: str
+    """Where it was: the name of a variable, or a command."""
+    secret: SecretStr
+
+
+def find_fallback(
+    fallback: SecretFallback,
+    environ: Mapping[str, str],
+    run: CommandFn,
+) -> FoundSecret | None:
+    """
+    Return the first secret that *fallback* has, an empty one counting as none.
+
+    A command that is not installed or that fails has none: nobody asked for it, so it
+    is not an error of its own.
+    """
+    variable = next((v for v in fallback.variables if environ.get(v, "") != ""), None)
+    if variable is not None:
+        return FoundSecret(variable, SecretStr(environ[variable]))
+    try:
+        result = run(list(fallback.command))
+    except OSError:
+        return None
+    secret = _first_line(result.stdout) if result.returncode == 0 else ""
+    return (
+        FoundSecret(shlex.join(fallback.command), SecretStr(secret)) if secret else None
+    )
 
 
 def retrieve_credential(
@@ -295,20 +325,19 @@ def build_credential_fn(
     prompt: PromptFn,
     environ: Mapping[str, str] = os.environ,
     run: CommandFn = run_captured,
-    fallback_variables: Mapping[str, tuple[str, ...]] = MappingProxyType({}),
+    fallbacks: Mapping[str, SecretFallback] = MappingProxyType({}),
 ) -> tuple[CredentialFn, CredentialCache]:
     """
     Build a secret retrieval function backed by a per-run cache.
 
     *prompt*, *environ* and *run* are handed to :func:`retrieve_credential`:
-    each is used only by its own provider. *fallback_variables* are the variables of
-    *environ* to read when the provider has no secret for an id, by id
-    (:meth:`~nbkp.config.Config.secret_variables`).
+    each is used only by its own provider. *fallbacks* are where to look, with *environ*
+    and *run* too, when the provider has no secret for an id, by id
+    (:meth:`~nbkp.config.Config.secret_fallbacks`).
     """
     cache = CredentialCache()
 
     def retrieve(credential_id: str) -> str:
-        variables = fallback_variables.get(credential_id, ())
         try:
             return retrieve_credential(
                 credential_id,
@@ -319,11 +348,11 @@ def build_credential_fn(
                 run=run,
             )
         except CredentialError as e:
-            variable = find_variable(variables, environ)
-            if variable is None:
-                e.fallback_variables = variables
+            e.fallback = fallbacks.get(credential_id)
+            found = find_fallback(e.fallback, environ, run) if e.fallback else None
+            if found is None:
                 raise
-            return environ[variable]
+            return found.secret.get_secret_value()
 
     def credential_fn(credential_id: str) -> str:
         return cache.get_or_retrieve(credential_id, retrieve)
@@ -398,8 +427,8 @@ class CredentialPrefetch:
     uses: CredentialUses
     success: bool
     error: CredentialError | None = None
-    variable: str | None = None
-    """The environment variable that has it, when the provider does not."""
+    source: str | None = None
+    """The variable or the command that has it, when the provider does not."""
 
 
 def prefetch_credentials(
@@ -473,20 +502,21 @@ def _prefetch_one(
 
 def apply_fallback(
     result: CredentialPrefetch,
-    variables: tuple[str, ...],
+    fallback: SecretFallback | None,
     environ: Mapping[str, str],
+    run: CommandFn,
 ) -> CredentialPrefetch:
     """
-    Return *result* as a run sees it, which also looks in *variables* of *environ*.
+    Return *result* as a run sees it, which also looks in *fallback*.
 
     That is what :func:`build_credential_fn` does, but this says which one it was.
     """
-    if result.error is None:
+    if result.error is None or fallback is None:
         return result
-    variable = find_variable(variables, environ)
-    if variable is not None:
-        return replace(result, success=True, error=None, variable=variable)
-    result.error.fallback_variables = variables
+    found = find_fallback(fallback, environ, run)
+    if found is not None:
+        return replace(result, success=True, error=None, source=found.source)
+    result.error.fallback = fallback
     return result
 
 

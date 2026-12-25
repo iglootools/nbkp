@@ -23,7 +23,12 @@ from nbkp.config.protocol.errors import (
 )
 from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
-from nbkp.config.protocol.service import BaseService, RcloneService, Service
+from nbkp.config.protocol.service import (
+    BaseService,
+    RcloneService,
+    SecretFallback,
+    Service,
+)
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -383,35 +388,35 @@ class Config(ConfigModel):
             else self.credential_ids_of(sync)
         )
 
-    def secret_variables(self) -> dict[str, tuple[str, ...]]:
+    def secret_fallbacks(self) -> dict[str, SecretFallback]:
         """
-        Map credential ids to the variables that may hold their secret instead.
+        Map credential ids to where else their secret may be.
 
         An id that something else uses too is left out, a service on another server
-        included: a variable must not give its secret to what it is not meant for.
+        included: a fallback must not give its secret to what it is not meant for.
         """
         uses = [
             *(
-                (service.credential_id, service.secret_variables)
+                (service.credential_id, service.secret_fallback)
                 for service in self.services.values()
                 if service.credential_id is not None
             ),
             *(
-                (credential_id, ())
+                (credential_id, None)
                 for sync in self.syncs.values()
                 for credential_id in sync.credential_ids
             ),
             *(
-                (vol.mount.encryption.passphrase_id, ())
+                (vol.mount.encryption.passphrase_id, None)
                 for vol in self.volumes.values()
                 if vol.mount is not None and vol.mount.encryption is not None
             ),
         ]
         return {
-            credential_id: variables
-            for credential_id, variables in uses
-            if variables
-            and all(other == variables for used, other in uses if used == credential_id)
+            credential_id: fallback
+            for credential_id, fallback in uses
+            if fallback is not None
+            and all(other == fallback for used, other in uses if used == credential_id)
         }
 
     def service_of[S: BaseService](
