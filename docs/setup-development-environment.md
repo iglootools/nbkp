@@ -5,11 +5,20 @@ the editor and Claude Code setup. Then follow
 [Building and Testing](building-and-testing.md) for the tasks and test suites,
 and [CONTRIBUTING.md](../CONTRIBUTING.md) for every other contributor document.
 
+<!-- toc -->
+**On this page**
+
+- [System Setup](#system-setup)
+- [Use Colima instead of Docker Desktop](#use-colima-instead-of-docker-desktop)
+- [Editor and Claude Code Setup](#editor-and-claude-code-setup)
+<!-- tocstop -->
+
 ## System Setup
 
 1. [Install and activate mise](https://mise.jdx.dev/installing-mise.html)
 
-2. Install Docker Desktop (or Docker Engine on Linux)
+2. Install Docker Desktop, or Docker Engine on Linux. On a Mac,
+   [Colima](#use-colima-instead-of-docker-desktop) works too.
 
 3. Configure github CLI with `gh auth login` and ensure you have access to the
    repository (optional, for convenience).
@@ -48,6 +57,38 @@ and [CONTRIBUTING.md](../CONTRIBUTING.md) for every other contributor document.
    ```bash
    brew install rsync
    ```
+
+## Use Colima instead of Docker Desktop
+
+[Colima](https://colima.run) runs Docker Engine in a Linux VM on a Mac, and can
+be installed beside Docker Desktop. It provides no `docker` command: keep Docker
+Desktop's, or install the `docker` CLI and its buildx plugin, which the local
+btrfs test builds with.
+
+```bash
+mise use --global colima lima   # Colima runs Lima's limactl
+colima start nbkp --cpus 6 --memory 8 --activate=false --ssh-config=false
+```
+
+`--activate=false` leaves the current Docker context alone, and
+`--ssh-config=false` leaves `~/.ssh/config` alone.
+
+The Docker suites and `nbkp demo seed --docker` use the engine `DOCKER_HOST`
+names, or else that of the current Docker context, as the `docker` command does:
+
+```bash
+# One command on Colima
+DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-docker
+
+# Every command from now on; `docker context use desktop-linux` goes back
+docker context use colima-nbkp
+```
+
+Do not select the engine with `DOCKER_CONTEXT`: testcontainers ignores it, so
+the tests would use two engines at once.
+
+`colima stop nbkp` stops the VM, and `colima delete nbkp --data` deletes it with
+its images.
 
 ## Editor and Claude Code Setup
 
