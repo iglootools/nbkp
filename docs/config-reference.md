@@ -217,6 +217,21 @@ consumed by `--location` / `--exclude-location` at runtime. See
 `~/.ssh/config` when not set. `key` comes from the first `IdentityFile`,
 `~`-expanded. `proxy-jump` and `connection-options` are never enriched.
 
+**Which key is offered** — A server hangs up after a few wrong keys, six for
+most, so the order matters when the SSH agent holds many:
+
+- **A `key` in nbkp's config** is the only one offered, whatever `allow-agent`
+  and `look-for-keys` say.
+- **An `IdentityFile` in `~/.ssh/config`** is tried first when the agent holds
+  it, then the agent's other keys. If it is not in the agent, rsync's `ssh`
+  offers it last: add `IdentitiesOnly yes` there, or set `key` here.
+- **A key with a passphrase** must be in the agent, which nbkp then asks to
+  sign. It recognises the key by its public half. For a key in an older format
+  than OpenSSH's own, keep the `.pub` file next to it.
+
+[How the SSH key is chosen](./internals.md#how-the-ssh-key-is-chosen) explains
+why.
+
 Precedence, highest first: explicit value > inherited via `extends` >
 `~/.ssh/config` > default.
 
@@ -269,7 +284,7 @@ on the host). Or use `ssh-keyscan` when the fingerprint is checked another way.
 | `host` | string | **required** | Hostname or SSH config alias |
 | `port` | integer (>= 1, <= 65535) | `22` | SSH port |
 | `user` | string | `null` | SSH username |
-| `key` | string | `null` | Path to private key file |
+| `key` | string | `null` | Path to private key file. When set here, the only key offered to the host |
 | `connection-options` | object | see below | SSH connection options |
 | `proxy-jump` | string | `null` | Slug of another endpoint to use as bastion |
 | `proxy-jumps` | list of strings | `null` | Slugs for multi-hop proxy chain (mutually exclusive with `proxy-jump`) |

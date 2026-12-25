@@ -163,11 +163,19 @@ def enrich_from_ssh_config(
     Fill unset endpoint fields (``port``, ``user``, ``key``) from the SSH config.
 
     "Unset" means absent from ``model_fields_set``: neither given in the
-    config nor inherited via ``extends``.
+    config nor inherited via ``extends``. A field filled here stays "unset", which
+    tells ``ssh.py`` whether the user chose the key for nbkp.
     """
     lookup_result = _or_default(ssh_config).lookup(endpoint.host)
     updates = _ssh_config_updates(endpoint, lookup_result)
-    return endpoint.model_copy(update=updates) if updates else endpoint
+    return (
+        SshEndpoint.model_construct(
+            _fields_set=set(endpoint.model_fields_set),
+            **{**dict(endpoint), **updates},
+        )
+        if updates
+        else endpoint
+    )
 
 
 def _soft_filter(slugs: list[str], predicate: Callable[[str], bool]) -> list[str]:

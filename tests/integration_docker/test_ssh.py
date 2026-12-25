@@ -8,12 +8,14 @@ checking).
 """
 
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
 
+import paramiko
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
@@ -34,7 +36,7 @@ from nbkp.preflight.testkit import check_volume
 from nbkp.remote.fabricssh import (
     run_remote_command as fabric_run_remote,
 )
-from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.resolution import enrich_from_ssh_config, resolve_all_endpoints
 from nbkp.remote.testkit.docker import (
     REMOTE_BACKUP_PATH,
     generate_ssh_keypair,
@@ -111,11 +113,9 @@ def _make_endpoint(
 
 
 @contextmanager
-def _ssh_agent(
-    private_key: Path,
-) -> Generator[str]:
+def _ssh_agent(*private_keys: Path) -> Generator[str]:
     """
-    Start an ephemeral ssh-agent and load the given key.
+    Start an ephemeral ssh-agent and load the given keys, in order.
 
     Sets ``SSH_AUTH_SOCK`` in the process environment for the
     duration of the context.  Kills the agent on exit.
@@ -140,7 +140,7 @@ def _ssh_agent(
     os.environ["SSH_AUTH_SOCK"] = sock
 
     subprocess.run(
-        ["ssh-add", str(private_key)],
+        ["ssh-add", *map(str, private_keys)],
         check=True,
         capture_output=True,
     )
@@ -604,3 +604,82 @@ class TestTransportsAgree:
         result = run_remote(docker_ssh_endpoint, ["echo", "~/a b"])
 
         assert (result.returncode, result.stdout) == (0, f"{home}/a b\n")
+
+
+def _locked_copy(private_key: Path, path: Path) -> Path:
+    """Copy *private_key* to *path* and give the copy a passphrase."""
+    shutil.copy(private_key, path)
+    subprocess.run(
+        ["ssh-keygen", "-q", "-p", "-N", "a passphrase", "-f", str(path)],
+        check=True,
+        capture_output=True,
+    )
+    return path
+
+
+@pytest.fixture(scope="module")
+def other_keys(tmp_path_factory: pytest.TempPathFactory) -> list[Path]:
+    """Return more keys than a server lets a client try, six by default."""
+    return [
+        generate_ssh_keypair(tmp_path_factory.mktemp(f"other-{i}"))[0] for i in range(7)
+    ]
+
+
+@pytest.mark.parametrize(
+    "run_remote",
+    [fabric_run_remote, ssh_run_remote],
+    ids=["fabric", "ssh-cli"],
+)
+class TestChosenKeyIsTriedFirst:
+    """The key an endpoint names works however many others the agent holds."""
+
+    def test_a_key_with_a_passphrase_that_the_agent_lists_last(
+        self,
+        tmp_path: Path,
+        docker_ssh_endpoint: SshEndpoint,
+        ssh_key_pair: tuple[Path, Path],
+        other_keys: list[Path],
+        run_remote: _RunRemote,
+    ) -> None:
+        locked = _locked_copy(ssh_key_pair[0], tmp_path / "locked")
+        endpoint = docker_ssh_endpoint.model_copy(update={"key": str(locked)})
+
+        with _ssh_agent(*other_keys, ssh_key_pair[0]):
+            result = run_remote(endpoint, ["echo", "in"])
+
+        assert (result.returncode, result.stdout) == (0, "in\n")
+
+    def test_the_same_key_named_by_the_ssh_config(
+        self,
+        tmp_path: Path,
+        docker_ssh_endpoint: SshEndpoint,
+        ssh_key_pair: tuple[Path, Path],
+        other_keys: list[Path],
+        run_remote: _RunRemote,
+    ) -> None:
+        locked = _locked_copy(ssh_key_pair[0], tmp_path / "locked")
+        ssh_config = paramiko.SSHConfig.from_text(
+            f"Host {docker_ssh_endpoint.host}\n  IdentityFile {locked}\n",
+        )
+        endpoint = enrich_from_ssh_config(
+            SshEndpoint(
+                **docker_ssh_endpoint.model_dump(exclude={"key"}, exclude_unset=True),
+            ),
+            ssh_config,
+        )
+
+        with _ssh_agent(*other_keys, ssh_key_pair[0]):
+            result = run_remote(endpoint, ["echo", "in"])
+
+        assert (result.returncode, result.stdout) == (0, "in\n")
+
+    def test_a_key_that_is_not_in_the_agent(
+        self,
+        docker_ssh_endpoint: SshEndpoint,
+        other_keys: list[Path],
+        run_remote: _RunRemote,
+    ) -> None:
+        with _ssh_agent(*other_keys):
+            result = run_remote(docker_ssh_endpoint, ["echo", "in"])
+
+        assert (result.returncode, result.stdout) == (0, "in\n")

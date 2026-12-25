@@ -1,3 +1,4 @@
+import base64
 import errno
 import io
 import os
@@ -16,12 +17,15 @@ from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.pool import connection_scope
+from nbkp.remote.resolution import enrich_from_ssh_config
 from nbkp.remote.ssh import (
     build_ssh_base_args,
     build_ssh_e_option,
     format_remote_path,
     wrap_cmd,
 )
+from nbkp.remote.testkit.docker import generate_ssh_keypair
+from tests.remote._agent import recording_agent
 
 _SSH_KEY = str(Path("~/.ssh/key").expanduser())
 
@@ -70,6 +74,8 @@ class TestBuildSshBaseArgs:
             *_DEFAULT_O_OPTIONS,
             "-p",
             "5022",
+            "-o",
+            "IdentitiesOnly=yes",
             "-i",
             _SSH_KEY,
             "backup@nas.example.com",
@@ -95,6 +101,20 @@ class TestBuildSshBaseArgs:
             "-o",
             "LogLevel=ERROR",
             "host.example.com",
+        ]
+
+    def test_a_key_from_the_ssh_config_leaves_the_others_to_ssh(self) -> None:
+        ssh_config = paramiko.SSHConfig.from_text(
+            "Host nas\n  IdentityFile /keys/nas\n",
+        )
+        server = enrich_from_ssh_config(SshEndpoint(slug="nas", host="nas"), ssh_config)
+
+        assert build_ssh_base_args(server) == [
+            "ssh",
+            *_DEFAULT_O_OPTIONS,
+            "-i",
+            "/keys/nas",
+            "nas",
         ]
 
     def test_disabled_checking_with_known_hosts_file_keeps_warnings(self) -> None:
@@ -373,7 +393,7 @@ class TestBuildSshEOption:
         result = build_ssh_e_option(ssh_endpoint)
         assert result == [
             "-e",
-            f"{_DEFAULT_E_PREFIX} -p 5022 -i {_SSH_KEY}",
+            f"{_DEFAULT_E_PREFIX} -p 5022 -o IdentitiesOnly=yes -i {_SSH_KEY}",
         ]
 
     def test_with_ssh_options(self) -> None:
@@ -456,6 +476,8 @@ class TestBuildSshEOptionQuoting:
         assert shlex.split(value) == [
             "ssh",
             *_DEFAULT_O_OPTIONS,
+            "-o",
+            "IdentitiesOnly=yes",
             "-i",
             "/keys/my key",
         ]
@@ -659,8 +681,9 @@ class TestRunRemoteCommand:
             port=5022,
             user="backup",
             connect_kwargs={
-                "allow_agent": True,
-                "look_for_keys": True,
+                # The config names the key, so it is the only one to offer.
+                "allow_agent": False,
+                "look_for_keys": False,
                 "compress": False,
                 "key_filename": _SSH_KEY,
             },
@@ -812,6 +835,61 @@ class TestRunRemoteCommand:
         (target,) = _built(mock_conn_cls, "target.example.com")
         assert bastion.gateway is None
         assert target.gateway is bastion
+
+
+def _fail_to_open(conn: MagicMock) -> None:
+    conn.open.side_effect = paramiko.AuthenticationException
+
+
+@pytest.fixture
+def key_pair(tmp_path: Path) -> tuple[str, bytes]:
+    """Return the path of a private key, and its public half as an agent lists it."""
+    private_key, public_key = generate_ssh_keypair(tmp_path)
+    return (str(private_key), base64.b64decode(public_key.read_text().split()[1]))
+
+
+class TestAgentConnection:
+    """
+    The connection to the SSH agent never outlives the one it signs for.
+
+    The mocks and the error still refer to the agent's key, and so to its connection:
+    only an explicit close can end it.
+    """
+
+    def test_closed_with_the_connection(
+        self,
+        mock_conn_cls: MagicMock,
+        key_pair: tuple[str, bytes],
+    ) -> None:
+        key_file, public_key = key_pair
+        endpoint = SshEndpoint(slug="nas", host="nas", key=key_file)
+
+        with recording_agent(public_key) as agent, connection_scope():
+            run_remote_command(endpoint, ["true"])
+            during = (agent.asked.wait(5), agent.closed.is_set())
+
+        assert during == (True, False)
+        assert agent.closed.wait(5)
+        chosen = mock_conn_cls.call_args.kwargs["connect_kwargs"]["pkey"]
+        assert chosen.asbytes() == public_key
+
+    def test_closed_when_the_connection_fails(
+        self,
+        mock_conn_cls: MagicMock,
+        key_pair: tuple[str, bytes],
+    ) -> None:
+        mock_conn_cls.configure = _fail_to_open
+        key_file, public_key = key_pair
+        endpoint = SshEndpoint(slug="nas", host="nas", key=key_file)
+
+        with (
+            recording_agent(public_key) as agent,
+            pytest.raises(paramiko.AuthenticationException) as error,
+        ):
+            run_remote_command(endpoint, ["true"])
+
+        assert agent.closed.wait(5)
+        assert error.tb is not None
 
 
 class TestRunRemoteCommandWithoutScope:
