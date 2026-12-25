@@ -38,6 +38,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests (CI job 1/3) |
 | `mise run ci-test-docker` | Run the Docker integration tests (CI job 2/3) |
 | `mise run ci-test-e2e` | Run the end-to-end Docker tests (CI job 3/3) |
+| `mise run ci-test-systemd` | Run the integration and end-to-end tests on a systemd VM (experimental, not part of preflight) |
 | `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
@@ -94,6 +95,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
+| `mise run systemd-tests` | Run the integration and end-to-end tests on the VM `mise run systemd-vm` started |
+| `mise run systemd-vm` | Start and provision the VM of the systemd test runtime (Colima) |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
 | `mise run test-e2e-docker` | Run the e2e-docker tests: tests/e2e\_docker/ |

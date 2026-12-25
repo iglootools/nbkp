@@ -1,7 +1,8 @@
 """
 Fixtures the integration and end-to-end tests share, whatever runtime they run on.
 
-A runtime provides the storage host and the bastion; see tests/_runtimes/.
+`pytest --runtime` selects who provides the storage host and the bastion; see
+tests/_runtimes/.
 """
 
 import shlex
@@ -41,8 +42,9 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     ssh_run,
 )
-from tests._runtimes import KeyPair, StorageRuntime
+from tests._runtimes import KeyPair, RuntimeKind, StorageRuntime
 from tests._runtimes.docker import open_docker_runtime
+from tests._runtimes.systemd import SystemdRuntime
 
 
 def assert_sentinels_after_sync(
@@ -115,17 +117,34 @@ def resolved_endpoints_for(
     return resolve_all_endpoints(config)
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption(
+        "--runtime",
+        type=RuntimeKind,
+        choices=list(RuntimeKind),
+        default=RuntimeKind.DOCKER,
+        help="where the storage host of the slow suites runs"
+        " (docs/guidelines/testing.md, Test runtimes)",
+    )
+
+
 @pytest.fixture(scope="session")
 def runtime(
+    request: pytest.FixtureRequest,
     tmp_path_factory: pytest.TempPathFactory,
     worker_id: str,
 ) -> Generator[StorageRuntime]:
-    """Provide the runtime the tests run on."""
-    # The parent is shared by the workers of one run only, so every run rebuilds the
-    # image and picks up Dockerfile changes.
-    shared_dir = tmp_path_factory.getbasetemp().parent
-    with open_docker_runtime(shared_dir, worker_id) as docker_runtime:
-        yield docker_runtime
+    """Provide the runtime `--runtime` selects."""
+    kind = RuntimeKind(request.config.getoption("--runtime"))
+    match kind:
+        case RuntimeKind.DOCKER:
+            # The parent is shared by the workers of one run only, so every run
+            # rebuilds the image and picks up Dockerfile changes.
+            shared_dir = tmp_path_factory.getbasetemp().parent
+            with open_docker_runtime(shared_dir, worker_id) as docker_runtime:
+                yield docker_runtime
+        case RuntimeKind.SYSTEMD:
+            yield SystemdRuntime(worker_id)
 
 
 @pytest.fixture(scope="session")

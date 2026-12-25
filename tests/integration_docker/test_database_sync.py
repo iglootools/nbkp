@@ -27,8 +27,10 @@ _SERVERS = "/home/testuser/server"
 _POSTGRES_PORT = 5544
 _MARIADB_PORT = 3344
 
+# Each starts by removing what an earlier run left: not every runtime starts afresh.
 _START_POSTGRES = r"""
 set -eu
+rm -rf "$1" "$1".*
 bin=$(ls -d /usr/lib/postgresql/*/bin)
 printf '%s\n' "$2" >"$1.pw"
 "$bin/initdb" -D "$1" -U me -A scram-sha-256 --pwfile="$1.pw" >/dev/null
@@ -40,6 +42,7 @@ psql -Xqd "my app" -c 'create table t (a int)' -c 'insert into t values (42)'
 
 _START_MARIADB = r"""
 set -eu
+rm -rf "$1" "$1".*
 mariadb-install-db --no-defaults --datadir="$1" --skip-test-db \
   --auth-root-authentication-method=normal >/dev/null 2>&1
 nohup /usr/sbin/mariadbd --no-defaults --skip-name-resolve --datadir="$1" \

@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+#MISE description="Run the integration and end-to-end tests on the VM `mise run systemd-vm` started"
+# In two parts, in the order that fails fastest: the suites that must run on the machine that
+# holds the filesystems, then those that reach it over SSH from here.
+set -euo pipefail
+
+state=.cache/systemd-vm
+port="$(cat "$state/port")" || { echo "Start the VM first: mise run systemd-vm" >&2; exit 1; }
+
+in_vm() {
+  ssh -p "$port" -i "$state/id_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+    -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR testuser@127.0.0.1 "$@"
+}
+
+# The uv mise.lock pins for the VM's platform, by checksum.
+case "$(in_vm uname -m)" in
+  aarch64) platform=linux-arm64 ;;
+  *) platform=linux-x64 ;;
+esac
+read -r uv_url uv_checksum < <(uv run --no-sync python - "$platform" <<'PY'
+import sys, tomllib
+from pathlib import Path
+
+uv = tomllib.loads(Path("mise.lock").read_text())["tools"]["uv"][0]
+asset = uv[f"platforms.{sys.argv[1]}"]
+print(asset["url"], asset["checksum"].removeprefix("sha256:"))
+PY
+)
+
+# The files as they are here, uncommitted ones included.
+git ls-files -z --cached --others --exclude-standard | tar --null -czf - -T - | in_vm 'rm -rf nbkp && mkdir nbkp && tar -xzf - -C nbkp 2>/dev/null'
+in_vm bash -s -- "$uv_url" "$uv_checksum" <<'VM'
+set -euo pipefail
+if ! echo "$2  uv.tar.gz" | sha256sum --check --status 2>/dev/null; then
+  curl -fsSL -o uv.tar.gz "$1"
+  echo "$2  uv.tar.gz" | sha256sum --check --quiet
+fi
+mkdir -p bin && tar -xzf uv.tar.gz --strip-components=1 -C bin
+cd nbkp
+# grimp and import-linter: see btrfs-local-entrypoint.sh.
+~/bin/uv sync --frozen --all-extras --quiet \
+  --no-install-package grimp --no-install-package import-linter
+~/bin/uv run --no-sync pytest tests/integration_zfs tests/integration_docker/test_btrfs_local.py \
+  -k 'not ViaDocker' -rs
+VM
+
+uv run --no-sync pytest tests/integration_docker tests/e2e_docker --runtime systemd \
+  --ignore tests/integration_docker/test_btrfs_local.py

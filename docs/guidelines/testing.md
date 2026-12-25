@@ -12,12 +12,14 @@ and how to run each suite is in
 **On this page**
 
 - [Suites](#suites)
+  - [Test runtimes](#test-runtimes)
   - [Parallel test execution](#parallel-test-execution)
   - [The local btrfs container](#the-local-btrfs-container)
   - [ZFS](#zfs)
 - [Building blocks](#building-blocks)
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
+  - [Do not leave a feature out because one runtime cannot test it](#do-not-leave-a-feature-out-because-one-runtime-cannot-test-it)
 - [Patches](#patches)
 - [Known gaps](#known-gaps)
   - [udisks' first mount attempt](#udisks-first-mount-attempt)
@@ -40,7 +42,99 @@ and how to run each suite is in
 Without Docker, the Docker suites fail rather than skip: a skip would let a run
 that tested nothing pass.
 
+### Test runtimes
+
+The integration and end-to-end tests need a storage host with real btrfs, LUKS
+and udisks, and a bastion in front of it. They reach both over SSH, and a
+runtime in [tests/_runtimes/](../../tests/_runtimes/) provides them.
+`pytest --runtime` selects it:
+
+| | `docker` (default) | `systemd` |
+|---|---|---|
+| Storage host | a privileged container per worker | one VM, started by `mise run systemd-vm` |
+| Run with | `mise run preflight`, in CI on every pull request | `mise run systemd-tests`, and in CI by `test-systemd.yml` |
+| Kernel, udev | shared by the containers | its own |
+| systemd | none: the entrypoint starts the daemons | the distribution's, unchanged |
+| Volumes | created by each container | kept between runs |
+| Workers | several | one |
+| Also runs | | the native btrfs tests and the [ZFS suite](#zfs), in the VM |
+
+A new runtime is a module of its own that implements `StorageRuntime`.
+**Keep a runtime's workarounds in its own files**, never in the shared fixtures
+or the tests, so that each can change or go without the others.
+
+#### What works where
+
+Update this table with every change to a runtime, or to what the tests need of
+one. "Tested" means that a suite runs it there.
+
+| | Docker Desktop, on a Mac | Docker on Colima, on a Mac | Docker, in CI | systemd VM, on a Mac | systemd VM, in CI | The runner itself, in CI |
+|---|---|---|---|---|---|---|
+| SSH, bastion, rsync, databases | tested | tested | tested | tested | tested | |
+| btrfs, XFS reflink and hard-link snapshots | tested | tested | tested | tested | tested | |
+| btrfs with nbkp on the same machine | tested, in [a container of its own](#the-local-btrfs-container) | tested, in a container of its own | tested, in a container of its own | tested | tested | |
+| LUKS, udisks and polkit | tested, with workarounds | tested, with workarounds | tested, with workarounds | tested | tested | |
+| Services and udev as the distribution sets them up | no | no | no | tested | tested | |
+| ZFS snapshots | no: not in the kernel | not tried | not tried | tested, less `snapdir=disabled` | tested, less `snapdir=disabled` | tested |
+| Parallel workers | yes | yes | yes | no | no | no |
+
+The engines nbkp [leaves out](../internals.md#which-snapshots-nbkp-leaves-out)
+can be tried on the systemd VM too, with Ubuntu's `linux-modules-extra` package.
+There, by hand, a normal user could take and delete bcachefs snapshots, but not
+NILFS2 ones. The module for LVM thin volumes is there, but was not tried. Docker
+Desktop's kernel has none of the three.
+
+#### Workarounds
+
+What the Docker runtime works around, and what the systemd one showed about it:
+
+| Workaround | Where | On systemd |
+|---|---|---|
+| Bind-mount the host's `/dev` and `/run/udev`, privileged | `storage_container_spec` | not needed |
+| Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed |
+| Create 256 loop device nodes | `entrypoint.sh` | not needed |
+| Detach the loops of removed containers at startup, and this one's at the end | `entrypoint.sh`, `_runtimes/docker.py` | not needed |
+| Trigger udev for the container's own loops | `entrypoint.sh`, `setup-luks.sh` | not needed |
+| Create the `by-uuid` links and the mapper node by hand | `setup-luks.sh` | not needed |
+| `DM_DISABLE_UDEV=1` | `setup-luks.sh` | not needed |
+| Wait for udisks to know a device | `wait-for-udisks.sh` | not needed |
+| A LUKS mapper name per worker | `_runtimes/docker.py` | not needed: one worker |
+| Add `users` to the fstab entries | `setup-luks.sh` | not needed with Ubuntu 24.04's libblockdev. [The bug](#udisks-first-mount-attempt) is in Debian 13's |
+| Copy the polkit rule | `setup-luks.sh` | not needed: `nbkp disks setup-auth` generates it |
+| Build the image under a file lock | `_runtimes/docker.py` | not needed: no image |
+| Give testcontainers the socket's path in the VM | `_runtimes/docker.py` | not needed: no testcontainers |
+
+Provisioning the systemd VM took two precautions of its own, both in
+[provision-systemd.sh](../../tests/_runtimes/provision-systemd.sh):
+
+- **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
+  udisks2 starts before polkitd can, and refuses every request until it
+  restarts.
+- **Wait for udev after attaching a disk image, before formatting it.**
+  Otherwise the new filesystem sometimes gets no `by-uuid` link.
+
+#### Runtimes on the short list
+
+None is implemented. The first two were tried on 2026-12-25 with a probe that
+creates a LUKS volume, then unlocks, mounts, unmounts and locks it with udisks.
+
+| Candidate | What the probe showed | What it would add |
+|---|---|---|
+| Docker, with systemd as PID 1 | Passes with the host's `/dev`, also in three containers at once. With a private `/dev`, the unlocked device has no node. | Drops the workarounds that start daemons, trigger udev and create device nodes, and keeps parallel workers. The best next step. |
+| Podman, `--systemd=always` | As root, the same as Docker. Rootless, `losetup` is refused. | No Docker daemon, and no flags to set for systemd. Nothing more for storage. |
+| Talos Kubernetes | Not tried. The storage host would be a privileged pod, since [Talos has no systemd, shell or SSH](https://docs.siderolabs.com/talos/v1.14/learn-more/philosophy). | Worth it only if nbkp is to run in a cluster, or back one up. |
+
+For systemd as PID 1, images such as `jrei/systemd-debian` and
+`geerlingguy/docker-debian12-ansible` hold little more than `systemd` and
+`CMD ["/sbin/init"]`. Add those to
+[the testkit's own image](../../nbkp/remote/testkit/dockerbuild/Dockerfile)
+instead of trusting one more image with a privileged container. The container
+also needs `--privileged`, tmpfs on `/run` and `/tmp`, and
+`STOPSIGNAL SIGRTMIN+3`.
+
 ### Parallel test execution
+
+This section is about the Docker runtime.
 
 The end-to-end suite runs with 3 workers, one per test, because each test starts
 several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
@@ -146,7 +240,9 @@ The ZFS suite needs a kernel with the ZFS module, which neither macOS nor Docker
 Desktop has. So `mise run preflight` leaves it out, and the `test-zfs` job of
 `preflight.yml` runs it on GitHub's Ubuntu runner, whose kernel has it. **A
 change to the ZFS engine or to its preflight checks is not tested by
-`mise run preflight`**: wait for that job.
+`mise run preflight`**: wait for that job, or run the suite on the VM of the
+[systemd runtime](#test-runtimes) with `mise run systemd-tests`. That VM's ZFS
+2.2 has no `snapdir=disabled`, so one case is skipped there.
 
 To run it by hand on a Linux host with ZFS, use `mise run zfs-tests`. It creates
 a pool in a file, as root through `sudo`, and destroys it at the end. nbkp
@@ -177,6 +273,18 @@ the real interactions.
 **Why:** the unit suite then runs anywhere, and fast enough for every commit.
 
 **Not checked:** not written yet.
+
+### Do not leave a feature out because one runtime cannot test it
+
+A feature needs one [runtime](#test-runtimes) that can test it, in CI, not all
+of them. Where a runtime cannot run a test, skip it there with a reason that
+names what is missing, and record it in [What works where](#what-works-where).
+When no runtime can, add one beside the others.
+
+**Why:** a container shares its host's kernel and udev, so what Docker supports
+says little about what nbkp's users can run.
+
+**Not checked:** judgement.
 
 ## Patches
 

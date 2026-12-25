@@ -117,6 +117,16 @@ run = [
   { task = "zfs-tests" },
 ]
 
+# The systemd runtime (docs/guidelines/testing.md, "Test runtimes"). Not test-* tasks either:
+# the VM takes minutes to create, and the Docker runtime already covers the tests.
+[tasks.ci-test-systemd]
+description = "Run the integration and end-to-end tests on a systemd VM (experimental, not part of preflight)"
+run = [
+  { task = "install" },
+  { task = "systemd-vm" },
+  { task = "systemd-tests" },
+]
+
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [

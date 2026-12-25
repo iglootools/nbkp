@@ -161,6 +161,10 @@ def _show_snapdir(destination: ZfsDestination) -> None:
 
 
 def _disable_snapdir(destination: ZfsDestination) -> None:
+    # `zfs get` lists the values each property takes, in the error for naming none.
+    usage = subprocess.run(["zfs", "get"], capture_output=True, text=True, check=False)
+    if "disabled | hidden | visible" not in usage.stderr:
+        pytest.skip("this ZFS has no snapdir=disabled")
     sudo("zfs", "set", "snapdir=disabled", destination.dataset)
 
 
