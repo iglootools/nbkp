@@ -179,6 +179,8 @@ def build_docker_image() -> None:
             path=str(DOCKER_DIR),
             tag=_IMAGE_TAG,
             nocache=True,
+            # The SDK keeps the container of each build step otherwise.
+            rm=True,
         )
     except docker_errors.BuildError as exc:
         raise DockerError(DockerErrorKind.IMAGE_BUILD_FAILED, str(exc)) from exc
