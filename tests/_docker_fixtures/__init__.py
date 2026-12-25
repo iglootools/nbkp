@@ -1,35 +1,15 @@
 """
-Shared Docker test fixtures for e2e and integration tests.
+Fixtures the integration and end-to-end tests share, whatever runtime they run on.
 
-Tests share a single session-scoped container and unlock/mount/lock the same
-encrypted volume repeatedly.  This is reliable without any between-test reset
-because the container shares the host ``/dev`` and ``/run/udev`` (see
-``storage_container_spec``) — udev keeps the dm-crypt device state in sync,
-so a fresh unlock always succeeds after a prior test's lock.
+A runtime provides the storage host and the bastion; see tests/_runtimes/.
 """
 
-import contextlib
-import fcntl
-import os
 import shlex
-import shutil
-import sys
-import tempfile
-import uuid
 from collections.abc import Generator
 from pathlib import Path
 from typing import cast
 
-import docker as dockerlib
-import docker.errors as docker_errors
 import pytest
-from docker.models.containers import Container
-from docker.models.networks import Network
-
-# Deferred: every test run loads these fixtures as a plugin, and only the Docker
-# suites start containers.
-lazy from testcontainers.core.container import DockerContainer
-lazy from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from nbkp.config import (
     Config,
@@ -48,29 +28,21 @@ from nbkp.remote.testkit.constants import (
     REMOTE_UNENCRYPTED_PATH,
 )
 from nbkp.remote.testkit.docker import (
-    DOCKER_DIR,
     LUKS_PASSPHRASE as LUKS_PASSPHRASE,
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
     REMOTE_XFS_NO_REFLINK_PATH,
     REMOTE_XFS_PATH,
-    SSH_PORT,
-    SSH_PORT_ON_LOOPBACK,
-    ContainerSpec,
     LuksMetadata,
-    bastion_container_spec,
-    check_docker,
     create_sentinels as create_sentinels,
     create_test_ssh_endpoint,
-    generate_ssh_keypair,
     read_luks_metadata,
     ssh_exec,
     ssh_run,
-    storage_container_spec,
-    wait_for_ssh,
 )
-from tests.docker_images import provide_image
+from tests._runtimes import KeyPair, StorageRuntime
+from tests._runtimes.docker import open_docker_runtime
 
 
 def assert_sentinels_after_sync(
@@ -144,220 +116,43 @@ def resolved_endpoints_for(
 
 
 @pytest.fixture(scope="session")
-def ssh_key_pair() -> Generator[tuple[Path, Path]]:
-    """Generate an ephemeral ed25519 SSH key pair for tests."""
-    tmpdir = Path(tempfile.mkdtemp(prefix="nbkp-test-ssh-"))
-    pair = generate_ssh_keypair(tmpdir)
-
-    yield pair
-
-    shutil.rmtree(tmpdir, ignore_errors=True)
-
-
-_TEST_IMAGE_TAG = "nbkp-test-server:latest"
-
-
-def _set_reaper_docker_socket() -> None:
-    """
-    Tell testcontainers which Docker socket its cleanup container mounts.
-
-    It mounts the socket the client connects to. On a Mac that path belongs to the
-    host, while the daemon resolves mounts in its VM, where the socket is always at
-    the standard path. Docker Desktop translates the host's path; Colima fails.
-    """
-    if sys.platform == "darwin":
-        os.environ.setdefault(
-            "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE",
-            "/var/run/docker.sock",
-        )
+def runtime(
+    tmp_path_factory: pytest.TempPathFactory,
+    worker_id: str,
+) -> Generator[StorageRuntime]:
+    """Provide the runtime the tests run on."""
+    # The parent is shared by the workers of one run only, so every run rebuilds the
+    # image and picks up Dockerfile changes.
+    shared_dir = tmp_path_factory.getbasetemp().parent
+    with open_docker_runtime(shared_dir, worker_id) as docker_runtime:
+        yield docker_runtime
 
 
 @pytest.fixture(scope="session")
-def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> str:
-    # Every container fixture starts from this image, so this is where a Docker
-    # test first needs the daemon. Without one it fails, never skips: the Docker
-    # suites run through their own mise tasks, where a skip would pass a run
-    # that tested nothing. Probing here, not at import, also spares the unit
-    # suite, which loads this plugin too, a ping of the daemon.
-    check_docker()
-    _set_reaper_docker_socket()
-    # xdist instantiates session fixtures once per worker, and concurrent builds
-    # of one tag race inside the Docker daemon ("already exists, but accessing it
-    # also failed"). So the first worker builds, under a lock, and the others wait
-    # for it. The basetemp's parent is shared by the workers of one run only, so
-    # every run still rebuilds and picks up Dockerfile changes.
-    if worker_id == "master":
-        provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
-    else:
-        shared = tmp_path_factory.getbasetemp().parent
-        built = shared / "docker-image.built"
-        with (shared / "docker-image.lock").open("w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            if not built.exists():
-                provide_image(_TEST_IMAGE_TAG, DOCKER_DIR)
-                built.touch()
-    return _TEST_IMAGE_TAG
-
-
-@pytest.fixture(scope="session")
-def docker_network() -> Generator[Network]:
-    """Create a Docker bridge network for inter-container comms."""
-    client = dockerlib.from_env()
-    name = f"nbkp-test-{uuid.uuid4().hex[:8]}"
-    network = client.networks.create(name, driver="bridge")
-
-    # docker leaves create() unannotated; retire the cast when it annotates it.
-    yield cast("Network", network)
-
-    with contextlib.suppress(docker_errors.APIError):
-        network.remove()
-
-
-@pytest.fixture(scope="session")
-def luks_mapper_name() -> str:
-    """
-    Per-worker-unique LUKS device-mapper name.
-
-    Privileged containers share the host VM kernel's device-mapper
-    namespace, so a fixed ``/dev/mapper/<name>`` collides across the
-    concurrent containers that pytest-xdist spins up (one per worker):
-    a ``cryptsetup open`` in one worker's container fails with "Device
-    <name> already exists", and a stale-cleanup ``cryptsetup close``
-    in another would tear down a live mapper. A unique name per worker
-    keeps each container's LUKS device independent. This is the single
-    source of truth: it is passed to the container via env and used in
-    every config and cleanup command that references the mapper.
-    """
-    return f"test-enc-{uuid.uuid4().hex[:12]}"
-
-
-def _start_test_container(
-    image: str,
-    spec: ContainerSpec,
-    network: Network,
-    *,
-    aliases: list[str] | None = None,
-) -> DockerContainer:
-    """Start a container from *spec* on *network*, once its sshd listens."""
-    container = (
-        DockerContainer(image)
-        .with_kwargs(privileged=spec.privileged)
-        # Generous startup timeout: the entrypoint formats a btrfs loop image and
-        # brings up dbus/udevd/udisksd before sshd logs "Server listening".  On a
-        # loaded machine (or when several test containers boot back-to-back) the
-        # default 30s is too tight and trips a spurious startup TimeoutError.
-        .waiting_for(
-            LogMessageWaitStrategy("Server listening").with_startup_timeout(90),
-        )
-    )
-    # with_bind_ports takes a port, not an address: set the binding Docker's SDK
-    # receives as is, so sshd is on loopback, as the demo publishes it.
-    container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
-    for host, (path, mode) in spec.binds.items():
-        container = container.with_volume_mapping(host, path, mode)
-    for key, value in spec.environment.items():
-        container = container.with_env(key, value)
-    container.start()
-
-    network.connect(container.get_wrapped_container(), aliases=aliases)
-    return container
+def ssh_key_pair(runtime: StorageRuntime) -> Generator[KeyPair]:
+    """Provide the SSH key pair the tests log in with."""
+    with runtime.open_key_pair() as key_pair:
+        yield key_pair
 
 
 @pytest.fixture(scope="session")
 def docker_container(
-    ssh_key_pair: tuple[Path, Path],
-    docker_image: str,
-    docker_network: Network,
-    luks_mapper_name: str,
+    runtime: StorageRuntime,
+    ssh_key_pair: KeyPair,
 ) -> Generator[SshEndpoint]:
-    """Start Docker container and yield SshEndpoint."""
-    private_key, public_key = ssh_key_pair
-    container = _start_test_container(
-        docker_image,
-        storage_container_spec(
-            public_key.read_text(),
-            luks_mapper_name=luks_mapper_name,
-        ),
-        docker_network,
-        # The alias the bastion reaches it by.
-        aliases=["backup-server"],
-    )
-    wrapped = container.get_wrapped_container()
-
-    server = create_test_ssh_endpoint(
-        "test-server",
-        container.get_container_host_ip(),
-        int(container.get_exposed_port(22)),
-        private_key,
-    )
-
-    wait_for_ssh(server, timeout_seconds=30)
-
-    yield server
-
-    _detach_container_loop_devices(wrapped)
-    container.stop()
-
-
-def _detach_container_loop_devices(wrapped: Container) -> None:
-    """
-    Detach this container's loop devices before it is destroyed.
-
-    The images of the volumes nbkp mounts itself are attached with an
-    explicit ``losetup`` (they need a stable ``/dev/disk/by-uuid`` entry for
-    the production mount path), which — unlike a ``mount -o loop`` — does not
-    carry the autoclear flag and therefore would leak a loop device on
-    the shared host VM kernel every time this container stops. Across
-    repeated local runs those leaked loops accumulate and eventually
-    exhaust the pool. Every image in ``/srv`` is covered, so that one added
-    later cannot be forgotten here.
-
-    We match loops by backing file: ``losetup -j`` associates by the
-    file's device+inode, so from inside this container it resolves to
-    *this* container's images only — sibling containers running
-    concurrently (under pytest-xdist) back different inodes and are left
-    untouched. Run as root via ``docker exec`` (the SSH user is
-    unprivileged and ``losetup`` is not in the test sudoers allowlist).
-    """
-    script = r"""
-mapper=$(cat /srv/luks-mapper-name 2>/dev/null || true)
-[ -n "$mapper" ] && cryptsetup close "$mapper" 2>/dev/null || true
-for img in /srv/*.img; do
-    for dev in $(losetup -j "$img" -O NAME -n 2>/dev/null); do
-        losetup -d "$dev" 2>/dev/null || true
-    done
-done
-"""
-    # Best-effort cleanup — never fail teardown over a leaked loop.
-    with contextlib.suppress(Exception):
-        wrapped.exec_run(["bash", "-c", script])
+    """Provide the storage host."""
+    with runtime.open_storage(ssh_key_pair) as endpoint:
+        yield endpoint
 
 
 @pytest.fixture(scope="session")
 def bastion_container(
-    ssh_key_pair: tuple[Path, Path],
-    docker_image: str,
-    docker_network: Network,
+    runtime: StorageRuntime,
+    ssh_key_pair: KeyPair,
 ) -> Generator[SshEndpoint]:
-    """Start a bastion (jump proxy) container."""
-    private_key, public_key = ssh_key_pair
-    container = _start_test_container(
-        docker_image,
-        bastion_container_spec(public_key.read_text()),
-        docker_network,
-    )
-
-    server = create_test_ssh_endpoint(
-        "bastion",
-        container.get_container_host_ip(),
-        int(container.get_exposed_port(22)),
-        private_key,
-    )
-
-    wait_for_ssh(server, timeout_seconds=30)
-    yield server
-
-    container.stop()
+    """Provide the bastion (jump proxy)."""
+    with runtime.open_bastion(ssh_key_pair) as endpoint:
+        yield endpoint
 
 
 @pytest.fixture(scope="session")
@@ -436,16 +231,12 @@ def remote_hardlink_volume() -> RemoteVolume:
 
 
 @pytest.fixture(scope="session")
-def luks_metadata(docker_ssh_endpoint: SshEndpoint) -> LuksMetadata:
-    """
-    Lazily set up LUKS and read metadata from the Docker container.
-
-    Triggers /setup-luks.sh on first use (idempotent), so tests that
-    don't request this fixture skip the ~5-10s cryptsetup overhead.
-    """
-    result = ssh_exec(docker_ssh_endpoint, "sudo /setup-luks.sh", check=False)
-    # Fails, never skips: a skip would pass a run that tested no encryption.
-    assert result.returncode == 0, result.stderr
+def luks_metadata(
+    runtime: StorageRuntime,
+    docker_ssh_endpoint: SshEndpoint,
+) -> LuksMetadata:
+    """Have the runtime set up the disks nbkp mounts, and read the LUKS metadata."""
+    runtime.prepare_disks(docker_ssh_endpoint)
     return read_luks_metadata(docker_ssh_endpoint)
 
 
