@@ -1,8 +1,8 @@
 """Fake sync result builders for manual testing."""
 
 from nbkp.config import Config
-from nbkp.snapshots.common import snapshots_dir
-from nbkp.snapshots.errors import SnapshotOp
+from nbkp.snapshotengine.common import snapshots_dir
+from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.results import (
     SyncFailureKind,
     SyncOutcome,

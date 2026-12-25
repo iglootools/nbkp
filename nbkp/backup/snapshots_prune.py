@@ -11,15 +11,14 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.btrfs import delete_snapshot as btrfs_delete_snapshot
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     DeleteSnapshotFn,
     delete_snapshots,
     find_prunable_snapshots,
     list_snapshots,
 )
-from nbkp.snapshots.errors import SnapshotOperationError, SnapshotPruneError
-from nbkp.snapshots.hardlinks import delete_snapshot as hl_delete_snapshot
+from nbkp.snapshotengine.engines import deletion_of
+from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
 
 
 def _config_skip_reason(dst_ep: SyncEndpoint | None) -> SnapshotSkipReason | None:
@@ -29,16 +28,6 @@ def _config_skip_reason(dst_ep: SyncEndpoint | None) -> SnapshotSkipReason | Non
             return SnapshotSkipReason.NO_SNAPSHOTS
         case SyncEndpoint(max_snapshots=None):
             return SnapshotSkipReason.NO_MAX_SNAPSHOTS
-        case _:
-            return None
-
-
-def _delete_backend(dst_ep: SyncEndpoint | None) -> DeleteSnapshotFn | None:
-    match dst_ep:
-        case SyncEndpoint(snapshot_mode="btrfs"):
-            return btrfs_delete_snapshot
-        case SyncEndpoint(snapshot_mode="hard-link"):
-            return hl_delete_snapshot
         case _:
             return None
 
@@ -174,7 +163,8 @@ def _process_candidate(
         else preflight_disposition(status, strictness)
     )
     limit = dst_ep.max_snapshots if dst_ep is not None else None
-    match (skip_reason, error, _delete_backend(dst_ep), limit):
+    delete_snapshot = deletion_of(dst_ep.snapshot_mode) if dst_ep is not None else None
+    match (skip_reason, error, delete_snapshot, limit):
         case (None, None, delete_fn, int() as limit) if delete_fn is not None:
             return _execute_prune(
                 slug,

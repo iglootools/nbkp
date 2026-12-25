@@ -14,18 +14,18 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.fsprotocol import Snapshot
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
     list_snapshots,
+    prune_oldest_snapshots,
     update_latest_symlink,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     delete_snapshot,
-    prune_snapshots,
 )
 from nbkp.syncengine.rsync.command import run_rsync
 
@@ -270,7 +270,13 @@ class TestPruneSnapshots:
 
         sync, config, names = self._create_snapshots(src, dst, 5, max_snapshots=3)
 
-        deleted = prune_snapshots(sync, config, 3, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            3,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert len(deleted) == 2
 
         remaining = list_snapshots(sync, config, resolved_endpoints={})
@@ -288,7 +294,13 @@ class TestPruneSnapshots:
         sync, config, names = self._create_snapshots(src, dst, 3)
 
         # Prune to 0 — latest should still be kept
-        deleted = prune_snapshots(sync, config, 0, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            0,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert len(deleted) == 2
 
         remaining = list_snapshots(sync, config, resolved_endpoints={})
@@ -322,7 +334,13 @@ class TestPruneSnapshots:
 
         sync, config, _names = self._create_snapshots(src, dst, 2)
 
-        deleted = prune_snapshots(sync, config, 10, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            10,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert deleted == []
 
         remaining = list_snapshots(sync, config, resolved_endpoints={})
@@ -352,7 +370,13 @@ class TestNonSnapshotEntries:
     def test_prune_keeps_them(self, tmp_path: Path) -> None:
         sync, config, names, snapshots = self._setup(tmp_path)
 
-        deleted = prune_snapshots(sync, config, 2, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            2,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
 
         assert [Path(p).name for p in deleted] == [names[0]]
         for name in self._LOOKALIKES:

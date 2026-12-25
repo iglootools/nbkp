@@ -9,17 +9,16 @@ from nbkp.config import Config, LocalVolume, RemoteVolume, SyncConfig, Volume
 from nbkp.fsprotocol import LATEST_LINK, Snapshot
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     NoLatestSnapshot,
     create_snapshot_timestamp,
     destination_volume,
     list_snapshots,
-    prune_oldest_snapshots,
     read_latest_link,
     resolve_dest_path,
     snapshots_dir,
 )
-from nbkp.snapshots.errors import (
+from nbkp.snapshotengine.errors import (
     SnapshotOp,
     SnapshotOperationError,
     local_fs_op,
@@ -258,22 +257,3 @@ def _add_owner_rwx(path: Path) -> None:
     mode = path.lstat().st_mode
     if stat.S_ISDIR(mode) and mode & stat.S_IRWXU != stat.S_IRWXU:
         path.chmod(stat.S_IMODE(mode) | stat.S_IRWXU)
-
-
-def prune_snapshots(
-    sync: SyncConfig,
-    config: Config,
-    max_snapshots: int,
-    *,
-    resolved_endpoints: ResolvedEndpoints,
-    run: VolumeCommandRunner = run_on_volume,
-) -> list[str]:
-    """See :func:`.common.prune_oldest_snapshots`."""
-    return prune_oldest_snapshots(
-        sync,
-        config,
-        max_snapshots,
-        delete_snapshot,
-        resolved_endpoints=resolved_endpoints,
-        run=run,
-    )

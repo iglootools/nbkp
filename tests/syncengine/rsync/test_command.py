@@ -17,7 +17,7 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots.common import create_snapshot_timestamp
+from nbkp.snapshotengine.common import create_snapshot_timestamp
 from nbkp.syncengine.process import (
     NO_SECRETS,
     Secrets,

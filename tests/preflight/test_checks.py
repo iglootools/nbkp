@@ -65,7 +65,7 @@ from nbkp.remote.probes import (
     check_endpoint_sentinel,
 )
 from nbkp.remote.resolution import resolve_all_endpoints, resolve_proxy_chain
-from nbkp.snapshots.common import create_snapshot_timestamp
+from nbkp.snapshotengine.common import create_snapshot_timestamp
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.preflight import destination_status, source_status
 from tests.preflight.fake_hosts import FAILS, healthy_host, local_tools

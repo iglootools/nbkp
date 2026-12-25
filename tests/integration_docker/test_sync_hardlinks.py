@@ -17,16 +17,17 @@ from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BACKUP_PATH
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
+    prune_oldest_snapshots,
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
-    prune_snapshots,
+    delete_snapshot,
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
@@ -484,7 +485,13 @@ class TestHardLinkPrune:
             3,
         )
 
-        deleted = prune_snapshots(sync, config, 1, resolved_endpoints=resolved)
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            1,
+            delete_snapshot,
+            resolved_endpoints=resolved,
+        )
         assert len(deleted) == 2
 
         remaining = list_snapshots(sync, config, resolved)
@@ -510,7 +517,13 @@ class TestHardLinkPrune:
 
         # latest points to names[-1]; prune to 0 should still
         # keep it
-        deleted = prune_snapshots(sync, config, 0, resolved_endpoints=resolved)
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            0,
+            delete_snapshot,
+            resolved_endpoints=resolved,
+        )
 
         assert len(deleted) == 1
         assert names[0] in deleted[0]
@@ -564,7 +577,13 @@ class TestHardLinkPrune:
             2,
         )
 
-        deleted = prune_snapshots(sync, config, 10, resolved_endpoints=resolved)
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            10,
+            delete_snapshot,
+            resolved_endpoints=resolved,
+        )
         assert deleted == []
 
         remaining = list_snapshots(sync, config, resolved)

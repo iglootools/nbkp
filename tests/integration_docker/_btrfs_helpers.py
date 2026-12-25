@@ -14,14 +14,14 @@ from datetime import UTC, datetime
 from nbkp.config import Config, RsyncSyncConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.btrfs import (
+from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
     delete_snapshot,
-    prune_snapshots,
 )
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
+    prune_oldest_snapshots,
     update_latest_symlink,
 )
 
@@ -125,7 +125,13 @@ def run_test_prunes_oldest_beyond_limit(env: BtrfsEnv) -> None:
         resolved_endpoints=env.resolved,
     )
 
-    deleted = prune_snapshots(env.sync, env.config, 1, resolved_endpoints=env.resolved)
+    deleted = prune_oldest_snapshots(
+        env.sync,
+        env.config,
+        1,
+        delete_snapshot,
+        resolved_endpoints=env.resolved,
+    )
     assert len(deleted) == 2
 
     remaining = list_snapshots(env.sync, env.config, env.resolved)

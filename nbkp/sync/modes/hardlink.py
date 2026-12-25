@@ -2,9 +2,9 @@
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import Snapshot
-from nbkp.snapshots.common import destination_volume, ensure_after_latest
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.common import destination_volume, ensure_after_latest
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     delete_snapshot as hl_delete_snapshot,
@@ -62,9 +62,9 @@ def make_snapshot_dir(
     """
     Create the new snapshot's directory, named from the clock, and return its path.
 
-    Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the snapshot
+    Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the snapshot
     would not come after *latest* (see
-    :func:`~nbkp.snapshots.common.ensure_after_latest`), or cannot be created.
+    :func:`~nbkp.snapshotengine.common.ensure_after_latest`), or cannot be created.
     """
     now = ctx.clock()
     ensure_after_latest(
@@ -95,7 +95,8 @@ def name_snapshot_dir(
 
     It is checked to come after *latest*, as :func:`make_snapshot_dir` does: the check
     only reads, and a dry run must not report success for a run that will be refused.
-    Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when it would not.
+    Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when it would
+    not.
     """
     now = ctx.clock()
     ensure_after_latest(

@@ -25,13 +25,14 @@ from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.docker import REMOTE_BTRFS_PATH
-from nbkp.snapshots.btrfs import (
+from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
-    prune_snapshots,
+    delete_snapshot,
 )
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
+    prune_oldest_snapshots,
     update_latest_symlink,
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
@@ -429,10 +430,11 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
 
         self._create_snapshots(sync, config, resolved, 3)
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=1,
+            1,
+            delete_snapshot,
             resolved_endpoints=resolved,
         )
         assert len(deleted) == 2
@@ -497,10 +499,11 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
 
         self._create_snapshots(sync, config, resolved, 2)
 
-        deleted = prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
-            max_snapshots=5,
+            5,
+            delete_snapshot,
             resolved_endpoints=resolved,
         )
         assert deleted == []

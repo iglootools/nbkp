@@ -6,14 +6,13 @@ from nbkp.config import Config, SyncConfig, Volume
 from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     destination_volume,
-    prune_oldest_snapshots,
     resolve_dest_path,
     snapshots_dir,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError, run_checked
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError, run_checked
 
 
 def create_snapshot(
@@ -130,22 +129,3 @@ def delete_snapshot(
             path,
             f"{e.stderr.strip()}; {note}",
         ) from e
-
-
-def prune_snapshots(
-    sync: SyncConfig,
-    config: Config,
-    max_snapshots: int,
-    *,
-    resolved_endpoints: ResolvedEndpoints,
-    run: VolumeCommandRunner = run_on_volume,
-) -> list[str]:
-    """See :func:`.common.prune_oldest_snapshots`."""
-    return prune_oldest_snapshots(
-        sync,
-        config,
-        max_snapshots,
-        delete_snapshot,
-        resolved_endpoints=resolved_endpoints,
-        run=run,
-    )

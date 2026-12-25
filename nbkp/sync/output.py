@@ -10,8 +10,8 @@ from rich.text import Text
 from nbkp.config import Config, LocalVolume, RemoteVolume
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import destination_volume
-from nbkp.snapshots.output import retention_display as _retention_display
+from nbkp.snapshotengine.common import destination_volume
+from nbkp.snapshotengine.output import retention_display as _retention_display
 from nbkp.sync.plan import SyncPlan
 from nbkp.sync.results import (
     SnapshotFailure,

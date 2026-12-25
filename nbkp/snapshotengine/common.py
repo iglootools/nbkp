@@ -26,7 +26,7 @@ from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.remote.probes import VolumeReadError, list_snapshot_dir, read_symlink
-from nbkp.snapshots.errors import (
+from nbkp.snapshotengine.errors import (
     SnapshotOp,
     SnapshotOperationError,
     SnapshotOutOfOrderError,
@@ -98,7 +98,7 @@ def ensure_after_latest(
     would delete every complete snapshot taken before as an orphan.  A
     name equal to ``latest``'s would reuse the latest complete snapshot.
     Either way the sync must fail instead: raises
-    :class:`~nbkp.snapshots.errors.SnapshotOutOfOrderError`.
+    :class:`~nbkp.snapshotengine.errors.SnapshotOutOfOrderError`.
     """
     snapshot = create_snapshot_timestamp(
         now,
@@ -122,7 +122,7 @@ def list_snapshots(
 
     An absent ``snapshots/`` directory means no snapshots yet and yields
     ``[]``; any other listing failure raises
-    :class:`~nbkp.snapshots.errors.SnapshotOperationError`, so pruning
+    :class:`~nbkp.snapshotengine.errors.SnapshotOperationError`, so pruning
     never acts on a listing it could not read.
     """
     path = snapshots_dir(sync, config)
@@ -185,7 +185,7 @@ def read_latest_link(
     canonical "no snapshot yet" marker), for callers that act differently on
     each.  A target that is not ``snapshots/<name>`` (see
     :meth:`Snapshot.from_latest_target`) raises
-    :class:`~nbkp.snapshots.errors.SnapshotOperationError`: callers use it to
+    :class:`~nbkp.snapshotengine.errors.SnapshotOperationError`: callers use it to
     protect the latest snapshot, so it must not be guessed at.
     """
     resolved = resolved_endpoints
@@ -325,22 +325,6 @@ class DeleteSnapshotFn(Protocol):
         ...
 
 
-class PruneSnapshotsFn(Protocol):
-    """A backend's retention, :func:`prune_oldest_snapshots` bound to its deletion."""
-
-    def __call__(
-        self,
-        sync: SyncConfig,
-        config: Config,
-        max_snapshots: int,
-        *,
-        resolved_endpoints: ResolvedEndpoints,
-        run: VolumeCommandRunner = ...,
-    ) -> list[str]:
-        """Delete the oldest snapshots of *sync* beyond *max_snapshots*."""
-        ...
-
-
 def plan_prune(
     snapshots: list[Snapshot],
     latest: Snapshot | None,
@@ -373,7 +357,7 @@ def find_prunable_snapshots(
     Return the paths of the snapshots pruning down to *max_snapshots* deletes.
 
     Reads the snapshots and ``latest``, and changes nothing; :func:`plan_prune` picks
-    them. Raises :class:`~nbkp.snapshots.errors.SnapshotOperationError` when the
+    them. Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
     snapshots or ``latest`` cannot be read.
     """
     snapshots = list_snapshots(sync, config, resolved_endpoints, run=run)
@@ -405,7 +389,7 @@ def delete_snapshots(
     Delete the snapshots at *paths* of *sync*, in order, and return *paths*.
 
     Each is deleted with the backend's *delete_snapshot*. A failed deletion raises
-    :class:`~nbkp.snapshots.errors.SnapshotPruneError`, which names the snapshots
+    :class:`~nbkp.snapshotengine.errors.SnapshotPruneError`, which names the snapshots
     deleted before it.
     """
     dst_vol = destination_volume(sync, config)

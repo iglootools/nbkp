@@ -11,7 +11,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotSkipReason,
 )
 from nbkp.preflight.output import format_problems
-from nbkp.snapshots.output import format_operation, retention_display
+from nbkp.snapshotengine.output import format_operation, retention_display
 from nbkp.theme import dry_run_table_title
 
 _SKIP_REASONS: dict[SnapshotSkipReason, str] = {

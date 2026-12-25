@@ -1,6 +1,6 @@
 """Render snapshot operations: their names, and the retention a sync keeps."""
 
-from nbkp.snapshots.errors import SnapshotOp
+from nbkp.snapshotengine.errors import SnapshotOp
 
 
 def retention_display(max_snapshots: int | None) -> str:

@@ -11,8 +11,8 @@ from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshots.common import list_snapshots, read_latest_symlink
-from nbkp.snapshots.errors import SnapshotOperationError
+from nbkp.snapshotengine.common import list_snapshots, read_latest_symlink
+from nbkp.snapshotengine.errors import SnapshotOperationError
 
 
 def _disposition(

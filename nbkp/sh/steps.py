@@ -27,9 +27,9 @@ from nbkp.sh.quoting import (
     quote_args,
 )
 from nbkp.sh.spec import SyncSpec
-from nbkp.snapshots.btrfs import build_create_snapshot_args
-from nbkp.snapshots.common import build_update_latest_args
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.btrfs.engine import build_create_snapshot_args
+from nbkp.snapshotengine.common import build_update_latest_args
+from nbkp.snapshotengine.hardlink.engine import (
     build_mkdir_snapshot_args,
     build_owner_rwx_dirs_args,
     build_rm_tree_args,

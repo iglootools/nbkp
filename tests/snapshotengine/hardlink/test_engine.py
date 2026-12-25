@@ -14,16 +14,16 @@ from nbkp.config import (
     SshEndpoint,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
+    prune_oldest_snapshots,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     cleanup_orphaned_snapshots,
     create_snapshot_dir,
     delete_snapshot,
-    prune_snapshots,
 )
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
@@ -309,7 +309,13 @@ class TestPruneSnapshots:
         latest = tmp_path / "latest"
         latest.symlink_to(f"snapshots/{_S3}")
 
-        deleted = prune_snapshots(sync, config, 2, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            2,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert len(deleted) == 1
         assert _S1 in deleted[0]
 
@@ -332,7 +338,13 @@ class TestPruneSnapshots:
 
         # _S3, newer than latest, is a failed sync's leftover: neither counted
         # nor pruned, so _S1 goes and _S2 (latest) stays.
-        deleted = prune_snapshots(sync, config, 1, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            1,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert deleted == [f"{tmp_path}/snapshots/{_S1}"]
         assert sorted(p.name for p in snaps.iterdir()) == [_S2, _S3]
 
@@ -354,7 +366,13 @@ class TestPruneSnapshots:
             (snaps / name).mkdir()
         (tmp_path / "latest").symlink_to(f"snapshots/{_S2}")
 
-        deleted = prune_snapshots(sync, config, 2, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            2,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
 
         assert deleted == []
         assert sorted(p.name for p in snaps.iterdir()) == [_S1, _S2, _S3]
@@ -389,5 +407,11 @@ class TestPruneSnapshots:
         )
         (tmp_path / "snapshots" / _S1).mkdir(parents=True)
 
-        deleted = prune_snapshots(sync, config, 5, resolved_endpoints={})
+        deleted = prune_oldest_snapshots(
+            sync,
+            config,
+            5,
+            delete_snapshot,
+            resolved_endpoints={},
+        )
         assert deleted == []

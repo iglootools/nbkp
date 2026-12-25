@@ -1,4 +1,4 @@
-"""Tests for nbkp.snapshots.common (shared snapshot helpers)."""
+"""Tests for nbkp.snapshotengine.common (shared snapshot helpers)."""
 
 import errno
 import os
@@ -22,19 +22,19 @@ from nbkp.config import (
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.snapshots.common import (
+from nbkp.snapshotengine.common import (
     NoLatestSnapshot,
     create_snapshot_timestamp,
     list_snapshots,
     plan_prune,
+    prune_oldest_snapshots,
     read_latest_link,
     read_latest_symlink,
     update_latest_symlink,
 )
-from nbkp.snapshots.errors import SnapshotOp, SnapshotOperationError
-from nbkp.snapshots.hardlinks import (
+from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
+from nbkp.snapshotengine.hardlink.engine import (
     delete_snapshot as hl_delete_snapshot,
-    prune_snapshots as hl_prune_snapshots,
 )
 from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.config import two_volume_config
@@ -439,10 +439,11 @@ class TestListSnapshotsFailures:
         runner.on("rm", returns=completed(0))
         sync, config, resolved = _hl_remote_config()
 
-        deleted = hl_prune_snapshots(
+        deleted = prune_oldest_snapshots(
             sync,
             config,
             2,
+            hl_delete_snapshot,
             resolved_endpoints=resolved,
             run=runner,
         )
@@ -582,7 +583,14 @@ class TestReadLatestSymlinkFailures:
             SnapshotOperationError,
             check=_is_op(SnapshotOp.READ_LATEST),
         ):
-            hl_prune_snapshots(sync, config, 3, resolved_endpoints=resolved, run=runner)
+            prune_oldest_snapshots(
+                sync,
+                config,
+                3,
+                hl_delete_snapshot,
+                resolved_endpoints=resolved,
+                run=runner,
+            )
         assert len(runner.calls) == 3  # no rm -rf issued
 
 
