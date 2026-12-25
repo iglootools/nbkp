@@ -108,18 +108,18 @@ ORIGINALS — where the only copy of something lives
 ──── ③ RELAY FAN-OUT ─── hub → hub, never through the laptop ────────────────
    seagate8tb │ applications  →  seagate1tb, wd6tb
               │ audio         →  seagate1tb, wd6tb
-              │ docs          →  seagate1tb, seagate2tb, wd6tb, iomega1tb
+              │ docs          →  seagate1tb, seagate2tb, wd6tb
               │ education     →  seagate1tb, wd6tb
               │ home          →  wd6tb
-              │ photos        →  seagate2tb, wd6tb, iomega1tb (recent only)
+              │ photos        →  seagate2tb, wd6tb
 
-   ② and ③ both live on the backup hub — a Raspberry Pi holding 5 ×
+   ② and ③ both live on the backup hub — a Raspberry Pi holding 4 ×
    LUKS-encrypted btrfs drives, reachable on the home LAN or over the WAN.
 ```
 
 Every arrow above is a `sync` in
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — 28
-of them across 34 sync endpoints. B4 has you start from that file rather than
+[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — 26
+of them across 32 sync endpoints. B4 has you start from that file rather than
 retype it.
 
 Two things make this more than a star of independent copies:
@@ -136,9 +136,9 @@ Two things make this more than a star of independent copies:
   volume is whatever the syncs referencing it make it.
 
 Not every drive gets everything, as ③ shows: the GitHub mirrors stay on the
-relay, `seagate1tb` skips `home`/`photos`, `seagate2tb`/`iomega1tb` take only
-`docs`+`photos`, and `iomega1tb` keeps only recent photos (it's the smallest).
-That selectivity is just per-sync filters.
+relay, `seagate1tb` skips `home`/`photos`, and `seagate2tb` takes only
+`docs`+`photos`. A drive gets what has a sync to it, and a sync's filters can
+narrow that down further.
 
 ---
 
@@ -246,7 +246,7 @@ all read it, so each drive's facts live in exactly one place:
 # drive-config.sh — associative arrays need bash 4+ (Ubuntu ships bash 5)
 
 # Iteration order. The relay first, since the others receive from it.
-DRIVES=(seagate8tb wd6tb seagate1tb seagate2tb iomega1tb)
+DRIVES=(seagate8tb wd6tb seagate1tb seagate2tb)
 
 # The drive that is also a SOURCE for the fan-out syncs, so its backup paths need
 # .nbkp-src as well as .nbkp-dst. Leave empty if your setup has no relay.
@@ -259,7 +259,6 @@ declare -A SUBDIRS=(
   [wd6tb]="backups/applications backups/audio backups/docs backups/education backups/home backups/photos"
   [seagate1tb]="backups/applications backups/audio backups/docs backups/education"
   [seagate2tb]="backups/docs backups/photos"
-  [iomega1tb]="backups/docs backups/photos"
 )
 
 # Whole-disk path per drive, from the by-id listing above. Omitting a drive
@@ -268,7 +267,6 @@ declare -A SUBDIRS=(
 declare -A DISK=(
   [seagate8tb]="/dev/disk/by-id/usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0"
   [seagate2tb]="/dev/disk/by-id/usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0"
-  [iomega1tb]="/dev/disk/by-id/usb-SAMSUNG_HM100UI_29DB20169FFF-0:0"
   [wd6tb]="/dev/disk/by-id/usb-WD_Elements_2620_575833324432354141565A55-0:0"
 
   # Not attached yet. To fill in: plug the drive in, run the by-id lookup
@@ -393,7 +391,6 @@ declare -A LUKS_UUID=(
   [wd6tb]=1467358c-d25f-44c7-a330-9cc6576075b7
   [seagate1tb]=256c3f2b-6f62-4213-b278-fae76c35b804
   [seagate2tb]=791586c3-5947-46bf-bb5e-fc1a35084a4b
-  [iomega1tb]=ad5542e5-5365-4951-a1f2-fe81c4d6fe43
 )
 ```
 
@@ -664,7 +661,6 @@ keyring set nbkp seagate8tb        # prompts; stored encrypted in the macOS Keyc
 keyring set nbkp seagate1tb
 keyring set nbkp seagate2tb
 keyring set nbkp wd6tb
-keyring set nbkp iomega1tb
 ```
 
 The two GitHub syncs need a token each, which only has to list repositories:
@@ -692,7 +688,7 @@ Passphrases never live in the config. Other providers (`prompt`, `env`,
 
 Everything in this tutorial is already written down in
 [config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — the
-config this walkthrough mirrors: both SSH endpoints, the five hub drives, the
+config this walkthrough mirrors: both SSH endpoints, the four hub drives, the
 dual-role SSDs, every sync endpoint, and the relay fan-out. Start from it rather
 than from a blank file:
 
