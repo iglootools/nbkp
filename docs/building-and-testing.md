@@ -16,6 +16,7 @@ gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 **On this page**
 
 - [Tasks](#tasks)
+- [Run the latest code from any folder](#run-the-latest-code-from-any-folder)
 - [Python versions](#python-versions)
 <!-- tocstop -->
 
@@ -138,6 +139,25 @@ To debug a flaky test in isolation, run a single process by passing `-n0` (or
 omitting `-n`).
 
 Add or remove dependencies with `uv add` / `uv remove`.
+
+## Run the latest code from any folder
+
+To try unreleased code on real data, define this in your shell, with the path of
+your checkout:
+
+```bash
+nbkp() { uv run --project ~/Workspace/iglootools/nbkp nbkp "$@"; }
+
+nbkp --help
+```
+
+In that shell, `nbkp` then runs whatever branch the checkout has, uncommitted
+changes included, in the folder you call it from. It keeps the command's own
+name so that the commands nbkp suggests can be pasted as they are. For the
+latest merged code, switch the checkout to `main` and pull first.
+
+`command nbkp` still runs the installed version, and `unset -f nbkp` goes back
+to it.
 
 ## Python versions
 
