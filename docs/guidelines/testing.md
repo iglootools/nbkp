@@ -46,11 +46,22 @@ The end-to-end suite runs with 3 workers, one per test, because each test starts
 several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
 when adding a test.
 
-The Docker integration suite runs with a worker per core, up to 8:
-[its conftest](../../tests/integration_docker/conftest.py) caps `-n auto`. On a
-Mac with 12 cores, it took 29 s with 12 workers and 22 s with 8. On a CI runner,
-with 4 cores, it took 45 s with 4 workers, 62 s with 8 and 86 s with 12. So
-**measure on both before changing the count**, and do not set a fixed one.
+[The integration suite's conftest](../../tests/integration_docker/conftest.py)
+sets what makes it finish sooner:
+
+- **A worker per core, up to 8.** On a Mac with 12 cores, 12 workers took 29 s
+  and 8 took 22 s. On a CI runner, with 4 cores, 4 workers took 45 s, 8 took 62
+  s and 12 took 86 s. So measure on both before changing the count, and do not
+  set a fixed one.
+- **The tests marked `slow` start first**, and tests are handed out one at a
+  time. Otherwise a worker ends on several slow ones while the others are done.
+  Mark a test that takes seconds longer than most.
+
+**Reuse SSH connections.** The `reuse_connections` fixture opens a
+`connection_scope()` around every test that uses the storage container, as every
+CLI command does. A test that connects for each remote command spends most of
+its time connecting. The two changes together took the integration suite from 22
+s to 15 s.
 
 In CI, the image the Docker suites build is cached. `NBKP_TEST_IMAGE_ARCHIVE`
 names the file the fixtures load it from.

@@ -114,6 +114,7 @@ def _run_script(
     time.sleep(1)
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("run", [_run_nbkp, _run_script])
 @pytest.mark.parametrize("volume", ["remote_xfs_volume", "remote_btrfs_volume"])
 def test_unchanged_files_take_no_more_space(
