@@ -1,18 +1,13 @@
 """Integration tests: reflink snapshots on remote XFS and btrfs filesystems."""
 
 import os
-import subprocess
 import sys
-import time
-from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from nbkp.backup.pipeline import run_backup
-from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
     LocalVolume,
@@ -23,15 +18,13 @@ from nbkp.config import (
     SyncEndpoint,
     resolve_endpoint_path,
 )
-from nbkp.policy import Strictness
 from nbkp.preflight import DestinationEndpointErrorKind
 from nbkp.preflight.testkit import check_sync
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.sh import ScriptOptions, generate_script
-from nbkp.sync import RunOptions, SyncOutcome
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from tests._docker_fixtures import ssh_exec, ssh_run
+from tests.integration_docker._whole_runs import WholeRun, run_nbkp, run_script
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024
@@ -66,59 +59,11 @@ def _config(
     return config, resolve_all_endpoints(config)
 
 
-def _run_nbkp(
-    config: Config,
-    resolved: ResolvedEndpoints,
-    tmp_path: Path,
-    now: datetime,
-) -> None:
-    outcome = run_backup(
-        config,
-        RunOptions(
-            clock=lambda: now,
-            platform=sys.platform,
-            resolved_endpoints=resolved,
-            strictness=Strictness.IGNORE_NONE,
-        ),
-        Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
-    )
-    assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight
-    [result] = outcome.pipeline.results
-    assert (result.outcome, result.warnings) == (SyncOutcome.SUCCESS, ())
-
-
-def _run_script(
-    config: Config,
-    resolved: ResolvedEndpoints,
-    tmp_path: Path,
-    now: datetime,
-) -> None:
-    script = tmp_path / "backup.sh"
-    script.write_text(
-        generate_script(
-            config,
-            ScriptOptions(platform=sys.platform, config_path="test.yaml"),
-            now=now,
-            resolved_endpoints=resolved,
-        ),
-    )
-    result = subprocess.run(
-        ["bash", str(script)],
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "XDG_STATE_HOME": str(tmp_path / "state")},
-    )
-    assert result.returncode == 0, result.stderr
-    # The script names snapshots by the second: the next run must not take this one's.
-    time.sleep(1)
-
-
 @pytest.mark.slow
-@pytest.mark.parametrize("run", [_run_nbkp, _run_script])
+@pytest.mark.parametrize("run", [run_nbkp, run_script])
 @pytest.mark.parametrize("volume", ["remote_xfs_volume", "remote_btrfs_volume"])
 def test_unchanged_files_take_no_more_space(
-    run: Callable[[Config, ResolvedEndpoints, Path, datetime], None],
+    run: WholeRun,
     volume: str,
     request: pytest.FixtureRequest,
     tmp_path: Path,
@@ -135,7 +80,8 @@ def test_unchanged_files_take_no_more_space(
     # skips a file of the same size and time, hence the different sizes.
     for day, content in enumerate(["one", "three", "fifteen"]):
         (src / "small").write_text(content)
-        run(config, resolved, tmp_path, _T0 + timedelta(days=day))
+        failure = run(config, resolved, tmp_path, _T0 + timedelta(days=day))
+        assert failure is None
 
     listing = ssh_exec(
         docker_ssh_endpoint,
