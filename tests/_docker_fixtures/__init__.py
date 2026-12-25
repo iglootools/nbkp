@@ -49,7 +49,7 @@ from nbkp.remote.testkit.constants import (
 )
 from nbkp.remote.testkit.docker import (
     DOCKER_DIR,
-    LUKS_PASSPHRASE,
+    LUKS_PASSPHRASE as LUKS_PASSPHRASE,
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
@@ -568,16 +568,8 @@ def remote_multi_device_volume(
     )
 
 
-def _build_cleanup_script(luks_mapper_name: str) -> str:
-    """
-    Build a single bash script that cleans all test artifacts.
-
-    Batched into one SSH round-trip instead of N individual commands,
-    which significantly reduces cleanup time per test. The LUKS mapper
-    name is per-worker-unique (see the ``luks_mapper_name`` fixture), so
-    it is threaded in rather than read from a shared constant.
-    """
-    return f"""\
+# One script, so that cleaning up takes one SSH round trip per test.
+_CLEANUP_SCRIPT = f"""\
 #!/bin/bash
 set -e
 
@@ -608,27 +600,6 @@ clean_btrfs_base {REMOTE_BTRFS_PATH}
 clean_btrfs_base {REMOTE_BTRFS_PATH}/snapshots
 rm -rf {REMOTE_BTRFS_PATH}/bare 2>/dev/null || true
 find {REMOTE_BTRFS_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
-
-if [ -f /srv/luks-uuid ]; then
-    LUKS_UUID=$(cat /srv/luks-uuid)
-    if [ -n "$LUKS_UUID" ]; then
-        echo -n '{LUKS_PASSPHRASE}' | sudo cryptsetup open \
-            --type luks "/dev/disk/by-uuid/$LUKS_UUID" \
-            {luks_mapper_name} - 2>/dev/null || true
-        sudo mount -o user_subvol_rm_allowed \
-            /dev/mapper/{luks_mapper_name} {REMOTE_BTRFS_ENCRYPTED_PATH} \
-            2>/dev/null || true
-
-        clean_btrfs_base {REMOTE_BTRFS_ENCRYPTED_PATH}/snapshots
-        btrfs subvolume delete {REMOTE_BTRFS_ENCRYPTED_PATH}/snapshots \
-            2>/dev/null || true
-        rm -rf {REMOTE_BTRFS_ENCRYPTED_PATH}/bare 2>/dev/null || true
-        find {REMOTE_BTRFS_ENCRYPTED_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
-
-        sudo umount {REMOTE_BTRFS_ENCRYPTED_PATH} 2>/dev/null || true
-        sudo cryptsetup close {luks_mapper_name} 2>/dev/null || true
-    fi
-fi
 """
 
 
@@ -651,18 +622,11 @@ def cleanup_remote(
     request: pytest.FixtureRequest,
     reuse_connections: None,  # noqa: ARG001 -- the cleanup uses the test's connection (pytest)
 ) -> Generator[None]:
-    """
-    Clean up the storage container's volumes between tests.
-
-    All cleanup runs in a single SSH round-trip for performance.
-    """
+    """Clean up the storage host's volumes between tests."""
     yield
 
     if "docker_ssh_endpoint" not in request.fixturenames:
         return
 
     server = cast("SshEndpoint", request.getfixturevalue("docker_ssh_endpoint"))
-    # luks_mapper_name is a cheap session-scoped string; requesting it
-    # never triggers container/LUKS setup, so it is safe to resolve here.
-    mapper = str(request.getfixturevalue("luks_mapper_name"))
-    ssh_exec(server, _build_cleanup_script(mapper), check=False)
+    ssh_exec(server, _CLEANUP_SCRIPT, check=False)
