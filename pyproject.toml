@@ -92,11 +92,9 @@ exclude = [".DS_Store"]
 exclude-newer = "14 days"
 # Each exception lets one release through before it is 14 days old: remove it on
 # the date given, when the release clears the hold.
-# - ty 1.4.0, uploaded 2026-12-10, locked before the hold covered uv: on
-#   2026-12-25.
 # - typer 0.29.5, uploaded 2026-12-18, which the iglootools command requires: on
 #   2027-01-02.
-exclude-newer-package = { ty = "2026-12-11T00:00:00Z", typer = "2026-12-19T00:00:00Z" }
+exclude-newer-package = { typer = "2026-12-19T00:00:00Z" }
 # Keeps `nbkp --version` honest in the editable install (python-tooling.md, "Keep the version
 # honest in editable installs").
 cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
