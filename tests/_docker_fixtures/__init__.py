@@ -10,8 +10,10 @@ so a fresh unlock always succeeds after a prior test's lock.
 
 import contextlib
 import fcntl
+import os
 import shlex
 import shutil
+import sys
 import tempfile
 import uuid
 from collections.abc import Generator
@@ -155,6 +157,21 @@ def ssh_key_pair() -> Generator[tuple[Path, Path]]:
 _TEST_IMAGE_TAG = "nbkp-test-server:latest"
 
 
+def _set_reaper_docker_socket() -> None:
+    """
+    Tell testcontainers which Docker socket its cleanup container mounts.
+
+    It mounts the socket the client connects to. On a Mac that path belongs to the
+    host, while the daemon resolves mounts in its VM, where the socket is always at
+    the standard path. Docker Desktop translates the host's path; Colima fails.
+    """
+    if sys.platform == "darwin":
+        os.environ.setdefault(
+            "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE",
+            "/var/run/docker.sock",
+        )
+
+
 @pytest.fixture(scope="session")
 def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> str:
     # Every container fixture starts from this image, so this is where a Docker
@@ -163,6 +180,7 @@ def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> st
     # that tested nothing. Probing here, not at import, also spares the unit
     # suite, which loads this plugin too, a ping of the daemon.
     check_docker()
+    _set_reaper_docker_socket()
     # xdist instantiates session fixtures once per worker, and concurrent builds
     # of one tag race inside the Docker daemon ("already exists, but accessing it
     # also failed"). So the first worker builds, under a lock, and the others wait
