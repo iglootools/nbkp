@@ -28,7 +28,7 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.remote.testkit.docker import check_docker
-from tests.docker_images import provide_image
+from tests._runtimes.shared.docker_images import provide_image
 from tests.fixtures.config import rsync_sync
 from tests.integration_remote._btrfs_helpers import (
     BtrfsEnv,

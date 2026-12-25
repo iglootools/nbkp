@@ -86,8 +86,9 @@ jobs:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
       # Building the images the Docker suites run takes about a minute, while the tests wait.
-      # The tests load them from here, or write them (tests/docker_images.py). A cache for each
-      # job, since the first job to finish writes a cache and only test-integration has both images.
+      # The tests load them from here, or write them (tests/_runtimes/shared/docker_images.py). A
+      # cache for each job, since the first job to finish writes a cache and only test-integration
+      # has both images.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.job == 'test-integration' || github.job == 'test-e2e'
         with:

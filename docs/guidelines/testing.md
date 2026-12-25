@@ -64,7 +64,8 @@ its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
 In CI, the images the Docker suites build are cached. `NBKP_TEST_IMAGES` names
-the directory [the tests](../../tests/docker_images.py) load them from.
+the directory [the tests](../../tests/_runtimes/shared/docker_images.py) load
+them from.
 
 In the Docker integration suite, each worker starts its own privileged
 container. The containers share the host kernel's loop devices, device-mapper
@@ -79,7 +80,7 @@ them from disturbing each other:
   The 256 nodes leave room for loops that killed runs leaked.
 - **Free every loop device.** `mount -o loop` frees its own when the container
   stops. The images of the volumes nbkp mounts itself need an explicit
-  `losetup`, so the `storage_endpoint` fixture detaches every `/srv/*.img`.
+  `losetup`, so the runtime detaches every `/srv/*.img`.
 - **Never run `losetup -D`**, which detaches the other containers' devices.
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers.
