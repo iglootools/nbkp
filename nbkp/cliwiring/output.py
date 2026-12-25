@@ -37,7 +37,7 @@ def format_run_lock_error(e: RunLockError, *, only_mounting: bool) -> str:
                 f" progress (it holds {e.path}). Wait for it to finish,"
                 f" then try again.{alongside}"
             )
-        case RunLockErrorKind.LOCK_UNAVAILABLE:
+        case RunLockErrorKind.RUN_LOCK_UNAVAILABLE:
             return (
                 f"cannot take the run lock {e.path}: {e.detail}."
                 " Make its directory writable, or point XDG_STATE_HOME"

@@ -92,7 +92,7 @@ def keyring_status_json(
     checked = is_prefetchable(cfg.credential_provider)
     by_id = {r.credential_id: r for r in results}
     return {
-        "provider": cfg.credential_provider.value,
+        "provider": cfg.credential_provider,
         "checked": checked,
         "credentials": {
             credential_id: {
@@ -113,7 +113,7 @@ def _result_json(result: CredentialPrefetch) -> dict[str, Any]:
         "available": result.success,
         **({"variable": result.variable} if result.variable is not None else {}),
         **(
-            {"error": credential_error_message(error), "reason": error.kind.value}
+            {"error": credential_error_message(error), "reason": error.kind}
             if error is not None
             else {}
         ),

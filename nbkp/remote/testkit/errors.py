@@ -7,6 +7,8 @@ them without the optional ``docker`` package installed.
 
 from enum import StrEnum
 
+from nbkp.kebab import kebab
+
 
 class DockerErrorKind(StrEnum):
     """Which Docker step of the harness failed."""
@@ -25,7 +27,7 @@ class DockerError(OSError):
 
     def __init__(self, kind: DockerErrorKind, detail: str) -> None:
         """Build the error from its kind and the Docker SDK's message."""
-        super().__init__(f"{kind}: {detail}")
+        super().__init__(f"{kebab(kind)}: {detail}")
         self.kind = kind
         self.detail = detail
 

@@ -33,6 +33,7 @@ from nbkp.config import (
     join_subdir,
 )
 from nbkp.config.protocol.volume import MountConfig
+from nbkp.kebab import kebab
 
 
 class SelectedEndpoint(Protocol):
@@ -324,6 +325,12 @@ def _syncs_table(config: Config) -> Table:
     return table
 
 
+def _validation_kind(err: ErrorDetails) -> ConfigValidationErrorKind | None:
+    """Return the kind of one of nbkp's own validation errors, None for pydantic's."""
+    kinds = {kind.value: kind for kind in ConfigValidationErrorKind}
+    return kinds.get(err["type"])
+
+
 def _validation_message(err: ErrorDetails) -> str:
     """
     Return the sentence for one validation error.
@@ -331,8 +338,7 @@ def _validation_message(err: ErrorDetails) -> str:
     nbkp's own validators carry a kind and its facts, worded here; pydantic's
     built-in errors (a missing field, a wrong type) carry their own message.
     """
-    kinds = {kind.value: kind for kind in ConfigValidationErrorKind}
-    match kinds.get(err["type"]):
+    match _validation_kind(err):
         case ConfigValidationErrorKind() as kind:
             return format_validation_problem(kind, err.get("ctx", {}))
         case None:
@@ -701,7 +707,7 @@ def _validation_errors_json(cause: ValidationError) -> list[dict[str, Any]]:
     return [
         {
             "loc": [str(p) for p in err["loc"]],
-            "type": err["type"],
+            "type": _validation_kind(err) or err["type"],
             "message": _validation_message(err),
         }
         for err in cause.errors()
@@ -718,7 +724,7 @@ def config_error_json(e: ConfigError) -> dict[str, Any]:
     cause = e.__cause__
     return {
         "error": {
-            "reason": e.kind.value,
+            "reason": e.kind,
             "message": _config_error_body(e),
             **(
                 {"errors": _validation_errors_json(cause)}
@@ -735,5 +741,5 @@ def format_config_error(e: ConfigError) -> Panel:
     # Both wrapped in Text: the title's own brackets would be read as a style
     # tag (rendering a bare "Config error"), and the body carries YAML parser
     # and pydantic messages, which embed "[type=..., input_value=...]".
-    title = Text(f"Config error [{e.kind}]")
+    title = Text(f"Config error [{kebab(e.kind)}]")
     return Panel(Text(body), title=title, style="red")

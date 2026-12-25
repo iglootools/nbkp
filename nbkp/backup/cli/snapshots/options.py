@@ -4,6 +4,7 @@ from typing import Annotated
 
 import typer
 
+from nbkp.cliwiring.choices import kebab_choice
 from nbkp.policy import Strictness
 
 STRICTNESS_OPTION = Annotated[
@@ -11,6 +12,8 @@ STRICTNESS_OPTION = Annotated[
     typer.Option(
         "--strictness",
         "-S",
+        **kebab_choice(Strictness),
+        show_default=False,
         help=(
             "How to handle preflight errors:"
             " ignore-none (inactive syncs fail),"

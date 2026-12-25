@@ -21,6 +21,7 @@ from nbkp.config import Config, CredentialProvider, RsyncOptions, SshEndpoint
 from nbkp.config.testkit import write_config
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountResult, UmountResult, mount_phase, umount_volumes
+from nbkp.kebab import kebab
 from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -114,7 +115,7 @@ class SeedError(Exception):
         result: MountResult | UmountResult | None = None,
     ) -> None:
         """Build the error from its kind and the detail that explains it."""
-        super().__init__(f"{kind}: {detail}" if detail else kind)
+        super().__init__(f"{kebab(kind)}: {detail}" if detail else kebab(kind))
         self.kind = kind
         self.detail = detail
         self.result = result

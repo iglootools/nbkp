@@ -100,7 +100,7 @@ class TestKeyringStatusJson:
                         " (the keyring command is not part of nbkp's install:"
                         " uv tool install keyring)"
                     ),
-                    "reason": "not-found",
+                    "reason": CredentialErrorKind.NOT_FOUND,
                 },
             },
         }

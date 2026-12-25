@@ -4,7 +4,7 @@ from pathlib import Path
 import yaml
 
 from nbkp.cli import app
-from nbkp.config import ConfigErrorKind, ConfigValidationErrorKind
+from nbkp.config import ConfigErrorKind
 from nbkp.config.testkit import write_config
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner, strip_panel
@@ -62,7 +62,7 @@ class TestConfigSearch:
 
         assert result.exit_code == 2
         error = json.loads(result.output)["error"]
-        assert error["reason"] == ConfigErrorKind.NO_CONFIG_FOUND
+        assert error["reason"] == "no-config-found"
         assert "/nonexistent-nbkp-test/home/.config/nbkp" in error["message"]
 
 
@@ -114,7 +114,7 @@ class TestInvalidSshConfig:
 
         assert result.exit_code == 2, result.output
         error = json.loads(result.stdout)["error"]
-        assert error["reason"] == ConfigErrorKind.INVALID_SSH_CONFIG
+        assert error["reason"] == "invalid-ssh-config"
         assert str(home / ".ssh" / "config") in error["message"]
         assert "'abc'" in error["message"]
 
@@ -218,7 +218,7 @@ class TestConfigErrorJson:
         data = json.loads(result.stdout)
         assert data["error"]["reason"] == ConfigErrorKind.VALIDATION
         assert [e["type"] for e in data["error"]["errors"]] == [
-            ConfigValidationErrorKind.UNKNOWN_REFERENCE,
+            "unknown-reference",
         ]
 
     def test_plain_error_as_json(self) -> None:

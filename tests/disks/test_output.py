@@ -368,7 +368,7 @@ class TestMountFailureDetail:
         assert mount_result_json(result)["failure"] == {
             "passphrase_id": "usb",
             "message": "Credential command failed (exit 1): pass show usb",
-            "credential_error": "command-failed",
+            "credential_error": CredentialErrorKind.COMMAND_FAILED,
         }
 
 
@@ -379,7 +379,7 @@ class TestUmountFailureDetail:
             (
                 UmountFailureKind.UNMOUNT_FAILED,
                 LifecycleFailure(
-                    step=LifecycleStep.UNMOUNT,
+                    step=LifecycleStep.UMOUNT,
                     exit_code=1,
                     message="busy",
                 ),

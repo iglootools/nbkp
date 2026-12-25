@@ -8,6 +8,8 @@ import pytest
 
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.fsprotocol import Snapshot
+from nbkp.snapshotengine.errors import SnapshotOp
+from nbkp.sync import SyncFailureKind, SyncWarning, SyncWarningKind
 
 
 def _emit(data: object, capsys: pytest.CaptureFixture[str]) -> Any:  # noqa: ANN401 -- json.loads's value, which the test indexes freely
@@ -50,6 +52,25 @@ class TestEchoJson:
         data = _emit({"provider": "keyring", "ids": ["a", "b"]}, capsys)
 
         assert data == {"provider": "keyring", "ids": ["a", "b"]}
+
+    def test_writes_enum_members_in_kebab_case(
+        self,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """In a dict, and in a model's field, which is dumped by another path."""
+        warning = SyncWarning(
+            kind=SyncWarningKind.ORPHAN_CLEANUP,
+            op=SnapshotOp.UPDATE_LATEST,
+        )
+
+        data = _emit(
+            {"reason": SyncFailureKind.SENTINEL_LOST, "warnings": (warning,)},
+            capsys,
+        )
+
+        assert data["reason"] == "sentinel-lost"
+        assert data["warnings"][0]["kind"] == "orphan-cleanup"
+        assert data["warnings"][0]["op"] == "update-latest"
 
     def test_rejects_unsupported_types(self) -> None:
         """Unknown types still raise rather than being silently coerced."""

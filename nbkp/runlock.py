@@ -24,6 +24,7 @@ from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 
 from nbkp.config import resolve_xdg_dir
+from nbkp.kebab import kebab
 
 #: The lock file, relative to the XDG state directory (``$XDG_STATE_HOME``, else
 #: ``~/.local/state``). The generated script renders the same path.
@@ -57,7 +58,7 @@ class RunLockErrorKind(enum.StrEnum):
 
     RUN_IN_PROGRESS = "run-in-progress"
     """Another process holds the lock: a run, a mount, a prune, …"""
-    LOCK_UNAVAILABLE = "run-lock-unavailable"
+    RUN_LOCK_UNAVAILABLE = "run-lock-unavailable"
     """The lock file could not be created, opened or locked."""
 
 
@@ -71,7 +72,7 @@ class RunLockError(OSError):
 
     def __init__(self, kind: RunLockErrorKind, path: Path, detail: str = "") -> None:
         """Build the error from its kind, the lock file and an optional detail."""
-        super().__init__(f"{kind.value}: {path}{f': {detail}' if detail else ''}")
+        super().__init__(f"{kebab(kind)}: {path}{f': {detail}' if detail else ''}")
         self.kind = kind
         self.path = path
         self.detail = detail
@@ -86,7 +87,7 @@ def hold_run_lock(path: Path) -> Generator[None]:
     Hold the run lock at *path* until the block exits, without waiting.
 
     Raises :class:`RunLockError` (``RUN_IN_PROGRESS``) when another process
-    holds it, and (``LOCK_UNAVAILABLE``) when the file cannot be created or
+    holds it, and (``RUN_LOCK_UNAVAILABLE``) when the file cannot be created or
     locked: a command that cannot tell whether another is going must not
     start.  The lock goes with the file descriptor, so a command that dies
     releases it.
@@ -96,7 +97,7 @@ def hold_run_lock(path: Path) -> Generator[None]:
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     except OSError as e:
         raise RunLockError(
-            RunLockErrorKind.LOCK_UNAVAILABLE,
+            RunLockErrorKind.RUN_LOCK_UNAVAILABLE,
             path,
             e.strerror or str(e),
         ) from e
@@ -114,7 +115,7 @@ def _lock_or_raise(fd: int, path: Path) -> None:
         raise RunLockError(RunLockErrorKind.RUN_IN_PROGRESS, path) from e
     except OSError as e:
         raise RunLockError(
-            RunLockErrorKind.LOCK_UNAVAILABLE,
+            RunLockErrorKind.RUN_LOCK_UNAVAILABLE,
             path,
             e.strerror or str(e),
         ) from e

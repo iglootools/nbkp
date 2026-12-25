@@ -11,6 +11,7 @@ from typing import cast
 lazy import paramiko
 
 from nbkp.config import Config, RemoteVolume, SshEndpoint
+from nbkp.kebab import kebab
 from nbkp.remote.endpoints import (
     EndpointFilter,
     NetworkType,
@@ -33,7 +34,7 @@ class SshConfigError(ValueError):
 
     def __init__(self, kind: SshConfigErrorKind, host: str, value: str) -> None:
         """Build the error from its kind, the config ``Host`` and the bad value."""
-        super().__init__(f"{kind}: Host {host}: {value!r}")
+        super().__init__(f"{kebab(kind)}: Host {host}: {value!r}")
         self.kind: SshConfigErrorKind = kind
         self.host: str = host
         self.value: str = value

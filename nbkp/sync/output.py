@@ -8,6 +8,7 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.config import Config, LocalVolume, RemoteVolume
+from nbkp.kebab import kebab
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import destination_volume
@@ -277,11 +278,12 @@ def _step_failure(result: SyncResult) -> str:
         case SnapshotFailure(latest=str() as latest) as failure:
             name = failure.path.rsplit("/", 1)[-1]
             return (
-                f"{failure.op} failed for {failure.path}: new snapshot {name} would"
-                f" not be after the latest snapshot {latest}; is the clock behind?"
+                f"{kebab(failure.op)} failed for {failure.path}: new snapshot {name}"
+                f" would not be after the latest snapshot {latest};"
+                " is the clock behind?"
             )
         case SnapshotFailure() as failure:
-            return f"{failure.op} failed for {failure.path}: {failure.stderr}"
+            return f"{kebab(failure.op)} failed for {failure.path}: {failure.stderr}"
         case None:
             return "unknown error"
 
@@ -329,7 +331,8 @@ def sync_warning_message(warning: SyncWarning) -> str:
 
 
 def _snapshot_failure(warning: SyncWarning) -> str:
-    return f"{warning.op} failed for {warning.path}: {warning.stderr}"
+    step = kebab(warning.op) if warning.op is not None else "snapshot step"
+    return f"{step} failed for {warning.path}: {warning.stderr}"
 
 
 def sync_result_json(result: SyncResult) -> dict[str, object]:
@@ -340,11 +343,11 @@ def sync_result_json(result: SyncResult) -> dict[str, object]:
     and each warning keeps its kind and facts, and gains its rendered ``message``.
     """
     return {
-        **result.model_dump(mode="json"),
+        **result.model_dump(),
         "detail": sync_failure_message(result),
         "warnings": [
             {
-                **w.model_dump(mode="json", exclude_none=True),
+                **w.model_dump(exclude_none=True),
                 "message": sync_warning_message(w),
             }
             for w in result.warnings

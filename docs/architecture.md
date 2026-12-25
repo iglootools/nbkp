@@ -121,6 +121,7 @@ graph TD
     demo["demo/"]
     disks["disks/"]
     fsprotocol["fsprotocol"]
+    kebab["kebab"]
     ordering["ordering/"]
     policy["policy"]
     preflight["preflight/"]
@@ -157,6 +158,7 @@ graph TD
     cliwiring --> config
     cliwiring --> credentials
     cliwiring --> disks
+    cliwiring --> kebab
     cliwiring --> policy
     cliwiring --> preflight
     cliwiring --> remote
@@ -165,6 +167,7 @@ graph TD
     cliwiring --> syncengine
     cliwiring --> theme
     config --> cliwiring
+    config --> kebab
     credentials --> cliwiring
     credentials --> config
     credentials --> policy
@@ -174,6 +177,7 @@ graph TD
     demo --> config
     demo --> credentials
     demo --> disks
+    demo --> kebab
     demo --> ordering
     demo --> policy
     demo --> preflight
@@ -183,6 +187,7 @@ graph TD
     disks --> cliwiring
     disks --> config
     disks --> credentials
+    disks --> kebab
     disks --> policy
     disks --> remote
     disks --> runlock
@@ -202,7 +207,9 @@ graph TD
     preflight --> theme
     remote --> config
     remote --> fsprotocol
+    remote --> kebab
     runlock --> config
+    runlock --> kebab
     sh --> cliwiring
     sh --> config
     sh --> disks
@@ -214,10 +221,12 @@ graph TD
     sh --> syncengine
     snapshotengine --> config
     snapshotengine --> fsprotocol
+    snapshotengine --> kebab
     snapshotengine --> remote
     sync --> config
     sync --> credentials
     sync --> fsprotocol
+    sync --> kebab
     sync --> ordering
     sync --> policy
     sync --> preflight

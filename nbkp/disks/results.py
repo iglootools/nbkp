@@ -52,7 +52,7 @@ class LifecycleStep(enum.StrEnum):
 
     UNLOCK = "unlock"
     MOUNT = "mount"
-    UNMOUNT = "umount"
+    UMOUNT = "umount"
     LOCK = "lock"
 
 

@@ -211,7 +211,7 @@ def troubleshoot_json(
         "has_fatal_errors": has_fatal_errors,
         "issues": [
             {
-                "layer": issue.layer.value,
+                "layer": issue.layer,
                 "subject": issue.subject,
                 "kind": (
                     "warning"
@@ -220,7 +220,7 @@ def troubleshoot_json(
                 ),
                 "code": issue.error.name,
                 "message": format_problem(issue.error),
-                "severity": issue.severity.value,
+                "severity": issue.severity,
                 "remediation": _format_plain(format_issue_fix(issue, ctx)),
             }
             for issue in issues
