@@ -3,7 +3,7 @@
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import cast
+from typing import assert_never, cast
 
 import pytest
 
@@ -19,14 +19,16 @@ from nbkp.config import (
 from nbkp.config.protocol import SnapshotEngine
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
+from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
-from tests._whole_runs import WholeRun, run_nbkp, run_script
+from tests._whole_runs import ENGINES, WholeRun, run_nbkp, run_script
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 _MIB = 1024 * 1024
 
 # btrfs frees the space of deleted snapshots, here of earlier tests, in the background.
 # It takes up to 30 s, or a second or two on this volume, mounted with commit=1.
+# ZFS takes a few seconds too.
 _WAIT_FOR_ROOM = """
 for _ in $(seq 300); do
     [ "$(df -BM --output=avail . | tail -1 | tr -dc 0-9)" -ge 100 ] && exit 0
@@ -36,19 +38,31 @@ exit 1
 """
 
 
+def _volume_for(engine: SnapshotEngine) -> tuple[str, tuple[Capability, ...]]:
+    """Return the fixture of a volume for *engine*, and what else it needs."""
+    match engine:
+        case "hard-link":
+            return "remote_xfs_no_reflink_volume", ()
+        case "reflink":
+            return "remote_xfs_volume", ()
+        case "btrfs":
+            return "remote_btrfs_volume", ()
+        case "zfs":
+            return "remote_zfs_volume", (Capability.REMOTE_ZFS,)
+        case _:
+            assert_never(engine)
+
+
 @pytest.mark.slow
+@pytest.mark.parametrize("run", [run_nbkp, run_script])
 @pytest.mark.parametrize(
-    ("volume", "engine", "run"),
+    "engine",
     [
-        ("remote_xfs_no_reflink_volume", "hard-link", run_nbkp),
-        ("remote_xfs_volume", "reflink", run_nbkp),
-        ("remote_btrfs_volume", "btrfs", run_nbkp),
-        ("remote_xfs_no_reflink_volume", "hard-link", run_script),
-        ("remote_btrfs_volume", "btrfs", run_script),
+        pytest.param(engine, marks=pytest.mark.needs(*_volume_for(engine)[1]))
+        for engine in ENGINES
     ],
 )
 def test_the_last_backup_stays_and_the_next_one_works(
-    volume: str,
     engine: SnapshotEngine,
     run: WholeRun,
     *,
@@ -56,7 +70,7 @@ def test_the_last_backup_stays_and_the_next_one_works(
     tmp_path: Path,
     storage_endpoint: SshEndpoint,
 ) -> None:
-    destination = cast("RemoteVolume", request.getfixturevalue(volume))
+    destination = cast("RemoteVolume", request.getfixturevalue(_volume_for(engine)[0]))
     config = Config(
         ssh_endpoints={"test-server": storage_endpoint},
         volumes={
@@ -112,6 +126,10 @@ def test_the_last_backup_stays_and_the_next_one_works(
     assert backups() == before
 
     big.write_bytes(os.urandom(40 * _MIB))
+    # What the failed backup wrote of the big file: the next one replaces it, except on
+    # ZFS, where rsync deleted it.
+    if engine == "zfs":
+        on_destination(_WAIT_FOR_ROOM)
 
     assert backup(day=2) is None
     assert on_destination("cat snapshots/*/small; stat -c %s latest/big") == (

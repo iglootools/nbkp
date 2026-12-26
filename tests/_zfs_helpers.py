@@ -4,7 +4,8 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
-_POOL_SIZE = 256 * 1024 * 1024
+# ZFS keeps 128 MiB of a small pool for itself.
+_POOL_SIZE = 512 * 1024 * 1024
 
 type Run = Callable[[list[str]], object]
 """Runs a command on the host of the pool, and raises when it fails."""
@@ -36,7 +37,8 @@ def open_pool(run: Run, name: str, *, image: str, root: str) -> Generator[ZfsPoo
     """Create a pool in the file *image*, and destroy it at the end."""
     pool = ZfsPool(run, name, root)
     run(["truncate", "-s", str(_POOL_SIZE), image])
-    pool.sudo("zpool", "create", "-m", root, name, image)
+    # Compressed, a file of zeros would take no room, and no test could fill the pool.
+    pool.sudo("zpool", "create", "-O", "compression=off", "-m", root, name, image)
     try:
         yield pool
     finally:

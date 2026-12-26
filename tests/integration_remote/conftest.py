@@ -1,11 +1,21 @@
-"""What makes this suite finish sooner: testing.md, "Parallel test execution"."""
+"""
+What makes this suite finish sooner, and its ZFS volume.
 
+The former: testing.md, "Parallel test execution".
+"""
+
+from collections.abc import Generator
 from itertools import chain
 
 import pytest
 
+from nbkp.config import RemoteVolume, SshEndpoint
 from tests._runtimes import selected_runtime
 from tests._runtimes.selected import runtime_of
+from tests._storage_fixtures import ssh_run
+from tests._zfs_helpers import ZfsDestination, ZfsPool, open_destination, open_pool
+
+_ZFS_POOL = "nbkp-remote"
 
 
 @pytest.hookimpl(tryfirst=True)
@@ -29,3 +39,46 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     quick = [item for item in items if item.get_closest_marker("slow") is None]
     pairs = chain.from_iterable(zip(slow, quick, strict=False))
     items[:] = [*pairs, *slow[len(quick) :], *quick[len(slow) :]]
+
+
+@pytest.fixture(scope="session")
+def zfs_pool(storage_endpoint: SshEndpoint) -> Generator[ZfsPool]:
+    """Create a pool on the storage host."""
+
+    def run(command: list[str]) -> None:
+        ssh_run(storage_endpoint, command)
+
+    # A run that was killed left its pool behind: a VM is kept between runs.
+    ssh_run(
+        storage_endpoint,
+        ["sudo", "-n", "zpool", "destroy", "-f", _ZFS_POOL],
+        check=False,
+    )
+    image = f"/home/{storage_endpoint.user}/{_ZFS_POOL}.img"
+    with open_pool(run, _ZFS_POOL, image=image, root="/srv/zfs-backups") as pool:
+        yield pool
+
+
+@pytest.fixture
+def zfs_destination(
+    zfs_pool: ZfsPool,
+    storage_endpoint: SshEndpoint,
+) -> Generator[ZfsDestination]:
+    """Create a destination for the user nbkp logs in as."""
+    user = storage_endpoint.user
+    assert user is not None
+    with open_destination(zfs_pool, "photos", user=user) as destination:
+        yield destination
+
+
+@pytest.fixture
+def remote_zfs_volume(
+    zfs_destination: ZfsDestination,
+    storage_endpoint: SshEndpoint,
+) -> RemoteVolume:
+    """RemoteVolume pointing at a ZFS destination."""
+    return RemoteVolume(
+        slug="zfs",
+        ssh_endpoint=storage_endpoint.slug,
+        path=zfs_destination.path,
+    )

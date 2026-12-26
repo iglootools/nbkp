@@ -2,7 +2,7 @@
 Integration tests: a sync fails when its drive is pulled out before all is on it.
 
 rsync succeeds all the same: what it wrote is in memory, and unmounting the volume then
-says nothing either. Only a flush, or a btrfs snapshot, finds out.
+says nothing either. Only a flush, or a btrfs or ZFS snapshot, finds out.
 """
 
 import subprocess
@@ -11,7 +11,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, assert_never, cast
 
 import pytest
 
@@ -28,14 +28,31 @@ from nbkp.config import (
 )
 from nbkp.config.protocol.sync_endpoint import SnapshotEngine
 from nbkp.policy import Strictness
+from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.snapshotengine.zfs.bounded import LIMIT_SECONDS
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
+from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._whole_runs import ENGINES
 
 _LOST = "Input/output error"
 _GONE = "No such file or directory"
+_SUSPENDED = "pool I/O is currently suspended"
+_HUNG = "zfs did not finish in 3 seconds"
+
+
+def _in_less_time(
+    cmd: list[str],
+    *args: Any,  # noqa: ANN401 -- passed on
+    **kwargs: Any,  # noqa: ANN401 -- passed on
+) -> subprocess.CompletedProcess[str]:
+    """Run *cmd*, giving a ``zfs`` command three seconds rather than minutes."""
+    limit = str(LIMIT_SECONDS)
+    shorter = ["3" if arg == limit else arg for arg in cmd]
+    return run_on_volume(shorter, *args, **kwargs)
 
 
 @contextmanager
@@ -54,14 +71,42 @@ def _breakable_volume(
         ssh_exec(endpoint, "sudo /breakable-volume.sh remove")
 
 
+def _broken_with(
+    engine: SnapshotEngine,
+) -> tuple[str, SyncFailureKind, str, tuple[Capability, ...]]:
+    """Return a filesystem for *engine*, how its sync fails, and what else it needs."""
+    match engine:
+        case "hard-link":
+            return "ext4", SyncFailureKind.FLUSH, _LOST, ()
+        case "reflink":
+            return "xfs", SyncFailureKind.SNAPSHOT, _LOST, ()
+        case "btrfs":
+            return "btrfs", SyncFailureKind.SNAPSHOT, _LOST, ()
+        case "zfs":
+            needs = (Capability.REMOTE_ZFS,)
+            return "zfs", SyncFailureKind.SNAPSHOT, _SUSPENDED, needs
+        case _:
+            assert_never(engine)
+
+
 @pytest.mark.parametrize(
     ("filesystem", "engine", "pulled_out", "failure", "reason"),
     [
         ("ext4", None, "break", SyncFailureKind.FLUSH, _LOST),
         ("ext4", None, "unmount", SyncFailureKind.FLUSH, _GONE),
-        ("ext4", "hard-link", "break", SyncFailureKind.FLUSH, _LOST),
-        ("xfs", "reflink", "break", SyncFailureKind.SNAPSHOT, _LOST),
-        ("btrfs", "btrfs", "break", SyncFailureKind.SNAPSHOT, _LOST),
+        *(
+            pytest.param(
+                *(filesystem, engine, "break", failure, reason),
+                marks=pytest.mark.needs(*needs),
+            )
+            for engine in ENGINES
+            for filesystem, failure, reason, needs in [_broken_with(engine)]
+        ),
+        # ZFS has not noticed yet, so the snapshot waits for the drive.
+        pytest.param(
+            *("zfs", "zfs", "pull", SyncFailureKind.SNAPSHOT, _HUNG),
+            marks=pytest.mark.needs(Capability.REMOTE_ZFS),
+        ),
     ],
 )
 def test_the_sync_fails(
@@ -116,6 +161,7 @@ def test_the_sync_fails(
                 resolved_endpoints=resolve_all_endpoints(config),
                 strictness=Strictness.IGNORE_NONE,
                 rsync=pulled_out_after_rsync,
+                run_command=_in_less_time,
             ),
             Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
         )
