@@ -89,6 +89,7 @@ from nbkp.syncengine.engines import (
     has_service_check,
     required_programs,
 )
+from nbkp.syncengine.rsync.command import compares_permissions
 
 
 @dataclass(frozen=True)
@@ -688,6 +689,11 @@ def _check_sync_endpoints(
         )
         for slug, ep in _source_endpoints(config, syncs).items()
     }
+    comparing_permissions = {
+        sync.destination
+        for sync in syncs.values()
+        if isinstance(sync, RsyncSyncConfig) and compares_permissions(sync)
+    }
     dst = {
         slug: progress.track(
             f"dst:{slug}",
@@ -697,6 +703,7 @@ def _check_sync_endpoints(
                 volume_statuses[ep.volume],
                 _endpoint_probe(config, ep, volume_statuses),
                 resolved_endpoints,
+                compares_permissions=slug in comparing_permissions,
                 run=run,
             ),
         )
@@ -731,6 +738,7 @@ def _check_destination_endpoint(
     probe: _EndpointProbe | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    compares_permissions: bool,
     run: VolumeCommandRunner,
 ) -> DestinationEndpointStatus:
     diagnostics, observed_volume_status = _observe_endpoint(
@@ -741,6 +749,7 @@ def _check_destination_endpoint(
             p.capabilities,
             resolved_endpoints,
             host_tools=p.host_tools,
+            compares_permissions=compares_permissions,
             run=run,
         ),
         probe,

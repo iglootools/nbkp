@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Unpack
 
+import pytest
+
 from nbkp.config import (
     Config,
     LocalVolume,
@@ -26,12 +28,33 @@ from nbkp.syncengine.process import (
 from nbkp.syncengine.rsync.command import (
     ProgressMode,
     build_rsync_command,
+    compares_permissions,
     run_rsync,
 )
 from tests.fakes import completed
 from tests.fixtures.config import SyncFields, two_volume_config
 
 _SSH_KEY = str(Path("~/.ssh/key").expanduser())
+
+
+@pytest.mark.parametrize(
+    ("options", "compares"),
+    [
+        (RsyncOptions(), True),
+        (RsyncOptions(extra_options=["--no-perms"]), False),
+        (RsyncOptions(extra_options=["--no-p"]), False),
+        (RsyncOptions(extra_options=["--no-perms", "-p"]), True),
+        (RsyncOptions(default_options_override=["-rlt"]), False),
+        (RsyncOptions(default_options_override=["--archive"]), True),
+    ],
+)
+def test_the_last_option_about_permissions_decides(
+    options: RsyncOptions,
+    *,
+    compares: bool,
+) -> None:
+    sync, _ = two_volume_config(rsync_options=options)
+    assert compares_permissions(sync) is compares
 
 
 class TestBuildRsyncCommandLocalToLocal:

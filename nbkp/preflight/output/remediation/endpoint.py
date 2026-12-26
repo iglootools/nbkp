@@ -173,6 +173,42 @@ def format_destination_endpoint_warning_fix(
                     ),
                 ),
             ]
+        case DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT:
+            path = endpoint_path(dst_vol, endpoint.subdir)
+            return _permissions_fix(dst_vol, path, ctx)
+
+
+def _permissions_fix(
+    dst_vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    sentinel_path = f"{path}/{DESTINATION_SENTINEL}"
+    return [
+        format_line(
+            FIX,
+            sentinel_path,
+            " is executable, as every file is on a filesystem that keeps no"
+            " permissions. rsync then takes all files as changed, and each"
+            " snapshot takes the space of a full copy.",
+        ),
+        format_line(FIX, "Mount the filesystem with permissions:"),
+        format_line(
+            STEP,
+            'Windows drive in WSL2: set options = "metadata" under [automount]'
+            " in /etc/wsl.conf, then run wsl --shutdown in PowerShell",
+        ),
+        format_line(STEP, "NTFS with ntfs-3g: add the mount option permissions"),
+        format_line(FIX, "Then clear the flag, which existing files may keep:"),
+        format_command(
+            wrap_cmd(["chmod", "a-x", sentinel_path], dst_vol, ctx.resolved_endpoints),
+        ),
+        format_line(
+            FIX,
+            "Or do without permissions: add --no-perms to the extra-options of"
+            " the sync's rsync-options.",
+        ),
+    ]
 
 
 def _destination_layout_fix(

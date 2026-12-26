@@ -57,9 +57,24 @@ options = "metadata"
 
 Then run `wsl --shutdown` in PowerShell, and open Ubuntu again.
 
-**Without it, hard-link snapshots on a Windows drive take the space of a full
-copy each**: rsync finds other permissions than it set, and copies every file
-again. nbkp does not warn about it. Permissions are lost too.
+**Without it, each hard-link snapshot on a Windows drive takes the space of a
+full copy**: files have no permissions there, so rsync takes them all as
+changed. It copies them on the drive itself, and never sends their content
+again. `nbkp preflight check` warns about it.
+
+To do without permissions instead, leave them out of the comparison. Snapshots
+then share their unchanged files, but a restored file has lost its permissions:
+
+```yaml
+syncs:
+  documents:
+    rsync-options:
+      extra-options: ["--no-perms"]
+```
+
+`checksum: true` does not help: a file whose permissions differ is copied even
+if its content is the same, since files that share their space share their
+permissions too.
 
 What to expect:
 
@@ -69,8 +84,12 @@ What to expect:
 - **USB drives are not tested.** WSL2 sees one with a Linux filesystem or LUKS
   only once it is
   [attached with usbipd](https://learn.microsoft.com/windows/wsl/connect-usb).
-- **Scheduled runs are not tested**, nor are secrets from the
-  [system keyring](usage.md#set-up-credentials).
+- **Schedule runs with the Windows Task Scheduler**, not cron: WSL stops when
+  nothing uses it, and cron with it. A task that runs
+  `wsl.exe --distribution Ubuntu -- nbkp run` starts WSL if needed. nbkp's own
+  tests do not cover this.
+- **The [system keyring](usage.md#set-up-credentials) is not tested** either.
+  WSL2 comes without one.
 
 If you use it, whether it works or not,
 [a report helps](features.md#help-make-a-feature-production-ready).

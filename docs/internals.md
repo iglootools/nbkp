@@ -994,6 +994,11 @@ Checks include:
   `staging/`, required directories
 - **Hard-link readiness** — Filesystem hard-link support, required directory
   structure
+  - A filesystem that keeps no permissions is a **warning**
+    (`PERMISSIONS_NOT_KEPT`): rsync takes every file as changed there, and each
+    snapshot is a full copy. nbkp tells from its sentinel, a file that nothing
+    makes executable but such a filesystem, so it writes nothing to find out. It
+    does not look when the sync runs rsync with `--no-perms`.
 - **`latest` symlink validity** — It must exist and point to `/dev/null` or to
   an existing snapshot of the endpoint, written `snapshots/<timestamp>` (see
   [The `latest` Symlink](#the-latest-symlink)).

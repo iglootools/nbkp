@@ -838,6 +838,56 @@ LATEST_SNAPSHOT_WRITABLE = Scenario(
 )
 
 
+def _permissions_not_kept_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT: a warning on an active
+    # endpoint, so the sync stays active.
+    windows = volume_status(
+        config,
+        "windows-drive",
+        LOCALHOST_SSH_STATUS_BTRFS,
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(windows,),
+        syncs=(
+            SyncStatus(
+                slug="permissions-not-kept",
+                config=config.syncs["permissions-not-kept"],
+                source_endpoint_status=active_src_ep_status(
+                    LAPTOP_SRC,
+                    shared.laptop_active,
+                ),
+                destination_endpoint_status=DestinationEndpointStatus(
+                    endpoint_slug="dst-windows-drive",
+                    volume_status=windows,
+                    diagnostics=DestinationEndpointDiagnostics(
+                        endpoint_slug="dst-windows-drive",
+                        sentinel_exists=True,
+                        endpoint_writable=True,
+                        snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                        latest=_LATEST_DEVNULL,
+                        sentinel_executable=True,
+                    ),
+                    errors=[],
+                    warnings=[DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT],
+                ),
+                errors=[],
+            ),
+        ),
+    )
+
+
+PERMISSIONS_NOT_KEPT = Scenario(
+    statuses=_permissions_not_kept_statuses,
+    volumes=(LocalVolume(slug="windows-drive", path="/mnt/c/Backups"),),
+    sync_endpoints=(_hard_link_endpoint("dst-windows-drive", "windows-drive"),),
+    syncs=(sync_from_laptop("permissions-not-kept", "dst-windows-drive"),),
+)
+
+
 LATEST_UNREADABLE = Scenario(
     statuses=_latest_unreadable_statuses,
     volumes=(

@@ -139,6 +139,25 @@ def check_directory_writable(
     )
 
 
+def check_file_executable(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool:
+    """Return whether the user nbkp runs as may execute *path* on *volume*."""
+    return (
+        run(
+            ["test", "-x", path],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 0
+    )
+
+
 def check_directory_exists(
     volume: Volume,
     path: str,
