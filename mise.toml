@@ -62,7 +62,7 @@ run = "uv run --no-sync iglootools python build"
 
 [tasks.clean]
 description = "Delete build artifacts and Python bytecode outside .venv"
-run = "uv run --no-sync iglootools python clean"
+run = "uv run --no-sync iglootools clean"
 
 [tasks.reinstall]
 description = "Delete .venv and reinstall dependencies from scratch"
