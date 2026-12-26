@@ -9,8 +9,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from tests._runtimes.machine.provisioning import provision
-from tests._runtimes.machine.state import MachineState, forget_machines
+from tests._runtimes.shared.machines.provisioning import provision
+from tests._runtimes.shared.machines.state import MachineState, forget_machines
 
 # The Ubuntu of GitHub's ubuntu-latest runner, on which CI runs the same tests.
 _TEMPLATE = "template:ubuntu-26.04"

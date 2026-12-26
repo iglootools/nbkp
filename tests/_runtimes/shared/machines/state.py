@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests._runtimes import KeyPair
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
 _STATES = PROJECT_ROOT / ".cache" / "test-machine"
 
 
