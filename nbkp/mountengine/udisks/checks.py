@@ -35,6 +35,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 _BTRFS_MODULE_PROBE = (
     "ls /usr/lib/*/udisks2/modules/libudisks2_btrfs.so "
     "/usr/lib/udisks2/modules/libudisks2_btrfs.so "
+    "/usr/lib64/udisks2/modules/libudisks2_btrfs.so "
     "/usr/libexec/udisks2/modules/libudisks2_btrfs.so 2>/dev/null | grep -q ."
 )
 
