@@ -136,7 +136,7 @@ def hard_link_link_dest(latest_name: str | None) -> str | None:
     return f"../{latest_name}" if latest_name is not None else None
 
 
-# Before rsync 3.2.4 (preflight accepts 3.0.0 and later) the remote shell
+# Before rsync 3.2.4 (preflight accepts 3.1.0 and later) the remote shell
 # parses the remote rsync's arguments, so a path with a space or a shell
 # metacharacter is split or expanded there. --protect-args (3.0.0 and later)
 # sends them through rsync's protocol instead. Not needed remote to remote:

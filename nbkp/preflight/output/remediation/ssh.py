@@ -226,7 +226,7 @@ def format_ssh_endpoint_error_fix(
             return [
                 format_line(
                     FIX,
-                    "rsync 3.0+ is required on ",
+                    "rsync 3.1+ is required on ",
                     slug,
                     ". Install or upgrade:",
                 ),

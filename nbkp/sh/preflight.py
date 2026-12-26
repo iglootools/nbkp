@@ -134,7 +134,7 @@ def _rsync_checks(
         guard(which_cmd(vol, "rsync", resolved), f"rsync not found on {role}", NO_TOOL),
         guard(
             f"nbkp_rsync_version_ok {version}",
-            f"rsync on {role} is too old or openrsync (GNU rsync 3.0+ required)",
+            f"rsync on {role} is too old or openrsync (GNU rsync 3.1+ required)",
             NO_TOOL,
         ),
     ]

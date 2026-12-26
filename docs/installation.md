@@ -17,7 +17,7 @@ first config and run it.
 
 - Python 3.15 (installed for you by `uv tool install` if your system lacks it —
   see below)
-- rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
+- rsync 3.1+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
 - `zfsutils-linux` or your distribution's equivalent (only if using ZFS

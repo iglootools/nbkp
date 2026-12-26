@@ -79,8 +79,13 @@ class TestCheckRsyncVersionLocal:
         vol = LocalVolume(slug="data", path="/mnt/data")
         assert check_rsync_version(vol, {}, run=run) is False
 
-    def test_exactly_3_0_0(self) -> None:
-        run = _rsync_answers("rsync  version 3.0.0  protocol version 30\n")
+    def test_without_info_option(self) -> None:
+        run = _rsync_answers("rsync  version 3.0.9  protocol version 30\n")
+        vol = LocalVolume(slug="data", path="/mnt/data")
+        assert check_rsync_version(vol, {}, run=run) is False
+
+    def test_exactly_3_1_0(self) -> None:
+        run = _rsync_answers("rsync  version 3.1.0  protocol version 31\n")
         vol = LocalVolume(slug="data", path="/mnt/data")
         assert check_rsync_version(vol, {}, run=run) is True
 

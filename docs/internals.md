@@ -969,8 +969,8 @@ Checks include:
     `troubleshoot` show the drop, not only the cascade it leaves on the syncs.
   - Any other exception during the probe is a bug, and propagates instead of
     being reported as an unreachable host.
-- **Rsync availability** — rsync must be installed, in version 3.0 or later.
-  macOS `openrsync` is rejected.
+- **Rsync availability** — rsync must be installed, in version 3.1 or later, the
+  first with `--info=progress2`. macOS `openrsync` is rejected.
   - **Tool errors apply to localhost too.** A remote host's errors cascade to
     its volumes (`SSH_ENDPOINT_INACTIVE`). The orchestrator's own errors mark
     every sync with a side on it `ENDPOINT_HOST_ERRORS`, since localhost is
@@ -1342,7 +1342,7 @@ It follows the same run structure as `nbkp run`:
    generated `<sync>_preflight` function that classifies it:
    - *inactive*, checked first: a missing `.nbkp-vol`, `.nbkp-src` or
      `.nbkp-dst`, or an unreachable host;
-   - *no tool*: rsync missing, older than 3.0 or openrsync. Checked last, since
+   - *no tool*: rsync missing, older than 3.1 or openrsync. Checked last, since
      it skips that sync alone;
    - *broken*: missing snapshot tools, a wrong filesystem, a missing
      `user_subvol_rm_allowed`, staging not a subvolume, FAT/exFAT under hard
@@ -1755,7 +1755,7 @@ does on their system.
 | `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
-| `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
+| `rsync --version` | Rsync version check (>= 3.1, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
 | `zfs list -H -o name,snapdir <staging>` | Find the dataset at `staging/`, and whether its `.zfs` directory is hidden |
