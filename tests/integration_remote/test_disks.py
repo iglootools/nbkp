@@ -13,28 +13,23 @@ from nbkp.config import (
     RemoteVolume,
     SshEndpoint,
 )
-from nbkp.disks.detection import (
+from nbkp.disks.mounting import mount_volumes, umount_volumes
+from nbkp.disks.output import mount_failure_detail
+from nbkp.disks.session import managed_mount
+from nbkp.mountengine.observation import build_mount_observations
+from nbkp.mountengine.results import MountFailureKind
+from nbkp.mountengine.udisks.commands import (
+    build_lock_command,
+    build_unlock_command,
+    build_unmount_command,
+)
+from nbkp.mountengine.udisks.detection import (
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
     resolve_target_device,
 )
-from nbkp.disks.mounting import (
-    mount_volume,
-    mount_volumes,
-    run_udisks,
-    umount_volume,
-    umount_volumes,
-)
-from nbkp.disks.observation import build_mount_observations
-from nbkp.disks.output import mount_failure_detail
-from nbkp.disks.results import MountFailureKind
-from nbkp.disks.session import managed_mount
-from nbkp.disks.udisks import (
-    build_lock_command,
-    build_unlock_command,
-    build_unmount_command,
-)
+from nbkp.mountengine.udisks.lifecycle import mount_volume, run_udisks, umount_volume
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from tests._storage_fixtures import (
@@ -174,7 +169,7 @@ class TestLuksLifecycle:
             remote_encrypted_volume,
             result.failure,
         )
-        assert result.luks_unlocked is True
+        assert result.unlocked is True
         assert result.mounted is True
 
         try:
@@ -428,7 +423,7 @@ class TestMountObservations:
             assert slug in observations
             obs = observations[slug]
             assert obs.device_present is True
-            assert obs.luks_unlocked is True
+            assert obs.unlocked is True
             assert obs.mounted is True
         finally:
             umount_volumes(config, resolved)
@@ -509,7 +504,7 @@ class TestManagedMount:
             assert slug in observations
             obs = observations[slug]
             assert obs.device_present is True
-            assert obs.luks_unlocked is True
+            assert obs.unlocked is True
             assert obs.mounted is True
 
     @pytest.mark.usefixtures("luks_uuid")

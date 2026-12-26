@@ -8,9 +8,9 @@ icons.
 
 from collections.abc import Iterable
 
-from nbkp.disks.results import (
-    LUKS_STAGE_FAILURES,
+from nbkp.mountengine.results import (
     MOUNT_STAGE_FAILURES,
+    UNLOCK_STAGE_FAILURES,
     MountFailureKind,
     MountResult,
     UmountFailureKind,
@@ -39,21 +39,21 @@ def device_fail_severity(
     return classify_severity(is_inactive=True, strictness=strictness)
 
 
-def luks_fail_severity(
+def unlocked_fail_severity(
     mount_failure_reason: MountFailureKind | None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> Severity:
     """
-    Severity for ``luks_unlocked=False``.
+    Severity for ``unlocked=False``.
 
-    Real LUKS-stage failures (``PASSPHRASE_NOT_AVAILABLE`` /
+    Real unlock-stage failures (``PASSPHRASE_NOT_AVAILABLE`` /
     ``UNLOCK_FAILED`` / ``NOT_AUTHORIZED``)
     are non-inactive — they're real errors and surface as ✗ under any
     strictness that doesn't ignore everything.  Other states (probe
     found the cleartext device missing but no unlock was attempted,
     or a cascading failure like ``DEVICE_NOT_PRESENT``) are inactive.
     """
-    is_real_failure = mount_failure_reason in LUKS_STAGE_FAILURES
+    is_real_failure = mount_failure_reason in UNLOCK_STAGE_FAILURES
     return classify_severity(is_inactive=not is_real_failure, strictness=strictness)
 
 

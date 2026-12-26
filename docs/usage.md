@@ -368,8 +368,8 @@ nbkp preflight troubleshoot
 ```
 
 With `-o json`, `disks mount` and `disks umount` print one entry per volume with
-its state (`device_present`, `luks_unlocked`, `mounted`). The entry of a volume
-that failed also has:
+its state (`device_present`, `unlocked`, `mounted`). The entry of a volume that
+failed also has:
 
 - `failure_reason`: e.g. `unlock-failed`, `not-authorized`, `lock-failed`.
 - `detail`: a one-line description.

@@ -3,62 +3,18 @@ Volume mount lifecycle management.
 
 This package's public interface: other modules (``preflight``, ``cliwiring``,
 ``run``, ``demo``) import from ``nbkp.disks`` rather than from its
-submodules (``udisks``, ``detection``, ``mount_checks``, …), which are
+submodules (``mounting``, ``session``, ``plan``, …), which are
 implementation details. Presentation (Rich tables, icons) is not re-exported
 here, so importing ``nbkp.disks`` never loads Rich: display code imports
 ``nbkp.disks.output`` explicitly.
 """
 
-from nbkp.disks.auth import (
-    POLKIT_RULES_PATH,
-    AuthRuleBlock,
-    AuthRules,
-    generate_auth_rules,
-    generate_polkit_rules,
-)
-from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
-from nbkp.disks.detection import (
-    ActiveMount,
-    DeviceProbeError,
-    detect_device_present,
-    discover_cleartext_device,
-    find_mount,
-    find_mountpoint,
-    resolve_effective_path,
-    resolve_target_device,
-)
-from nbkp.disks.mount_checks import (
-    check_mount_capabilities,
-    check_mount_status,
-    probe_mount_tools,
-)
-from nbkp.disks.mounting import (
-    mount_volume,
-    mount_volumes,
-    umount_volume,
-    umount_volumes,
-)
-from nbkp.disks.observation import (
-    MountObservation,
-    apply_effective_paths,
-    build_mount_observations,
-)
+from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.plan import (
     PlanReason,
     PlanReasonKind,
     VolumePlan,
     plan_incomplete,
-)
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountFailureKind,
-    MountResult,
-    UmountFailureKind,
-    UmountResult,
-    any_failed,
-    refused_by_polkit,
 )
 from nbkp.disks.selection import format_volume_name, mount_count, unknown_volume_names
 from nbkp.disks.session import (
@@ -72,10 +28,10 @@ from nbkp.disks.session import (
 from nbkp.disks.severity import (
     any_umount_fatal,
     device_fail_severity,
-    luks_fail_severity,
     mount_result_severity,
     mounted_fail_severity,
     umount_result_severity,
+    unlocked_fail_severity,
 )
 from nbkp.disks.status import (
     ProbeEndFn,
@@ -83,17 +39,42 @@ from nbkp.disks.status import (
     managed_volumes,
     probe_volume_statuses,
 )
-from nbkp.disks.udisks import (
-    build_lock_command,
-    build_mount_command,
-    build_unlock_command,
-    build_unmount_command,
+from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.engines import engine_of
+from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.observation import (
+    MountObservation,
+    apply_effective_paths,
+    build_mount_observations,
+)
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
+    LifecycleFailure,
+    LifecycleStep,
+    MountFailureKind,
+    MountResult,
+    UmountFailureKind,
+    UmountResult,
+    any_failed,
+    refused_by_polkit,
+)
+from nbkp.mountengine.udisks.auth import (
+    AuthRuleBlock,
+    AuthRules,
+    generate_auth_rules,
+    generate_polkit_rules,
+)
+from nbkp.mountengine.udisks.checks import (
+    probe_mount_tools,
+)
+from nbkp.mountengine.udisks.commands import (
     cleartext_mapper_name,
+)
+from nbkp.mountengine.udisks.detection import (
+    discover_cleartext_device,
 )
 
 __all__ = [
-    "POLKIT_RULES_PATH",
-    "ActiveMount",
     "AuthRuleBlock",
     "AuthRules",
     "DeviceProbeError",
@@ -118,40 +99,28 @@ __all__ = [
     "any_failed",
     "any_umount_fatal",
     "apply_effective_paths",
-    "build_lock_command",
-    "build_mount_command",
     "build_mount_observations",
-    "build_unlock_command",
-    "build_unmount_command",
-    "check_mount_capabilities",
-    "check_mount_status",
     "cleartext_mapper_name",
-    "detect_device_present",
     "device_fail_severity",
     "discover_cleartext_device",
-    "find_mount",
-    "find_mountpoint",
+    "engine_of",
     "format_volume_name",
     "generate_auth_rules",
     "generate_polkit_rules",
-    "luks_fail_severity",
     "managed_mount",
     "managed_session",
     "managed_volumes",
     "mount_count",
     "mount_phase",
     "mount_result_severity",
-    "mount_volume",
     "mount_volumes",
     "mounted_fail_severity",
     "plan_incomplete",
     "probe_mount_tools",
     "probe_volume_statuses",
     "refused_by_polkit",
-    "resolve_effective_path",
-    "resolve_target_device",
     "umount_result_severity",
-    "umount_volume",
     "umount_volumes",
     "unknown_volume_names",
+    "unlocked_fail_severity",
 ]

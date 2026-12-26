@@ -203,7 +203,7 @@ class TestRunJson:
                 "failure_reason": "lock-failed",
                 "detail": "lock failed (exit 1): busy",
                 "failure": {"step": "lock", "exit_code": 1, "message": "busy"},
-                "warning": "LUKS container still unlocked, manual lock needed",
+                "warning": "volume still unlocked, manual lock needed",
             },
         ]
 
@@ -749,7 +749,7 @@ class TestUmountFailure:
         assert umount["volume"] == "enc"
         assert umount["success"] is False
         assert umount["failure_reason"] == "lock-failed"
-        assert umount["warning"] == "LUKS container still unlocked, manual lock needed"
+        assert umount["warning"] == "volume still unlocked, manual lock needed"
 
     def test_a_run_that_raises_still_reports_it(self, tmp_path: Path) -> None:
         config = nas_config()

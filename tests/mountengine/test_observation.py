@@ -6,12 +6,12 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
 )
-from nbkp.disks.observation import (
+from nbkp.mountengine.observation import (
     MountObservation,
     apply_effective_paths,
     build_mount_observations,
 )
-from nbkp.disks.results import MountFailureKind, MountResult
+from nbkp.mountengine.results import MountFailureKind, MountResult
 
 _ENCRYPTED_VOLUME = LocalVolume(
     slug="enc",
@@ -51,7 +51,7 @@ class TestBuildMountObservations:
                 volume_slug="enc",
                 success=True,
                 device_present=True,
-                luks_unlocked=True,
+                unlocked=True,
                 mounted=True,
                 cleartext_device="/dev/mapper/luks-x",
                 effective_path="/mnt/encrypted",
@@ -60,7 +60,7 @@ class TestBuildMountObservations:
         obs = build_mount_observations(results)
         assert obs["enc"] == MountObservation(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=True,
             cleartext_device="/dev/mapper/luks-x",
             effective_path="/mnt/encrypted",
@@ -72,14 +72,14 @@ class TestBuildMountObservations:
                 volume_slug="plain",
                 success=True,
                 device_present=True,
-                luks_unlocked=None,
+                unlocked=None,
                 mounted=True,
                 effective_path="/mnt/plain",
             ),
         ]
         obs = build_mount_observations(results)
         assert obs["plain"].device_present is True
-        assert obs["plain"].luks_unlocked is None
+        assert obs["plain"].unlocked is None
         assert obs["plain"].mounted is True
 
     def test_device_not_present(self) -> None:
@@ -93,7 +93,7 @@ class TestBuildMountObservations:
         ]
         obs = build_mount_observations(results)
         assert obs["enc"].device_present is False
-        assert obs["enc"].luks_unlocked is None
+        assert obs["enc"].unlocked is None
         assert obs["enc"].mounted is None
         assert obs["enc"].mount_failure_reason == MountFailureKind.DEVICE_NOT_PRESENT
 
@@ -104,12 +104,12 @@ class TestBuildMountObservations:
                 success=False,
                 failure_reason=MountFailureKind.UNLOCK_FAILED,
                 device_present=True,
-                luks_unlocked=False,
+                unlocked=False,
             ),
         ]
         obs = build_mount_observations(results)
         assert obs["enc"].device_present is True
-        assert obs["enc"].luks_unlocked is False
+        assert obs["enc"].unlocked is False
         assert obs["enc"].mount_failure_reason == MountFailureKind.UNLOCK_FAILED
 
     def test_not_authorized_propagated(self) -> None:
@@ -119,7 +119,7 @@ class TestBuildMountObservations:
                 success=False,
                 failure_reason=MountFailureKind.NOT_AUTHORIZED,
                 device_present=True,
-                luks_unlocked=False,
+                unlocked=False,
             ),
         ]
         obs = build_mount_observations(results)

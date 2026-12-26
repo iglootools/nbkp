@@ -10,11 +10,12 @@ from enum import StrEnum, auto
 from typing import Protocol
 
 from nbkp.config import Config, MountConfig, Volume
-from nbkp.disks.mount_checks import check_mount_status
-from nbkp.disks.observation import MountObservation, build_mount_observations
-from nbkp.disks.results import MountFailureKind, MountResult, missing_local_tool
 from nbkp.disks.selection import lifecycle_volumes
-from nbkp.remote.dispatch import VolumeCommandRunner
+from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.engines import engine_of
+from nbkp.mountengine.observation import MountObservation, build_mount_observations
+from nbkp.mountengine.results import MountFailureKind, MountResult, missing_local_tool
+from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.errors import describe_error, ssh_connection_errors
 
@@ -33,8 +34,8 @@ class MountStatusData(Protocol):
         ...
 
     @property
-    def luks_unlocked(self) -> bool | None:
-        """Return whether the LUKS container is unlocked; None when unknown."""
+    def unlocked(self) -> bool | None:
+        """Return whether the volume is unlocked; None when unknown."""
         ...
 
     @property
@@ -93,6 +94,27 @@ def _probe_failure_status(volume: Volume, error: BaseException) -> VolumeStatus:
                 VolumeStatusKind.UNREACHABLE,
                 error_message=describe_error(error),
             )
+
+
+def check_mount_status(
+    volume: Volume,
+    mount: MountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> MountCapabilities:
+    """
+    Read one volume's mount state, without probing its host's tools first.
+
+    Every probe is attempted, and a missing tool surfaces as an unknown state.
+    """
+    return engine_of(mount).check(
+        volume,
+        resolved_endpoints,
+        tools=None,
+        observation=None,
+        run=run,
+    )
 
 
 def probe_volume_status(

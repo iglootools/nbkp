@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 
 from nbkp.config import Config, MountConfig, Volume
-from nbkp.disks import DeviceProbeError, resolve_effective_path
+from nbkp.disks import DeviceProbeError, engine_of
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.errors import describe_error, ssh_connection_errors
@@ -105,7 +105,7 @@ def _probe(
     run: VolumeCommandRunner,
 ) -> str | UnresolvedMountpoint:
     try:
-        path = resolve_effective_path(volume, mount, resolved_endpoints, run=run)
+        path = engine_of(mount).effective_path(volume, resolved_endpoints, run=run)
     except DeviceProbeError as e:
         return UnresolvedMountpoint(
             MountpointErrorKind.PROBE_FAILED,

@@ -1,4 +1,4 @@
-"""Tests for nbkp.disks.mount_checks: the fstab and runtime mount probes."""
+"""Tests for nbkp.mountengine.udisks.checks: the fstab and runtime mount probes."""
 
 import pytest
 
@@ -8,12 +8,11 @@ from nbkp.config import (
     MountConfig,
 )
 from nbkp.disks import MountCapabilities, MountToolCapabilities
-from nbkp.disks.mount_checks import (
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.udisks.checks import (
     check_mount_capabilities,
-    check_mount_status,
     fstab_source_matches,
 )
-from nbkp.disks.observation import MountObservation
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (
     VolumeCapabilities,
@@ -76,7 +75,7 @@ class TestMountCapabilitiesRuntimeState:
     def test_defaults_to_none(self) -> None:
         mc = MountCapabilities()
         assert mc.device_present is None
-        assert mc.luks_unlocked is None
+        assert mc.unlocked is None
         assert mc.mounted is None
         assert mc.cleartext_device is None
         assert mc.effective_path is None
@@ -85,11 +84,11 @@ class TestMountCapabilitiesRuntimeState:
     def test_explicit_values(self) -> None:
         mc = MountCapabilities(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=False,
         )
         assert mc.device_present is True
-        assert mc.luks_unlocked is True
+        assert mc.unlocked is True
         assert mc.mounted is False
 
 
@@ -101,7 +100,7 @@ class TestObservationReuse:
         run = _fstab_line("/dev/mapper/luks-x", "/mnt/encrypted")
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=True,
             cleartext_device="/dev/mapper/luks-x",
             effective_path="/mnt/encrypted",
@@ -117,7 +116,7 @@ class TestObservationReuse:
 
         assert [cmd[:2] for cmd in run.commands] == [["findmnt", "--fstab"]]
         assert result.device_present is True
-        assert result.luks_unlocked is True
+        assert result.unlocked is True
         assert result.mounted is True
         assert result.cleartext_device == "/dev/mapper/luks-x"
         assert result.effective_path == "/mnt/encrypted"
@@ -167,7 +166,7 @@ class TestObservationReuse:
             ],
         ]
         assert result.device_present is True
-        assert result.luks_unlocked is True
+        assert result.unlocked is True
         assert result.mounted is True
         assert result.cleartext_device == "/dev/mapper/luks-x"
         assert result.effective_path == "/mnt/encrypted"
@@ -196,7 +195,7 @@ class TestToolGating:
         assert run.commands == [["test", "-e", f"/dev/disk/by-uuid/{_ENC_UUID}"]]
         # Unknown, not False: no false FSTAB_MOUNTPOINT_MISMATCH / unlocked state.
         assert result.has_fstab_entry is None
-        assert result.luks_unlocked is None
+        assert result.unlocked is None
         assert result.mounted is None
 
     def test_failed_lsblk_is_unknown(self) -> None:
@@ -210,7 +209,7 @@ class TestToolGating:
             run=run,
         )
         assert result.device_present is True
-        assert result.luks_unlocked is None
+        assert result.unlocked is None
         assert result.mounted is None
 
     def test_failed_findmnt_is_unknown(self) -> None:
@@ -258,16 +257,6 @@ class TestToolGating:
             run=run,
         )
         assert result.has_fstab_entry is False
-
-    def test_check_mount_status_does_not_probe_tools(self) -> None:
-        run = FakeCommandRunner().on("test", "-e", returns=completed(1))
-        check_mount_status(_unencrypted_vol(), _unencrypted_mount(), {}, run=run)
-        # Device and fstab probes only: no ``udisksctl status``, no udisks
-        # btrfs module lookup (``sh -c``), no ``which``.
-        assert [cmd[:2] for cmd in run.commands] == [
-            ["test", "-e"],
-            ["findmnt", "--fstab"],
-        ]
 
 
 class TestFstabSourceMatches:

@@ -81,7 +81,7 @@ class TestVolumesStatusCommand:
         assert len(data) == 3
         assert data[0]["volume"] == "encrypted-drive"
         assert data[0]["device_present"] is True
-        assert data[0]["luks_unlocked"] is True
+        assert data[0]["unlocked"] is True
         assert data[0]["mounted"] is False
         assert data[1]["volume"] == "plain-drive"
         assert data[1]["mounted"] is True
@@ -115,7 +115,7 @@ class TestVolumesStatusCommand:
             "status": "unreachable",
             "error": "timed out",
             "device_present": None,
-            "luks_unlocked": None,
+            "unlocked": None,
             "mounted": None,
         }
 

@@ -6,7 +6,6 @@ from rich.console import Console, RenderableType
 
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.disks import MountCapabilities
-from nbkp.disks.observation import MountObservation
 from nbkp.disks.output import (
     build_mount_status_table,
     error_label,
@@ -20,8 +19,10 @@ from nbkp.disks.output import (
     umount_result_json,
     volume_status_json,
 )
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
+from nbkp.disks.status import VolumeStatus, VolumeStatusKind
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
@@ -29,7 +30,6 @@ from nbkp.disks.results import (
     UmountFailureKind,
     UmountResult,
 )
-from nbkp.disks.status import VolumeStatus, VolumeStatusKind
 from nbkp.policy import Severity
 
 
@@ -60,7 +60,7 @@ class TestMountStatusTableSeverity:
     def test_device_missing_renders_as_warning(self) -> None:
         obs = MountObservation(
             device_present=False,
-            luks_unlocked=None,
+            unlocked=None,
             mounted=None,
         )
         rendered = _render(build_mount_status_table([("vol", obs)]))
@@ -70,7 +70,7 @@ class TestMountStatusTableSeverity:
     def test_mounted_false_renders_as_warning(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=None,
+            unlocked=None,
             mounted=False,
         )
         rendered = _render(build_mount_status_table([("vol", obs)]))
@@ -81,12 +81,12 @@ class TestMountStatusTableSeverity:
         """
         A locked drive with no recorded failure is a warning, not a failure.
 
-        luks_unlocked=False with no recorded failure_reason is observation noise
+        unlocked=False with no recorded failure_reason is observation noise
         (plugged in but locked), not a failure.
         """
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=False,
+            unlocked=False,
             mounted=False,
         )
         rendered = _render(build_mount_status_table([("vol", obs)]))
@@ -96,7 +96,7 @@ class TestMountStatusTableSeverity:
     def test_unlock_failed_renders_luks_as_error(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=False,
+            unlocked=False,
             mounted=None,
             mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
         )
@@ -106,7 +106,7 @@ class TestMountStatusTableSeverity:
     def test_not_authorized_renders_luks_as_error(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=False,
+            unlocked=False,
             mounted=None,
             mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
         )
@@ -116,7 +116,7 @@ class TestMountStatusTableSeverity:
     def test_mount_failed_renders_mounted_as_error(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=False,
             mount_failure_reason=MountFailureKind.MOUNT_FAILED,
         )
@@ -126,7 +126,7 @@ class TestMountStatusTableSeverity:
     def test_not_authorized_renders_mounted_as_error(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=False,
             mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
         )
@@ -138,7 +138,7 @@ class TestBuildMountStatusTable:
     def test_table_has_one_row_per_volume_and_four_columns(self) -> None:
         obs = MountObservation(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=True,
         )
         table = build_mount_status_table([("my-vol", obs)])
@@ -155,7 +155,7 @@ class TestBuildMountStatusTable:
     def test_with_mount_capabilities(self) -> None:
         caps = MountCapabilities(
             device_present=True,
-            luks_unlocked=None,
+            unlocked=None,
             mounted=True,
         )
         table = build_mount_status_table([("my-vol", caps)])
@@ -176,7 +176,7 @@ class TestBuildMountStatusTable:
                 "vol-a",
                 MountObservation(
                     device_present=True,
-                    luks_unlocked=True,
+                    unlocked=True,
                     mounted=True,
                 ),
             ),
@@ -188,13 +188,13 @@ class TestBuildMountStatusTable:
 
 class TestVolumeStatusJson:
     def test_probed_volume_carries_its_state(self) -> None:
-        obs = MountObservation(device_present=True, luks_unlocked=True, mounted=True)
+        obs = MountObservation(device_present=True, unlocked=True, mounted=True)
         status = VolumeStatus("my-vol", VolumeStatusKind.PROBED, obs)
         assert volume_status_json(status) == {
             "volume": "my-vol",
             "status": "probed",
             "device_present": True,
-            "luks_unlocked": True,
+            "unlocked": True,
             "mounted": True,
         }
 
@@ -209,7 +209,7 @@ class TestVolumeStatusJson:
             "status": "unreachable",
             "error": "timed out [x]",
             "device_present": None,
-            "luks_unlocked": None,
+            "unlocked": None,
             "mounted": None,
         }
 
@@ -304,17 +304,18 @@ class TestMountFailureDetail:
                 "unlock not authorized — polkit rule not configured",
             ),
             (
-                MountFailureKind.UDISKS_NOT_AVAILABLE,
+                MountFailureKind.TOOL_NOT_AVAILABLE,
                 LifecycleFailure(
                     step=LifecycleStep.MOUNT,
                     exit_code=127,
                     message="not found",
+                    tool="udisks2",
                 ),
                 "mount failed — udisks2 not available: not found",
             ),
             (
-                MountFailureKind.UDISKS_NOT_AVAILABLE,
-                LifecycleFailure(command="lsblk"),
+                MountFailureKind.TOOL_NOT_AVAILABLE,
+                LifecycleFailure(tool="udisks2", command="lsblk"),
                 "udisks2 not available: lsblk not found",
             ),
             (
@@ -414,7 +415,7 @@ class TestUmountFailureDetail:
                 UmountFailureKind.LOCK_FAILED,
                 LifecycleFailure(step=LifecycleStep.LOCK, exit_code=1, message="busy"),
                 "lock failed (exit 1): busy",
-                "LUKS container still unlocked, manual lock needed",
+                "volume still unlocked, manual lock needed",
             ),
             (
                 UmountFailureKind.PROBE_FAILED,
@@ -429,8 +430,8 @@ class TestUmountFailureDetail:
                 "volume may still be mounted, manual umount needed",
             ),
             (
-                UmountFailureKind.UDISKS_NOT_AVAILABLE,
-                LifecycleFailure(command="findmnt"),
+                UmountFailureKind.TOOL_NOT_AVAILABLE,
+                LifecycleFailure(tool="udisks2", command="findmnt"),
                 "udisks2 not available: findmnt not found",
                 "volume may still be mounted, manual umount needed",
             ),

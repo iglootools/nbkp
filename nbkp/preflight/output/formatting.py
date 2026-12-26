@@ -8,8 +8,8 @@ from nbkp.config import MountConfig
 from nbkp.disks import (
     MountCapabilities,
     device_fail_severity,
-    luks_fail_severity,
     mounted_fail_severity,
+    unlocked_fail_severity,
 )
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.output.messages import format_problems
@@ -167,7 +167,7 @@ def format_mount_status(
     distinguish real failures (\u2717) from observation/cascade states (\u26a0).
     The "drive not plugged in \u2192 \u26a0 luks" cascade emerges naturally:
     when no LUKS-unlock attempt was made the failure_reason isn't in
-    ``LUKS_STAGE_FAILURES``, so the helper returns the inactive-class
+    ``UNLOCK_STAGE_FAILURES``, so the helper returns the inactive-class
     severity for the active strictness.
     """
     if mount_caps is None or mount_config is None:
@@ -176,7 +176,7 @@ def format_mount_status(
     items: list[tuple[bool | None, str, Severity]] = [
         (mount_caps.device_present, "device", device_fail_severity(strictness)),
         *(
-            [(mount_caps.luks_unlocked, "luks", luks_fail_severity(reason, strictness))]
+            [(mount_caps.unlocked, "luks", unlocked_fail_severity(reason, strictness))]
             if mount_config.encryption is not None
             else []
         ),

@@ -1,9 +1,9 @@
-"""Tests for nbkp.disks.restore: what to undo, from the state a volume was found in."""
+"""Tests for nbkp.mountengine.restore: what to undo, from the state found."""
 
 import pytest
 
 from nbkp.config import UmountPolicy
-from nbkp.disks.restore import (
+from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
     KeepReason,

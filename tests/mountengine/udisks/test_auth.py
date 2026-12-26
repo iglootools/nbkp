@@ -6,7 +6,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
 )
-from nbkp.disks.auth import (
+from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
     UDISKS_ACTIONS,
     AuthRuleBlock,

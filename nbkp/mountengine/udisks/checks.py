@@ -11,16 +11,16 @@ from dataclasses import dataclass
 from functools import partial
 
 from nbkp.config import MountConfig, Volume
-from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
-from nbkp.disks.detection import (
-    DeviceProbeError,
+from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.udisks.commands import cleartext_mapper_name
+from nbkp.mountengine.udisks.detection import (
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
     findmnt_stdout,
 )
-from nbkp.disks.observation import MountObservation
-from nbkp.disks.udisks import cleartext_mapper_name
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
     WhichFn,
@@ -198,7 +198,7 @@ def _matches_cleartext_mapper(
 @dataclass(frozen=True)
 class _RuntimeState:
     device_present: bool | None
-    luks_unlocked: bool | None
+    unlocked: bool | None
     mounted: bool | None
     cleartext_device: str | None
     effective_path: str | None
@@ -244,9 +244,7 @@ def _probe_runtime_state(
     mount_known = can_findmnt and luks_known and mountpoint_known
     return _RuntimeState(
         device_present=device_present,
-        luks_unlocked=(cleartext_device is not None)
-        if encrypted and luks_known
-        else None,
+        unlocked=(cleartext_device is not None) if encrypted and luks_known else None,
         mounted=(effective_path is not None) if mount_known else None,
         cleartext_device=cleartext_device,
         effective_path=effective_path,
@@ -292,7 +290,7 @@ def _probe_mountpoint(
 def _observed_state(obs: MountObservation) -> _RuntimeState:
     return _RuntimeState(
         device_present=obs.device_present,
-        luks_unlocked=obs.luks_unlocked,
+        unlocked=obs.unlocked,
         mounted=obs.mounted,
         cleartext_device=obs.cleartext_device,
         effective_path=obs.effective_path,
@@ -334,7 +332,7 @@ def check_mount_capabilities(
         fstab_target=fstab[1].target if fstab[1] is not None else None,
         fstab_source=fstab[1].source if fstab[1] is not None else None,
         device_present=state.device_present,
-        luks_unlocked=state.luks_unlocked,
+        unlocked=state.unlocked,
         mounted=state.mounted,
         cleartext_device=state.cleartext_device,
         effective_path=state.effective_path,
@@ -378,28 +376,3 @@ def _fstab_check(
             and fstab_source_matches(entry.source, mount, state.cleartext_device),
             entry,
         )
-
-
-def check_mount_status(
-    volume: Volume,
-    mount: MountConfig,
-    resolved_endpoints: ResolvedEndpoints,
-    mount_tools: MountToolCapabilities | None = None,
-    *,
-    run: VolumeCommandRunner = run_on_volume,
-) -> MountCapabilities:
-    """
-    Probe mount capabilities and runtime state for a single volume.
-
-    Lightweight alternative to ``check_volume_capabilities`` — only probes
-    mount-related capabilities (fstab + runtime device/luks/mounted state).
-    Tools are not probed here: with *mount_tools* ``None`` every probe is
-    attempted and a missing tool surfaces as an unknown state.
-    """
-    return check_mount_capabilities(
-        volume,
-        mount,
-        mount_tools,
-        resolved_endpoints,
-        run=run,
-    )
