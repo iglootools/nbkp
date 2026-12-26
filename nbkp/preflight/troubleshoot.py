@@ -15,10 +15,10 @@ from nbkp.config import (
     BaseSyncConfig,
     Config,
     LocalVolume,
-    MountConfig,
     RemoteVolume,
     SyncConfig,
     SyncEndpoint,
+    UdisksMountConfig,
     resolve_endpoint_path,
 )
 from nbkp.disks import (
@@ -254,7 +254,7 @@ def _issue_volume(
 
 def _discover_cleartext_device(
     vol: LocalVolume | RemoteVolume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
@@ -388,7 +388,7 @@ def gather_remediation_facts(
         if issue.error in _NEEDS_CLEARTEXT_DEVICE
         for vol in [_issue_volume(issue, config)]
         if vol is not None
-        and vol.mount is not None
+        and isinstance(vol.mount, UdisksMountConfig)
         and vol.mount.encryption is not None
     }
     discovered = {

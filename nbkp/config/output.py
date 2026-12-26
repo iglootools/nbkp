@@ -1,6 +1,7 @@
 """Human-readable and JSON rendering of the config and of config errors."""
 
 from collections.abc import Mapping
+from pathlib import PurePath
 from typing import Any, Literal, Protocol
 
 from pydantic import ValidationError
@@ -32,7 +33,12 @@ from nbkp.config import (
     SyncEndpoint,
     join_subdir,
 )
-from nbkp.config.protocol.volume import MountConfig
+from nbkp.config.protocol.volume import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
+    MountConfig,
+    UdisksMountConfig,
+)
 from nbkp.kebab import kebab
 
 
@@ -119,18 +125,21 @@ def endpoint_path(
 
 def format_mount_summary(mount: MountConfig | None) -> str:
     """
-    Return a short summary of a mount config: a shortened UUID, and ``luks``.
+    Return a short summary of a mount config: what it mounts, and how it is encrypted.
 
     Empty when the volume is not mount-managed.
     """
-    if mount is None:
-        return ""
-    return " ".join(
-        [
-            f"uuid:{mount.device_uuid[:8]}\u2026",
-            *(["luks"] if mount.encryption is not None else []),
-        ],
-    )
+    match mount:
+        case None:
+            return ""
+        case UdisksMountConfig(encryption=None):
+            return f"uuid:{mount.device_uuid[:8]}\u2026"
+        case UdisksMountConfig():
+            return f"uuid:{mount.device_uuid[:8]}\u2026 luks"
+        case ApfsMountConfig():
+            return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
+        case DiskImageMountConfig():
+            return f"image:{PurePath(mount.image).name}"
 
 
 def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
@@ -520,6 +529,14 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             )
 
 
+def _duplicate_endpoint_location(ctx: Mapping[str, Any]) -> str:
+    subdir = f" subdir '{ctx['subdir']}'" if ctx.get("subdir") else ""
+    return (
+        f"Sync endpoints {' and '.join(f"'{e}'" for e in ctx['endpoints'])}"
+        f" both target volume '{ctx['volume']}'{subdir}"
+    )
+
+
 def format_validation_problem(
     kind: ConfigValidationErrorKind,
     ctx: Mapping[str, Any],
@@ -548,11 +565,7 @@ def format_validation_problem(
         case ConfigValidationErrorKind.MUTUALLY_EXCLUSIVE:
             return f"{' and '.join(ctx['keys'])} are mutually exclusive"
         case ConfigValidationErrorKind.DUPLICATE_ENDPOINT_LOCATION:
-            subdir = f" subdir '{ctx['subdir']}'" if ctx.get("subdir") else ""
-            return (
-                f"Sync endpoints {' and '.join(f"'{e}'" for e in ctx['endpoints'])}"
-                f" both target volume '{ctx['volume']}'{subdir}"
-            )
+            return _duplicate_endpoint_location(ctx)
         case ConfigValidationErrorKind.NESTED_ENDPOINT:
             return (
                 f"Sync endpoint '{ctx['child']}' is nested inside '{ctx['parent']}'"
@@ -643,6 +656,11 @@ def format_validation_problem(
             )
         case ConfigValidationErrorKind.RELATIVE_PATH:
             return f"path must be absolute (or start with ~), got {ctx['path']!r}"
+        case ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE:
+            return (
+                f"macOS cannot attach the encrypted image {ctx['image']!r}: convert it"
+                " to a .sparsebundle or a .dmg"
+            )
         case ConfigValidationErrorKind.INVALID_FILTER:
             return (
                 "Filter must be a string or a dict with exactly one"

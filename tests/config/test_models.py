@@ -11,13 +11,13 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
+    UdisksMountConfig,
     sync_predecessors,
 )
 from tests.fixtures.config import rsync_sync
@@ -427,7 +427,7 @@ def _encrypted_volumes_config(
         volumes={
             f"v{i}": LocalVolume(
                 slug=f"v{i}",
-                mount=MountConfig(
+                mount=UdisksMountConfig(
                     device_uuid=f"00000000-0000-0000-0000-00000000000{i}",
                     encryption=LuksEncryptionConfig(passphrase_id=pid),
                 ),

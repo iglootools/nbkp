@@ -15,7 +15,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from textwrap import dedent
 
-from nbkp.config import Config
+from nbkp.config import Config, UdisksMountConfig
 
 POLKIT_RULES_PATH = "/etc/polkit-1/rules.d/50-nbkp.rules"
 
@@ -54,7 +54,7 @@ class AuthRules:
     """The auth rules ``disks setup-auth`` prints for a config."""
 
     polkit: str | None
-    """polkit rules content, or None if no volumes have mount config."""
+    """polkit rules content, or None if udisks mounts no volume."""
 
     def polkit_block(self) -> AuthRuleBlock | None:
         """Return the polkit rules file to install, or None when there is none."""
@@ -92,11 +92,13 @@ def generate_polkit_rules(user: str) -> str:
 
 def generate_auth_rules(config: Config, user: str) -> AuthRules:
     """
-    Generate the polkit rule for all volumes with mount config.
+    Generate the polkit rule for all the volumes that udisks mounts.
 
-    A single rule covers every mount-managed volume (the udisks actions are
+    A single rule covers all of them (the udisks actions are
     not device-specific), so the result is non-empty whenever at least one
-    volume declares a ``mount`` section.
+    volume uses the udisks engine.
     """
-    has_mount = any(vol.mount is not None for vol in config.volumes.values())
+    has_mount = any(
+        isinstance(vol.mount, UdisksMountConfig) for vol in config.volumes.values()
+    )
     return AuthRules(polkit=generate_polkit_rules(user) if has_mount else None)

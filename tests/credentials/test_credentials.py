@@ -16,8 +16,8 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     SyncEndpoint,
+    UdisksMountConfig,
     Volume,
     passphrase_env_var,
 )
@@ -366,7 +366,7 @@ def _cfg(
         slug: LocalVolume(
             slug=slug,
             path=f"/mnt/{slug}",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid=f"{i:08x}-0000-0000-0000-000000000000",
                 encryption=LuksEncryptionConfig(passphrase_id=pid),
             ),

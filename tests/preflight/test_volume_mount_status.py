@@ -9,7 +9,7 @@ from rich.text import Text
 from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.disks import MountCapabilities
 from nbkp.mountengine.results import MountFailureKind
@@ -55,15 +55,15 @@ def _base_caps(
     )
 
 
-def _encrypted_mount() -> MountConfig:
-    return MountConfig(
+def _encrypted_mount() -> UdisksMountConfig:
+    return UdisksMountConfig(
         device_uuid=_ENC_UUID,
         encryption=LuksEncryptionConfig(passphrase_id="encrypted"),
     )
 
 
-def _unencrypted_mount() -> MountConfig:
-    return MountConfig(device_uuid=_USB_UUID)
+def _unencrypted_mount() -> UdisksMountConfig:
+    return UdisksMountConfig(device_uuid=_USB_UUID)
 
 
 def _encrypted_vol() -> LocalVolume:
@@ -83,7 +83,7 @@ def _active_ssh_endpoint_status() -> SshEndpointStatus:
 
 def _volume_errors(
     diag: VolumeDiagnostics,
-    mount: MountConfig | None,
+    mount: UdisksMountConfig | None,
 ) -> list[VolumeErrorKind]:
     """Return the errors of the encrypted-path local volume, mounted by *mount*."""
     vol = LocalVolume(slug="v", path="/mnt/encrypted", mount=mount)
@@ -269,21 +269,21 @@ class TestFormatMountStatus:
         mc = _base_mount_caps(device_present=True, unlocked=True, mounted=True)
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
-        assert "✓luks" in result
+        assert "✓unlocked" in result
         assert "✓mounted" in result
 
     def test_encrypted_device_absent_cascades_luks_to_warning(self) -> None:
         mc = _base_mount_caps(device_present=False, unlocked=False, mounted=False)
         result = format_mount_status(mc, _encrypted_mount())
         assert "⚠device" in result
-        assert "⚠luks" in result
+        assert "⚠unlocked" in result
         assert "⚠mounted" in result
 
     def test_encrypted_device_present_luks_probe_only_is_warning(self) -> None:
         mc = _base_mount_caps(device_present=True, unlocked=False, mounted=False)
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
-        assert "⚠luks" in result
+        assert "⚠unlocked" in result
         assert "⚠mounted" in result
 
     def test_encrypted_device_present_unlock_failed_is_fatal(self) -> None:
@@ -295,7 +295,7 @@ class TestFormatMountStatus:
         )
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
-        assert "✗luks" in result
+        assert "✗unlocked" in result
 
     def test_mount_failed_renders_mounted_as_fatal(self) -> None:
         mc = _base_mount_caps(
@@ -306,13 +306,13 @@ class TestFormatMountStatus:
         )
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
-        assert "✓luks" in result
+        assert "✓unlocked" in result
         assert "✗mounted" in result
 
     def test_unencrypted_no_luks_column(self) -> None:
         mc = _base_mount_caps(device_present=True, mounted=True)
         result = format_mount_status(mc, _unencrypted_mount())
-        assert "luks" not in result
+        assert "unlocked" not in result
         assert "✓device" in result
         assert "✓mounted" in result
 

@@ -6,7 +6,7 @@ from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import SnapshotEngine
+from nbkp.config import MountEngineName, SnapshotEngine
 from nbkp.disks import MountToolCapabilities
 
 
@@ -39,10 +39,14 @@ class SshEndpointErrorKind(enum.StrEnum):
     # or any mount-managed volume needs mountpoint discovery
     FINDMNT_NOT_FOUND = enum.auto()
 
-    # Needed when any volume on this host has mount config (udisks backend)
+    # Needed when any volume on this host uses the udisks mount engine
     UDISKSCTL_NOT_FOUND = enum.auto()
     UDISKSD_NOT_RUNNING = enum.auto()
     LSBLK_NOT_FOUND = enum.auto()
+
+    # Needed when any volume on this Mac uses a macOS mount engine
+    DISKUTIL_NOT_FOUND = enum.auto()
+    MACOS_TOO_OLD = enum.auto()
 
 
 INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
@@ -92,8 +96,8 @@ class SshEndpointToolNeeds:
     runs something else."""
     snapshot_engines: frozenset[SnapshotEngine] = frozenset()
     """The snapshot engines of the sync endpoints on the volumes using this host."""
-    has_mount_volumes: bool = False
-    """Any volume on this host has mount config (needs udisks tools)."""
+    mount_engines: frozenset[MountEngineName] = frozenset()
+    """The mount engines of the volumes on this host."""
     has_btrfs_mount: bool = False
     """Any mount-managed volume on this host is on btrfs (needs the udisks
     btrfs module)."""
@@ -219,9 +223,13 @@ def _ssh_endpoint_errors(
                             for error in _ssh_snapshot_tool_errors(tools, engine)
                         ),
                         *(
-                            _ssh_mount_tool_errors(diag.mount_tools, needs)
+                            error
+                            for engine in sorted(needs.mount_engines)
                             if diag.mount_tools is not None
-                            else []
+                            for error in _ssh_mount_tool_errors(
+                                diag.mount_tools,
+                                engine,
+                            )
                         ),
                     ],
                 ),
@@ -237,7 +245,6 @@ def _ssh_endpoint_warnings(
     return (
         [SshEndpointWarningKind.UDISKS_BTRFS_MODULE_MISSING]
         if diag.mount_tools is not None
-        and needs.has_mount_volumes
         and needs.has_btrfs_mount
         and diag.mount_tools.has_btrfs_module is False
         else []
@@ -276,18 +283,42 @@ def _ssh_snapshot_tool_errors(
 
 def _ssh_mount_tool_errors(
     mount_tools: MountToolCapabilities,
-    needs: SshEndpointToolNeeds,
+    engine: MountEngineName,
+) -> list[SshEndpointErrorKind]:
+    """Return the errors for the tools of *engine* that the host lacks."""
+    match engine:
+        case "udisks":
+            return _udisks_tool_errors(mount_tools)
+        case "apfs" | "disk-image":
+            return _macos_tool_errors(mount_tools)
+        case _:
+            assert_never(engine)
+
+
+def _macos_tool_errors(
+    mount_tools: MountToolCapabilities,
+) -> list[SshEndpointErrorKind]:
+    """Return why the macOS engines cannot work: no Mac, or an older macOS."""
+    match mount_tools:
+        case MountToolCapabilities(has_diskutil=False):
+            return [SshEndpointErrorKind.DISKUTIL_NOT_FOUND]
+        case MountToolCapabilities(macos_supported=False):
+            return [SshEndpointErrorKind.MACOS_TOO_OLD]
+        case _:
+            return []
+
+
+def _udisks_tool_errors(
+    mount_tools: MountToolCapabilities,
 ) -> list[SshEndpointErrorKind]:
     """
-    Return the errors for the mount tools a mount-managed host lacks.
+    Return the errors for the udisks tools a host lacks.
 
-    A mount-managed host needs ``udisksctl`` + a running ``udisksd`` (for
+    A host whose drives udisks mounts needs ``udisksctl`` + a running ``udisksd`` (for
     unlock/mount/lock), ``findmnt`` (mountpoint discovery), and ``lsblk``
     (cleartext-device discovery).  The udisks btrfs module that btrfs-backed
-    mount volumes want is a warning (see ``_ssh_endpoint_warnings``).
+    drives want is a warning (see ``_ssh_endpoint_warnings``).
     """
-    if not needs.has_mount_volumes:
-        return []
     return [
         *(
             [SshEndpointErrorKind.UDISKSCTL_NOT_FOUND]
@@ -307,7 +338,7 @@ def _ssh_mount_tool_errors(
         ),
         # lsblk is only *used* for encrypted volumes: discovering the unlocked
         # cleartext mapper (see mountengine.udisks.detection.discover_cleartext_device).
-        # We deliberately gate it on has_mount_volumes (any mount-managed volume)
+        # We deliberately gate it on the udisks engine (any drive it mounts)
         # rather than encrypted-only: lsblk is core util-linux and present
         # wherever udisks is, so the broader check never false-alarms.
         *(

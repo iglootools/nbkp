@@ -5,6 +5,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    UdisksMountConfig,
     Volume,
 )
 from nbkp.disks.plan import (
@@ -27,7 +28,7 @@ def _volume(slug: str, *, encrypted: bool = True) -> LocalVolume:
     return LocalVolume(
         slug=slug,
         path=f"/mnt/{slug}",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=f"00000000-0000-0000-0000-00000000000{len(slug)}",
             encryption=encryption,
         ),

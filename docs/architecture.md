@@ -13,7 +13,7 @@ design decisions, see [Internals](./internals.md).
 
 - [Building Blocks](#building-blocks)
   - [Data transfer](#data-transfer)
-  - [Mount management (Linux)](#mount-management-linux)
+  - [Mount management](#mount-management)
   - [Snapshots](#snapshots)
   - [Discovery & safety](#discovery--safety)
   - [Credentials](#credentials)
@@ -42,17 +42,20 @@ to each for the hard parts:
   [Endpoint Filtering](./internals.md#endpoint-filtering); SSH option mapping:
   [SSH transport](./internals.md#ssh-transport).
 
-### Mount management (Linux)
+### Mount management
 
-- **udisks2** (`udisksctl`) — the single backend for the unlock → mount → umount
-  → lock lifecycle of removable and encrypted drives, on local and remote hosts
-  alike. No `sudo` and no `systemctl` in the mount path:
+- **udisks2** (`udisksctl`) — the unlock → mount → umount → lock lifecycle of
+  removable and encrypted drives, on Linux hosts, local and remote alike. No
+  `sudo` and no `systemctl` in the mount path:
   [Volume Mount Management](./internals.md#volume-mount-management),
   [Why udisks2](./internals.md#why-udisks2).
 - **polkit** — the *only* authorization mechanism for udisks. A single generated
   rule (`50-nbkp.rules`) lets the backup user unlock/mount/lock without a
   password — required because nbkp runs over SSH or from a timer in an inactive
   session: [Why polkit-only](./internals.md#why-polkit-only).
+- **`diskutil`** — the same lifecycle for encrypted APFS volumes and disk
+  images, on the Mac that runs nbkp. It needs neither `sudo` nor setup:
+  [Mounting on macOS](./internals.md#mounting-on-macos).
 - **LUKS / dm-crypt** (`cryptsetup`) — full-volume encryption at rest for backup
   destinations. nbkp has no encryption of its own
   ([Encryption](./domain.md#encryption)). The operator only uses `cryptsetup`
@@ -395,21 +398,26 @@ CLI wiring (`cliwiring/`), shared by sub-apps:
 Domain cores:
 
 - **`credentials/`** — credential providers (keyring, env, command, prompt), for
-  LUKS passphrases and the credentials of syncs, and the per-run cache.
+  the passphrases of volumes and the credentials of syncs, and the per-run
+  cache.
 
 - **`mountengine/`** — the engines that unlock, mount, unmount and lock a
-  volume, one package per way of doing it (`udisks/`). Engines do not import
-  each other: what they share sits beside them. That is the interface each one
-  implements (`engine.py`), the results and failure kinds (`results.py`), the
-  probed state (`capabilities.py`, `observation.py`), what to undo after a run
-  (`restore.py`) and the errors (`errors.py`). `engines.py` sits above them and
-  picks the engine of a volume's `mount` config. The modules that only hold data
-  never import an engine, a rule an import-linter contract holds.
+  volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`).
+  Engines do not import each other: what they share sits beside them. That is
+  the interface each one implements (`engine.py`), the results and failure kinds
+  (`results.py`), the probed state (`capabilities.py`, `observation.py`), what
+  to undo after a run (`restore.py`) and the errors (`errors.py`). `engines.py`
+  sits above them and picks the engine of a volume's `mount` config. The modules
+  that only hold data never import an engine, a rule an import-linter contract
+  holds.
 
   `udisks/` builds the `udisksctl` commands (`commands.py`), reads the device
   state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
   checks the host's setup (`checks.py`) and generates the polkit rule
   (`auth.py`).
+
+  `apfs/` and `diskimage/` only say how to find, unlock and lock their kind of
+  volume. `macos.py`, beside them, does the rest for both.
 
 - **`disks/`** — mounting the volumes of a config, whichever engine each one
   uses:

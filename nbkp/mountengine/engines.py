@@ -1,10 +1,81 @@
-"""Which engine mounts a volume."""
+"""Which engine mounts a volume, and what the engines need of a host."""
 
-from nbkp.config import MountConfig
+import shutil
+from collections.abc import Collection
+from typing import Protocol, assert_never
+
+from nbkp.config import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
+    MountConfig,
+    MountEngineName,
+    UdisksMountConfig,
+    Volume,
+)
+from nbkp.mountengine.apfs.engine import apfs_engine
+from nbkp.mountengine.capabilities import MountToolCapabilities
+from nbkp.mountengine.diskimage.engine import disk_image_engine
 from nbkp.mountengine.engine import MountEngine
+from nbkp.mountengine.macos import probe_macos_tools
+from nbkp.mountengine.udisks.checks import probe_mount_tools as probe_udisks_tools
 from nbkp.mountengine.udisks.engine import UdisksEngine
+from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
+from nbkp.remote.endpoints import ResolvedEndpoints
+
+
+class _ProbeToolsFn(Protocol):
+    """Reads which of an engine's tools a host has."""
+
+    def __call__(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+        which: WhichFn,
+    ) -> MountToolCapabilities: ...
 
 
 def engine_of(mount: MountConfig) -> MountEngine:
     """Return the engine that mounts a volume configured as *mount*."""
-    return UdisksEngine(mount)
+    match mount:
+        case UdisksMountConfig():
+            return UdisksEngine(mount)
+        case ApfsMountConfig():
+            return apfs_engine(mount)
+        case DiskImageMountConfig():
+            return disk_image_engine(mount)
+        case _:
+            assert_never(mount)
+
+
+def probe_mount_tools(
+    engines: Collection[MountEngineName],
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+    which: WhichFn = shutil.which,
+) -> MountToolCapabilities:
+    """Return which of the tools that *engines* use the host of *volume* has."""
+    probes = {_probe_of(engine) for engine in engines}
+    found = [
+        probe(volume, resolved_endpoints, run=run, which=which) for probe in probes
+    ]
+    return MountToolCapabilities.model_validate(
+        {
+            name: value
+            for tools in found
+            for name, value in tools.model_dump(exclude_none=True).items()
+        },
+    )
+
+
+def _probe_of(engine: MountEngineName) -> _ProbeToolsFn:
+    match engine:
+        case "udisks":
+            return probe_udisks_tools
+        case "apfs" | "disk-image":
+            return probe_macos_tools
+        case _:
+            assert_never(engine)

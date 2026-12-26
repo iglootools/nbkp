@@ -25,7 +25,7 @@ from tenacity import (
     wait_fixed,
 )
 
-from nbkp.config import MountConfig, Volume
+from nbkp.config import UdisksMountConfig, Volume
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.restore import (
@@ -264,7 +264,7 @@ def _last_outcome(state: RetryCallState) -> object:
 
 def mount_volume(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
@@ -348,7 +348,7 @@ def mount_volume(
 
 def _mount_volume_inner(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
@@ -396,7 +396,7 @@ def _mount_volume_inner(
 
 def _resolve_device_to_mount(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
@@ -513,7 +513,7 @@ def _unlock(
 
 def _mount_device(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     device: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -564,7 +564,7 @@ def _mount_device(
 
 def umount_volume(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     goal: UmountGoal = UMOUNT_AND_LOCK,
@@ -619,7 +619,7 @@ def umount_volume(
 
 def _umount_volume_inner(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     goal: UmountGoal,

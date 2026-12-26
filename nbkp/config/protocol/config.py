@@ -407,9 +407,9 @@ class Config(ConfigModel):
                 for credential_id in sync.credential_ids
             ),
             *(
-                (vol.mount.encryption.passphrase_id, None)
+                (vol.mount.unlock_passphrase_id, None)
                 for vol in self.volumes.values()
-                if vol.mount is not None and vol.mount.encryption is not None
+                if vol.mount is not None and vol.mount.unlock_passphrase_id is not None
             ),
         ]
         return {
@@ -780,9 +780,10 @@ class Config(ConfigModel):
         credential_ids = sorted(
             {
                 *(
-                    vol.mount.encryption.passphrase_id
+                    vol.mount.unlock_passphrase_id
                     for vol in self.volumes.values()
-                    if vol.mount is not None and vol.mount.encryption is not None
+                    if vol.mount is not None
+                    and vol.mount.unlock_passphrase_id is not None
                 ),
                 *(
                     credential_id

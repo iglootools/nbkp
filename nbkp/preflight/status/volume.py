@@ -4,7 +4,7 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import MountConfig, RemoteVolume, Volume
+from nbkp.config import BaseMountConfig, MountConfig, RemoteVolume, Volume
 from nbkp.disks import MountCapabilities, MountFailureKind
 from nbkp.preflight.status.ssh import SshEndpointStatus
 
@@ -18,6 +18,8 @@ class VolumeErrorKind(enum.StrEnum):
     """
 
     VOLUME_NOT_MOUNTED = enum.auto()
+    # Mounted, but not at the volume's declared path
+    VOLUME_MOUNTED_ELSEWHERE = enum.auto()
 
     SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search: an
@@ -149,7 +151,7 @@ def _volume_errors(
             return [VolumeErrorKind.SENTINEL_UNREADABLE]
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
-        case (VolumeCapabilities(mount=MountCapabilities() as caps), MountConfig()):
+        case (VolumeCapabilities(mount=MountCapabilities() as caps), BaseMountConfig()):
             return [_mount_sentinel_error(caps)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
@@ -192,6 +194,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.POLKIT_RULES_MISSING
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE:
             return VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE
+        case MountFailureKind.MOUNTED_ELSEWHERE:
+            return VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE
         case MountFailureKind.UNLOCK_FAILED:
             return VolumeErrorKind.UNLOCK_FAILED
         case MountFailureKind.MOUNT_FAILED | MountFailureKind.PROBE_FAILED:

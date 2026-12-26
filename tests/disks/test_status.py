@@ -1,6 +1,6 @@
 """Tests for nbkp.disks.status: whether each volume was probed, and why not."""
 
-from nbkp.config import Config, LocalVolume, MountConfig
+from nbkp.config import Config, LocalVolume, UdisksMountConfig
 from nbkp.disks.status import (
     VolumeStatus,
     VolumeStatusKind,
@@ -13,7 +13,7 @@ from nbkp.mountengine.results import LifecycleFailure, MountFailureKind, MountRe
 from tests.fakes import FakeCommandRunner, completed
 
 _UUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
-_DRIVE_MOUNT = MountConfig(device_uuid=_UUID)
+_DRIVE_MOUNT = UdisksMountConfig(device_uuid=_UUID)
 _DRIVE = LocalVolume(slug="drive", path="/mnt/drive", mount=_DRIVE_MOUNT)
 
 

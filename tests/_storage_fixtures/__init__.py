@@ -16,10 +16,10 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.pool import connection_scope
@@ -290,7 +290,7 @@ def luks_uuid(luks_metadata: LuksMetadata) -> str:
 @pytest.fixture(scope="session")
 def remote_encrypted_volume(luks_uuid: str) -> RemoteVolume:
     """
-    RemoteVolume with MountConfig pointing at /srv/btrfs-encrypted-backups.
+    RemoteVolume with UdisksMountConfig pointing at /srv/btrfs-encrypted-backups.
 
     nbkp mounts it with udisks. The storage host's fstab maps the cleartext device
     (``/dev/mapper/luks-<uuid>``) to this path.
@@ -299,7 +299,7 @@ def remote_encrypted_volume(luks_uuid: str) -> RemoteVolume:
         slug="test-encrypted",
         ssh_endpoint="test-server",
         path=REMOTE_BTRFS_ENCRYPTED_PATH,
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=luks_uuid,
             encryption=LuksEncryptionConfig(
                 passphrase_id="test-luks",
@@ -376,7 +376,7 @@ def remote_unencrypted_volume(unencrypted_uuid: str) -> RemoteVolume:
         slug="test-unencrypted-mount",
         ssh_endpoint="test-server",
         path=REMOTE_UNENCRYPTED_PATH,
-        mount=MountConfig(device_uuid=unencrypted_uuid),
+        mount=UdisksMountConfig(device_uuid=unencrypted_uuid),
     )
 
 
@@ -390,7 +390,7 @@ def remote_multi_device_volume(
         slug="test-multi-device",
         ssh_endpoint="test-server",
         path=REMOTE_MULTI_DEVICE_PATH,
-        mount=MountConfig(device_uuid=uuid),
+        mount=UdisksMountConfig(device_uuid=uuid),
     )
 
 

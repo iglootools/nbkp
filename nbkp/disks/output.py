@@ -197,11 +197,27 @@ def _step(failure: LifecycleFailure) -> str:
 
 def _step_failed(failure: LifecycleFailure) -> str:
     return (
+        f"{_step(failure)} took too long and was stopped"
+        if failure.timed_out is True
+        else _exited(failure)
+    )
+
+
+def _exited(failure: LifecycleFailure) -> str:
+    return (
         f"{_step(failure)} failed (exit {failure.exit_code}): {failure.message or ''}"
     ).rstrip()
 
 
 def _probe_failed(failure: LifecycleFailure) -> str:
+    return (
+        f"device state unknown: {failure.command} took too long and was stopped"
+        if failure.timed_out is True
+        else _probe_exited(failure)
+    )
+
+
+def _probe_exited(failure: LifecycleFailure) -> str:
     return (
         f"device state unknown: {failure.command} failed"
         f" (exit {failure.exit_code}): {failure.message or ''}"
@@ -220,6 +236,8 @@ def mount_failure_detail(result: MountResult) -> str | None:
 
 def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -> str:
     match reason, failure:
+        case MountFailureKind.DEVICE_NOT_PRESENT, LifecycleFailure(image=str() as path):
+            return f"no disk image at {path}"
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
             return f"device not plugged in (UUID: {failure.device_uuid})"
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE, _:
@@ -236,6 +254,8 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
                 f"{_step(failure)} failed — {failure.tool} not available:"
                 f" {failure.message}"
             )
+        case MountFailureKind.MOUNTED_ELSEWHERE, _:
+            return f"mounted at {failure.mounted_at}, not at the volume's path"
         case MountFailureKind.PROBE_FAILED, _:
             return _probe_failed(failure)
         case MountFailureKind.UNREACHABLE, _:

@@ -49,10 +49,12 @@ from nbkp.config.protocol.sync_endpoint import (
     SyncEndpoint,
 )
 from nbkp.config.protocol.volume import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
+    UdisksMountConfig,
 )
 from nbkp.snapshotengine.engines import describe
 
@@ -154,6 +156,16 @@ The `mount` section is optional on both local and remote volumes. When present, 
 manages the mount/umount lifecycle automatically during `run`, and by default leaves the
 volume as it found it. [After a run](usage.md#after-a-run) says when to change `umount`.
 
+`engine` says how the volume is mounted. A local volume must have one. A remote volume
+can only have `udisks`, its default:
+
+| `engine` | Mounts | On |
+|---|---|---|
+| `udisks` | a drive, encrypted with LUKS or not | Linux |
+| `apfs` | an encrypted APFS volume of a drive | macOS |
+| `disk-image` | an encrypted disk image | macOS |"""
+
+_UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or
 `blkid`)."""
@@ -796,7 +808,14 @@ def _volumes_section() -> str:
         ),
         _table_section("`volumes.<slug>` — Remote Volume", RemoteVolume),
         "---",
-        _table_section("`mount` — Mount Config", MountConfig, _MOUNT_CONFIG_NOTES),
+        _blocks("#### `mount` — Mount Config", _MOUNT_CONFIG_NOTES),
+        _table_section(
+            "`mount` with `engine: udisks`",
+            UdisksMountConfig,
+            _UDISKS_NOTES,
+        ),
+        _table_section("`mount` with `engine: apfs`", ApfsMountConfig),
+        _table_section("`mount` with `engine: disk-image`", DiskImageMountConfig),
         _table_section(
             "`encryption` — LUKS Encryption Config",
             LuksEncryptionConfig,

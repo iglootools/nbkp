@@ -10,7 +10,7 @@ import shutil
 from dataclasses import dataclass
 from functools import partial
 
-from nbkp.config import MountConfig, Volume
+from nbkp.config import UdisksMountConfig, Volume
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
@@ -145,7 +145,7 @@ def _parse_fstab_pairs(line: str) -> FstabEntry | None:
 
 def fstab_source_matches(
     source: str,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     cleartext_device: str | None,
 ) -> bool:
     """
@@ -206,7 +206,7 @@ class _RuntimeState:
 
 def _probe_runtime_state(
     volume: Volume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     mount_tools: MountToolCapabilities | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -253,7 +253,7 @@ def _probe_runtime_state(
 
 def _probe_cleartext(
     volume: Volume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
@@ -299,7 +299,7 @@ def _observed_state(obs: MountObservation) -> _RuntimeState:
 
 def check_mount_capabilities(
     volume: Volume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     mount_tools: MountToolCapabilities | None,
     resolved_endpoints: ResolvedEndpoints,
     mount_observation: MountObservation | None = None,
@@ -346,7 +346,7 @@ def check_mount_capabilities(
 
 def _fstab_check(
     volume: Volume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     mount_tools: MountToolCapabilities | None,
     state: _RuntimeState,
     resolved_endpoints: ResolvedEndpoints,

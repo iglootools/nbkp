@@ -15,7 +15,6 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
@@ -23,6 +22,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    UdisksMountConfig,
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import (
@@ -374,7 +374,7 @@ def build_chain_config(
       dst-local-bare                — chain terminus (bare dest)
 
     When *luks_uuid* is provided, ``stage-remote-btrfs-snapshots``
-    gets a ``MountConfig`` so that ``mount_volumes`` /
+    gets a ``UdisksMountConfig`` so that ``mount_volumes`` /
     ``umount_volumes`` manage the LUKS lifecycle as part of the
     chain — same code path as ``nbkp run``.
 
@@ -407,7 +407,7 @@ def build_chain_config(
                 else f"{REMOTE_BTRFS_PATH}/snapshots"
             ),
             mount=(
-                MountConfig(
+                UdisksMountConfig(
                     device_uuid=luks_uuid,
                     encryption=LuksEncryptionConfig(
                         passphrase_id="test-luks",  # noqa: S106 -- an id naming the secret, not the secret

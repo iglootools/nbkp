@@ -10,7 +10,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 
-from nbkp.config import MountConfig, Volume
+from nbkp.config import UdisksMountConfig, Volume
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -139,7 +139,7 @@ def discover_cleartext_device(
 
 def resolve_target_device(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
@@ -297,7 +297,7 @@ def findmnt_stdout(result: subprocess.CompletedProcess[str]) -> str | None:
 
 def resolve_effective_path(
     volume: Volume,
-    mount_config: MountConfig,
+    mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
