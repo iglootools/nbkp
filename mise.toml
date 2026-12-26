@@ -398,4 +398,8 @@ run = "uv run --no-sync iglootools repo test integration-remote"
 description = "Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime)"
 run = "uv run --no-sync iglootools repo test e2e"
 
+[tasks.renovate-dry-run]
+description = "List the updates Renovate would propose, from this checkout, without writing anything"
+run = "uv run --no-sync iglootools repo renovate-dry-run"
+
 # END IGLOOTOOLS TASKS
