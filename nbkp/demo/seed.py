@@ -20,7 +20,13 @@ from pydantic import BaseModel, ConfigDict
 from nbkp.config import Config, CredentialProvider, RsyncOptions, SshEndpoint
 from nbkp.config.testkit import write_config
 from nbkp.credentials import CredentialFn
-from nbkp.disks import MountResult, UmountResult, mount_phase, umount_volumes
+from nbkp.disks import (
+    MountResult,
+    UmountResult,
+    generate_polkit_rules,
+    mount_phase,
+    umount_volumes,
+)
 from nbkp.kebab import kebab
 from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -32,7 +38,7 @@ from nbkp.remote.testkit.constants import (
     LUKS_PASSPHRASE,
     STORAGE_CONTAINER_NAME,
 )
-from nbkp.remote.testkit.errors import DockerError
+from nbkp.remote.testkit.errors import DockerError, DockerErrorKind
 from nbkp.sync.testkit.seed import (
     build_chain_config,
     build_local_chain_config,
@@ -45,7 +51,6 @@ from nbkp.sync.testkit.seed import (
 lazy from nbkp.remote.testkit.docker import (
     DOCKER_DIR,
     SEED_SSH_DIR,
-    bastion_container_spec,
     build_docker_image,
     check_docker,
     create_docker_network,
@@ -53,8 +58,8 @@ lazy from nbkp.remote.testkit.docker import (
     generate_ssh_keypair,
     read_luks_metadata,
     ssh_run,
-    start_container,
-    storage_container_spec,
+    start_bastion_container,
+    start_storage_container,
     wait_for_ssh,
 )
 
@@ -79,7 +84,7 @@ class SeedErrorKind(StrEnum):
     DOCKER_FAILED = auto()
     SSH_NOT_READY = auto()
     REMOTE_COMMAND_FAILED = auto()
-    LUKS_UNAVAILABLE = auto()
+    STORAGE_SETUP_FAILED = auto()
     MOUNT_FAILED = auto()
     UMOUNT_FAILED = auto()
     FILE_OPERATION_FAILED = auto()
@@ -372,7 +377,12 @@ def as_seed_errors() -> Generator[None]:
     try:
         yield
     except DockerError as e:
-        raise SeedError(SeedErrorKind.DOCKER_FAILED, e.detail) from e
+        kind = (
+            SeedErrorKind.STORAGE_SETUP_FAILED
+            if e.kind is DockerErrorKind.PROVISIONING_FAILED
+            else SeedErrorKind.DOCKER_FAILED
+        )
+        raise SeedError(kind, e.detail) from e
     except TimeoutError as e:
         raise SeedError(SeedErrorKind.SSH_NOT_READY, str(e)) from e
     except subprocess.CalledProcessError as e:
@@ -450,7 +460,8 @@ def _seed(
 
 
 def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containers:
-    private_key, pub_key = generate_ssh_keypair(base_dir)
+    private_key, public_key = generate_ssh_keypair(base_dir)
+    authorized_key = public_key.read_text().strip()
 
     with steps.run(_BUILD_IMAGE):
         build_docker_image()
@@ -459,10 +470,10 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
         network_name = create_docker_network()
 
     with steps.run(_START_BASTION):
-        bastion_port = start_container(
+        bastion_port = start_bastion_container(
             BASTION_CONTAINER_NAME,
-            bastion_container_spec(pub_key.read_text()),
             network_name,
+            authorized_key,
         )
     bastion = create_test_ssh_endpoint(
         "bastion",
@@ -474,11 +485,12 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
         wait_for_ssh(bastion)
 
     with steps.run(_START_STORAGE):
-        storage_port = start_container(
+        storage_port = start_storage_container(
             STORAGE_CONTAINER_NAME,
-            storage_container_spec(pub_key.read_text(), luks_enabled=luks),
             network_name,
-            network_alias="backup-server",
+            authorized_key,
+            generate_polkit_rules("testuser"),
+            drives=luks,
         )
     storage = create_test_ssh_endpoint(
         "storage",
@@ -487,11 +499,7 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
         private_key,
     )
     with steps.run(_WAIT_STORAGE):
-        # Generous timeout: the storage container formats a btrfs loop image
-        # and brings up dbus/udevd/udisksd (probing the shared host /dev)
-        # before sshd is ready, which can exceed the 30s default on a loaded
-        # machine.
-        wait_for_ssh(storage, timeout_seconds=90)
+        wait_for_ssh(storage)
     return _Containers(private_key, bastion, storage, bastion_port, storage_port)
 
 
@@ -499,7 +507,10 @@ def _read_luks_uuid(containers: _Containers, steps: _Steps) -> str:
     with steps.run(_READ_LUKS):
         meta = read_luks_metadata(containers.storage)
         if not meta.available or meta.uuid is None:
-            raise SeedError(SeedErrorKind.LUKS_UNAVAILABLE)
+            raise SeedError(
+                SeedErrorKind.STORAGE_SETUP_FAILED,
+                "it has no encrypted volume",
+            )
     return meta.uuid
 
 

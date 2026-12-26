@@ -78,30 +78,27 @@ run = "mise deps install uv"
 # that fails without writing is a lint-*, and preflight runs every lint and test before a push,
 # the lints and the tests in parallel.
 
-# CI runs three jobs in parallel, one per ci-* task: the two Docker suites take about a
-# minute each and do not need each other, so running them one after the other only made
-# CI wait. Together the three cover preflight; the first adds the filesystem suite, which
-# needs no Docker, to preflight-quick.
+# CI runs these in parallel, ci-test once for each suite on each runtime: the two suites
+# that need one do not need each other, so running them one after the other only made CI
+# wait. Together they cover preflight; the first adds the filesystem suite, which needs no
+# runtime, to preflight-quick.
 [tasks.ci-preflight-quick]
-description = "Install, then run every lint and the unit and filesystem tests (CI job 1/3)"
+description = "Install, then run every lint and the unit and filesystem tests"
 run = [
   { task = "install" },
   { task = "preflight-quick" },
   { task = "test-integration-fs" },
 ]
 
-[tasks.ci-test-integration]
-description = "Run the Docker integration tests (CI job 2/3)"
+[tasks.ci-test]
+description = "Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd`"
+usage = """
+arg "<suite>" help="integration-remote or e2e"
+arg "<runtime>" help="A test runtime (docs/test-runtimes.md)"
+"""
 run = [
   { task = "install" },
-  { task = "test-integration-remote" },
-]
-
-[tasks.ci-test-e2e]
-description = "Run the end-to-end Docker tests (CI job 3/3)"
-run = [
-  { task = "install" },
-  { task = "test-e2e" },
+  { task = "test-{{usage.suite}}", args = ["--test-runtime", "{{usage.runtime}}"] },
 ]
 
 # Not a test-* task, which `mise run preflight` would run: it needs a Linux kernel with ZFS,
@@ -382,11 +379,11 @@ description = "Run the integration-fs tests: tests/integration_fs/"
 run = "uv run --no-sync iglootools repo test integration-fs"
 
 [tasks.test-integration-remote]
-description = "Run the integration-remote tests: tests/integration_remote/"
+description = "Run the integration-remote tests: tests/integration_remote/ (on docker-systemd, or --test-runtime)"
 run = "uv run --no-sync iglootools repo test integration-remote"
 
 [tasks.test-e2e]
-description = "Run the e2e tests: tests/e2e/"
+description = "Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime)"
 run = "uv run --no-sync iglootools repo test e2e"
 
 # END IGLOOTOOLS TASKS

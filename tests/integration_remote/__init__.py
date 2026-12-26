@@ -1,1 +1,1 @@
-"""Integration tests of remote volumes, on a storage host reached over SSH."""
+"""Integration tests of remote volumes, on the storage host of the test runtime."""

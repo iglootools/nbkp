@@ -1,4 +1,9 @@
-"""Fixtures the integration and end-to-end tests share, whatever runtime they run on."""
+"""
+Fixtures the integration and end-to-end tests share, whatever runtime they run on.
+
+`--test-runtime` selects who provides the storage host and the bastion; see
+tests/_runtimes/.
+"""
 
 import shlex
 from collections.abc import Generator
@@ -37,8 +42,8 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     ssh_run,
 )
-from tests._runtimes import KeyPair, StorageHosts
-from tests._runtimes.docker_nosystemd import open_docker_nosystemd_hosts
+from tests._runtimes import KeyPair, StorageHosts, add_runtime_option, selected_runtime
+from tests._runtimes.selected import runtime_of
 
 
 def assert_sentinels_after_sync(
@@ -111,16 +116,23 @@ def resolved_endpoints_for(
     return resolve_all_endpoints(config)
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add the option that selects the runtime."""
+    add_runtime_option(parser)
+
+
 @pytest.fixture(scope="session")
 def storage_hosts(
+    pytestconfig: pytest.Config,
     tmp_path_factory: pytest.TempPathFactory,
     worker_id: str,
 ) -> Generator[StorageHosts]:
-    """Provide the hosts of the test runtime."""
+    """Provide the hosts of the runtime `--test-runtime` selects."""
     # The parent is shared by the workers of one run only, so every run rebuilds the
     # image and picks up Dockerfile changes.
     shared_dir = tmp_path_factory.getbasetemp().parent
-    with open_docker_nosystemd_hosts(shared_dir, worker_id) as hosts:
+    runtime = runtime_of(selected_runtime(pytestconfig))
+    with runtime.open_hosts(shared_dir, worker_id) as hosts:
         yield hosts
 
 

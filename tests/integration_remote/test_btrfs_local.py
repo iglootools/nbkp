@@ -205,7 +205,7 @@ class TestPruneSnapshots:
 
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_DOCKERFILE = "nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test"
+_DOCKERFILE = "tests/_runtimes/shared/docker_on_host/Dockerfile"
 _IMAGE_TAG = "nbkp-btrfs-test:latest"
 
 
@@ -277,8 +277,8 @@ class TestBtrfsLocalViaDocker:
             # Hides the host's .venv, a second guard after UV_PROJECT_ENVIRONMENT.
             # See "The local btrfs container" in docs/guidelines/testing.md.
             mounts=[Mount(target="/app/.venv", source=None, type="volume")],
-            # The venv environment variables are set in Dockerfile.btrfs-local-test,
-            # so they travel with the image.
+            # The venv environment variables are set in the Dockerfile, so they
+            # travel with the image.
             working_dir="/app",
             privileged=True,
             detach=True,

@@ -16,17 +16,18 @@ class DockerErrorKind(StrEnum):
     UNAVAILABLE = auto()
     IMAGE_BUILD_FAILED = auto()
     REQUEST_FAILED = auto()
+    PROVISIONING_FAILED = auto()
 
 
 class DockerError(OSError):
     """
     A Docker step of the demo or test harness failed.
 
-    *detail* is the Docker SDK's message.
+    *detail* is the Docker SDK's message, or what the failed script printed.
     """
 
     def __init__(self, kind: DockerErrorKind, detail: str) -> None:
-        """Build the error from its kind and the Docker SDK's message."""
+        """Build the error from its kind and its detail."""
         super().__init__(f"{kebab(kind)}: {detail}")
         self.kind = kind
         self.detail = detail

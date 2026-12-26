@@ -12,6 +12,7 @@ and how to run each suite is in
 **On this page**
 
 - [Suites](#suites)
+  - [Test runtimes](#test-runtimes)
   - [Parallel test execution](#parallel-test-execution)
   - [The local btrfs container](#the-local-btrfs-container)
   - [ZFS](#zfs)
@@ -30,8 +31,8 @@ and how to run each suite is in
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | local syncs with real rsync, hard links, symlinks, the generated shell script | a filesystem with hard links |
-| Docker integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | Docker |
-| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | Docker |
+| Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | Docker, through a [test runtime](#test-runtimes) |
+| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
 | ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
 
 `mise run preflight` runs every suite but the ZFS one, which runs
@@ -40,7 +41,16 @@ and how to run each suite is in
 Without Docker, the Docker suites fail rather than skip: a skip would let a run
 that tested nothing pass.
 
+### Test runtimes
+
+`--test-runtime` selects what the integration and end-to-end tests run against:
+containers with systemd (the default) or without.
+[test-runtimes.md](../test-runtimes.md) says when to use which, how each starts
+its containers, and how to add one.
+
 ### Parallel test execution
+
+This section is mostly about `docker-nosystemd`.
 
 The end-to-end suite runs with 3 workers, one per test, because each test starts
 several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
@@ -63,15 +73,14 @@ CLI command does. A test that connects for each remote command spends most of
 its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
-In CI, the images the Docker suites build are cached. `NBKP_TEST_IMAGES` names
-the directory [the tests](../../tests/_runtimes/shared/docker_images.py) load
-them from.
+In CI, the images the runtimes build are cached. `NBKP_TEST_IMAGES` names the
+directory [the tests](../../tests/_runtimes/shared/docker_images.py) load them
+from.
 
-In the Docker integration suite, each worker starts its own privileged
-container. The containers share the host kernel's loop devices, device-mapper
-names, `/dev` and udev, so a change to
-[the testkit](../../nbkp/remote/testkit/dockerbuild/) or its fixtures must keep
-them from disturbing each other:
+In the integration suite, each worker starts its own privileged container. The
+containers share the host kernel's loop devices, device-mapper names, `/dev` and
+udev, so a change to [the runtimes](../../tests/_runtimes/) or their fixtures
+must keep them from disturbing each other:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -118,7 +127,7 @@ reflinks, such as ext4, since the Docker suite covers XFS.
 `test_btrfs_local.py` runs directly on a machine with a btrfs volume at
 `/srv/btrfs-backups` (`NBKP_BTRFS_MOUNT`). Elsewhere, as in CI, it runs itself
 again, serially, in a privileged container built from
-[`Dockerfile.btrfs-local-test`](../../nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test).
+[its own Dockerfile](../../tests/_runtimes/shared/docker_on_host/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 

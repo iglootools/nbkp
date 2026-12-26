@@ -1,75 +1,75 @@
 import stat
+from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch  # noqa: TID251 -- (a) the Docker SDK client
 
 import docker.errors as docker_errors
 import pytest
+from docker.models.containers import ExecResult
 
 from nbkp.remote.testkit.constants import NETWORK_NAME
 from nbkp.remote.testkit.docker import (
-    ContainerSpec,
-    bastion_container_spec,
     create_docker_network,
     generate_ssh_keypair,
-    start_container,
-    storage_container_spec,
+    start_bastion_container,
+    start_storage_container,
 )
 from nbkp.remote.testkit.errors import DockerError, DockerErrorKind
 
-_PUBLIC_KEY = "ssh-ed25519 AAAA nbkp-demo\n"
+_PUBLIC_KEY = "ssh-ed25519 AAAA nbkp-demo"
 
 
 @pytest.fixture
 def docker_client() -> MagicMock:
     client = MagicMock()
     container = client.containers.run.return_value
-    container.attrs = {
-        "NetworkSettings": {"Ports": {"22/tcp": [{"HostPort": "32768"}]}},
-    }
+    container.ports = {"22/tcp": [{"HostPort": "32768"}]}
+    container.exec_run.return_value = ExecResult(0, b"")
     return client
 
 
+@pytest.fixture(autouse=True)
+def use_docker_client(docker_client: MagicMock) -> Generator[None]:
+    with patch(
+        "nbkp.remote.testkit.docker.dockerlib.from_env",
+        return_value=docker_client,
+    ):
+        yield
+
+
 class TestStartContainer:
-    @pytest.mark.parametrize(
-        "spec",
-        [
-            storage_container_spec(_PUBLIC_KEY),
-            bastion_container_spec(_PUBLIC_KEY),
-        ],
-        ids=["storage", "bastion"],
-    )
-    def test_publishes_ssh_on_loopback_only(
+    def test_storage_publishes_ssh_on_loopback_only(
         self,
         docker_client: MagicMock,
-        spec: ContainerSpec,
     ) -> None:
-        with patch(
-            "nbkp.remote.testkit.docker.dockerlib.from_env",
-            return_value=docker_client,
-        ):
-            port = start_container("name", spec, "net")
+        port = start_storage_container("name", "net", _PUBLIC_KEY, "rules")
 
         assert port == 32768
         ports = docker_client.containers.run.call_args.kwargs["ports"]
         assert ports == {"22/tcp": ("127.0.0.1", 0)}
 
-    def test_runs_the_spec(self, docker_client: MagicMock) -> None:
-        spec = storage_container_spec(_PUBLIC_KEY, luks_enabled=True)
-        with patch(
-            "nbkp.remote.testkit.docker.dockerlib.from_env",
-            return_value=docker_client,
-        ):
-            start_container("name", spec, "net", network_alias="backup-server")
+    def test_bastion_publishes_ssh_on_loopback_only(
+        self,
+        docker_client: MagicMock,
+    ) -> None:
+        port = start_bastion_container("name", "net", _PUBLIC_KEY)
 
-        run = docker_client.containers.run.call_args.kwargs
-        assert run["privileged"] is True
-        assert run["environment"]["NBKP_LUKS_ENABLED"] == "1"
-        assert run["volumes"]["/dev"] == {"bind": "/dev", "mode": "rw"}
-        assert run["environment"]["NBKP_AUTHORIZED_KEY"] == _PUBLIC_KEY
-        docker_client.networks.get.return_value.connect.assert_called_once_with(
-            docker_client.containers.run.return_value,
-            aliases=["backup-server"],
-        )
+        assert port == 32768
+        ports = docker_client.containers.run.call_args.kwargs["ports"]
+        assert ports == {"22/tcp": ("127.0.0.1", 0)}
+
+    def test_a_failed_provisioning_reports_what_was_printed(
+        self,
+        docker_client: MagicMock,
+    ) -> None:
+        container = docker_client.containers.run.return_value
+        container.exec_run.return_value = ExecResult(1, b"no dm-crypt\n")
+
+        with pytest.raises(DockerError) as exc:
+            start_storage_container("name", "net", _PUBLIC_KEY, "rules")
+
+        assert exc.value.kind == DockerErrorKind.PROVISIONING_FAILED
+        assert exc.value.detail == "no dm-crypt"
 
 
 class TestNetworkRecreation:

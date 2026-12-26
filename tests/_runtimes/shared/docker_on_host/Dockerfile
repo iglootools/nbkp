@@ -47,7 +47,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/tmp/venv/bin:$PATH
 
 # Create btrfs loopback filesystem at container startup
-COPY nbkp/remote/testkit/dockerbuild/btrfs-local-entrypoint.sh /entrypoint.sh
+COPY tests/_runtimes/shared/docker_on_host/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 WORKDIR /app

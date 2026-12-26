@@ -53,9 +53,8 @@ a bare number as seconds.
 
 Overrides
 [dependency-automation.md › Give every copy of a pin the same datasource](https://github.com/iglootools/common/blob/main/guidelines/project-setup/dependency-automation.md#give-every-copy-of-a-pin-the-same-datasource):
-the Python base image of
-`nbkp/remote/testkit/dockerbuild/Dockerfile.btrfs-local-test` copies
-`mise.toml`'s `[tools] python` pin, but Renovate tracks it through its
+the Python base image of `tests/_runtimes/shared/docker_on_host/Dockerfile`
+copies `mise.toml`'s `[tools] python` pin, but Renovate tracks it through its
 dockerfile manager. The image's uv pin follows the rule.
 
 **Why:** the regex manager the rule calls for cannot refresh a digest, and the
