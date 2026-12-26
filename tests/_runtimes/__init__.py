@@ -56,6 +56,7 @@ class Capability(StrEnum):
 
     STORAGE_HOST = "a storage host and a bastion, over SSH"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
+    LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"
 
 

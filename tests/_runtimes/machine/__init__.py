@@ -131,7 +131,12 @@ def _open_machine_hosts(_shared_dir: Path, worker_id: str) -> Generator[MachineH
 RUNTIME = Runtime(
     open_hosts=_open_machine_hosts,
     provides=frozenset(
-        {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS, Capability.LOCAL_ZFS},
+        {
+            Capability.STORAGE_HOST,
+            Capability.LOCAL_BTRFS,
+            Capability.LOCAL_XFS,
+            Capability.LOCAL_ZFS,
+        },
     ),
     provide_machines=provide_machines,
 )

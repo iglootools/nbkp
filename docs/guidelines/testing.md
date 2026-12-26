@@ -15,7 +15,7 @@ and how to run each suite is in
   - [Test runtimes](#test-runtimes)
   - [Local volumes](#local-volumes)
   - [Parallel test execution](#parallel-test-execution)
-  - [The local btrfs container](#the-local-btrfs-container)
+  - [The local volumes container](#the-local-volumes-container)
   - [ZFS](#zfs)
 - [Building blocks](#building-blocks)
 - [Rules](#rules)
@@ -132,17 +132,19 @@ loop-mounted images, created at startup.
 Within a worker, the `cleanup_remote` fixture clears the shared remote paths
 between tests.
 
-`integration_fs/reflink/` takes local reflink snapshots on the filesystem of
-`tmp_path`: APFS on a Mac. It is skipped where that filesystem has no reflinks,
-such as ext4, since the integration suite covers XFS.
+`integration_fs/reflink/` takes local reflink snapshots twice: on the filesystem
+of `tmp_path`, which is APFS on a Mac, and on the storage host's XFS volume. The
+first is skipped where the filesystem has no reflinks, such as ext4 in CI. The
+second always runs, and is the only test of them where nbkp runs on Linux.
 
-### The local btrfs container
+### The local volumes container
 
-The [local tests](#local-volumes) that need btrfs expect a volume at
-`/srv/btrfs-backups` or at `NBKP_BTRFS_MOUNT`. On the Docker runtimes,
+The [local tests](#local-volumes) expect a btrfs volume at `/srv/btrfs-backups`
+or at `NBKP_BTRFS_MOUNT`, and an XFS one at `/srv/xfs-backups`. On the Docker
+runtimes,
 [test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py)
 runs them, one at a time, in a privileged container built from
-[its own Dockerfile](../../tests/_runtimes/shared/local_btrfs_container/Dockerfile).
+[its own Dockerfile](../../tests/_runtimes/shared/local_volumes_container/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 

@@ -187,7 +187,7 @@ Raising it means moving these together:
 - `[tools] python` (then `mise lock`);
 - `requires-python`;
 - ruff's `target-version`;
-- the base image in `tests/_runtimes/shared/local_btrfs_container/Dockerfile`.
+- the base image in `tests/_runtimes/shared/local_volumes_container/Dockerfile`.
 
 Renovate keeps that Dockerfile close to `mise.toml`:
 

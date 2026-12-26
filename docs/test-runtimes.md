@@ -34,6 +34,7 @@ on each pull request, and a merge waits for all of them.
 | `integration-fs` | `tests/integration_fs` | nothing | once, without a runtime |  |  |
 | `integration-fs` | `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
 | `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
 
@@ -43,10 +44,10 @@ A test that does not run on a runtime is skipped there, and the skip names what
 is missing: `docker-systemd does not provide: ZFS where nbkp runs`.
 
 **Local volumes** are on the system nbkp itself runs on, and a Mac has neither
-btrfs nor ZFS. So the tests of `tests/integration_fs/` that need one run on the
-storage host, in the VM or in
-[a container of their own](guidelines/testing.md#the-local-btrfs-container), and
-the others where pytest was started
+btrfs, XFS nor ZFS. So the tests of `tests/integration_fs/` that need one run on
+the storage host, in the VM or in
+[a container of their own](guidelines/testing.md#the-local-volumes-container),
+and the others where pytest was started
 ([how](guidelines/testing.md#local-volumes)).
 
 ## Axis 1: the runtime
@@ -101,7 +102,7 @@ The tests start containers in two ways, on purpose:
 - **`docker-nosystemd` uses testcontainers**, since only the tests start its
   containers. testcontainers also removes the containers of a run that was
   killed.
-- **[The local btrfs container](guidelines/testing.md#the-local-btrfs-container)
+- **[The local volumes container](guidelines/testing.md#the-local-volumes-container)
   uses the Docker SDK**: it runs one command and waits for its exit code.
 
 So a killed run of `docker-systemd` leaves its containers behind.
@@ -150,7 +151,7 @@ is about devices, and what it does not is about the missing systemd.
 | Run privileged, with the host's `/dev` | `docker_nosystemd/` | **needed**: without it, an unlocked device has no node | not needed |
 | Bind-mount the host's `/run/udev` | `docker_nosystemd/` | not needed: it runs its own udev | not needed |
 | Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed | not needed |
-| Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the native btrfs container](guidelines/testing.md#the-local-btrfs-container) beside it does | not needed |
+| Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the local volumes container](guidelines/testing.md#the-local-volumes-container) beside it does | not needed |
 | Detach the loops of removed containers at startup | `entrypoint.sh` | not needed | not needed |
 | Detach the container's own loops at the end | `docker_nosystemd/`, `detach-drives.sh` | **needed** | not needed |
 | Format the unlocked device through a node of its own | `setup-luks.sh`, `provision-storage-host.sh` | **needed** | not needed, but the script is shared |

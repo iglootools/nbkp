@@ -35,7 +35,7 @@ from nbkp.remote.testkit.docker import (
 )
 from tests._runtimes import Capability, KeyPair, Runtime
 from tests._runtimes.shared.docker_images import provide_image_once
-from tests._runtimes.shared.local_btrfs_container import run_pytest_in_container
+from tests._runtimes.shared.local_volumes_container import run_pytest_in_container
 
 _SHARED = Path(__file__).resolve().parents[1] / "shared"
 
@@ -92,7 +92,7 @@ class DockerSystemdHosts:
             yield _wait_for_endpoint("bastion", port, key_pair)
 
     def run_pytest_beside_volumes(self, *args: str) -> subprocess.CompletedProcess[str]:
-        """Run pytest in a container of its own (:mod:`.local_btrfs_container`)."""
+        """Run pytest in a container of its own (:mod:`.local_volumes_container`)."""
         return run_pytest_in_container(*args)
 
 
@@ -114,6 +114,8 @@ def _wait_for_endpoint(slug: str, port: int, key_pair: KeyPair) -> SshEndpoint:
 
 RUNTIME = Runtime(
     open_hosts=open_docker_systemd_hosts,
-    provides=frozenset({Capability.STORAGE_HOST, Capability.LOCAL_BTRFS}),
+    provides=frozenset(
+        {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS, Capability.LOCAL_XFS},
+    ),
     provide_machines=None,
 )
