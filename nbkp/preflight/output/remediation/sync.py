@@ -36,6 +36,7 @@ from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.versions import OutdatedProgram
 
 
 def format_sync_error_fix(
@@ -44,15 +45,16 @@ def format_sync_error_fix(
     ctx: TroubleshootContext,
     *,
     missing_programs: tuple[str, ...] = (),
+    outdated_programs: tuple[OutdatedProgram, ...] = (),
     missing_credentials: tuple[str, ...] = (),
     service_refusal: str = "",
 ) -> Lines:
     """
     Return the fix for the sync-level error *error* on *sync*.
 
-    *missing_programs* are those its host lacks, *missing_credentials* the ids the
-    credential provider gives no secret for, and *service_refusal* what the service it
-    talks to said.
+    *missing_programs* are those its host lacks, *outdated_programs* those it has in too
+    old a version, *missing_credentials* the ids the credential provider gives no secret
+    for, and *service_refusal* what the service it talks to said.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -66,17 +68,10 @@ def format_sync_error_fix(
                     " 'localhost').",
                 ),
             ]
-        case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE if missing_programs:
-            return [
-                format_line(
-                    FIX,
-                    "Install what this sync's command needs on the host that holds its"
-                    " endpoints, where nbkp does not find it on the PATH: ",
-                    ", ".join(missing_programs),
-                    ". Until then, `nbkp run` skips this sync and fails once the"
-                    " others have run.",
-                ),
-            ]
+        case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE if (
+            missing_programs or outdated_programs
+        ):
+            return _programs_fix(missing_programs, outdated_programs)
         case SyncErrorKind.ENGINE_TOOL_UNAVAILABLE:
             return [
                 format_line(
@@ -150,6 +145,41 @@ def format_sync_error_fix(
             | SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE
         ):
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
+
+
+def _programs_fix(
+    missing: tuple[str, ...],
+    outdated: tuple[OutdatedProgram, ...],
+) -> Lines:
+    return [
+        *(
+            [
+                format_line(
+                    FIX,
+                    "Install what this sync needs on the host that holds its"
+                    " endpoints, where nbkp does not find it on the PATH: ",
+                    ", ".join(missing),
+                    ".",
+                ),
+            ]
+            if missing
+            else []
+        ),
+        *(
+            format_line(
+                FIX,
+                f"Upgrade {program.name} on the host that holds this sync's endpoints:"
+                f" it has version {program.version}, and the sync needs"
+                f" {program.minimum_version} or later.",
+            )
+            for program in outdated
+        ),
+        format_line(
+            FIX,
+            "Until then, `nbkp run` skips this sync and fails once the others have"
+            " run.",
+        ),
+    ]
 
 
 def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:

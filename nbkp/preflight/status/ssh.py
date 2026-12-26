@@ -1,6 +1,7 @@
 """Layer 1 — SSH endpoint: reachability and host tool availability."""
 
 import enum
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from nbkp.config import MountEngineName, SnapshotEngine
 from nbkp.disks import MountToolCapabilities
+from nbkp.syncengine.versions import Version
 
 
 class SshEndpointErrorKind(enum.StrEnum):
@@ -117,6 +119,9 @@ class HostToolCapabilities(BaseModel):
     has_zfs: bool = False
     missing_programs: tuple[str, ...] = ()
     """The programs that syncs on this host say they need, and that it lacks."""
+    program_versions: Mapping[str, Version] = {}
+    """The versions of the programs that some sync needs a recent one of. One whose
+    version could not be read is left out."""
 
 
 class SshEndpointDiagnostics(BaseModel):

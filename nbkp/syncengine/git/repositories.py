@@ -16,8 +16,17 @@ from nbkp.syncengine.host import run_on_host
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
+from nbkp.syncengine.versions import Version
 
 _PACKAGE = "nbkp.syncengine.git"
+
+MINIMUM_GIT_VERSION: Version = (2, 9)
+"""
+The first git that an empty ``credential.helper`` tells to forget the others.
+
+An older one asks the user's own helpers first, and may sign in with their password.
+"""
+
 _PASSWORD_VARIABLE = "NBKP_GIT_PASSWORD"  # noqa: S105 -- a variable's name
 
 

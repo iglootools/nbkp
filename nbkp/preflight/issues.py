@@ -18,6 +18,7 @@ from nbkp.preflight.status.endpoint import DestinationEndpointStatus
 from nbkp.preflight.status.ssh import SshEndpointStatus
 from nbkp.preflight.status.volume import VolumeStatus
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.versions import OutdatedProgram
 
 
 class Layer(enum.StrEnum):
@@ -47,7 +48,9 @@ class TroubleshootIssue:
     sync: SyncConfig | None = None
     """A sync using the endpoint (endpoint layers) or the sync itself."""
     missing_programs: tuple[str, ...] = ()
-    """The programs a command sync needs that its host lacks."""
+    """The programs a sync needs that its host lacks."""
+    outdated_programs: tuple[OutdatedProgram, ...] = ()
+    """The programs it needs that its host has in too old a version."""
     missing_credentials: tuple[str, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""

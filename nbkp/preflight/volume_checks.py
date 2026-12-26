@@ -53,6 +53,7 @@ from nbkp.remote.probes import (
     check_file_exists,
 )
 from nbkp.syncengine.rsync.health import check_rsync_version
+from nbkp.syncengine.versions import Version, parse_version
 
 
 def observe_ssh_endpoint(
@@ -61,6 +62,7 @@ def observe_ssh_endpoint(
     *,
     mount_engines: Collection[MountEngineName] = (),
     programs: Collection[str] = (),
+    versioned_programs: Collection[str] = (),
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
 ) -> SshEndpointDiagnostics:
@@ -72,7 +74,7 @@ def observe_ssh_endpoint(
     For remote volumes, commands run over SSH via the resolved endpoint.
 
     *mount_engines* are those of the volumes on this host. *programs* are those that
-    command syncs need on it.
+    syncs need on it, and *versioned_programs* those among them whose version matters.
     """
     resolved = resolved_endpoints
     match volume:
@@ -82,6 +84,7 @@ def observe_ssh_endpoint(
                 resolved,
                 mount_engines=mount_engines,
                 programs=programs,
+                versioned_programs=versioned_programs,
                 run=run,
                 which=which,
             )
@@ -91,6 +94,7 @@ def observe_ssh_endpoint(
                 resolved,
                 mount_engines=mount_engines,
                 programs=programs,
+                versioned_programs=versioned_programs,
                 run=run,
                 which=which,
             )
@@ -102,6 +106,7 @@ def _observe_ssh_endpoint_local(
     *,
     mount_engines: Collection[MountEngineName],
     programs: Collection[str],
+    versioned_programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> SshEndpointDiagnostics:
@@ -109,6 +114,7 @@ def _observe_ssh_endpoint_local(
         volume,
         resolved_endpoints,
         programs=programs,
+        versioned_programs=versioned_programs,
         run=run,
         which=which,
     )
@@ -135,6 +141,7 @@ def _observe_ssh_endpoint_remote(
     *,
     mount_engines: Collection[MountEngineName],
     programs: Collection[str],
+    versioned_programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> SshEndpointDiagnostics:
@@ -155,6 +162,7 @@ def _observe_ssh_endpoint_remote(
                 volume,
                 resolved_endpoints,
                 programs=programs,
+                versioned_programs=versioned_programs,
                 run=run,
                 which=which,
             ),
@@ -193,11 +201,12 @@ def _probe_host_tools(
     resolved_endpoints: ResolvedEndpoints,
     *,
     programs: Collection[str],
+    versioned_programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
 ) -> HostToolCapabilities:
     """
-    Probe the host tools, and the *programs* that command syncs need.
+    Probe the host tools, and the *programs* that syncs need.
 
     For remote volumes, any of these ``which`` probes implicitly tests SSH reachability:
     if the connection fails, the caller catches the exception.
@@ -212,6 +221,7 @@ def _probe_host_tools(
             which=which,
         )
 
+    missing = tuple(p for p in programs if not available(p))
     has_rsync = available("rsync")
     rsync_version_ok = (
         check_rsync_version(volume, resolved_endpoints, run=run) if has_rsync else False
@@ -227,8 +237,26 @@ def _probe_host_tools(
         has_stat=has_stat,
         has_findmnt=has_findmnt,
         has_zfs=has_zfs,
-        missing_programs=tuple(p for p in programs if not available(p)),
+        missing_programs=missing,
+        program_versions={
+            program: version
+            for program in versioned_programs
+            if program not in missing
+            and (version := _probe_version(program, volume, resolved_endpoints, run))
+            is not None
+        },
     )
+
+
+def _probe_version(
+    program: str,
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner,
+) -> Version | None:
+    """Return the version of *program* on the host of *volume*, if it tells."""
+    result = run([program, "--version"], volume, resolved_endpoints, idempotent=True)
+    return parse_version(result.stdout) if result.returncode == 0 else None
 
 
 def observe_volume(
