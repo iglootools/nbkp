@@ -11,6 +11,7 @@ from typing import Annotated
 import typer
 
 from nbkp.cliwiring.output_format import OutputFormat
+from nbkp.config import UmountPolicy
 from nbkp.remote.endpoints import NetworkType
 
 
@@ -92,9 +93,13 @@ MOUNT_OPTION = Annotated[
 ]
 
 UMOUNT_OPTION = Annotated[
-    bool,
+    UmountPolicy | None,
     typer.Option(
-        "--umount/--no-umount",
-        help="Umount when done (use --no-umount for debugging)",
+        "--umount",
+        help=(
+            "What to do with the volumes when done, instead of what the config says:"
+            " leave each as it was found (restore), umount and lock them all"
+            " (always), or leave them mounted (never)"
+        ),
     ),
 ]

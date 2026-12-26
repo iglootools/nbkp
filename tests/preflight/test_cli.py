@@ -237,7 +237,6 @@ class TestRunLock:
         [
             ([], True, True),
             (["--no-mount"], True, False),
-            (["--no-mount", "--no-umount"], True, False),
             ([], False, False),
         ],
     )

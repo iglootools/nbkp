@@ -151,7 +151,8 @@ _LOCAL_VOLUME_NOTES = (
 
 _MOUNT_CONFIG_NOTES = """\
 The `mount` section is optional on both local and remote volumes. When present, nbkp
-manages the mount/umount lifecycle automatically during `run`.
+manages the mount/umount lifecycle automatically during `run`, and by default leaves the
+volume as it found it. [After a run](usage.md#after-a-run) says when to change `umount`.
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or

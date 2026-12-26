@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Collection
 from dataclasses import replace
 from functools import partial
+from types import MappingProxyType
 from typing import cast
 
 from tenacity import (
@@ -35,6 +36,12 @@ from nbkp.disks.detection import (
     find_mountpoint,
     resolve_target_device,
     settle_udev,
+)
+from nbkp.disks.restore import (
+    UMOUNT_AND_LOCK,
+    FoundState,
+    UmountGoal,
+    UmountGoals,
 )
 from nbkp.disks.results import (
     LifecycleFailure,
@@ -261,11 +268,16 @@ def mount_volume(
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
+    on_found: Callable[[FoundState], None] = lambda _: None,
     run: VolumeCommandRunner = run_on_volume,
     sleep: Callable[[float], None] = time.sleep,
 ) -> MountResult:
     """
     Mount a single volume via udisks. Idempotent: skips already mounted.
+
+    *on_found* gets the state the volume is in, before anything is unlocked or
+    mounted. A redone step calls it again, with what the interrupted one left: only
+    the first call says how the volume was found.
 
     *sleep* paces the retries while udisks catches up with udev (see
     :func:`run_udisks`), and the redo of a step whose ``udisksctl`` action was cut
@@ -305,6 +317,7 @@ def mount_volume(
                 mount_config,
                 resolved_endpoints,
                 passphrase_fn,
+                on_found=on_found,
                 run=noting_answers,
                 sleep=sleep,
             ),
@@ -339,6 +352,7 @@ def _mount_volume_inner(
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
+    on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> MountResult:
@@ -362,6 +376,7 @@ def _mount_volume_inner(
         mount_config,
         resolved_endpoints,
         passphrase_fn,
+        on_found=on_found,
         run=run,
         sleep=sleep,
     ):
@@ -373,6 +388,7 @@ def _mount_volume_inner(
                 mount_config,
                 device,
                 resolved_endpoints,
+                on_found=on_found,
                 run=run,
                 sleep=sleep,
             )
@@ -384,6 +400,7 @@ def _resolve_device_to_mount(
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
+    on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> str | MountResult:
@@ -402,7 +419,10 @@ def _resolve_device_to_mount(
                 resolved_endpoints,
                 run=run,
             )
-            return existing or _unlock(
+            if existing is not None:
+                return existing
+            on_found(FoundState(unlocked=False, mounted=False))
+            return _unlock(
                 volume,
                 mount_config.device_uuid,
                 encryption.passphrase_id,
@@ -497,6 +517,7 @@ def _mount_device(
     device: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> MountResult:
@@ -509,6 +530,8 @@ def _mount_device(
         cleartext_device=device if encrypted else None,
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
+    # After an unlock, this is the second call, which does not count.
+    on_found(FoundState(unlocked=True, mounted=existing is not None))
     if existing is not None:
         return replace(present, mounted=True, effective_path=existing)
     result = run_udisks(
@@ -544,19 +567,22 @@ def umount_volume(
     mount_config: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    goal: UmountGoal = UMOUNT_AND_LOCK,
     run: VolumeCommandRunner = run_on_volume,
     sleep: Callable[[float], None] = time.sleep,
 ) -> UmountResult:
     """
-    Umount and lock LUKS for a single volume.
+    Umount and lock LUKS for a single volume, as far as *goal* asks.
 
-    Always attempts umount + lock LUKS regardless of who mounted.
+    A goal with nothing to undo does not contact the host.
     *sleep* paces the retries while udisks catches up with udev (see
     :func:`run_udisks`), and the redo of a step whose ``udisksctl`` action was cut
     off (see :func:`_redone_when_interrupted`).
     Connection failures and failed device probes yield a failed
     ``UmountResult`` rather than crashing; programming errors propagate.
     """
+    if not (goal.unmount or goal.lock):
+        return UmountResult(volume_slug=volume.slug, success=True, kept=goal.kept)
     try:
         return _redone_when_interrupted(
             partial(
@@ -564,6 +590,7 @@ def umount_volume(
                 volume,
                 mount_config,
                 resolved_endpoints,
+                goal=goal,
                 run=run,
                 sleep=sleep,
             ),
@@ -595,6 +622,7 @@ def _umount_volume_inner(
     mount_config: MountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    goal: UmountGoal,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> UmountResult:
@@ -608,7 +636,7 @@ def _umount_volume_inner(
         if device is not None
         else None
     )
-    if mount is not None:
+    if goal.unmount and mount is not None:
         result = run_udisks(
             build_unmount_command(mount.device),
             volume,
@@ -631,7 +659,7 @@ def _umount_volume_inner(
 
     # For an encrypted volume, a resolved device is the cleartext mapper, which
     # only exists while the container is unlocked.
-    if mount_config.encryption is not None and device is not None:
+    if goal.lock and mount_config.encryption is not None and device is not None:
         result = run_udisks(
             build_lock_command(mount_config.device_uuid),
             volume,
@@ -654,7 +682,7 @@ def _umount_volume_inner(
                 failure=failure,
             )
 
-    return UmountResult(volume_slug=slug, success=True)
+    return UmountResult(volume_slug=slug, success=True, kept=goal.kept)
 
 
 def mount_volumes(
@@ -663,11 +691,16 @@ def mount_volumes(
     passphrase_fn: CredentialFn,
     *,
     names: list[str] | None = None,
+    on_found: Callable[[str, FoundState], None] | None = None,
     on_mount_start: Callable[[str], None] | None = None,
     on_mount_end: Callable[[str, MountResult], None] | None = None,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[MountResult]:
-    """Mount all volumes with mount config. Idempotent: skips already mounted."""
+    """
+    Mount all volumes with mount config. Idempotent: skips already mounted.
+
+    *on_found* gets each volume's state as :func:`mount_volume` reports it.
+    """
 
     def _mount_one(slug: str, vol: Volume, mount_cfg: MountConfig) -> MountResult:
         if on_mount_start is not None:
@@ -677,6 +710,9 @@ def mount_volumes(
             mount_config=mount_cfg,
             resolved_endpoints=resolved_endpoints,
             passphrase_fn=passphrase_fn,
+            on_found=(
+                partial(on_found, slug) if on_found is not None else lambda _: None
+            ),
             run=run,
         )
         if on_mount_end is not None:
@@ -694,6 +730,7 @@ def umount_volumes(
     resolved_endpoints: ResolvedEndpoints,
     *,
     names: list[str] | None = None,
+    goals: UmountGoals = MappingProxyType({}),
     unreached: Collection[str] = (),
     on_umount_start: Callable[[str], None] | None = None,
     on_umount_end: Callable[[str, UmountResult], None] | None = None,
@@ -702,8 +739,9 @@ def umount_volumes(
     """
     Umount and lock LUKS for all volumes with mount config.
 
-    Always umounts regardless of who mounted — avoids fragile
-    action tracking across failed/restarted runs.  Umounts in reverse order.
+    *goals* says what to undo on each volume (see :func:`disks.restore.plan_umount`).
+    One it does not name is unmounted and locked, whoever mounted it.  Umounts in
+    reverse order.
 
     *unreached* are the volumes whose host never answered while mounting. Asking it
     again would only wait for the same timeout, so they are reported as
@@ -725,6 +763,7 @@ def umount_volumes(
                 volume=vol,
                 mount_config=mount_cfg,
                 resolved_endpoints=resolved_endpoints,
+                goal=goals.get(slug, UMOUNT_AND_LOCK),
                 run=run,
             )
         )

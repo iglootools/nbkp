@@ -8,7 +8,7 @@ The phases every command that touches the drives goes through, in order
 2. retrieve every configured passphrase (see :func:`credentials.prefetch_credentials`);
 3. unlock and mount the mount-managed volumes;
 4. run the command's own work, inside the ``with`` block;
-5. umount and lock the volumes, however the block ends;
+5. umount and lock the volumes, as their umount policy asks, however the block ends;
 6. clear the cached passphrases and release the lock.
 
 Display-agnostic: the caller follows the phases through a :class:`MountObserver`,
@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from nbkp.config import Config
+from nbkp.config import Config, UmountPolicy
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -41,6 +41,7 @@ from nbkp.disks.observation import (
     apply_effective_paths,
     build_mount_observations,
 )
+from nbkp.disks.restore import FoundState, UmountGoals, plan_umount
 from nbkp.disks.results import MountResult, UmountResult
 from nbkp.disks.status import managed_volumes
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -148,7 +149,7 @@ def managed_session(
     *,
     writes: bool,
     mount: bool = True,
-    umount: bool = True,
+    umount: UmountPolicy | None = None,
 ) -> Generator[MountedSession]:
     """
     Hold the run lock, mount the drives for the block, then umount them.
@@ -159,8 +160,8 @@ def managed_session(
     scope). Raises :class:`~nbkp.runlock.RunLockError`, before anything is mounted,
     when another command holds it.
 
-    *mount* ``False`` skips both mounting and umounting; *umount* ``False`` skips only
-    the umount (``run --no-umount``).
+    *mount* ``False`` skips both mounting and umounting. *umount* overrides the umount
+    policy of every volume (``run --umount``).
     """
     watch = observer if observer is not None else MountObserver()
     with ExitStack() as stack:
@@ -222,7 +223,7 @@ def managed_mount(
     passphrase_fn: CredentialFn,
     *,
     mount: bool = True,
-    umount: bool = True,
+    umount: UmountPolicy | None = None,
     names: list[str] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
@@ -259,8 +260,7 @@ def managed_mount(
         When ``False`` (or no volumes have mount config), mounting and
         umounting are both skipped.
     umount:
-        When ``False``, the umount phase is skipped even if volumes
-        were mounted.  Useful for debugging (``run --no-umount``).
+        The umount policy of every volume, instead of the one in its config.
     names:
         When set, only mount/umount these volume names.  Passphrase
         prefetching ignores this filter on purpose.
@@ -282,8 +282,12 @@ def managed_mount(
 
     """
     do_mount = mount and any(v.mount is not None for v in config.volumes.values())
-    do_umount = do_mount and umount
     unreached: set[str] = set()
+    found: dict[str, FoundState] = {}
+
+    def note_found(slug: str, state: FoundState) -> None:
+        # The first state only: a redone step finds what the first try left.
+        found.setdefault(slug, state)
 
     def note_mount_end(slug: str, result: MountResult) -> None:
         if not result.host_answered:
@@ -293,8 +297,8 @@ def managed_mount(
 
     # The ``try`` covers prefetch and mounting, not just the body: a Ctrl-C or
     # a callback exception half-way through mounting must still umount/lock
-    # the drives that were already unlocked (umount is unconditional and
-    # idempotent, see :func:`mounting.umount_volumes`).
+    # the drives it had already unlocked. ``found`` holds their state from before
+    # the unlock, so it is right however far mounting got.
     try:
         yield (
             _mount_phase(
@@ -304,6 +308,7 @@ def managed_mount(
                 names=names,
                 on_prefetch_start=on_prefetch_start,
                 on_prefetch_end=on_prefetch_end,
+                on_found=note_found,
                 on_mount_start=on_mount_start,
                 on_mount_end=note_mount_end,
                 run=run,
@@ -312,16 +317,29 @@ def managed_mount(
             else (config, {})
         )
     finally:
-        if do_umount:
+        if do_mount:
             umount_volumes(
                 config,
                 resolved,
                 names=names,
+                goals=_umount_goals(config, umount, found),
                 unreached=unreached,
                 on_umount_start=on_umount_start,
                 on_umount_end=on_umount_end,
                 run=run,
             )
+
+
+def _umount_goals(
+    config: Config,
+    override: UmountPolicy | None,
+    found: Mapping[str, FoundState],
+) -> UmountGoals:
+    return {
+        slug: plan_umount(override or volume.mount.umount, found.get(slug))
+        for slug, volume in config.volumes.items()
+        if volume.mount is not None
+    }
 
 
 def _mount_phase(
@@ -332,6 +350,7 @@ def _mount_phase(
     names: list[str] | None,
     on_prefetch_start: Callable[[str], None] | None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
+    on_found: Callable[[str, FoundState], None],
     on_mount_start: Callable[[str], None] | None,
     on_mount_end: Callable[[str, MountResult], None] | None,
     run: VolumeCommandRunner,
@@ -343,6 +362,7 @@ def _mount_phase(
         names=names,
         on_prefetch_start=on_prefetch_start,
         on_prefetch_end=on_prefetch_end,
+        on_found=on_found,
         on_mount_start=on_mount_start,
         on_mount_end=on_mount_end,
         run=run,
@@ -360,6 +380,7 @@ def mount_phase(
     names: list[str] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
+    on_found: Callable[[str, FoundState], None] | None = None,
     on_mount_start: Callable[[str], None] | None = None,
     on_mount_end: Callable[[str, MountResult], None] | None = None,
 ) -> list[MountResult]:
@@ -387,6 +408,7 @@ def mount_phase(
         resolved,
         passphrase_fn,
         names=names,
+        on_found=on_found,
         on_mount_start=on_mount_start,
         on_mount_end=on_mount_end,
         run=run,

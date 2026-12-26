@@ -1,5 +1,6 @@
 """The config models of a local or remote volume, its mount and encryption."""
 
+from enum import StrEnum, auto
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -31,6 +32,18 @@ class LuksEncryptionConfig(ConfigModel):
 # Future: VeraCryptEncryptionConfig, etc.
 EncryptionConfig = Annotated[LuksEncryptionConfig, Field(discriminator="type")]
 
+
+class UmountPolicy(StrEnum):
+    """What a command that mounted a volume does with it when it is done."""
+
+    RESTORE = auto()
+    """Leave it as it was found: undo only what nbkp did."""
+    ALWAYS = auto()
+    """Unmount and lock it, whoever mounted it."""
+    NEVER = auto()
+    """Leave it mounted."""
+
+
 _UUID_PATTERN = (
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
     r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
@@ -43,6 +56,7 @@ class MountConfig(ConfigModel):
 
     When present, nbkp manages the volume's mount lifecycle:
     detect drive → (unlock LUKS if encrypted) → mount → backup → umount → (lock LUKS).
+    The last two depend on ``umount``.
     """
 
     device_uuid: str = Field(
@@ -61,6 +75,16 @@ class MountConfig(ConfigModel):
     encryption: EncryptionConfig | None = Field(
         default=None,
         description="Encryption config. Omit for unencrypted volumes.",
+    )
+    umount: UmountPolicy = Field(
+        default=UmountPolicy.RESTORE,
+        description=(
+            "What to do with the volume after a run."
+            " `restore` leaves it as it was found: nbkp unmounts it only if it"
+            " mounted it, and locks it only if it unlocked it."
+            " `always` unmounts and locks it, whoever mounted it."
+            " `never` leaves it mounted. `--umount` overrides it."
+        ),
     )
 
 

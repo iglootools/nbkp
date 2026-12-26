@@ -278,7 +278,10 @@ against, and what it doesn't: [Encryption](./domain.md#encryption).
 - **Integrated into `run`, `preflight check`, `preflight troubleshoot`,
   `snapshots show` and `snapshots prune`**:
   - Mount before running, umount in a `finally` block (even on failure).
-  - Controllable via `--mount/--no-mount` and `--umount/--no-umount`.
+  - Leave each volume as it was found: only what nbkp mounted is unmounted, and
+    only what it unlocked is locked. `umount: always` or `never` changes that
+    for a volume, and `--umount` for one command.
+  - `--no-mount` leaves mounting out.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Polkit-only authorization**: `disks setup-auth` generates a single polkit

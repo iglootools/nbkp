@@ -24,7 +24,7 @@ from nbkp.disks import (
 )
 from nbkp.disks.output import (
     mount_failure_detail,
-    umount_failure_detail,
+    umount_detail,
     umount_failure_warning,
 )
 from nbkp.policy import Severity, Strictness
@@ -133,7 +133,7 @@ class LifecycleProgress:
             self.umount_bar.on_end(
                 f"umount {self._name(slug)}",
                 umount_result_severity(result, self.strictness),
-                umount_failure_detail(result),
+                umount_detail(result),
                 umount_failure_warning(result),
             )
 

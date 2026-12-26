@@ -215,13 +215,13 @@ class TestRunLock:
     @pytest.mark.parametrize(
         ("args", "drive", "locked"),
         [
-            (["prune", "--no-mount", "--no-umount"], True, True),
+            (["prune", "--no-mount"], True, True),
             (["prune", "--dry-run"], True, True),
             (["prune", "--dry-run"], False, False),
-            (["prune", "--dry-run", "--no-mount", "--no-umount"], True, False),
+            (["prune", "--dry-run", "--no-mount"], True, False),
             (["show"], True, True),
             (["show"], False, False),
-            (["show", "--no-mount", "--no-umount"], True, False),
+            (["show", "--no-mount"], True, False),
         ],
     )
     def test_the_lock_is_taken_only_when_a_drive_is_mounted_or_snapshots_deleted(
