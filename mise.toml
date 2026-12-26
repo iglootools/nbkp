@@ -108,6 +108,13 @@ run = [
   { task = "test-integration-fs" },
 ]
 
+[tasks.ci-test-wsl2]
+description = "Install, then run every test in a WSL2 distribution (the weekly run on Windows)"
+run = [
+  { task = "install" },
+  { task = "test", args = ["--test-runtime", "wsl2"] },
+]
+
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [

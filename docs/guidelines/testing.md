@@ -46,9 +46,9 @@ run that tested nothing pass.
 ### Test runtimes
 
 `--test-runtime` selects what the integration and end-to-end tests run against:
-containers with systemd (the default), containers without, or a machine.
-[test-runtimes.md](../test-runtimes.md) says when to use which, what runs on
-each and how to add one.
+containers with systemd (the default), containers without, a machine, or a WSL2
+distribution. [test-runtimes.md](../test-runtimes.md) says when to use which,
+what runs on each and how to add one.
 
 ### Local volumes
 

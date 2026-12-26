@@ -8,6 +8,7 @@ from tests._runtimes import (
     docker_nosystemd,
     docker_systemd,
     machine,
+    wsl2,
 )
 
 
@@ -20,5 +21,7 @@ def runtime_of(kind: RuntimeKind) -> Runtime:
             return docker_nosystemd.RUNTIME
         case RuntimeKind.MACHINE:
             return machine.RUNTIME
+        case RuntimeKind.WSL2:
+            return wsl2.RUNTIME
         case _:
             assert_never(kind)

@@ -527,6 +527,8 @@ needs = ["docker"]
 
 [tool.iglootools.test.runtimes.machine]
 
+[tool.iglootools.test.runtimes.wsl2]
+
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
 ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/"]

@@ -1,6 +1,7 @@
 """Tests for what decides which tests run where (docs/test-runtimes.md)."""
 
 from pathlib import Path
+from typing import Any
 
 import yaml
 from iglootools.project import load_settings
@@ -12,7 +13,10 @@ from tests._runtimes.capabilities import (
 )
 
 _ROOT = Path(__file__).parents[1]
-_WORKFLOW = _ROOT / ".github" / "workflows" / "preflight.yml"
+_WORKFLOWS = _ROOT / ".github" / "workflows"
+
+_WEEKLY = {RuntimeKind.WSL2: "test-wsl2"}
+"""The runtimes no pull request runs on, and the workflow and job that run each."""
 
 
 def test_iglootools_knows_the_same_runtimes_and_default() -> None:
@@ -52,6 +56,14 @@ def test_needs_that_no_runtime_provides_together_run_nowhere() -> None:
 
 
 def test_every_runtime_runs_in_ci() -> None:
-    jobs = yaml.safe_load(_WORKFLOW.read_text())["jobs"]
+    jobs = _read_jobs("preflight")
+    on_pull_requests = set(jobs["test"]["strategy"]["matrix"]["runtime"])
 
-    assert set(jobs["test"]["strategy"]["matrix"]["runtime"]) == set(RuntimeKind)
+    assert on_pull_requests == set(RuntimeKind) - set(_WEEKLY)
+    for name in _WEEKLY.values():
+        assert f"mise run ci-{name}" in _read_jobs(name)[name]["steps"][-1]["run"]
+
+
+def _read_jobs(workflow: str) -> dict[str, Any]:
+    text = (_WORKFLOWS / f"{workflow}.yml").read_text(encoding="utf-8")
+    return yaml.safe_load(text)["jobs"]

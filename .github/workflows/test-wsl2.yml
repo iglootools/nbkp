@@ -1,0 +1,53 @@
+name: test-wsl2
+
+# Runs the tests in WSL2 on Windows each Wednesday: its kernel is Microsoft's, and nobody
+# uses nbkp there regularly. Scheduled rather than run on pull requests: few changes can
+# break WSL2 alone.
+
+on:
+  # Manually trigger the workflow using
+  # gh workflow run test-wsl2.yml # --ref <branch>
+  # gh run list --workflow test-wsl2.yml # --branch <branch>
+  workflow_dispatch:
+  repository_dispatch:
+  schedule:
+    - cron: "00 6 * * 3"
+
+concurrency:
+  # The tests only read and report, so a run in flight can be abandoned and redone
+  # (workflows.md › Supersede runs that can be redone, but never a push to `main`, in
+  # iglootools/common).
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.event.workflow_run.head_sha || github.sha) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_EXPERIMENTAL: true
+  # Assert that syncing will not change uv.lock (preflight.yml says why).
+  UV_LOCKED: 1
+  # mise asks GitHub for its tools, which limits anonymous requests.
+  GITHUB_TOKEN: ${{ github.token }}
+  # What of the above the distribution sees.
+  WSLENV: MISE_EXPERIMENTAL:UV_LOCKED:GITHUB_TOKEN
+  # wsl.exe prints UTF-16 otherwise, which the log shows with a space after each letter.
+  WSL_UTF8: 1
+
+jobs:
+  test-wsl2:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    # Checkout only. Declared so the job does not inherit the repository's read-write default.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The same Ubuntu as ubuntu-latest.
+      - name: Install the WSL2 distribution
+        run: wsl --install --distribution Ubuntu-26.04 --no-launch
+      - name: Set up the distribution
+        env:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+        run: |
+          wsl --distribution Ubuntu-26.04 --user root -- bash tests/_runtimes/wsl2/set-up-distribution.sh $env:version
+          wsl --terminate Ubuntu-26.04
+      - run: wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise run ci-test-wsl2
