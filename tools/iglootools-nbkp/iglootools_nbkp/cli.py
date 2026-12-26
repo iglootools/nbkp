@@ -1,13 +1,34 @@
 """The `iglootools-nbkp` command."""
 
+import os
 import subprocess
+import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
-from iglootools.api import load_settings, regenerate_sections, warn
+from iglootools.api import (
+    Mark,
+    format_size,
+    load_settings,
+    marked,
+    regenerate_sections,
+    say,
+    warn,
+    worktrees,
+)
 
 from iglootools_nbkp import testmatrix
+from iglootools_nbkp.clean import output
+from iglootools_nbkp.clean.everything import (
+    Computer,
+    Deletion,
+    delete_all,
+    take_inventory,
+)
+from iglootools_nbkp.clean.found import Inventory
+from iglootools_nbkp.clean.machines import resolve_machine_dirs
 from tests._runtimes import machine
 
 app = typer.Typer(
@@ -80,3 +101,69 @@ def start(
     except subprocess.CalledProcessError as error:
         warn(f"Failed: {error}")
         raise typer.Exit(1) from None
+
+
+@app.command("clean")
+def clean_cmd(
+    *,
+    yes: Annotated[
+        bool,
+        typer.Option("--yes", "-y", help="Delete without listing it first or asking."),
+    ] = False,
+    dry_run: Annotated[
+        bool,
+        typer.Option("--dry-run", "-n", help="List what it would delete, and stop."),
+    ] = False,
+) -> None:
+    """
+    Delete what nbkp's development left on this computer.
+
+    The virtual machines of the tests and of Colima, what the tests and the demo left
+    in Docker, their temporary directories, and the downloads of the machines. What
+    runs is left alone, as every checkout shares it. `mise run clean --everything` runs
+    this after cleaning the checkouts.
+    """
+    inventory = take_inventory(
+        Computer(
+            checkouts=tuple(worktrees(_ROOT)),
+            machine_dirs=resolve_machine_dirs(os.environ, Path.home()),
+            temp_dir=Path(tempfile.gettempdir()),
+        ),
+        datetime.now(UTC),
+    )
+    if dry_run or not yes:
+        _print_inventory(inventory, dry_run=dry_run)
+    if dry_run or not inventory.to_delete:
+        return
+    if not yes:
+        typer.confirm("Delete all of this?", abort=True, err=True)
+    deletions = delete_all(inventory.to_delete, on_end=_print_deletion)
+    if any(deletion.error is not None for deletion in deletions):
+        raise typer.Exit(1)
+
+
+def _print_inventory(inventory: Inventory, *, dry_run: bool) -> None:
+    label = "[dry-run] " if dry_run else ""
+    size = format_size(output.total_size(inventory.to_delete))
+    say(
+        # Docker counts what images share in the size of each.
+        f"{label}To delete on this computer, up to {size}:"
+        if inventory.to_delete
+        else f"{label}Nothing to delete on this computer.",
+    )
+    for line in output.format_to_delete(inventory.to_delete):
+        say(f"  {line}")
+    for found in inventory.kept:
+        say(marked(Mark.SKIPPED, output.format_kept(found)))
+    for unchecked in inventory.unchecked:
+        reason = output.format_error(unchecked.error)
+        say(marked(Mark.SKIPPED, f"{unchecked.tool} was not checked: {reason}"))
+
+
+def _print_deletion(deletion: Deletion) -> None:
+    what = output.describe(deletion.found)
+    if deletion.error is None:
+        say(marked(Mark.OK, f"Deleted {what}"))
+    else:
+        reason = output.format_error(deletion.error)
+        warn(marked(Mark.FAILED, f"Could not delete {what}: {reason}"))

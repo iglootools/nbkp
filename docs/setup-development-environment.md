@@ -98,7 +98,9 @@ Do not select the engine with `DOCKER_CONTEXT`: testcontainers ignores it, so
 the tests would use two engines at once.
 
 `colima stop nbkp` stops the VM, and `colima delete nbkp --data` deletes it with
-its images.
+its images, as does
+[`mise run clean --everything`](building-and-testing.md#clean-up-after-development)
+once it is stopped.
 
 ## Editor and Claude Code Setup
 

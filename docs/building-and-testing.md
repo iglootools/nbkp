@@ -16,6 +16,7 @@ gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 **On this page**
 
 - [Tasks](#tasks)
+- [Clean up after development](#clean-up-after-development)
 - [Commands of our own](#commands-of-our-own)
 - [Run the latest code from any folder](#run-the-latest-code-from-any-folder)
 - [Python versions](#python-versions)
@@ -39,7 +40,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
 | `mise run ci-test-integration-fs` | Install, then run the filesystem tests (the weekly run on macOS) |
-| `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
+| `mise run clean` | Delete build artifacts, caches and bytecode; with --everything, also VMs, images and other worktrees' caches |
+| `mise run clean-computer` | Delete what development left on this computer: VMs, Docker images, downloads (clean --everything runs it) |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
 | `mise run demo` | Record the demo and upload to asciinema.org |
@@ -142,6 +144,47 @@ omitting `-n`).
 
 Add or remove dependencies with `uv add` / `uv remove`.
 
+## Clean up after development
+
+```sh
+mise run clean                          # this checkout
+mise run clean --everything --dry-run   # list what the next one deletes
+mise run clean --everything
+```
+
+- **`mise run clean`** deletes what comes back by itself: build artifacts,
+  caches and bytecode.
+- **`--everything`** does the same in every worktree, then deletes what
+  development left on the computer. It lists it all, with sizes, and asks first.
+  What it deletes can be slow to get back: the VMs are created and provisioned
+  again, and the images rebuilt.
+
+On the computer, it deletes:
+
+| What | Unless |
+|---|---|
+| The VMs of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime), and the keys that every worktree keeps for them | the VM runs |
+| The Colima machines `nbkp` and `nbkp-systemd`, with their images | the machine runs |
+| The containers and networks of the tests and the demo | a container runs, or they are less than an hour old |
+| The images of the tests and the demo, those of former versions included | a container that is kept uses them |
+| The loop devices that killed containers left in the kernel of Docker's VM | any of our containers runs |
+| The temporary directories `nbkp-demo-*` and `nbkp-test-ssh-*` | the demo runs, or they are less than an hour old |
+| The Ubuntu image in Lima's cache, and Colima's cache | Lima or Colima has a machine that is not nbkp's |
+
+- **What runs is never stopped**, since every checkout and worktree shares it,
+  and it may be another test run's. A killed run of `docker-systemd` leaves its
+  containers running, so stop them yourself, with the command it prints.
+- **Docker is the engine that the `docker` command uses.** With another one,
+  such as Colima, run it again with that engine selected.
+- **Untagged images and the containers of build steps are recognized by a
+  label**, `io.github.iglootools.project=nbkp`, which each of our Dockerfiles
+  sets first. Those built before the label existed are not found:
+  `docker image prune` and `docker container prune` delete them, along with
+  those of your other projects.
+- **`.venv` stays**: `mise run reinstall` recreates it. So do merged branches
+  and their worktrees: `uv run --no-sync iglootools repo prune-branches` deletes
+  them.
+
 ## Commands of our own
 
 `uv run --no-sync iglootools-nbkp` has the development commands that only nbkp
@@ -151,6 +194,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 |---|---|---|
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
+| `iglootools-nbkp clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer`, which `clean --everything` runs |
 
 It is a package of its own, in
 [tools/iglootools-nbkp/](../tools/iglootools-nbkp/): a command that nbkp's

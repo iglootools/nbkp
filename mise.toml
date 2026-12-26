@@ -61,8 +61,13 @@ description = "Build the sdist and wheel into an emptied dist/"
 run = "uv run --no-sync iglootools python build"
 
 [tasks.clean]
-description = "Delete build artifacts and Python bytecode outside .venv"
+description = "Delete build artifacts, caches and bytecode; with --everything, also VMs, images and other worktrees' caches"
 run = "uv run --no-sync iglootools clean"
+
+[tasks.clean-computer]
+description = "Delete what development left on this computer: VMs, Docker images, downloads (clean --everything runs it)"
+tools.lima = "2.3.1"
+run = "uv run --no-sync iglootools-nbkp clean"
 
 [tasks.reinstall]
 description = "Delete .venv and reinstall dependencies from scratch"
