@@ -21,8 +21,8 @@ from nbkp.config import (
     GithubSyncConfig,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.config.testkit import write_config
 from nbkp.credentials import (
@@ -42,7 +42,7 @@ def _config(
     passphrase_id: str | None = "disk[1]",
 ) -> Config:
     mount = (
-        MountConfig(
+        UdisksMountConfig(
             device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
             encryption=LuksEncryptionConfig(passphrase_id=passphrase_id),
         )

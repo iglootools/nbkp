@@ -6,7 +6,7 @@ import pytest
 from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.detection import (
@@ -37,18 +37,18 @@ def _local_vol(path: str | None = "/mnt/disk") -> LocalVolume:
     if path is None:
         return LocalVolume(
             slug="disk",
-            mount=MountConfig(device_uuid=_UUID),
+            mount=UdisksMountConfig(device_uuid=_UUID),
         )
     return LocalVolume(slug="disk", path=path)
 
 
-def _mount_config(*, encrypted: bool) -> MountConfig:
+def _mount_config(*, encrypted: bool) -> UdisksMountConfig:
     if encrypted:
-        return MountConfig(
+        return UdisksMountConfig(
             device_uuid=_UUID,
             encryption=LuksEncryptionConfig(passphrase_id="disk"),
         )
-    return MountConfig(device_uuid=_UUID)
+    return UdisksMountConfig(device_uuid=_UUID)
 
 
 def _lsblk(stdout: str) -> FakeCommandRunner:

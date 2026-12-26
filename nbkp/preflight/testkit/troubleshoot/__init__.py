@@ -30,6 +30,11 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     TOOLS_MISSING,
 )
 from nbkp.preflight.testkit.troubleshoot.mounts import (
+    APFS_MOUNT_FAILED,
+    IMAGE_MOUNTED_ELSEWHERE,
+    IMAGE_NOT_MACOS,
+    IMAGE_OLD_MACOS,
+    IMAGE_UNLOCK_FAILED,
     MOUNT_BTRFS_SUBVOLRM,
     MOUNT_DEVICE_MISSING,
     MOUNT_ENCRYPTED,
@@ -109,6 +114,11 @@ SCENARIOS: tuple[Scenario, ...] = (
     MOUNT_LUKS_FAILED,
     MOUNT_MOUNT_FAILED,
     MOUNT_POLKIT_REFUSED,
+    IMAGE_NOT_MACOS,
+    IMAGE_OLD_MACOS,
+    IMAGE_MOUNTED_ELSEWHERE,
+    IMAGE_UNLOCK_FAILED,
+    APFS_MOUNT_FAILED,
     DST_LATEST_MISSING,
     DST_LATEST_INVALID,
     SRC_LATEST_INVALID,

@@ -378,9 +378,9 @@ def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
     currently plugged in, and every enabled sync.
     """
     volumes = [
-        (vol.mount.encryption.passphrase_id, vol.slug)
+        (vol.mount.unlock_passphrase_id, vol.slug)
         for vol in config.volumes.values()
-        if vol.mount is not None and vol.mount.encryption is not None
+        if vol.mount is not None and vol.mount.unlock_passphrase_id is not None
     ]
     syncs = [
         (credential_id, sync.slug)

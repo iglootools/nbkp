@@ -11,9 +11,9 @@ from nbkp.cli import app
 from nbkp.config import (
     Config,
     LocalVolume,
-    MountConfig,
     RemoteVolume,
     SshEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.config.testkit import write_config
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
@@ -33,7 +33,7 @@ def _mount_config_for_status() -> Config:
             "plain-drive": LocalVolume(
                 slug="plain-drive",
                 path="/mnt/plain",
-                mount=MountConfig(device_uuid=_PLAIN_UUID),
+                mount=UdisksMountConfig(device_uuid=_PLAIN_UUID),
             ),
             "no-mount": LocalVolume(slug="no-mount", path="/home/user"),
         },
@@ -179,7 +179,7 @@ class TestVolumesStatusCommand:
                         slug="nas-drive",
                         ssh_endpoint="nas",
                         path="/mnt/nas-drive",
-                        mount=MountConfig(device_uuid=_PLAIN_UUID),
+                        mount=UdisksMountConfig(device_uuid=_PLAIN_UUID),
                     ),
                 },
             ),

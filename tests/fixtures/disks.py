@@ -6,7 +6,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
     UmountPolicy,
 )
 from nbkp.disks import UmountResult
@@ -36,7 +36,7 @@ def encrypted_volume(
     return LocalVolume(
         slug="enc",
         path=path,
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=UUID,
             encryption=LuksEncryptionConfig(passphrase_id="enc"),
             umount=umount,

@@ -18,7 +18,7 @@ import pytest
 from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.config import Config, LocalVolume, LuksEncryptionConfig, MountConfig
+from nbkp.config import Config, LocalVolume, LuksEncryptionConfig, UdisksMountConfig
 from nbkp.preflight import (
     RemediationFacts,
     TroubleshootIssue,
@@ -42,15 +42,15 @@ def _volume() -> LocalVolume:
     return LocalVolume(
         slug="seagate8tb",
         path="/mnt/seagate8tb",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=_UUID,
             encryption=LuksEncryptionConfig(passphrase_id="seagate8tb"),
         ),
     )
 
 
-def _mount(vol: LocalVolume) -> MountConfig:
-    assert vol.mount is not None
+def _mount(vol: LocalVolume) -> UdisksMountConfig:
+    assert isinstance(vol.mount, UdisksMountConfig)
     return vol.mount
 
 

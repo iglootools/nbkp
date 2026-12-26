@@ -1,15 +1,19 @@
 """
 Fixes for volume errors.
 
-Sentinels, devices, fstab, LUKS unlock, udisks mounts and polkit rules.
+Sentinels, devices, fstab, unlocking, mounting and polkit rules.
 """
 
 import shlex
+from typing import assert_never
 
 from nbkp.config import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
     LocalVolume,
     MountConfig,
     RemoteVolume,
+    UdisksMountConfig,
 )
 from nbkp.config.output import host_label
 from nbkp.fsprotocol import (
@@ -60,6 +64,8 @@ def format_volume_error_fix(
                     STEP,
                 ),
             ]
+        case VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE:
+            return _mounted_elsewhere_fix(vol_status, ctx)
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
             return _device_not_present_fix(vol.mount)
         case VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH:
@@ -77,12 +83,59 @@ def format_volume_error_fix(
 
 
 def _device_not_present_fix(mount: MountConfig | None) -> Lines:
-    uuid = mount.device_uuid if mount else "<uuid>"
+    match mount:
+        case UdisksMountConfig(device_uuid=uuid):
+            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+            return [
+                format_line(FIX, "Plug in the drive and verify:"),
+                format_command(shlex.join(["ls", "-la", by_uuid])),
+                format_line(FIX, "Or with systemd:"),
+                format_command(shlex.join(["udevadm", "info", by_uuid])),
+            ]
+        case ApfsMountConfig(volume_uuid=uuid):
+            return [
+                format_line(FIX, "Plug in the drive and verify:"),
+                format_command(shlex.join(["diskutil", "info", uuid])),
+                format_line(FIX, "List the APFS volumes and their UUIDs with:"),
+                format_command("diskutil apfs list"),
+            ]
+        case DiskImageMountConfig(image=image):
+            return [
+                format_line(FIX, "There is no disk image at ", image, "."),
+                format_line(FIX, "Correct the volume's image, or restore the file."),
+            ]
+        case None:
+            return [format_line(FIX, "Plug in the drive.")]
+        case _:
+            assert_never(mount)
+
+
+def _mounted_elsewhere_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
+    vol = vol_status.config
+    caps = vol_status.diagnostics.capabilities if vol_status.diagnostics else None
+    found = caps.mount.effective_path if caps and caps.mount else None
     return [
-        format_line(FIX, "Plug in the drive and verify:"),
-        format_command(shlex.join(["ls", "-la", f"/dev/disk/by-uuid/{uuid}"])),
-        format_line(FIX, "Or with systemd:"),
-        format_command(shlex.join(["udevadm", "info", f"/dev/disk/by-uuid/{uuid}"])),
+        format_line(
+            FIX,
+            "The volume's path is ",
+            vol.path or "<volume-path>",
+            *([", but it is mounted at ", found] if found is not None else []),
+            ".",
+        ),
+        format_line(
+            FIX,
+            "Remove 'path' from the volume config to use the volume wherever macOS"
+            " mounts it. Or unmount it, for nbkp to mount it at its path:",
+        ),
+        format_command(
+            ctx.invocation.command("disks", "umount", "-v", vol_status.slug),
+            STEP,
+        ),
+        format_line(
+            STEP,
+            "In /Volumes, macOS names the directory after the volume, and adds a number"
+            " when another one has that name. Elsewhere, the directory must exist.",
+        ),
     ]
 
 
@@ -134,7 +187,7 @@ def _fstab_mountpoint_mismatch_fix(
         format_line(FIX, "Option A — add an /etc/fstab entry (no crypttab needed):"),
         *fstab_line(
             vol,
-            vol.mount,
+            vol.mount if isinstance(vol.mount, UdisksMountConfig) else None,
             path,
             "<FS>  noauto,nofail,x-udisks-auth  0 0",
             ctx,
@@ -153,11 +206,8 @@ def _fstab_mountpoint_mismatch_fix(
 
 
 def _passphrase_id(mount: MountConfig | None) -> str:
-    return (
-        mount.encryption.passphrase_id
-        if mount and mount.encryption
-        else "<passphrase-id>"
-    )
+    passphrase_id = mount.unlock_passphrase_id if mount is not None else None
+    return passphrase_id if passphrase_id is not None else "<passphrase-id>"
 
 
 def _passphrase_not_available_fix(
@@ -167,7 +217,7 @@ def _passphrase_not_available_fix(
     return [
         format_line(
             FIX,
-            "The drive is plugged in but its passphrase could not be retrieved.",
+            "The volume is there but its passphrase could not be retrieved.",
         ),
         *credential_lines((_passphrase_id(mount),), ctx),
     ]
@@ -177,9 +227,8 @@ def _unlock_failed_fix(
     mount: MountConfig | None,
     ctx: TroubleshootContext,
 ) -> Lines:
-    uuid = mount.device_uuid if mount else "<uuid>"
     return [
-        format_line(FIX, "udisksctl failed to unlock the LUKS container."),
+        format_line(FIX, "The volume could not be unlocked."),
         format_line(
             FIX,
             "Verify the passphrase from your credential provider (passphrase-id '",
@@ -194,17 +243,48 @@ def _unlock_failed_fix(
             ),
             STEP,
         ),
-        format_line(FIX, "Confirm the device is a LUKS container:"),
-        format_command(
-            shlex.join(["sudo", "cryptsetup", "isLuks", f"/dev/disk/by-uuid/{uuid}"]),
-            STEP,
-        ),
-        format_line(FIX, "Try unlocking manually to see the error:"),
-        format_command(
-            shlex.join(["udisksctl", "unlock", "-b", f"/dev/disk/by-uuid/{uuid}"]),
-            STEP,
-        ),
+        *_unlock_by_hand(mount),
     ]
+
+
+def _unlock_by_hand(mount: MountConfig | None) -> Lines:
+    """Return how to unlock the volume without nbkp, to see the whole error."""
+    by_hand = format_line(FIX, "Try unlocking manually to see the error:")
+    match mount:
+        case None:
+            return []
+        case UdisksMountConfig(device_uuid=uuid):
+            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+            return [
+                format_line(FIX, "Confirm the device is a LUKS container:"),
+                format_command(
+                    shlex.join(["sudo", "cryptsetup", "isLuks", by_uuid]),
+                    STEP,
+                ),
+                by_hand,
+                format_command(
+                    shlex.join(["udisksctl", "unlock", "-b", by_uuid]),
+                    STEP,
+                ),
+            ]
+        case ApfsMountConfig(volume_uuid=uuid):
+            return [
+                by_hand,
+                format_command(
+                    shlex.join(["diskutil", "apfs", "unlockVolume", uuid]),
+                    STEP,
+                ),
+            ]
+        case DiskImageMountConfig(image=image):
+            return [
+                by_hand,
+                format_command(
+                    shlex.join(["diskutil", "image", "attach", image]),
+                    STEP,
+                ),
+            ]
+        case _:
+            assert_never(mount)
 
 
 def _mount_failed_fix(
@@ -213,12 +293,52 @@ def _mount_failed_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     match mount:
-        case MountConfig(encryption=None):
-            device = f"/dev/disk/by-uuid/{mount.device_uuid}"
-        case MountConfig():
-            device, _ = cleartext_device(vol, mount, ctx.facts)
+        case UdisksMountConfig():
+            return _udisks_mount_failed_fix(vol, mount, ctx)
+        case ApfsMountConfig(volume_uuid=uuid):
+            return _macos_mount_failed_fix(vol, ["diskutil", "mount", uuid])
+        case DiskImageMountConfig(image=image):
+            return _macos_mount_failed_fix(vol, ["diskutil", "image", "attach", image])
         case None:
-            device = "<device>"
+            return [format_line(FIX, "The volume could not be mounted.")]
+        case _:
+            assert_never(mount)
+
+
+def _macos_mount_failed_fix(
+    vol: LocalVolume | RemoteVolume,
+    by_hand: list[str],
+) -> Lines:
+    return [
+        format_line(FIX, "macOS failed to mount the volume."),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "Unless it is in /Volumes, the volume's path must be a directory"
+                    " that exists:",
+                ),
+                format_command(shlex.join(["ls", "-ld", vol.path]), STEP),
+            ]
+            if vol.path is not None
+            else []
+        ),
+        format_line(FIX, "Try mounting manually to see the error:"),
+        format_command(shlex.join(by_hand), STEP),
+        format_line(FIX, "Disk Utility's First Aid repairs a damaged filesystem."),
+    ]
+
+
+def _udisks_mount_failed_fix(
+    vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
+    ctx: TroubleshootContext,
+) -> Lines:
+    device = (
+        f"/dev/disk/by-uuid/{mount.device_uuid}"
+        if mount.encryption is None
+        else cleartext_device(vol, mount, ctx.facts)[0]
+    )
     return [
         format_line(FIX, "udisksctl failed to mount the volume."),
         format_line(

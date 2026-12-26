@@ -19,6 +19,12 @@ HOST_TOOLS = HostToolCapabilities(
 BTRFS_HOST_TOOLS = HOST_TOOLS.model_copy(update={"has_btrfs": True})
 ZFS_HOST_TOOLS = HOST_TOOLS.model_copy(update={"has_zfs": True})
 
+MACOS_TOOLS = MountToolCapabilities(
+    has_diskutil=True,
+    macos_version="27.3.1",
+    macos_supported=True,
+)
+
 UDISKS_TOOLS = MountToolCapabilities(
     has_udisksctl=True,
     udisksd_running=True,
@@ -27,7 +33,8 @@ UDISKS_TOOLS = MountToolCapabilities(
 )
 
 _NO_NEEDS = SshEndpointToolNeeds()
-MOUNT_NEEDS = SshEndpointToolNeeds(has_mount_volumes=True)
+MOUNT_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"udisks"}))
+DISK_IMAGE_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"disk-image"}))
 BTRFS_SNAPSHOT_NEEDS = SshEndpointToolNeeds(
     snapshot_engines=frozenset({"btrfs"}),
 )
@@ -54,11 +61,14 @@ def nas_status(
     host_tools: HostToolCapabilities,
     *,
     engines: tuple[SnapshotEngine, ...] = (),
-    **needs: bool,
+    has_rsync_syncs: bool = True,
 ) -> SshEndpointStatus:
     """Return the reachable ``nas`` endpoint, with *host_tools* installed."""
     return SshEndpointStatus.from_diagnostics(
         slug="nas",
         diagnostics=SshEndpointDiagnostics(ssh_reachable=True, host_tools=host_tools),
-        needs=SshEndpointToolNeeds(snapshot_engines=frozenset(engines), **needs),
+        needs=SshEndpointToolNeeds(
+            snapshot_engines=frozenset(engines),
+            has_rsync_syncs=has_rsync_syncs,
+        ),
     )

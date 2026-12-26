@@ -19,7 +19,7 @@ Which features are proven and which are experimental is in
 - [SSH and Remote Access](#ssh-and-remote-access)
 - [Endpoint Filtering](#endpoint-filtering)
 - [Volume Safety](#volume-safety)
-- [Mount Management (Linux only)](#mount-management-linux-only)
+- [Mount Management](#mount-management)
 - [Pre-flight Checks](#pre-flight-checks)
 - [Configuration](#configuration)
 - [Shell Script Generation (`sh`)](#shell-script-generation-sh)
@@ -46,7 +46,7 @@ up what it can and leaves the rest for a later one.
 - **Follows you across networks**: the same config works at home and
   [on the road](#endpoint-filtering)
 - **Unlocks and mounts drives** for the time of a run, on
-  [Linux hosts](#mount-management-linux-only)
+  [Linux and macOS](#mount-management)
 - **One machine in charge**: the laptop starts everything and holds the
   credentials
 
@@ -236,38 +236,41 @@ not always be mounted.
 - **Remote reachability checks**: SSH connectivity verified before attempting
   any sync
 
-## Mount Management (Linux only)
+## Mount Management
 
-nbkp can automatically mount and umount volumes before and after backups,
-including LUKS-encrypted drives, via
-[udisks2](https://www.freedesktop.org/wiki/Software/udisks/). This is especially
-useful for removable drives that need to be unlocked (LUKS) and mounted before
-syncing, and umounted and locked (LUKS) afterward. See
-[Mount management with udisks2](./usage.md#mount-management-with-udisks2) for
-the full setup guide.
+nbkp can unlock and mount volumes before a backup, and unmount and lock them
+after it. The `engine` of a volume says how:
 
-nbkp does not encrypt anything itself. LUKS provides encryption at rest and SSH
-protection in transit. Mount management only automates the unlock/lock routine:
-encrypted volumes work without it too, unlocked by hand. What this protects
-against, and what it doesn't: [Encryption](./domain.md#encryption).
+| `engine` | Mounts | Runs on | Setup guide |
+|---|---|---|---|
+| `udisks` | a drive, encrypted with LUKS or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
+| `apfs` | an encrypted APFS volume of a drive | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
+| `disk-image` | an encrypted disk image, `.dmg` or `.sparsebundle` | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 
-- **udisks-based, single backend**: all unlock/mount/unmount/lock operations go
-  through `udisksctl`. There is no `strategy` field and no `sudo` in the mount
-  path
-- **LUKS encryption support**: automatic unlock via `udisksctl unlock`, lock via
-  `udisksctl lock`.
+nbkp does not encrypt anything itself. LUKS or macOS provides encryption at rest
+and SSH protection in transit. Mount management only automates the unlock/lock
+routine: encrypted volumes work without it too, unlocked by hand. What this
+protects against, and what it doesn't: [Encryption](./domain.md#encryption).
+
+- **No `sudo`**: every engine runs as a normal user. On Linux, one polkit rule
+  installed beforehand allows it. macOS needs no setup
+- **No dialogs**: on macOS, nbkp gives each command its passphrase, and stops
+  one that takes too long, so that a run never waits for somebody to answer
+- **Encrypted volumes**: unlocked before the run, and locked after it.
   - Passphrases come from the operator's own machine (e.g. the laptop's
     keyring). They are sent to the server only transiently, at unlock time.
   - **No passwords are stored on the server**, which holds only the encrypted
     drives.
+  - A passphrase that is refused is not tried again.
   - The unlocked device is discovered at runtime: there is no `mapper-name` to
     configure.
-- **Hybrid mount-point model**: declare `path` (backed by an `/etc/fstab` entry)
-  to mount at a fixed path, or omit it to let udisks mount at
-  `/run/media/<user>/<label>`, which nbkp discovers at runtime
-- **Credential providers**: retrieve LUKS passphrases, and the credentials of
-  syncs, from keyring, interactive prompt, environment variable, or external
-  command (e.g. `pass`, 1Password CLI).
+- **Fixed or discovered mountpoint**: declare `path` to mount at a fixed path,
+  which takes an `/etc/fstab` entry on Linux. Or omit it, and nbkp discovers at
+  runtime where the system mounted the volume, such as
+  `/run/media/<user>/<label>` or `/Volumes/<name>`
+- **Credential providers**: retrieve the passphrases of volumes, and the
+  credentials of syncs, from keyring, interactive prompt, environment variable,
+  or external command (e.g. `pass`, 1Password CLI).
   - The keyring provider delegates to the
     [keyring](https://github.com/jaraco/keyring) library, which supports macOS
     Keychain, GNOME Keyring / libsecret, KDE Wallet, and Windows Credential
@@ -284,15 +287,16 @@ against, and what it doesn't: [Encryption](./domain.md#encryption).
   - `--no-mount` leaves mounting out.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
-- **Polkit-only authorization**: `disks setup-auth` generates a single polkit
-  rule (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the
-  udisks actions for passwordless mount/umount. This is required because nbkp
-  runs over SSH / in inactive sessions.
+- **Polkit-only authorization on Linux**: `disks setup-auth` generates a single
+  polkit rule (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user
+  the udisks actions for passwordless mount/umount. This is required because
+  nbkp runs over SSH / in inactive sessions.
 - **Pre-flight validation**, with actionable troubleshoot output. It checks:
-  - `udisksctl` availability and a running `udisksd`
-  - the polkit rule
-  - fstab mapping for declared paths
-  - for btrfs volumes, the `udisks2-btrfs` module
+  - on Linux, `udisksctl` availability and a running `udisksd`, the polkit rule,
+    the fstab mapping of declared paths and, for btrfs volumes, the
+    `udisks2-btrfs` module
+  - on macOS, that the host is a Mac, that its version is recent enough, and
+    that the volume is not mounted elsewhere than its declared path
 
 ## Pre-flight Checks
 
@@ -417,6 +421,7 @@ backup.
 | Several SSH endpoints for one volume, chosen by location or network | `remote` | Experimental |
 | Unlocking and mounting LUKS drives, at the path udisks chooses | `disks` | Production-ready |
 | Mounting drives without encryption, or at a fixed `path` from `/etc/fstab` | `disks` | Experimental |
+| Unlocking and mounting encrypted APFS volumes and disk images, on macOS | `disks` | Experimental |
 | Secrets from the system keyring | `credentials` | Production-ready |
 | Secrets from a prompt, an environment variable or a command | `credentials` | Experimental |
 | `run`, with its ordering, preflight checks and pruning | `backup`, `ordering`, `preflight`, `sync` | Production-ready |

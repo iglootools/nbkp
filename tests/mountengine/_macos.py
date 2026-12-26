@@ -1,0 +1,98 @@
+"""What the tests of the macOS engines share: a Mac answering from a script."""
+
+import plistlib
+import subprocess
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+
+from nbkp.config import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
+    LocalVolume,
+    Volume,
+)
+from nbkp.credentials import CredentialFn
+from nbkp.mountengine.engines import engine_of
+from nbkp.mountengine.macos import MacosEngine, limited_command
+from nbkp.mountengine.restore import UMOUNT_AND_LOCK, FoundState, UmountGoal
+from nbkp.mountengine.results import MountResult, UmountResult
+from nbkp.remote.endpoints import ResolvedEndpoints
+from tests.fakes import FakeCommandRunner, completed
+
+_PREFIX_LENGTH = len(limited_command([], 0))
+
+
+@dataclass(frozen=True)
+class FakeMac:
+    """Answers the commands inside the time limit each one is run with."""
+
+    commands: FakeCommandRunner = field(default_factory=FakeCommandRunner)
+
+    def __call__(
+        self,
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        assert cmd[:3] == limited_command([], 0)[:3], f"no time limit: {cmd}"
+        assert stdin is not None, f"could read the terminal: {cmd}"
+        return self.commands(
+            cmd[_PREFIX_LENGTH:],
+            volume,
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    def changes(self) -> list[list[str]]:
+        """Return the commands that reached the Mac, less those that only read."""
+        return [
+            cmd
+            for cmd in self.commands.commands
+            if cmd[0] not in {"test", "hdiutil"} and cmd[:2] != ["diskutil", "info"]
+        ]
+
+
+def plist(content: Mapping[str, object]) -> subprocess.CompletedProcess[str]:
+    return completed(stdout=plistlib.dumps(dict(content)).decode())
+
+
+def macos_volume(
+    mount: ApfsMountConfig | DiskImageMountConfig,
+    path: str | None = None,
+) -> LocalVolume:
+    return LocalVolume(slug="docs", path=path, mount=mount)
+
+
+def engine_for(volume: LocalVolume) -> MacosEngine:
+    assert volume.mount is not None
+    engine = engine_of(volume.mount)
+    assert isinstance(engine, MacosEngine)
+    return MacosEngine(engine.target, sleep=lambda _: None)
+
+
+def mount(
+    volume: LocalVolume,
+    mac: FakeMac,
+    passphrase_fn: CredentialFn = lambda _: "secret",
+) -> tuple[MountResult, list[FoundState]]:
+    found: list[FoundState] = []
+    result = engine_for(volume).mount(
+        volume,
+        {},
+        passphrase_fn,
+        on_found=found.append,
+        run=mac,
+    )
+    return result, found
+
+
+def umount(
+    volume: LocalVolume,
+    mac: FakeMac,
+    goal: UmountGoal = UMOUNT_AND_LOCK,
+) -> UmountResult:
+    return engine_for(volume).umount(volume, {}, goal=goal, run=mac)

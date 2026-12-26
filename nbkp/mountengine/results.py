@@ -29,6 +29,8 @@ class MountFailureKind(enum.StrEnum):
     MOUNT_FAILED = enum.auto()
     NOT_AUTHORIZED = enum.auto()
     TOOL_NOT_AVAILABLE = enum.auto()
+    MOUNTED_ELSEWHERE = enum.auto()
+    """Mounted, but not at the volume's declared path."""
     PROBE_FAILED = enum.auto()
     """A read-only probe (e.g. ``lsblk``) failed, so the device state is
     unknown — distinct from "locked" or "not mounted"."""
@@ -80,6 +82,12 @@ class LifecycleFailure:
     tool: str | None = None
     """What the engine mounts with, when the host lacks a part of it."""
     device_uuid: str | None = None
+    image: str | None = None
+    """The disk image that does not exist (``DEVICE_NOT_PRESENT``)."""
+    mounted_at: str | None = None
+    """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
+    timed_out: bool | None = None
+    """The command was stopped because it took too long."""
     passphrase_id: str | None = None
     credential_error: CredentialError | None = None
     """Why the passphrase could not be retrieved (``PASSPHRASE_NOT_AVAILABLE``)."""
@@ -103,6 +111,7 @@ UNLOCK_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
 MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.MOUNT_FAILED,
+        MountFailureKind.MOUNTED_ELSEWHERE,
         MountFailureKind.NOT_AUTHORIZED,
     },
 )

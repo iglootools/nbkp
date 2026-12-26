@@ -3070,7 +3070,7 @@ class TestConnectionLostDuringPreflight:
         diag = observe_ssh_endpoint(
             config.volumes["nas"],
             _make_resolved(config),
-            probe_mount_tools=True,
+            mount_engines={"udisks"},
             run=run,
         )
 

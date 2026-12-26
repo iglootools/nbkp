@@ -1,0 +1,326 @@
+"""Tests for the disk image engine, and for what it shares with the APFS engine."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from nbkp.config import DiskImageMountConfig, LocalVolume
+from nbkp.credentials import CredentialError, CredentialErrorKind
+from nbkp.mountengine.capabilities import MountToolCapabilities
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.restore import KeepReason, UmountGoal
+from nbkp.mountengine.results import MountFailureKind, UmountFailureKind
+from tests.fakes import FakeCommandRunner, completed
+from tests.mountengine._macos import (
+    FakeMac,
+    engine_for,
+    macos_volume,
+    mount,
+    plist,
+    umount,
+)
+
+_IMAGE = "/Users/me/docs.dmg"
+_OTHER = {
+    "image-path": "/Users/me/other.dmg",
+    "system-entities": [{"dev-entry": "/dev/disk3", "mount-point": "/Volumes/other"}],
+}
+# What `hdiutil info -plist` lists for an attached image, on macOS 27.3: the disk, its
+# EFI partition and its HFS+ volume.
+_DISK = {"dev-entry": "/dev/disk4", "content-hint": "GUID_partition_scheme"}
+_EFI = {"dev-entry": "/dev/disk4s1", "content-hint": "EFI"}
+_VOLUME = {"dev-entry": "/dev/disk4s2", "content-hint": "48465300-0000-11AA"}
+
+_ATTACH = [
+    *("diskutil", "image", "attach", "--stdinpassphrase", "--noMount"),
+    _IMAGE,
+]
+_MOUNT = ["diskutil", "mount", "/dev/disk4s2"]
+_UNMOUNT = ["diskutil", "unmount", "/dev/disk4s2"]
+_EJECT = ["diskutil", "eject", "/dev/disk4"]
+
+_DETACHED = plist({"images": [_OTHER]})
+_ATTACHED = plist(
+    {
+        "images": [
+            _OTHER,
+            {"image-path": _IMAGE, "system-entities": [_DISK, _EFI, _VOLUME]},
+        ],
+    },
+)
+
+
+def _mounted_at(mountpoint: str) -> subprocess.CompletedProcess[str]:
+    volume = {**_VOLUME, "mount-point": mountpoint}
+    return plist(
+        {"images": [{"image-path": _IMAGE, "system-entities": [_DISK, _EFI, volume]}]},
+    )
+
+
+_MOUNTED = _mounted_at("/Volumes/docs")
+
+
+def _volume(path: str | None = "/Volumes/docs") -> LocalVolume:
+    return macos_volume(
+        DiskImageMountConfig(image=_IMAGE, passphrase_id="docs"),
+        path=path,
+    )
+
+
+def _mac(*states: subprocess.CompletedProcess[str]) -> FakeMac:
+    """Build a Mac whose attached images are *states*, one read after the other."""
+    return FakeMac(FakeCommandRunner().on("hdiutil", returns=list(states)))
+
+
+class TestMount:
+    def test_attaches_then_mounts(self) -> None:
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+
+        result, found = mount(_volume(), mac)
+
+        assert result.success, result
+        assert result.effective_path == "/Volumes/docs"
+        assert mac.changes() == [_ATTACH, _MOUNT]
+        assert [(f.unlocked, f.mounted) for f in found] == [(False, False)]
+
+    def test_gives_the_passphrase_on_stdin_only(self) -> None:
+        # Without --stdinpassphrase, macOS asks for it in a dialog and waits.
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+
+        mount(_volume(), mac)
+
+        [attach] = [c for c in mac.commands.calls if c.cmd == _ATTACH]
+        assert attach.stdin == "secret"
+        assert not any("secret" in arg for c in mac.commands.calls for arg in c.cmd)
+
+    def test_only_attaching_opens_the_image(self) -> None:
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+
+        mount(_volume(), mac)
+
+        opened = mac.commands.commands_starting_with("diskutil", "image")
+        assert opened == [_ATTACH]
+
+    def test_leaves_a_mounted_one_alone(self) -> None:
+        mac = _mac(_MOUNTED)
+
+        result, found = mount(_volume(), mac)
+
+        assert result.success
+        assert mac.changes() == []
+        assert [(f.unlocked, f.mounted) for f in found] == [(True, True)]
+
+    def test_mounts_one_already_attached(self) -> None:
+        mac = _mac(_ATTACHED, _MOUNTED)
+
+        result, found = mount(_volume(), mac)
+
+        assert result.success
+        assert mac.changes() == [_MOUNT]
+        assert [(f.unlocked, f.mounted) for f in found] == [(True, False)]
+
+    def test_mounts_at_a_path_outside_volumes(self) -> None:
+        mac = _mac(_ATTACHED, _mounted_at("/Users/me/mnt"))
+
+        result, _ = mount(_volume("/Users/me/mnt"), mac)
+
+        assert result.success
+        assert mac.changes() == [
+            ["diskutil", "mount", "-mountPoint", "/Users/me/mnt", "/dev/disk4s2"],
+        ]
+
+    def test_without_a_path_uses_the_one_macos_chose(self) -> None:
+        result, _ = mount(_volume(None), _mac(_ATTACHED, _mounted_at("/Volumes/x 1")))
+
+        assert result.success
+        assert result.effective_path == "/Volumes/x 1"
+
+    def test_a_volume_mounted_elsewhere_fails(self) -> None:
+        result, _ = mount(_volume(), _mac(_mounted_at("/Volumes/docs 1")))
+
+        assert result.failure_reason == MountFailureKind.MOUNTED_ELSEWHERE
+        assert result.failure is not None
+        assert result.failure.mounted_at == "/Volumes/docs 1"
+
+    def test_an_image_that_does_not_exist(self) -> None:
+        mac = FakeMac(FakeCommandRunner().on("test", returns=completed(1)))
+
+        result, found = mount(_volume(), mac)
+
+        assert result.failure_reason == MountFailureKind.DEVICE_NOT_PRESENT
+        assert result.failure is not None
+        assert result.failure.image == _IMAGE
+        assert found == []
+
+    def test_a_wrong_passphrase_is_tried_once(self) -> None:
+        mac = _mac(_DETACHED)
+        mac.commands.on(
+            *("diskutil", "image"),
+            returns=completed(1, stderr="Error: Incorrect passphrase\n"),
+        )
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason == MountFailureKind.UNLOCK_FAILED
+        assert result.failure is not None
+        assert result.failure.message == "Error: Incorrect passphrase"
+        assert mac.changes() == [_ATTACH]
+
+    def test_a_passphrase_that_cannot_be_retrieved(self) -> None:
+        def missing(passphrase_id: str) -> str:
+            raise CredentialError(
+                CredentialErrorKind.NOT_FOUND,
+                credential_id=passphrase_id,
+            )
+
+        mac = _mac(_DETACHED)
+
+        result, _ = mount(_volume(), mac, missing)
+
+        assert result.failure_reason == MountFailureKind.PASSPHRASE_NOT_AVAILABLE
+        assert mac.changes() == []
+
+    @pytest.mark.parametrize("stopped", [143, 137])
+    def test_a_command_that_took_too_long(self, stopped: int) -> None:
+        mac = _mac(_DETACHED)
+        mac.commands.on("diskutil", "image", returns=completed(stopped))
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason == MountFailureKind.UNLOCK_FAILED
+        assert result.failure is not None
+        assert result.failure.timed_out is True
+
+    def test_a_state_that_cannot_be_read(self) -> None:
+        mac = _mac(completed(1, stderr="hdiutil: info failed"))
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason == MountFailureKind.PROBE_FAILED
+        assert result.failure is not None
+        assert result.failure.command == "hdiutil info"
+
+    def test_a_host_that_is_no_mac(self) -> None:
+        result, _ = mount(_volume(), _mac(completed(127, stderr="hdiutil: not found")))
+
+        assert result.failure_reason == MountFailureKind.TOOL_NOT_AVAILABLE
+
+
+class TestUmount:
+    def test_unmounts_then_detaches(self) -> None:
+        mac = _mac(_MOUNTED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_leaves_what_was_found_attached(self) -> None:
+        mac = _mac(_MOUNTED)
+        goal = UmountGoal(unmount=True, lock=False, kept=KeepReason.FOUND_UNLOCKED)
+
+        assert umount(_volume(), mac, goal).kept == KeepReason.FOUND_UNLOCKED
+        assert mac.changes() == [_UNMOUNT]
+
+    def test_a_goal_with_nothing_to_undo_runs_nothing(self) -> None:
+        mac = _mac(_MOUNTED)
+        goal = UmountGoal(unmount=False, lock=False, kept=KeepReason.FOUND_MOUNTED)
+
+        assert umount(_volume(), mac, goal).success
+        assert mac.commands.commands == []
+
+    def test_does_nothing_to_a_detached_one(self) -> None:
+        mac = _mac(_DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == []
+
+    def test_waits_for_a_busy_volume(self) -> None:
+        busy = completed(1, stderr="disk4s2 was already dissented by PID 1 (mds)")
+        mac = _mac(_MOUNTED)
+        mac.commands.on("diskutil", "unmount", returns=[busy, busy, completed()])
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _UNMOUNT, _UNMOUNT, _EJECT]
+
+    def test_reports_a_volume_that_stays_busy(self) -> None:
+        mac = _mac(_MOUNTED)
+        mac.commands.on("diskutil", "unmount", returns=completed(1, "in use by zsh"))
+
+        result = umount(_volume(), mac)
+
+        assert result.failure_reason == UmountFailureKind.UNMOUNT_FAILED
+        assert result.failure is not None
+        assert result.failure.message == "in use by zsh"
+        assert _EJECT not in mac.changes()
+
+    def test_reports_an_image_that_stays_attached(self) -> None:
+        mac = _mac(_MOUNTED)
+        mac.commands.on("diskutil", "eject", returns=completed(1, stderr="no"))
+
+        result = umount(_volume(), mac)
+
+        assert result.failure_reason == UmountFailureKind.LOCK_FAILED
+
+
+class TestCheck:
+    def _check(
+        self,
+        mac: FakeMac,
+        *,
+        tools: MountToolCapabilities | None = None,
+        observation: MountObservation | None = None,
+    ) -> tuple[bool | None, bool | None, bool | None, MountFailureKind | None]:
+        volume = _volume()
+        caps = engine_for(volume).check(
+            volume,
+            {},
+            tools=tools,
+            observation=observation,
+            run=mac,
+        )
+        return (
+            caps.device_present,
+            caps.unlocked,
+            caps.mounted,
+            caps.mount_failure_reason,
+        )
+
+    def test_reads_each_state(self) -> None:
+        elsewhere = MountFailureKind.MOUNTED_ELSEWHERE
+        assert self._check(_mac(_DETACHED)) == (True, False, False, None)
+        assert self._check(_mac(_ATTACHED)) == (True, True, False, None)
+        assert self._check(_mac(_MOUNTED)) == (True, True, True, None)
+        assert self._check(_mac(_mounted_at("/x"))) == (True, True, True, elsewhere)
+
+    def test_a_failed_probe_leaves_the_state_unknown(self) -> None:
+        assert self._check(_mac(completed(1))) == (None, None, None, None)
+
+    def test_probes_nothing_on_a_host_that_is_no_mac(self) -> None:
+        mac = _mac(_MOUNTED)
+        tools = MountToolCapabilities(has_diskutil=False)
+
+        assert self._check(mac, tools=tools) == (None, None, None, None)
+        assert mac.commands.commands == []
+
+    def test_uses_what_the_mount_observed(self) -> None:
+        mac = _mac()
+        seen = MountObservation(device_present=True, unlocked=True, mounted=True)
+
+        assert self._check(mac, observation=seen) == (True, True, True, None)
+        assert mac.commands.commands == []
+
+
+def test_an_image_reached_through_a_link_is_the_same_image(tmp_path: Path) -> None:
+    image = tmp_path / "real.dmg"
+    image.touch()
+    link = tmp_path / "link.dmg"
+    link.symlink_to(image)
+    attached = {
+        "image-path": str(image.resolve()),
+        "system-entities": [_DISK, {**_VOLUME, "mount-point": "/Volumes/docs"}],
+    }
+    volume = macos_volume(DiskImageMountConfig(image=str(link), passphrase_id="docs"))
+
+    result, _ = mount(volume, _mac(plist({"images": [attached]})))
+
+    assert result.effective_path == "/Volumes/docs"
