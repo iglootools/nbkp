@@ -83,7 +83,14 @@ def format_line(level: int, *parts: Part) -> Padding:
 
 def format_command(cmd: str, level: int = FIX) -> Padding:
     """Return the shell command *cmd*, bash-highlighted, at nesting *level*."""
-    syntax = Syntax(cmd, "bash", theme="monokai", background_color="default")
+    # Without word_wrap, rich drops what does not fit in the width of the terminal.
+    syntax = Syntax(
+        cmd,
+        "bash",
+        theme="monokai",
+        background_color="default",
+        word_wrap=True,
+    )
     return Padding(syntax, (0, 0, 0, level * _INDENT_WIDTH))
 
 

@@ -31,6 +31,7 @@ from nbkp.preflight.output import (
     format_human_troubleshoot,
     troubleshoot_json,
 )
+from nbkp.preflight.output.remediation.common import format_command
 from nbkp.preflight.status.ssh import (
     HostToolCapabilities,
     SshEndpointDiagnostics,
@@ -104,6 +105,14 @@ class TestMarkupSafety:
 
 
 class TestSuggestedCommands:
+    def test_a_command_wider_than_the_terminal_is_whole(self) -> None:
+        words = [f"--option-{number}" for number in range(20)]
+        buf = StringIO()
+        Console(file=buf, width=40, color_system=None).print(
+            format_command(" ".join(words)),
+        )
+        assert buf.getvalue().split() == words
+
     def test_mount_suggestion_carries_invocation_flags(self) -> None:
         vol = LocalVolume(
             slug="usb",
