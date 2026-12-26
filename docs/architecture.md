@@ -122,6 +122,7 @@ graph TD
     disks["disks/"]
     fsprotocol["fsprotocol"]
     kebab["kebab"]
+    mountengine["mountengine/"]
     ordering["ordering/"]
     policy["policy"]
     preflight["preflight/"]
@@ -188,10 +189,14 @@ graph TD
     disks --> config
     disks --> credentials
     disks --> kebab
+    disks --> mountengine
     disks --> policy
     disks --> remote
     disks --> runlock
     disks --> theme
+    mountengine --> config
+    mountengine --> credentials
+    mountengine --> remote
     ordering --> cliwiring
     ordering --> config
     ordering --> policy
@@ -319,7 +324,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → backup | sh → sync → preflight → disks | snapshotengine | syncengine → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → preflight → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -335,10 +340,10 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     and their other submodules are implementation details that no other package
     imports directly. Only their `output`, `cli/` and testkit packages are
     imported by path. A contract holds this for each of them.
-  - **Toolkit packages** (`remote/`, `snapshotengine/`, `syncengine/`,
-    `cliwiring/`) are sets of independent modules, imported by module: a caller
-    wants `remote.endpoints` or `snapshotengine.common`, not the whole package.
-    Their `__init__` re-exports nothing.
+  - **Toolkit packages** (`remote/`, `mountengine/`, `snapshotengine/`,
+    `syncengine/`, `cliwiring/`) are sets of independent modules, imported by
+    module: a caller wants `remote.endpoints` or `snapshotengine.common`, not
+    the whole package. Their `__init__` re-exports nothing.
   - The single-module leaves (`policy`, `fsprotocol`, `runlock`) and the
     remaining packages are imported by whatever they expose.
 
@@ -364,7 +369,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `disks/`, `snapshotengine/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `snapshotengine/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -392,17 +397,26 @@ Domain cores:
 - **`credentials/`** — credential providers (keyring, env, command, prompt), for
   LUKS passphrases and the credentials of syncs, and the per-run cache.
 
-- **`disks/`** — the udisks mount lifecycle:
-  - device detection and observation (`detection.py`, `observation.py`);
-  - unlock/mount/umount/lock (`udisks.py`, `mounting.py`);
-  - the data those passes produce and report on: their results and failure kinds
-    (`results.py`), the probed capabilities (`capabilities.py`), and which
-    volumes a command acts on (`selection.py`). These, `observation.py` and
-    `severity.py` never import `mounting.py` or `session.py`, a rule an
-    import-linter contract holds;
+- **`mountengine/`** — the engines that unlock, mount, unmount and lock a
+  volume, one package per way of doing it (`udisks/`). Engines do not import
+  each other: what they share sits beside them. That is the interface each one
+  implements (`engine.py`), the results and failure kinds (`results.py`), the
+  probed state (`capabilities.py`, `observation.py`), what to undo after a run
+  (`restore.py`) and the errors (`errors.py`). `engines.py` sits above them and
+  picks the engine of a volume's `mount` config. The modules that only hold data
+  never import an engine, a rule an import-linter contract holds.
+
+  `udisks/` builds the `udisksctl` commands (`commands.py`), reads the device
+  state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
+  checks the host's setup (`checks.py`) and generates the polkit rule
+  (`auth.py`).
+
+- **`disks/`** — mounting the volumes of a config, whichever engine each one
+  uses:
+  - which volumes a command acts on (`selection.py`), and mounting and
+    unmounting them in order (`mounting.py`);
+  - their status (`status.py`), and how serious each problem is (`severity.py`);
   - dry-run planning (`plan.py`);
-  - mount checks;
-  - polkit rule generation (`auth.py`);
   - the mount session (`session.py`). It runs a command's whole mount session:
     run lock, passphrase prefetch, mount, the command's work, umount. Below it
     is the same minus the lock, for callers that bring their own passphrases.

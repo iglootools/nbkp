@@ -7,7 +7,6 @@ from nbkp.config import (
     MountConfig,
     Volume,
 )
-from nbkp.disks.capabilities import MountCapabilities
 from nbkp.disks.plan import (
     MountAction,
     MountProbeFn,
@@ -16,6 +15,7 @@ from nbkp.disks.plan import (
     VolumePlan,
     plan_lifecycle,
 )
+from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 _UNLOCK, _MOUNT = MountAction.UNLOCK, MountAction.MOUNT
@@ -69,15 +69,15 @@ def _plan(
     )
 
 
-_LOCKED = MountCapabilities(device_present=True, luks_unlocked=False, mounted=False)
+_LOCKED = MountCapabilities(device_present=True, unlocked=False, mounted=False)
 _UNLOCKED_ONLY = MountCapabilities(
     device_present=True,
-    luks_unlocked=True,
+    unlocked=True,
     mounted=False,
 )
 _MOUNTED = MountCapabilities(
     device_present=True,
-    luks_unlocked=True,
+    unlocked=True,
     mounted=True,
     effective_path="/mnt/enc",
 )

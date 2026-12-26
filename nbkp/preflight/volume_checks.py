@@ -27,7 +27,7 @@ from nbkp.config import LocalVolume, RemoteVolume, Volume
 from nbkp.disks import (
     MountObservation,
     MountToolCapabilities,
-    check_mount_capabilities as _check_mount_capabilities,
+    engine_of,
     probe_mount_tools as _probe_mount_tools,
 )
 from nbkp.fsprotocol import VOLUME_SENTINEL
@@ -337,12 +337,11 @@ def check_volume_capabilities(
     )
 
     mount_caps = (
-        _check_mount_capabilities(
+        engine_of(volume.mount).check(
             volume,
-            volume.mount,
-            mount_tools,
             resolved,
-            mount_observation,
+            tools=mount_tools,
+            observation=mount_observation,
             run=run,
         )
         if volume.mount is not None
@@ -377,12 +376,11 @@ def _sentinel_only_capabilities(
     be mounted before the sentinel can exist).
     """
     mount_caps = (
-        _check_mount_capabilities(
+        engine_of(volume.mount).check(
             volume,
-            volume.mount,
-            mount_tools,
             resolved_endpoints,
-            mount_observation,
+            tools=mount_tools,
+            observation=mount_observation,
             run=run,
         )
         if volume.mount is not None

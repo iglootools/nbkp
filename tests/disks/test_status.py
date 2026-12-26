@@ -1,15 +1,16 @@
 """Tests for nbkp.disks.status: whether each volume was probed, and why not."""
 
 from nbkp.config import Config, LocalVolume, MountConfig
-from nbkp.disks.results import LifecycleFailure, MountFailureKind, MountResult
 from nbkp.disks.status import (
     VolumeStatus,
     VolumeStatusKind,
+    check_mount_status,
     mount_result_statuses,
     probe_volume_status,
     unprobed_volume_statuses,
 )
-from tests.fakes import FakeCommandRunner
+from nbkp.mountengine.results import LifecycleFailure, MountFailureKind, MountResult
+from tests.fakes import FakeCommandRunner, completed
 
 _UUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 _DRIVE_MOUNT = MountConfig(device_uuid=_UUID)
@@ -37,6 +38,18 @@ class TestProbeVolumeStatus:
             VolumeStatusKind.TOOL_NOT_INSTALLED,
             missing_tool="test",
         )
+
+
+class TestCheckMountStatus:
+    def test_does_not_probe_tools(self) -> None:
+        run = FakeCommandRunner().on("test", "-e", returns=completed(1))
+        check_mount_status(_DRIVE, _DRIVE_MOUNT, {}, run=run)
+        # Device and fstab probes only: no ``udisksctl status``, no udisks
+        # btrfs module lookup (``sh -c``), no ``which``.
+        assert [cmd[:2] for cmd in run.commands] == [
+            ["test", "-e"],
+            ["findmnt", "--fstab"],
+        ]
 
 
 class TestUnprobedVolumeStatuses:

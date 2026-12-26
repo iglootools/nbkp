@@ -8,21 +8,21 @@ from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
+from nbkp.disks.severity import (
+    device_fail_severity,
+    mounted_fail_severity,
+    unlocked_fail_severity,
+)
+from nbkp.disks.status import MountStatusData, VolumeStatus, VolumeStatusKind
+from nbkp.kebab import kebab
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
     LifecycleFailure,
     MountFailureKind,
     MountResult,
     UmountFailureKind,
     UmountResult,
 )
-from nbkp.disks.severity import (
-    device_fail_severity,
-    luks_fail_severity,
-    mounted_fail_severity,
-)
-from nbkp.disks.status import MountStatusData, VolumeStatus, VolumeStatusKind
-from nbkp.kebab import kebab
 from nbkp.policy import Severity, Strictness
 from nbkp.theme import dry_run_labeled, severity_icon, severity_style, severity_symbol
 
@@ -64,7 +64,7 @@ def build_mount_status_table(
     Build a Rich table showing mount status for each volume.
 
     ``False`` cells are disambiguated by ``mount_failure_reason`` via
-    the shared ``{device,luks,mounted}_fail_severity`` helpers, which
+    the shared ``{device,unlocked,mounted}_fail_severity`` helpers, which
     are also used by ``preflight.output.formatting.format_mount_status``
     so the two displays stay in sync.
     """
@@ -82,8 +82,8 @@ def build_mount_status_table(
                 fail_severity=device_fail_severity(strictness),
             ),
             mount_state_icon(
-                value=status.luks_unlocked,
-                fail_severity=luks_fail_severity(reason, strictness),
+                value=status.unlocked,
+                fail_severity=unlocked_fail_severity(reason, strictness),
             ),
             mount_state_icon(
                 value=status.mounted,
@@ -178,7 +178,7 @@ def volume_status_json(status: VolumeStatus) -> dict[str, object]:
         "volume": status.volume_slug,
         "status": status.kind,
         "device_present": status.state.device_present,
-        "luks_unlocked": status.state.luks_unlocked,
+        "unlocked": status.state.unlocked,
         "mounted": status.state.mounted,
         **{
             key: value
@@ -229,10 +229,13 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             )
         case MountFailureKind.NOT_AUTHORIZED, _:
             return f"{_step(failure)} not authorized — polkit rule not configured"
-        case MountFailureKind.UDISKS_NOT_AVAILABLE, LifecycleFailure(step=None):
-            return f"udisks2 not available: {failure.command} not found"
-        case MountFailureKind.UDISKS_NOT_AVAILABLE, _:
-            return f"{_step(failure)} failed — udisks2 not available: {failure.message}"
+        case MountFailureKind.TOOL_NOT_AVAILABLE, LifecycleFailure(step=None):
+            return f"{failure.tool} not available: {failure.command} not found"
+        case MountFailureKind.TOOL_NOT_AVAILABLE, _:
+            return (
+                f"{_step(failure)} failed — {failure.tool} not available:"
+                f" {failure.message}"
+            )
         case MountFailureKind.PROBE_FAILED, _:
             return _probe_failed(failure)
         case MountFailureKind.UNREACHABLE, _:
@@ -261,10 +264,13 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
             return f"unreachable: {failure.message}"
         case UmountFailureKind.NOT_ATTEMPTED:
             return "not attempted: the host was already unreachable when mounting"
-        case UmountFailureKind.UDISKS_NOT_AVAILABLE if failure.step is None:
-            return f"udisks2 not available: {failure.command} not found"
-        case UmountFailureKind.UDISKS_NOT_AVAILABLE:
-            return f"{_step(failure)} failed — udisks2 not available: {failure.message}"
+        case UmountFailureKind.TOOL_NOT_AVAILABLE if failure.step is None:
+            return f"{failure.tool} not available: {failure.command} not found"
+        case UmountFailureKind.TOOL_NOT_AVAILABLE:
+            return (
+                f"{_step(failure)} failed — {failure.tool} not available:"
+                f" {failure.message}"
+            )
         case UmountFailureKind.NOT_AUTHORIZED:
             return f"{_step(failure)} not authorized — polkit rule not configured"
         case UmountFailureKind.UNMOUNT_FAILED | UmountFailureKind.LOCK_FAILED:
@@ -300,12 +306,12 @@ def umount_failure_warning(result: UmountResult) -> str | None:
         case UmountFailureKind.UNMOUNT_FAILED:
             return "device may still be mounted, manual umount needed"
         case UmountFailureKind.LOCK_FAILED:
-            return "LUKS container still unlocked, manual lock needed"
+            return "volume still unlocked, manual lock needed"
         case UmountFailureKind.NOT_AUTHORIZED:
             return "volume may still be mounted or unlocked, manual umount needed"
         case UmountFailureKind.PROBE_FAILED:
             return "volume may still be mounted or unlocked, check manually"
-        case UmountFailureKind.UNREACHABLE | UmountFailureKind.UDISKS_NOT_AVAILABLE:
+        case UmountFailureKind.UNREACHABLE | UmountFailureKind.TOOL_NOT_AVAILABLE:
             return "volume may still be mounted, manual umount needed"
 
 

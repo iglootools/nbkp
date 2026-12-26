@@ -12,7 +12,7 @@ from nbkp.config import (
     MountConfig,
 )
 from nbkp.disks import MountCapabilities
-from nbkp.disks.results import MountFailureKind
+from nbkp.mountengine.results import MountFailureKind
 from nbkp.preflight.output.formatting import format_mount_status
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (
@@ -113,7 +113,7 @@ class TestVolumeErrorsMountUpgrades:
         errors = _volume_errors(
             self._diag(
                 device_present=True,
-                luks_unlocked=False,
+                unlocked=False,
                 mounted=None,
                 mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
             ),
@@ -127,7 +127,7 @@ class TestVolumeErrorsMountUpgrades:
         errors = _volume_errors(
             self._diag(
                 device_present=True,
-                luks_unlocked=False,
+                unlocked=False,
                 mounted=None,
                 mount_failure_reason=MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
             ),
@@ -139,7 +139,7 @@ class TestVolumeErrorsMountUpgrades:
         errors = _volume_errors(
             self._diag(
                 device_present=True,
-                luks_unlocked=False,
+                unlocked=False,
                 mounted=None,
                 mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
             ),
@@ -152,7 +152,7 @@ class TestVolumeErrorsMountUpgrades:
         errors = _volume_errors(
             self._diag(
                 device_present=True,
-                luks_unlocked=True,
+                unlocked=True,
                 mounted=False,
                 mount_failure_reason=MountFailureKind.MOUNT_FAILED,
             ),
@@ -219,7 +219,7 @@ class TestVolumeStatusFromDiagnostics:
         caps = _base_caps(
             sentinel_exists=False,
             device_present=True,
-            luks_unlocked=False,
+            unlocked=False,
             mounted=None,
             mount_failure_reason=MountFailureKind.NOT_AUTHORIZED,
         )
@@ -266,21 +266,21 @@ class TestFormatMountStatus:
         assert format_mount_status(mc, None) == Text("")
 
     def test_encrypted_all_true(self) -> None:
-        mc = _base_mount_caps(device_present=True, luks_unlocked=True, mounted=True)
+        mc = _base_mount_caps(device_present=True, unlocked=True, mounted=True)
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
         assert "✓luks" in result
         assert "✓mounted" in result
 
     def test_encrypted_device_absent_cascades_luks_to_warning(self) -> None:
-        mc = _base_mount_caps(device_present=False, luks_unlocked=False, mounted=False)
+        mc = _base_mount_caps(device_present=False, unlocked=False, mounted=False)
         result = format_mount_status(mc, _encrypted_mount())
         assert "⚠device" in result
         assert "⚠luks" in result
         assert "⚠mounted" in result
 
     def test_encrypted_device_present_luks_probe_only_is_warning(self) -> None:
-        mc = _base_mount_caps(device_present=True, luks_unlocked=False, mounted=False)
+        mc = _base_mount_caps(device_present=True, unlocked=False, mounted=False)
         result = format_mount_status(mc, _encrypted_mount())
         assert "✓device" in result
         assert "⚠luks" in result
@@ -289,7 +289,7 @@ class TestFormatMountStatus:
     def test_encrypted_device_present_unlock_failed_is_fatal(self) -> None:
         mc = _base_mount_caps(
             device_present=True,
-            luks_unlocked=False,
+            unlocked=False,
             mounted=None,
             mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
         )
@@ -300,7 +300,7 @@ class TestFormatMountStatus:
     def test_mount_failed_renders_mounted_as_fatal(self) -> None:
         mc = _base_mount_caps(
             device_present=True,
-            luks_unlocked=True,
+            unlocked=True,
             mounted=False,
             mount_failure_reason=MountFailureKind.MOUNT_FAILED,
         )

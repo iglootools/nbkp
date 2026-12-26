@@ -1,7 +1,7 @@
 """Tests for mount lifecycle severity mapping."""
 
-from nbkp.disks.results import MountFailureKind, MountResult
 from nbkp.disks.severity import mount_result_severity
+from nbkp.mountengine.results import MountFailureKind, MountResult
 from nbkp.policy import Severity, Strictness
 
 
@@ -61,10 +61,10 @@ class TestMountResultSeverityDefaultStrictness:
             is Severity.ERROR
         )
 
-    def test_udisks_not_available_is_error(self) -> None:
+    def test_tool_not_available_is_error(self) -> None:
         assert (
             mount_result_severity(
-                _result(success=False, reason=MountFailureKind.UDISKS_NOT_AVAILABLE),
+                _result(success=False, reason=MountFailureKind.TOOL_NOT_AVAILABLE),
             )
             is Severity.ERROR
         )
