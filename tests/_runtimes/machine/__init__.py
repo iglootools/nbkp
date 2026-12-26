@@ -9,6 +9,7 @@ so nothing here works around a container.
 import os
 import socket
 import subprocess
+import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,10 +26,7 @@ from tests._runtimes.machine.state import (
     provisioned_machines,
 )
 from tests._runtimes.machine.vms import start_vms
-
-# Each VM has 2 CPUs and 2 GiB of memory. `mise run start-test-machines 8` starts more,
-# for a run on a larger machine.
-_DEFAULT_VMS = 4
+from tests._runtimes.sizing import this_computer, vm_count
 
 
 class MachineNotStartedError(RuntimeError):
@@ -41,17 +39,23 @@ class MachineNotStartedError(RuntimeError):
         )
 
 
-def start_machines(vms: int) -> None:
-    """Start and provision *vms* VMs or, in CI, set up the runner in their place."""
+def start_machines(vms: int | None) -> None:
+    """
+    Start and provision *vms* VMs or, in CI, set up the runner in their place.
+
+    None stands for as many as this computer takes.
+    """
     if _on_runner():
         set_up_runner()
     else:
-        start_vms(vms)
+        start_vms(vms or vm_count(this_computer(sys.platform)))
 
 
-def provide_machines() -> int:
+def provide_machines(_at_most: int | None) -> int:
     """
     Return how many machines are up, starting them first unless all are.
+
+    All of them, even when a suite has work for fewer: the next one may have more.
 
     Those set up by another version of this checkout's scripts are set up again.
     """
@@ -65,9 +69,10 @@ def provide_machines() -> int:
     if _on_runner():
         set_up_runner()
     else:
+        count = [str(len(machines))] if machines else []
         # Through mise, which fetches Lima.
         subprocess.run(
-            ["mise", "run", "start-test-machines", str(len(machines) or _DEFAULT_VMS)],
+            ["mise", "run", "start-test-machines", *count],
             cwd=PROJECT_ROOT,
             check=True,
         )
@@ -138,5 +143,5 @@ RUNTIME = Runtime(
             Capability.LOCAL_ZFS,
         },
     ),
-    provide_machines=provide_machines,
+    provide_workers=provide_machines,
 )

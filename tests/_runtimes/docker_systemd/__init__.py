@@ -35,6 +35,7 @@ from nbkp.remote.testkit.docker import (
 )
 from tests._runtimes import Capability, KeyPair, Runtime
 from tests._runtimes.shared.docker_images import provide_image_once
+from tests._runtimes.shared.docker_workers import provide_docker_workers
 from tests._runtimes.shared.local_volumes_container import run_pytest_in_container
 
 _SHARED = Path(__file__).resolve().parents[1] / "shared"
@@ -117,5 +118,5 @@ RUNTIME = Runtime(
     provides=frozenset(
         {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS, Capability.LOCAL_XFS},
     ),
-    provide_machines=None,
+    provide_workers=provide_docker_workers,
 )

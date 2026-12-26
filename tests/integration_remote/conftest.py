@@ -1,6 +1,5 @@
 """What makes this suite finish sooner: testing.md, "Parallel test execution"."""
 
-from collections.abc import Generator
 from itertools import chain
 
 import pytest
@@ -8,14 +7,11 @@ import pytest
 from tests._runtimes import selected_runtime
 from tests._runtimes.selected import runtime_of
 
-_MAX_WORKERS = 8
 
-
-@pytest.hookimpl(wrapper=True)
-def pytest_xdist_auto_num_workers(config: pytest.Config) -> Generator[None, int, int]:
-    """Cap `-n auto`: past 8, starting more containers costs more than they save."""
-    containers = min((yield), _MAX_WORKERS)
-    return runtime_of(selected_runtime(config)).worker_count(containers)
+@pytest.hookimpl(tryfirst=True)
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
+    """Set what `-n auto` means here."""
+    return runtime_of(selected_runtime(config)).worker_count()
 
 
 def pytest_configure(config: pytest.Config) -> None:

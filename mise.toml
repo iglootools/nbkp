@@ -168,7 +168,7 @@ description = "Check that the matrix in docs/test-runtimes.md is up to date (fix
 run = "uv run --no-sync iglootools-nbkp docs test-matrix --check"
 
 [tasks.start-test-machines]
-description = "Start and provision the VMs of the machine test runtime: one, or as many as given"
+description = "Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given"
 tools.lima = "2.3.1"
 run = "uv run --no-sync iglootools-nbkp test-runtime start"
 

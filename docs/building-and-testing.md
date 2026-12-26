@@ -94,7 +94,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
-| `mise run start-test-machines` | Start and provision the VMs of the machine test runtime: one, or as many as given |
+| `mise run start-test-machines` | Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
 | `mise run test-e2e` | Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime) |

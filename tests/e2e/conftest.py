@@ -12,7 +12,7 @@ _TESTS = 3
 @pytest.hookimpl(tryfirst=True)
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
     """Set what `-n auto` means here."""
-    return runtime_of(selected_runtime(config)).worker_count(containers=_TESTS)
+    return runtime_of(selected_runtime(config)).worker_count(at_most=_TESTS)
 
 
 def pytest_configure(config: pytest.Config) -> None:

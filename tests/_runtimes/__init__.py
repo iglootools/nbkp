@@ -104,18 +104,16 @@ class Runtime:
     so that a runtime cannot lose something and its tests skip without a word.
     """
 
-    provide_machines: Callable[[], int] | None
+    provide_workers: Callable[[int | None], int]
     """
-    Starts the machines the workers share out, and returns how many there are.
+    Returns how many workers can run, given how many the suite has work for, or None.
 
-    None when each worker starts containers of its own.
+    A machine has one set of volumes, which allows one test at a time: a runtime whose
+    workers share machines out starts those that are not up. It runs once, before the
+    workers do.
     """
 
-    def worker_count(self, containers: int) -> int:
-        """
-        Return the number of workers: *containers*, or one per machine.
-
-        A machine has one set of volumes, which allows one test at a time. This starts
-        the machines when they are not up: it runs once, before the workers do.
-        """
-        return containers if self.provide_machines is None else self.provide_machines()
+    def worker_count(self, *, at_most: int | None = None) -> int:
+        """Return the number of workers to run, *at_most* that many."""
+        available = self.provide_workers(at_most)
+        return available if at_most is None else min(available, at_most)

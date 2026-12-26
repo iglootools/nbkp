@@ -66,17 +66,14 @@ what each runtime provides.
 
 This section is about the Docker runtimes, mostly `docker-nosystemd`.
 
-The end-to-end suite runs with 3 workers, one per test, because each test starts
-several containers. Raise the count in
-[its conftest](../../tests/e2e/conftest.py) when adding a test.
+The end-to-end suite runs with 3 workers at most, one per test. Raise the count
+in [its conftest](../../tests/e2e/conftest.py) when adding a test.
 
 [The integration suite's conftest](../../tests/integration_remote/conftest.py)
 sets what makes it finish sooner:
 
-- **A worker per core, up to 8.** On a Mac with 12 cores, 12 workers took 29 s
-  and 8 took 22 s. On a CI runner, with 4 cores, 4 workers took 45 s, 8 took 62
-  s and 12 took 86 s. So measure on both before changing the count, and do not
-  set a fixed one.
+- **As many workers as the computer takes**, computed from its cores and
+  Docker's ([how](../test-runtimes.md#how-many-workers)).
 - **The tests marked `slow` start first**, and tests are handed out one at a
   time. Otherwise a worker ends on several slow ones while the others are done.
   Mark a test that takes seconds longer than most.

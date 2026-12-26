@@ -15,7 +15,7 @@ Two questions decide what a test run covers:
   - [Testcontainers and the Docker SDK](#testcontainers-and-the-docker-sdk)
 - [Axis 2: the scope](#axis-2-the-scope)
 - [Workarounds](#workarounds)
-- [How the runtimes scale](#how-the-runtimes-scale)
+- [How many workers](#how-many-workers)
 - [Adding a runtime](#adding-a-runtime)
   - [Candidates](#candidates)
 <!-- tocstop -->
@@ -72,7 +72,7 @@ mise run test-e2e --test-runtime machine              # one suite
 | Set up by | `provision-storage-host.sh` | `entrypoint.sh`, `setup-luks.sh` | `provision-storage-host.sh` |
 | Started with | [the Docker SDK](#testcontainers-and-the-docker-sdk) | [testcontainers](#testcontainers-and-the-docker-sdk) | Lima, or already running in CI |
 | Shared with | `nbkp demo seed --docker`, which starts the same containers | | |
-| Workers | one per core, up to 8 | the same | one per VM, one in CI |
+| [Workers](#how-many-workers) | 4 per 3 cores of Docker, and 2 per 3 cores of a Mac at most | the same | one per VM, one in CI |
 | Volumes | new for each run | new for each run | kept between runs |
 | Its files, in [tests/_runtimes/](../tests/_runtimes/) | `docker_systemd/`, which runs [the demo's containers](../nbkp/remote/testkit/) | `docker_nosystemd/` | `machine/` |
 
@@ -84,9 +84,10 @@ mise run test-e2e --test-runtime machine              # one suite
 decides whether Docker Desktop, Colima or another engine runs the containers
 ([how to switch](setup-development-environment.md)).
 
-**The first `machine` run starts four VMs**, in a minute or two, and leaves them
-running for the next one, which sets them up again when their scripts changed.
-`mise run start-test-machines 8` starts eight.
+**The first `machine` run starts
+[as many VMs as the computer takes](#how-many-workers)**, in a minute or two,
+and leaves them running for the next one, which sets them up again when their
+scripts changed. `mise run start-test-machines 4` starts four instead.
 `limactl stop nbkp-test-machine-0` stops the first, and
 `limactl delete --force nbkp-test-machine-0` removes it.
 
@@ -193,21 +194,47 @@ or in
 - **Replace a VM that does not start in 3 minutes.** Of several that start at
   once on a Mac, one sometimes never boots.
 
-## How the runtimes scale
+## How many workers
 
-Measured on 2026-12-25, in seconds, on a Mac with 12 cores (8 of them fast) and
-on CI runners with 4. The integration suite, once the images are built. Before
-the tests reused SSH connections, and the VM times leave out the native btrfs
-tests:
+[sizing.py](../tests/_runtimes/sizing.py) computes it from what the computer
+has, and takes the lowest of:
 
-| Workers | `docker-nosystemd`, Mac | `docker-nosystemd`, CI | `docker-systemd`, Mac | `docker-systemd`, CI | `machine`, a VM each, Mac |
-|---|---|---|---|---|---|
-| 1 | | | | | 94 |
-| 2 | 55 | | 54 | | 50 |
-| 4 | 37 | 45 | 40 | 54 | 29 |
-| 6 | 26 | 50 | | 55 | 24 |
-| 8 | 22 | 62 | 37 | 79 | 21 |
-| 12 | 29 | 86 | 47 | 87 | |
+| Limit | For | 12 cores and 64 GiB, a Mac | 4 cores, CI |
+|---|---|---|---|
+| 4 workers per 3 cores of Docker | containers | 16, or 8 when Docker has 6 cores | 5 |
+| 2 workers per 3 cores of the computer | containers on a Mac, and VMs | 8 | |
+| a VM per 8 GiB of memory | VMs | 8 | |
+
+**Docker having fewer cores than the computer is fine**, until it lowers the
+number of workers. The tests then warn, and say how many cores would be enough.
+
+**The CPU is what runs out.** The integration suite, in seconds, measured on
+2026-12-26:
+
+| Workers | Mac, Docker with 12 cores | Mac, Colima with 6 cores | CI, `docker-systemd` | CI, `docker-nosystemd` |
+|---|---|---|---|---|
+| 2 | | | 86 | 88 |
+| 3 | | 37 | 66 | 68 |
+| 4 | 31 to 37 | | 57 | 54 |
+| 5 | | | 54 | 48 |
+| 6 | 28 | 24 | 53 | 47 |
+| 8 | 26 to 28 | 25 | 59 | 48 |
+| 12 | 33 | | | |
+
+- **On a Mac, outside Docker.** With 12 cores, 4 workers keep 56% of the CPU
+  busy, 8 keep 91% and 12 keep 96%, while Docker's is at 22%, 39% and 54%. A
+  worker costs about 1.7 cores, of which 0.6 in Docker: the rest is pytest, ssh
+  and rsync.
+- **On Linux, a worker costs less**: 4 workers keep half of 4 cores busy.
+- **Too many workers also break tests**: one failed with 12 on the Mac, and one
+  with 8 in CI.
+- **Memory does not run out**: 12 workers left 6 of Docker's 8 GiB free.
+
+So measure on both before changing a ratio.
+
+VMs on the same Mac, a worker each, measured on 2026-12-25, before the tests
+reused SSH connections: 94 s with 1, 50 s with 2, 29 s with 4, 24 s with 6 and
+21 s with 8.
 
 VMs in CI, with the end-to-end tests too, before the runner took their place:
 
@@ -218,11 +245,7 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
 | 4 | 177 | 125 | 302 |
 | 6 | 247 | 119 | 366 |
 
-- **Run a container runtime with a worker per core, up to 8.** Past that,
-  starting more containers costs more than they save.
-- **Create up to 8 VMs on a Mac**, where they take about a minute to create and
-  stay for the next run.
-- **Create none in CI**, where the runner is a VM with systemd already. Those
+- **Create no VM in CI**, where the runner is a VM with systemd already. Those
   above ran inside it, with QEMU. Provisioning the runner itself takes about 50
   s, and the integration suite then runs in 136 s with one worker, reusing SSH
   connections.

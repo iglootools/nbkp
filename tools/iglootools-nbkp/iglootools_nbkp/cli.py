@@ -61,9 +61,13 @@ def _test_runtime() -> None:
 @runtime_app.command("start")
 def start(
     vms: Annotated[
-        int,
-        typer.Argument(min=1, help="How many VMs: the tests run a worker on each."),
-    ] = 1,
+        int | None,
+        typer.Argument(
+            min=1,
+            help="How many VMs: the tests run a worker on each. By default, as many as"
+            " this computer's cores and memory allow.",
+        ),
+    ] = None,
 ) -> None:
     """
     Start and provision the machines of the `machine` test runtime.
