@@ -13,11 +13,11 @@ class MountObservation:
 
     Fields mirror the runtime-state subset of ``MountCapabilities``.
     Preflight checks can use these values instead of re-probing device
-    presence, LUKS unlock, and mount state via SSH.
+    presence, unlock, and mount state via SSH.
     """
 
     device_present: bool | None = None
-    luks_unlocked: bool | None = None
+    unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None
@@ -36,14 +36,14 @@ def build_mount_observations(
     Build mount observations from lifecycle results for preflight reuse.
 
     The lifecycle already records the runtime state it observed on each
-    ``MountResult`` (device present, LUKS unlocked, mounted, effective path),
+    ``MountResult`` (device present, unlocked, mounted, effective path),
     so this is a direct projection — no re-derivation from failure reasons.
     ``UNREACHABLE`` results yield no observation (nothing was learned).
     """
     return {
         result.volume_slug: MountObservation(
             device_present=result.device_present,
-            luks_unlocked=result.luks_unlocked,
+            unlocked=result.unlocked,
             mounted=result.mounted,
             cleartext_device=result.cleartext_device,
             effective_path=result.effective_path,

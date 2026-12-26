@@ -28,7 +28,7 @@ class MountFailureKind(enum.StrEnum):
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
     NOT_AUTHORIZED = enum.auto()
-    UDISKS_NOT_AVAILABLE = enum.auto()
+    TOOL_NOT_AVAILABLE = enum.auto()
     PROBE_FAILED = enum.auto()
     """A read-only probe (e.g. ``lsblk``) failed, so the device state is
     unknown — distinct from "locked" or "not mounted"."""
@@ -40,10 +40,10 @@ class UmountFailureKind(enum.StrEnum):
 
     UNMOUNT_FAILED = enum.auto()
     LOCK_FAILED = enum.auto()
-    """Unmounted (or not mounted) but the LUKS container is still unlocked."""
+    """Unmounted (or not mounted) but still unlocked."""
     NOT_AUTHORIZED = enum.auto()
     """polkit refused the unmount or lock: no rule grants it."""
-    UDISKS_NOT_AVAILABLE = enum.auto()
+    TOOL_NOT_AVAILABLE = enum.auto()
     PROBE_FAILED = enum.auto()
     UNREACHABLE = enum.auto()
     """The host stopped answering, so a drive may be left mounted or unlocked."""
@@ -52,7 +52,7 @@ class UmountFailureKind(enum.StrEnum):
 
 
 class LifecycleStep(enum.StrEnum):
-    """A ``udisksctl`` step of the mount lifecycle."""
+    """A step of the mount lifecycle."""
 
     UNLOCK = enum.auto()
     MOUNT = enum.auto()
@@ -70,13 +70,15 @@ class LifecycleFailure:
     """
 
     step: LifecycleStep | None = None
-    """The udisks step that failed."""
+    """The step that failed."""
     exit_code: int | None = None
     """Exit status of the failed command."""
     message: str | None = None
     """The failed command's stderr, or the error's first line."""
     command: str | None = None
     """A probe that failed (``lsblk``, ``findmnt``), or a tool not installed."""
+    tool: str | None = None
+    """What the engine mounts with, when the host lacks a part of it."""
     device_uuid: str | None = None
     passphrase_id: str | None = None
     credential_error: CredentialError | None = None
@@ -89,7 +91,7 @@ class LifecycleFailure:
 # because polkit can refuse at either the unlock or the mount step; the
 # column that is actually ``False`` is the one that failed, so including it
 # in both colours only the failed cell.
-LUKS_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
+UNLOCK_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
         MountFailureKind.UNLOCK_FAILED,
@@ -136,7 +138,7 @@ class MountResult:
     failure_reason: MountFailureKind | None = None
     failure: LifecycleFailure | None = None
     device_present: bool | None = None
-    luks_unlocked: bool | None = None
+    unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None

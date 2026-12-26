@@ -216,7 +216,7 @@ class TestMountVolume:
         result = _mount(_unencrypted_vol(), run)
         assert result.success
         assert result.mounted is True
-        assert result.luks_unlocked is None
+        assert result.unlocked is None
         assert result.effective_path == "/mnt/usb"
         assert run.commands_starting_with("udisksctl") == [
             [
@@ -244,7 +244,7 @@ class TestMountVolume:
         )
         result = _mount(_encrypted_vol(), run, passphrase="secret")
         assert result.success
-        assert result.luks_unlocked is True
+        assert result.unlocked is True
         assert result.mounted is True
         assert result.cleartext_device == _CLEARTEXT
         assert result.effective_path == "/mnt/encrypted"
@@ -290,7 +290,7 @@ class TestMountVolume:
         result = _mount(_encrypted_vol(), run)
         assert not result.success
         assert result.failure_reason == MountFailureKind.UNLOCK_FAILED
-        assert result.luks_unlocked is False
+        assert result.unlocked is False
         assert result.failure == LifecycleFailure(
             step=LifecycleStep.UNLOCK,
             exit_code=1,
@@ -366,14 +366,14 @@ class TestMountVolume:
             (
                 127,
                 "udisksctl: command not found",
-                MountFailureKind.UDISKS_NOT_AVAILABLE,
+                MountFailureKind.TOOL_NOT_AVAILABLE,
             ),
             # Verbatim dash output (`sh -c`, as on a Debian host) for a missing
             # binary, captured with exit code 127.
             (
                 127,
                 "sh: 1: udisksctl: not found",
-                MountFailureKind.UDISKS_NOT_AVAILABLE,
+                MountFailureKind.TOOL_NOT_AVAILABLE,
             ),
             # Verbatim udisksctl 2.10.1 (Debian 13) output, exit code 1, with
             # the system D-Bus daemon stopped.
@@ -383,7 +383,7 @@ class TestMountVolume:
                     "Error connecting to the udisks daemon: Could not connect:"
                     " Connection refused"
                 ),
-                MountFailureKind.UDISKS_NOT_AVAILABLE,
+                MountFailureKind.TOOL_NOT_AVAILABLE,
             ),
         ],
         ids=["polkit-denied", "bash-missing", "dash-missing", "daemon-unreachable"],
@@ -471,7 +471,7 @@ class TestMountVolume:
         assert not result.success
         assert result.failure_reason == MountFailureKind.PASSPHRASE_NOT_AVAILABLE
         assert result.device_present is True
-        assert result.luks_unlocked is False
+        assert result.unlocked is False
         assert _udisks_steps(run) == []
 
     def test_failed_lsblk_probe_is_not_locked(self) -> None:
@@ -486,15 +486,15 @@ class TestMountVolume:
         # No unlock attempted on a guess.
         assert _udisks_steps(run) == []
 
-    def test_missing_local_tool_is_udisks_not_available(self) -> None:
+    def test_missing_local_tool_is_tool_not_available(self) -> None:
         """Locally, FileNotFoundError is a missing tool, not an unreachable host."""
         run = FakeCommandRunner().on(
             "lsblk",
             returns=FileNotFoundError(2, "No such file", "lsblk"),
         )
         result = _mount(_encrypted_vol(), run)
-        assert result.failure_reason == MountFailureKind.UDISKS_NOT_AVAILABLE
-        assert result.failure == LifecycleFailure(command="lsblk")
+        assert result.failure_reason == MountFailureKind.TOOL_NOT_AVAILABLE
+        assert result.failure == LifecycleFailure(tool="udisks2", command="lsblk")
 
     def test_missing_local_udevadm_fails_the_mount(self) -> None:
         """Settling is not skipped silently: without udevadm the race stays open."""
@@ -503,8 +503,8 @@ class TestMountVolume:
             returns=FileNotFoundError(2, "No such file", "udevadm"),
         )
         result = _mount(_encrypted_vol(), run)
-        assert result.failure_reason == MountFailureKind.UDISKS_NOT_AVAILABLE
-        assert result.failure == LifecycleFailure(command="udevadm")
+        assert result.failure_reason == MountFailureKind.TOOL_NOT_AVAILABLE
+        assert result.failure == LifecycleFailure(tool="udisks2", command="udevadm")
         assert _udisks_steps(run) == []
 
     def test_remote_udevadm_not_found_is_a_probe_failure(self) -> None:
@@ -636,7 +636,7 @@ class TestUmountVolume:
             (
                 "unmount",
                 "bash: udisksctl: command not found",
-                UmountFailureKind.UDISKS_NOT_AVAILABLE,
+                UmountFailureKind.TOOL_NOT_AVAILABLE,
             ),
         ],
     )
@@ -670,8 +670,8 @@ class TestUmountVolume:
         )
         result = _umount(_unencrypted_vol(), run)
         assert not result.success
-        assert result.failure_reason == UmountFailureKind.UDISKS_NOT_AVAILABLE
-        assert result.failure == LifecycleFailure(command="findmnt")
+        assert result.failure_reason == UmountFailureKind.TOOL_NOT_AVAILABLE
+        assert result.failure == LifecycleFailure(tool="udisks2", command="findmnt")
 
     def test_failed_probe_is_reported_not_skipped(self) -> None:
         """A failed lsblk must not be read as "locked" and skip the lock."""

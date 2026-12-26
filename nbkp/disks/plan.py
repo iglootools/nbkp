@@ -112,7 +112,7 @@ def _mount_actions(
             return (
                 *(
                     (MountAction.UNLOCK,)
-                    if engine_of(mount).encrypted and caps.luks_unlocked is not True
+                    if engine_of(mount).encrypted and caps.unlocked is not True
                     else ()
                 ),
                 MountAction.MOUNT,
@@ -127,7 +127,7 @@ def _umount_actions(
         *([MountAction.UNMOUNT] if caps.mounted is True else []),
         *(
             [MountAction.LOCK]
-            if engine_of(mount).encrypted and caps.luks_unlocked is True
+            if engine_of(mount).encrypted and caps.unlocked is True
             else []
         ),
     )
@@ -176,8 +176,7 @@ def _state_unknown(mount: MountConfig, caps: MountCapabilities) -> bool:
     and a plan built on it would read ``None`` as "not mounted".
     """
     return caps.device_present is not False and (
-        caps.mounted is None
-        or (engine_of(mount).encrypted and caps.luks_unlocked is None)
+        caps.mounted is None or (engine_of(mount).encrypted and caps.unlocked is None)
     )
 
 

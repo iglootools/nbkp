@@ -212,7 +212,7 @@ def check_data(
                 btrfs_user_subvol_rm=False,
                 mount=MountCapabilities(
                     device_present=True,
-                    luks_unlocked=False,
+                    unlocked=False,
                     mounted=False,
                 ),
             ),

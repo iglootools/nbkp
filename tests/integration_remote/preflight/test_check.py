@@ -572,7 +572,7 @@ class TestMountCapabilities:
             caps = diag.capabilities
             assert caps.mount is not None
             assert caps.mount.device_present is True
-            assert caps.mount.luks_unlocked is True
+            assert caps.mount.unlocked is True
             assert caps.mount.mounted is True
         finally:
             umount_volume(remote_encrypted_volume, mount_config, resolved)

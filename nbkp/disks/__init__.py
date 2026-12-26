@@ -28,10 +28,10 @@ from nbkp.disks.session import (
 from nbkp.disks.severity import (
     any_umount_fatal,
     device_fail_severity,
-    luks_fail_severity,
     mount_result_severity,
     mounted_fail_severity,
     umount_result_severity,
+    unlocked_fail_severity,
 )
 from nbkp.disks.status import (
     ProbeEndFn,
@@ -107,7 +107,6 @@ __all__ = [
     "format_volume_name",
     "generate_auth_rules",
     "generate_polkit_rules",
-    "luks_fail_severity",
     "managed_mount",
     "managed_session",
     "managed_volumes",
@@ -123,4 +122,5 @@ __all__ = [
     "umount_result_severity",
     "umount_volumes",
     "unknown_volume_names",
+    "unlocked_fail_severity",
 ]

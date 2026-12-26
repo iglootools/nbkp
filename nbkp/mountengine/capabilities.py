@@ -45,7 +45,7 @@ class MountCapabilities(BaseModel):
 
     # Runtime mount state (probed during observation)
     device_present: bool | None = None
-    luks_unlocked: bool | None = None
+    unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None

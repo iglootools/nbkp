@@ -34,8 +34,8 @@ class MountStatusData(Protocol):
         ...
 
     @property
-    def luks_unlocked(self) -> bool | None:
-        """Return whether the LUKS container is unlocked; None when unknown."""
+    def unlocked(self) -> bool | None:
+        """Return whether the volume is unlocked; None when unknown."""
         ...
 
     @property

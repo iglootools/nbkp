@@ -65,6 +65,9 @@ from nbkp.remote.errors import (
     ssh_connection_errors,
 )
 
+# What the failures name when a program or the daemon it needs is missing.
+_TOOL = "udisks2"
+
 # stderr fragments emitted by udisks/polkit when authorization is refused
 # under ``--no-user-interaction`` (no active session, no polkit rule).
 _NOT_AUTHORIZED_SIGNATURES = (
@@ -174,7 +177,7 @@ def _classify_udisks_failure[K: (MountFailureKind, UmountFailureKind)](
 
     A polkit refusal (``--no-user-interaction`` with no rule) maps to
     ``NOT_AUTHORIZED`` so the operator is sent to ``disks setup-auth``; a
-    missing daemon/binary maps to ``UDISKS_NOT_AVAILABLE``; anything else is
+    missing daemon/binary maps to ``TOOL_NOT_AVAILABLE``; anything else is
     the stage-specific ``failed`` reason. Mount and umount steps are classified
     alike: both kinds of failure enum hold those two members.
     """
@@ -186,7 +189,7 @@ def _classify_udisks_failure[K: (MountFailureKind, UmountFailureKind)](
     if any(sig in lowered for sig in _NOT_AUTHORIZED_SIGNATURES):
         return kind(kind.NOT_AUTHORIZED), failure
     elif any(sig in lowered for sig in _UDISKS_UNAVAILABLE_SIGNATURES):
-        return kind(kind.UDISKS_NOT_AVAILABLE), failure
+        return kind(kind.TOOL_NOT_AVAILABLE), replace(failure, tool=_TOOL)
     else:
         return failed, failure
 
@@ -217,7 +220,7 @@ def _connection_failure(
     """``(tool_missing, failure)`` for an error caught as a connection failure."""
     match missing_local_tool(volume, error):
         case str() as tool:
-            return True, LifecycleFailure(command=tool)
+            return True, LifecycleFailure(tool=_TOOL, command=tool)
         case None:
             return False, LifecycleFailure(message=describe_error(error))
 
@@ -334,7 +337,7 @@ def mount_volume(
             volume_slug=volume.slug,
             success=False,
             failure_reason=(
-                MountFailureKind.UDISKS_NOT_AVAILABLE
+                MountFailureKind.TOOL_NOT_AVAILABLE
                 if tool_missing
                 else MountFailureKind.UNREACHABLE
             ),
@@ -442,7 +445,7 @@ def _unlock_failure(
         failure_reason=reason,
         failure=failure,
         device_present=True,
-        luks_unlocked=False,
+        unlocked=False,
     )
 
 
@@ -523,7 +526,7 @@ def _mount_device(
         volume_slug=volume.slug,
         success=True,
         device_present=True,
-        luks_unlocked=True if encrypted else None,
+        unlocked=True if encrypted else None,
         cleartext_device=device if encrypted else None,
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
@@ -606,7 +609,7 @@ def umount_volume(
             volume_slug=volume.slug,
             success=False,
             failure_reason=(
-                UmountFailureKind.UDISKS_NOT_AVAILABLE
+                UmountFailureKind.TOOL_NOT_AVAILABLE
                 if tool_missing
                 else UmountFailureKind.UNREACHABLE
             ),
