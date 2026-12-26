@@ -8,6 +8,7 @@ first config and run it.
 **On this page**
 
 - [System Requirements](#system-requirements)
+- [Windows, in WSL2](#windows-in-wsl2)
 - [Install with uv](#install-with-uv)
   - [Optional Extras](#optional-extras)
 - [Shell Completion](#shell-completion)
@@ -36,6 +37,43 @@ first config and run it.
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the
 [rationale for targeting the latest stable Python](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#target-the-latest-stable-python-unless-others-install-the-package-1).
+
+## Windows, in WSL2
+
+nbkp does not run on Windows itself, but it runs in
+[WSL2](https://learn.microsoft.com/windows/wsl/install), the Linux that Windows
+can run. **This is experimental.** The maintainer has no Windows computer and
+does not use nbkp there. Only automated tests do, once a week in CI, so
+[keep another copy of your data](features.md#production-readiness).
+
+Install Ubuntu in WSL2, then nbkp in Ubuntu as on any Linux. Before the first
+backup, let WSL keep file permissions on Windows drives. Add this to
+`/etc/wsl.conf` in Ubuntu:
+
+```ini
+[automount]
+options = "metadata"
+```
+
+Then run `wsl --shutdown` in PowerShell, and open Ubuntu again.
+
+**Without it, hard-link snapshots on a Windows drive take the space of a full
+copy each**: rsync finds other permissions than it set, and copies every file
+again. nbkp does not warn about it. Permissions are lost too.
+
+What to expect:
+
+- **Windows drives are under `/mnt`**: `C:` is `/mnt/c`. Use hard-link snapshots
+  there, or none. btrfs and reflink snapshots need a Linux filesystem.
+- **WSL2 has no ZFS**, so ZFS snapshots work only on a remote host.
+- **USB drives are not tested.** WSL2 sees one with a Linux filesystem or LUKS
+  only once it is
+  [attached with usbipd](https://learn.microsoft.com/windows/wsl/connect-usb).
+- **Scheduled runs are not tested**, nor are secrets from the
+  [system keyring](usage.md#set-up-credentials).
+
+If you use it, whether it works or not,
+[a report helps](features.md#help-make-a-feature-production-ready).
 
 ## Install with uv
 
