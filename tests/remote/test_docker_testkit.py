@@ -16,6 +16,8 @@ from nbkp.remote.testkit.docker import (
 )
 from nbkp.remote.testkit.errors import DockerError, DockerErrorKind
 
+_PUBLIC_KEY = "ssh-ed25519 AAAA nbkp-demo\n"
+
 
 @pytest.fixture
 def docker_client() -> MagicMock:
@@ -31,8 +33,8 @@ class TestStartContainer:
     @pytest.mark.parametrize(
         "spec",
         [
-            storage_container_spec(Path("id.pub")),
-            bastion_container_spec(Path("id.pub")),
+            storage_container_spec(_PUBLIC_KEY),
+            bastion_container_spec(_PUBLIC_KEY),
         ],
         ids=["storage", "bastion"],
     )
@@ -52,7 +54,7 @@ class TestStartContainer:
         assert ports == {"22/tcp": ("127.0.0.1", 0)}
 
     def test_runs_the_spec(self, docker_client: MagicMock) -> None:
-        spec = storage_container_spec(Path("id.pub"), luks_enabled=True)
+        spec = storage_container_spec(_PUBLIC_KEY, luks_enabled=True)
         with patch(
             "nbkp.remote.testkit.docker.dockerlib.from_env",
             return_value=docker_client,
@@ -63,10 +65,7 @@ class TestStartContainer:
         assert run["privileged"] is True
         assert run["environment"]["NBKP_LUKS_ENABLED"] == "1"
         assert run["volumes"]["/dev"] == {"bind": "/dev", "mode": "rw"}
-        assert run["volumes"]["id.pub"] == {
-            "bind": "/mnt/ssh-authorized-keys",
-            "mode": "ro",
-        }
+        assert run["environment"]["NBKP_AUTHORIZED_KEY"] == _PUBLIC_KEY
         docker_client.networks.get.return_value.connect.assert_called_once_with(
             docker_client.containers.run.return_value,
             aliases=["backup-server"],

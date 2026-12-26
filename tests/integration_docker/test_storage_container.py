@@ -32,7 +32,7 @@ def test_luks_set_up_at_startup_is_ready_for_udisks(
     SSH.
     """
     spec = storage_container_spec(
-        ssh_key_pair[1],
+        ssh_key_pair[1].read_text(),
         luks_mapper_name=f"test-enc-{uuid.uuid4().hex[:12]}",
         luks_enabled=True,
     )

@@ -10,8 +10,10 @@ so a fresh unlock always succeeds after a prior test's lock.
 
 import contextlib
 import fcntl
+import os
 import shlex
 import shutil
+import sys
 import tempfile
 import uuid
 from collections.abc import Generator
@@ -155,6 +157,23 @@ def ssh_key_pair() -> Generator[tuple[Path, Path]]:
 _TEST_IMAGE_TAG = "nbkp-test-server:latest"
 
 
+def _set_docker_socket_for_cleanup() -> None:
+    """
+    Let testcontainers start its cleanup container on Colima.
+
+    That container removes the test containers if the run is killed. To do so, it
+    needs Docker's socket, a file testcontainers shares with it. On a Mac, Docker runs
+    in a Linux VM, so the file has one path on the Mac and another in the VM.
+    testcontainers gives the Mac's path, which Colima cannot find, and no test starts.
+    So give it the path in the VM, which works on Docker Desktop too.
+    """
+    if sys.platform == "darwin":
+        os.environ.setdefault(
+            "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE",
+            "/var/run/docker.sock",
+        )
+
+
 @pytest.fixture(scope="session")
 def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> str:
     # Every container fixture starts from this image, so this is where a Docker
@@ -163,6 +182,7 @@ def docker_image(tmp_path_factory: pytest.TempPathFactory, worker_id: str) -> st
     # that tested nothing. Probing here, not at import, also spares the unit
     # suite, which loads this plugin too, a ping of the daemon.
     check_docker()
+    _set_docker_socket_for_cleanup()
     # xdist instantiates session fixtures once per worker, and concurrent builds
     # of one tag race inside the Docker daemon ("already exists, but accessing it
     # also failed"). So the first worker builds, under a lock, and the others wait
@@ -256,7 +276,10 @@ def docker_container(
     private_key, public_key = ssh_key_pair
     container = _start_test_container(
         docker_image,
-        storage_container_spec(public_key, luks_mapper_name=luks_mapper_name),
+        storage_container_spec(
+            public_key.read_text(),
+            luks_mapper_name=luks_mapper_name,
+        ),
         docker_network,
         # The alias the bastion reaches it by.
         aliases=["backup-server"],
@@ -322,7 +345,7 @@ def bastion_container(
     private_key, public_key = ssh_key_pair
     container = _start_test_container(
         docker_image,
-        bastion_container_spec(public_key),
+        bastion_container_spec(public_key.read_text()),
         docker_network,
     )
 
