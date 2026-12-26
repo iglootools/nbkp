@@ -45,6 +45,7 @@ from nbkp.remote.probes import (
     check_directory_exists,
     check_directory_writable,
     check_endpoint_sentinel,
+    check_file_executable,
     read_symlink,
 )
 
@@ -103,6 +104,7 @@ def observe_destination_endpoint(
     resolved_endpoints: ResolvedEndpoints,
     *,
     host_tools: HostToolCapabilities,
+    compares_permissions: bool = False,
     run: VolumeCommandRunner = run_on_volume,
 ) -> DestinationEndpointDiagnostics:
     """
@@ -110,7 +112,9 @@ def observe_destination_endpoint(
 
     Looks for the destination sentinel and whether the directory is writable, and,
     per snapshot mode, the staging directory, snapshot directories, ``latest``
-    symlink and whether the latest btrfs snapshot is read-only. *capabilities* and
+    symlink, whether the latest btrfs snapshot is read-only, and whether the
+    filesystem of hard-link snapshots keeps permissions, when the sync that fills them
+    *compares_permissions*. *capabilities* and
     *host_tools* skip the probes the volume or its host cannot answer. When the
     sentinel's presence cannot be told, nothing else is probed.
     """
@@ -144,6 +148,19 @@ def observe_destination_endpoint(
         resolved_endpoints,
         host_tools=host_tools,
         run=run,
+    )
+
+    sentinel_executable = (
+        check_file_executable(
+            volume,
+            f"{dst_ep}/{DESTINATION_SENTINEL}",
+            resolved_endpoints,
+            run=run,
+        )
+        if endpoint.snapshot_mode == "hard-link"
+        and sentinel_exists
+        and compares_permissions
+        else None
     )
 
     return DestinationEndpointDiagnostics(
@@ -185,6 +202,7 @@ def observe_destination_endpoint(
             and latest.snapshot is not None
             else None
         ),
+        sentinel_executable=sentinel_executable,
     )
 
 

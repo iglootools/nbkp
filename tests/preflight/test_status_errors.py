@@ -20,6 +20,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncEndpoint,
 )
+from nbkp.config.protocol import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
 from nbkp.policy import Strictness
 from nbkp.preflight.endpoint_checks import (
@@ -535,6 +536,80 @@ class TestLatestSnapshotReadOnly:
             [],
             True,
         )
+
+
+class TestPermissionsNotKept:
+    """An executable sentinel means that the filesystem keeps no permissions."""
+
+    def _observe(
+        self,
+        run: FakeCommandRunner,
+        *,
+        engine: SnapshotEngine = "hard-link",
+        compares_permissions: bool = True,
+    ) -> DestinationEndpointDiagnostics:
+        vol, resolved = _remote_volume()
+        return observe_destination_endpoint(
+            SyncEndpoint(
+                slug="ep",
+                volume="data",
+                snapshots=SnapshotsConfig(engine=engine),
+            ),
+            vol,
+            _BTRFS_CAPS,
+            resolved,
+            host_tools=_TOOLS,
+            compares_permissions=compares_permissions,
+            run=run.on("readlink", returns=completed(0, "/dev/null\n")),
+        )
+
+    @pytest.mark.parametrize(("returncode", "executable"), [(0, True), (1, False)])
+    def test_probes_the_sentinel(self, returncode: int, *, executable: bool) -> None:
+        run = FakeCommandRunner().on("test", "-x", returns=completed(returncode))
+        assert self._observe(run).sentinel_executable is executable
+        assert run.commands_starting_with("test", "-x") == [
+            ["test", "-x", "/data/.nbkp-dst"],
+        ]
+
+    def test_not_probed_when_it_would_not_matter(self) -> None:
+        run = FakeCommandRunner()
+        assert self._observe(run, engine="btrfs").sentinel_executable is None
+        ignoring = self._observe(run, compares_permissions=False)
+        assert ignoring.sentinel_executable is None
+        assert run.commands_starting_with("test", "-x") == []
+
+    @pytest.mark.parametrize(
+        ("executable", "warnings"),
+        [
+            (True, [DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT]),
+            (False, []),
+            (None, []),
+        ],
+    )
+    def test_it_is_a_warning_not_an_error(
+        self,
+        *,
+        executable: bool | None,
+        warnings: list[DestinationEndpointWarningKind],
+    ) -> None:
+        vol_status = VolumeStatus(
+            slug="dst",
+            config=LocalVolume(slug="dst", path="/mnt/dst"),
+            ssh_endpoint_status=_ssh(SshEndpointDiagnostics(host_tools=_TOOLS)),
+            diagnostics=VolumeDiagnostics(capabilities=_BTRFS_CAPS),
+            errors=[],
+        )
+        status = DestinationEndpointStatus.from_diagnostics(
+            SyncEndpoint(slug="ep", volume="dst"),
+            vol_status,
+            DestinationEndpointDiagnostics(
+                endpoint_slug="ep",
+                sentinel_exists=True,
+                endpoint_writable=True,
+                sentinel_executable=executable,
+            ),
+        )
+        assert (status.warnings, status.errors, status.active) == (warnings, [], True)
 
 
 class TestFsTypeUnknown:

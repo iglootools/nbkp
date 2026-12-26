@@ -5,6 +5,8 @@ Filesystem support, snapshot directories, and the ``latest`` symlink on either s
 sync.
 """
 
+from functools import partial
+
 from nbkp.config import (
     Config,
     LocalVolume,
@@ -837,6 +839,68 @@ LATEST_SNAPSHOT_WRITABLE = Scenario(
     syncs=(sync_from_laptop("latest-snapshot-writable", "dst-latest-writable"),),
 )
 
+
+def _permissions_status(
+    config: Config,
+    shared: SharedStatuses,
+    sync: str,
+    volume: str,
+) -> ScenarioStatuses:
+    """Return a warning on an active endpoint, so the sync stays active."""
+    status = volume_status(config, volume, LOCALHOST_SSH_STATUS_BTRFS, healthy_caps())
+    slug = f"dst-{volume}"
+    return ScenarioStatuses(
+        volumes=(status,),
+        syncs=(
+            SyncStatus(
+                slug=sync,
+                config=config.syncs[sync],
+                source_endpoint_status=active_src_ep_status(
+                    LAPTOP_SRC,
+                    shared.laptop_active,
+                ),
+                destination_endpoint_status=DestinationEndpointStatus(
+                    endpoint_slug=slug,
+                    volume_status=status,
+                    diagnostics=DestinationEndpointDiagnostics(
+                        endpoint_slug=slug,
+                        sentinel_exists=True,
+                        endpoint_writable=True,
+                        snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
+                        latest=_LATEST_DEVNULL,
+                        sentinel_executable=True,
+                    ),
+                    errors=[],
+                    warnings=[DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT],
+                ),
+                errors=[],
+            ),
+        ),
+    )
+
+
+def _permissions_scenario(
+    sync: str,
+    volume: str,
+    path: str,
+) -> Scenario:
+    return Scenario(
+        statuses=partial(
+            _permissions_status,
+            sync=sync,
+            volume=volume,
+        ),
+        volumes=(LocalVolume(slug=volume, path=path),),
+        sync_endpoints=(_hard_link_endpoint(f"dst-{volume}", volume),),
+        syncs=(sync_from_laptop(sync, f"dst-{volume}"),),
+    )
+
+
+PERMISSIONS_NOT_KEPT = _permissions_scenario(
+    "permissions-not-kept",
+    "ntfs-drive",
+    "/mnt/ntfs-drive",
+)
 
 LATEST_UNREADABLE = Scenario(
     statuses=_latest_unreadable_statuses,

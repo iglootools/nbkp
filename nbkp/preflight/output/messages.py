@@ -85,6 +85,9 @@ _DESTINATION_ENDPOINT_WARNING: dict[DestinationEndpointWarningKind, str] = {
     DestinationEndpointWarningKind.LATEST_SNAPSHOT_WRITABLE: (
         f"the snapshot {LATEST_LINK} points to is not read-only"
     ),
+    DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT: (
+        "the filesystem keeps no permissions, so each snapshot is a full copy"
+    ),
 }
 
 _SYNC: dict[SyncErrorKind, str] = {
