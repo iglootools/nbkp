@@ -8,7 +8,8 @@
 ![License](https://img.shields.io/github/license/iglootools/nbkp)
 ![CI Status](https://github.com/iglootools/nbkp/actions/workflows/preflight.yml/badge.svg?branch=main)
 
-A backup tool for people and data on the move, on Linux and macOS.
+A backup tool for people and data on the move, on Linux and macOS, and
+experimentally on Windows through WSL2.
 
 Your laptop travels, drives get unplugged, the home server is only there when
 you are home, and part of what you own lives on GitHub, in a database or in the
@@ -168,9 +169,9 @@ If you need server-to-server replication:
 
 ## Known Limitations
 
-- No Windows support -- Haven't used it for decades, so no idea whether Cygwin
-  is still a thing, if WSL could work, or if there is a completely different
-  rsync-like ecosystem that's the preferred way of performing backups.
+- Windows only through WSL2, and experimental -- the maintainer does not use
+  Windows, so nbkp is tested there in CI only, never in real life. See
+  [Windows, in WSL2](docs/installation.md#windows-in-wsl2).
 - Snapshot destinations on a remote macOS host are not supported -- nbkp expects
   a remote host to run GNU coreutils, and BSD `stat` cannot name the filesystem
   type, so preflight rejects snapshot destinations of any kind there

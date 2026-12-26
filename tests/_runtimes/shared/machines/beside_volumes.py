@@ -8,7 +8,7 @@ import tarfile
 import tomllib
 from pathlib import Path
 
-from tests._runtimes.machine.state import PROJECT_ROOT, MachineState
+from tests._runtimes.shared.machines.state import PROJECT_ROOT, MachineState
 
 _RUN_PYTEST = Path(__file__).resolve().parent / "run-pytest.sh"
 
