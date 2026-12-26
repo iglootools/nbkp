@@ -14,10 +14,13 @@ from nbkp.disks.output import (
     mount_failure_detail,
     mount_result_json,
     mount_state_icon,
+    umount_detail,
     umount_failure_detail,
     umount_failure_warning,
+    umount_result_json,
     volume_status_json,
 )
+from nbkp.disks.restore import KeepReason
 from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -370,6 +373,27 @@ class TestMountFailureDetail:
             "message": "Credential command failed (exit 1): pass show usb",
             "credential_error": CredentialErrorKind.COMMAND_FAILED,
         }
+
+
+class TestUmountDetail:
+    @pytest.mark.parametrize(
+        ("kept", "detail"),
+        [
+            (KeepReason.FOUND_MOUNTED, "left mounted, as it was before"),
+            (KeepReason.FOUND_UNLOCKED, "left unlocked, as it was before"),
+            (KeepReason.UMOUNT_NEVER, "left mounted: its umount policy is never"),
+            (KeepReason.NOT_TOUCHED, "nothing to undo"),
+        ],
+    )
+    def test_says_why_a_volume_was_kept(self, kept: KeepReason, detail: str) -> None:
+        result = UmountResult("v", success=True, kept=kept)
+        assert umount_detail(result) == detail
+        assert umount_result_json(result) == {"kept": kept, "detail": detail}
+
+    def test_a_plain_umount_has_nothing_to_say(self) -> None:
+        result = UmountResult("v", success=True)
+        assert umount_detail(result) is None
+        assert umount_result_json(result) == {}
 
 
 class TestUmountFailureDetail:

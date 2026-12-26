@@ -18,7 +18,7 @@ from nbkp.cliwiring.errors import exit_on_error
 from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config
+from nbkp.config import Config, UmountPolicy
 from nbkp.credentials import CredentialFn, CredentialPrefetch, build_credential_fn
 from nbkp.disks import (
     MountedSession,
@@ -183,7 +183,7 @@ def managed_session_or_exit(
     runtime: Runtime,
     writes: bool,
     mount: bool,
-    umount: bool,
+    umount: UmountPolicy | None,
     output_format: OutputFormat,
 ) -> Generator[MountedSession]:
     """
@@ -217,7 +217,7 @@ def managed_mount_or_exit(
     runtime: Runtime,
     writes: bool,
     mount: bool = True,
-    umount: bool = True,
+    umount: UmountPolicy | None = None,
     output_format: OutputFormat = OutputFormat.HUMAN,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> Generator[MountedSession]:
@@ -249,8 +249,7 @@ def managed_mount_or_exit(
         When ``False`` (or no volumes have mount config), mounting and
         umounting are both skipped.
     umount:
-        When ``False``, the umount phase is skipped even if volumes
-        were mounted.
+        The umount policy of every volume, instead of the one in its config.
     output_format:
         Controls whether Rich spinner / result lines are printed.
     strictness:

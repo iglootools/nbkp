@@ -711,7 +711,7 @@ class TestRunLock:
         assert result.exit_code == 0, result.output
         assert lock.paths == []
 
-    def test_a_dry_run_without_mount_or_umount_does_not(
+    def test_a_dry_run_without_mount_does_not(
         self,
         nas_config_file: str,
     ) -> None:
@@ -720,7 +720,7 @@ class TestRunLock:
 
         result = runner.invoke(
             app,
-            ["run", "-c", nas_config_file, "--dry-run", "--no-mount", "--no-umount"],
+            ["run", "-c", nas_config_file, "--dry-run", "--no-mount"],
             obj=runtime,
         )
 

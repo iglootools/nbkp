@@ -308,9 +308,10 @@ prefetch passphrases → unlock (LUKS) → mount → … syncs … → unmount �
   the orchestrator: the OS keyring by default, or an environment variable, an
   external command such as `pass`, or an interactive prompt. It is sent to the
   host only for the unlock. Servers store none.
-- **Cleanup is unconditional.** After a run, every mount-managed volume is
-  unmounted and locked, whoever mounted it — so a failed or interrupted run
-  never leaves a drive unlocked.
+- **A volume is left as it was found.** After a run, also a failed or
+  interrupted one, nbkp unmounts what it mounted and locks what it unlocked. A
+  drive that was already open stays open, unless the volume says
+  `umount: always`.
 
 On Linux hosts this goes through udisks2, authorized by a single polkit rule.
 Mechanics, authorization, and the reasons behind each choice:
@@ -341,8 +342,9 @@ underneath it, and nbkp only automates their routine parts:
   machine the drive is attached to, and rsync reads and writes files there
   unencrypted. While a volume is unlocked, that host — and anyone with root on
   it — can read it. LUKS protects a drive that is **locked**: unplugged, stolen,
-  or lost, or simply between runs, since nbkp locks every mount-managed volume
-  after each run.
+  or lost, or simply between runs, since nbkp locks again every mount-managed
+  volume that it unlocked for the run. With `umount: always`, it also locks one
+  that was already unlocked.
 
 The consequence is a trust boundary: every host holding backups must be trusted
 with their content. Tools such as restic, Borg or Kopia instead encrypt on the

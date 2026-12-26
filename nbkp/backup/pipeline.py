@@ -27,7 +27,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from nbkp.config import Config
+from nbkp.config import Config, UmountPolicy
 from nbkp.disks import (
     MountObservation,
     MountObserver,
@@ -141,7 +141,7 @@ def run_backup(
     observer: RunObserver | None = None,
     *,
     mount: bool = True,
-    umount: bool = True,
+    umount: UmountPolicy | None = None,
     exclude_locations: Collection[str] = (),
 ) -> RunOutcome:
     """
@@ -149,8 +149,8 @@ def run_backup(
 
     *options* carries the run's choices (strictness, dry run, sync selection,
     resolved endpoints) and the syncs' ports. *mount* ``False`` leaves the drives as
-    they are; *umount* ``False`` leaves mounted what the run mounted
-    (``run --no-umount``). *exclude_locations* are the locations whose endpoints are
+    they are; *umount* overrides the umount policy of every volume
+    (``run --umount``). *exclude_locations* are the locations whose endpoints are
     left out (``--exclude-location``).
 
     Raises :class:`~nbkp.runlock.RunLockError`, before anything is mounted, when

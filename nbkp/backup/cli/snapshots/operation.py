@@ -26,7 +26,7 @@ from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import Config
+from nbkp.config import Config, UmountPolicy
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner
@@ -45,7 +45,7 @@ class SnapshotCommandOptions:
     exclude_location: list[str] | None
     network: NetworkType | None
     mount: bool
-    umount: bool
+    umount: UmountPolicy | None
 
 
 type SnapshotOperationFn[R: ShowResult | PruneResult] = Callable[

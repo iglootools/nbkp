@@ -563,6 +563,33 @@ class TestManagedMount:
             or find_mountpoint(remote_encrypted_volume, device, resolved) is None
         )
 
+    @pytest.mark.usefixtures("luks_uuid")
+    def test_a_volume_found_mounted_is_left_mounted(
+        self,
+        storage_endpoint: SshEndpoint,
+        remote_encrypted_volume: RemoteVolume,
+    ) -> None:
+        config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
+        mount_config = remote_encrypted_volume.mount
+        assert mount_config is not None
+
+        def mountpoint() -> str | None:
+            device = resolve_target_device(
+                remote_encrypted_volume,
+                mount_config,
+                resolved,
+            )
+            return device and find_mountpoint(remote_encrypted_volume, device, resolved)
+
+        mount_volumes(config, resolved, lambda _: LUKS_PASSPHRASE)
+        try:
+            with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+                pass
+            assert mountpoint() == remote_encrypted_volume.path
+        finally:
+            umount_volumes(config, resolved)
+        assert mountpoint() is None
+
 
 class TestUnencryptedMount:
     def test_mount_umount_unencrypted(

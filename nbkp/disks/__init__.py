@@ -49,6 +49,7 @@ from nbkp.disks.plan import (
     VolumePlan,
     plan_incomplete,
 )
+from nbkp.disks.restore import KeepReason
 from nbkp.disks.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -96,6 +97,7 @@ __all__ = [
     "AuthRuleBlock",
     "AuthRules",
     "DeviceProbeError",
+    "KeepReason",
     "LifecycleFailure",
     "LifecycleStep",
     "MountCapabilities",

@@ -554,9 +554,11 @@ volumes before they start, and umount in a `finally` block, so even on failure.
 
 - **Mounting is idempotent:** a volume already unlocked is not unlocked again,
   and one already mounted is skipped.
-- **Umounting always tries to unmount and lock every volume with mount config,**
-  whoever mounted it. This avoids fragile tracking of who did what across failed
-  and restarted runs.
+- **A volume is left as it was found.** nbkp unmounts what it mounted and locks
+  what it unlocked, and nothing else. `umount: always` or `never` in the
+  volume's `mount` section changes that, and `--umount` overrides it for one
+  command. See
+  [Leaving volumes as they were found](#leaving-volumes-as-they-were-found).
 - **A host out of reach is no failure,** unless `--strictness` is `ignore-none`,
   as for an [inactive error](#strictness).
   - When it never answered while mounting, umounting does not ask it again: no
@@ -801,19 +803,37 @@ deliberately including the ones it does not need:
 mounting anything, and is the way to trigger the approval pass deliberately
 after an upgrade.
 
-#### Why no action tracking for umount
+#### Leaving volumes as they were found
 
-`umount_volumes` always attempts to unmount and lock for every volume with mount
-config, rather than tracking which volumes were actually mounted by the current
-run. This avoids fragile state tracking across scenarios like:
+A command that mounts volumes puts each one back in the state it found it in.
+The volume may be in use for something else: a drive opened from the desktop, or
+one mounted with `disks mount` to look around. Unmounting it would pull it from
+under its user.
 
-- A `run` that fails partway through and is restarted
-- A `disks mount` followed by a `run --no-mount` followed by `disks umount`
-- A volume that was already mounted before nbkp started
+nbkp does not track what it did. It records how each volume was
+**before it changes anything**, unlocked or not and mounted or not, and at the
+end undoes the difference (`plan_umount`):
 
-The cost is negligible — `udisksctl unmount`/`lock` on an already-unmounted or
-already-locked device is effectively a no-op — and the benefit is that cleanup
-is always complete regardless of how the session progressed.
+| Found | `restore` (default) | `always` | `never` |
+|---|---|---|---|
+| Locked | unmount and lock | unmount and lock | leave |
+| Unlocked, not mounted | unmount | unmount and lock | leave |
+| Mounted | leave | unmount and lock | leave |
+
+**Why the state, not the actions:** an action's outcome can be unknown. Ctrl-C
+can land between the unlock and its answer, and a connection can drop during it.
+The state recorded before the unlock stays right in both cases. A step done
+again after such a cut keeps the first state recorded, since the second look
+finds what the first try left.
+
+**What `restore` cannot undo:** a run that is killed, or a computer that loses
+power, leaves its volumes unlocked and mounted. The next run finds them mounted,
+and leaves them so. Set `umount: always` on a drive that must be locked after
+every run whatever happened before, such as one in a server that nobody uses
+directly.
+
+`disks umount` unmounts and locks the volumes it is given, whoever mounted them:
+that is what it is asked to do.
 
 #### Why no `dm-crypt` kernel module check
 
