@@ -1,0 +1,142 @@
+# Sync Engines
+
+What adding a sync engine must respect and update: the code, the tests and the
+documents. Read it before adding one, a new `type` of sync, or before changing
+what an existing one needs of a host. How the existing ones work is in
+[internals.md](../internals.md), a section each.
+
+<!-- toc -->
+**On this page**
+
+- [Before writing it](#before-writing-it)
+  - [Check whether a command sync is enough](#check-whether-a-command-sync-is-enough)
+  - [Decide what the tool may do to the destination](#decide-what-the-tool-may-do-to-the-destination)
+- [Code](#code)
+  - [Update every place a sync engine reaches](#update-every-place-a-sync-engine-reaches)
+- [Tests](#tests)
+  - [Test an engine against the real tool, locally and over SSH](#test-an-engine-against-the-real-tool-locally-and-over-ssh)
+  - [Install the tool where the tests run](#install-the-tool-where-the-tests-run)
+- [Documents](#documents)
+  - [Document an engine where users look for it](#document-an-engine-where-users-look-for-it)
+<!-- tocstop -->
+
+## Before writing it
+
+### Check whether a command sync is enough
+
+A [command sync](../internals.md#command-syncs) already runs any program, with
+credentials, an availability check and snapshots. Write an engine when nbkp can
+do what a command cannot: check the service and say what is wrong, preview a
+run, or write into hard-link snapshots.
+
+**Why:** each engine is one more tool whose versions, errors and options nbkp
+has to follow.
+
+**Not checked:** judgement.
+
+### Decide what the tool may do to the destination
+
+| Question | What follows |
+|---|---|
+| Can it edit in place a file that a previous run wrote? | Then [no hard-link destination](../internals.md#why-some-engines-cannot-write-into-hard-link-snapshots): refuse it in the config, in `nbkp/config/protocol/config.py`, and add the row to that table |
+| Can it delete the [sentinels](../domain.md#sentinels-presence-is-proven)? | Then exclude them, and run it through `_step_keeping_sentinels`, in `nbkp/sync/modes/transfer.py` |
+| Does it delete what its source lacks? | Then refuse two syncs into one place, and an empty source |
+| Does it need a secret? | Then pass it as one of the `secrets` of `run_on_host`, in `nbkp/syncengine/host.py`, which masks it in the output. Never as an argument, which other users of the host can read |
+
+**Why:** each of these loses backups or leaks a secret without an error.
+
+**Not checked:** judgement.
+
+## Code
+
+### Update every place a sync engine reaches
+
+Start with the first row, then run `mise run lint-types`: it fails in every
+place marked so below. It says nothing about the others, and the unit tests pass
+without any of them.
+
+| What | Where | When it is forgotten |
+|---|---|---|
+| The sync's config model, in the `SyncConfig` union | a module in `nbkp/config/protocol/`, and `sync.py` | |
+| The service it talks to, if any | `nbkp/config/protocol/service.py` | |
+| Running the tool | a package in `nbkp/syncengine/` | |
+| The programs, the extra and the service check it needs | `nbkp/syncengine/engines.py` | `lint-types`, but **silent** for `required_extra` |
+| Running it in a sync, and its `SyncFailureKind` | `nbkp/sync/modes/transfer.py`, `nbkp/sync/results.py` | `lint-types` |
+| What a dry run shows | `nbkp/sync/plan.py` | `lint-types` for the command line. **Silent** for the summary and the credentials |
+| How to fix a service that refuses or does not answer | `nbkp/preflight/output/remediation/sync.py` | **silent**: the fix is missing or generic |
+| Its line in `config show` | `nbkp/config/output.py` | `lint-types` |
+| Its section of the config reference | `build-scripts/configdocs.py` | **silent** |
+| The generated script | `nbkp/sh/script.py` | refused: the script supports rsync syncs only |
+
+**Why:** the places marked silent are those a user meets when something is
+wrong, so nobody notices until then.
+
+**Checked by:** `lint-types`, less the rows marked silent.
+
+- **Run the tool on the host that holds the endpoint**, through the same
+  functions for a local and a remote one. A script that ships with nbkp is sent
+  with `script_command`, and holds nothing a login shell would change.
+- **Tell a service that refuses from one that does not answer.** The first is an
+  error to fix. The second skips the sync, as an absent drive does.
+- **Read a source with snapshots from `latest`**, and write a destination with
+  them where `dest_suffix` says (`nbkp/syncengine/paths.py`).
+- **Have a dry run change nothing**, on the destination or in the service.
+- **Each new preflight error** follows
+  [its own checklist](../../nbkp/preflight/guidelines.md).
+
+## Tests
+
+### Test an engine against the real tool, locally and over SSH
+
+| Level | Where | What |
+|---|---|---|
+| Unit | `tests/config/test_<engine>_sync.py` | what the config accepts and refuses |
+| Unit | `tests/syncengine/<engine>/` | logic that needs no tool, such as parsing |
+| Local volume | `tests/integration_fs/test_<engine>_sync.py` | the real tool, against a service the test starts or a directory: each direction, a source with snapshots, a dry run, a service that refuses, one that does not answer |
+| Remote volume | `tests/integration_remote/test_<engine>_sync.py` | what differs there: the tool's version, the secret on its way, a server on that host |
+
+The end-to-end tests need nothing: they test how syncs combine.
+
+**Why:** what breaks is the tool: its options, its exit codes, how it takes a
+secret. A fake of it tests what we believe about it.
+
+**Not checked:** judgement.
+
+- **Never reach a real service from a test.** Start one, or point the tool to a
+  directory.
+- **Assert that the secret is not in the output.**
+
+### Install the tool where the tests run
+
+1. For the local tests, pin it in `mise.toml`.
+2. For the storage host, add its package to
+   `nbkp/remote/testkit/dockerbuild/provision-storage-host.sh` and to the
+   `Dockerfile` beside it, and to the `Dockerfile` of `docker-nosystemd`.
+3. When it cannot run on one of the
+   [test runtimes](../test-runtimes.md#axis-2-the-scope), add a capability
+   rather than a skip.
+
+**Why:** each runtime sets up its hosts in its own way, and a test that finds no
+tool fails there only.
+
+**Checked by:** `test-integration-fs`, `test-integration-remote`.
+
+## Documents
+
+### Document an engine where users look for it
+
+| Document | What to add |
+|---|---|
+| [features.md › Sync Engines](../features.md#sync-engines) | what it backs up |
+| [installation.md](../installation.md) | the program it needs, and its minimum version |
+| [domain.md](../domain.md) | the kind of service, when it is a new one |
+| [internals.md](../internals.md) | a section: what it does, and why it does what is not obvious |
+| [architecture.md](../architecture.md) | its package, under `syncengine/` |
+| `README.md` | the tool, where it lists the others |
+
+`mise run gen` updates the config reference.
+
+**Why:** an engine is one `type` in a config file. Someone who does not read
+about it does not know it exists.
+
+**Not checked:** judgement.
