@@ -53,8 +53,8 @@ The project's own:
   - **No workflow uses it today.** The `demo` workflow calls the shared
     `reusable-demo.yml` from
     [iglootools/common](https://github.com/iglootools/common). It records the
-    demo and keeps the cast as an artifact, but never publishes it, because
-    GitHub-hosted runners cannot reach asciinema.org.
+    demo and keeps the cast as an artifact, but never publishes it:
+    [why, and how to check whether that can change](releasing-and-publishing.md#why-the-demo-is-uploaded-by-hand).
   - **Uploads go through `mise run demo-upload-latest`** from a developer's
     machine instead.
   - **The secret stays set** so uploads from a workflow can be re-enabled.
