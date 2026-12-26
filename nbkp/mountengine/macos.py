@@ -1,9 +1,11 @@
 """
 Mounting on macOS, with ``diskutil``: what the engines that use it share.
 
-An engine says how to find, unlock and lock its kind of volume
-(:class:`MacosTarget`), and :class:`MacosEngine` does the rest. The volumes are those
-of the Mac nbkp runs on: the config accepts these engines for local volumes only.
+An engine says how to find, open and close its kind of volume
+(:class:`MacosTarget`), and :class:`MacosEngine` does the rest. Opening is what comes
+before mounting: unlocking an encrypted volume, or attaching an unencrypted image. The
+volumes are those of the Mac nbkp runs on: the config accepts these engines for local
+volumes only.
 
 Nothing here can wait for a person. A command that needs a passphrase is given it on
 stdin, since macOS asks for it in a dialog otherwise, and every command is stopped
@@ -81,6 +83,11 @@ _BUSY_SIGNATURES = (
 _BUSY_ATTEMPTS = 5
 _BUSY_DELAY_S = 2.0
 
+# Given in place of a passphrase the config does not name. An unencrypted image ignores
+# it, and an encrypted one refuses it, where macOS would ask for one in a dialog.
+_NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
+_REFUSED = "incorrect passphrase"
+
 # macOS creates and removes the directories of this one itself. A user cannot.
 _MANAGED_MOUNTPOINTS = PurePath("/Volumes")
 
@@ -104,20 +111,28 @@ class TargetState:
     """The state of a volume that ``diskutil`` mounts."""
 
     present: bool
-    unlocked: bool = False
+    unlocked: bool | None = None
+    """``None`` when it is not encrypted."""
+    attached: bool | None = None
+    """Whether an unencrypted image is attached. ``None`` for the others."""
     device: str | None = None
-    """What ``diskutil`` mounts and unmounts, once unlocked."""
-    lockable: str | None = None
-    """What is locked again, once unlocked."""
+    """What ``diskutil`` mounts and unmounts, once open."""
+    closable: str | None = None
+    """What is locked or detached again, once open."""
     mountpoint: str | None = None
+
+    @property
+    def open(self) -> bool:
+        """Return whether it can be mounted as it is."""
+        return self.unlocked is not False and self.attached is not False
 
 
 class MacosTarget(Protocol):
     """What tells one kind of volume from another on macOS."""
 
     @property
-    def passphrase_id(self) -> str:
-        """Return the id of the passphrase that unlocks it."""
+    def passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
         ...
 
     @property
@@ -133,12 +148,12 @@ class MacosTarget(Protocol):
         """
         ...
 
-    def unlock_command(self) -> list[str]:
-        """Return the command that unlocks it, unmounted, with a passphrase on stdin."""
+    def open_command(self) -> list[str]:
+        """Return the command that opens it, unmounted, with a passphrase on stdin."""
         ...
 
-    def lock_command(self, lockable: str) -> list[str]:
-        """Return the command that locks *lockable*."""
+    def close_command(self, closable: str) -> list[str]:
+        """Return the command that locks or detaches *closable*."""
         ...
 
 
@@ -271,6 +286,18 @@ def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
     )
 
 
+def _passphrase_refused(failure: LifecycleFailure) -> bool:
+    return _REFUSED in (failure.message or "").lower()
+
+
+def _without_passphrase_id(closed: MountResult) -> MountResult:
+    return replace(
+        closed,
+        failure_reason=MountFailureKind.PASSPHRASE_ID_MISSING,
+        failure=LifecycleFailure(),
+    )
+
+
 def _kind_of[K: (MountFailureKind, UmountFailureKind)](
     failed: K,
     failure: LifecycleFailure,
@@ -291,7 +318,7 @@ def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
 
 @dataclass(frozen=True)
 class MacosEngine:
-    """Unlocks, mounts, unmounts and locks *target* with ``diskutil``."""
+    """Opens, mounts, unmounts and closes *target* with ``diskutil``."""
 
     target: MacosTarget
     sleep: Callable[[float], None] = time.sleep
@@ -299,8 +326,8 @@ class MacosEngine:
 
     @property
     def encrypted(self) -> bool:
-        """Return that the volume is unlocked first: these engines take no other."""
-        return True
+        """Return whether the volume is unlocked first: its config says with what."""
+        return self.target.passphrase_id is not None
 
     def mount(
         self,
@@ -342,73 +369,98 @@ class MacosEngine:
                 device_present=False,
             )
         on_found(
-            FoundState(unlocked=found.unlocked, mounted=found.mountpoint is not None),
+            FoundState(
+                unlocked=found.unlocked,
+                mounted=found.mountpoint is not None,
+                attached=found.attached,
+            ),
         )
-        match found if found.unlocked else self._unlock(volume, passphrase_fn, run):
+        match found if found.open else self._open(volume, found, passphrase_fn, run):
             case MountResult() as failed:
                 return failed
-            case TargetState() as unlocked:
-                return self._mount_unlocked(volume, unlocked, run)
+            case TargetState() as opened:
+                return self._mount_open(volume, opened, run)
 
-    def _unlock(
+    def _open(
         self,
         volume: Volume,
+        found: TargetState,
         passphrase_fn: CredentialFn,
         run: RunFn,
     ) -> TargetState | MountResult:
-        locked = MountResult(
+        """Unlock the volume, or attach its unencrypted image."""
+        closed = MountResult(
             volume.slug,
             success=False,
             device_present=True,
-            unlocked=False,
+            attached=found.attached,
+            unlocked=found.unlocked,
+            mounted=False if found.unlocked is None else None,
         )
+        passphrase_id = self.target.passphrase_id
+        if passphrase_id is None and found.unlocked is False:
+            return _without_passphrase_id(closed)
         try:
-            passphrase = passphrase_fn(self.target.passphrase_id)
+            # Never empty: retrieving it refuses that. macOS would ask for one instead.
+            passphrase = (
+                passphrase_fn(passphrase_id)
+                if passphrase_id is not None
+                else _NO_PASSPHRASE
+            )
         except CredentialError as e:
             return replace(
-                locked,
+                closed,
                 failure_reason=MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
                 failure=LifecycleFailure(
-                    passphrase_id=self.target.passphrase_id,
+                    passphrase_id=passphrase_id,
                     credential_error=e,
                 ),
             )
-        # Never empty: retrieving it refuses that. macOS would ask for one instead.
+        step, failed = (
+            (LifecycleStep.UNLOCK, MountFailureKind.UNLOCK_FAILED)
+            if passphrase_id is not None
+            else (LifecycleStep.ATTACH, MountFailureKind.ATTACH_FAILED)
+        )
         result = run(
-            self.target.unlock_command(),
+            self.target.open_command(),
             stdin=passphrase,
             timeout_s=_CHANGE_TIMEOUT_S,
         )
-        failure = _step_failure(LifecycleStep.UNLOCK, result)
+        failure = _step_failure(step, result)
         if result.returncode != 0:
-            return replace(
-                locked,
-                failure_reason=_kind_of(MountFailureKind.UNLOCK_FAILED, failure),
-                failure=failure,
+            return (
+                _without_passphrase_id(closed)
+                if passphrase_id is None and _passphrase_refused(failure)
+                else replace(
+                    closed,
+                    failure_reason=_kind_of(failed, failure),
+                    failure=failure,
+                )
             )
         state = self.target.read(run)
         return (
             state
-            if state.unlocked and state.device is not None
+            if state.open and state.device is not None
             else replace(
-                locked,
-                failure_reason=MountFailureKind.UNLOCK_FAILED,
-                # Unlocked, but no device found: no command failed.
-                failure=LifecycleFailure(step=LifecycleStep.UNLOCK),
+                closed,
+                failure_reason=failed,
+                # Open, but no device found: no command failed.
+                failure=LifecycleFailure(step=step),
             )
         )
 
-    def _mount_unlocked(
+    def _mount_open(
         self,
         volume: Volume,
         state: TargetState,
         run: RunFn,
     ) -> MountResult:
-        unlocked = MountResult(
+        opened = MountResult(
             volume.slug,
             success=True,
             device_present=True,
-            unlocked=True,
+            attached=state.attached,
+            unlocked=state.unlocked,
         )
         if state.mountpoint is None and state.device is not None:
             result = run(
@@ -418,7 +470,7 @@ class MacosEngine:
             if result.returncode != 0:
                 failure = _step_failure(LifecycleStep.MOUNT, result)
                 return replace(
-                    unlocked,
+                    opened,
                     success=False,
                     mounted=False,
                     failure_reason=_kind_of(MountFailureKind.MOUNT_FAILED, failure),
@@ -426,7 +478,7 @@ class MacosEngine:
                 )
             state = self.target.read(run)
         mounted = replace(
-            unlocked,
+            opened,
             mounted=state.mountpoint is not None,
             effective_path=state.mountpoint,
         )
@@ -455,9 +507,9 @@ class MacosEngine:
         goal: UmountGoal,
         run: VolumeCommandRunner,
     ) -> UmountResult:
-        """Unmount and lock the volume, as far as *goal* asks."""
+        """Unmount the volume and lock or detach it, as far as *goal* asks."""
         done = UmountResult(volume.slug, success=True, kept=goal.kept)
-        if not (goal.unmount or goal.lock):
+        if not (goal.unmount or goal.lock or goal.detach):
             return done
         limited = bind_run(volume, resolved_endpoints, run)
         try:
@@ -482,33 +534,43 @@ class MacosEngine:
                 UmountFailureKind.UNMOUNT_FAILED,
                 unmount_failure,
             )
-        lock_failure = (
-            self._lock(state.lockable, limited)
-            if goal.lock and state.unlocked and state.lockable is not None
+        wanted, step, failed = (
+            (goal.lock, LifecycleStep.LOCK, UmountFailureKind.LOCK_FAILED)
+            if self.encrypted
+            else (goal.detach, LifecycleStep.DETACH, UmountFailureKind.DETACH_FAILED)
+        )
+        close_failure = (
+            self._close(state.closable, step, limited)
+            if wanted and state.closable is not None
             else None
         )
         return (
-            _failed_umount(volume, UmountFailureKind.LOCK_FAILED, lock_failure)
-            if lock_failure is not None
+            _failed_umount(volume, failed, close_failure)
+            if close_failure is not None
             else done
         )
 
-    def _lock(self, lockable: str, run: RunFn) -> LifecycleFailure | None:
+    def _close(
+        self,
+        closable: str,
+        step: LifecycleStep,
+        run: RunFn,
+    ) -> LifecycleFailure | None:
         """
-        Lock *lockable*, and return why it is still unlocked.
+        Lock or detach *closable*, and return why it is still open.
 
         macOS locks an encrypted APFS volume itself once it is unmounted, and then
-        fails to lock it again: only a volume left unlocked is a failure.
+        fails to lock it again: only a volume left open is a failure.
         """
         failure = self._run_unless_busy(
-            self.target.lock_command(lockable),
-            LifecycleStep.LOCK,
+            self.target.close_command(closable),
+            step,
             run,
         )
         if failure is None:
             return None
         try:
-            return failure if self.target.read(run).unlocked else None
+            return failure if self.target.read(run).open else None
         except DeviceProbeError:
             return failure
 
@@ -554,6 +616,7 @@ class MacosEngine:
         )
         return MountCapabilities(
             device_present=state.device_present,
+            attached=state.attached,
             unlocked=state.unlocked,
             mounted=state.mounted,
             effective_path=state.effective_path,
@@ -567,11 +630,14 @@ class MacosEngine:
             return MountObservation()
         return MountObservation(
             device_present=state.present,
-            unlocked=state.unlocked if state.present else None,
+            attached=state.attached,
+            unlocked=state.unlocked,
             mounted=state.mountpoint is not None,
             effective_path=state.mountpoint,
             mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE
             if _elsewhere(volume, state.mountpoint)
+            else MountFailureKind.PASSPHRASE_ID_MISSING
+            if state.unlocked is False and not self.encrypted
             else None,
         )
 

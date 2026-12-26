@@ -225,6 +225,9 @@ def _probe_exited(failure: LifecycleFailure) -> str:
     ).rstrip()
 
 
+_ENCRYPTED_WITHOUT_ID = "encrypted, but its mount config has no passphrase-id"
+
+
 def mount_failure_detail(result: MountResult) -> str | None:
     """Why a mount failed, as one line; ``None`` when it did not."""
     reason, failure = result.failure_reason, result.failure
@@ -248,6 +251,8 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
                 f"UUID {failure.device_uuid} is on {failure.other_device},"
                 f" not in the disk image {failure.image}"
             )
+        case MountFailureKind.PASSPHRASE_ID_MISSING, _:
+            return _ENCRYPTED_WITHOUT_ID
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE, _:
             return (
                 f"passphrase '{failure.passphrase_id}' not available:"
@@ -270,6 +275,8 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             return f"unreachable: {failure.message}"
         case MountFailureKind.UNLOCK_FAILED, LifecycleFailure(exit_code=None):
             return "unlocked device could not be resolved"
+        case MountFailureKind.ATTACH_FAILED, LifecycleFailure(exit_code=None):
+            return "device of the disk image could not be resolved"
         case _:
             return _step_failed(failure)
 
@@ -457,6 +464,8 @@ def plan_reason_text(reason: PlanReason) -> str:
             return "no disk image"
         case PlanReasonKind.IMAGE_MISMATCH:
             return "the disk image does not hold the configured UUID"
+        case PlanReasonKind.PASSPHRASE_ID_MISSING:
+            return _ENCRYPTED_WITHOUT_ID
         case PlanReasonKind.ALREADY_MOUNTED:
             return f"already mounted at {reason.mounted_at}"
         case PlanReasonKind.NOT_MOUNTED:

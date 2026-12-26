@@ -162,8 +162,8 @@ can only have `udisks`, its default:
 | `engine` | Mounts | On |
 |---|---|---|
 | `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
-| `apfs` | an encrypted APFS volume of a drive | macOS |
-| `disk-image` | an encrypted disk image | macOS |"""
+| `apfs` | an APFS volume of a drive, encrypted or not | macOS |
+| `disk-image` | a disk image, encrypted or not | macOS |"""
 
 _UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or

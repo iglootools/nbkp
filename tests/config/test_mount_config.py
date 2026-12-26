@@ -9,6 +9,7 @@ from nbkp.config import (
     Config,
     ConfigValidationErrorKind,
     CredentialProvider,
+    DiskImageMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
@@ -75,6 +76,20 @@ class TestMountConfig:
         assert m1.device_uuid == "5941f273-f73c-44c5-a3ef-fae7248db1b6"
         m2 = UdisksMountConfig(device_uuid="5941F273-F73C-44C5-A3EF-FAE7248DB1B6")
         assert m2.device_uuid == "5941F273-F73C-44C5-A3EF-FAE7248DB1B6"
+
+
+class TestDiskImageMountConfig:
+    @pytest.mark.parametrize("name", ["d.dmg", "d.sparsebundle", "d.sparseimage"])
+    def test_an_unencrypted_image_names_no_passphrase(self, name: str) -> None:
+        mount = DiskImageMountConfig(image=f"/Users/me/{name}")
+        assert mount.unlock_passphrase_id is None
+
+    def test_an_encrypted_sparseimage_is_rejected(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            DiskImageMountConfig(image="/Users/me/d.sparseimage", passphrase_id="d")
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
+        }
 
 
 class TestLuksEncryptionConfig:

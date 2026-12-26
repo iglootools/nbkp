@@ -32,6 +32,8 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
 )
 from nbkp.preflight.testkit.troubleshoot.mounts import (
     APFS_MOUNT_FAILED,
+    APFS_PASSPHRASE_ID_MISSING,
+    IMAGE_ATTACH_FAILED,
     IMAGE_MOUNTED_ELSEWHERE,
     IMAGE_NOT_MACOS,
     IMAGE_OLD_MACOS,
@@ -123,7 +125,9 @@ SCENARIOS: tuple[Scenario, ...] = (
     IMAGE_NOT_MACOS,
     IMAGE_OLD_MACOS,
     IMAGE_MOUNTED_ELSEWHERE,
+    IMAGE_ATTACH_FAILED,
     IMAGE_UNLOCK_FAILED,
+    APFS_PASSPHRASE_ID_MISSING,
     APFS_MOUNT_FAILED,
     DST_LATEST_MISSING,
     DST_LATEST_INVALID,

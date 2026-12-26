@@ -53,9 +53,9 @@ to each for the hard parts:
   rule (`50-nbkp.rules`) lets the backup user unlock/mount/lock without a
   password — required because nbkp runs over SSH or from a timer in an inactive
   session: [Why polkit-only](./internals.md#why-polkit-only).
-- **`diskutil`** — the same lifecycle for encrypted APFS volumes and disk
-  images, on the Mac that runs nbkp. It needs neither `sudo` nor setup:
-  [Mounting on macOS](./internals.md#mounting-on-macos).
+- **`diskutil`** — the same lifecycle for APFS volumes and disk images,
+  encrypted or not, on the Mac that runs nbkp. It needs neither `sudo` nor
+  setup: [Mounting on macOS](./internals.md#mounting-on-macos).
 - **LUKS / dm-crypt** (`cryptsetup`) — full-volume encryption at rest for backup
   destinations. nbkp has no encryption of its own
   ([Encryption](./domain.md#encryption)). The operator only uses `cryptsetup`

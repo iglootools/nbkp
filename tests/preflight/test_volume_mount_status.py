@@ -166,6 +166,15 @@ class TestVolumeErrorsMountUpgrades:
         diag = self._diag(attached=False, mounted=False, mount_failure_reason=reason)
         assert _volume_errors(diag, _encrypted_mount()) == [error]
 
+    def test_missing_passphrase_id_upgrades(self) -> None:
+        diag = self._diag(
+            attached=False,
+            mounted=False,
+            mount_failure_reason=MountFailureKind.PASSPHRASE_ID_MISSING,
+        )
+        errors = _volume_errors(diag, DiskImageMountConfig(image="/Users/me/docs.dmg"))
+        assert errors == [VolumeErrorKind.PASSPHRASE_ID_MISSING]
+
     def test_mount_failed_upgrades(self) -> None:
         errors = _volume_errors(
             self._diag(

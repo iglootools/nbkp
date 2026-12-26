@@ -46,6 +46,8 @@ class PlanReasonKind(enum.StrEnum):
     IMAGE_NOT_FOUND = enum.auto()
     IMAGE_MISMATCH = enum.auto()
     """The disk image does not hold the configured UUID, so mounting would fail."""
+    PASSPHRASE_ID_MISSING = enum.auto()
+    """It is encrypted, but its config names no passphrase, so mounting would fail."""
     ALREADY_MOUNTED = enum.auto()
     NOT_MOUNTED = enum.auto()
     STATE_UNKNOWN = enum.auto()
@@ -119,6 +121,8 @@ def _mount_actions(
             )
         case _ if caps.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH:
             return (), PlanReason(PlanReasonKind.IMAGE_MISMATCH)
+        case _ if caps.mount_failure_reason is MountFailureKind.PASSPHRASE_ID_MISSING:
+            return (), PlanReason(PlanReasonKind.PASSPHRASE_ID_MISSING)
         case _:
             return (
                 *((MountAction.ATTACH,) if caps.attached is False else ()),

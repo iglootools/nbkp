@@ -2,7 +2,7 @@
 
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -120,68 +120,77 @@ class UdisksMountConfig(BaseMountConfig):
 
 
 class ApfsMountConfig(BaseMountConfig):
-    """An encrypted APFS volume of a drive plugged into this Mac."""
+    """An APFS volume of a drive plugged into this Mac, encrypted or not."""
 
     engine: Literal["apfs"] = Field(
         default="apfs",
-        description="Mounts an encrypted APFS volume of a drive, on macOS",
+        description="Mounts an APFS volume of a drive, on macOS",
     )
     volume_uuid: str = Field(
         ...,
         pattern=_UUID_PATTERN,
         description="UUID of the APFS volume, from `diskutil info /Volumes/<name>`",
     )
-    passphrase_id: str = Field(
-        ...,
+    passphrase_id: str | None = Field(
+        default=None,
         min_length=1,
-        description="Credential lookup key for the passphrase",
+        description=(
+            "Credential lookup key for the passphrase. Omit for unencrypted volumes."
+        ),
     )
 
     @property
-    def unlock_passphrase_id(self) -> str:
-        """Return the id of the passphrase that unlocks it."""
+    def unlock_passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.passphrase_id
 
 
 class DiskImageMountConfig(BaseMountConfig):
-    """An encrypted disk image on this Mac."""
+    """A disk image on this Mac, encrypted or not."""
 
     engine: Literal["disk-image"] = Field(
         default="disk-image",
-        description="Mounts an encrypted disk image, on macOS",
+        description="Mounts a disk image, on macOS",
     )
     image: str = Field(
         ...,
         min_length=1,
         description=(
-            "Absolute path to the image: a `.dmg` or a `.sparsebundle`."
+            "Absolute path to the image: a `.dmg` or a `.sparsebundle`, or a"
+            " `.sparseimage` that is not encrypted."
             " `~` is expanded to the user's home directory."
         ),
     )
-    passphrase_id: str = Field(
-        ...,
+    passphrase_id: str | None = Field(
+        default=None,
         min_length=1,
-        description="Credential lookup key for the passphrase",
+        description=(
+            "Credential lookup key for the passphrase. Omit for unencrypted images."
+        ),
     )
 
     @property
-    def unlock_passphrase_id(self) -> str:
-        """Return the id of the passphrase that unlocks it."""
+    def unlock_passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.passphrase_id
 
     @field_validator("image")
     @classmethod
-    def _require_supported_image(cls, v: str) -> str:
+    def _expand_image(cls, v: str) -> str:
         image = Path(v).expanduser()
         if not image.is_absolute():
             raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
+        return str(image)
+
+    @model_validator(mode="after")
+    def _require_supported_image(self) -> Self:
         # diskutil refuses to attach an encrypted one: "Operation not supported".
-        if image.suffix == ".sparseimage":
+        if self.passphrase_id is not None and self.image.endswith(".sparseimage"):
             raise config_error(
                 ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
-                image=v,
+                image=self.image,
             )
-        return str(image)
+        return self
 
 
 type MountEngineName = Literal["udisks", "apfs", "disk-image"]

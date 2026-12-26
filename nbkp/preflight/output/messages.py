@@ -44,6 +44,7 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (
         "volume mounted elsewhere than at its configured path"
     ),
+    VolumeErrorKind.PASSPHRASE_ID_MISSING: "encrypted, but no passphrase-id",
     VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE: "passphrase not available",
     VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH: (
         "no fstab entry maps the device to the configured path"
