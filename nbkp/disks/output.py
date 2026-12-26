@@ -8,14 +8,6 @@ from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
-    LifecycleFailure,
-    MountFailureKind,
-    MountResult,
-    UmountFailureKind,
-    UmountResult,
-)
 from nbkp.disks.severity import (
     device_fail_severity,
     luks_fail_severity,
@@ -23,6 +15,14 @@ from nbkp.disks.severity import (
 )
 from nbkp.disks.status import MountStatusData, VolumeStatus, VolumeStatusKind
 from nbkp.kebab import kebab
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
+    LifecycleFailure,
+    MountFailureKind,
+    MountResult,
+    UmountFailureKind,
+    UmountResult,
+)
 from nbkp.policy import Severity, Strictness
 from nbkp.theme import dry_run_labeled, severity_icon, severity_style, severity_symbol
 

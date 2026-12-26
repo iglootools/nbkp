@@ -8,7 +8,7 @@ from nbkp.cliwiring.config import load_config_or_exit
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.disks.auth import AuthRuleBlock, generate_auth_rules
+from nbkp.mountengine.udisks.auth import AuthRuleBlock, generate_auth_rules
 
 
 def setup_auth_cmd(

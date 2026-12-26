@@ -337,6 +337,7 @@ layers = [
   "nbkp.sync",
   "nbkp.preflight",
   "nbkp.disks | nbkp.snapshotengine | nbkp.syncengine",
+  "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
   "nbkp.policy | nbkp.fsprotocol | nbkp.runlock",
@@ -449,20 +450,20 @@ ignore_imports = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "disks' data modules do not import the mount operations"
+name = "The mount data modules do not import the mount operations"
 type = "forbidden"
 # Results, capabilities, volume selection, observations and severities are
-# plain data and pure functions; mounting runs udisks. Reporting reads the
+# plain data and pure functions; mounting runs commands. Reporting reads the
 # former without depending on the latter.
 source_modules = [
-  "nbkp.disks.results",
-  "nbkp.disks.restore",
-  "nbkp.disks.capabilities",
+  "nbkp.mountengine.results",
+  "nbkp.mountengine.restore",
+  "nbkp.mountengine.capabilities",
   "nbkp.disks.selection",
-  "nbkp.disks.observation",
+  "nbkp.mountengine.observation",
   "nbkp.disks.severity",
 ]
-forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session"]
+forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session", "nbkp.mountengine.udisks"]
 
 [[tool.importlinter.contracts]]
 name = "theme is a presentation leaf"

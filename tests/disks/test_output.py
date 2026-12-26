@@ -6,7 +6,6 @@ from rich.console import Console, RenderableType
 
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.disks import MountCapabilities
-from nbkp.disks.observation import MountObservation
 from nbkp.disks.output import (
     build_mount_status_table,
     error_label,
@@ -20,8 +19,10 @@ from nbkp.disks.output import (
     umount_result_json,
     volume_status_json,
 )
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
+from nbkp.disks.status import VolumeStatus, VolumeStatusKind
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
@@ -29,7 +30,6 @@ from nbkp.disks.results import (
     UmountFailureKind,
     UmountResult,
 )
-from nbkp.disks.status import VolumeStatus, VolumeStatusKind
 from nbkp.policy import Severity
 
 

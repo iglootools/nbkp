@@ -30,7 +30,6 @@ from nbkp.config import (
 from nbkp.config.testkit import write_config
 from nbkp.credentials import PromptFn
 from nbkp.disks import MountResult, UmountResult, any_failed, refused_by_polkit
-from nbkp.disks.auth import generate_polkit_rules
 from nbkp.disks.cli.common import print_plan
 from nbkp.disks.output import format_plan_line
 from nbkp.disks.plan import (
@@ -40,7 +39,8 @@ from nbkp.disks.plan import (
     VolumePlan,
     plan_incomplete,
 )
-from nbkp.disks.results import LifecycleFailure, LifecycleStep, MountFailureKind
+from nbkp.mountengine.results import LifecycleFailure, LifecycleStep, MountFailureKind
+from nbkp.mountengine.udisks.auth import generate_polkit_rules
 from nbkp.runlock import hold_run_lock
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
 from tests.fixtures.cli import runner

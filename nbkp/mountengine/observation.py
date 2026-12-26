@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 
 from nbkp.config import Config, Volume
-from nbkp.disks.results import MountFailureKind, MountResult
+from nbkp.mountengine.results import MountFailureKind, MountResult
 
 
 @dataclass(frozen=True)

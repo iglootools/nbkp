@@ -3,62 +3,18 @@ Volume mount lifecycle management.
 
 This package's public interface: other modules (``preflight``, ``cliwiring``,
 ``run``, ``demo``) import from ``nbkp.disks`` rather than from its
-submodules (``udisks``, ``detection``, ``mount_checks``, …), which are
+submodules (``mounting``, ``session``, ``plan``, …), which are
 implementation details. Presentation (Rich tables, icons) is not re-exported
 here, so importing ``nbkp.disks`` never loads Rich: display code imports
 ``nbkp.disks.output`` explicitly.
 """
 
-from nbkp.disks.auth import (
-    POLKIT_RULES_PATH,
-    AuthRuleBlock,
-    AuthRules,
-    generate_auth_rules,
-    generate_polkit_rules,
-)
-from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
-from nbkp.disks.detection import (
-    ActiveMount,
-    DeviceProbeError,
-    detect_device_present,
-    discover_cleartext_device,
-    find_mount,
-    find_mountpoint,
-    resolve_effective_path,
-    resolve_target_device,
-)
-from nbkp.disks.mount_checks import (
-    check_mount_capabilities,
-    check_mount_status,
-    probe_mount_tools,
-)
-from nbkp.disks.mounting import (
-    mount_volume,
-    mount_volumes,
-    umount_volume,
-    umount_volumes,
-)
-from nbkp.disks.observation import (
-    MountObservation,
-    apply_effective_paths,
-    build_mount_observations,
-)
+from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.plan import (
     PlanReason,
     PlanReasonKind,
     VolumePlan,
     plan_incomplete,
-)
-from nbkp.disks.restore import KeepReason
-from nbkp.disks.results import (
-    LifecycleFailure,
-    LifecycleStep,
-    MountFailureKind,
-    MountResult,
-    UmountFailureKind,
-    UmountResult,
-    any_failed,
-    refused_by_polkit,
 )
 from nbkp.disks.selection import format_volume_name, mount_count, unknown_volume_names
 from nbkp.disks.session import (
@@ -83,13 +39,53 @@ from nbkp.disks.status import (
     managed_volumes,
     probe_volume_statuses,
 )
-from nbkp.disks.udisks import (
+from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.observation import (
+    MountObservation,
+    apply_effective_paths,
+    build_mount_observations,
+)
+from nbkp.mountengine.restore import KeepReason
+from nbkp.mountengine.results import (
+    LifecycleFailure,
+    LifecycleStep,
+    MountFailureKind,
+    MountResult,
+    UmountFailureKind,
+    UmountResult,
+    any_failed,
+    refused_by_polkit,
+)
+from nbkp.mountengine.udisks.auth import (
+    POLKIT_RULES_PATH,
+    AuthRuleBlock,
+    AuthRules,
+    generate_auth_rules,
+    generate_polkit_rules,
+)
+from nbkp.mountengine.udisks.checks import (
+    check_mount_capabilities,
+    check_mount_status,
+    probe_mount_tools,
+)
+from nbkp.mountengine.udisks.commands import (
     build_lock_command,
     build_mount_command,
     build_unlock_command,
     build_unmount_command,
     cleartext_mapper_name,
 )
+from nbkp.mountengine.udisks.detection import (
+    ActiveMount,
+    DeviceProbeError,
+    detect_device_present,
+    discover_cleartext_device,
+    find_mount,
+    find_mountpoint,
+    resolve_effective_path,
+    resolve_target_device,
+)
+from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 
 __all__ = [
     "POLKIT_RULES_PATH",

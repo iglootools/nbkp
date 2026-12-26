@@ -11,16 +11,16 @@ from dataclasses import dataclass
 from functools import partial
 
 from nbkp.config import MountConfig, Volume
-from nbkp.disks.capabilities import MountCapabilities, MountToolCapabilities
-from nbkp.disks.detection import (
+from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.udisks.commands import cleartext_mapper_name
+from nbkp.mountengine.udisks.detection import (
     DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
     findmnt_stdout,
 )
-from nbkp.disks.observation import MountObservation
-from nbkp.disks.udisks import cleartext_mapper_name
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
     WhichFn,

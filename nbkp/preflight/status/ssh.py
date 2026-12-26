@@ -306,7 +306,7 @@ def _ssh_mount_tool_errors(
             else []
         ),
         # lsblk is only *used* for encrypted volumes: discovering the unlocked
-        # cleartext mapper (see disks.detection.discover_cleartext_device).
+        # cleartext mapper (see mountengine.udisks.detection.discover_cleartext_device).
         # We deliberately gate it on has_mount_volumes (any mount-managed volume)
         # rather than encrypted-only: lsblk is core util-linux and present
         # wherever udisks is, so the broader check never false-alarms.

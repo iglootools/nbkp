@@ -122,6 +122,7 @@ graph TD
     disks["disks/"]
     fsprotocol["fsprotocol"]
     kebab["kebab"]
+    mountengine["mountengine/"]
     ordering["ordering/"]
     policy["policy"]
     preflight["preflight/"]
@@ -188,10 +189,14 @@ graph TD
     disks --> config
     disks --> credentials
     disks --> kebab
+    disks --> mountengine
     disks --> policy
     disks --> remote
     disks --> runlock
     disks --> theme
+    mountengine --> config
+    mountengine --> credentials
+    mountengine --> remote
     ordering --> cliwiring
     ordering --> config
     ordering --> policy

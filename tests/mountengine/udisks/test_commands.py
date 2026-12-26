@@ -1,4 +1,4 @@
-from nbkp.disks.udisks import (
+from nbkp.mountengine.udisks.commands import (
     build_lock_command,
     build_mount_command,
     build_unlock_command,

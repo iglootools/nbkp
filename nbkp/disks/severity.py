@@ -8,7 +8,7 @@ icons.
 
 from collections.abc import Iterable
 
-from nbkp.disks.results import (
+from nbkp.mountengine.results import (
     LUKS_STAGE_FAILURES,
     MOUNT_STAGE_FAILURES,
     MountFailureKind,
