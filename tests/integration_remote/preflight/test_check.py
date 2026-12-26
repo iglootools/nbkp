@@ -9,12 +9,12 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 from nbkp.preflight import DestinationEndpointErrorKind
@@ -551,7 +551,7 @@ class TestMountCapabilities:
             ssh_diag = observe_ssh_endpoint(
                 remote_encrypted_volume,
                 resolved,
-                probe_mount_tools=True,
+                mount_engines={"udisks"},
             )
             assert ssh_diag.host_tools is not None
             assert ssh_diag.mount_tools is not None
@@ -587,7 +587,7 @@ class TestMountCapabilities:
             slug="test-fake-device",
             ssh_endpoint="test-server",
             path=REMOTE_BTRFS_ENCRYPTED_PATH,
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="00000000-0000-0000-0000-000000000000",
                 encryption=LuksEncryptionConfig(passphrase_id="test-luks"),
             ),
@@ -598,7 +598,7 @@ class TestMountCapabilities:
         )
         resolved = resolve_all_endpoints(config)
 
-        ssh_diag = observe_ssh_endpoint(volume, resolved, probe_mount_tools=True)
+        ssh_diag = observe_ssh_endpoint(volume, resolved, mount_engines={"udisks"})
         assert ssh_diag.host_tools is not None
 
         diag = observe_volume(

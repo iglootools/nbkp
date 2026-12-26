@@ -15,9 +15,9 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     LocalVolume,
-    MountConfig,
     RsyncOptions,
     SshEndpoint,
+    UdisksMountConfig,
     load_config,
 )
 from nbkp.config.testkit import config_show_config, write_config
@@ -52,7 +52,9 @@ def _discovered_mount_config() -> Config:
         volumes={
             "usb": LocalVolume(
                 slug="usb",
-                mount=MountConfig(device_uuid="01234567-89ab-cdef-0123-456789abcdef"),
+                mount=UdisksMountConfig(
+                    device_uuid="01234567-89ab-cdef-0123-456789abcdef",
+                ),
             ),
         },
     )

@@ -12,6 +12,11 @@ entry supersedes an old one.
   - [Decision](#decision)
   - [Rationale](#rationale)
   - [Consequences](#consequences)
+- [ADR-002 — Unlock volumes on macOS with `diskutil`, as a mount engine](#adr-002--unlock-volumes-on-macos-with-diskutil-as-a-mount-engine)
+  - [Context](#context-1)
+  - [Decision](#decision-1)
+  - [Rationale](#rationale-1)
+  - [Consequences](#consequences-1)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -82,3 +87,50 @@ snapshots, but:
 - **What would reopen it, for bcachefs:** its return to the kernel, or a package
   in Debian or Ubuntu that brings the module. For LVM thin: nothing foreseen,
   since the reasons are in how it works.
+
+## ADR-002 — Unlock volumes on macOS with `diskutil`, as a mount engine
+
+**Date:** 2026-12-26
+
+**Status:** Accepted
+
+### Context
+
+nbkp unlocked and mounted drives on Linux only, through udisks2. On a Mac,
+encrypted drives and disk images had to be opened by hand before a run.
+
+A solution has to fit how nbkp works:
+
+- **It runs as a normal user.**
+- **It runs unattended.** Only the keyring may ask something.
+- **What is particular to a system can be removed** without touching the rest.
+
+### Decision
+
+- Mounting is behind engines, as snapshots and syncs are, and a volume names its
+  engine: `udisks`, `apfs` or `disk-image`.
+- The two engines for macOS run `diskutil`, for the volumes of the Mac nbkp runs
+  on.
+- Only recent versions of macOS are supported, from 26 on.
+
+### Rationale
+
+- **`diskutil` unlocks both without `sudo`,** and reads the passphrase on stdin.
+- **`hdiutil attach` was the alternative for images,** and works on older
+  versions. It is left out so that both engines mount and unmount in the same
+  way, and because its manual on macOS 27 calls it deprecated. `hdiutil info`
+  stays, since it is the only command found that lists the attached images
+  without opening one.
+- **The engine is named rather than guessed from the system,** because a drive
+  and a disk image on the same Mac need different ones anyway.
+- **A separate utility,** as first imagined, would have had to share the
+  credentials, the checks and the cleanup after a failure with nbkp.
+
+### Consequences
+
+- **`engine` is required for a local volume.** A remote one can only have
+  `udisks`, which is its default.
+- **A dialog that a new version of macOS adds makes the run fail** after a time
+  limit, instead of hanging.
+- **What would reopen it:** a macOS without `hdiutil info`, or somebody who
+  needs the encrypted volumes of a remote Mac.

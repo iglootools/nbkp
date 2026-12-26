@@ -34,11 +34,13 @@ lazy import paramiko
 from nbkp.config import (
     Config,
     LocalVolume,
+    MountEngineName,
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    UdisksMountConfig,
     Volume,
 )
 from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
@@ -436,7 +438,7 @@ def _check_volume_ssh_endpoint(
     diag = observe_ssh_endpoint(
         config.volumes[vol_slugs[0]],
         resolved_endpoints=resolved_endpoints,
-        probe_mount_tools=any(config.volumes[v].mount is not None for v in vol_slugs),
+        mount_engines=_mount_engines_on(config, vol_slugs),
         programs=_programs_on(config, vol_slugs, syncs),
         run=host.run,
         which=host.which,
@@ -511,6 +513,18 @@ def _programs_on(
     )
 
 
+def _mount_engines_on(
+    config: Config,
+    vol_slugs: list[str],
+) -> frozenset[MountEngineName]:
+    """Return the mount engines of *vol_slugs*, which are on one host."""
+    return frozenset(
+        mount.engine
+        for slug in vol_slugs
+        if (mount := config.volumes[slug].mount) is not None
+    )
+
+
 def _compute_tool_needs(
     config: Config,
     vol_slugs: list[str],
@@ -518,7 +532,9 @@ def _compute_tool_needs(
 ) -> SshEndpointToolNeeds:
     endpoints = _endpoints_on(config, vol_slugs, syncs)
     btrfs_volumes = {ep.volume for ep in endpoints if ep.snapshot_mode == "btrfs"}
-    mount_volumes = {v for v in vol_slugs if config.volumes[v].mount is not None}
+    udisks_volumes = {
+        v for v in vol_slugs if isinstance(config.volumes[v].mount, UdisksMountConfig)
+    }
     host_syncs = _syncs_on(config, vol_slugs, syncs)
     return SshEndpointToolNeeds(
         has_rsync_syncs=not host_syncs
@@ -526,10 +542,10 @@ def _compute_tool_needs(
         snapshot_engines=frozenset(
             ep.snapshots.engine for ep in endpoints if ep.snapshots is not None
         ),
-        has_mount_volumes=bool(mount_volumes),
-        # A mount-managed volume backing a btrfs-snapshot endpoint is on
+        mount_engines=_mount_engines_on(config, vol_slugs),
+        # A drive that udisks mounts backing a btrfs-snapshot endpoint is on
         # btrfs and wants the udisks btrfs module.
-        has_btrfs_mount=bool(mount_volumes & btrfs_volumes),
+        has_btrfs_mount=bool(udisks_volumes & btrfs_volumes),
     )
 
 

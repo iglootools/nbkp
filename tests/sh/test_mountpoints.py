@@ -1,6 +1,12 @@
 """Tests for finding mount-managed volumes' mountpoints when a script is generated."""
 
-from nbkp.config import Config, LocalVolume, MountConfig, RemoteVolume, SshEndpoint
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    RemoteVolume,
+    SshEndpoint,
+    UdisksMountConfig,
+)
 from nbkp.sh import MountpointErrorKind, UnresolvedMountpoint, discover_mountpoints
 from tests.fakes import FakeCommandRunner, completed
 from tests.sh.test_sh import mount_managed_config
@@ -99,7 +105,7 @@ class TestDiscoverMountpoints:
         sync = config.syncs["my-sync"].model_copy(update={"enabled": False})
         spare = LocalVolume(
             slug="spare",
-            mount=MountConfig(device_uuid="0c1d2e3f-4a5b-4c6d-8e7f-001122334455"),
+            mount=UdisksMountConfig(device_uuid="0c1d2e3f-4a5b-4c6d-8e7f-001122334455"),
         )
         config = config.model_copy(
             update={
@@ -130,7 +136,7 @@ def _remote_mount_managed_config() -> Config:
     dst = RemoteVolume(
         slug="dst",
         ssh_endpoint="nas",
-        mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+        mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
     )
     return config.model_copy(
         update={

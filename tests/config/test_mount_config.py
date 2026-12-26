@@ -11,10 +11,10 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    UdisksMountConfig,
     UmountPolicy,
     resolve_endpoint_path,
 )
@@ -26,12 +26,12 @@ def _error_types(error: ValidationError) -> set[str]:
 
 class TestMountConfig:
     def test_unencrypted_mount(self) -> None:
-        mount = MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
+        mount = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
         assert mount.device_uuid == "5941f273-f73c-44c5-a3ef-fae7248db1b6"
         assert mount.encryption is None
 
     def test_encrypted_mount(self) -> None:
-        mount = MountConfig(
+        mount = UdisksMountConfig(
             device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
             encryption=LuksEncryptionConfig(
                 passphrase_id="seagate8tb",
@@ -42,13 +42,14 @@ class TestMountConfig:
         assert mount.encryption.passphrase_id == "seagate8tb"
 
     def test_volumes_are_left_as_they_were_found_by_default(self) -> None:
-        mc = MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
+        mc = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
         assert mc.umount is UmountPolicy.RESTORE
 
     @pytest.mark.parametrize("policy", ["restore", "always", "never"])
     def test_umount_policy_is_read_from_the_config(self, policy: str) -> None:
-        mc = MountConfig.model_validate(
+        mc = UdisksMountConfig.model_validate(
             {
+                "engine": "udisks",
                 "device-uuid": "5941f273-f73c-44c5-a3ef-fae7248db1b6",
                 "umount": policy,
             },
@@ -57,13 +58,13 @@ class TestMountConfig:
 
     def test_invalid_uuid_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            MountConfig(device_uuid="not-a-uuid")
+            UdisksMountConfig(device_uuid="not-a-uuid")
         assert _error_types(excinfo.value) == {"string_pattern_mismatch"}
 
     def test_valid_uuid_formats(self) -> None:
-        m1 = MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
+        m1 = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
         assert m1.device_uuid == "5941f273-f73c-44c5-a3ef-fae7248db1b6"
-        m2 = MountConfig(device_uuid="5941F273-F73C-44C5-A3EF-FAE7248DB1B6")
+        m2 = UdisksMountConfig(device_uuid="5941F273-F73C-44C5-A3EF-FAE7248DB1B6")
         assert m2.device_uuid == "5941F273-F73C-44C5-A3EF-FAE7248DB1B6"
 
 
@@ -87,12 +88,12 @@ class TestVolumeWithMount:
         vol = LocalVolume(
             slug="seagate8tb",
             path="/mnt/seagate8tb",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
                 encryption=LuksEncryptionConfig(passphrase_id="seagate8tb"),
             ),
         )
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
         assert vol.mount.encryption is not None
 
     def test_local_volume_without_mount(self) -> None:
@@ -104,7 +105,7 @@ class TestVolumeWithMount:
             slug="nas-encrypted",
             ssh_endpoint="nas",
             path="/mnt/seagate8tb",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
                 encryption=LuksEncryptionConfig(passphrase_id="nas-seagate8tb"),
             ),
@@ -126,7 +127,7 @@ class TestVolumePathRequirement:
     def test_local_path_optional_with_mount(self) -> None:
         vol = LocalVolume(
             slug="usb",
-            mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+            mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
         )
         assert vol.path is None
         assert vol.mount is not None
@@ -150,7 +151,7 @@ class TestVolumePathRequirement:
         vol = RemoteVolume(
             slug="nas-usb",
             ssh_endpoint="nas",
-            mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+            mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
         )
         assert vol.path is None
         assert vol.mount is not None
@@ -173,7 +174,7 @@ class TestResolveEndpointPath:
     def test_unresolved_mount_path_raises(self) -> None:
         vol = LocalVolume(
             slug="usb",
-            mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+            mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
         )
         with pytest.raises(ValueError, match="mount path not resolved"):
             resolve_endpoint_path(vol, "photos")

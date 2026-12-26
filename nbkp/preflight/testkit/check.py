@@ -4,10 +4,10 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RsyncSyncConfig,
     SshEndpoint,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.config.testkit import (
     base_ssh_endpoints,
@@ -70,7 +70,7 @@ def check_config() -> Config:
         "mount-encrypted": LocalVolume(
             slug="mount-encrypted",
             path="/mnt/encrypted",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
                 encryption=LuksEncryptionConfig(
                     passphrase_id="encrypted",  # noqa: S106 -- an id naming the secret, not the secret
@@ -80,7 +80,7 @@ def check_config() -> Config:
         "mount-unencrypted": LocalVolume(
             slug="mount-unencrypted",
             path="/mnt/usb-backup-mount",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
             ),
         ),

@@ -9,9 +9,9 @@ import pytest
 from nbkp.config import (
     Config,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     SshEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail
@@ -363,7 +363,7 @@ class TestMountVolumeIdempotency:
             slug="test-missing-device",
             ssh_endpoint="test-server",
             path="/srv/btrfs-encrypted-backups",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="00000000-0000-0000-0000-000000000000",
                 encryption=LuksEncryptionConfig(passphrase_id="test-luks"),
             ),
@@ -438,7 +438,7 @@ class TestMountObservations:
             slug="test-missing",
             ssh_endpoint="test-server",
             path="/srv/btrfs-encrypted-backups",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="00000000-0000-0000-0000-000000000000",
                 encryption=LuksEncryptionConfig(passphrase_id="test-luks"),
             ),
@@ -596,7 +596,7 @@ class TestUnencryptedMount:
         Full mount/umount lifecycle for a genuinely unencrypted device.
 
         ``device_uuid`` is the filesystem UUID; nbkp mounts it directly via
-        ``udisksctl mount`` with no unlock step (the MountConfig has no
+        ``udisksctl mount`` with no unlock step (the UdisksMountConfig has no
         encryption block).
         """
         volume = remote_unencrypted_volume

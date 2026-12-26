@@ -10,8 +10,8 @@ from nbkp.config import (
     GithubService,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     SecretFallback,
+    UdisksMountConfig,
 )
 from nbkp.credentials import (
     CommandFn,
@@ -121,7 +121,7 @@ def test_a_passphrase_never_comes_from_the_fallback() -> None:
     drive = LocalVolume(
         slug="drive",
         path="/mnt/drive",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
             encryption=LuksEncryptionConfig(passphrase_id="token"),
         ),

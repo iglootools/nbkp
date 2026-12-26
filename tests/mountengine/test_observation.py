@@ -4,7 +4,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.mountengine.observation import (
     MountObservation,
@@ -16,7 +16,7 @@ from nbkp.mountengine.results import MountFailureKind, MountResult
 _ENCRYPTED_VOLUME = LocalVolume(
     slug="enc",
     path="/mnt/encrypted",
-    mount=MountConfig(
+    mount=UdisksMountConfig(
         device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
         encryption=LuksEncryptionConfig(passphrase_id="enc-pass"),
     ),
@@ -25,13 +25,13 @@ _ENCRYPTED_VOLUME = LocalVolume(
 _PLAIN_VOLUME = LocalVolume(
     slug="plain",
     path="/mnt/plain",
-    mount=MountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    mount=UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
 )
 
 # A mount-managed volume that omits path (Option B: discovered mountpoint).
 _DISCOVERED_VOLUME = LocalVolume(
     slug="usb",
-    mount=MountConfig(device_uuid="cccccccc-dddd-eeee-ffff-000000000000"),
+    mount=UdisksMountConfig(device_uuid="cccccccc-dddd-eeee-ffff-000000000000"),
 )
 
 

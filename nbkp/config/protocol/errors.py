@@ -56,6 +56,7 @@ class ConfigValidationErrorKind(StrEnum):
     PASSPHRASE_ENV_VAR_COLLISION = auto()
     PATH_REQUIRED = auto()
     RELATIVE_PATH = auto()
+    UNSUPPORTED_DISK_IMAGE = auto()
     INVALID_FILTER = auto()
     FILTERS_NOT_A_LIST = auto()
     UNKNOWN_DIR_MERGE_OPTION = auto()

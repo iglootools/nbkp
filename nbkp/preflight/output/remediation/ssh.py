@@ -12,6 +12,7 @@ from nbkp.config import (
     DEFAULT_SSH_PORT,
     SshEndpoint,
 )
+from nbkp.disks import OLDEST_SUPPORTED_MACOS
 from nbkp.preflight.output.remediation.common import (
     BTRFS_INSTALL,
     COREUTILS_INSTALL,
@@ -266,6 +267,32 @@ def format_ssh_endpoint_error_fix(
                 Text.assemble("lsblk not found on ", slug, "."),
                 LSBLK_DETAILS,
             )
+        case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
+            return [
+                format_line(
+                    FIX,
+                    "The apfs and disk-image mount engines work on macOS only. For a"
+                    " drive of a Linux host, set the volume's mount to engine: udisks.",
+                ),
+            ]
+        case SshEndpointErrorKind.MACOS_TOO_OLD:
+            return _macos_too_old(status)
+
+
+def _macos_too_old(status: SshEndpointStatus) -> Lines:
+    tools = status.diagnostics.mount_tools
+    found = tools.macos_version if tools is not None else None
+    return [
+        format_line(
+            FIX,
+            "The apfs and disk-image mount engines need macOS ",
+            str(OLDEST_SUPPORTED_MACOS),
+            " or later",
+            *([", and this is ", found] if found is not None else []),
+            ". Upgrade macOS, or remove the volume's mount section and mount it"
+            " yourself.",
+        ),
+    ]
 
 
 def _location_excluded(ctx: TroubleshootContext) -> Lines:

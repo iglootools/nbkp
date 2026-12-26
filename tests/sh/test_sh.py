@@ -11,7 +11,6 @@ import pytest
 from nbkp.config import (
     Config,
     LocalVolume,
-    MountConfig,
     RemoteVolume,
     RsyncOptions,
     RsyncSyncConfig,
@@ -20,6 +19,7 @@ from nbkp.config import (
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.remote.endpoints import EndpointFilter
@@ -900,7 +900,7 @@ def mount_managed_config() -> Config:
     config = _local_to_local_config()
     dst = LocalVolume(
         slug="dst",
-        mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+        mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
     )
     return config.model_copy(update={"volumes": {**config.volumes, "dst": dst}})
 
@@ -922,7 +922,7 @@ class TestEdgeCases:
         config = _local_to_local_config()
         spare = LocalVolume(
             slug="spare",
-            mount=MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
+            mount=UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6"),
         )
         config = config.model_copy(
             update={"volumes": {**config.volumes, "spare": spare}},

@@ -9,6 +9,8 @@ class MountToolCapabilities(BaseModel):
     """
     Mount management tool availability on a host.
 
+    ``None`` when no engine used there needs to know.
+
     Probed once per SSH endpoint when any volume on that host has
     mount config.  Tool *availability* is host-level; tool *need*
     depends on volume config and is evaluated during error interpretation.
@@ -21,6 +23,12 @@ class MountToolCapabilities(BaseModel):
     has_btrfs_module: bool | None = None
     has_findmnt: bool | None = None
     has_lsblk: bool | None = None
+
+    has_diskutil: bool | None = None
+    macos_version: str | None = None
+    """As ``sw_vers`` prints it."""
+    macos_supported: bool | None = None
+    """Whether that version has every command the macOS engines run."""
 
 
 class MountCapabilities(BaseModel):

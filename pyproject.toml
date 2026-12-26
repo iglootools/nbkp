@@ -381,7 +381,17 @@ type = "layers"
 # Keeps each engine readable, and removable, on its own: they share only the modules
 # below them. Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.mountengine"]
-layers = ["engines", "udisks", "engine", "observation", "capabilities", "results", "restore", "errors"]
+layers = [
+  "engines",
+  "udisks | apfs | diskimage",
+  "macos",
+  "engine",
+  "observation",
+  "capabilities",
+  "results",
+  "restore",
+  "errors",
+]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -472,7 +482,15 @@ source_modules = [
   "nbkp.mountengine.observation",
   "nbkp.disks.severity",
 ]
-forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session", "nbkp.mountengine.engines", "nbkp.mountengine.udisks"]
+forbidden_modules = [
+  "nbkp.disks.mounting",
+  "nbkp.disks.session",
+  "nbkp.mountengine.engines",
+  "nbkp.mountengine.macos",
+  "nbkp.mountengine.udisks",
+  "nbkp.mountengine.apfs",
+  "nbkp.mountengine.diskimage",
+]
 
 [[tool.importlinter.contracts]]
 name = "theme is a presentation leaf"

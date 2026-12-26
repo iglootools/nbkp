@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from nbkp.config import MountConfig, Volume
+from nbkp.config import UdisksMountConfig, Volume
 from nbkp.credentials import CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
@@ -20,7 +20,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 class UdisksEngine:
     """Mounts a drive of a Linux host through udisks2, unlocking LUKS first."""
 
-    config: MountConfig
+    config: UdisksMountConfig
 
     @property
     def encrypted(self) -> bool:

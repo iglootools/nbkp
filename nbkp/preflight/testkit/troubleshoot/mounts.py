@@ -1,12 +1,14 @@
-"""Scenarios about mount-managed volumes: udisks, fstab, LUKS, polkit."""
+"""Scenarios about mount-managed volumes: udisks, fstab, LUKS, polkit, macOS."""
 
 from nbkp.config import (
+    ApfsMountConfig,
     Config,
+    DiskImageMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
 from nbkp.preflight import (
@@ -34,6 +36,8 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
 )
 from nbkp.preflight.testkit.troubleshoot.ssh import (
     BTRFS_HOST_TOOLS,
+    DISK_IMAGE_NEEDS,
+    MACOS_TOOLS,
     MOUNT_NEEDS,
     UDISKS_TOOLS,
     localhost_status,
@@ -48,7 +52,7 @@ def _encrypted_volume(slug: str, path: str, device_uuid: str) -> LocalVolume:
     return LocalVolume(
         slug=slug,
         path=path,
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=device_uuid,
             encryption=LuksEncryptionConfig(
                 passphrase_id=slug.removeprefix("mount-"),
@@ -146,7 +150,7 @@ MOUNT_UNENCRYPTED = _unmounted_volume_scenario(
     LocalVolume(
         slug="mount-unencrypted",
         path="/mnt/usb-backup",
-        mount=MountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+        mount=UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
     ),
     _LOCALHOST_UDISKS_SSH,
     _mount_caps(
@@ -166,7 +170,7 @@ _LOCALHOST_BTRFS_SUBVOLRM_SSH = localhost_status(
     host_tools=BTRFS_HOST_TOOLS,
     mount_tools=UDISKS_TOOLS.model_copy(update={"has_btrfs_module": True}),
     needs=SshEndpointToolNeeds(
-        has_mount_volumes=True,
+        mount_engines=frozenset({"udisks"}),
         has_btrfs_mount=True,
         snapshot_engines=frozenset({"btrfs"}),
     ),
@@ -346,7 +350,10 @@ MOUNT_POLKIT_REFUSED = _unmounted_volume_scenario(
     localhost_status(
         host_tools=BTRFS_HOST_TOOLS,
         mount_tools=UDISKS_TOOLS.model_copy(update={"has_btrfs_module": False}),
-        needs=SshEndpointToolNeeds(has_mount_volumes=True, has_btrfs_mount=True),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_btrfs_mount=True,
+        ),
     ),
     _failed_mount_caps("/mnt/polkit-refused", MountFailureKind.NOT_AUTHORIZED),
     VolumeErrorKind.POLKIT_RULES_MISSING,
@@ -363,4 +370,94 @@ MOUNT_NO_PASSPHRASE = _unmounted_volume_scenario(
     _LOCALHOST_UDISKS_SSH,
     _failed_mount_caps("/mnt/no-passphrase", MountFailureKind.PASSPHRASE_NOT_AVAILABLE),
     VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE,
+)
+
+# A Mac recent enough for the macOS engines: the errors are at the volume level.
+_LOCALHOST_MACOS_SSH = localhost_status(
+    mount_tools=MACOS_TOOLS,
+    needs=DISK_IMAGE_NEEDS,
+)
+
+
+def _disk_image_volume(slug: str) -> LocalVolume:
+    name = slug.removeprefix("image-")
+    return LocalVolume(
+        slug=slug,
+        path=f"/Volumes/{name}",
+        mount=DiskImageMountConfig(
+            image=f"/Users/user/Images/{name}.dmg",
+            passphrase_id=name,
+        ),
+    )
+
+
+# The apfs or disk-image engine on a host that is no Mac (DISKUTIL_NOT_FOUND).
+IMAGE_NOT_MACOS = _unmounted_volume_scenario(
+    "image-not-macos",
+    _disk_image_volume("image-not-macos"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(has_diskutil=False),
+        needs=DISK_IMAGE_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+# A macOS whose diskutil cannot attach images (MACOS_TOO_OLD), and no image.
+IMAGE_OLD_MACOS = _unmounted_volume_scenario(
+    "image-old-macos",
+    _disk_image_volume("image-old-macos"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(
+            has_diskutil=True,
+            macos_version="15.7",
+            macos_supported=False,
+        ),
+        needs=DISK_IMAGE_NEEDS,
+    ),
+    _mount_caps(
+        MountCapabilities(device_present=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.DEVICE_NOT_PRESENT,
+)
+
+# Another volume had the name first, so macOS mounted this one beside it.
+IMAGE_MOUNTED_ELSEWHERE = _unmounted_volume_scenario(
+    "image-elsewhere",
+    _disk_image_volume("image-elsewhere"),
+    _LOCALHOST_MACOS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=True,
+            unlocked=True,
+            mounted=True,
+            effective_path="/Volumes/elsewhere 1",
+            mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE,
+)
+
+IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "image-unlock-failed",
+    _disk_image_volume("image-unlock-failed"),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/unlock-failed", MountFailureKind.UNLOCK_FAILED),
+    VolumeErrorKind.UNLOCK_FAILED,
+)
+
+APFS_MOUNT_FAILED = _unmounted_volume_scenario(
+    "apfs-mount-failed",
+    LocalVolume(
+        slug="apfs-mount-failed",
+        mount=ApfsMountConfig(
+            volume_uuid="cccccccc-dddd-eeee-ffff-000000000000",
+            passphrase_id="apfs",  # noqa: S106 -- an id, not a passphrase
+        ),
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/apfs", MountFailureKind.MOUNT_FAILED),
+    VolumeErrorKind.MOUNT_FAILED,
 )

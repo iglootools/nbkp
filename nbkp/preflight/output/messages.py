@@ -36,8 +36,11 @@ _VOLUME: dict[VolumeErrorKind, str] = {
         f"cannot tell whether the {VOLUME_SENTINEL} volume sentinel exists"
     ),
     VolumeErrorKind.DEVICE_NOT_PRESENT: "device not plugged in",
-    VolumeErrorKind.UNLOCK_FAILED: "failed to unlock luks encrypted device",
+    VolumeErrorKind.UNLOCK_FAILED: "failed to unlock encrypted volume",
     VolumeErrorKind.MOUNT_FAILED: "failed to mount volume",
+    VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (
+        "volume mounted elsewhere than at its configured path"
+    ),
     VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE: "passphrase not available",
     VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH: (
         "no fstab entry maps the device to the configured path"
@@ -61,6 +64,10 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.UDISKSCTL_NOT_FOUND: "udisksctl not found",
     SshEndpointErrorKind.UDISKSD_NOT_RUNNING: "udisksd (udisks2 daemon) not running",
     SshEndpointErrorKind.LSBLK_NOT_FOUND: "lsblk not found",
+    SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
+        "diskutil not found: the volume's mount engine needs macOS"
+    ),
+    SshEndpointErrorKind.MACOS_TOO_OLD: "macOS too old for the volume's mount engine",
 }
 
 _SSH_ENDPOINT_WARNING: dict[SshEndpointWarningKind, str] = {

@@ -50,15 +50,34 @@ _UUID_PATTERN = (
 )
 
 
-class MountConfig(ConfigModel):
+class BaseMountConfig(ConfigModel):
     """
-    Mount management config for a volume.
+    What the mount config of every engine has.
 
-    When present, nbkp manages the volume's mount lifecycle:
-    detect drive → (unlock LUKS if encrypted) → mount → backup → umount → (lock LUKS).
+    When a volume has one, nbkp manages its mount lifecycle:
+    detect → (unlock if encrypted) → mount → backup → umount → (lock).
     The last two depend on ``umount``.
     """
 
+    umount: UmountPolicy = Field(
+        default=UmountPolicy.RESTORE,
+        description=(
+            "What to do with the volume after a run."
+            " `restore` leaves it as it was found: nbkp unmounts it only if it"
+            " mounted it, and locks it only if it unlocked it."
+            " `always` unmounts and locks it, whoever mounted it."
+            " `never` leaves it mounted. `--umount` overrides it."
+        ),
+    )
+
+
+class UdisksMountConfig(BaseMountConfig):
+    """A drive of a Linux host, mounted through udisks2."""
+
+    engine: Literal["udisks"] = Field(
+        default="udisks",
+        description="Mounts a drive of a Linux host through udisks2",
+    )
     device_uuid: str = Field(
         ...,
         min_length=1,
@@ -76,16 +95,83 @@ class MountConfig(ConfigModel):
         default=None,
         description="Encryption config. Omit for unencrypted volumes.",
     )
-    umount: UmountPolicy = Field(
-        default=UmountPolicy.RESTORE,
+
+    @property
+    def unlock_passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
+        return self.encryption.passphrase_id if self.encryption is not None else None
+
+
+class ApfsMountConfig(BaseMountConfig):
+    """An encrypted APFS volume of a drive plugged into this Mac."""
+
+    engine: Literal["apfs"] = Field(
+        default="apfs",
+        description="Mounts an encrypted APFS volume of a drive, on macOS",
+    )
+    volume_uuid: str = Field(
+        ...,
+        pattern=_UUID_PATTERN,
+        description="UUID of the APFS volume, from `diskutil info /Volumes/<name>`",
+    )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the passphrase",
+    )
+
+    @property
+    def unlock_passphrase_id(self) -> str:
+        """Return the id of the passphrase that unlocks it."""
+        return self.passphrase_id
+
+
+class DiskImageMountConfig(BaseMountConfig):
+    """An encrypted disk image on this Mac."""
+
+    engine: Literal["disk-image"] = Field(
+        default="disk-image",
+        description="Mounts an encrypted disk image, on macOS",
+    )
+    image: str = Field(
+        ...,
+        min_length=1,
         description=(
-            "What to do with the volume after a run."
-            " `restore` leaves it as it was found: nbkp unmounts it only if it"
-            " mounted it, and locks it only if it unlocked it."
-            " `always` unmounts and locks it, whoever mounted it."
-            " `never` leaves it mounted. `--umount` overrides it."
+            "Absolute path to the image: a `.dmg` or a `.sparsebundle`."
+            " `~` is expanded to the user's home directory."
         ),
     )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the passphrase",
+    )
+
+    @property
+    def unlock_passphrase_id(self) -> str:
+        """Return the id of the passphrase that unlocks it."""
+        return self.passphrase_id
+
+    @field_validator("image")
+    @classmethod
+    def _require_supported_image(cls, v: str) -> str:
+        image = Path(v).expanduser()
+        if not image.is_absolute():
+            raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
+        # diskutil refuses to attach an encrypted one: "Operation not supported".
+        if image.suffix == ".sparseimage":
+            raise config_error(
+                ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
+                image=v,
+            )
+        return str(image)
+
+
+type MountEngineName = Literal["udisks", "apfs", "disk-image"]
+"""The way nbkp mounts a volume: the ``engine`` of its mount config."""
+
+MountConfig = UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig
+"""How nbkp mounts a volume: one model per mount engine."""
 
 
 class LocalVolume(ConfigModel):
@@ -106,12 +192,14 @@ class LocalVolume(ConfigModel):
             " `~` is expanded to the user's home directory."
             " Trailing slashes are stripped."
             " Optional only for mount-managed volumes: when omitted, the"
-            " mountpoint udisks chooses (``/run/media/<user>/<label>``) is"
-            " discovered at runtime. Required when ``mount`` is not set."
+            " mountpoint that udisks (``/run/media/<user>/<label>``) or macOS"
+            " (``/Volumes/<name>``) chooses is discovered at runtime."
+            " Required when ``mount`` is not set."
         ),
     )
     mount: MountConfig | None = Field(
         default=None,
+        discriminator="engine",
         description=(
             "Mount management config."
             " When set, nbkp manages the volume's mount lifecycle."
@@ -177,7 +265,7 @@ class RemoteVolume(ConfigModel):
             " discovered at runtime. Required when ``mount`` is not set."
         ),
     )
-    mount: MountConfig | None = Field(
+    mount: UdisksMountConfig | None = Field(
         default=None,
         description=(
             "Mount management config."

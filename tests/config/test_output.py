@@ -12,9 +12,9 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     ConfigValidationErrorKind,
-    MountConfig,
     ReferenceKind,
     RemoteVolume,
+    UdisksMountConfig,
 )
 from nbkp.config.output import (
     config_error_json,
@@ -95,7 +95,7 @@ class TestFormatVolumeDisplay:
         vol = RemoteVolume(
             slug="nas-drive",
             ssh_endpoint="nas",
-            mount=MountConfig(device_uuid="12345678-1234-1234-1234-123456789abc"),
+            mount=UdisksMountConfig(device_uuid="12345678-1234-1234-1234-123456789abc"),
         )
         assert format_volume_display(vol, {}) == "nas:(discovered at runtime)"
 

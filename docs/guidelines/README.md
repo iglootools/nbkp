@@ -27,6 +27,7 @@ Read the linked document in full before changing files under these paths.
 | Paths | Conventions |
 |-------|-------------|
 | `nbkp/cli/`, `nbkp/*/cli/`, `nbkp/cliwiring/`, `nbkp/theme/` — and adding a command or option anywhere | [cli.md](cli.md) — the rules nbkp adds to the shared CLI rules, the helper modules, and the exceptions |
+| `nbkp/mountengine/` — and adding a mount engine, or changing the commands one runs | [mount-engines.md](mount-engines.md) — what keeps a run from waiting for somebody, and every place, test and document a new engine updates |
 | `nbkp/snapshotengine/` — and adding a snapshot engine, or changing what one needs of a host | [snapshot-engines.md](snapshot-engines.md) — what makes snapshots usable by nbkp, and every place, test and document a new engine updates |
 | `nbkp/syncengine/` — and adding a sync engine, or changing what one needs of a host | [sync-engines.md](sync-engines.md) — what a tool may do to a destination, and every place, test and document a new engine updates |
 | `tests/`, `nbkp/*/testkit/` | [testing.md](testing.md) — the test suites, what unit tests may call, the deciders, fakes and resources to test with, the patches, the known gaps and the manual checks |

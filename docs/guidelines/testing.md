@@ -14,6 +14,7 @@ and how to run each suite is in
 - [Suites](#suites)
   - [Test runtimes](#test-runtimes)
   - [Local volumes](#local-volumes)
+  - [macOS](#macos)
   - [Parallel test execution](#parallel-test-execution)
   - [The local volumes container](#the-local-volumes-container)
   - [ZFS](#zfs)
@@ -61,6 +62,20 @@ in the integration suite, starts another pytest there with `--beside-volumes`.
 Each of the two leaves out the tests of the other.
 [capabilities.py](../../tests/_runtimes/capabilities.py) holds the rule, and
 what each runtime provides.
+
+### macOS
+
+The tests of [macos/](../../tests/integration_fs/macos/) unlock and mount real
+disk images and APFS volumes, and only run on a Mac.
+[test-macos.yml](../../.github/workflows/test-macos.yml) runs them each week,
+not on pull requests, so run `mise run test-integration-fs` on a Mac before
+changing an engine for macOS.
+
+- **Create every image the test uses,** in its own temporary directory, and
+  eject it even when the test fails. Never name a volume of the developer.
+- **Never run a command that can open a dialog,**
+  [as in nbkp itself](mount-engines.md#never-wait-for-somebody): the test would
+  wait for an answer, on the developer's screen.
 
 ### Parallel test execution
 
@@ -239,6 +254,7 @@ The integration and end-to-end suites leave these out on purpose:
 | Different connection options per hop | the proxy tests use the same options on every hop | unit tests |
 | Sync ordering | it is graph logic, with no external command | unit tests; the end-to-end chain checks the order of its steps |
 | Shell script generation internals | the filesystem suite already generates and runs a full script | that suite |
+| The `apfs` engine on a physical drive | no runner has one to erase | the macOS tests, on an APFS volume of a disk image |
 | udisks' first mount attempt as the caller | it can crash udisksd ([below](#udisks-first-mount-attempt)) | unit tests of the retry, in `tests/disks/test_mounting.py` |
 
 ### udisks' first mount attempt

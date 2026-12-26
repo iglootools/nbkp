@@ -13,7 +13,7 @@ from rich.text import Text
 
 from nbkp.cliwiring.options import expand_user_path
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import CredentialProvider
+from nbkp.config import CredentialProvider, UdisksMountConfig
 from nbkp.disks import MountResult, UmountResult
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.theme import dry_run_labeled
@@ -244,7 +244,7 @@ def _print_summary(
     _console.print(Panel(summary, border_style="blue", padding=(0, 1)))
 
     has_luks = any(
-        v.mount is not None and v.mount.encryption is not None
+        isinstance(v.mount, UdisksMountConfig) and v.mount.encryption is not None
         for v in result.config.volumes.values()
     )
     _print_commands(
