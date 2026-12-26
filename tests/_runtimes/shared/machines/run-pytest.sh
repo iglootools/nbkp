@@ -10,7 +10,7 @@ fi
 shift 2
 mkdir -p bin && tar -xzf uv.tar.gz --strip-components=1 -C bin
 cd nbkp
-# grimp and import-linter: see ../shared/local_volumes_container/entrypoint.sh.
+# grimp and import-linter: see ../local_volumes_container/entrypoint.sh.
 ~/bin/uv sync --frozen --all-extras --quiet \
   --no-install-package grimp --no-install-package import-linter
 ~/bin/uv run --no-sync pytest "$@"
