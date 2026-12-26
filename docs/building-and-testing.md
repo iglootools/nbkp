@@ -40,8 +40,8 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
 | `mise run ci-test-integration-fs` | Install, then run the filesystem tests (the weekly run on macOS) |
-| `mise run clean` | Delete build artifacts, caches and bytecode; with --everything, also VMs, images and other worktrees' caches |
-| `mise run clean-computer` | Delete what development left on this computer: VMs, Docker images, downloads (clean --everything runs it) |
+| `mise run clean` | Delete build artifacts, caches and bytecode; with --computer, also VMs, images and other worktrees' caches |
+| `mise run clean-computer` | Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it) |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
 | `mise run demo` | Record the demo and upload to asciinema.org |
@@ -148,13 +148,13 @@ Add or remove dependencies with `uv add` / `uv remove`.
 
 ```sh
 mise run clean                          # this checkout
-mise run clean --everything --dry-run   # list what the next one deletes
-mise run clean --everything
+mise run clean --computer --dry-run   # list what the next one deletes
+mise run clean --computer
 ```
 
 - **`mise run clean`** deletes what comes back by itself: build artifacts,
   caches and bytecode.
-- **`--everything`** does the same in every worktree, then deletes what
+- **`--computer`** does the same in every worktree, then deletes what
   development left on the computer. It does not ask: `--dry-run` lists it all,
   with sizes. What it deletes can be slow to get back: the VMs are created and
   provisioned again, and the images rebuilt.
@@ -178,9 +178,10 @@ On the computer, it deletes:
   such as Colima, run it again with that engine selected.
 - **Untagged images and the containers of build steps are recognized by a
   label**, `io.github.iglootools.project=nbkp`, which each of our Dockerfiles
-  sets first. Those built before the label existed are not found:
-  `docker image prune` and `docker container prune` delete them, along with
-  those of your other projects.
+  sets first. Those built before the label existed are not found, unless you run
+  `mise run clean-computer --unlabeled`. It takes every untagged image that no
+  container uses, and every stopped build container, so other projects' too, but
+  nothing less than an hour old. Add `--dry-run` to look first.
 - **`.venv` stays**: `mise run reinstall` recreates it. So do merged branches
   and their worktrees: `uv run --no-sync iglootools repo prune-branches` deletes
   them.
@@ -194,7 +195,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 |---|---|---|
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
-| `iglootools-nbkp clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer`, which `clean --everything` runs |
+| `iglootools-nbkp clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer`, which `clean --computer` runs |
 
 It is a package of its own, in
 [tools/iglootools-nbkp/](../tools/iglootools-nbkp/): a command that nbkp's

@@ -92,7 +92,7 @@ and leaves them running for the next one, which sets them up again when their
 scripts changed. `mise run start-test-machines 4` starts four instead.
 `limactl stop nbkp-test-machine-0` stops the first, and
 `limactl delete --force nbkp-test-machine-0` removes it.
-[`mise run clean --everything`](building-and-testing.md#clean-up-after-development)
+[`mise run clean --computer`](building-and-testing.md#clean-up-after-development)
 removes every one that is stopped.
 
 ### Testcontainers and the Docker SDK
@@ -112,7 +112,7 @@ The tests start containers in two ways, on purpose:
 
 So a killed run of `docker-systemd` leaves its containers behind.
 `docker ps --filter name=nbkp-test-` lists them. Once they are stopped,
-[`mise run clean --everything`](building-and-testing.md#clean-up-after-development)
+[`mise run clean --computer`](building-and-testing.md#clean-up-after-development)
 removes them.
 
 ## Axis 2: the scope

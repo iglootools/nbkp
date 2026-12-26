@@ -44,10 +44,22 @@ class Computer:
     temp_dir: Path
 
 
-def take_inventory(computer: Computer, now: datetime) -> Inventory:
-    """List what is there. A tool that cannot be asked is named, not an error."""
+def take_inventory(
+    computer: Computer,
+    now: datetime,
+    *,
+    unlabeled: bool = False,
+) -> Inventory:
+    """
+    List what is there. A tool that cannot be asked is named, not an error.
+
+    With *unlabeled*, includes what builds left in Docker for any project.
+    """
     dirs = computer.machine_dirs
-    in_docker = _ask("Docker", lambda: find_docker_leftovers(now))
+    in_docker = _ask(
+        "Docker",
+        lambda: find_docker_leftovers(now, unlabeled=unlabeled),
+    )
     in_lima = _ask(
         "Lima",
         lambda: classify_test_machines(

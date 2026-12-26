@@ -106,6 +106,14 @@ def start(
 @app.command("clean")
 def clean_cmd(
     *,
+    unlabeled: Annotated[
+        bool,
+        typer.Option(
+            "--unlabeled",
+            help="Also delete the untagged images and stopped build containers that"
+            " lack nbkp's label. They may be other projects'.",
+        ),
+    ] = False,
     dry_run: Annotated[
         bool,
         typer.Option("--dry-run", "-n", help="List what it would delete, and stop."),
@@ -116,7 +124,7 @@ def clean_cmd(
 
     The virtual machines of the tests and of Colima, what the tests and the demo left
     in Docker, their temporary directories, and the downloads of the machines. What
-    runs is left alone, as every checkout shares it. `mise run clean --everything` runs
+    runs is left alone, as every checkout shares it. `mise run clean --computer` runs
     this after cleaning the checkouts.
     """
     inventory = take_inventory(
@@ -126,6 +134,7 @@ def clean_cmd(
             temp_dir=Path(tempfile.gettempdir()),
         ),
         datetime.now(UTC),
+        unlabeled=unlabeled,
     )
     _print_inventory(inventory, dry_run=dry_run)
     if dry_run:
