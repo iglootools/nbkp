@@ -87,11 +87,11 @@ def format_source_endpoint_error_fix(
             # Endpoint dir is expected to be user-writable by this point
             # (fixed via NOT_WRITABLE if needed), so a plain mkdir suffices
             # regardless of snapshot backend, except ZFS's, which is a link.
-            return (
-                _zfs_link_lines(src_vol, path, ctx)
-                if endpoint.snapshot_mode == "zfs"
-                else mkdir_lines(src_vol, f"{path}/{SNAPSHOTS_DIR}", ctx)
-            )
+            match endpoint.snapshot_mode:
+                case "zfs":
+                    return _zfs_link_lines(src_vol, path, ctx)
+                case "btrfs" | "hard-link" | "reflink" | "none":
+                    return mkdir_lines(src_vol, f"{path}/{SNAPSHOTS_DIR}", ctx)
         case SourceEndpointErrorKind.VOLUME_INACTIVE:
             return [format_line(FIX, "Fix the volume errors reported above.")]
 
@@ -124,16 +124,13 @@ def format_destination_endpoint_error_fix(
             | DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK
         ):
             return _zfs_fix(error, dst_vol, path, ctx)
-        case DestinationEndpointErrorKind.STAGING_NOT_FOUND if (
-            endpoint.snapshot_mode == "zfs"
-        ):
-            return _zfs_create_lines(dst_vol, path, ctx)
+        case DestinationEndpointErrorKind.STAGING_NOT_FOUND:
+            return _staging_create_lines(dst_vol, path, endpoint.snapshot_mode, ctx)
         case _:
             return _destination_snapshot_backend_fix(
                 error,
                 dst_vol,
                 path,
-                endpoint.snapshot_mode,
                 ctx,
             )
 
@@ -368,11 +365,31 @@ def _command(
     return format_command(wrap_cmd(args, vol, ctx.resolved_endpoints))
 
 
+def _staging_create_lines(
+    vol: LocalVolume | RemoteVolume,
+    path: str,
+    mode: SnapshotMode,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return how to create the ``staging/`` that *mode* takes snapshots of."""
+    staging = f"{path}/{STAGING_DIR}"
+    match mode:
+        case "btrfs":
+            # Endpoint dir is expected to be user-writable by this point
+            # (fixed via NOT_WRITABLE if needed), so subvolume create runs
+            # without sudo (kernel 5.8+).
+            return [_command(["btrfs", "subvolume", "create", staging], vol, ctx)]
+        case "zfs":
+            return _zfs_create_lines(vol, path, ctx)
+        # The last two have no staging/, so it is never missing.
+        case "reflink" | "hard-link" | "none":
+            return mkdir_lines(vol, staging, ctx)
+
+
 def _destination_snapshot_backend_fix(
     error: DestinationEndpointErrorKind,
     vol: LocalVolume | RemoteVolume,
     path: str,
-    snapshot_mode: SnapshotMode,
     ctx: TroubleshootContext,
 ) -> Lines:
     staging = f"{path}/{STAGING_DIR}"
@@ -404,21 +421,6 @@ def _destination_snapshot_backend_fix(
                     "Remove ",
                     staging_aside,
                     " once the next sync has succeeded.",
-                ),
-            ]
-        case DestinationEndpointErrorKind.STAGING_NOT_FOUND if snapshot_mode != "btrfs":
-            return mkdir_lines(vol, staging, ctx)
-        case DestinationEndpointErrorKind.STAGING_NOT_FOUND:
-            # Endpoint dir is expected to be user-writable by this point
-            # (fixed via NOT_WRITABLE if needed), so subvolume create runs
-            # without sudo (kernel 5.8+).
-            return [
-                format_command(
-                    wrap_cmd(
-                        ["btrfs", "subvolume", "create", staging],
-                        vol,
-                        ctx.resolved_endpoints,
-                    ),
                 ),
             ]
         case DestinationEndpointErrorKind.STAGING_NOT_WRITABLE:

@@ -10,10 +10,12 @@ with the codes of ``nbkp run`` (2 on a usage error).
 
 import importlib.resources
 import os
+import textwrap
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
 from pathlib import Path
+from typing import get_args
 
 lazy from jinja2 import Environment, Template
 
@@ -22,6 +24,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SnapshotEngine,
     SyncConfig,
     sync_predecessors,
 )
@@ -39,6 +42,7 @@ from nbkp.sh.quoting import (
 )
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
+from nbkp.snapshotengine.engines import describe
 
 
 class UnsupportedEngineError(ValueError):
@@ -306,6 +310,25 @@ def _sync_volumes(sync: SyncConfig, config: Config) -> list[str]:
     return list(dict.fromkeys(ep.volume for ep in config.endpoints_of(sync)))
 
 
+# As wide as the rest of the header.
+_HEADER_WIDTH = 82
+
+
+def _snapshot_engine_lines() -> list[str]:
+    """Return the lines of the header that say what the script does per engine."""
+    return [
+        line
+        for engine in get_args(SnapshotEngine)
+        for line in textwrap.wrap(
+            describe(engine).script_summary,
+            width=_HEADER_WIDTH,
+            initial_indent="#   - ",
+            subsequent_indent="#     ",
+            break_on_hyphens=False,
+        )
+    ]
+
+
 def _build_script_context(
     config: Config,
     options: ScriptOptions,
@@ -338,6 +361,7 @@ def _build_script_context(
         # Rendered from the module nbkp's own commands lock through, so the
         # script and `nbkp run` always lock the same file.
         "run_lock_state_subpath": RUN_LOCK_STATE_SUBPATH,
+        "snapshot_engine_lines": _snapshot_engine_lines(),
         "syncs": syncs,
         "enabled_syncs": [s for s in syncs if s.enabled],
     }

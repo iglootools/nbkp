@@ -20,6 +20,7 @@ from nbkp.snapshotengine.common import (
     resolve_dest_path,
     snapshots_dir,
 )
+from nbkp.snapshotengine.description import EngineDescription
 from nbkp.snapshotengine.directories import build_mkdir_snapshot_args, delete_snapshot
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError, run_checked
 
@@ -130,3 +131,14 @@ def _removal_failure(
         return e.stderr.strip()
     else:
         return None
+
+
+DESCRIPTION = EngineDescription(
+    create_snapshot=create_snapshot,
+    delete_snapshot=delete_snapshot,
+    programs=("stat", "readlink", "ls", "ln", "mkdir", "rm", "cp"),
+    script_summary=(
+        "Reflink: snapshot creation, orphan cleanup, latest symlink, pruning, removal"
+        " of the new snapshot after a failed copy"
+    ),
+)

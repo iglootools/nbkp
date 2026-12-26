@@ -17,7 +17,8 @@ from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
 )
-from nbkp.snapshotengine.engines import deletion_of
+from nbkp.snapshotengine.description import EngineDescription
+from nbkp.snapshotengine.engines import engine_of
 from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
 
 
@@ -163,13 +164,13 @@ def _process_candidate(
         else preflight_disposition(status, strictness)
     )
     limit = dst_ep.max_snapshots if dst_ep is not None else None
-    delete_snapshot = deletion_of(dst_ep.snapshot_mode) if dst_ep is not None else None
-    match (skip_reason, error, delete_snapshot, limit):
-        case (None, None, delete_fn, int() as limit) if delete_fn is not None:
+    engine = engine_of(dst_ep.snapshot_mode) if dst_ep is not None else None
+    match (skip_reason, error, engine, limit):
+        case (None, None, EngineDescription() as engine, int() as limit):
             return _execute_prune(
                 slug,
                 status.config,
-                delete_fn,
+                engine.delete_snapshot,
                 limit,
                 config,
                 resolved=resolved,

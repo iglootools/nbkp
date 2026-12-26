@@ -168,8 +168,7 @@ _LOCALHOST_BTRFS_SUBVOLRM_SSH = localhost_status(
     needs=SshEndpointToolNeeds(
         has_mount_volumes=True,
         has_btrfs_mount=True,
-        has_btrfs_endpoints=True,
-        has_snapshot_endpoints=True,
+        snapshot_engines=frozenset({"btrfs"}),
     ),
 )
 

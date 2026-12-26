@@ -19,6 +19,7 @@ from nbkp.snapshotengine.common import (
     resolve_dest_path,
     snapshots_dir,
 )
+from nbkp.snapshotengine.description import EngineDescription
 from nbkp.snapshotengine.errors import SnapshotOp, run_checked
 from nbkp.snapshotengine.zfs.bounded import bounded_args
 
@@ -134,3 +135,11 @@ def _dataset_at(
         resolved_endpoints,
         run=run,
     ).stdout.strip()
+
+
+DESCRIPTION = EngineDescription(
+    create_snapshot=create_snapshot,
+    delete_snapshot=delete_snapshot,
+    programs=("zfs", "stat", "readlink", "ls", "ln"),
+    script_summary=("ZFS: snapshot creation, latest symlink, pruning"),
+)

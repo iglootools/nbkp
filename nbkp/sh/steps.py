@@ -347,7 +347,7 @@ def _rsync_failure_cleanup(spec: SyncSpec) -> list[str]:
                 _indent(f"{_rm_snapshot(spec, SNAPSHOT_TS)} || true", 1),
                 "fi",
             ]
-        case _:
+        case "btrfs" | "reflink" | "zfs" | "none":
             return []
 
 
@@ -466,7 +466,7 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
         case "zfs":
             destroy = zfs.build_delete_snapshot_args(ZFS_DATASET, SNAP)
             return [_zfs_dataset_line(spec), _on_dst(spec, bounded_args(destroy))]
-        case _:
+        case "hard-link" | "reflink" | "none":
             return [_rm_snapshot(spec, SNAP)]
 
 

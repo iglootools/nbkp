@@ -10,7 +10,11 @@ from nbkp.snapshotengine.common import (
     destination_volume,
     snapshots_dir,
 )
-from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
+from nbkp.snapshotengine.description import EngineDescription
+from nbkp.snapshotengine.directories import (
+    build_mkdir_snapshot_args,
+    delete_snapshot,
+)
 from nbkp.snapshotengine.errors import SnapshotOp, run_checked
 
 
@@ -72,3 +76,14 @@ def snapshot_path_for(
     dst_vol = destination_volume(sync, config)
     snapshot = create_snapshot_timestamp(now, dst_vol, platform)
     return f"{snapshots_dir(sync, config)}/{snapshot.name}"
+
+
+DESCRIPTION = EngineDescription(
+    create_snapshot=None,
+    delete_snapshot=delete_snapshot,
+    programs=("stat", "readlink", "ls", "ln", "mkdir", "rm"),
+    script_summary=(
+        "Hard-link: incremental backups via --link-dest, orphan cleanup, latest"
+        " symlink, pruning, removal of the new snapshot after a failed rsync"
+    ),
+)

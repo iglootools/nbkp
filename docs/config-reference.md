@@ -346,7 +346,7 @@ Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs`, `zfs`, `reflink` | `hard-link` |
+| Sync `type` | `btrfs`, `reflink`, `zfs` | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
 | `git`, `github` | yes | yes |
@@ -877,7 +877,7 @@ syncs:
 - **No shell runs it**: a pipe, a `*` or a `$VARIABLE` means nothing. For those, make
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
-  **`{destination}`** becomes `staging/` when it has btrfs, zfs or reflink snapshots. A
+  **`{destination}`** becomes `staging/` when it has snapshots. A
   destination with hard-link snapshots is refused: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`

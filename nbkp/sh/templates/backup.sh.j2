@@ -23,12 +23,9 @@ ${{ config_line }}
 #   - SSH options (port, key, -o options, proxy jumps as nested ProxyCommand hops)
 #   - One SSH connection per host for all commands but rsync
 #   - Rsync filters and filter-file support
-#   - Btrfs: snapshot creation, latest symlink, pruning
-#   - Hard-link: incremental backups via --link-dest, orphan cleanup, latest symlink,
-#     pruning, removal of the new snapshot after a failed rsync
-#   - Reflink: snapshot creation, orphan cleanup, latest symlink, pruning, removal of
-#     the new snapshot after a failed copy
-#   - ZFS: snapshot creation, latest symlink, pruning
+<% for line in snapshot_engine_lines %>
+${{ line }}
+<% endfor %>
 #   - Pre-flight checks, run for every sync before any sync starts:
 #       inactive (expected, transient): volume sentinels (.nbkp-vol), endpoint
 #         sentinels (.nbkp-src/.nbkp-dst), unreachable hosts

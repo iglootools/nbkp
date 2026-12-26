@@ -9,7 +9,9 @@ and capabilities into errors.
 wasteful remote commands.
 """
 
-from nbkp.config import SyncEndpoint, Volume, resolve_endpoint_path
+from typing import assert_never
+
+from nbkp.config import SnapshotMode, SyncEndpoint, Volume, resolve_endpoint_path
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
     DEVNULL_TARGET,
@@ -196,13 +198,10 @@ def _check_staging(
     host_tools: HostToolCapabilities,
     run: VolumeCommandRunner,
 ) -> StagingDiagnostics | None:
-    supported = {
-        "btrfs": capabilities.is_btrfs_filesystem,
-        "reflink": capabilities.reflink_supported,
-        # Whether staging/ is a dataset is checked on its own, once it exists.
-        "zfs": host_tools.has_zfs,
-    }
-    if not (host_tools.has_stat and supported.get(endpoint.snapshot_mode) is True):
+    if not (
+        host_tools.has_stat
+        and _staging_supported(endpoint.snapshot_mode, capabilities, host_tools)
+    ):
         return None
 
     staging_subdir = (
@@ -236,6 +235,26 @@ def _check_staging(
             else None
         ),
     )
+
+
+def _staging_supported(
+    mode: SnapshotMode,
+    capabilities: VolumeCapabilities,
+    host_tools: HostToolCapabilities,
+) -> bool:
+    """Return whether *mode* has a ``staging/``, on a volume known to support it."""
+    match mode:
+        case "btrfs":
+            return capabilities.is_btrfs_filesystem is True
+        case "reflink":
+            return capabilities.reflink_supported is True
+        case "zfs":
+            # Whether staging/ is a dataset is checked on its own, once it exists.
+            return host_tools.has_zfs
+        case "hard-link" | "none":
+            return False
+        case _:
+            assert_never(mode)
 
 
 def _check_zfs(
@@ -290,7 +309,7 @@ def _check_destination_snapshot_dirs(
                 ),
                 links_to_zfs=_links_to_zfs(volume, path, resolved_endpoints, run=run),
             )
-        case _:
+        case "btrfs" | "hard-link" | "reflink":
             return _check_snapshot_dirs(volume, dst_ep, resolved_endpoints, run=run)
 
 
