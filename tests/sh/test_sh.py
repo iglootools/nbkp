@@ -29,6 +29,7 @@ from nbkp.sh import ScriptOptions, VolumeWithoutPathError, generate_script
 from nbkp.sh.quoting import quote, remote_command
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
+from nbkp.snapshotengine.zfs.bounded import LIMIT_SECONDS
 from tests.fixtures.config import rsync_sync, two_volume_config
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
@@ -1737,12 +1738,15 @@ class TestRemoteCommandQuoting:
         _bash_n(script)
 
     def test_zfs_remote_commands(self) -> None:
+        """Each for a limited time: its last words are the limit and the command."""
         script = _remote_script("zfs")
-        dataset = "zfs list -H -o name '/srv/back ups/hl/staging'"
+        dataset = f"{LIMIT_SECONDS} zfs list -H -o name '/srv/back ups/hl/staging'"
         assert "NBKP_DATASET=$(" in script
-        assert f"{shlex.quote(dataset)})" in script
-        assert "\"zfs snapshot '${NBKP_DATASET}@${NBKP_TS}'\"" in script
-        assert "\"zfs destroy '${NBKP_DATASET}@${snap}'\"" in script
+        assert f" {shlex.quote(dataset)[1:]})" in script
+        snapshot = "zfs snapshot '${NBKP_DATASET}@${NBKP_TS}'"
+        assert f' {LIMIT_SECONDS} {snapshot}"' in script
+        destroy = "zfs destroy '${NBKP_DATASET}@${snap}'"
+        assert f' {LIMIT_SECONDS} {destroy}"' in script
         _bash_n(script)
 
     def test_btrfs_remote_prune_expands_snap_locally(self) -> None:
