@@ -162,11 +162,11 @@ def format_mount_status(
     has no mount config or caps are unavailable.
 
     Failure-icon severity is delegated to the shared
-    ``{device,luks,mounted}_fail_severity`` helpers in
+    ``{device,unlocked,mounted}_fail_severity`` helpers in
     :mod:`nbkp.disks.output`, which inspect ``mount_failure_reason`` to
     distinguish real failures (\u2717) from observation/cascade states (\u26a0).
-    The "drive not plugged in \u2192 \u26a0 luks" cascade emerges naturally:
-    when no LUKS-unlock attempt was made the failure_reason isn't in
+    The "drive not plugged in \u2192 \u26a0 unlocked" cascade emerges naturally:
+    when no unlock attempt was made the failure_reason isn't in
     ``UNLOCK_STAGE_FAILURES``, so the helper returns the inactive-class
     severity for the active strictness.
     """
@@ -175,10 +175,10 @@ def format_mount_status(
     reason = mount_caps.mount_failure_reason
     items: list[tuple[bool | None, str, Severity]] = [
         (mount_caps.device_present, "device", device_fail_severity(strictness)),
-        *(
-            [(mount_caps.unlocked, "luks", unlocked_fail_severity(reason, strictness))]
-            if mount_config.encryption is not None
-            else []
+        (
+            mount_caps.unlocked,
+            "unlocked",
+            unlocked_fail_severity(reason, strictness),
         ),
         (mount_caps.mounted, "mounted", mounted_fail_severity(reason, strictness)),
     ]

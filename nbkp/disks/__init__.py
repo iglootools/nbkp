@@ -40,8 +40,9 @@ from nbkp.disks.status import (
     probe_volume_statuses,
 )
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
-from nbkp.mountengine.engines import engine_of
+from nbkp.mountengine.engines import engine_of, probe_mount_tools
 from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.macos import OLDEST_SUPPORTED_MACOS
 from nbkp.mountengine.observation import (
     MountObservation,
     apply_effective_paths,
@@ -64,9 +65,6 @@ from nbkp.mountengine.udisks.auth import (
     generate_auth_rules,
     generate_polkit_rules,
 )
-from nbkp.mountengine.udisks.checks import (
-    probe_mount_tools,
-)
 from nbkp.mountengine.udisks.commands import (
     cleartext_mapper_name,
 )
@@ -75,6 +73,7 @@ from nbkp.mountengine.udisks.detection import (
 )
 
 __all__ = [
+    "OLDEST_SUPPORTED_MACOS",
     "AuthRuleBlock",
     "AuthRules",
     "DeviceProbeError",

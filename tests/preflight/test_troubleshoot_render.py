@@ -15,9 +15,9 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     SshConnectionOptions,
     SshEndpoint,
+    UdisksMountConfig,
 )
 from nbkp.disks import MountToolCapabilities
 from nbkp.preflight import (
@@ -90,7 +90,7 @@ class TestMarkupSafety:
         vol = LocalVolume(
             slug="v",
             path="/mnt/v",
-            mount=MountConfig(
+            mount=UdisksMountConfig(
                 device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
                 encryption=LuksEncryptionConfig(passphrase_id="id[red]x"),
             ),
@@ -108,7 +108,7 @@ class TestSuggestedCommands:
         vol = LocalVolume(
             slug="usb",
             path="/mnt/usb",
-            mount=MountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            mount=UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
         )
         config = Config(volumes={"usb": vol})
         ctx = TroubleshootContext(
@@ -130,7 +130,7 @@ class TestSuggestedCommands:
         vol = LocalVolume(
             slug="usb",
             path="/mnt/usb",
-            mount=MountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+            mount=UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
         )
         config = Config(volumes={"usb": vol})
         statuses = {"usb": _volume_status(vol, VolumeErrorKind.POLKIT_RULES_MISSING)}
@@ -170,7 +170,10 @@ def _warning_ssh_status() -> SshEndpointStatus:
                 has_lsblk=True,
             ),
         ),
-        needs=SshEndpointToolNeeds(has_mount_volumes=True, has_btrfs_mount=True),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_btrfs_mount=True,
+        ),
     )
 
 

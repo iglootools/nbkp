@@ -115,7 +115,7 @@ class TestSshEndpointErrors:
             ),
             SshEndpointToolNeeds(
                 snapshot_engines=frozenset({"btrfs"}),
-                has_mount_volumes=True,
+                mount_engines=frozenset({"udisks"}),
             ),
         )
         assert status.errors == [SshEndpointErrorKind.FINDMNT_NOT_FOUND]
@@ -132,7 +132,10 @@ class TestSshEndpointErrors:
                     has_lsblk=True,
                 ),
             ),
-            SshEndpointToolNeeds(has_mount_volumes=True, has_btrfs_mount=True),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_btrfs_mount=True,
+            ),
         )
         assert status.errors == []
         assert status.active is True
@@ -219,7 +222,10 @@ class TestEndpointHostErrors:
                     has_lsblk=True,
                 ),
             ),
-            SshEndpointToolNeeds(has_mount_volumes=True, has_btrfs_mount=True),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_btrfs_mount=True,
+            ),
         )
         assert _sync_status(ssh).active is True
 

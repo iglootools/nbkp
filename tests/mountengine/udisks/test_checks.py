@@ -5,7 +5,7 @@ import pytest
 from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.disks import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
@@ -32,15 +32,15 @@ _MOUNT_TOOLS = MountToolCapabilities(
 )
 
 
-def _encrypted_mount() -> MountConfig:
-    return MountConfig(
+def _encrypted_mount() -> UdisksMountConfig:
+    return UdisksMountConfig(
         device_uuid=_ENC_UUID,
         encryption=LuksEncryptionConfig(passphrase_id="encrypted"),
     )
 
 
-def _unencrypted_mount() -> MountConfig:
-    return MountConfig(device_uuid=_USB_UUID)
+def _unencrypted_mount() -> UdisksMountConfig:
+    return UdisksMountConfig(device_uuid=_USB_UUID)
 
 
 def _encrypted_vol() -> LocalVolume:

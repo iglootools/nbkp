@@ -12,6 +12,7 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from textwrap import dedent
+from typing import assert_never
 
 from rich.console import RenderableType
 from rich.padding import Padding
@@ -19,12 +20,14 @@ from rich.syntax import Syntax
 from rich.text import Text
 
 from nbkp.config import (
+    ApfsMountConfig,
     Config,
+    DiskImageMountConfig,
     LocalVolume,
-    MountConfig,
     RemoteVolume,
     SecretFallback,
     SshEndpoint,
+    UdisksMountConfig,
     passphrase_env_var,
 )
 from nbkp.disks import cleartext_mapper_name
@@ -322,7 +325,7 @@ def endpoint_proxy_chain(
 
 def cleartext_device(
     vol: LocalVolume | RemoteVolume,
-    mount: MountConfig,
+    mount: UdisksMountConfig,
     facts: RemediationFacts,
 ) -> tuple[str, bool]:
     """
@@ -357,21 +360,21 @@ def mapper_name_caveat(level: int) -> Lines:
 
 def fstab_line(
     vol: LocalVolume | RemoteVolume,
-    mount: MountConfig | None,
+    mount: UdisksMountConfig | None,
     path: str,
     fs_and_options: str,
     ctx: TroubleshootContext,
 ) -> Lines:
     """Return the fstab line that mounts *vol* at *path*, for its kind of device."""
     match mount:
-        case MountConfig(encryption=None):
+        case UdisksMountConfig(encryption=None):
             return [
                 format_command(
                     f"UUID={mount.device_uuid}  {path}  {fs_and_options}",
                     STEP,
                 ),
             ]
-        case MountConfig():
+        case UdisksMountConfig():
             device, discovered = cleartext_device(vol, mount, ctx.facts)
             return [
                 format_command(f"{device}  {path}  {fs_and_options}", STEP),
@@ -429,12 +432,18 @@ def _user_subvol_rm_persistence(
                     ".",
                 ),
             ]
-        case MountConfig():
-            return _udisks_persistence(vol, path, ctx)
+        case UdisksMountConfig() as mount:
+            return _udisks_persistence(vol, mount, path, ctx)
+        case ApfsMountConfig() | DiskImageMountConfig():
+            # macOS has no btrfs.
+            return []
+        case _:
+            assert_never(vol.mount)
 
 
 def _udisks_persistence(
     vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
     path: str,
     ctx: TroubleshootContext,
 ) -> Lines:
@@ -443,7 +452,7 @@ def _udisks_persistence(
         format_line(FIX, "Option A — /etc/fstab (udisks honors fstab options):"),
         *fstab_line(
             vol,
-            vol.mount,
+            mount,
             path,
             "btrfs  noauto,nofail,x-udisks-auth,user_subvol_rm_allowed  0 0",
             ctx,

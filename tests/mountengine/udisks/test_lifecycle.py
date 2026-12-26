@@ -18,7 +18,7 @@ import pytest
 from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.mountengine.results import (
@@ -59,7 +59,7 @@ def _encrypted_vol() -> LocalVolume:
     return LocalVolume(
         slug="encrypted",
         path="/mnt/encrypted",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=_ENC_UUID,
             encryption=LuksEncryptionConfig(passphrase_id="encrypted"),
         ),
@@ -70,7 +70,7 @@ def _unencrypted_vol() -> LocalVolume:
     return LocalVolume(
         slug="usb",
         path="/mnt/usb",
-        mount=MountConfig(device_uuid=_USB_UUID),
+        mount=UdisksMountConfig(device_uuid=_USB_UUID),
     )
 
 
@@ -79,7 +79,7 @@ def _mount(
     run: FakeCommandRunner,
     passphrase: str = "secret",
 ) -> MountResult:
-    assert vol.mount is not None
+    assert isinstance(vol.mount, UdisksMountConfig)
     return mount_volume(
         vol,
         vol.mount,
@@ -461,7 +461,7 @@ class TestMountVolume:
         so the drive was silently skipped as "inactive".
         """
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         def no_passphrase(pid: str) -> str:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
@@ -522,7 +522,7 @@ def _umount(
     run: FakeCommandRunner,
     sleep: Callable[[float], None] = lambda _: None,
 ) -> UmountResult:
-    assert vol.mount is not None
+    assert isinstance(vol.mount, UdisksMountConfig)
     return umount_volume(vol, vol.mount, {}, run=run, sleep=sleep)
 
 
@@ -762,7 +762,7 @@ class TestRedoWhenInterrupted:
         )
         waits: list[float] = []
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         result = mount_volume(
             vol,
@@ -810,7 +810,7 @@ class TestRedoWhenInterrupted:
         )
         waits: list[float] = []
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         result = mount_volume(
             vol,
@@ -835,7 +835,7 @@ class TestRedoWhenInterrupted:
         )
         waits: list[float] = []
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         result = mount_volume(
             vol,
@@ -874,7 +874,7 @@ class TestRedoWhenInterrupted:
         )
         waits: list[float] = []
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         result = mount_volume(
             vol,
@@ -898,7 +898,7 @@ class TestRedoWhenInterrupted:
         run.on("lsblk", returns=_LOCKED)
         waits: list[float] = []
         vol = _encrypted_vol()
-        assert vol.mount is not None
+        assert isinstance(vol.mount, UdisksMountConfig)
 
         result = mount_volume(
             vol,

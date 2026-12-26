@@ -40,6 +40,11 @@ Some features are still experimental: before choosing one, look up its level in
   - [Running](#running)
   - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
+- [Mount management on macOS](#mount-management-on-macos)
+  - [A disk image](#a-disk-image)
+  - [An encrypted APFS volume](#an-encrypted-apfs-volume)
+  - [Set it up](#set-it-up)
+  - [What to know](#what-to-know)
 <!-- tocstop -->
 
 ## Installation
@@ -674,8 +679,8 @@ each drive. All of this is driven by
 authorized purely by polkit — there is no `sudo`, no `systemd-cryptsetup`, and
 no `systemctl` involved.
 
-This is a Linux-only feature. The target host (local or remote) must have
-udisks2 installed and running.
+This is for Linux hosts, local or remote, which must have udisks2 installed and
+running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 
 ### Prerequisites
 
@@ -780,6 +785,7 @@ volumes:
     ssh-endpoint: raspberry-pi4-lan
     path: /mnt/seagate8tb
     mount:
+      engine: udisks
       device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
       encryption:
         type: luks
@@ -811,6 +817,7 @@ volumes:
     type: remote
     ssh-endpoint: raspberry-pi4-lan
     mount:
+      engine: udisks
       device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
       encryption:
         type: luks
@@ -829,6 +836,7 @@ volumes:
     type: local
     path: /mnt/usb-plain          # backed by an fstab entry; omit for /run/media
     mount:
+      engine: udisks
       device-uuid: 8a3b2c1d-1111-2222-3333-444455556666
 ```
 
@@ -869,6 +877,7 @@ volumes:
     type: remote
     ssh-endpoint: raspberry-pi4-lan
     mount:
+      engine: udisks
       device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
       umount: always # or: restore (the default), never
       encryption:
@@ -929,3 +938,88 @@ next one finds it mounted and leaves it so.
 
   See
   [Why prefetch every passphrase](./internals.md#why-prefetch-every-passphrase).
+
+## Mount management on macOS
+
+On the Mac that runs nbkp, it can unlock and mount two kinds of encrypted
+volumes: an APFS volume of a drive, and a disk image. This needs neither `sudo`
+nor any setup, but macOS 26 or later. `nbkp preflight check` says so when the
+Mac is too old.
+
+`umount`, `--umount`, `--no-mount`, `disks mount` and `disks umount` work as on
+Linux: see [Running](#running) and [After a run](#after-a-run).
+
+### A disk image
+
+Give the path of the image, a `.dmg` or a `.sparsebundle`:
+
+```yaml
+volumes:
+  docs:
+    type: local
+    mount:
+      engine: disk-image
+      image: ~/Documents/docs.sparsebundle
+      passphrase-id: docs
+```
+
+An existing `.sparseimage` is not supported. Convert it with
+`hdiutil convert old.sparseimage -format UDSB -o new.sparsebundle`, which asks
+for the passphrase of the old one. Add `-encryption` to encrypt the new one.
+
+### An encrypted APFS volume
+
+Give the UUID of the volume, not of its drive or its container. With the volume
+mounted:
+
+```bash
+diskutil info /Volumes/backup | grep "Volume UUID"
+```
+
+```yaml
+volumes:
+  backup:
+    type: local
+    mount:
+      engine: apfs
+      volume-uuid: 3F1C7A52-9D0B-4E57-8C1A-6B2E4D9F0A11
+      passphrase-id: backup
+```
+
+### Set it up
+
+1. **Store the passphrase** under the `passphrase-id`:
+
+   ```bash
+   keyring set nbkp docs
+   ```
+
+2. **Mount the volume and create its sentinel.** macOS names the directory after
+   the volume:
+
+   ```bash
+   nbkp disks mount --volume docs
+   touch /Volumes/docs/.nbkp-vol
+   nbkp disks umount --volume docs
+   ```
+
+3. **Check the whole config:** `nbkp preflight check`.
+
+### What to know
+
+- **Leave out `path`,** unless other tools need a fixed one. macOS mounts the
+  volume at `/Volumes/<name>`, and nbkp finds it there. A `path` outside
+  `/Volumes` must be an existing directory.
+- **A volume you already use stays open.** nbkp uses it where it is mounted, and
+  leaves it so. Only what it opened is closed.
+- **nbkp opens no dialog.** A missing or wrong passphrase is an error, which
+  stops the run before any sync. Two dialogs come from macOS:
+  - The keychain asks once whether nbkp may read each passphrase. Choose
+    *Always Allow*. It asks again after an upgrade of nbkp or Python, all at
+    once: `nbkp credentials keyring-status` gets it over with.
+  - macOS asks for the passphrase of an encrypted drive when you plug it in. You
+    can close it: nbkp unlocks the drive when it needs it.
+- **An APFS volume is locked as soon as it is unmounted.** macOS does that, also
+  with `umount: restore` when the volume was unlocked before the run.
+- **A volume in use cannot be unmounted.** nbkp tries for a few seconds, then
+  reports it and exits 1. Close what uses it, then run `nbkp disks umount`.

@@ -9,11 +9,11 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
     SyncEndpoint,
+    UdisksMountConfig,
     Volume,
 )
 from nbkp.disks.mounting import (
@@ -45,7 +45,7 @@ def _encrypted_vol() -> LocalVolume:
     return LocalVolume(
         slug="encrypted",
         path="/mnt/encrypted",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=_ENC_UUID,
             encryption=LuksEncryptionConfig(passphrase_id="encrypted"),
         ),
@@ -56,7 +56,7 @@ def _unencrypted_vol() -> LocalVolume:
     return LocalVolume(
         slug="usb",
         path="/mnt/usb",
-        mount=MountConfig(device_uuid=_USB_UUID),
+        mount=UdisksMountConfig(device_uuid=_USB_UUID),
     )
 
 
@@ -149,7 +149,7 @@ def _config_with_excluded_remote_mount() -> tuple[Config, ResolvedEndpoints]:
                 slug="nas-drive",
                 ssh_endpoint="nas",
                 path="/mnt/nas-drive",
-                mount=MountConfig(device_uuid=_ENC_UUID),
+                mount=UdisksMountConfig(device_uuid=_ENC_UUID),
             ),
             "usb": _unencrypted_vol(),
         },

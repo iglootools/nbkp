@@ -24,7 +24,7 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
     Volume,
 )
 from nbkp.config.testkit import write_config
@@ -371,7 +371,7 @@ def _shared_passphrase_drive(slug: str, uuid: str) -> LocalVolume:
     return LocalVolume(
         slug=slug,
         path=f"/mnt/{slug}",
-        mount=MountConfig(
+        mount=UdisksMountConfig(
             device_uuid=uuid,
             encryption=LuksEncryptionConfig(passphrase_id="shared"),
         ),

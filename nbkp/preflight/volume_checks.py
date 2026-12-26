@@ -23,12 +23,12 @@ fakes.
 import shutil
 from collections.abc import Collection
 
-from nbkp.config import LocalVolume, RemoteVolume, Volume
+from nbkp.config import LocalVolume, MountEngineName, RemoteVolume, Volume
 from nbkp.disks import (
     MountObservation,
     MountToolCapabilities,
     engine_of,
-    probe_mount_tools as _probe_mount_tools,
+    probe_mount_tools,
 )
 from nbkp.fsprotocol import VOLUME_SENTINEL
 from nbkp.preflight.snapshot_checks import (
@@ -59,7 +59,7 @@ def observe_ssh_endpoint(
     volume: Volume,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    probe_mount_tools: bool = False,
+    mount_engines: Collection[MountEngineName] = (),
     programs: Collection[str] = (),
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
@@ -71,8 +71,8 @@ def observe_ssh_endpoint(
     For local volumes, commands run locally (implicit localhost endpoint).
     For remote volumes, commands run over SSH via the resolved endpoint.
 
-    *probe_mount_tools* should be True when any volume on this host has
-    mount config. *programs* are those that command syncs need on it.
+    *mount_engines* are those of the volumes on this host. *programs* are those that
+    command syncs need on it.
     """
     resolved = resolved_endpoints
     match volume:
@@ -80,7 +80,7 @@ def observe_ssh_endpoint(
             return _observe_ssh_endpoint_local(
                 volume,
                 resolved,
-                probe_mount_tools=probe_mount_tools,
+                mount_engines=mount_engines,
                 programs=programs,
                 run=run,
                 which=which,
@@ -89,7 +89,7 @@ def observe_ssh_endpoint(
             return _observe_ssh_endpoint_remote(
                 volume,
                 resolved,
-                probe_mount_tools=probe_mount_tools,
+                mount_engines=mount_engines,
                 programs=programs,
                 run=run,
                 which=which,
@@ -100,7 +100,7 @@ def _observe_ssh_endpoint_local(
     volume: LocalVolume,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    probe_mount_tools: bool,
+    mount_engines: Collection[MountEngineName],
     programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
@@ -113,8 +113,14 @@ def _observe_ssh_endpoint_local(
         which=which,
     )
     mount_tools = (
-        _probe_mount_tools(volume, resolved_endpoints, run=run, which=which)
-        if probe_mount_tools
+        probe_mount_tools(
+            mount_engines,
+            volume,
+            resolved_endpoints,
+            run=run,
+            which=which,
+        )
+        if mount_engines
         else None
     )
     return SshEndpointDiagnostics(
@@ -127,7 +133,7 @@ def _observe_ssh_endpoint_remote(
     volume: RemoteVolume,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    probe_mount_tools: bool,
+    mount_engines: Collection[MountEngineName],
     programs: Collection[str],
     run: VolumeCommandRunner,
     which: WhichFn,
@@ -153,8 +159,14 @@ def _observe_ssh_endpoint_remote(
                 which=which,
             ),
             mount_tools=(
-                _probe_mount_tools(volume, resolved_endpoints, run=run, which=which)
-                if probe_mount_tools
+                probe_mount_tools(
+                    mount_engines,
+                    volume,
+                    resolved_endpoints,
+                    run=run,
+                    which=which,
+                )
+                if mount_engines
                 else None
             ),
         )

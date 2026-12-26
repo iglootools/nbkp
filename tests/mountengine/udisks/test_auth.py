@@ -4,7 +4,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
 )
 from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
@@ -77,7 +77,7 @@ def _config_with_mount() -> Config:
             "enc": LocalVolume(
                 slug="enc",
                 path="/mnt/enc",
-                mount=MountConfig(
+                mount=UdisksMountConfig(
                     device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
                     encryption=LuksEncryptionConfig(passphrase_id="enc"),
                 ),

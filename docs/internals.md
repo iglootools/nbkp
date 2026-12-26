@@ -43,7 +43,7 @@ graph, see [Architecture](./architecture.md).
   - [Reflink snapshot operations](#reflink-snapshot-operations)
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
-  - [Mount management (udisks)](#mount-management-udisks)
+  - [Mount management](#mount-management)
   - [SSH transport](#ssh-transport)
 <!-- tocstop -->
 
@@ -436,16 +436,28 @@ Where `flock(1)` is missing — it comes with util-linux, which stock macOS lack
 
 Volumes can optionally declare a `mount` section to automate the mount/umount
 lifecycle. This is useful for removable drives (encrypted or not) that need to
-be mounted before syncing and umounted afterward. nbkp drives the lifecycle
-entirely through [udisks2](https://www.freedesktop.org/wiki/Software/udisks/)
-(`udisksctl`), a single D-Bus daemon authorized by polkit — there is no `sudo`,
-no `systemd-cryptsetup`, and no `systemctl` in the mount path.
+be mounted before syncing and umounted afterward.
 
-**Mount config** — The `mount` section specifies a `device-uuid` for drive
-detection (via `/dev/disk/by-uuid/`) and an optional `encryption` block for
-LUKS-encrypted volumes. The `device-uuid` is the LUKS container UUID for
-encrypted volumes, or the filesystem UUID for unencrypted volumes. There is no
-`strategy` field — udisks is the sole backend.
+**Engines** — The `engine` of the `mount` section says what does the work. The
+rest of nbkp only sees the interface the engines share (`MountEngine`), so what
+is particular to a system stays in the engine for it:
+
+| `engine` | Mounts | With |
+|---|---|---|
+| `udisks` | the drives of a Linux host, encrypted with LUKS or not | [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) (`udisksctl`), authorized by polkit |
+| `apfs` | an encrypted APFS volume, on the Mac that runs nbkp | `diskutil` |
+| `disk-image` | an encrypted disk image, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
+
+None of them uses `sudo`. The user names the engine, rather than nbkp guessing
+it from the system: the engines do not take the same fields, and a config then
+reads the same on every computer. The paragraphs below up to
+**Credential providers** are about `udisks`.
+[Mounting on macOS](#mounting-on-macos) is about the two others.
+
+**Mount config** — With `udisks`, the `mount` section specifies a `device-uuid`
+for drive detection (via `/dev/disk/by-uuid/`) and an optional `encryption`
+block for LUKS-encrypted volumes. The `device-uuid` is the LUKS container UUID
+for encrypted volumes, or the filesystem UUID for unencrypted volumes.
 
 **Encrypted volumes** — For LUKS-encrypted volumes, the `encryption` block
 specifies only a `passphrase-id` (credential lookup key). nbkp does not assume a
@@ -515,7 +527,7 @@ the live mount, and flags `VOL_NOT_MOUNTED_USER_SUBVOL_RM` when a btrfs volume
 lacks `user_subvol_rm_allowed`. This check is the safety net: however the option
 was configured, it is present at run time.
 
-**Credential providers** — LUKS passphrases, and the credentials of
+**Credential providers** — The passphrases of volumes, and the credentials of
 [command syncs](#command-syncs), are retrieved using the configured
 `credential-provider`:
 
@@ -581,8 +593,8 @@ volumes before they start, and umount in a `finally` block, so even on failure.
   `unreachable` (with its `error`), `tool-not-installed` (with its
   `missing_tool`), `not-managed` or `location-excluded`.
 
-**Authorization** — Mount management is authorized by **polkit only** (no
-sudoers). The `disks setup-auth` command generates a single polkit rule at
+**Authorization** — `udisks` is authorized by **polkit only** (no sudoers). The
+`disks setup-auth` command generates a single polkit rule at
 `/etc/polkit-1/rules.d/50-nbkp.rules` for review and manual installation. See
 [Why polkit-only](#why-polkit-only).
 
@@ -593,11 +605,10 @@ after.
 
 - **A script cannot discover a mountpoint,** since every path is written into
   it. For a volume that omits `path`, `sh` uses the mountpoint the drive has
-  when the script is generated, found as `run` finds it (`findmnt`), and says so
-  on stderr.
-- **If udisks later mounts the drive elsewhere,** the script finds no sentinel
-  at the old mountpoint and reports the volume's syncs inactive, until the
-  script is generated again.
+  when the script is generated, found as `run` finds it, and says so on stderr.
+- **If the drive is later mounted elsewhere,** the script finds no sentinel at
+  the old mountpoint and reports the volume's syncs inactive, until the script
+  is generated again.
 - **When an enabled sync's volume is not mounted, or its state cannot be read,**
   `sh` names the volume and the reason, and exits 2.
 - **A volume that no enabled sync uses is not probed:** a disabled sync on it is
@@ -605,7 +616,8 @@ after.
 
 For a complete end-to-end setup guide, including the fstab × crypttab
 combinations and worked examples, see
-[Mount management with udisks2](./usage.md#mount-management-with-udisks2).
+[Mount management with udisks2](./usage.md#mount-management-with-udisks2) and
+[Mount management on macOS](./usage.md#mount-management-on-macos).
 
 #### Why udisks2
 
@@ -614,11 +626,11 @@ strategy (`systemctl start/stop` + `sudo systemd-cryptsetup attach`) and a
 direct strategy (raw `sudo mount/umount` + `sudo cryptsetup open/close`) —
 selected by a `strategy: auto|systemd|direct` config field. udisks2 already
 solves the entire problem through a single D-Bus daemon, so nbkp now delegates
-to it exclusively:
+to it for every Linux host:
 
-- **One backend** — udisks handles unlocking, mounting, unmounting, and locking
-  uniformly across removable and system devices, on systemd and non-systemd
-  hosts alike. The strategy split and its config field are gone.
+- **One engine for Linux** — udisks handles unlocking, mounting, unmounting, and
+  locking uniformly across removable and system devices, on systemd and
+  non-systemd hosts alike.
 - **No `sudo` anywhere** — udisks operations are authorized purely by polkit
   (see below), eliminating the sudoers half of the old hybrid authorization
   model.
@@ -725,8 +737,8 @@ rule can match `id.uuid` against the configured devices.
 
 #### Mount-point resolution (fstab vs discovered)
 
-`path` is **optional** for mount-managed volumes, which gives two mount-point
-models:
+`path` is **optional** for mount-managed volumes. With `udisks`, this gives two
+mount-point models:
 
 - **Declared `path` (fstab)** — When `volume.path` is set, the operator is
   expected to have an `/etc/fstab` entry mapping the device to that path
@@ -747,6 +759,75 @@ models:
 mount tree. The `.nbkp-vol` sentinel then confirms the mounted content is the
 expected volume. Together, UUID matching plus the sentinel replace the old
 reliance on a fixed, pre-configured mount unit for the wrong-drive guarantee.
+
+#### Mounting on macOS
+
+`apfs` and `disk-image` differ in how a volume is found, unlocked and locked:
+
+| | `apfs` | `disk-image` |
+|---|---|---|
+| Found by | the UUID of the volume | the path of the image |
+| Unlock | `diskutil apfs unlockVolume` | attach the image |
+| Lock | `diskutil apfs lockVolume` | eject the disk of the image |
+
+All the rest is shared (`mountengine/macos.py`): both mount and unmount with
+`diskutil`.
+
+- **They work on the local Mac only.** The config refuses them on a remote
+  volume. Nothing prevents it in principle, but nobody has asked for it, and
+  macOS restricts what an SSH session may do with disks and the keychain.
+- **They take encrypted volumes only.** macOS mounts the others by itself when
+  they are plugged in.
+- **Only recent versions of macOS are supported.** Attaching an image with
+  `diskutil` is new in macOS 26. Preflight refuses an older one
+  (`macos-too-old`) rather than let the unlock fail in the middle of a run.
+- **A `.sparseimage` is refused,** as `diskutil` cannot attach one.
+- **A volume that is busy is tried again** a few times, for some seconds:
+  Spotlight often holds a volume that was just written to. nbkp never forces an
+  unmount.
+
+**The mountpoint.** `diskutil` mounts at a path only when that directory exists,
+and a normal user cannot create one in `/Volumes`. So for a `path` in `/Volumes`
+nbkp lets macOS choose, and macOS names the directory after the volume. When the
+volume ends up elsewhere than its `path`, which happens when another one has the
+same name, the mount fails with `mounted-elsewhere` instead of a backup going to
+the wrong place.
+
+**An APFS volume locks itself.** macOS locks an encrypted APFS volume as soon as
+it is unmounted. Two consequences:
+
+- Locking it then fails, as it is already locked. nbkp reads the state again,
+  and reports a failure only when the volume is still unlocked.
+- A volume found unlocked but not mounted ends up locked after a run, where
+  [`restore`](#leaving-volumes-as-they-were-found) would leave it unlocked.
+
+##### macOS never asks for a passphrase
+
+A run must not depend on somebody being there: only the keyring may ask
+something, as [explained below](#why-prefetch-every-passphrase). But several
+macOS commands open a dialog when they lack a passphrase, and wait for the
+answer without end. Even one that only reads does so: `diskutil image info` on
+an encrypted image opens it, and so asks for its passphrase.
+
+Hence these rules, for every command of the two engines:
+
+- **The passphrase is always on stdin,** with the option that makes the command
+  read it there. A wrong one is then a plain error. It is not tried again.
+- **A check never opens a volume.** The state of an image comes from
+  `hdiutil info`, which lists the attached images, and that of an APFS volume
+  from `diskutil info`.
+- **stdin is never the terminal,** also for a command that needs nothing.
+- **Every command has a time limit:** 30 seconds to read a state, and 5 minutes
+  to change one, since macOS may check a filesystem before it mounts it. A
+  command that takes longer is stopped and reported. If a new version of macOS
+  adds a dialog, the run fails instead of hanging.
+
+**Checked by:** the unit tests, whose fake Mac refuses a command without a time
+limit or without stdin.
+
+One dialog is out of nbkp's hands: macOS asks for the passphrase itself when an
+encrypted drive is **plugged in**. nbkp does not wait for it, and the dialog can
+be closed.
 
 #### Why keyring as the default credential provider
 
@@ -1793,10 +1874,11 @@ minutes
 | `readlink <latest>` | Read current latest snapshot |
 | `ln -sfn <target> <latest>` | Update latest symlink (remote only; local creates the link under a temporary name and renames it over `latest`, so `latest` is never missing) |
 
-### Mount management (udisks)
+### Mount management
 
-All mount operations go through `udisksctl`, authorized by polkit (no `sudo`);
-`udevadm settle` only waits for udev to catch up with device changes:
+With the `udisks` engine, all mount operations go through `udisksctl`,
+authorized by polkit (no `sudo`); `udevadm settle` only waits for udev to catch
+up with device changes:
 
 | Command | Purpose |
 |---|---|
@@ -1808,6 +1890,22 @@ All mount operations go through `udisksctl`, authorized by polkit (no `sudo`);
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted btrfs filesystem on several devices |
 | `udisksctl unmount -b <device> --no-user-interaction` | Umount volume (`<device>` = the node the kernel reports as mounted) |
 | `udisksctl lock -b /dev/disk/by-uuid/<luks-uuid> --no-user-interaction` | Lock LUKS container |
+
+With `apfs` and `disk-image`, on macOS, each command runs through a small `sh`
+script that [stops it](#macos-never-asks-for-a-passphrase) when it takes too
+long:
+
+| Command | Purpose |
+|---|---|
+| `sw_vers -productVersion` | Check that macOS is recent enough |
+| `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
+| `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
+| `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
+| `diskutil image attach --stdinpassphrase --noMount <image>` | Unlock a disk image (passphrase on stdin) |
+| `diskutil mount [-mountPoint <path>] <device>` | Mount the volume |
+| `diskutil unmount <device>` | Unmount it |
+| `diskutil apfs lockVolume <device>` | Lock an APFS volume |
+| `diskutil eject <disk>` | Lock a disk image, by detaching it |
 
 ### SSH transport
 

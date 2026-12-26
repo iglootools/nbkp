@@ -122,11 +122,10 @@ It replaces the shell scripts you'd normally maintain, adding:
   and sends those of a service to another host only where you allow it
 - **Structured output** — human-readable for convenience and JSON output for
   scripting and automation
-- **Automatic LUKS and volume activation (Linux)** — automatically unlock and
-  mount volumes before syncs, and unmount and lock them afterward, using
-  credentials from the system keyring on your laptop. Encryption itself is left
-  to LUKS (or any other at-rest scheme you set up): nbkp only automates the
-  unlock/lock routine — see
+- **Drives unlocked and mounted for you** — LUKS and plain drives on Linux,
+  encrypted APFS volumes and disk images on macOS. nbkp unlocks and mounts them
+  before the syncs, with passphrases from the keyring of your laptop, and
+  afterward leaves them as it found them. It encrypts nothing itself — see
   [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption).
 - **Easy setup** — run everything from your laptop. A server needs only the
   standard tools its syncs use, such as `rsync` and `btrfs`

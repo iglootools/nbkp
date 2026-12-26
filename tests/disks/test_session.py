@@ -19,7 +19,7 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
-    MountConfig,
+    UdisksMountConfig,
     UmountPolicy,
 )
 from nbkp.credentials import (
@@ -305,7 +305,7 @@ def _config() -> Config:
             "online": LocalVolume(
                 slug="online",
                 path="/mnt/online",
-                mount=MountConfig(
+                mount=UdisksMountConfig(
                     device_uuid=_ONLINE_UUID,
                     encryption=LuksEncryptionConfig(passphrase_id="online-luks"),
                     umount=UmountPolicy.ALWAYS,
@@ -314,7 +314,7 @@ def _config() -> Config:
             "offline": LocalVolume(
                 slug="offline",
                 path="/mnt/offline",
-                mount=MountConfig(
+                mount=UdisksMountConfig(
                     device_uuid=_OFFLINE_UUID,
                     encryption=LuksEncryptionConfig(passphrase_id="offline-luks"),
                 ),
