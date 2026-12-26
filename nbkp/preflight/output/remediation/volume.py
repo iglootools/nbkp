@@ -17,6 +17,7 @@ from nbkp.config import (
     image_of,
 )
 from nbkp.config.output import host_label
+from nbkp.disks import build_attach_command
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
@@ -71,6 +72,10 @@ def format_volume_error_fix(
             return _device_not_present_fix(vol.mount)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
             return _image_not_found_fix(vol.mount)
+        case VolumeErrorKind.ATTACH_FAILED:
+            return _attach_failed_fix(vol, ctx)
+        case VolumeErrorKind.IMAGE_MISMATCH:
+            return _image_mismatch_fix(vol, ctx)
         case VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH:
             return _fstab_mountpoint_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.POLKIT_RULES_MISSING:
@@ -78,7 +83,7 @@ def format_volume_error_fix(
         case VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE:
             return _passphrase_not_available_fix(vol.mount, ctx)
         case VolumeErrorKind.UNLOCK_FAILED:
-            return _unlock_failed_fix(vol.mount, ctx)
+            return _unlock_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.MOUNT_FAILED:
             return _mount_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.SSH_ENDPOINT_INACTIVE:
@@ -115,6 +120,86 @@ def _image_not_found_fix(mount: MountConfig | None) -> Lines:
     return [
         format_line(FIX, "There is no disk image at ", image or "<image>", "."),
         format_line(FIX, "Correct the volume's image, or restore the file."),
+    ]
+
+
+def _attach_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Return how to attach the disk image by hand, as nbkp detached it again.
+
+    Empty for a drive.
+    """
+    if mount.image is None:
+        return []
+    attach = build_attach_command(mount.image)[:-1]
+    return [
+        format_line(FIX, "Attach the disk image, unless it still is:"),
+        format_command(wrap_cmd(attach, vol, ctx.resolved_endpoints), STEP),
+    ]
+
+
+def _attach_failed_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    image = (image_of(vol.mount) if vol.mount is not None else None) or "<image>"
+    return [
+        format_line(FIX, "udisksctl failed to attach the disk image."),
+        format_line(FIX, "The user nbkp runs as there must be able to write to it:"),
+        format_command(
+            wrap_cmd(["ls", "-l", image], vol, ctx.resolved_endpoints),
+            STEP,
+        ),
+        *(
+            _attach_by_hand(vol, vol.mount, ctx)
+            if isinstance(vol.mount, UdisksMountConfig)
+            else []
+        ),
+    ]
+
+
+def _image_mismatch_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    if not isinstance(vol.mount, UdisksMountConfig) or vol.mount.image is None:
+        return [format_line(FIX, "Correct the volume's image or its UUID.")]
+    by_uuid = f"/dev/disk/by-uuid/{vol.mount.device_uuid}"
+    return [
+        format_line(
+            FIX,
+            "The volume's device-uuid must be the UUID of what the image holds:",
+        ),
+        format_command(
+            wrap_cmd(
+                ["/usr/sbin/blkid", vol.mount.image],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+            STEP,
+        ),
+        format_line(
+            FIX,
+            "If it is, another device has the same UUID, such as a copy of the image."
+            " Find it, then detach or unplug it:",
+        ),
+        format_command(
+            wrap_cmd(["ls", "-l", by_uuid], vol, ctx.resolved_endpoints),
+            STEP,
+        ),
+        format_command(
+            wrap_cmd(["/usr/sbin/losetup", "--list"], vol, ctx.resolved_endpoints),
+            STEP,
+        ),
+        format_line(
+            STEP,
+            "An image with partitions is not supported: it must hold the filesystem or"
+            " the LUKS container directly.",
+        ),
     ]
 
 
@@ -232,6 +317,7 @@ def _passphrase_not_available_fix(
 
 
 def _unlock_failed_fix(
+    vol: LocalVolume | RemoteVolume,
     mount: MountConfig | None,
     ctx: TroubleshootContext,
 ) -> Lines:
@@ -251,11 +337,15 @@ def _unlock_failed_fix(
             ),
             STEP,
         ),
-        *_unlock_by_hand(mount),
+        *_unlock_by_hand(vol, mount, ctx),
     ]
 
 
-def _unlock_by_hand(mount: MountConfig | None) -> Lines:
+def _unlock_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    mount: MountConfig | None,
+    ctx: TroubleshootContext,
+) -> Lines:
     """Return how to unlock the volume without nbkp, to see the whole error."""
     by_hand = format_line(FIX, "Try unlocking manually to see the error:")
     match mount:
@@ -264,6 +354,7 @@ def _unlock_by_hand(mount: MountConfig | None) -> Lines:
         case UdisksMountConfig(device_uuid=uuid):
             by_uuid = f"/dev/disk/by-uuid/{uuid}"
             return [
+                *_attach_by_hand(vol, mount, ctx),
                 format_line(FIX, "Confirm the device is a LUKS container:"),
                 format_command(
                     shlex.join(["sudo", "cryptsetup", "isLuks", by_uuid]),
@@ -360,6 +451,7 @@ def _udisks_mount_failed_fix(
             "Ensure the polkit rule is installed (see polkit rules not configured);"
             " without it udisks denies the mount over SSH.",
         ),
+        *_attach_by_hand(vol, mount, ctx),
         format_line(FIX, "Try mounting manually to see the error:"),
         format_command(
             wrap_cmd(["udisksctl", "mount", "-b", device], vol, ctx.resolved_endpoints),

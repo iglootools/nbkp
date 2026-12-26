@@ -16,7 +16,7 @@ from nbkp.disks.selection import lifecycle_volumes
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.engines import engine_of
-from nbkp.mountengine.results import missing_local_tool
+from nbkp.mountengine.results import MountFailureKind, missing_local_tool
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, ssh_connection_errors
 
@@ -31,10 +31,12 @@ production, a fake in tests."""
 class MountAction(enum.StrEnum):
     """A mutating lifecycle step."""
 
+    ATTACH = enum.auto()
     UNLOCK = enum.auto()
     MOUNT = enum.auto()
     UNMOUNT = enum.auto()
     LOCK = enum.auto()
+    DETACH = enum.auto()
 
 
 class PlanReasonKind(enum.StrEnum):
@@ -42,6 +44,8 @@ class PlanReasonKind(enum.StrEnum):
 
     DEVICE_NOT_PRESENT = enum.auto()
     IMAGE_NOT_FOUND = enum.auto()
+    IMAGE_MISMATCH = enum.auto()
+    """The disk image does not hold the configured UUID, so mounting would fail."""
     ALREADY_MOUNTED = enum.auto()
     NOT_MOUNTED = enum.auto()
     STATE_UNKNOWN = enum.auto()
@@ -113,8 +117,11 @@ def _mount_actions(
                 PlanReasonKind.ALREADY_MOUNTED,
                 mounted_at=caps.effective_path,
             )
+        case _ if caps.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH:
+            return (), PlanReason(PlanReasonKind.IMAGE_MISMATCH)
         case _:
             return (
+                *((MountAction.ATTACH,) if caps.attached is False else ()),
                 *(
                     (MountAction.UNLOCK,)
                     if engine_of(mount).encrypted and caps.unlocked is not True
@@ -135,6 +142,7 @@ def _umount_actions(
             if engine_of(mount).encrypted and caps.unlocked is True
             else []
         ),
+        *([MountAction.DETACH] if caps.attached is True else []),
     )
     return actions, (None if actions else PlanReason(PlanReasonKind.NOT_MOUNTED))
 

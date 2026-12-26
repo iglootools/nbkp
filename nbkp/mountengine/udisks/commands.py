@@ -46,6 +46,33 @@ def cleartext_mapper_name(luks_uuid: str) -> str:
     return f"luks-{luks_uuid.lower()}"
 
 
+def build_attach_command(image: str) -> list[str]:
+    """
+    Build command to attach a disk image to a loop device via udisksctl.
+
+    udisksctl opens the file itself, so with the permissions of the user nbkp runs as.
+
+    Returns e.g.::
+
+        ["udisksctl", "loop-setup", "--file", "/srv/docs.img",
+         "--no-user-interaction"]
+    """
+    return ["udisksctl", "loop-setup", "--file", image, "--no-user-interaction"]
+
+
+def build_detach_command(loop: str) -> list[str]:
+    """
+    Build command to detach the disk image of a loop device via udisksctl.
+
+    It succeeds on a device still in use, which is then only detached later.
+
+    Returns e.g.::
+
+        ["udisksctl", "loop-delete", "-b", "/dev/loop0", "--no-user-interaction"]
+    """
+    return ["udisksctl", "loop-delete", "-b", loop, "--no-user-interaction"]
+
+
 def build_unlock_command(luks_uuid: str) -> list[str]:
     """
     Build command to unlock a LUKS container via udisksctl.

@@ -161,14 +161,15 @@ can only have `udisks`, its default:
 
 | `engine` | Mounts | On |
 |---|---|---|
-| `udisks` | a drive, encrypted with LUKS or not | Linux |
+| `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
 | `apfs` | an encrypted APFS volume of a drive | macOS |
 | `disk-image` | an encrypted disk image | macOS |"""
 
 _UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or
-`blkid`)."""
+`blkid`). With `image`, it is that of what the image holds: [Disk
+images](usage.md#disk-images) says how to read it."""
 
 _LUKS_ENCRYPTION_NOTES = """\
 The `type: luks` field is a discriminator for future encryption backend extensibility.

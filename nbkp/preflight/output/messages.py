@@ -37,6 +37,8 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     ),
     VolumeErrorKind.DEVICE_NOT_PRESENT: "device not plugged in",
     VolumeErrorKind.IMAGE_NOT_FOUND: "disk image not found",
+    VolumeErrorKind.ATTACH_FAILED: "failed to attach disk image",
+    VolumeErrorKind.IMAGE_MISMATCH: "disk image does not hold the configured UUID",
     VolumeErrorKind.UNLOCK_FAILED: "failed to unlock encrypted volume",
     VolumeErrorKind.MOUNT_FAILED: "failed to mount volume",
     VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (

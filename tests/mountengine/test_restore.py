@@ -14,22 +14,54 @@ from nbkp.mountengine.restore import (
 _LOCKED = FoundState(unlocked=False, mounted=False)
 _UNLOCKED = FoundState(unlocked=True, mounted=False)
 _MOUNTED = FoundState(unlocked=True, mounted=True)
-_STATES = [None, _LOCKED, _UNLOCKED, _MOUNTED]
+_DETACHED = FoundState(unlocked=False, mounted=False, attached=False)
+_DETACHED_UNENCRYPTED = FoundState(unlocked=True, mounted=False, attached=False)
+_ATTACHED = FoundState(unlocked=False, mounted=False, attached=True)
+_STATES = [None, _LOCKED, _UNLOCKED, _MOUNTED, _DETACHED, _ATTACHED]
 
 
 @pytest.mark.parametrize(
     ("found", "goal"),
     [
         (_LOCKED, UMOUNT_AND_LOCK),
+        (_DETACHED, UMOUNT_AND_LOCK),
+        (_DETACHED_UNENCRYPTED, UMOUNT_AND_LOCK),
+        (
+            _ATTACHED,
+            UmountGoal(
+                unmount=True,
+                lock=True,
+                detach=False,
+                kept=KeepReason.FOUND_ATTACHED,
+            ),
+        ),
         (
             _UNLOCKED,
-            UmountGoal(unmount=True, lock=False, kept=KeepReason.FOUND_UNLOCKED),
+            UmountGoal(
+                unmount=True,
+                lock=False,
+                detach=False,
+                kept=KeepReason.FOUND_UNLOCKED,
+            ),
         ),
         (
             _MOUNTED,
-            UmountGoal(unmount=False, lock=False, kept=KeepReason.FOUND_MOUNTED),
+            UmountGoal(
+                unmount=False,
+                lock=False,
+                detach=False,
+                kept=KeepReason.FOUND_MOUNTED,
+            ),
         ),
-        (None, UmountGoal(unmount=False, lock=False, kept=KeepReason.NOT_TOUCHED)),
+        (
+            None,
+            UmountGoal(
+                unmount=False,
+                lock=False,
+                detach=False,
+                kept=KeepReason.NOT_TOUCHED,
+            ),
+        ),
     ],
 )
 def test_restore_undoes_only_what_nbkp_did(
@@ -47,5 +79,5 @@ def test_always_undoes_everything(found: FoundState | None) -> None:
 @pytest.mark.parametrize("found", _STATES)
 def test_never_undoes_nothing(found: FoundState | None) -> None:
     goal = plan_umount(UmountPolicy.NEVER, found)
-    assert (goal.unmount, goal.lock) == (False, False)
+    assert (goal.unmount, goal.lock, goal.detach) == (False, False, False)
     assert goal.kept is KeepReason.UMOUNT_NEVER

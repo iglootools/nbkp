@@ -35,6 +35,9 @@ class VolumeErrorKind(enum.StrEnum):
     DEVICE_NOT_PRESENT = enum.auto()
     # Its disk image does not exist
     IMAGE_NOT_FOUND = enum.auto()
+    ATTACH_FAILED = enum.auto()
+    # Its disk image does not hold the configured UUID
+    IMAGE_MISMATCH = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
@@ -210,6 +213,10 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE
         case MountFailureKind.MOUNTED_ELSEWHERE:
             return VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE
+        case MountFailureKind.ATTACH_FAILED:
+            return VolumeErrorKind.ATTACH_FAILED
+        case MountFailureKind.IMAGE_MISMATCH:
+            return VolumeErrorKind.IMAGE_MISMATCH
         case MountFailureKind.UNLOCK_FAILED:
             return VolumeErrorKind.UNLOCK_FAILED
         case MountFailureKind.MOUNT_FAILED | MountFailureKind.PROBE_FAILED:

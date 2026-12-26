@@ -115,6 +115,7 @@ class TestVolumesStatusCommand:
             "status": "unreachable",
             "error": "timed out",
             "device_present": None,
+            "attached": None,
             "unlocked": None,
             "mounted": None,
         }

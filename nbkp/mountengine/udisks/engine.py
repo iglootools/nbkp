@@ -18,7 +18,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 
 @dataclass(frozen=True)
 class UdisksEngine:
-    """Mounts a drive of a Linux host through udisks2, unlocking LUKS first."""
+    """Mounts a drive or disk image of a Linux host, unlocking LUKS first."""
 
     config: UdisksMountConfig
 

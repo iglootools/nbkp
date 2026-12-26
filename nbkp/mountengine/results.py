@@ -24,6 +24,10 @@ class MountFailureKind(enum.StrEnum):
     """
 
     DEVICE_NOT_PRESENT = enum.auto()
+    ATTACH_FAILED = enum.auto()
+    """The disk image could not be given a device."""
+    IMAGE_MISMATCH = enum.auto()
+    """The configured UUID is not the one of what the disk image holds."""
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
@@ -43,6 +47,8 @@ class UmountFailureKind(enum.StrEnum):
     UNMOUNT_FAILED = enum.auto()
     LOCK_FAILED = enum.auto()
     """Unmounted (or not mounted) but still unlocked."""
+    DETACH_FAILED = enum.auto()
+    """Unmounted and locked, but the disk image is still attached."""
     NOT_AUTHORIZED = enum.auto()
     """polkit refused the unmount or lock: no rule grants it."""
     TOOL_NOT_AVAILABLE = enum.auto()
@@ -56,10 +62,12 @@ class UmountFailureKind(enum.StrEnum):
 class LifecycleStep(enum.StrEnum):
     """A step of the mount lifecycle."""
 
+    ATTACH = enum.auto()
     UNLOCK = enum.auto()
     MOUNT = enum.auto()
     UMOUNT = enum.auto()
     LOCK = enum.auto()
+    DETACH = enum.auto()
 
 
 @dataclass(frozen=True)
@@ -83,7 +91,10 @@ class LifecycleFailure:
     """What the engine mounts with, when the host lacks a part of it."""
     device_uuid: str | None = None
     image: str | None = None
-    """The disk image that does not exist (``DEVICE_NOT_PRESENT``)."""
+    """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
+    configured UUID (``IMAGE_MISMATCH``)."""
+    other_device: str | None = None
+    """The device that has the UUID instead, if any (``IMAGE_MISMATCH``)."""
     mounted_at: str | None = None
     """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
     timed_out: bool | None = None
@@ -110,6 +121,8 @@ UNLOCK_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
 
 MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
+        MountFailureKind.ATTACH_FAILED,
+        MountFailureKind.IMAGE_MISMATCH,
         MountFailureKind.MOUNT_FAILED,
         MountFailureKind.MOUNTED_ELSEWHERE,
         MountFailureKind.NOT_AUTHORIZED,
@@ -147,6 +160,7 @@ class MountResult:
     failure_reason: MountFailureKind | None = None
     failure: LifecycleFailure | None = None
     device_present: bool | None = None
+    attached: bool | None = None
     unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None

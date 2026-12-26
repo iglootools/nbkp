@@ -18,10 +18,12 @@ from nbkp.disks.plan import (
     plan_lifecycle,
 )
 from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.results import MountFailureKind
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 _UNLOCK, _MOUNT = MountAction.UNLOCK, MountAction.MOUNT
 _UNMOUNT, _LOCK = MountAction.UNMOUNT, MountAction.LOCK
+_ATTACH, _DETACH = MountAction.ATTACH, MountAction.DETACH
 
 
 def _volume(slug: str, *, encrypted: bool = True) -> LocalVolume:
@@ -127,8 +129,28 @@ class TestMountPlan:
             PlanReason(PlanReasonKind.IMAGE_NOT_FOUND),
         )
 
+    def test_detached_image_is_attached_first(self) -> None:
+        state = _LOCKED.model_copy(update={"attached": False})
+        [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
+        assert plan == VolumePlan("enc", (_ATTACH, _UNLOCK, _MOUNT))
+
+    def test_image_without_the_configured_uuid_cannot_be_mounted(self) -> None:
+        state = _LOCKED.model_copy(
+            update={
+                "attached": True,
+                "mount_failure_reason": MountFailureKind.IMAGE_MISMATCH,
+            },
+        )
+        [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
+        assert plan == VolumePlan("enc", (), PlanReason(PlanReasonKind.IMAGE_MISMATCH))
+
 
 class TestUmountPlan:
+    def test_attached_image_is_detached_last(self) -> None:
+        state = _MOUNTED.model_copy(update={"attached": True})
+        [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=False)
+        assert plan == VolumePlan("enc", (_UNMOUNT, _LOCK, _DETACH))
+
     def test_mounted_drive_is_unmounted_then_locked(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _MOUNTED}, mounting=False)
         assert plan == VolumePlan("enc", (_UNMOUNT, _LOCK))

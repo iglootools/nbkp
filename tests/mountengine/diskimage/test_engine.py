@@ -216,14 +216,24 @@ class TestUmount:
 
     def test_leaves_what_was_found_attached(self) -> None:
         mac = _mac(_MOUNTED)
-        goal = UmountGoal(unmount=True, lock=False, kept=KeepReason.FOUND_UNLOCKED)
+        goal = UmountGoal(
+            unmount=True,
+            lock=False,
+            detach=False,
+            kept=KeepReason.FOUND_UNLOCKED,
+        )
 
         assert umount(_volume(), mac, goal).kept == KeepReason.FOUND_UNLOCKED
         assert mac.changes() == [_UNMOUNT]
 
     def test_a_goal_with_nothing_to_undo_runs_nothing(self) -> None:
         mac = _mac(_MOUNTED)
-        goal = UmountGoal(unmount=False, lock=False, kept=KeepReason.FOUND_MOUNTED)
+        goal = UmountGoal(
+            unmount=False,
+            lock=False,
+            detach=False,
+            kept=KeepReason.FOUND_MOUNTED,
+        )
 
         assert umount(_volume(), mac, goal).success
         assert mac.commands.commands == []

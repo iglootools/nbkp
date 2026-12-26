@@ -4,6 +4,7 @@ Tests for a mount-managed volume's probed mount state.
 How it becomes the volume's preflight errors and its rendered mount status.
 """
 
+import pytest
 from rich.text import Text
 
 from nbkp.config import (
@@ -149,6 +150,21 @@ class TestVolumeErrorsMountUpgrades:
         )
         assert VolumeErrorKind.UNLOCK_FAILED in errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND not in errors
+
+    @pytest.mark.parametrize(
+        ("reason", "error"),
+        [
+            (MountFailureKind.ATTACH_FAILED, VolumeErrorKind.ATTACH_FAILED),
+            (MountFailureKind.IMAGE_MISMATCH, VolumeErrorKind.IMAGE_MISMATCH),
+        ],
+    )
+    def test_image_failures_upgrade(
+        self,
+        reason: MountFailureKind,
+        error: VolumeErrorKind,
+    ) -> None:
+        diag = self._diag(attached=False, mounted=False, mount_failure_reason=reason)
+        assert _volume_errors(diag, _encrypted_mount()) == [error]
 
     def test_mount_failed_upgrades(self) -> None:
         errors = _volume_errors(

@@ -252,6 +252,7 @@ class TestMount:
             "volume": "enc",
             "status": "probed",
             "device_present": True,
+            "attached": None,
             "unlocked": False,
             "mounted": None,
             "failure_reason": "unlock-failed",

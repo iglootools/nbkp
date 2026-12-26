@@ -21,15 +21,20 @@ class FoundState:
     """Whether its encryption was unlocked. True for an unencrypted volume, which
     has nothing to lock."""
     mounted: bool
+    attached: bool | None = None
+    """Whether its disk image was attached. ``None`` for what is not attached in a
+    step of its own: a drive, or an image on macOS."""
 
 
 class KeepReason(StrEnum):
-    """Why unmounting left a volume mounted or unlocked, when nothing went wrong."""
+    """Why a volume was left mounted, unlocked or attached, when nothing went wrong."""
 
     FOUND_MOUNTED = auto()
     """It was mounted before nbkp started."""
     FOUND_UNLOCKED = auto()
     """nbkp unmounted it, but it was unlocked before nbkp started."""
+    FOUND_ATTACHED = auto()
+    """nbkp locked it, but its disk image was attached before nbkp started."""
     UMOUNT_NEVER = auto()
     """Its policy is ``never``."""
     NOT_TOUCHED = auto()
@@ -42,11 +47,17 @@ class UmountGoal:
 
     unmount: bool
     lock: bool
+    detach: bool
+    """Whether to detach its disk image. Without one, there is nothing to do."""
     kept: KeepReason | None = None
 
 
-UMOUNT_AND_LOCK = UmountGoal(unmount=True, lock=True)
-"""Unmount and lock, whoever mounted: what ``disks umount`` does."""
+UMOUNT_AND_LOCK = UmountGoal(unmount=True, lock=True, detach=True)
+"""Unmount, lock and detach, whoever mounted: what ``disks umount`` does."""
+
+
+def _keep(reason: KeepReason) -> UmountGoal:
+    return UmountGoal(unmount=False, lock=False, detach=False, kept=reason)
 
 
 def plan_umount(policy: UmountPolicy, found: FoundState | None) -> UmountGoal:
@@ -60,13 +71,28 @@ def plan_umount(policy: UmountPolicy, found: FoundState | None) -> UmountGoal:
         case UmountPolicy.ALWAYS, _:
             return UMOUNT_AND_LOCK
         case UmountPolicy.NEVER, _:
-            return UmountGoal(unmount=False, lock=False, kept=KeepReason.UMOUNT_NEVER)
+            return _keep(KeepReason.UMOUNT_NEVER)
         case UmountPolicy.RESTORE, None:
-            return UmountGoal(unmount=False, lock=False, kept=KeepReason.NOT_TOUCHED)
+            return _keep(KeepReason.NOT_TOUCHED)
         case UmountPolicy.RESTORE, FoundState(mounted=True):
-            return UmountGoal(unmount=False, lock=False, kept=KeepReason.FOUND_MOUNTED)
+            return _keep(KeepReason.FOUND_MOUNTED)
+        # Before the unlocked one: an unencrypted image counts as unlocked.
+        case UmountPolicy.RESTORE, FoundState(attached=False):
+            return UMOUNT_AND_LOCK
         case UmountPolicy.RESTORE, FoundState(unlocked=True):
-            return UmountGoal(unmount=True, lock=False, kept=KeepReason.FOUND_UNLOCKED)
+            return UmountGoal(
+                unmount=True,
+                lock=False,
+                detach=False,
+                kept=KeepReason.FOUND_UNLOCKED,
+            )
+        case UmountPolicy.RESTORE, FoundState(attached=True):
+            return UmountGoal(
+                unmount=True,
+                lock=True,
+                detach=False,
+                kept=KeepReason.FOUND_ATTACHED,
+            )
         case UmountPolicy.RESTORE, _:
             return UMOUNT_AND_LOCK
 

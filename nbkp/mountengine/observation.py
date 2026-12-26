@@ -17,6 +17,7 @@ class MountObservation:
     """
 
     device_present: bool | None = None
+    attached: bool | None = None
     unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None
@@ -43,6 +44,7 @@ def build_mount_observations(
     return {
         result.volume_slug: MountObservation(
             device_present=result.device_present,
+            attached=result.attached,
             unlocked=result.unlocked,
             mounted=result.mounted,
             cleartext_device=result.cleartext_device,

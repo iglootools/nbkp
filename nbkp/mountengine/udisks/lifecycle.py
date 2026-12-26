@@ -1,11 +1,11 @@
 """
 Mount and unmount one volume through udisks2 (``udisksctl``).
 
-Mounting finds the device, unlocks a LUKS container and mounts the filesystem;
-unmounting umounts it and locks the container again. Around them: the retries
-while udisks catches up with udev, how a failed step is classified, and the
-results. :mod:`.commands` builds the commands and :mod:`.detection` reads the device
-state.
+Mounting finds the device, or attaches a disk image to get one, unlocks a LUKS
+container and mounts the filesystem; unmounting undoes these in reverse. Around
+them: the retries while udisks catches up with udev, how a failed step is
+classified, and the results. :mod:`.commands` builds the commands,
+:mod:`.detection` reads the device state and :mod:`.image` attaches the images.
 """
 
 import subprocess
@@ -43,6 +43,7 @@ from nbkp.mountengine.results import (
     missing_local_tool,
 )
 from nbkp.mountengine.udisks.commands import (
+    build_detach_command,
     build_lock_command,
     build_mount_command,
     build_unlock_command,
@@ -56,6 +57,13 @@ from nbkp.mountengine.udisks.detection import (
     find_mountpoint,
     resolve_target_device,
     settle_udev,
+)
+from nbkp.mountengine.udisks.image import (
+    ImageState,
+    ImageStateKind,
+    attach_image,
+    read_image_state,
+    wait_for_image,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -358,6 +366,117 @@ def _mount_volume_inner(
 ) -> MountResult:
     """Core mount logic, separated for exception boundary in ``mount_volume``."""
     settle_udev(volume, resolved_endpoints, run=run)
+    match mount_config.image:
+        case None:
+            return _mount_drive(
+                volume,
+                mount_config,
+                resolved_endpoints,
+                passphrase_fn,
+                on_found=on_found,
+                run=run,
+                sleep=sleep,
+            )
+        case image:
+            failed = _ensure_attached(
+                volume,
+                mount_config,
+                image,
+                resolved_endpoints,
+                on_found=on_found,
+                run=run,
+                sleep=sleep,
+            )
+            if failed is not None:
+                return failed
+            result = _mount_drive(
+                volume,
+                mount_config,
+                resolved_endpoints,
+                passphrase_fn,
+                # Does not count when nbkp attached it, as the second call.
+                on_found=lambda found: on_found(replace(found, attached=True)),
+                run=run,
+                sleep=sleep,
+            )
+            return replace(result, attached=True)
+
+
+def _ensure_attached(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    image: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    on_found: Callable[[FoundState], None],
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> MountResult | None:
+    """Attach *image* unless it is already, and return why it is not usable."""
+    encrypted = mount_config.encryption is not None
+    uuid = mount_config.device_uuid
+    detached = MountResult(
+        volume_slug=volume.slug,
+        success=False,
+        device_present=True,
+        attached=False,
+        unlocked=False if encrypted else None,
+        mounted=False,
+    )
+    state = read_image_state(volume, image, uuid, resolved_endpoints, run=run)
+    if state.kind is ImageStateKind.DETACHED:
+        on_found(FoundState(unlocked=not encrypted, mounted=False, attached=False))
+        result = attach_image(volume, image, resolved_endpoints, run=run, sleep=sleep)
+        if result.returncode != 0:
+            reason, failure = _classify_udisks_failure(
+                result,
+                MountFailureKind.ATTACH_FAILED,
+                LifecycleStep.ATTACH,
+            )
+            return replace(detached, failure_reason=reason, failure=failure)
+        state = wait_for_image(
+            lambda now: now.kind is ImageStateKind.ATTACHED,
+            volume,
+            image,
+            uuid,
+            resolved_endpoints,
+            run=run,
+            sleep=sleep,
+        )
+    match state.kind:
+        case ImageStateKind.ATTACHED:
+            return None
+        case ImageStateKind.MISSING:
+            return replace(
+                detached,
+                failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
+                failure=LifecycleFailure(image=image),
+                device_present=False,
+            )
+        case ImageStateKind.DETACHED | ImageStateKind.MISMATCHED:
+            return replace(
+                detached,
+                failure_reason=MountFailureKind.IMAGE_MISMATCH,
+                failure=LifecycleFailure(
+                    image=image,
+                    device_uuid=uuid,
+                    other_device=state.uuid_device,
+                ),
+                attached=bool(state.loops),
+            )
+
+
+def _mount_drive(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    passphrase_fn: CredentialFn,
+    *,
+    on_found: Callable[[FoundState], None],
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> MountResult:
+    """Unlock and mount the device that has the configured UUID."""
     if not detect_device_present(
         volume,
         mount_config.device_uuid,
@@ -572,7 +691,7 @@ def umount_volume(
     sleep: Callable[[float], None] = time.sleep,
 ) -> UmountResult:
     """
-    Umount and lock LUKS for a single volume, as far as *goal* asks.
+    Umount, lock LUKS and detach the disk image of a volume, as far as *goal* asks.
 
     A goal with nothing to undo does not contact the host.
     *sleep* paces the retries while udisks catches up with udev (see
@@ -581,7 +700,7 @@ def umount_volume(
     Connection failures and failed device probes yield a failed
     ``UmountResult`` rather than crashing; programming errors propagate.
     """
-    if not (goal.unmount or goal.lock):
+    if not (goal.unmount or goal.lock or goal.detach):
         return UmountResult(volume_slug=volume.slug, success=True, kept=goal.kept)
     try:
         return _redone_when_interrupted(
@@ -627,6 +746,115 @@ def _umount_volume_inner(
     sleep: Callable[[float], None],
 ) -> UmountResult:
     """Core umount logic, separated for exception boundary in ``umount_volume``."""
+    done = UmountResult(volume_slug=volume.slug, success=True, kept=goal.kept)
+    match mount_config.image:
+        case None:
+            failed = _umount_drive(
+                volume,
+                mount_config,
+                resolved_endpoints,
+                goal=goal,
+                run=run,
+                sleep=sleep,
+            )
+            return failed or done
+        case image:
+            state = read_image_state(
+                volume,
+                image,
+                mount_config.device_uuid,
+                resolved_endpoints,
+                run=run,
+            )
+            # Otherwise the UUID is another device's, which is not nbkp's to unmount.
+            failed = (
+                _umount_drive(
+                    volume,
+                    mount_config,
+                    resolved_endpoints,
+                    goal=goal,
+                    run=run,
+                    sleep=sleep,
+                )
+                if state.kind is ImageStateKind.ATTACHED
+                else None
+            )
+            if failed is None and goal.detach and state.loops:
+                failed = _detach(
+                    volume,
+                    mount_config,
+                    image,
+                    state,
+                    resolved_endpoints,
+                    run=run,
+                    sleep=sleep,
+                )
+            return failed or done
+
+
+def _detach(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    image: str,
+    state: ImageState,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> UmountResult | None:
+    """
+    Detach *image*, and return why it is still attached.
+
+    The state decides, not the commands: one succeeds on a device in use, which stays
+    attached, and fails on a device detached meanwhile.
+    """
+    results = [
+        run(build_detach_command(loop), volume, resolved_endpoints)
+        for loop in state.loops
+    ]
+    refused = next((r for r in results if r.returncode != 0), None)
+    left = wait_for_image(
+        # A refusal is final: only a device that is being released is worth a wait.
+        lambda now: not now.loops or refused is not None,
+        volume,
+        image,
+        mount_config.device_uuid,
+        resolved_endpoints,
+        run=run,
+        sleep=sleep,
+    )
+    if not left.loops:
+        return None
+    reason, failure = (
+        _classify_udisks_failure(
+            refused,
+            UmountFailureKind.DETACH_FAILED,
+            LifecycleStep.DETACH,
+        )
+        if refused is not None
+        else (
+            UmountFailureKind.DETACH_FAILED,
+            LifecycleFailure(step=LifecycleStep.DETACH, image=image),
+        )
+    )
+    return UmountResult(
+        volume_slug=volume.slug,
+        success=False,
+        failure_reason=reason,
+        failure=failure,
+    )
+
+
+def _umount_drive(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    goal: UmountGoal,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> UmountResult | None:
+    """Umount and lock the device, and return the step that failed."""
     slug = volume.slug
 
     device = resolve_target_device(volume, mount_config, resolved_endpoints, run=run)
@@ -682,4 +910,4 @@ def _umount_volume_inner(
                 failure=failure,
             )
 
-    return UmountResult(volume_slug=slug, success=True, kept=goal.kept)
+    return None
