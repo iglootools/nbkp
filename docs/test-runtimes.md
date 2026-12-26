@@ -282,13 +282,14 @@ tests, so that each runtime can change or go without the others.
 
 ### Candidates
 
-Neither is implemented. Podman was tried on 2026-12-25 with a probe that creates
-a LUKS volume, then unlocks, mounts, unmounts and locks it with udisks.
+None is implemented. Podman was tried on 2026-12-25 with a probe that creates a
+LUKS volume, then unlocks, mounts, unmounts and locks it with udisks.
 
 | Candidate | What the probe showed | What it would add |
 |---|---|---|
 | Podman, `--systemd=always` | As root, the same as `docker-systemd`. Rootless, `losetup` is refused. | No Docker daemon, and no flags to set for systemd. Nothing more for storage. |
 | Talos Kubernetes | Not tried. The storage host would be a privileged pod, since [Talos has no systemd, shell or SSH](https://docs.siderolabs.com/talos/v1.14/learn-more/philosophy). | Worth it only if nbkp is to run in a cluster, or back one up. |
+| Apple's containers, through [Socktainer](https://socktainer.github.io/) | Ruled out without trying it, from its documentation and kernel configuration on 2026-12-25: Apple's default kernel has no btrfs, so each developer would have to build and maintain one. | No Docker on a Mac. Worth another look once that kernel has btrfs and dm-crypt. |
 
 Images that come with systemd, such as `jrei/systemd-debian` and
 `geerlingguy/docker-debian12-ansible`, were left out: they add little to the
