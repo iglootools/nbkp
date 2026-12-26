@@ -456,6 +456,7 @@ type = "forbidden"
 # former without depending on the latter.
 source_modules = [
   "nbkp.disks.results",
+  "nbkp.disks.restore",
   "nbkp.disks.capabilities",
   "nbkp.disks.selection",
   "nbkp.disks.observation",

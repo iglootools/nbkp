@@ -15,6 +15,7 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    UmountPolicy,
     resolve_endpoint_path,
 )
 
@@ -39,6 +40,20 @@ class TestMountConfig:
         assert mount.encryption is not None
         assert mount.encryption.type == "luks"
         assert mount.encryption.passphrase_id == "seagate8tb"
+
+    def test_volumes_are_left_as_they_were_found_by_default(self) -> None:
+        mc = MountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
+        assert mc.umount is UmountPolicy.RESTORE
+
+    @pytest.mark.parametrize("policy", ["restore", "always", "never"])
+    def test_umount_policy_is_read_from_the_config(self, policy: str) -> None:
+        mc = MountConfig.model_validate(
+            {
+                "device-uuid": "5941f273-f73c-44c5-a3ef-fae7248db1b6",
+                "umount": policy,
+            },
+        )
+        assert mc.umount == policy
 
     def test_invalid_uuid_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:

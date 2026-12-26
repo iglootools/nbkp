@@ -40,7 +40,7 @@ def troubleshoot_cmd(
     exclude_location: EXCLUDE_LOCATION_OPTION = None,
     network: NETWORK_OPTION = None,
     mount: MOUNT_OPTION = True,
-    umount: UMOUNT_OPTION = True,
+    umount: UMOUNT_OPTION = None,
 ) -> None:
     """
     Run the same checks as `check`, with step-by-step fixes for every failure.

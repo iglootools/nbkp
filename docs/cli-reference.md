@@ -52,7 +52,7 @@ $ nbkp run [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
 * `--help`: Show this message and exit.
 
 ## `nbkp sh`
@@ -338,7 +338,7 @@ $ nbkp preflight check [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
 * `--help`: Show this message and exit.
 
 ### `nbkp preflight troubleshoot`
@@ -362,7 +362,7 @@ $ nbkp preflight troubleshoot [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
 * `--help`: Show this message and exit.
 
 ## `nbkp snapshots`
@@ -407,7 +407,7 @@ $ nbkp snapshots prune [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
 * `--help`: Show this message and exit.
 
 ### `nbkp snapshots show`
@@ -430,7 +430,7 @@ $ nbkp snapshots show [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
-* `--umount / --no-umount`: Umount when done (use --no-umount for debugging)  [default: umount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

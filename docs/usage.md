@@ -38,6 +38,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Running](#running)
+  - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
 <!-- tocstop -->
 
@@ -353,7 +354,10 @@ Usage:
 nbkp run
 
 # Run without mount management (volumes must be pre-mounted)
-nbkp run --no-mount --no-umount
+nbkp run --no-mount
+
+# Umount and lock every volume when done, also the ones that were already mounted
+nbkp run --umount always
 
 # Manually mount/umount specific volumes
 nbkp disks mount --volume seagate8tb
@@ -840,7 +844,10 @@ UUID=8a3b2c1d-1111-2222-3333-444455556666  /mnt/usb-plain  ext4  noauto,nofail  
 nbkp run
 
 # Run without mount management (volumes must be pre-mounted)
-nbkp run --no-mount --no-umount
+nbkp run --no-mount
+
+# Umount and lock every volume when done, also the ones that were already mounted
+nbkp run --umount always
 
 # Manually mount/umount specific volumes
 nbkp disks mount --volume seagate8tb
@@ -849,6 +856,29 @@ nbkp disks umount --volume seagate8tb
 # Diagnose mount issues (udisksd down, missing polkit rule, fstab mismatch, …)
 nbkp preflight troubleshoot
 ```
+
+### After a run
+
+nbkp leaves each volume as it found it: it unmounts what it mounted, and locks
+what it unlocked. A drive you had already opened stays open. `umount` changes
+that for a volume:
+
+```yaml
+volumes:
+  seagate8tb:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+      umount: always # or: restore (the default), never
+      encryption:
+        type: luks
+        passphrase-id: seagate8tb
+```
+
+**Set `always` on a drive that nothing else uses,** such as one in a backup
+server. With `restore`, a run that is killed leaves the drive unlocked, and the
+next one finds it mounted and leaves it so.
 
 ### Consequences and gotchas
 

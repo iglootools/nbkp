@@ -2,7 +2,13 @@
 
 import subprocess
 
-from nbkp.config import Config, LocalVolume, LuksEncryptionConfig, MountConfig
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    LuksEncryptionConfig,
+    MountConfig,
+    UmountPolicy,
+)
 from nbkp.disks import UmountResult
 from nbkp.disks.results import LifecycleFailure, LifecycleStep, UmountFailureKind
 from tests.fakes import FakeCommandRunner, completed
@@ -17,13 +23,23 @@ LOCK_FAILED = UmountResult(
 )
 
 
-def encrypted_volume(path: str = "/mnt/enc") -> LocalVolume:
+def encrypted_volume(
+    path: str = "/mnt/enc",
+    *,
+    umount: UmountPolicy = UmountPolicy.ALWAYS,
+) -> LocalVolume:
+    """
+    Return ``enc``, unmounted and locked after a run whoever mounted it.
+
+    Most tests find it mounted, and check how unmounting it went.
+    """
     return LocalVolume(
         slug="enc",
         path=path,
         mount=MountConfig(
             device_uuid=UUID,
             encryption=LuksEncryptionConfig(passphrase_id="enc"),
+            umount=umount,
         ),
     )
 

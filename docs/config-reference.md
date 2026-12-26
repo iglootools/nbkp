@@ -132,9 +132,11 @@ and the
 |---|---|---|---|
 | `device-uuid` | string | **required** | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
+| `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 
 The `mount` section is optional on both local and remote volumes. When present, nbkp
-manages the mount/umount lifecycle automatically during `run`.
+manages the mount/umount lifecycle automatically during `run`, and by default leaves the
+volume as it found it. [After a run](usage.md#after-a-run) says when to change `umount`.
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or

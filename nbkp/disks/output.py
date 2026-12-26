@@ -8,6 +8,7 @@ from rich.text import Text
 
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
+from nbkp.disks.restore import KeepReason
 from nbkp.disks.results import (
     LifecycleFailure,
     MountFailureKind,
@@ -270,6 +271,27 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
             return _step_failed(failure)
 
 
+def umount_detail(result: UmountResult) -> str | None:
+    """Why an umount failed, or why it left the volume mounted or unlocked."""
+    return (
+        _keep_reason_text(result.kept)
+        if result.kept is not None
+        else umount_failure_detail(result)
+    )
+
+
+def _keep_reason_text(reason: KeepReason) -> str:
+    match reason:
+        case KeepReason.FOUND_MOUNTED:
+            return "left mounted, as it was before"
+        case KeepReason.FOUND_UNLOCKED:
+            return "left unlocked, as it was before"
+        case KeepReason.UMOUNT_NEVER:
+            return "left mounted: its umount policy is never"
+        case KeepReason.NOT_TOUCHED:
+            return "nothing to undo"
+
+
 def umount_failure_warning(result: UmountResult) -> str | None:
     """Describe what a failed umount leaves behind for the operator to clean up."""
     match result.failure_reason:
@@ -335,7 +357,11 @@ def mount_result_json(result: MountResult) -> dict[str, object]:
 
 
 def umount_result_json(result: UmountResult) -> dict[str, object]:
-    """Like :func:`mount_result_json`, plus what the failure leaves behind."""
+    """
+    Like :func:`mount_result_json`, plus what the failure leaves behind.
+
+    A volume left mounted or unlocked on purpose has the reason in ``kept``.
+    """
     return (
         {
             "failure_reason": result.failure_reason,
@@ -344,6 +370,8 @@ def umount_result_json(result: UmountResult) -> dict[str, object]:
             "failure": _failure_json(result.failure),
         }
         if result.failure_reason is not None and result.failure is not None
+        else {"kept": result.kept, "detail": umount_detail(result)}
+        if result.kept is not None
         else {}
     )
 
