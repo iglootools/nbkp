@@ -25,7 +25,7 @@ CONF
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 apt-get install -qy --no-install-recommends \
-    build-essential ca-certificates curl git openssh-client openssh-server \
+    build-essential ca-certificates curl git gnome-keyring openssh-client openssh-server \
     rsync sqlite3
 
 curl -fsSL -o /usr/local/bin/mise \

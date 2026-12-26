@@ -64,6 +64,7 @@ RUNTIME = Runtime(
             Capability.LOCAL_XFS,
             Capability.LOCAL_WINDOWS_DRIVE,
             Capability.WINDOWS_DISK,
+            Capability.KEYRING,
         },
     ),
     provide_workers=_provide_distribution,
