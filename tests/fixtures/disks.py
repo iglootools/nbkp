@@ -10,7 +10,7 @@ from nbkp.config import (
     UmountPolicy,
 )
 from nbkp.disks import UmountResult
-from nbkp.disks.results import LifecycleFailure, LifecycleStep, UmountFailureKind
+from nbkp.mountengine.results import LifecycleFailure, LifecycleStep, UmountFailureKind
 from tests.fakes import FakeCommandRunner, completed
 
 UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"

@@ -8,7 +8,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     MountConfig,
 )
-from nbkp.disks.detection import (
+from nbkp.mountengine.udisks.detection import (
     ActiveMount,
     DeviceProbeError,
     detect_device_present,

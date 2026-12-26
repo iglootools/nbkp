@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, ConfigDict
 
-from nbkp.disks.results import MountFailureKind
+from nbkp.mountengine.results import MountFailureKind
 
 
 class MountToolCapabilities(BaseModel):

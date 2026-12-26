@@ -36,14 +36,14 @@ from nbkp.credentials import (
     prefetch_credentials,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
-from nbkp.disks.observation import (
+from nbkp.disks.status import managed_volumes
+from nbkp.mountengine.observation import (
     MountObservation,
     apply_effective_paths,
     build_mount_observations,
 )
-from nbkp.disks.restore import FoundState, UmountGoals, plan_umount
-from nbkp.disks.results import MountResult, UmountResult
-from nbkp.disks.status import managed_volumes
+from nbkp.mountengine.restore import FoundState, UmountGoals, plan_umount
+from nbkp.mountengine.results import MountResult, UmountResult
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.runlock import RunLockFn, is_run_lock_needed
@@ -130,7 +130,7 @@ class MountedSession:
 
     config: Config
     """The config with the discovered mountpoints filled in (see
-    :func:`disks.observation.apply_effective_paths`): use it, not the original."""
+    :func:`mountengine.observation.apply_effective_paths`): use it, not the original."""
     observations: Mapping[str, MountObservation]
     """What mounting observed per volume, for preflight to reuse."""
     credential_fn: CredentialFn
@@ -238,7 +238,7 @@ def managed_mount(
 
     Yields ``(resolved_config, mount_observations)``.  ``resolved_config`` is
     *config* with discovered mountpoints filled in for mount-managed volumes
-    that omitted ``path`` (see :func:`disks.observation.apply_effective_paths`)
+    that omitted ``path`` (see :func:`mountengine.observation.apply_effective_paths`)
     — downstream consumers should use it instead of the original config.
     Observations capture the runtime state discovered during mount so that
     preflight checks can reuse it instead of re-probing.

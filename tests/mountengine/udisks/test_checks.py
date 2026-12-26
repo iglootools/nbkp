@@ -1,4 +1,4 @@
-"""Tests for nbkp.disks.mount_checks: the fstab and runtime mount probes."""
+"""Tests for nbkp.mountengine.udisks.checks: the fstab and runtime mount probes."""
 
 import pytest
 
@@ -8,12 +8,12 @@ from nbkp.config import (
     MountConfig,
 )
 from nbkp.disks import MountCapabilities, MountToolCapabilities
-from nbkp.disks.mount_checks import (
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.udisks.checks import (
     check_mount_capabilities,
     check_mount_status,
     fstab_source_matches,
 )
-from nbkp.disks.observation import MountObservation
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (
     VolumeCapabilities,

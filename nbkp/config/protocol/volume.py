@@ -253,7 +253,7 @@ def resolve_endpoint_path(
 
     The volume's ``path`` must be resolved by this point, either declared in config or
     filled in from the discovered mountpoint after mounting (see
-    ``disks.observation.apply_effective_paths``); ``ValueError`` otherwise.
+    ``mountengine.observation.apply_effective_paths``); ``ValueError`` otherwise.
     """
     if volume.path is None:
         msg = f"volume '{volume.slug}': mount path not resolved"

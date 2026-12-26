@@ -41,7 +41,7 @@ def cleartext_mapper_name(luks_uuid: str) -> str:
     as ``/dev/mapper/seagate8tb-luks``) and an ``/etc/crypttab`` entry.  Used
     only where no unlocked device exists to inspect — fstab examples and auth
     docs; runtime detection discovers the actual device rather than assuming
-    this name (see :func:`disks.detection.discover_cleartext_device`).
+    this name (see :func:`mountengine.udisks.detection.discover_cleartext_device`).
     """
     return f"luks-{luks_uuid.lower()}"
 

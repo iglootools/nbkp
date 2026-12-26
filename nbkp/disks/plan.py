@@ -12,10 +12,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from nbkp.config import Config, MountConfig, Volume
-from nbkp.disks.capabilities import MountCapabilities
-from nbkp.disks.mount_checks import check_mount_status
-from nbkp.disks.results import missing_local_tool
 from nbkp.disks.selection import lifecycle_volumes
+from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.results import missing_local_tool
+from nbkp.mountengine.udisks.checks import check_mount_status
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, ssh_connection_errors
 

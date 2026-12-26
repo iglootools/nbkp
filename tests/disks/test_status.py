@@ -1,7 +1,6 @@
 """Tests for nbkp.disks.status: whether each volume was probed, and why not."""
 
 from nbkp.config import Config, LocalVolume, MountConfig
-from nbkp.disks.results import LifecycleFailure, MountFailureKind, MountResult
 from nbkp.disks.status import (
     VolumeStatus,
     VolumeStatusKind,
@@ -9,6 +8,7 @@ from nbkp.disks.status import (
     probe_volume_status,
     unprobed_volume_statuses,
 )
+from nbkp.mountengine.results import LifecycleFailure, MountFailureKind, MountResult
 from tests.fakes import FakeCommandRunner
 
 _UUID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"

@@ -2,7 +2,7 @@
 What a mount or umount pass produced: its results, failure kinds and steps.
 
 Plain data and pure functions, which the reporting modules read without
-depending on :mod:`.mounting`, which runs the passes.
+depending on the engines, which run the steps.
 """
 
 import enum
@@ -11,14 +11,14 @@ from dataclasses import dataclass
 
 lazy from nbkp.config import LocalVolume, Volume
 lazy from nbkp.credentials import CredentialError
-lazy from nbkp.disks.restore import KeepReason
+lazy from nbkp.mountengine.restore import KeepReason
 
 
 class MountFailureKind(enum.StrEnum):
     """
     How a mount lifecycle step failed.
 
-    Lives here (not in :mod:`.mounting`) so that ``MountCapabilities`` can carry it
+    Lives here (not in an engine) so that ``MountCapabilities`` can carry it
     as a typed field and preflight can ``match`` on members instead of string
     literals.
     """
