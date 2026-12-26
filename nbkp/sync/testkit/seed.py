@@ -8,6 +8,7 @@ runner.
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import assert_never
 
 from nbkp.config import (
     Config,
@@ -157,6 +158,8 @@ def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) ->
             _create_local_snapshot_layout(path)
         case "none":
             pass  # no snapshots: the sentinel is all the endpoint needs
+        case _:
+            assert_never(ep.snapshot_mode)
 
 
 def _create_local_btrfs_staging(path: Path) -> None:

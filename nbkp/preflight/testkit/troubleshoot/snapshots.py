@@ -78,11 +78,7 @@ def _hard_link_endpoint(
     )
 
 
-_NAS_BTRFS_MOUNT_SSH = nas_status(
-    BTRFS_HOST_TOOLS,
-    has_btrfs_endpoints=True,
-    has_snapshot_endpoints=True,
-)
+_NAS_BTRFS_MOUNT_SSH = nas_status(BTRFS_HOST_TOOLS, engines=("btrfs",))
 
 
 def _btrfs_mount_issues_statuses(
@@ -266,7 +262,7 @@ REFLINK_ISSUES = Scenario(
 )
 
 
-_ZFS_NEEDS = SshEndpointToolNeeds(has_zfs_endpoints=True, has_snapshot_endpoints=True)
+_ZFS_NEEDS = SshEndpointToolNeeds(snapshot_engines=frozenset({"zfs"}))
 _ZFS_SNAPSHOTS = SnapshotsConfig(engine="zfs")
 _ZFS_STAGING = StagingDiagnostics(exists=True, writable=True)
 
@@ -281,7 +277,7 @@ def _zfs_issues_statuses(
     nas = volume_status(
         config,
         "nas-tank",
-        nas_status(BTRFS_HOST_TOOLS, has_zfs_endpoints=True),
+        nas_status(BTRFS_HOST_TOOLS, engines=("zfs",)),
         healthy_caps(),
     )
     tank = volume_status(

@@ -2,44 +2,29 @@
 
 from typing import assert_never
 
-from nbkp.config import SnapshotMode
-from nbkp.snapshotengine import directories
+from nbkp.config import SnapshotEngine, SnapshotMode
 from nbkp.snapshotengine.btrfs import engine as btrfs
-from nbkp.snapshotengine.common import CreateSnapshotFn, DeleteSnapshotFn
+from nbkp.snapshotengine.description import EngineDescription
+from nbkp.snapshotengine.hardlink import engine as hardlink
 from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
 
 
-def creation_of(mode: SnapshotMode) -> CreateSnapshotFn | None:
-    """
-    Return how the engine of *mode* snapshots ``staging/``.
+def engine_of(mode: SnapshotMode) -> EngineDescription | None:
+    """Return the engine of *mode*; ``None`` without snapshots."""
+    return None if mode == "none" else describe(mode)
 
-    ``None`` when the mode has no ``staging/``: without snapshots, or with hard-link
-    ones, which the sync writes into directly.
-    """
-    match mode:
+
+def describe(engine: SnapshotEngine) -> EngineDescription:
+    """Return what *engine* says about itself."""
+    match engine:
         case "btrfs":
-            return btrfs.create_snapshot
+            return btrfs.DESCRIPTION
+        case "hard-link":
+            return hardlink.DESCRIPTION
         case "reflink":
-            return reflink.create_snapshot
+            return reflink.DESCRIPTION
         case "zfs":
-            return zfs.create_snapshot
-        case "hard-link" | "none":
-            return None
+            return zfs.DESCRIPTION
         case _:
-            assert_never(mode)
-
-
-def deletion_of(mode: SnapshotMode) -> DeleteSnapshotFn | None:
-    """Return how the engine of *mode* deletes a snapshot; ``None`` without one."""
-    match mode:
-        case "btrfs":
-            return btrfs.delete_snapshot
-        case "hard-link" | "reflink":
-            return directories.delete_snapshot
-        case "zfs":
-            return zfs.delete_snapshot
-        case "none":
-            return None
-        case _:
-            assert_never(mode)
+            assert_never(engine)

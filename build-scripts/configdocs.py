@@ -43,13 +43,18 @@ from nbkp.config.protocol.sync import (
     RsyncOptions,
     RsyncSyncConfig,
 )
-from nbkp.config.protocol.sync_endpoint import SnapshotsConfig, SyncEndpoint
+from nbkp.config.protocol.sync_endpoint import (
+    SnapshotEngine,
+    SnapshotsConfig,
+    SyncEndpoint,
+)
 from nbkp.config.protocol.volume import (
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
     RemoteVolume,
 )
+from nbkp.snapshotengine.engines import describe
 
 CONFIG_REFERENCE_MD = Path("docs/config-reference.md")
 
@@ -195,7 +200,7 @@ Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
 ##### Which syncs can write into snapshots
 
-| Sync `type` | `btrfs`, `zfs`, `reflink` | `hard-link` |
+| Sync `type` | {staging} | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
 | `git`, `github` | yes | yes |
@@ -504,7 +509,7 @@ syncs:
 - **No shell runs it**: a pipe, a `*` or a `$VARIABLE` means nothing. For those, make
   the command `[sh, -c, "…"]`.
 - **`{source}`** becomes `latest/` when the source has snapshots, and
-  **`{destination}`** becomes `staging/` when it has btrfs, zfs or reflink snapshots. A
+  **`{destination}`** becomes `staging/` when it has snapshots. A
   destination with hard-link snapshots is refused: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It succeeds when it exits with 0.** It must leave the `.nbkp-src` and `.nbkp-dst`
@@ -812,8 +817,17 @@ def _sync_endpoints_section() -> str:
         _table_section(
             "`sync-endpoints.<slug>.snapshots`",
             SnapshotsConfig,
-            _SNAPSHOT_NOTES,
+            _SNAPSHOT_NOTES.replace("{staging}", _staging_engines()),
         ),
+    )
+
+
+def _staging_engines() -> str:
+    """Return the snapshot engines that a sync writes into ``staging/`` for."""
+    return ", ".join(
+        f"`{engine}`"
+        for engine in get_args(SnapshotEngine)
+        if describe(engine).create_snapshot is not None
     )
 
 

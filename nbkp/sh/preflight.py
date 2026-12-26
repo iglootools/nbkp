@@ -47,12 +47,7 @@ from nbkp.sh.commands import (
 )
 from nbkp.sh.quoting import quote, shell_var
 from nbkp.sh.spec import SyncSpec
-
-# Tools the snapshot steps run on the destination host.
-_BTRFS_TOOLS = ("btrfs", "stat", "findmnt", "readlink", "ls", "ln")
-_HARD_LINK_TOOLS = ("stat", "readlink", "ls", "ln", "mkdir", "rm")
-_REFLINK_TOOLS = (*_HARD_LINK_TOOLS, "cp")
-_ZFS_TOOLS = ("zfs", "stat", "readlink", "ls", "ln")
+from nbkp.snapshotengine.engines import engine_of
 
 
 def build_preflight_block(spec: SyncSpec) -> str:
@@ -145,7 +140,9 @@ def _rsync_checks(
     ]
 
 
-def _tool_checks(tools: tuple[str, ...], spec: SyncSpec) -> list[str]:
+def _tool_checks(spec: SyncSpec) -> list[str]:
+    """Check that the destination's host has what its snapshot engine runs."""
+    engine = engine_of(spec.dst_ep.snapshot_mode)
     resolved = spec.resolved_endpoints
     return [
         guard(
@@ -153,7 +150,7 @@ def _tool_checks(tools: tuple[str, ...], spec: SyncSpec) -> list[str]:
             f"{tool} not found on destination",
             BROKEN,
         )
-        for tool in tools
+        for tool in (engine.programs if engine is not None else ())
     ]
 
 
@@ -229,7 +226,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
     match spec.dst_ep.snapshot_mode:
         case "btrfs":
             return [
-                *_tool_checks(_BTRFS_TOOLS, spec),
+                *_tool_checks(spec),
                 *_btrfs_checks(spec),
                 *_snapshot_dir_checks(spec),
                 *_latest_checks(
@@ -243,7 +240,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
             ]
         case "hard-link":
             return [
-                *_tool_checks(_HARD_LINK_TOOLS, spec),
+                *_tool_checks(spec),
                 *_hardlink_support_checks(spec),
                 *_snapshot_dir_checks(spec),
                 *_latest_checks(
@@ -256,7 +253,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
             ]
         case "reflink":
             return [
-                *_tool_checks(_REFLINK_TOOLS, spec),
+                *_tool_checks(spec),
                 *_reflink_support_checks(spec),
                 *_staging_checks(spec),
                 *_snapshot_dir_checks(spec),
@@ -270,7 +267,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
             ]
         case "zfs":
             return [
-                *_tool_checks(_ZFS_TOOLS, spec),
+                *_tool_checks(spec),
                 *_staging_checks(spec),
                 *_zfs_checks(spec),
                 *_latest_checks(

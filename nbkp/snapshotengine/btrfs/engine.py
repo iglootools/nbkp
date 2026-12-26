@@ -12,6 +12,7 @@ from nbkp.snapshotengine.common import (
     resolve_dest_path,
     snapshots_dir,
 )
+from nbkp.snapshotengine.description import EngineDescription
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError, run_checked
 
 
@@ -129,3 +130,11 @@ def delete_snapshot(
             path,
             f"{e.stderr.strip()}; {note}",
         ) from e
+
+
+DESCRIPTION = EngineDescription(
+    create_snapshot=create_snapshot,
+    delete_snapshot=delete_snapshot,
+    programs=("btrfs", "stat", "findmnt", "readlink", "ls", "ln"),
+    script_summary=("Btrfs: snapshot creation, latest symlink, pruning"),
+)

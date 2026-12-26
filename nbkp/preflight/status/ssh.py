@@ -2,9 +2,11 @@
 
 import enum
 from dataclasses import dataclass
+from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
+from nbkp.config import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
 
 
@@ -88,13 +90,8 @@ class SshEndpointToolNeeds:
     has_rsync_syncs: bool = True
     """Whether rsync is needed: any host is assumed to need it, unless every sync on it
     runs something else."""
-    has_btrfs_endpoints: bool = False
-    """Any sync endpoint on a volume using this host has btrfs snapshots."""
-    has_zfs_endpoints: bool = False
-    """Any sync endpoint on a volume using this host has ZFS snapshots."""
-    has_snapshot_endpoints: bool = False
-    """Any sync endpoint on a volume using this host has snapshots (stat is needed
-    whatever the engine)."""
+    snapshot_engines: frozenset[SnapshotEngine] = frozenset()
+    """The snapshot engines of the sync endpoints on the volumes using this host."""
     has_mount_volumes: bool = False
     """Any volume on this host has mount config (needs udisks tools)."""
     has_btrfs_mount: bool = False
@@ -210,13 +207,17 @@ def _ssh_endpoint_errors(
         case SshEndpointDiagnostics(ssh_reachable=False):
             return [SshEndpointErrorKind.UNREACHABLE]
         case SshEndpointDiagnostics(host_tools=HostToolCapabilities() as tools):
-            # findmnt is needed both by btrfs endpoints and by mount
-            # management: report it once when both need it.
+            # Several engines need stat, and both btrfs and mount management need
+            # findmnt: report each once.
             return list(
                 dict.fromkeys(
                     [
                         *(_ssh_rsync_errors(tools) if needs.has_rsync_syncs else []),
-                        *_ssh_snapshot_tool_errors(tools, needs),
+                        *(
+                            error
+                            for engine in sorted(needs.snapshot_engines)
+                            for error in _ssh_snapshot_tool_errors(tools, engine)
+                        ),
                         *(
                             _ssh_mount_tool_errors(diag.mount_tools, needs)
                             if diag.mount_tools is not None
@@ -255,30 +256,22 @@ def _ssh_rsync_errors(tools: HostToolCapabilities) -> list[SshEndpointErrorKind]
 
 def _ssh_snapshot_tool_errors(
     tools: HostToolCapabilities,
-    needs: SshEndpointToolNeeds,
+    engine: SnapshotEngine,
 ) -> list[SshEndpointErrorKind]:
-    return [
-        *(
-            [SshEndpointErrorKind.BTRFS_NOT_FOUND]
-            if needs.has_btrfs_endpoints and not tools.has_btrfs
-            else []
-        ),
-        *(
-            [SshEndpointErrorKind.ZFS_NOT_FOUND]
-            if needs.has_zfs_endpoints and not tools.has_zfs
-            else []
-        ),
-        *(
-            [SshEndpointErrorKind.STAT_NOT_FOUND]
-            if needs.has_snapshot_endpoints and not tools.has_stat
-            else []
-        ),
-        *(
-            [SshEndpointErrorKind.FINDMNT_NOT_FOUND]
-            if needs.has_btrfs_endpoints and not tools.has_findmnt
-            else []
-        ),
-    ]
+    """Return the errors for the tools of *engine* that the host lacks."""
+    btrfs = [] if tools.has_btrfs else [SshEndpointErrorKind.BTRFS_NOT_FOUND]
+    zfs = [] if tools.has_zfs else [SshEndpointErrorKind.ZFS_NOT_FOUND]
+    stat = [] if tools.has_stat else [SshEndpointErrorKind.STAT_NOT_FOUND]
+    findmnt = [] if tools.has_findmnt else [SshEndpointErrorKind.FINDMNT_NOT_FOUND]
+    match engine:
+        case "btrfs":
+            return [*btrfs, *stat, *findmnt]
+        case "zfs":
+            return [*zfs, *stat]
+        case "hard-link" | "reflink":
+            return stat
+        case _:
+            assert_never(engine)
 
 
 def _ssh_mount_tool_errors(

@@ -19,7 +19,7 @@ from nbkp.snapshotengine.common import (
     prune_oldest_snapshots,
     update_latest_symlink,
 )
-from nbkp.snapshotengine.engines import creation_of, deletion_of
+from nbkp.snapshotengine.engines import engine_of
 from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
 from nbkp.sync.modes.common import (
     RunContext,
@@ -207,10 +207,10 @@ class _Executing:
         plan: SyncPlan,
         ctx: RunContext,
     ) -> str | None:
-        create = creation_of(plan.snapshot_mode)
-        if create is None:
+        engine = engine_of(plan.snapshot_mode)
+        if engine is None or engine.create_snapshot is None:
             raise PlanStepOrderError(sync.slug, SyncStepKind.CREATE_SNAPSHOT)
-        return take_snapshot(sync, create, plan.latest, ctx)
+        return take_snapshot(sync, engine.create_snapshot, plan.latest, ctx)
 
     def update_latest(
         self,
@@ -242,15 +242,15 @@ class _Executing:
         failure only leaves extra snapshots behind: it becomes a warning, not a
         failed sync, and never aborts the remaining syncs.
         """
-        delete_snapshot = deletion_of(plan.snapshot_mode)
-        if plan.max_snapshots is None or delete_snapshot is None:
+        engine = engine_of(plan.snapshot_mode)
+        if plan.max_snapshots is None or engine is None:
             raise PlanStepOrderError(sync.slug, SyncStepKind.PRUNE)
         try:
             pruned = prune_oldest_snapshots(
                 sync,
                 ctx.config,
                 plan.max_snapshots,
-                delete_snapshot,
+                engine.delete_snapshot,
                 resolved_endpoints=ctx.resolved_endpoints,
                 run=ctx.run_command,
             )

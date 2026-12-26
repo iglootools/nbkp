@@ -1,5 +1,6 @@
 """Host tool sets the scenarios' SSH endpoint statuses are built from."""
 
+from nbkp.config import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
 from nbkp.preflight import (
     HostToolCapabilities,
@@ -28,8 +29,7 @@ UDISKS_TOOLS = MountToolCapabilities(
 _NO_NEEDS = SshEndpointToolNeeds()
 MOUNT_NEEDS = SshEndpointToolNeeds(has_mount_volumes=True)
 BTRFS_SNAPSHOT_NEEDS = SshEndpointToolNeeds(
-    has_btrfs_endpoints=True,
-    has_snapshot_endpoints=True,
+    snapshot_engines=frozenset({"btrfs"}),
 )
 
 
@@ -50,10 +50,15 @@ def localhost_status(
     )
 
 
-def nas_status(host_tools: HostToolCapabilities, **needs: bool) -> SshEndpointStatus:
+def nas_status(
+    host_tools: HostToolCapabilities,
+    *,
+    engines: tuple[SnapshotEngine, ...] = (),
+    **needs: bool,
+) -> SshEndpointStatus:
     """Return the reachable ``nas`` endpoint, with *host_tools* installed."""
     return SshEndpointStatus.from_diagnostics(
         slug="nas",
         diagnostics=SshEndpointDiagnostics(ssh_reachable=True, host_tools=host_tools),
-        needs=SshEndpointToolNeeds(**needs),
+        needs=SshEndpointToolNeeds(snapshot_engines=frozenset(engines), **needs),
     )

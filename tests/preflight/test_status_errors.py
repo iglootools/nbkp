@@ -114,8 +114,7 @@ class TestSshEndpointErrors:
                 ),
             ),
             SshEndpointToolNeeds(
-                has_btrfs_endpoints=True,
-                has_snapshot_endpoints=True,
+                snapshot_engines=frozenset({"btrfs"}),
                 has_mount_volumes=True,
             ),
         )
