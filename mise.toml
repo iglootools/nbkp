@@ -90,18 +90,18 @@ run = [
   { task = "test-integration-fs" },
 ]
 
-[tasks.ci-test-docker]
+[tasks.ci-test-integration]
 description = "Run the Docker integration tests (CI job 2/3)"
 run = [
   { task = "install" },
-  { task = "test-integration-docker" },
+  { task = "test-integration-remote" },
 ]
 
 [tasks.ci-test-e2e]
 description = "Run the end-to-end Docker tests (CI job 3/3)"
 run = [
   { task = "install" },
-  { task = "test-e2e-docker" },
+  { task = "test-e2e" },
 ]
 
 # Not a test-* task, which `mise run preflight` would run: it needs a Linux kernel with ZFS,
@@ -370,7 +370,7 @@ description = "Run every test"
 run = "uv run --no-sync iglootools repo test"
 
 [tasks.test-integration]
-description = "Run test-integration-fs, test-integration-docker"
+description = "Run test-integration-fs, test-integration-remote"
 run = "uv run --no-sync iglootools repo test integration"
 
 [tasks.test-unit]
@@ -381,12 +381,12 @@ run = "uv run --no-sync iglootools repo test unit"
 description = "Run the integration-fs tests: tests/integration_fs/"
 run = "uv run --no-sync iglootools repo test integration-fs"
 
-[tasks.test-integration-docker]
-description = "Run the integration-docker tests: tests/integration_docker/"
-run = "uv run --no-sync iglootools repo test integration-docker"
+[tasks.test-integration-remote]
+description = "Run the integration-remote tests: tests/integration_remote/"
+run = "uv run --no-sync iglootools repo test integration-remote"
 
-[tasks.test-e2e-docker]
-description = "Run the e2e-docker tests: tests/e2e_docker/"
-run = "uv run --no-sync iglootools repo test e2e-docker"
+[tasks.test-e2e]
+description = "Run the e2e tests: tests/e2e/"
+run = "uv run --no-sync iglootools repo test e2e"
 
 # END IGLOOTOOLS TASKS

@@ -78,7 +78,7 @@ There are two ways to run the Docker suites and `nbkp demo seed --docker` on it:
 - **`DOCKER_HOST`, for one command.** Everything else stays on Docker Desktop:
 
   ```bash
-  DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-docker
+  DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-remote
   ```
 
 - **`docker context use`, for every command from now on.** It is simpler day to
