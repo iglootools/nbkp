@@ -309,7 +309,8 @@ type = "protected"
 # code would fail on a plain install. The layers contract cannot see it, since a
 # testkit sits in its package's layer.
 protected_modules = ["nbkp.**.testkit"]
-allowed_importers = ["nbkp.demo", "nbkp.**.testkit"]
+# Our own commands run in a checkout, which has every extra.
+allowed_importers = ["nbkp.demo", "nbkp.**.testkit", "iglootools_nbkp"]
 
 [[tool.importlinter.contracts]]
 name = "Only the CLI of iglootools-nbkp depends on CLI frameworks"
@@ -547,3 +548,4 @@ on-runtime = true
 [tool.iglootools.tasks]
 lint = ["lint-configdocs", "lint-testmatrix"]
 gen = ["configdocs", "testmatrix"]
+clean = ["clean-computer"]

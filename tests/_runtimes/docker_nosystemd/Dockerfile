@@ -6,6 +6,9 @@
 # both the tag and the digest.
 FROM debian:13.8@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
 
+# Tells what a build leaves, which has no name, from other projects': `mise run clean`.
+LABEL io.github.iglootools.project=nbkp
+
 # udisks2 + udisks2-btrfs provide the production mount backend; dbus and
 # policykit-1 provide the system bus and polkitd that udisksd authorizes
 # against (no systemd in this image — the daemons are started directly by

@@ -13,7 +13,11 @@ from tests._runtimes.machine.provisioning import provision
 from tests._runtimes.machine.state import MachineState, forget_machines
 
 # The Ubuntu of GitHub's ubuntu-latest runner, on which CI runs the same tests.
-_TEMPLATE = "template:ubuntu-26.04"
+UBUNTU = "ubuntu-26.04"
+_TEMPLATE = f"template:{UBUNTU}"
+
+VM_PREFIX = "nbkp-test-machine-"
+"""What the name of every VM starts with, before its number."""
 
 _START = [
     *("limactl", "start", "--tty=false"),
@@ -78,7 +82,7 @@ def _provision(vm: int) -> None:
 
 
 def _name(vm: int) -> str:
-    return f"nbkp-test-machine-{vm}"
+    return f"{VM_PREFIX}{vm}"
 
 
 def _limactl(*arguments: str) -> str:
