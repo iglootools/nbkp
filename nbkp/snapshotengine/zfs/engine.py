@@ -20,6 +20,7 @@ from nbkp.snapshotengine.common import (
     snapshots_dir,
 )
 from nbkp.snapshotengine.errors import SnapshotOp, run_checked
+from nbkp.snapshotengine.zfs.bounded import bounded_args
 
 
 def create_snapshot(
@@ -51,7 +52,7 @@ def create_snapshot(
     run_checked(
         SnapshotOp.CREATE,
         snapshot_path,
-        build_create_snapshot_args(dataset, snapshot.name),
+        bounded_args(build_create_snapshot_args(dataset, snapshot.name)),
         dst_vol,
         resolved_endpoints,
         run=run,
@@ -84,7 +85,7 @@ def delete_snapshot(
     run_checked(
         SnapshotOp.DELETE,
         path,
-        build_delete_snapshot_args(dataset, name),
+        bounded_args(build_delete_snapshot_args(dataset, name)),
         volume,
         resolved_endpoints,
         run=run,
@@ -128,7 +129,7 @@ def _dataset_at(
     return run_checked(
         op,
         snapshot_path,
-        build_dataset_name_args(staging_path),
+        bounded_args(build_dataset_name_args(staging_path)),
         volume,
         resolved_endpoints,
         run=run,

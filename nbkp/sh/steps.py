@@ -37,6 +37,7 @@ from nbkp.snapshotengine.directories import (
 )
 from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
+from nbkp.snapshotengine.zfs.bounded import bounded_args
 from nbkp.sync.plan import build_flush_args
 from nbkp.syncengine.rsync.command import (
     RSYNC_VANISHED_FILES_EXIT,
@@ -391,13 +392,14 @@ def _reflink_snapshot_block(spec: SyncSpec) -> str:
 
 
 def _zfs_snapshot_block(spec: SyncSpec) -> str:
-    snap = _on_dst(spec, zfs.build_create_snapshot_args(ZFS_DATASET, SNAPSHOT_TS))
+    snapshot = zfs.build_create_snapshot_args(ZFS_DATASET, SNAPSHOT_TS)
+    snap = _on_dst(spec, bounded_args(snapshot))
     return _new_snapshot_block(spec, f"{_zfs_dataset_line(spec)}\n{snap}")
 
 
 def _zfs_dataset_line(spec: SyncSpec) -> str:
     """Read the dataset at ``staging/``; ``set -e`` stops when there is none."""
-    name = _on_dst(spec, zfs.build_dataset_name_args(spec.staging_dir))
+    name = _on_dst(spec, bounded_args(zfs.build_dataset_name_args(spec.staging_dir)))
     return f"NBKP_DATASET=$({name})"
 
 
@@ -462,10 +464,8 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
                 f"{delete} || {{ {restore} || {left_writable}; false; }}",
             ]
         case "zfs":
-            return [
-                _zfs_dataset_line(spec),
-                _on_dst(spec, zfs.build_delete_snapshot_args(ZFS_DATASET, SNAP)),
-            ]
+            destroy = zfs.build_delete_snapshot_args(ZFS_DATASET, SNAP)
+            return [_zfs_dataset_line(spec), _on_dst(spec, bounded_args(destroy))]
         case _:
             return [_rm_snapshot(spec, SNAP)]
 

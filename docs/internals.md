@@ -125,6 +125,12 @@ of it, named by the timestamp, and `latest` is updated.
 - **`snapdir` must stay `hidden`,** its default. `visible`, a sync that deletes
   what the source does not have would try to delete `.zfs`. `disabled`, the
   snapshots could not be read.
+- **Each `zfs` command gets ten minutes.** When the drive is pulled out, ZFS
+  makes a command wait until the drive is back and `zpool clear` has run, and
+  nothing can stop the command meanwhile, not even `SIGKILL`. So nbkp stops
+  waiting, fails the sync, and leaves the command behind. It may still complete
+  later: the snapshot then appears, complete, and is pruned in its turn like any
+  other.
 - **No root:** `zfs allow` delegates `snapshot`, `destroy` and `mount`. Without
   `mount`, ZFS refuses to destroy a snapshot. Preflight reports a permission
   that nobody has. It accepts what it cannot be sure of, such as a permission
@@ -1734,6 +1740,10 @@ All run by `mirror.sh`, on the host of the volumes:
 | `zfs list -H -o name <staging>` | Name the dataset mounted at `staging/` |
 | `zfs snapshot <dataset>@<timestamp>` | Create read-only snapshot |
 | `zfs destroy <dataset>@<timestamp>` | Delete snapshot |
+
+Each runs through a small `sh` script that stops waiting for it after ten
+minutes
+([why](#how-each-engine-works)).
 
 ### Reflink snapshot operations
 
