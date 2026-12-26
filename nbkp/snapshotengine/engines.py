@@ -1,5 +1,7 @@
 """What the callers ask of a snapshot engine, whichever engine it is."""
 
+from typing import assert_never
+
 from nbkp.config import SnapshotMode
 from nbkp.snapshotengine import directories
 from nbkp.snapshotengine.btrfs import engine as btrfs
@@ -24,6 +26,8 @@ def creation_of(mode: SnapshotMode) -> CreateSnapshotFn | None:
             return zfs.create_snapshot
         case "hard-link" | "none":
             return None
+        case _:
+            assert_never(mode)
 
 
 def deletion_of(mode: SnapshotMode) -> DeleteSnapshotFn | None:
@@ -37,3 +41,5 @@ def deletion_of(mode: SnapshotMode) -> DeleteSnapshotFn | None:
             return zfs.delete_snapshot
         case "none":
             return None
+        case _:
+            assert_never(mode)
