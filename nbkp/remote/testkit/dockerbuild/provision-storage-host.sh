@@ -15,8 +15,10 @@ passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
 packages=(
     btrfs-progs cryptsetup e2fsprogs git mariadb-server polkitd postgresql rclone rsync
-    sqlite3 udisks2 udisks2-btrfs xfsprogs zfsutils-linux
+    sqlite3 udisks2 udisks2-btrfs xfsprogs
 )
+# NBKP_ZFS=no where the kernel has no ZFS module.
+[ "${NBKP_ZFS:-yes}" = yes ] && packages+=(zfsutils-linux)
 # Not on a machine that has them: one that was stopped may have no DNS for minutes after it
 # starts again, and apt waits for it.
 if [ "${NBKP_PACKAGES:-}" != installed ] && ! dpkg --status "${packages[@]}" >/dev/null 2>&1; then
@@ -26,17 +28,21 @@ if [ "${NBKP_PACKAGES:-}" != installed ] && ! dpkg --status "${packages[@]}" >/d
     # authorizes nobody until it restarts.
     apt-get install -qy --no-install-recommends polkitd
     apt-get install -qy --no-install-recommends "${packages[@]}"
-    # The ZFS package adds the udev rule that opens /dev/zfs to every user, then loads the
-    # module. udev can handle the device before it has read the rule, and /dev/zfs then stays
-    # root's.
-    udevadm control --reload
-    udevadm trigger --settle /dev/zfs
+    if [ "${NBKP_ZFS:-yes}" = yes ]; then
+        # The ZFS package adds the udev rule that opens /dev/zfs to every user, then loads
+        # the module. udev can handle the device before it has read the rule, and /dev/zfs
+        # then stays root's.
+        udevadm control --reload
+        udevadm trigger --settle /dev/zfs
+    fi
 fi
 
 # Ubuntu 26.04 confines mariadbd to the directories of its package. The tests start one of
-# their own, as testuser, on a directory of their own.
+# their own, as testuser, on a directory of their own. The profile is there even where the
+# kernel has no AppArmor to enforce it.
 profile=/etc/apparmor.d/mariadbd
-if [ -e "$profile" ] && [ ! -e /etc/apparmor.d/disable/mariadbd ]; then
+if [ -d /sys/kernel/security/apparmor ] && [ -e "$profile" ] &&
+    [ ! -e /etc/apparmor.d/disable/mariadbd ]; then
     ln -s "$profile" /etc/apparmor.d/disable/
     apparmor_parser --remove "$profile"
 fi
