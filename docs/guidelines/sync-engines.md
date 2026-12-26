@@ -60,7 +60,7 @@ without any of them.
 | The sync's config model, in the `SyncConfig` union | a module in `nbkp/config/protocol/`, and `sync.py` | |
 | The service it talks to, if any | `nbkp/config/protocol/service.py` | |
 | Running the tool | a package in `nbkp/syncengine/` | |
-| The programs, the extra and the service check it needs | `nbkp/syncengine/engines.py` | `lint-types`, but **silent** for `required_extra` |
+| The programs, their oldest versions, the extra and the service check it needs | `nbkp/syncengine/engines.py` | `lint-types`, but **silent** for `required_extra` |
 | Running it in a sync, and its `SyncFailureKind` | `nbkp/sync/modes/transfer.py`, `nbkp/sync/results.py` | `lint-types` |
 | What a dry run shows | `nbkp/sync/plan.py` | `lint-types` for the command line. **Silent** for the summary and the credentials |
 | How to fix a service that refuses or does not answer | `nbkp/preflight/output/remediation/sync.py` | **silent**: the fix is missing or generic |
@@ -81,6 +81,11 @@ wrong, so nobody notices until then.
 - **Read a source with snapshots from `latest`**, and write a destination with
   them where `dest_suffix` says (`nbkp/syncengine/paths.py`).
 - **Have a dry run change nothing**, on the destination or in the service.
+- **Name every program it runs** in its `required_programs`, also those that
+  only its scripts run, and the oldest version it can use in `minimum_versions`,
+  both in `nbkp/syncengine/engines.py`. Preflight
+  [checks all it needs of a host](../../nbkp/preflight/guidelines.md#check-all-that-a-run-needs-of-a-host).
+  `test-unit` compares the scripts with `required_programs`.
 - **Each new preflight error** follows
   [its own checklist](../../nbkp/preflight/guidelines.md).
 

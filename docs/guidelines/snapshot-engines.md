@@ -81,6 +81,10 @@ fails on the user's machine, in the middle of a backup.
   command that grants it.
 - **Leave a snapshot that is in use alone.** Pruning then records a warning, and
   the next run tries again.
+- **Name every program it runs** in its `programs`, and have preflight
+  [check all it needs of a host](../../nbkp/preflight/guidelines.md#check-all-that-a-run-needs-of-a-host),
+  permissions and versions included. The generated script checks `programs`, and
+  `run` what `nbkp/preflight/status/ssh.py` says. `test-unit` compares the two.
 - **Each new preflight error** follows
   [its own checklist](../../nbkp/preflight/guidelines.md).
 

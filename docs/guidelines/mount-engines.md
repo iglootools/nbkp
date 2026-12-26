@@ -101,24 +101,19 @@ instead of before it.
 
 ### Have preflight check all that an engine needs of its host
 
-Check each of these when you add an engine, and again when an existing one runs
-a new command or a new option of one:
+Follow
+[Check all that a run needs of a host](../../nbkp/preflight/guidelines.md#check-all-that-a-run-needs-of-a-host)
+when you add an engine, and again when an existing one runs a new command or a
+new option of one:
 
-- **Every program it runs,** also inside a `sh` script, is probed by its
-  `probe_mount_tools` and has an `SshEndpointErrorKind`.
-- **The oldest version that has every option it uses** is compared with the one
-  on the host, unless every supported system ships a newer one. Then say so in
-  the pull request.
-- **Packages its own package only recommends,** such as `polkitd` for Debian's
-  udisks2, are named in the fix that preflight prints.
-- **A probe that looks for a file** knows where each documented system puts it.
-  Run it in a container of each one, with and without the package.
-- **No failure reads as inactive** unless the drive is only absent. A
-  `MountFailureKind` that `_mount_lifecycle_failure_error` does not map becomes
-  "not mounted", and the syncs are skipped without a failure.
+- **Its programs** are probed by its `probe_mount_tools`, and each has an
+  `SshEndpointErrorKind`.
+- **Its failures** are mapped by `_mount_lifecycle_failure_error`. A
+  `MountFailureKind` it leaves out becomes "not mounted", and the syncs are
+  skipped without a failure.
 
-**Why:** a missing `udevadm` made nbkp skip the backups of a local drive without
-an error, and Fedora users were told that a package they had was missing.
+**Why:** the type checker only sees that preflight knows the engine, not what
+the engine runs.
 
 **Checked by:** `test-unit`, that preflight looks for every program the udisks
 engine runs, except inside scripts. **Not checked:** judgement.

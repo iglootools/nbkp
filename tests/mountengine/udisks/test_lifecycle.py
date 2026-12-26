@@ -36,6 +36,7 @@ from nbkp.mountengine.udisks.lifecycle import (
     umount_volume,
 )
 from nbkp.remote.connection_lost import ConnectionLostError
+from tests import every_host
 from tests.fakes import FakeCommandRunner, completed
 
 _ENC_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
@@ -120,8 +121,7 @@ def test_preflight_looks_for_every_program_the_engine_runs() -> None:
 
     probe_mount_tools(vol, {}, run=FakeCommandRunner(), which=which)
     assert steps == ["unlock", "mount", "unmount", "lock"]
-    # Every host has these.
-    assert {cmd[0] for cmd in run.commands} - {"sh", "test"} <= looked_for
+    assert {cmd[0] for cmd in run.commands} - every_host.PROGRAMS <= looked_for
 
 
 class TestRunUdisks:
