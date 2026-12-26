@@ -1,0 +1,47 @@
+name: test-macos
+
+# Runs the filesystem tests on macOS each Tuesday: nbkp clones files, detects filesystems and
+# checks rsync with macOS's own commands there, which no Linux runner has. Scheduled rather
+# than run on pull requests, because GitHub is often short of macOS runners: a job can wait
+# 15 minutes and then fail without having started, which must never block a merge.
+
+on:
+  # Manually trigger the workflow using
+  # gh workflow run test-macos.yml # --ref <branch>
+  # gh run list --workflow test-macos.yml # --branch <branch>
+  workflow_dispatch:
+  repository_dispatch:
+  schedule:
+    - cron: "00 6 * * 2"
+
+concurrency:
+  # The tests only read and report, so a run in flight can be abandoned and redone
+  # (workflows.md › Supersede runs that can be redone, but never a push to `main`, in
+  # iglootools/common).
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.event.workflow_run.head_sha || github.sha) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_EXPERIMENTAL: true
+  # Assert that syncing will not change uv.lock (preflight.yml says why).
+  UV_LOCKED: 1
+
+jobs:
+  test-integration-fs:
+    # The newest macOS, on Apple silicon, as most Macs are.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    # Checkout only. Declared so the job does not inherit the repository's read-write default.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The versions macOS ships are too old: nbkp refuses its openrsync, and test_sh.py needs
+      # bash 4. Not flock: nbkp must also work on a Mac without it, and a test checks that.
+      - name: Install system dependencies
+        run: brew install rsync bash
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+      - run: mise run ci-test-integration-fs

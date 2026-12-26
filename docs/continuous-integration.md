@@ -7,6 +7,7 @@ depend on.
 **On this page**
 
 - [Workflows](#workflows)
+  - [The macOS tests](#the-macos-tests)
 - [GitHub Config](#github-config)
 <!-- tocstop -->
 
@@ -21,6 +22,7 @@ a `ci-*` task or a shared workflow from
 | Workflow | Runs on | What it runs |
 |---|---|---|
 | `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
+| `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `mise run ci-test-integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
@@ -35,6 +37,23 @@ How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
 The `main` ruleset requires the `preflight` job to pass before a pull request
 merges ([GitHub Config](#github-config)); since it waits on the other five jobs,
 they all gate the merge.
+
+### The macOS tests
+
+`test-macos.yml` is the only workflow that runs on macOS, and it does not gate
+merges: it runs weekly, so a change that breaks nbkp on macOS can reach `main`
+and be found days later.
+
+**Why:** GitHub is often short of macOS runners. A job that gets none waits 15
+minutes, then fails without having started, and a pull request would fail with
+it.
+
+- **Read a failed run before looking for a bug.** "The job was not acquired by
+  Runner" means no runner was free: run it again with `gh run rerun <run id>`.
+- **Run it on a branch that changes what nbkp does on macOS**, such as how it
+  clones files: `gh workflow run test-macos.yml --ref <branch>`. On a Mac,
+  `mise run test-integration-fs` runs the same tests, and `mise run preflight`
+  includes them.
 
 ## GitHub Config
 

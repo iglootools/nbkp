@@ -38,6 +38,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-demo-record` | Record the demo on CI |
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
+| `mise run ci-test-integration-fs` | Install, then run the filesystem tests (the weekly run on macOS) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
