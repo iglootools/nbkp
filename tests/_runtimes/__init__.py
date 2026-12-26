@@ -28,6 +28,7 @@ class RuntimeKind(StrEnum):
     DOCKER_SYSTEMD = "docker-systemd"
     DOCKER_NOSYSTEMD = "docker-nosystemd"
     MACHINE = "machine"
+    WSL2 = "wsl2"
 
 
 DEFAULT_RUNTIME = RuntimeKind.DOCKER_SYSTEMD

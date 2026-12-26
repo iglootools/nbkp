@@ -1,3 +1,5 @@
 # Vendored: the lint-shell task skips it, and GitHub leaves it out of diffs and language
 # statistics. See mise.md in iglootools/common.
 demo/demo-magic.sh linguist-vendored
+# A Windows checkout would otherwise end the lines of the scripts WSL2 runs with CRLF.
+*.sh text eol=lf

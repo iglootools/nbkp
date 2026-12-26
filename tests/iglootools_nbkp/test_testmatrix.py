@@ -27,9 +27,12 @@ def test_a_suite_has_a_row_and_its_tests_that_need_more_another() -> None:
     )
 
     assert rows == [
-        "| `unit` | `tests` | nothing | once, without a runtime |  |  |",
-        "| `fs` | `tests/fs` | nothing | once, without a runtime |  |  |",
-        "| `fs` | `tests/fs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |",
+        "| `unit` | `tests` | nothing | once, without a runtime |  |  |  |",
+        "| `fs` | `tests/fs` | nothing | once, without a runtime |  |  |  |",
+        (
+            "| `fs` | `tests/fs/test_zfs.py` | ZFS where nbkp runs"
+            " | no | no | **runs** | no |"
+        ),
     ]
 
 
@@ -43,7 +46,7 @@ def test_the_tests_of_a_suite_that_need_less_have_no_row() -> None:
     )
 
     assert rows == [
-        "| `fs` | `tests/fs` | ZFS where nbkp runs | no | no | **runs** |",
+        "| `fs` | `tests/fs` | ZFS where nbkp runs | no | no | **runs** | no |",
     ]
 
 

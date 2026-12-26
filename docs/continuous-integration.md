@@ -8,6 +8,7 @@ depend on.
 
 - [Workflows](#workflows)
   - [The macOS tests](#the-macos-tests)
+  - [The WSL2 tests](#the-wsl2-tests)
 - [GitHub Config](#github-config)
 <!-- tocstop -->
 
@@ -23,6 +24,7 @@ a `ci-*` task or a shared workflow from
 |---|---|---|
 | `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
 | `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `mise run ci-test-integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
+| `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `mise run ci-test-wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
@@ -54,6 +56,20 @@ it.
   clones files: `gh workflow run test-macos.yml --ref <branch>`. On a Mac,
   `mise run test-integration-fs` runs the same tests, and `mise run preflight`
   includes them.
+
+### The WSL2 tests
+
+`test-wsl2.yml` runs every suite on the [`wsl2` runtime](test-runtimes.md#wsl2)
+each week and never on a pull request.
+
+**Why:** almost everything nbkp does in WSL2, it does as on any Linux, which
+each pull request already tests. What is left rarely breaks, and must not hold
+up a merge.
+
+These runs are **the only test of nbkp in WSL2**: the maintainer does not use
+it. Run them on a branch that touches
+[the `wsl2` runtime](../tests/_runtimes/wsl2/) or what it shares with `machine`:
+`gh workflow run test-wsl2.yml --ref <branch>`.
 
 ## GitHub Config
 
