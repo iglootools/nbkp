@@ -16,7 +16,7 @@ own case renders an empty or generic fix and nothing else fails.
 
 **Checked by:** `test-unit`. **Not checked:** judgement.
 
-- **Troubleshoot output** (`nbkp/preflight/output/remediation.py`): add a `case`
+- **Troubleshoot output** (`nbkp/preflight/output/remediation/`): add a `case`
   in the per-layer fix printer, with actionable remediation text. Fix printers
   are pure rendering: a fix that needs a probed or generated fact (like the
   discovered cleartext mapper or the polkit rule) gets it from

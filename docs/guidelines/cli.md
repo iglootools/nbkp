@@ -15,6 +15,8 @@ or an option anywhere. The Typer layout and names are
   - [Accept a config file on every command](#accept-a-config-file-on-every-command)
   - [Label a dry run through `nbkp/theme/dryrun.py`](#label-a-dry-run-through-nbkpthemedryrunpy)
   - [Keep a shared option in the options module of the widest app that shares it](#keep-a-shared-option-in-the-options-module-of-the-widest-app-that-shares-it)
+- [Output](#output)
+  - [Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
 - [Commands that are exceptions](#commands-that-are-exceptions)
   - [Exception — `demo` takes neither `--output` nor `--config`](#exception--demo-takes-neither---output-nor---config)
 <!-- tocstop -->
@@ -59,7 +61,7 @@ Every command that changes data or runs long takes the `--dry-run`/`-n` that
 describes, and prints its `[dry-run]` label through `dry_run_labeled` and
 `dry_run_table_title` in `nbkp/theme/dryrun.py`. They build the label as
 `rich.text.Text`, as
-[Wrap text nbkp did not author in `rich.text.Text`](README.md#wrap-text-nbkp-did-not-author-in-richtexttext)
+[Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
 explains.
 
 **Why:** `Text` keeps the label apart from the user text beside it, which Rich
@@ -103,6 +105,21 @@ them.
 
 **Retires when:** for a flag, once its commands behave alike; for every flag, if
 Typer lets a shared option take per-command help.
+
+## Output
+
+### Wrap text nbkp did not author in `rich.text.Text`
+
+Print text nbkp did not author (an exception message, a command's stderr, a
+generated command line, a config path) as `rich.text.Text`, or `Text.assemble`
+when part of the line is styled: the `Text` form of
+[python.md › Print through Rich, escaping interpolated text exactly once](https://github.com/iglootools/common/blob/main/guidelines/coding/python.md#print-through-rich-escaping-interpolated-text-exactly-once),
+not `rich.markup.escape`.
+
+**Why:** most values nbkp prints also feed its JSON output, which must be
+markup-free, and `str(text)` yields the plain content for it.
+
+**Not checked:** judgement.
 
 ## Commands that are exceptions
 

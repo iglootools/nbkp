@@ -22,6 +22,7 @@ and how to run each suite is in
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
   - [Do not leave a feature out because one runtime cannot test it](#do-not-leave-a-feature-out-because-one-runtime-cannot-test-it)
+  - [Keep the btrfs test image's Python on the dockerfile manager](#keep-the-btrfs-test-images-python-on-the-dockerfile-manager)
 - [Patches](#patches)
 - [Known gaps](#known-gaps)
   - [udisks' first mount attempt](#udisks-first-mount-attempt)
@@ -228,6 +229,24 @@ When no runtime provides that, add one beside the others.
 says little about what nbkp's users can run.
 
 **Not checked:** judgement.
+
+### Keep the btrfs test image's Python on the dockerfile manager
+
+Overrides
+[dependency-automation.md › Give every copy of a pin the same datasource](https://github.com/iglootools/common/blob/main/guidelines/project-setup/dependency-automation.md#give-every-copy-of-a-pin-the-same-datasource):
+the Python base image of
+`tests/_runtimes/shared/local_volumes_container/Dockerfile` copies `mise.toml`'s
+`[tools] python` pin, but Renovate tracks it through its dockerfile manager. The
+image's uv pin follows the rule.
+
+**Why:** the regex manager the rule calls for cannot refresh a digest, and the
+base image is pinned by digest so that a repointed tag cannot change what the
+btrfs tests run on. Docker Hub dates its tags, so the 14-day hold still applies;
+the two copies become eligible a few days apart, and the btrfs suite does not
+need the same Python patch release as local development.
+
+**Retires when:** Renovate can update a digest-pinned image through the
+datasource of its `mise.toml` twin.
 
 ## Patches
 

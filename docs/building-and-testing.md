@@ -242,4 +242,4 @@ Renovate keeps that Dockerfile close to `mise.toml`:
   (see `renovate.json`).
 - **Its Python base image stays pinned by digest** under Renovate's dockerfile
   manager, so its patch release can lag or lead `mise.toml`'s by a few days. See
-  the exception in [guidelines/README.md](guidelines/README.md).
+  [the exception](guidelines/testing.md#keep-the-btrfs-test-images-python-on-the-dockerfile-manager).
