@@ -26,7 +26,10 @@ from nbkp.preflight.testkit import check_sync
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync import RunOptions, SyncOutcome, SyncResult, SyncWarningKind
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests.integration_zfs.conftest import ZfsDestination, sudo
+from tests._runtimes.capabilities import Capability
+from tests.integration_fs.zfs.conftest import ZfsDestination, sudo
+
+pytestmark = pytest.mark.needs(Capability.LOCAL_ZFS)
 
 _T0 = datetime(2026, 3, 6, 14, 30, tzinfo=UTC)
 

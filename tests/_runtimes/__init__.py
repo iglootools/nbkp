@@ -27,6 +27,7 @@ class RuntimeKind(StrEnum):
 
     DOCKER_SYSTEMD = "docker-systemd"
     DOCKER_NOSYSTEMD = "docker-nosystemd"
+    MACHINE = "machine"
 
 
 DEFAULT_RUNTIME = RuntimeKind.DOCKER_SYSTEMD
@@ -55,6 +56,7 @@ class Capability(StrEnum):
 
     STORAGE_HOST = "a storage host and a bastion, over SSH"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
+    LOCAL_ZFS = "ZFS where nbkp runs"
 
 
 class StorageHosts(Protocol):
@@ -100,3 +102,19 @@ class Runtime:
     A promise: a test that needs it then runs, and fails when it is not there after all,
     so that a runtime cannot lose something and its tests skip without a word.
     """
+
+    provide_machines: Callable[[], int] | None
+    """
+    Starts the machines the workers share out, and returns how many there are.
+
+    None when each worker starts containers of its own.
+    """
+
+    def worker_count(self, containers: int) -> int:
+        """
+        Return the number of workers: *containers*, or one per machine.
+
+        A machine has one set of volumes, which allows one test at a time. This starts
+        the machines when they are not up: it runs once, before the workers do.
+        """
+        return containers if self.provide_machines is None else self.provide_machines()

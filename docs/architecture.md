@@ -255,6 +255,10 @@ the [import-linter](https://import-linter.readthedocs.io/) contracts in
 `pyproject.toml` (`[tool.importlinter]`). The generated graph above only *shows*
 dependencies. The contracts are what reject a new import that breaks a rule:
 
+- **`nbkp` never imports `iglootools_nbkp`,** the package of
+  [our own commands](building-and-testing.md#commands-of-our-own), which users
+  do not have. In that package, only `cli.py` imports `rich` or `typer`.
+
 - **No module imports another module's `cli/` package.** Wiring that several
   sub-apps need lives in `cliwiring/` instead:
   - the options they share (`options.py`);

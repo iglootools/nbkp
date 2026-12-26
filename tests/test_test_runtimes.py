@@ -31,6 +31,14 @@ def test_a_test_of_a_local_volume_runs_beside_the_volumes_only() -> None:
     assert why_skipped(needs, DEFAULT_RUNTIME, beside_volumes=True) is None
 
 
+def test_a_test_is_skipped_with_what_the_runtime_lacks() -> None:
+    needs = frozenset({Capability.LOCAL_ZFS})
+
+    docker = why_skipped(needs, RuntimeKind.DOCKER_SYSTEMD, beside_volumes=True)
+    assert docker == "docker-systemd does not provide: ZFS where nbkp runs"
+    assert why_skipped(needs, RuntimeKind.MACHINE, beside_volumes=True) is None
+
+
 def test_needs_that_no_runtime_provides_together_run_nowhere() -> None:
     host, btrfs = Capability.STORAGE_HOST, Capability.LOCAL_BTRFS
     provides = {

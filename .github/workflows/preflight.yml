@@ -35,9 +35,9 @@ env:
 
 jobs:
   # In parallel: `preflight-quick`, and the `test` job for each suite on each runtime, which
-  # together are what `mise run preflight` runs. The `test-zfs` and `build` jobs run beside
-  # them, and the `preflight` job at the end gathers them all under the one check name the main
-  # ruleset requires.
+  # together are what `mise run preflight` runs. The `build` job runs beside them, and the
+  # `preflight` job at the end gathers them all under the one check name the main ruleset
+  # requires.
   preflight-quick:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -56,20 +56,6 @@ jobs:
       - name: Install system dependencies
         if: github.job == 'preflight-quick'
         run: sudo apt-get update && sudo apt-get install -y graphviz
-      # The runner's kernel comes with the ZFS module, but not with the tools.
-      - name: Install the ZFS tools
-        if: github.job == 'test-zfs'
-        run: sudo apt-get update && sudo apt-get install -y zfsutils-linux
-      # The package adds the udev rule that opens /dev/zfs to every user, then loads the module.
-      # udev can handle the new device before it has read the rule, and /dev/zfs then stays
-      # root's. `zfs list` fails the step if it still is, before the tests fail less clearly.
-      - name: Let normal users use ZFS
-        if: github.job == 'test-zfs'
-        run: |
-          sudo udevadm control --reload
-          sudo udevadm trigger --settle /dev/zfs
-          ls -l /dev/zfs
-          zfs list
       # Locked install of the committed pins: every tool is on a backend that `mise lock` can
       # record per-platform URLs and checksums for, so the action's default
       # `mise install --locked` works.
@@ -85,15 +71,15 @@ jobs:
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
-      # Building the images of the runtimes takes about a minute, while the tests wait.
+      # Building the images of the Docker runtimes takes about a minute, while the tests wait.
       # The tests load them from here, or write them (tests/_runtimes/shared/docker_images.py). A
       # cache for each job of the matrix, since the first to finish writes one and no two use the
       # same images.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.job == 'test'
+        if: startsWith(env.TEST_RUNTIME, 'docker')
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/**') }}
+          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker_nosystemd/**', 'tests/_runtimes/shared/**') }}
       # Each job is named after its task: preflight-quick runs ci-preflight-quick. The test job
       # gives its task a suite and a runtime.
       - run: mise run "ci-$GITHUB_JOB" ${SUITE:+"$SUITE" "$TEST_RUNTIME"}
@@ -106,9 +92,10 @@ jobs:
       fail-fast: false
       matrix:
         suite: [integration-remote, e2e]
-        runtime: [docker-systemd, docker-nosystemd]
+        runtime: [docker-systemd, docker-nosystemd, machine]
+    # The runner is itself the host of the machine runtime.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
     permissions:
       contents: read
@@ -116,15 +103,6 @@ jobs:
     env:
       SUITE: ${{ matrix.suite }}
       TEST_RUNTIME: ${{ matrix.runtime }}
-    steps: *steps
-
-  # The only place these tests run: they create a pool, which takes a kernel with ZFS.
-  test-zfs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Checkout only. Declared so the job does not inherit the repository's read-write default.
-    permissions:
-      contents: read
     steps: *steps
 
   # The pull-request build: ci-preflight-quick does not build (mise.md, "Give each workflow job
@@ -161,11 +139,11 @@ jobs:
     # build is among them so that a pull request that breaks the package cannot merge
     # without a ruleset change.
     if: always()
-    needs: [preflight-quick, test, test-zfs, build]
+    needs: [preflight-quick, test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: '[ "$RESULTS" = "success success success success" ]'
+        run: '[ "$RESULTS" = "success success success" ]'

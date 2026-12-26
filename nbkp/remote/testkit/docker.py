@@ -229,6 +229,7 @@ def _provision_storage_container(
         container,
         ["bash", "/provision-storage-host.sh", authorized_key],
         environment={
+            "NBKP_PACKAGES": "installed",
             "NBKP_DRIVES": "yes" if drives else "no",
             # Containers share the kernel's device-mapper names.
             "NBKP_MAPPER": f"nbkp-{uuid.uuid4().hex[:12]}",

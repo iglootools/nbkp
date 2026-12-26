@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Make a Debian machine the storage host of the demo and of the docker-systemd test runtime.
+# Make a Debian or Ubuntu machine the storage host of the demo, and of the machine and
+# docker-systemd test runtimes.
 # Runs as root, any number of times: provision-storage-host.sh <authorized key>
 #
 # It sets the machine up as docs/usage.md tells users to, with disk images in place of
@@ -12,13 +13,46 @@ images=/var/lib/nbkp-test
 mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
+packages=(
+    btrfs-progs cryptsetup e2fsprogs git mariadb-server polkitd postgresql rclone rsync
+    sqlite3 udisks2 udisks2-btrfs xfsprogs zfsutils-linux
+)
+# Not on a machine that has them: one that was stopped may have no DNS for minutes after it
+# starts again, and apt waits for it.
+if [ "${NBKP_PACKAGES:-}" != installed ] && ! dpkg --status "${packages[@]}" >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -q
+    # First: installed together with it, udisks2 starts before polkitd has its user, and then
+    # authorizes nobody until it restarts.
+    apt-get install -qy --no-install-recommends polkitd
+    apt-get install -qy --no-install-recommends "${packages[@]}"
+    # The ZFS package adds the udev rule that opens /dev/zfs to every user, then loads the
+    # module. udev can handle the device before it has read the rule, and /dev/zfs then stays
+    # root's.
+    udevadm control --reload
+    udevadm trigger --settle /dev/zfs
+fi
+
+# Ubuntu 26.04 confines mariadbd to the directories of its package. The tests start one of
+# their own, as testuser, on a directory of their own.
+profile=/etc/apparmor.d/mariadbd
+if [ -e "$profile" ] && [ ! -e /etc/apparmor.d/disable/mariadbd ]; then
+    ln -s "$profile" /etc/apparmor.d/disable/
+    apparmor_parser --remove "$profile"
+fi
+
 id testuser >/dev/null 2>&1 || useradd -m -s /bin/bash testuser
 install -d -m 700 -o testuser -g testuser /home/testuser/.ssh
+# Not `install /dev/stdin`: the one of Ubuntu 26.04 fails when the file exists already.
 echo "$authorized_key" >/home/testuser/.ssh/authorized_keys
 chown testuser:testuser /home/testuser/.ssh/authorized_keys
 chmod 600 /home/testuser/.ssh/authorized_keys
-# The drive a test pulls out. The test runtime copies the script there.
+# What the ZFS suite runs as root to create its pool. nbkp itself never calls sudo.
+echo "testuser ALL=(root) NOPASSWD: /usr/sbin/zpool, /usr/sbin/zfs, /usr/bin/chown, /usr/bin/chmod" \
+    >/etc/sudoers.d/nbkp-zfs-tests
+# The drive a test pulls out. Whoever provisions the machine copies the script there.
 echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh" >/etc/sudoers.d/nbkp-breakable-volume
+grep -q backup-server /etc/hosts || echo "127.0.0.1 backup-server" >>/etc/hosts
 
 mkdir -p "$images"
 install -d -o testuser -g testuser /srv/backups

@@ -35,6 +35,8 @@ pytestmark = pytest.mark.needs(Capability.LOCAL_BTRFS)
 # The btrfs mount point — set by the storage host
 BTRFS_MOUNT = os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups")
 
+pytestmark = pytest.mark.needs(Capability.LOCAL_BTRFS)
+
 
 @pytest.fixture(scope="session", autouse=True)
 def btrfs_volume() -> None:

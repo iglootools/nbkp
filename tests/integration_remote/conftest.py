@@ -5,13 +5,17 @@ from itertools import chain
 
 import pytest
 
+from tests._runtimes import selected_runtime
+from tests._runtimes.selected import runtime_of
+
 _MAX_WORKERS = 8
 
 
 @pytest.hookimpl(wrapper=True)
-def pytest_xdist_auto_num_workers() -> Generator[None, int, int]:
+def pytest_xdist_auto_num_workers(config: pytest.Config) -> Generator[None, int, int]:
     """Cap `-n auto`: past 8, starting more containers costs more than they save."""
-    return min((yield), _MAX_WORKERS)
+    containers = min((yield), _MAX_WORKERS)
+    return runtime_of(selected_runtime(config)).worker_count(containers)
 
 
 def pytest_configure(config: pytest.Config) -> None:

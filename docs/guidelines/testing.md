@@ -20,6 +20,7 @@ and how to run each suite is in
 - [Building blocks](#building-blocks)
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
+  - [Do not leave a feature out because one runtime cannot test it](#do-not-leave-a-feature-out-because-one-runtime-cannot-test-it)
 - [Patches](#patches)
 - [Known gaps](#known-gaps)
   - [udisks' first mount attempt](#udisks-first-mount-attempt)
@@ -31,23 +32,24 @@ and how to run each suite is in
 | Suite | Task | Paths | Holds | Needs |
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
-| Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [a btrfs volume](#local-volumes) for some |
-| Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | Docker, through a [test runtime](#test-runtimes) |
+| Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [btrfs or ZFS](#local-volumes) for some |
+| Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | a [test runtime](#test-runtimes): Docker by default |
 | End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
-| ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
 
-`mise run preflight` runs every suite but the ZFS one, which runs
-[in CI only](#zfs).
+`mise run preflight` runs every suite on one
+[test runtime](../test-runtimes.md).
+[What runs where](../test-runtimes.md#what-runs-where) depends on what each
+provides.
 
-Without Docker, the Docker suites fail rather than skip: a skip would let a run
-that tested nothing pass.
+Without Docker, the Docker runtimes fail rather than skip: a skip would let a
+run that tested nothing pass.
 
 ### Test runtimes
 
 `--test-runtime` selects what the integration and end-to-end tests run against:
-containers with systemd (the default) or without.
-[test-runtimes.md](../test-runtimes.md) says when to use which, how each starts
-its containers, and how to add one.
+containers with systemd (the default), containers without, or a machine.
+[test-runtimes.md](../test-runtimes.md) says when to use which, what runs on
+each and how to add one.
 
 ### Local volumes
 
@@ -63,11 +65,11 @@ what each runtime provides.
 
 ### Parallel test execution
 
-This section is mostly about `docker-nosystemd`.
+This section is about the Docker runtimes, mostly `docker-nosystemd`.
 
 The end-to-end suite runs with 3 workers, one per test, because each test starts
-several containers. Raise the count in [pyproject.toml](../../pyproject.toml)
-when adding a test.
+several containers. Raise the count in
+[its conftest](../../tests/e2e/conftest.py) when adding a test.
 
 [The integration suite's conftest](../../tests/integration_remote/conftest.py)
 sets what makes it finish sooner:
@@ -86,14 +88,14 @@ CLI command does. A test that connects for each remote command spends most of
 its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
-In CI, the images the runtimes build are cached. `NBKP_TEST_IMAGES` names the
-directory [the tests](../../tests/_runtimes/shared/docker_images.py) load them
-from.
+In CI, the images the Docker runtimes build are cached. `NBKP_TEST_IMAGES` names
+the directory [the tests](../../tests/_runtimes/shared/docker_images.py) load
+them from.
 
 In the integration suite, each worker starts its own privileged container. The
 containers share the host kernel's loop devices, device-mapper names, `/dev` and
-udev, so a change to [the runtimes](../../tests/_runtimes/) or their fixtures
-must keep them from disturbing each other:
+udev, so a change to [the runtimes](../../tests/_runtimes/) or its fixtures must
+keep them from disturbing each other:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -133,7 +135,7 @@ between tests.
 
 `integration_fs/reflink/` takes local reflink snapshots on the filesystem of
 `tmp_path`: APFS on a Mac. It is skipped where that filesystem has no reflinks,
-such as ext4, since the Docker suite covers XFS.
+such as ext4, since the integration suite covers XFS.
 
 ### The local btrfs container
 
@@ -166,16 +168,13 @@ Two choices look wrong but are deliberate:
 
 ### ZFS
 
-The ZFS suite needs a kernel with the ZFS module, which neither macOS nor Docker
-Desktop has. So `mise run preflight` leaves it out, and the `test-zfs` job of
-`preflight.yml` runs it on GitHub's Ubuntu runner, whose kernel has it. **A
-change to the ZFS engine or to its preflight checks is not tested by
-`mise run preflight`**: wait for that job.
-
-To run it by hand on a Linux host with ZFS, use `mise run zfs-tests`. It creates
-a pool in a file, as root through `sudo`, and destroys it at the end. nbkp
-itself runs as a normal user there, with the permissions
-[usage.md](../usage.md#quick-start) tells users to give.
+ZFS needs its module in the kernel, which neither macOS nor Docker Desktop has.
+So **the default `mise run preflight` does not test a change to the ZFS engine
+or to its preflight checks**: run the integration suite on the `machine`
+[runtime](../test-runtimes.md), or wait for CI. The tests create a pool in a
+file, as root through `sudo`, and destroy it at the end. nbkp itself runs as a
+normal user there, with the permissions [usage.md](../usage.md#quick-start)
+tells users to give.
 
 ## Building blocks
 
@@ -201,6 +200,18 @@ the real interactions.
 **Why:** the unit suite then runs anywhere, and fast enough for every commit.
 
 **Not checked:** not written yet.
+
+### Do not leave a feature out because one runtime cannot test it
+
+A feature needs one [runtime](../test-runtimes.md) that can test it, in CI, not
+all of them. Have the test declare
+[what it needs](../test-runtimes.md#axis-2-the-scope), never skip it by hand.
+When no runtime provides that, add one beside the others.
+
+**Why:** a container shares its host's kernel and udev, so what Docker supports
+says little about what nbkp's users can run.
+
+**Not checked:** judgement.
 
 ## Patches
 

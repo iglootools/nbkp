@@ -16,6 +16,7 @@ gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 **On this page**
 
 - [Tasks](#tasks)
+- [Commands of our own](#commands-of-our-own)
 - [Run the latest code from any folder](#run-the-latest-code-from-any-folder)
 - [Python versions](#python-versions)
 <!-- tocstop -->
@@ -37,7 +38,6 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-demo-record` | Record the demo on CI |
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
-| `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
@@ -93,6 +93,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
+| `mise run start-test-machines` | Start and provision the VMs of the machine test runtime: one, or as many as given |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
 | `mise run test-e2e` | Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime) |
@@ -102,7 +103,6 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-unit` | Run the unit tests: tests/ |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
 | `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
-| `mise run zfs-tests` | Run the ZFS tests, tests/integration\_zfs/, on a Linux with ZFS where sudo asks for no password |
 
 <!-- END TASKS -->
 
@@ -138,6 +138,20 @@ To debug a flaky test in isolation, run a single process by passing `-n0` (or
 omitting `-n`).
 
 Add or remove dependencies with `uv add` / `uv remove`.
+
+## Commands of our own
+
+`uv run --no-sync iglootools-nbkp` has the development commands that only nbkp
+needs. The ones every iglootools project shares are in `iglootools`.
+
+| Command | What it does | Its task |
+|---|---|---|
+| `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
+
+It is a package of its own, in
+[tools/iglootools-nbkp/](../tools/iglootools-nbkp/): a command that nbkp's
+`pyproject.toml` declared would be installed on every user's machine. `uv sync`
+installs it here with the other development dependencies.
 
 ## Run the latest code from any folder
 

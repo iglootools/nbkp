@@ -60,6 +60,8 @@ dev = [
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
   "iglootools @ git+https://github.com/iglootools/common@v6.11.0",
+  # The commands of nbkp's developers, in tools/iglootools-nbkp/.
+  "iglootools-nbkp",
 ]
 
 [build-system]
@@ -85,6 +87,12 @@ only-include = ["nbkp"]
 
 [tool.hatch.build]
 exclude = [".DS_Store"]
+
+[tool.uv.workspace]
+members = ["tools/*"]
+
+[tool.uv.sources]
+iglootools-nbkp = { workspace = true }
 
 [tool.uv]
 # guidelines/project-setup/python-tooling.md in iglootools/common, "Hold uv's
@@ -206,10 +214,10 @@ markers = [
 # guidelines/project-setup/python-tooling.md › Type-check with ty).
 [tool.ty.environment]
 python = ".venv"
-extra-paths = ["build-scripts"]
+extra-paths = ["build-scripts", "tools/iglootools-nbkp"]
 
 [tool.ty.src]
-include = ["nbkp", "tests", "build-scripts"]
+include = ["nbkp", "tests", "build-scripts", "tools"]
 
 [tool.ty.rules]
 all = "error"
@@ -223,7 +231,7 @@ error-on-warning = true
 # Module layering rules, enforced by `mise run lint-boundaries` (part of `lint`).
 # The rationale for each rule is in docs/architecture.md#layering.
 [tool.importlinter]
-root_package = "nbkp"
+root_packages = ["nbkp", "iglootools_nbkp"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -302,6 +310,19 @@ type = "protected"
 # testkit sits in its package's layer.
 protected_modules = ["nbkp.**.testkit"]
 allowed_importers = ["nbkp.demo", "nbkp.**.testkit"]
+
+[[tool.importlinter.contracts]]
+name = "Only the CLI of iglootools-nbkp depends on CLI frameworks"
+type = "forbidden"
+source_modules = ["iglootools_nbkp"]
+forbidden_modules = ["rich", "typer"]
+ignore_imports = ["iglootools_nbkp.cli -> **"]
+
+[[tool.importlinter.contracts]]
+name = "nbkp does not import its developers' commands, which users do not have"
+type = "forbidden"
+source_modules = ["nbkp"]
+forbidden_modules = ["iglootools_nbkp"]
 
 [[tool.importlinter.contracts]]
 name = "Command wiring sits below the CLI sub-apps"
@@ -484,6 +505,9 @@ ignore-names = [
 # The checks iglootools runs (guidelines/project-setup/mise.md in iglootools/common, "Run
 # the checks through iglootools"). Why each suite runs with its worker count is in
 # docs/guidelines/testing.md, "Parallel test execution".
+[tool.iglootools.python]
+dead-code-paths = ["nbkp", "tests", "build-scripts", "tools"]
+
 [tool.iglootools.docs]
 # The marketing posts are published elsewhere, so they link to the repository by URL
 # and keep no table of contents.
@@ -495,8 +519,9 @@ lint-exclude = ["marketing/**"]
 [tool.iglootools.demo]
 apt-packages = []
 
-# What the suites marked on-runtime run against (docs/test-runtimes.md). `--test-runtime` of
-# the preflight and the test tasks picks another than the default.
+# What the suites marked on-runtime run against, which also decides their number of workers
+# (docs/test-runtimes.md). `--test-runtime` of the preflight and the test tasks picks another
+# than the default.
 [tool.iglootools.test]
 default-runtime = "docker-systemd"
 
@@ -506,31 +531,23 @@ needs = ["docker"]
 [tool.iglootools.test.runtimes.docker-nosystemd]
 needs = ["docker"]
 
+[tool.iglootools.test.runtimes.machine]
+
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
-ignore = [
-  "tests/e2e/",
-  "tests/integration_remote/",
-  "tests/integration_fs/",
-  "tests/integration_zfs/",
-]
+ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/"]
 quick = true
 
 [tool.iglootools.test.suites.integration-fs]
 paths = ["tests/integration_fs/"]
 
-# Each worker brings up its own privileged container; the testkit keeps them independent
-# on the shared kernel (per-worker LUKS mapper names, a loop-node pool).
 [tool.iglootools.test.suites.integration-remote]
 paths = ["tests/integration_remote/"]
 on-runtime = true
 
-# One worker per test, each with its own multi-container topology: beyond one per test,
-# more workers only multiply container start-up.
 [tool.iglootools.test.suites.e2e]
 paths = ["tests/e2e/"]
 on-runtime = true
-workers = "3"
 
 # The config models are nbkp's own, so their generator is a project script.
 [tool.iglootools.tasks]
