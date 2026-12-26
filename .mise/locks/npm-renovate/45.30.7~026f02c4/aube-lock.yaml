@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       renovate:
-        specifier: 45.30.6
-        version: 45.30.6(supports-color@7.2.0)(typanion@3.14.0)
+        specifier: 45.30.7
+        version: 45.30.7(supports-color@7.2.0)(typanion@3.14.0)
 
 packages:
 
@@ -848,8 +848,8 @@ packages:
     resolution: {integrity: sha512-/fmHcoczPy5cMcmJ6ex7J7LAwb545V1dNmRrdDGP3hwStg/06IYP56YgBySCSdWGDz2PJYQyDukaR8b8R5o2HA==}
     engines: {node: '>=18.0'}
 
-  cronstrue@3.61.0:
-    resolution: {integrity: sha512-wROgOTlRM+uF3JlWdLt29/YyOuV0F/3jY6rZxvlP7esTZkKTimGcC3D9mChxMqt3wESKyBnMiGPPTpEH8H3wwQ==}
+  cronstrue@3.63.0:
+    resolution: {integrity: sha512-dN+QQHOdUTmUTUkBfpRByrw+3qF5XpwfUpeY4SRwKd5ViqnHafMMNUS5NT5ww06h5y7FbvfwNWnsgclflxPmzQ==}
     hasBin: true
 
   cross-spawn@7.1.2:
@@ -1931,8 +1931,8 @@ packages:
   remark@15.0.1:
     resolution: {integrity: sha512-Eht5w30ruCXgFmxVUSlNWQ9iiimq07URKeFS3hNc8cUWy1llX4KDWfyEDZRycMc+znsN9Ux5/tJ/BFdgdOwA3A==}
 
-  renovate@45.30.6:
-    resolution: {integrity: sha512-xK1OytTzldgr2kKmG5rhUrhCq4f1Zu0N3+SmB0Kh1+wi+Xw75Qv90PKdA/kyAXdFL3MCuL+VE4s4ua+1S7RCKg==}
+  renovate@45.30.7:
+    resolution: {integrity: sha512-95uZLNyz9Dfthddxg/ziyr2FoE8Eoha6YPjQhZYWpgHnDTF/157U2Ye086MuunustvPjUTcyu6xKBHX1emlzbQ==}
     engines: {node: ^24.22.3 || ^26.13.1, pnpm: ^11.0.0}
     hasBin: true
 
@@ -3383,7 +3383,7 @@ snapshots:
 
   croner@11.0.1: {}
 
-  cronstrue@3.61.0: {}
+  cronstrue@3.63.0: {}
 
   cross-spawn@7.1.2:
     dependencies:
@@ -4691,7 +4691,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  renovate@45.30.6(supports-color@7.2.0)(typanion@3.14.0):
+  renovate@45.30.7(supports-color@7.2.0)(typanion@3.14.0):
     dependencies:
       '@aws-sdk/client-codecommit': 3.1176.0
       '@aws-sdk/client-ec2': 3.1176.0
@@ -4747,7 +4747,7 @@ snapshots:
       commander: 15.1.0
       common-tags: 1.8.2
       croner: 11.0.1
-      cronstrue: 3.61.0
+      cronstrue: 3.63.0
       deepmerge: 4.3.1
       dequal: 2.0.3
       detect-indent: 7.0.2
