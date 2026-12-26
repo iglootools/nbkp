@@ -30,6 +30,7 @@ UDISKS_TOOLS = MountToolCapabilities(
     udisksd_running=True,
     has_findmnt=True,
     has_lsblk=True,
+    has_udevadm=True,
 )
 
 _NO_NEEDS = SshEndpointToolNeeds()

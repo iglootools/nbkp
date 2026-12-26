@@ -1003,7 +1003,7 @@ Checks include:
     `check` and `troubleshoot` show the warning, with the command that sets the
     flag again, but the sync still runs.
 - **Mount infrastructure** — For volumes with mount config:
-  - `udisksctl`, a running `udisksd` daemon, `lsblk` and `findmnt`;
+  - `udisksctl`, a running `udisksd` daemon, `lsblk`, `findmnt` and `udevadm`;
   - the `50-nbkp.rules` polkit rule;
   - for a volume with a declared `path`, an `/etc/fstab` entry whose mountpoint
     is that path *and* whose device spec designates the volume's device:
@@ -1754,7 +1754,7 @@ does on their system.
 | `test -w <path>` | Directory writability |
 | `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
-| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
+| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |

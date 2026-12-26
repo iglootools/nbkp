@@ -43,6 +43,7 @@ class SshEndpointErrorKind(enum.StrEnum):
     UDISKSCTL_NOT_FOUND = enum.auto()
     UDISKSD_NOT_RUNNING = enum.auto()
     LSBLK_NOT_FOUND = enum.auto()
+    UDEVADM_NOT_FOUND = enum.auto()
 
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
@@ -315,9 +316,10 @@ def _udisks_tool_errors(
     Return the errors for the udisks tools a host lacks.
 
     A host whose drives udisks mounts needs ``udisksctl`` + a running ``udisksd`` (for
-    unlock/mount/lock), ``findmnt`` (mountpoint discovery), and ``lsblk``
-    (cleartext-device discovery).  The udisks btrfs module that btrfs-backed
-    drives want is a warning (see ``_ssh_endpoint_warnings``).
+    unlock/mount/lock), ``findmnt`` (mountpoint discovery), ``lsblk``
+    (cleartext-device discovery), and ``udevadm`` (waiting for udev).  The udisks
+    btrfs module that btrfs-backed drives want is a warning (see
+    ``_ssh_endpoint_warnings``).
     """
     return [
         *(
@@ -344,6 +346,11 @@ def _udisks_tool_errors(
         *(
             [SshEndpointErrorKind.LSBLK_NOT_FOUND]
             if mount_tools.has_lsblk is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
+            if mount_tools.has_udevadm is False
             else []
         ),
     ]

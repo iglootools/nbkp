@@ -130,6 +130,11 @@ LSBLK_DETAILS = dedent("""\
     Install: sudo apt install util-linux
     Check: which lsblk""")
 
+UDEVADM_DETAILS = dedent("""\
+    Needed to wait for a drive to appear before mounting it.
+    Install: sudo apt install udev
+    Check: which udevadm""")
+
 UDISKS_BTRFS_DETAILS = dedent("""\
     Recommended to mount btrfs volumes via udisks.
     Install: sudo apt install udisks2-btrfs

@@ -64,6 +64,7 @@ def probe_mount_tools(
     has_udisksctl = available("udisksctl")
     has_findmnt = available("findmnt")
     has_lsblk = available("lsblk")
+    has_udevadm = available("udevadm")
     udisksd_running = (
         run(
             ["udisksctl", "status"],
@@ -90,6 +91,7 @@ def probe_mount_tools(
         has_btrfs_module=has_btrfs_module,
         has_findmnt=has_findmnt,
         has_lsblk=has_lsblk,
+        has_udevadm=has_udevadm,
     )
 
 

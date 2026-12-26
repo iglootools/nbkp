@@ -211,11 +211,13 @@ RSYNC_TOO_OLD = Scenario(
     syncs=(sync_from_laptop("rsync-too-old", "dst-rsync-old"),),
 )
 
-# localhost with lsblk missing while a mount-managed volume is configured
-# (LSBLK_NOT_FOUND).  Localhost errors do not cascade to the volume; the
-# syncs on it carry SyncErrorKind.ENDPOINT_HOST_ERRORS instead.
-_LOCALHOST_LSBLK_MISSING_SSH = localhost_status(
-    mount_tools=UDISKS_TOOLS.model_copy(update={"has_lsblk": False}),
+# localhost with lsblk and udevadm missing (LSBLK_NOT_FOUND, UDEVADM_NOT_FOUND)
+# while a mount-managed volume is configured.  Localhost errors do not cascade to the
+# volume; the syncs on it carry SyncErrorKind.ENDPOINT_HOST_ERRORS instead.
+_LOCALHOST_UDISKS_TOOLS_MISSING_SSH = localhost_status(
+    mount_tools=UDISKS_TOOLS.model_copy(
+        update={"has_lsblk": False, "has_udevadm": False},
+    ),
     needs=MOUNT_NEEDS,
 )
 
@@ -229,7 +231,7 @@ def _host_tool_errors_statuses(
     usb14 = volume_status(
         config,
         "usb-14",
-        _LOCALHOST_LSBLK_MISSING_SSH,
+        _LOCALHOST_UDISKS_TOOLS_MISSING_SSH,
         healthy_caps(),
     )
     return ScenarioStatuses(

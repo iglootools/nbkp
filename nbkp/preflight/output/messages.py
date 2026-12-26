@@ -64,6 +64,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.UDISKSCTL_NOT_FOUND: "udisksctl not found",
     SshEndpointErrorKind.UDISKSD_NOT_RUNNING: "udisksd (udisks2 daemon) not running",
     SshEndpointErrorKind.LSBLK_NOT_FOUND: "lsblk not found",
+    SshEndpointErrorKind.UDEVADM_NOT_FOUND: "udevadm not found",
     SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
         "diskutil not found: the volume's mount engine needs macOS"
     ),

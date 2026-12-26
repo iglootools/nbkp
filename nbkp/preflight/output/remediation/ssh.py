@@ -21,6 +21,7 @@ from nbkp.preflight.output.remediation.common import (
     RSYNC_INSTALL,
     STEP,
     STEP_CMD,
+    UDEVADM_DETAILS,
     UDISKS_BTRFS_DETAILS,
     UDISKSCTL_DETAILS,
     UDISKSD_DETAILS,
@@ -266,6 +267,11 @@ def format_ssh_endpoint_error_fix(
             return titled_lines(
                 Text.assemble("lsblk not found on ", slug, "."),
                 LSBLK_DETAILS,
+            )
+        case SshEndpointErrorKind.UDEVADM_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("udevadm not found on ", slug, "."),
+                UDEVADM_DETAILS,
             )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [

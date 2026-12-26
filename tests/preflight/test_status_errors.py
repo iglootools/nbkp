@@ -120,6 +120,23 @@ class TestSshEndpointErrors:
         )
         assert status.errors == [SshEndpointErrorKind.FINDMNT_NOT_FOUND]
 
+    def test_udisks_needs_udevadm(self) -> None:
+        """Without it, mounting a local volume fails as if the drive was absent."""
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(
+                    has_udisksctl=True,
+                    udisksd_running=True,
+                    has_findmnt=True,
+                    has_lsblk=True,
+                    has_udevadm=False,
+                ),
+            ),
+            SshEndpointToolNeeds(mount_engines=frozenset({"udisks"})),
+        )
+        assert status.errors == [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(
