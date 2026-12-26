@@ -2,7 +2,7 @@
 Dry-run planning for the mount lifecycle.
 
 ``disks mount --dry-run`` / ``disks umount --dry-run`` report what *would*
-happen without calling any mutating ``udisksctl`` command: the current state
+happen without running any command that changes the volume: the current state
 is probed with the same read-only queries ``disks status`` uses, and the
 lifecycle steps that state calls for are listed.
 """
@@ -13,9 +13,10 @@ from dataclasses import dataclass
 
 from nbkp.config import Config, MountConfig, Volume
 from nbkp.disks.selection import lifecycle_volumes
+from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.engines import engine_of
 from nbkp.mountengine.results import missing_local_tool
-from nbkp.mountengine.udisks.checks import check_mount_status
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, ssh_connection_errors
 
@@ -111,7 +112,7 @@ def _mount_actions(
             return (
                 *(
                     (MountAction.UNLOCK,)
-                    if mount.encryption is not None and caps.luks_unlocked is not True
+                    if engine_of(mount).encrypted and caps.luks_unlocked is not True
                     else ()
                 ),
                 MountAction.MOUNT,
@@ -126,7 +127,7 @@ def _umount_actions(
         *([MountAction.UNMOUNT] if caps.mounted is True else []),
         *(
             [MountAction.LOCK]
-            if mount.encryption is not None and caps.luks_unlocked is True
+            if engine_of(mount).encrypted and caps.luks_unlocked is True
             else []
         ),
     )
@@ -176,7 +177,7 @@ def _state_unknown(mount: MountConfig, caps: MountCapabilities) -> bool:
     """
     return caps.device_present is not False and (
         caps.mounted is None
-        or (mount.encryption is not None and caps.luks_unlocked is None)
+        or (engine_of(mount).encrypted and caps.luks_unlocked is None)
     )
 
 

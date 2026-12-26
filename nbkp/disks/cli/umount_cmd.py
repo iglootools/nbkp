@@ -25,8 +25,8 @@ from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.cli.options import VOLUME_OPTION
 from nbkp.disks.mounting import umount_volumes
 from nbkp.disks.plan import plan_lifecycle
+from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.results import UmountResult, any_failed
-from nbkp.mountengine.udisks.checks import check_mount_status
 from nbkp.policy import Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
 

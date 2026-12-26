@@ -11,7 +11,6 @@ from nbkp.disks import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.udisks.checks import (
     check_mount_capabilities,
-    check_mount_status,
     fstab_source_matches,
 )
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
@@ -258,16 +257,6 @@ class TestToolGating:
             run=run,
         )
         assert result.has_fstab_entry is False
-
-    def test_check_mount_status_does_not_probe_tools(self) -> None:
-        run = FakeCommandRunner().on("test", "-e", returns=completed(1))
-        check_mount_status(_unencrypted_vol(), _unencrypted_mount(), {}, run=run)
-        # Device and fstab probes only: no ``udisksctl status``, no udisks
-        # btrfs module lookup (``sh -c``), no ``which``.
-        assert [cmd[:2] for cmd in run.commands] == [
-            ["test", "-e"],
-            ["findmnt", "--fstab"],
-        ]
 
 
 class TestFstabSourceMatches:

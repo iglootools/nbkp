@@ -1,0 +1,93 @@
+"""The udisks engine, as the callers of every mount engine see it."""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from nbkp.config import MountConfig, Volume
+from nbkp.credentials import CredentialFn
+from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.restore import FoundState, UmountGoal
+from nbkp.mountengine.results import MountResult, UmountResult
+from nbkp.mountengine.udisks.checks import check_mount_capabilities
+from nbkp.mountengine.udisks.detection import resolve_effective_path
+from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
+from nbkp.remote.dispatch import VolumeCommandRunner
+from nbkp.remote.endpoints import ResolvedEndpoints
+
+
+@dataclass(frozen=True)
+class UdisksEngine:
+    """Mounts a drive of a Linux host through udisks2, unlocking LUKS first."""
+
+    config: MountConfig
+
+    @property
+    def encrypted(self) -> bool:
+        """Return whether the drive is a LUKS container."""
+        return self.config.encryption is not None
+
+    def mount(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        passphrase_fn: CredentialFn,
+        *,
+        on_found: Callable[[FoundState], None],
+        run: VolumeCommandRunner,
+    ) -> MountResult:
+        """Unlock and mount the drive (see :func:`mount_volume`)."""
+        return mount_volume(
+            volume,
+            self.config,
+            resolved_endpoints,
+            passphrase_fn,
+            on_found=on_found,
+            run=run,
+        )
+
+    def umount(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        goal: UmountGoal,
+        run: VolumeCommandRunner,
+    ) -> UmountResult:
+        """Unmount and lock the drive (see :func:`umount_volume`)."""
+        return umount_volume(
+            volume,
+            self.config,
+            resolved_endpoints,
+            goal=goal,
+            run=run,
+        )
+
+    def check(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        tools: MountToolCapabilities | None,
+        observation: MountObservation | None,
+        run: VolumeCommandRunner,
+    ) -> MountCapabilities:
+        """Read the drive's state and its fstab entry."""
+        return check_mount_capabilities(
+            volume,
+            self.config,
+            tools,
+            resolved_endpoints,
+            observation,
+            run=run,
+        )
+
+    def effective_path(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+    ) -> str | None:
+        """Return the declared path, else where udisks mounted the drive."""
+        return resolve_effective_path(volume, self.config, resolved_endpoints, run=run)

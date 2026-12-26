@@ -11,26 +11,9 @@ import subprocess
 from dataclasses import dataclass
 
 from nbkp.config import MountConfig, Volume
+from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-
-
-class DeviceProbeError(Exception):
-    """
-    A read-only device probe failed, so the device state is unknown.
-
-    Raised instead of returning ``None`` so that "the probe failed" is not
-    mistaken for "the container is locked" (which would, e.g., make umount
-    skip the lock step on a drive that is in fact unlocked).
-    """
-
-    def __init__(self, command: str, returncode: int, stderr: str) -> None:
-        """Build the error from the failed probe command, its exit status and stderr."""
-        super().__init__(f"{command} failed (exit {returncode}): {stderr}".rstrip())
-        self.command = command
-        self.returncode = returncode
-        self.stderr = stderr
-
 
 # Long enough for udev to finish a lock/unlock or a drive being plugged in; settle
 # returns as soon as the queue is empty, so this only bounds the worst case.

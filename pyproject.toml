@@ -376,6 +376,15 @@ layers = ["engines", "btrfs | hardlink | reflink | zfs", "directories", "output"
 exhaustive = true
 
 [[tool.importlinter.contracts]]
+name = "Mount engines do not import each other"
+type = "layers"
+# Keeps each engine readable, and removable, on its own: they share only the modules
+# below them. Exhaustive, so a new engine must take its place here, beside the others.
+containers = ["nbkp.mountengine"]
+layers = ["engines", "udisks", "engine", "observation", "capabilities", "results", "restore", "errors"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
 name = "Only the GitHub engine imports PyGithub, an optional extra"
 type = "forbidden"
 source_modules = ["nbkp.*"]
@@ -463,7 +472,7 @@ source_modules = [
   "nbkp.mountengine.observation",
   "nbkp.disks.severity",
 ]
-forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session", "nbkp.mountengine.udisks"]
+forbidden_modules = ["nbkp.disks.mounting", "nbkp.disks.session", "nbkp.mountengine.engines", "nbkp.mountengine.udisks"]
 
 [[tool.importlinter.contracts]]
 name = "theme is a presentation leaf"

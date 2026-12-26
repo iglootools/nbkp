@@ -12,6 +12,7 @@ from types import MappingProxyType
 from nbkp.config import Config, MountConfig, Volume
 from nbkp.credentials import CredentialFn
 from nbkp.disks.selection import lifecycle_volumes
+from nbkp.mountengine.engines import engine_of
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -23,7 +24,6 @@ from nbkp.mountengine.results import (
     UmountFailureKind,
     UmountResult,
 )
-from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -42,17 +42,16 @@ def mount_volumes(
     """
     Mount all volumes with mount config. Idempotent: skips already mounted.
 
-    *on_found* gets each volume's state as :func:`mount_volume` reports it.
+    *on_found* gets each volume's state as its engine reports it.
     """
 
     def _mount_one(slug: str, vol: Volume, mount_cfg: MountConfig) -> MountResult:
         if on_mount_start is not None:
             on_mount_start(slug)
-        result = mount_volume(
-            volume=vol,
-            mount_config=mount_cfg,
-            resolved_endpoints=resolved_endpoints,
-            passphrase_fn=passphrase_fn,
+        result = engine_of(mount_cfg).mount(
+            vol,
+            resolved_endpoints,
+            passphrase_fn,
             on_found=(
                 partial(on_found, slug) if on_found is not None else lambda _: None
             ),
@@ -80,7 +79,7 @@ def umount_volumes(
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[UmountResult]:
     """
-    Umount and lock LUKS for all volumes with mount config.
+    Umount and lock all volumes with mount config.
 
     *goals* says what to undo on each volume (see
     :func:`mountengine.restore.plan_umount`). One it does not name is unmounted and
@@ -102,10 +101,9 @@ def umount_volumes(
                 failure=LifecycleFailure(),
             )
             if slug in unreached
-            else umount_volume(
-                volume=vol,
-                mount_config=mount_cfg,
-                resolved_endpoints=resolved_endpoints,
+            else engine_of(mount_cfg).umount(
+                vol,
+                resolved_endpoints,
                 goal=goals.get(slug, UMOUNT_AND_LOCK),
                 run=run,
             )
