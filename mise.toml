@@ -21,7 +21,6 @@ rumdl = "0.4.2"
 # distribution, so both are covered.
 rclone = "1.76.1"
 node = "26.15.0"
-jq = "1.8.2"
 
 [env]
 # Pin uv to mise's interpreter by absolute path (guidelines/project-setup/python-tooling.md in
