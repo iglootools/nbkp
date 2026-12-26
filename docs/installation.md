@@ -8,6 +8,7 @@ first config and run it.
 **On this page**
 
 - [System Requirements](#system-requirements)
+- [Windows, in WSL2](#windows-in-wsl2)
 - [Install with uv](#install-with-uv)
   - [Optional Extras](#optional-extras)
 - [Shell Completion](#shell-completion)
@@ -36,6 +37,84 @@ first config and run it.
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the
 [rationale for targeting the latest stable Python](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#target-the-latest-stable-python-unless-others-install-the-package-1).
+
+## Windows, in WSL2
+
+nbkp does not run on Windows itself, but it runs in
+[WSL2](https://learn.microsoft.com/windows/wsl/install), the Linux that Windows
+can run. **This is experimental.** The maintainer has no Windows computer and
+does not use nbkp there. Only automated tests do, once a week in CI, so
+[keep another copy of your data](features.md#production-readiness).
+
+Install Ubuntu in WSL2, then nbkp in Ubuntu as on any Linux. Before the first
+backup, let WSL keep file permissions on Windows drives. Add this to
+`/etc/wsl.conf` in Ubuntu:
+
+```ini
+[automount]
+options = "metadata"
+```
+
+Then run `wsl --shutdown` in PowerShell, and open Ubuntu again.
+
+**Without it, files on a Windows drive have no permissions of their own**, and
+rsync would take them all as changed: each hard-link snapshot would take the
+space of a full copy. nbkp recognizes such a drive and runs rsync with
+`--no-perms`, so that snapshots share their unchanged files, but a restored file
+has lost its permissions. `nbkp preflight check` warns about it. It does so on
+WSL2 hosts only, whether nbkp runs there or reaches them over SSH.
+
+- To do without permissions and stop the warning, say so in the config:
+
+  ```yaml
+  syncs:
+    documents:
+      rsync-options:
+        extra-options: ["--no-perms"]
+  ```
+
+- To compare them all the same, put `--perms` there instead. Each snapshot is
+  then a full copy. `checksum: true` does not change that: files that share
+  their space share their permissions too.
+
+- To keep permissions without that setting, put the backups in a
+  [disk image](usage.md#disk-images) on the drive. It holds a Linux filesystem,
+  encrypted or not, and nbkp attaches it for each run.
+
+What to expect:
+
+- **Windows drives are under `/mnt`**: `C:` is `/mnt/c`. Use hard-link snapshots
+  there, or none. btrfs and reflink snapshots need a Linux filesystem.
+
+- **WSL2 has no ZFS**, so ZFS snapshots work only on a remote host.
+
+- **Drives with a Linux filesystem or LUKS** work once Windows hands them to
+  WSL2: with
+  [`wsl --mount <disk> --bare`](https://learn.microsoft.com/windows/wsl/wsl2-mount-disk),
+  or [with usbipd](https://learn.microsoft.com/windows/wsl/connect-usb) for a
+  USB flash drive. The tests do this with a virtual disk, not with a real USB
+  drive.
+
+- **Scheduled runs are not properly supported yet.** cron is not reliable: WSL
+  stops when nothing uses it, and cron with it. A Windows Task Scheduler task
+  that runs `wsl.exe --distribution Ubuntu -- nbkp run` starts WSL if needed,
+  but is not tested ([planned](https://github.com/iglootools/nbkp/issues/12)).
+
+- **The [system keyring](usage.md#set-up-credentials) needs a package**, and
+  unlocking each time WSL starts. The first time, choose its password. The
+  `pkill` line stops a keyring that another program, such as `gh`, has already
+  started: that one is locked, and nbkp would wait for it forever.
+
+  ```bash
+  sudo apt install gnome-keyring   # once
+  read -rsp "Keyring password: " password
+  pkill gnome-keyring
+  printf %s "$password" | gnome-keyring-daemon --unlock --components=secrets
+  unset password
+  ```
+
+If you use it, whether it works or not,
+[a report helps](features.md#help-make-a-feature-production-ready).
 
 ## Install with uv
 
