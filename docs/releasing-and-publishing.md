@@ -30,6 +30,14 @@ from the conventional commits and creates the GitHub release; `publish.yml` and
 the demo. What each one runs is in
 [Continuous Integration](continuous-integration.md#workflows).
 
+<!-- toc -->
+**On this page**
+
+- [Release Process](#release-process)
+  - [Why the demo is uploaded by hand](#why-the-demo-is-uploaded-by-hand)
+- [PyPI Config](#pypi-config)
+<!-- tocstop -->
+
 ## Release Process
 
 - Trigger the `release` workflow: `gh workflow run release.yml`. The `release`,
@@ -44,8 +52,30 @@ the demo. What each one runs is in
     release, so the recording shows them)
   - once the release's `demo` workflow has succeeded, run
     `mise run demo-upload-latest`: it downloads the cast CI recorded, uploads it
-    to asciinema.org, and repoints and commits the README's asciicast embed (CI
-    cannot reach asciinema.org itself)
+    to asciinema.org, and repoints and commits the README's asciicast embed. It
+    is [a fallback](#why-the-demo-is-uploaded-by-hand)
+
+### Why the demo is uploaded by hand
+
+The `demo` workflow should upload the recording itself. It does not because
+GitHub-hosted runners cannot connect to asciinema.org: the connection times out,
+while the same address answers from elsewhere.
+[#129](https://github.com/iglootools/nbkp/pull/129) has the investigation, which
+ruled out DNS and authentication. Each attempt failed the workflow after a
+release that had otherwise succeeded, so the upload was turned off.
+
+To check whether this still holds, run this in a step of a temporary workflow,
+since it always succeeds from a developer's machine:
+
+```bash
+curl -sS -m 20 -o /dev/null -w '%{http_code}\n' https://asciinema.org
+```
+
+Once it prints `200`:
+
+1. Add the upload to the `reusable-demo.yml` workflow of
+   [iglootools/common](https://github.com/iglootools/common).
+2. Remove the manual step from the release process, and this section.
 
 ## PyPI Config
 
