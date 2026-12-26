@@ -101,19 +101,6 @@ run = [
   { task = "test-{{usage.suite}}", args = ["--test-runtime", "{{usage.runtime}}"] },
 ]
 
-# Not a test-* task, which `mise run preflight` would run: it needs a Linux kernel with ZFS,
-# which neither a Mac nor Docker Desktop has (docs/guidelines/testing.md, "ZFS").
-[tasks.zfs-tests]
-description = "Run the ZFS tests, tests/integration_zfs/, on a Linux with ZFS where sudo asks for no password"
-run = "uv run --no-sync pytest tests/integration_zfs/ -n auto"
-
-[tasks.ci-test-zfs]
-description = "Run the ZFS tests (a CI job of their own, not part of preflight)"
-run = [
-  { task = "install" },
-  { task = "zfs-tests" },
-]
-
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [
@@ -171,6 +158,19 @@ run = "uv run --no-sync python build-scripts/configdocs.py"
 [tasks.lint-configdocs]
 description = "Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`)"
 run = "uv run --no-sync python build-scripts/configdocs.py --check"
+
+[tasks.testmatrix]
+description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
+run = "uv run --no-sync iglootools-nbkp docs test-matrix"
+
+[tasks.lint-testmatrix]
+description = "Check that the matrix in docs/test-runtimes.md is up to date (fix with `mise run testmatrix`)"
+run = "uv run --no-sync iglootools-nbkp docs test-matrix --check"
+
+[tasks.start-test-machines]
+description = "Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given"
+tools.lima = "2.3.1"
+run = "uv run --no-sync iglootools-nbkp test-runtime start"
 
 [tasks.depgraph-ascii]
 description = "Generate module dependency graph (ASCII art)"

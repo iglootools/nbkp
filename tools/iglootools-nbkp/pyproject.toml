@@ -1,0 +1,17 @@
+# The commands of nbkp's developers: `uv run --no-sync iglootools-nbkp`. A package of its own,
+# since a command nbkp declared would ship to its users.
+[project]
+name = "iglootools-nbkp"
+version = "0"
+description = "Development commands specific to nbkp"
+requires-python = ">=3.15,<3.16"
+# What it imports comes with nbkp's own development dependencies.
+dependencies = []
+classifiers = ["Private :: Do Not Upload"]
+
+[project.scripts]
+iglootools-nbkp = "iglootools_nbkp.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

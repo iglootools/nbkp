@@ -16,6 +16,7 @@ gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 **On this page**
 
 - [Tasks](#tasks)
+- [Commands of our own](#commands-of-our-own)
 - [Run the latest code from any folder](#run-the-latest-code-from-any-folder)
 - [Python versions](#python-versions)
 <!-- tocstop -->
@@ -37,7 +38,6 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-demo-record` | Record the demo on CI |
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
-| `mise run ci-test-zfs` | Run the ZFS tests (a CI job of their own, not part of preflight) |
 | `mise run clean` | Delete build artifacts and Python bytecode outside .venv |
 | `mise run clidocs` | Regenerate the CLI reference |
 | `mise run configdocs` | Regenerate config reference tables in docs/config-reference.md |
@@ -81,6 +81,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-setup` | Check the project's files against the project-setup guidelines |
 | `mise run lint-shell` | Lint the tracked shell scripts with shellcheck |
 | `mise run lint-taskdocs` | Check that regenerating the task reference in docs/building-and-testing.md changes nothing (fix with `mise run taskdocs`) |
+| `mise run lint-testmatrix` | Check that the matrix in docs/test-runtimes.md is up to date (fix with `mise run testmatrix`) |
 | `mise run lint-toc` | Check that regenerating the tables of contents in the Markdown changes nothing (fix with `mise run toc`) |
 | `mise run lint-types` | Type-check the Python with ty |
 | `mise run lint-workflows` | Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`) |
@@ -93,6 +94,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything (needs gh auth) |
+| `mise run start-test-machines` | Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given |
 | `mise run taskdocs` | Regenerate the task reference in docs/building-and-testing.md |
 | `mise run test` | Run every test |
 | `mise run test-e2e` | Run the e2e tests: tests/e2e/ (on docker-systemd, or --test-runtime) |
@@ -100,9 +102,9 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-integration-fs` | Run the integration-fs tests: tests/integration\_fs/ |
 | `mise run test-integration-remote` | Run the integration-remote tests: tests/integration\_remote/ (on docker-systemd, or --test-runtime) |
 | `mise run test-unit` | Run the unit tests: tests/ |
+| `mise run testmatrix` | Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
 | `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
-| `mise run zfs-tests` | Run the ZFS tests, tests/integration\_zfs/, on a Linux with ZFS where sudo asks for no password |
 
 <!-- END TASKS -->
 
@@ -139,6 +141,21 @@ omitting `-n`).
 
 Add or remove dependencies with `uv add` / `uv remove`.
 
+## Commands of our own
+
+`uv run --no-sync iglootools-nbkp` has the development commands that only nbkp
+needs. The ones every iglootools project shares are in `iglootools`.
+
+| Command | What it does | Its task |
+|---|---|---|
+| `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
+| `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
+
+It is a package of its own, in
+[tools/iglootools-nbkp/](../tools/iglootools-nbkp/): a command that nbkp's
+`pyproject.toml` declared would be installed on every user's machine. `uv sync`
+installs it here with the other development dependencies.
+
 ## Run the latest code from any folder
 
 To try unreleased code on real data, define this in your shell, with the path of
@@ -170,7 +187,7 @@ Raising it means moving these together:
 - `[tools] python` (then `mise lock`);
 - `requires-python`;
 - ruff's `target-version`;
-- the base image in `tests/_runtimes/shared/docker_on_host/Dockerfile`.
+- the base image in `tests/_runtimes/shared/local_volumes_container/Dockerfile`.
 
 Renovate keeps that Dockerfile close to `mise.toml`:
 

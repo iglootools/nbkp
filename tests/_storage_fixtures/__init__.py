@@ -43,6 +43,7 @@ from nbkp.remote.testkit.docker import (
     ssh_run,
 )
 from tests._runtimes import KeyPair, StorageHosts, add_runtime_option, selected_runtime
+from tests._runtimes.capabilities import add_beside_volumes_option, select_tests
 from tests._runtimes.selected import runtime_of
 
 
@@ -117,8 +118,24 @@ def resolved_endpoints_for(
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    """Add the option that selects the runtime."""
+    """Add the options that decide what runs, and on which runtime."""
     add_runtime_option(parser)
+    add_beside_volumes_option(parser)
+
+
+def pytest_collection_modifyitems(
+    config: pytest.Config,
+    items: list[pytest.Item],
+) -> None:
+    """Run each test where what it needs is provided."""
+    left_out = select_tests(
+        items,
+        selected_runtime(config),
+        beside_volumes=config.getoption("--beside-volumes"),
+    )
+    if left_out:
+        config.hook.pytest_deselected(items=left_out)
+        items[:] = [item for item in items if item not in left_out]
 
 
 @pytest.fixture(scope="session")

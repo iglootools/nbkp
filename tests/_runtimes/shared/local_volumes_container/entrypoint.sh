@@ -12,6 +12,11 @@ mkfs.btrfs -f /srv/btrfs-backups.img
 mkdir -p /srv/btrfs-backups
 mount -o user_subvol_rm_allowed /srv/btrfs-backups.img /srv/btrfs-backups
 
+truncate -s 320M /srv/xfs-backups.img
+mkfs.xfs -q -m reflink=1 /srv/xfs-backups.img
+mkdir -p /srv/xfs-backups
+mount /srv/xfs-backups.img /srv/xfs-backups
+
 # /app is a bind mount owned by the host user. On a Linux host, git refuses to read it as
 # root ("detected dubious ownership") — and because fallback-version is set, the version
 # lookup would then silently resolve to 0.0.0 instead of failing. Harmless on Docker Desktop
@@ -20,7 +25,7 @@ git config --global --add safe.directory /app
 
 # Install into /tmp/venv, never the host's .venv or uv.lock; --all-extras to match
 # the host-side [deps.uv] command.
-# See "The local btrfs container" in docs/guidelines/testing.md.
+# See "The local volumes container" in docs/guidelines/testing.md.
 #
 # import-linter and grimp are skipped: only the host-side lint-boundaries uses them, and
 # grimp publishes no linux-aarch64 wheel for Python 3.15, which this image (no C toolchain)

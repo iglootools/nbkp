@@ -2,7 +2,13 @@
 
 from typing import assert_never
 
-from tests._runtimes import Runtime, RuntimeKind, docker_nosystemd, docker_systemd
+from tests._runtimes import (
+    Runtime,
+    RuntimeKind,
+    docker_nosystemd,
+    docker_systemd,
+    machine,
+)
 
 
 def runtime_of(kind: RuntimeKind) -> Runtime:
@@ -12,5 +18,7 @@ def runtime_of(kind: RuntimeKind) -> Runtime:
             return docker_systemd.RUNTIME
         case RuntimeKind.DOCKER_NOSYSTEMD:
             return docker_nosystemd.RUNTIME
+        case RuntimeKind.MACHINE:
+            return machine.RUNTIME
         case _:
             assert_never(kind)

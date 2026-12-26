@@ -20,7 +20,7 @@ a `ci-*` task or a shared workflow from
 
 | Workflow | Runs on | What it runs |
 |---|---|---|
-| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md); job `test-zfs`: `mise run ci-test-zfs` (the ZFS tests, which `mise run preflight` leaves out, after installing the ZFS tools); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
+| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |

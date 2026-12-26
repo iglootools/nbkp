@@ -24,6 +24,7 @@ RUN apt-get update && \
     btrfs-progs \
     git \
     rsync \
+    xfsprogs \
     && rm -rf /var/lib/apt/lists/*
 
 # A pinned uv binary rather than pip-installing the build tool: no PyPI resolution at image
@@ -35,7 +36,7 @@ RUN tar -xzf /tmp/uv.tar.gz --strip-components=1 -C /usr/local/bin \
 
 # /app is a read-write bind mount of the host checkout, so everything that
 # would write to it is told not to.
-# See "The local btrfs container" in docs/guidelines/testing.md.
+# See "The local volumes container" in docs/guidelines/testing.md.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PROJECT_ENVIRONMENT=/tmp/venv \
     UV_FROZEN=1 \
@@ -46,8 +47,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     PATH=/tmp/venv/bin:$PATH
 
-# Create btrfs loopback filesystem at container startup
-COPY tests/_runtimes/shared/docker_on_host/entrypoint.sh /entrypoint.sh
+# Creates the filesystems when the container starts
+COPY tests/_runtimes/shared/local_volumes_container/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 WORKDIR /app
