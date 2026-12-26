@@ -127,6 +127,18 @@ class TargetState:
         return self.unlocked is not False and self.attached is not False
 
 
+@dataclass(frozen=True)
+class AttachedImage:
+    """A disk image that macOS has attached, whoever attached it."""
+
+    path: str
+    devices: tuple[str, ...]
+    """The disk of the image, then its partitions and what they hold."""
+    volume: str
+    """The device that ``diskutil`` mounts and unmounts."""
+    mountpoint: str | None
+
+
 class MacosTarget(Protocol):
     """What tells one kind of volume from another on macOS."""
 
@@ -205,6 +217,45 @@ def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
     return parsed
 
 
+def read_attached_images(run: RunFn) -> list[AttachedImage]:
+    """
+    Return the disk images that are attached.
+
+    Never from ``diskutil image info``, which opens the image it describes, and so asks
+    for its passphrase in a dialog. Raises :class:`DeviceProbeError` when they cannot be
+    read.
+    """
+    listed = read_plist(["hdiutil", "info", "-plist"], run)
+    # An entity has no device while its image is being attached or detached, which
+    # another program may be doing at any time.
+    entities_by_path = {
+        image["image-path"]: [
+            entity
+            for entity in image.get("system-entities", [])
+            if entity.get("dev-entry")
+        ]
+        for image in listed.get("images", [])
+        if image.get("image-path")
+    }
+    return [
+        _attached_image(path, entities)
+        for path, entities in entities_by_path.items()
+        if entities
+    ]
+
+
+def _attached_image(path: str, entities: list[dict[str, Any]]) -> AttachedImage:
+    # The whole disk comes first, and its volume last, after its partitions and the
+    # APFS container.
+    volume = next((e for e in entities if e.get("mount-point")), entities[-1])
+    return AttachedImage(
+        path=path,
+        devices=tuple(e["dev-entry"] for e in entities),
+        volume=volume["dev-entry"],
+        mountpoint=volume.get("mount-point") or None,
+    )
+
+
 def build_mount_command(device: str, path: str | None) -> list[str]:
     """
     Return the command that mounts *device*, at *path* when it is declared.
@@ -249,8 +300,12 @@ def probe_macos_tools(
     )
 
 
-def _same_place(one: str, other: str) -> bool:
-    # /tmp and /var are links into /private, and the kernel reports the latter.
+def same_place(one: str, other: str) -> bool:
+    """
+    Return whether two paths of this Mac are the same file or directory.
+
+    ``/tmp`` and ``/var`` are links into ``/private``, and macOS reports the latter.
+    """
     return os.path.realpath(one) == os.path.realpath(other)
 
 
@@ -258,7 +313,7 @@ def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
     return (
         volume.path is not None
         and mountpoint is not None
-        and not _same_place(volume.path, mountpoint)
+        and not same_place(volume.path, mountpoint)
     )
 
 
