@@ -106,10 +106,6 @@ def start(
 @app.command("clean")
 def clean_cmd(
     *,
-    yes: Annotated[
-        bool,
-        typer.Option("--yes", "-y", help="Delete without listing it first or asking."),
-    ] = False,
     dry_run: Annotated[
         bool,
         typer.Option("--dry-run", "-n", help="List what it would delete, and stop."),
@@ -131,12 +127,9 @@ def clean_cmd(
         ),
         datetime.now(UTC),
     )
-    if dry_run or not yes:
-        _print_inventory(inventory, dry_run=dry_run)
-    if dry_run or not inventory.to_delete:
+    _print_inventory(inventory, dry_run=dry_run)
+    if dry_run:
         return
-    if not yes:
-        typer.confirm("Delete all of this?", abort=True, err=True)
     deletions = delete_all(inventory.to_delete, on_end=_print_deletion)
     if any(deletion.error is not None for deletion in deletions):
         raise typer.Exit(1)
