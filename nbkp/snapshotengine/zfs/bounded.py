@@ -13,12 +13,19 @@ few gigabytes, which takes minutes on a slow drive.
 # which the command stops when it ends, and leaves behind a command that does not. The
 # command writes to files: with nbkp's own output open, it would keep nbkp, or the SSH
 # connection, waiting all the same. Once the files are gone, a command that ends late
-# signals nothing. On one line, as csh, when it is the host's login shell, refuses a
-# newline inside quotes.
+# signals nothing.
+#
+# The timer starts before the traps are set. Until the new process becomes `sleep`, it
+# is a copy of the shell, traps included, and would lose the signal of a command that
+# ends at once. nbkp would then wait until the limit, up to 4 times in 100 on a busy
+# machine.
+#
+# On one line, as csh, when it is the host's login shell, refuses a newline inside
+# quotes.
 _BOUNDED_SCRIPT = (
     "limit=$1; shift; out=$(mktemp -d) || exit; "
-    "trap 'rm -rf \"$out\"' EXIT; trap 'kill \"$timer\"; exit 130' INT HUP TERM; "
     'sleep "$limit" </dev/null >/dev/null 2>&1 & timer=$!; '
+    "trap 'rm -rf \"$out\"' EXIT; trap 'kill \"$timer\"; exit 130' INT HUP TERM; "
     '{ "$@" >"$out/stdout" 2>"$out/stderr"; echo $? >"$out/code" && kill "$timer"; } '
     "</dev/null >/dev/null 2>&1 & "
     'wait "$timer" 2>/dev/null; cat "$out/stdout"; cat "$out/stderr" >&2; '
