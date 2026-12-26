@@ -105,7 +105,7 @@ keep them from disturbing each other:
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers. With containerd's image store, the default of new
   installs, they are not shown as deleted, and stay until
-  [`mise run clean --everything`](../building-and-testing.md#clean-up-after-development).
+  [`mise run clean --computer`](../building-and-testing.md#clean-up-after-development).
 - **Trigger udev only for the container's own devices.** A global
   `udevadm trigger` makes other containers' `/dev/disk/by-uuid` links vanish,
   and the LUKS tests then fail now and then with `DEVICE_NOT_PRESENT`.
