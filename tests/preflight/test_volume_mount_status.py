@@ -4,11 +4,14 @@ Tests for a mount-managed volume's probed mount state.
 How it becomes the volume's preflight errors and its rendered mount status.
 """
 
+import pytest
 from rich.text import Text
 
 from nbkp.config import (
+    DiskImageMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
+    MountConfig,
     UdisksMountConfig,
 )
 from nbkp.disks import MountCapabilities
@@ -83,7 +86,7 @@ def _active_ssh_endpoint_status() -> SshEndpointStatus:
 
 def _volume_errors(
     diag: VolumeDiagnostics,
-    mount: UdisksMountConfig | None,
+    mount: MountConfig | None,
 ) -> list[VolumeErrorKind]:
     """Return the errors of the encrypted-path local volume, mounted by *mount*."""
     vol = LocalVolume(slug="v", path="/mnt/encrypted", mount=mount)
@@ -148,6 +151,21 @@ class TestVolumeErrorsMountUpgrades:
         assert VolumeErrorKind.UNLOCK_FAILED in errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND not in errors
 
+    @pytest.mark.parametrize(
+        ("reason", "error"),
+        [
+            (MountFailureKind.ATTACH_FAILED, VolumeErrorKind.ATTACH_FAILED),
+            (MountFailureKind.IMAGE_MISMATCH, VolumeErrorKind.IMAGE_MISMATCH),
+        ],
+    )
+    def test_image_failures_upgrade(
+        self,
+        reason: MountFailureKind,
+        error: VolumeErrorKind,
+    ) -> None:
+        diag = self._diag(attached=False, mounted=False, mount_failure_reason=reason)
+        assert _volume_errors(diag, _encrypted_mount()) == [error]
+
     def test_mount_failed_upgrades(self) -> None:
         errors = _volume_errors(
             self._diag(
@@ -168,6 +186,13 @@ class TestVolumeErrorsMountUpgrades:
         )
         assert VolumeErrorKind.DEVICE_NOT_PRESENT in errors
         assert VolumeErrorKind.SENTINEL_NOT_FOUND not in errors
+
+    def test_image_not_found(self) -> None:
+        errors = _volume_errors(
+            self._diag(device_present=False, mounted=None),
+            DiskImageMountConfig(image="/Users/me/docs.dmg", passphrase_id="docs"),
+        )
+        assert errors == [VolumeErrorKind.IMAGE_NOT_FOUND]
 
     def test_fstab_mismatch_when_path_declared_no_fstab(self) -> None:
         errors = _volume_errors(

@@ -37,6 +37,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Prerequisites](#prerequisites)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
+  - [Disk images](#disk-images)
   - [Running](#running)
   - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
@@ -721,9 +722,9 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
    `encrypted-unlock[-system]`, `encrypted-lock-others`, etc.).
 
    The rule is not specific to any device, so one rule covers every
-   mount-managed volume. Adding a drive needs no new rule; only a change of
-   `--user` does. The config is read only to check that some volume declares a
-   `mount` section.
+   mount-managed volume. Adding a drive needs no new rule. Generate and install
+   it again when you change `--user`, or when you add the first
+   [disk image](#disk-images), which needs two more actions.
 
 ### Mount-point models: fstab × crypttab
 
@@ -844,6 +845,81 @@ volumes:
 # /etc/fstab (only needed when `path` is set)
 UUID=8a3b2c1d-1111-2222-3333-444455556666  /mnt/usb-plain  ext4  noauto,nofail  0 0
 ```
+
+### Disk images
+
+A volume can also be in a file that holds a filesystem, encrypted or not. Give
+its path as `image`, and nbkp attaches it before the run and detaches it
+afterwards. This example creates an encrypted one for `testuser`, the user nbkp
+runs as on the host:
+
+1. **Create the image,** as that user, who must be able to write to it:
+
+   ```bash
+   truncate -s 100G /srv/images/docs.img
+   /usr/sbin/cryptsetup luksFormat /srv/images/docs.img
+   ```
+
+   `truncate` reserves no space: the image grows as it fills up. If the disk
+   that holds it is then full, writing to the volume fails. Use
+   `fallocate -l 100G` instead to reserve all of it now.
+
+2. **Put a filesystem in it,** which takes root once:
+
+   ```bash
+   sudo cryptsetup open /srv/images/docs.img docs-setup
+   sudo mkfs.ext4 -L docs -E root_owner=$(id -u):$(id -g) /dev/mapper/docs-setup
+   sudo cryptsetup close docs-setup
+   ```
+
+3. **Read the UUID** of what the image holds:
+
+   ```bash
+   /usr/sbin/blkid /srv/images/docs.img
+   # /srv/images/docs.img: UUID="a1862f30-605e-4e91-b252-64ea7076eb86" TYPE="crypto_LUKS"
+   ```
+
+4. **Add the volume:**
+
+   ```yaml
+   volumes:
+     docs:
+       type: remote
+       ssh-endpoint: raspberry-pi4-lan
+       mount:
+         engine: udisks
+         image: /srv/images/docs.img
+         device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+         encryption:
+           type: luks
+           passphrase-id: docs
+   ```
+
+5. **Install the polkit rule again,** as in [Prerequisites](#prerequisites). The
+   rule for a config without an image does not allow attaching one.
+
+6. **Mount it and create its sentinel.** udisks names the directory after the
+   label given to `mkfs.ext4`:
+
+   ```bash
+   nbkp disks mount --volume docs
+   ssh raspberry-pi4-lan touch /run/media/testuser/docs/.nbkp-vol
+   nbkp disks umount --volume docs
+   ```
+
+For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
+`sudo`, and leave out `encryption`.
+
+- **`image` is an absolute path** on the host of the volume. `~` is refused.
+- **The image must hold the filesystem or the LUKS container directly.** One
+  with partitions, such as the image of a whole drive, is not supported.
+- **Never attach a copy at the same time.** A copy has the same UUID, so nothing
+  tells the two apart. nbkp mounts nothing when that UUID is on another device
+  than the image, and preflight says so.
+- **An image on a drive that nbkp mounts goes after it.** List the volume of the
+  drive first: nbkp mounts in the order of the config, and unmounts in reverse.
+- **An image you attached yourself stays attached,** unless the volume says
+  `umount: always`.
 
 ### Running
 

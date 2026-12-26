@@ -178,6 +178,7 @@ def volume_status_json(status: VolumeStatus) -> dict[str, object]:
         "volume": status.volume_slug,
         "status": status.kind,
         "device_present": status.state.device_present,
+        "attached": status.state.attached,
         "unlocked": status.state.unlocked,
         "mounted": status.state.mounted,
         **{
@@ -240,6 +241,13 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             return f"no disk image at {path}"
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
             return f"device not plugged in (UUID: {failure.device_uuid})"
+        case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
+            return f"no UUID {failure.device_uuid} in the disk image {failure.image}"
+        case MountFailureKind.IMAGE_MISMATCH, _:
+            return (
+                f"UUID {failure.device_uuid} is on {failure.other_device},"
+                f" not in the disk image {failure.image}"
+            )
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE, _:
             return (
                 f"passphrase '{failure.passphrase_id}' not available:"
@@ -293,7 +301,13 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
             )
         case UmountFailureKind.NOT_AUTHORIZED:
             return f"{_step(failure)} not authorized — polkit rule not configured"
-        case UmountFailureKind.UNMOUNT_FAILED | UmountFailureKind.LOCK_FAILED:
+        case UmountFailureKind.DETACH_FAILED if failure.exit_code is None:
+            return f"disk image {failure.image} still in use"
+        case (
+            UmountFailureKind.UNMOUNT_FAILED
+            | UmountFailureKind.LOCK_FAILED
+            | UmountFailureKind.DETACH_FAILED
+        ):
             return _step_failed(failure)
 
 
@@ -312,6 +326,8 @@ def _keep_reason_text(reason: KeepReason) -> str:
             return "left mounted, as it was before"
         case KeepReason.FOUND_UNLOCKED:
             return "left unlocked, as it was before"
+        case KeepReason.FOUND_ATTACHED:
+            return "disk image left attached, as it was before"
         case KeepReason.UMOUNT_NEVER:
             return "left mounted: its umount policy is never"
         case KeepReason.NOT_TOUCHED:
@@ -327,6 +343,8 @@ def umount_failure_warning(result: UmountResult) -> str | None:
             return "device may still be mounted, manual umount needed"
         case UmountFailureKind.LOCK_FAILED:
             return "volume still unlocked, manual lock needed"
+        case UmountFailureKind.DETACH_FAILED:
+            return "disk image still attached, manual detach needed"
         case UmountFailureKind.NOT_AUTHORIZED:
             return "volume may still be mounted or unlocked, manual umount needed"
         case UmountFailureKind.PROBE_FAILED:
@@ -435,6 +453,10 @@ def plan_reason_text(reason: PlanReason) -> str:
     match reason.kind:
         case PlanReasonKind.DEVICE_NOT_PRESENT:
             return "device not plugged in"
+        case PlanReasonKind.IMAGE_NOT_FOUND:
+            return "no disk image"
+        case PlanReasonKind.IMAGE_MISMATCH:
+            return "the disk image does not hold the configured UUID"
         case PlanReasonKind.ALREADY_MOUNTED:
             return f"already mounted at {reason.mounted_at}"
         case PlanReasonKind.NOT_MOUNTED:

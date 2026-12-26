@@ -7,13 +7,14 @@ unlocked/mounted.  Used by both ``disks status`` and preflight checks.
 
 import shlex
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 
 from nbkp.config import UdisksMountConfig, Volume
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.results import MountFailureKind
 from nbkp.mountengine.udisks.commands import cleartext_mapper_name
 from nbkp.mountengine.udisks.detection import (
     detect_device_present,
@@ -21,6 +22,7 @@ from nbkp.mountengine.udisks.detection import (
     find_mountpoint,
     findmnt_stdout,
 )
+from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
     WhichFn,
@@ -205,6 +207,56 @@ class _RuntimeState:
     mounted: bool | None
     cleartext_device: str | None
     effective_path: str | None
+    attached: bool | None = None
+    failure_reason: MountFailureKind | None = None
+    """Why mounting would fail, when the state says so already."""
+
+
+def _probe_image_state(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    image: str,
+    mount_tools: MountToolCapabilities | None,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> _RuntimeState:
+    """Probe the state of a volume in a disk image, attached or not."""
+    try:
+        state = read_image_state(
+            volume,
+            image,
+            mount.device_uuid,
+            resolved_endpoints,
+            run=run,
+        )
+    except DeviceProbeError:
+        return _RuntimeState(None, None, None, None, None)
+    if state.kind is ImageStateKind.ATTACHED:
+        return replace(
+            _probe_runtime_state(
+                volume,
+                mount,
+                mount_tools,
+                resolved_endpoints,
+                run=run,
+            ),
+            attached=True,
+        )
+    else:
+        return _RuntimeState(
+            device_present=state.kind is not ImageStateKind.MISSING,
+            unlocked=False if mount.encryption is not None else None,
+            mounted=False,
+            cleartext_device=None,
+            effective_path=None,
+            attached=bool(state.loops),
+            failure_reason=(
+                MountFailureKind.IMAGE_MISMATCH
+                if state.kind is ImageStateKind.MISMATCHED
+                else None
+            ),
+        )
 
 
 def _probe_runtime_state(
@@ -297,6 +349,8 @@ def _observed_state(obs: MountObservation) -> _RuntimeState:
         mounted=obs.mounted,
         cleartext_device=obs.cleartext_device,
         effective_path=obs.effective_path,
+        attached=obs.attached,
+        failure_reason=obs.mount_failure_reason,
     )
 
 
@@ -328,6 +382,15 @@ def check_mount_capabilities(
             resolved_endpoints,
             run=run,
         )
+        if mount.image is None
+        else _probe_image_state(
+            volume,
+            mount,
+            mount.image,
+            mount_tools,
+            resolved_endpoints,
+            run=run,
+        )
     )
     fstab = _fstab_check(volume, mount, mount_tools, state, resolved_endpoints, run=run)
     return MountCapabilities(
@@ -335,15 +398,12 @@ def check_mount_capabilities(
         fstab_target=fstab[1].target if fstab[1] is not None else None,
         fstab_source=fstab[1].source if fstab[1] is not None else None,
         device_present=state.device_present,
+        attached=state.attached,
         unlocked=state.unlocked,
         mounted=state.mounted,
         cleartext_device=state.cleartext_device,
         effective_path=state.effective_path,
-        mount_failure_reason=(
-            mount_observation.mount_failure_reason
-            if mount_observation is not None
-            else None
-        ),
+        mount_failure_reason=state.failure_reason,
     )
 
 

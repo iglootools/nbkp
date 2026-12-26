@@ -132,10 +132,13 @@ def format_mount_summary(mount: MountConfig | None) -> str:
     match mount:
         case None:
             return ""
-        case UdisksMountConfig(encryption=None):
-            return f"uuid:{mount.device_uuid[:8]}\u2026"
         case UdisksMountConfig():
-            return f"uuid:{mount.device_uuid[:8]}\u2026 luks"
+            source = (
+                f"uuid:{mount.device_uuid[:8]}\u2026"
+                if mount.image is None
+                else f"image:{PurePath(mount.image).name}"
+            )
+            return source if mount.encryption is None else f"{source} luks"
         case ApfsMountConfig():
             return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
         case DiskImageMountConfig():
@@ -537,6 +540,23 @@ def _duplicate_endpoint_location(ctx: Mapping[str, Any]) -> str:
     )
 
 
+def _format_image_problem(
+    kind: Literal[
+        ConfigValidationErrorKind.RELATIVE_IMAGE,
+        ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
+    ],
+    image: str,
+) -> str:
+    match kind:
+        case ConfigValidationErrorKind.RELATIVE_IMAGE:
+            return f"image must be an absolute path, got {image!r}"
+        case ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE:
+            return (
+                f"macOS cannot attach the encrypted image {image!r}: convert it"
+                " to a .sparsebundle or a .dmg"
+            )
+
+
 def format_validation_problem(
     kind: ConfigValidationErrorKind,
     ctx: Mapping[str, Any],
@@ -656,11 +676,11 @@ def format_validation_problem(
             )
         case ConfigValidationErrorKind.RELATIVE_PATH:
             return f"path must be absolute (or start with ~), got {ctx['path']!r}"
-        case ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE:
-            return (
-                f"macOS cannot attach the encrypted image {ctx['image']!r}: convert it"
-                " to a .sparsebundle or a .dmg"
-            )
+        case (
+            ConfigValidationErrorKind.RELATIVE_IMAGE
+            | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
+        ):
+            return _format_image_problem(kind, ctx["image"])
         case ConfigValidationErrorKind.INVALID_FILTER:
             return (
                 "Filter must be a string or a dict with exactly one"

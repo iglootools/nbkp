@@ -56,6 +56,15 @@ class TestMountConfig:
         )
         assert mc.umount == policy
 
+    @pytest.mark.parametrize("image", ["docs.img", "~/docs.img"])
+    def test_relative_image_rejected(self, image: str) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            UdisksMountConfig(
+                device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+                image=image,
+            )
+        assert _error_types(excinfo.value) == {ConfigValidationErrorKind.RELATIVE_IMAGE}
+
     def test_invalid_uuid_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
             UdisksMountConfig(device_uuid="not-a-uuid")

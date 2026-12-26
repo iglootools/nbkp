@@ -54,6 +54,10 @@ class MountCapabilities(BaseModel):
 
     # Runtime mount state (probed during observation)
     device_present: bool | None = None
+    """Whether the drive is plugged in, or the disk image exists."""
+    attached: bool | None = None
+    """Whether the disk image is attached, for an engine that does so in a step of its
+    own."""
     unlocked: bool | None = None
     mounted: bool | None = None
     cleartext_device: str | None = None

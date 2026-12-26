@@ -103,7 +103,9 @@ var nbkpActions = [
     "org.freedesktop.udisks2.filesystem-unmount-others",
     "org.freedesktop.udisks2.encrypted-unlock",
     "org.freedesktop.udisks2.encrypted-unlock-system",
-    "org.freedesktop.udisks2.encrypted-lock-others"
+    "org.freedesktop.udisks2.encrypted-lock-others",
+    "org.freedesktop.udisks2.loop-setup",
+    "org.freedesktop.udisks2.loop-delete-others"
 ];
 polkit.addRule(function(action, subject) {
     if (subject.user == "testuser" &&
@@ -160,5 +162,21 @@ ln -sf "$MULTI_2" "/dev/disk/by-uuid/$MULTI_UUID"
 /wait-for-udisks.sh "$MULTI_1"
 /wait-for-udisks.sh "$MULTI_2"
 echo "$MULTI_UUID" > /srv/multi-device-uuid
+
+# A LUKS-encrypted disk image that is left detached, for nbkp to attach.
+IMAGE="/srv/encrypted-image.img"
+truncate -s 32M "$IMAGE"
+IMAGE_LOOP=$(losetup --find --show "$IMAGE")
+echo -n "$LUKS_PASSPHRASE" | cryptsetup luksFormat \
+    --batch-mode --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$IMAGE_LOOP" -
+echo -n "$LUKS_PASSPHRASE" | cryptsetup open --type luks "$IMAGE_LOOP" "$LUKS_MAPPER" -
+_mm=$(dmsetup info -c --noheadings -o major,minor "$LUKS_MAPPER")
+mknod "$FMT_DEV" b "${_mm%%:*}" "${_mm##*:}"
+mkfs.ext4 -q -E "root_owner=$(id -u testuser):$(id -g testuser)" "$FMT_DEV"
+rm "$FMT_DEV"
+cryptsetup close "$LUKS_MAPPER" 2>/dev/null \
+    || dmsetup remove -f "$LUKS_MAPPER"
+losetup --detach "$IMAGE_LOOP"
+cryptsetup luksUUID "$IMAGE" > /srv/encrypted-image-uuid
 
 echo 1 > /srv/luks-available

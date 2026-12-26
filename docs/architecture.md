@@ -413,8 +413,8 @@ Domain cores:
 
   `udisks/` builds the `udisksctl` commands (`commands.py`), reads the device
   state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
-  checks the host's setup (`checks.py`) and generates the polkit rule
-  (`auth.py`).
+  checks the host's setup (`checks.py`), attaches disk images (`image.py`) and
+  generates the polkit rule (`auth.py`).
 
   `apfs/` and `diskimage/` only say how to find, unlock and lock their kind of
   volume. `macos.py`, beside them, does the rest for both.

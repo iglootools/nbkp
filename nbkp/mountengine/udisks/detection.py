@@ -12,6 +12,7 @@ from dataclasses import dataclass
 
 from nbkp.config import UdisksMountConfig, Volume
 from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -313,6 +314,17 @@ def resolve_effective_path(
     """
     if volume.path is not None:
         return volume.path
+    if mount_config.image is not None:
+        state = read_image_state(
+            volume,
+            mount_config.image,
+            mount_config.device_uuid,
+            resolved_endpoints,
+            run=run,
+        )
+        # The mountpoint of another device with this UUID is not the volume's.
+        if state.kind is not ImageStateKind.ATTACHED:
+            return None
     device = resolve_target_device(volume, mount_config, resolved_endpoints, run=run)
     if device is None:
         return None

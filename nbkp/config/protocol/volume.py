@@ -72,11 +72,11 @@ class BaseMountConfig(ConfigModel):
 
 
 class UdisksMountConfig(BaseMountConfig):
-    """A drive of a Linux host, mounted through udisks2."""
+    """A drive or a disk image of a Linux host, mounted through udisks2."""
 
     engine: Literal["udisks"] = Field(
         default="udisks",
-        description="Mounts a drive of a Linux host through udisks2",
+        description="Mounts a drive or a disk image of a Linux host through udisks2",
     )
     device_uuid: str = Field(
         ...,
@@ -91,10 +91,27 @@ class UdisksMountConfig(BaseMountConfig):
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
         ),
     )
+    image: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Absolute path to the disk image that holds the volume, on its host."
+            " nbkp attaches it before mounting. `device-uuid` is then the UUID of"
+            " what the image holds. Omit for a drive."
+        ),
+    )
     encryption: EncryptionConfig | None = Field(
         default=None,
         description="Encryption config. Omit for unencrypted volumes.",
     )
+
+    @field_validator("image")
+    @classmethod
+    def _require_absolute_image(cls, v: str | None) -> str | None:
+        # Not even ``~``: on a remote host, nothing would expand it.
+        if v is not None and not v.startswith("/"):
+            raise config_error(ConfigValidationErrorKind.RELATIVE_IMAGE, image=v)
+        return v
 
     @property
     def unlock_passphrase_id(self) -> str | None:
@@ -172,6 +189,15 @@ type MountEngineName = Literal["udisks", "apfs", "disk-image"]
 
 MountConfig = UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig
 """How nbkp mounts a volume: one model per mount engine."""
+
+
+def image_of(mount: MountConfig) -> str | None:
+    """Return the path of the disk image *mount* mounts, ``None`` for a drive."""
+    match mount:
+        case DiskImageMountConfig() | UdisksMountConfig():
+            return mount.image
+        case ApfsMountConfig():
+            return None
 
 
 class LocalVolume(ConfigModel):

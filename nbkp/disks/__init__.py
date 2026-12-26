@@ -66,6 +66,7 @@ from nbkp.mountengine.udisks.auth import (
     generate_polkit_rules,
 )
 from nbkp.mountengine.udisks.commands import (
+    build_attach_command,
     cleartext_mapper_name,
 )
 from nbkp.mountengine.udisks.detection import (
@@ -98,6 +99,7 @@ __all__ = [
     "any_failed",
     "any_umount_fatal",
     "apply_effective_paths",
+    "build_attach_command",
     "build_mount_observations",
     "cleartext_mapper_name",
     "device_fail_severity",

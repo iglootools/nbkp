@@ -9,6 +9,7 @@ from nbkp.config import (
 from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
     UDISKS_ACTIONS,
+    UDISKS_IMAGE_ACTIONS,
     AuthRuleBlock,
     AuthRules,
     generate_auth_rules,
@@ -71,7 +72,7 @@ class TestGeneratePolkitRules:
         assert POLKIT_RULES_PATH in generate_polkit_rules("backup")
 
 
-def _config_with_mount() -> Config:
+def _config_with_mount(image: str | None = None) -> Config:
     return Config(
         volumes={
             "enc": LocalVolume(
@@ -79,6 +80,7 @@ def _config_with_mount() -> Config:
                 path="/mnt/enc",
                 mount=UdisksMountConfig(
                     device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+                    image=image,
                     encryption=LuksEncryptionConfig(passphrase_id="enc"),
                 ),
             ),
@@ -102,3 +104,12 @@ class TestGenerateAuthRules:
         rules = generate_auth_rules(_config_without_mount(), "backup")
         assert rules.polkit is None
         assert list(rules.blocks()) == []
+
+    def test_only_a_disk_image_is_granted_the_loop_actions(self) -> None:
+        drive = generate_auth_rules(_config_with_mount(), "backup").polkit
+        image = generate_auth_rules(_config_with_mount("/srv/docs.img"), "backup")
+        assert drive is not None
+        assert image.polkit is not None
+        for action in UDISKS_IMAGE_ACTIONS:
+            assert action not in drive
+            assert action in image.polkit

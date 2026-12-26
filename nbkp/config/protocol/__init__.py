@@ -54,6 +54,7 @@ from nbkp.config.protocol.volume import (
     UdisksMountConfig,
     UmountPolicy,
     Volume,
+    image_of,
     join_subdir,
     resolve_endpoint_path,
 )
@@ -102,6 +103,7 @@ __all__ = [
     "UdisksMountConfig",
     "UmountPolicy",
     "Volume",
+    "image_of",
     "join_subdir",
     "passphrase_env_var",
     "resolve_endpoint_path",

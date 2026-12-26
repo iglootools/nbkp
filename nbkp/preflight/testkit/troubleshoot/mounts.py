@@ -359,6 +359,39 @@ MOUNT_POLKIT_REFUSED = _unmounted_volume_scenario(
     VolumeErrorKind.POLKIT_RULES_MISSING,
 )
 
+
+def _loop_image_volume(slug: str) -> LocalVolume:
+    """Build a LUKS volume in a disk image of a Linux host."""
+    name = slug.removeprefix("mount-")
+    return LocalVolume(
+        slug=slug,
+        path=f"/mnt/{name}",
+        mount=UdisksMountConfig(
+            device_uuid="22222222-3333-4444-5555-666666666666",
+            image=f"/srv/images/{name}.img",
+            encryption=LuksEncryptionConfig(passphrase_id=name),
+        ),
+    )
+
+
+# udisks could not give the disk image a loop device.
+MOUNT_ATTACH_FAILED = _unmounted_volume_scenario(
+    "mount-attach-failed",
+    _loop_image_volume("mount-attach-failed"),
+    _LOCALHOST_UDISKS_SSH,
+    _failed_mount_caps("/mnt/attach-failed", MountFailureKind.ATTACH_FAILED),
+    VolumeErrorKind.ATTACH_FAILED,
+)
+
+# The configured UUID is not the one of what the disk image holds.
+MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
+    "mount-image-mismatch",
+    _loop_image_volume("mount-image-mismatch"),
+    _LOCALHOST_UDISKS_SSH,
+    _failed_mount_caps("/mnt/image-mismatch", MountFailureKind.IMAGE_MISMATCH),
+    VolumeErrorKind.IMAGE_MISMATCH,
+)
+
 # Drive plugged in, but its passphrase cannot be retrieved.
 MOUNT_NO_PASSPHRASE = _unmounted_volume_scenario(
     "mount-no-passphrase",
@@ -419,7 +452,7 @@ IMAGE_OLD_MACOS = _unmounted_volume_scenario(
         MountCapabilities(device_present=False, mounted=False),
         sentinel_exists=False,
     ),
-    VolumeErrorKind.DEVICE_NOT_PRESENT,
+    VolumeErrorKind.IMAGE_NOT_FOUND,
 )
 
 # Another volume had the name first, so macOS mounted this one beside it.

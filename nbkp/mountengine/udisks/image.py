@@ -1,0 +1,186 @@
+"""
+Attaching the disk image of a volume, and detaching it.
+
+Attaching gives the file a loop device, which udisks then unlocks and mounts as it does
+a drive. See "Disk images on Linux" in docs/internals.md.
+"""
+
+import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
+from enum import StrEnum, auto
+from functools import partial
+from typing import cast
+
+from tenacity import (
+    RetryCallState,
+    Retrying,
+    retry_if_result,
+    stop_after_attempt,
+    wait_fixed,
+)
+
+from nbkp.config import Volume
+from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.udisks.commands import build_attach_command
+from nbkp.remote.dispatch import VolumeCommandRunner
+from nbkp.remote.endpoints import ResolvedEndpoints
+
+# sysfs rather than losetup, which Debian keeps out of a normal user's PATH. The link is
+# tested first, as readlink -f also resolves one that does not exist.
+_STATE_SCRIPT = """\
+udevadm settle --timeout=10 2>/dev/null
+[ ! -e "$2" ] || echo "uuid $(readlink -f "$2")"
+[ -e "$1" ] || exit 0
+echo image
+image=$(readlink -f "$1") || exit 1
+for file in /sys/block/loop*/loop/backing_file; do
+    [ "$(cat "$file" 2>/dev/null)" = "$image" ] || continue
+    device=${file#/sys/block/}
+    echo "loop /dev/${device%%/*}"
+done
+"""
+
+# udisks asks the kernel for a free loop device, then takes it. This is another program
+# taking it in between, so nothing was attached.
+_LOOP_TAKEN = "Device or resource busy"
+
+# About 10 s, as for the udisksctl commands (see "Retries" in docs/internals.md).
+_POLL_ATTEMPTS = 20
+_POLL_DELAY_S = 0.5
+
+
+class ImageStateKind(StrEnum):
+    """Whether an image is attached, and as the device its config names."""
+
+    MISSING = auto()
+    """There is no such file."""
+    DETACHED = auto()
+    ATTACHED = auto()
+    MISMATCHED = auto()
+    """The configured UUID is on another device, or on none though the image is
+    attached."""
+
+
+@dataclass(frozen=True)
+class ImageState:
+    """What the host says of an image, and of the UUID it should hold."""
+
+    exists: bool
+    loops: tuple[str, ...] = ()
+    """The loop devices the image is attached to."""
+    uuid_device: str | None = None
+    """The device that has the configured UUID, ``None`` when none has."""
+
+    @property
+    def kind(self) -> ImageStateKind:
+        """Return what the state amounts to."""
+        match self:
+            case ImageState(loops=(_, *_)) if self.uuid_device in self.loops:
+                return ImageStateKind.ATTACHED
+            case ImageState(exists=False):
+                return ImageStateKind.MISSING
+            case ImageState(loops=(), uuid_device=None):
+                return ImageStateKind.DETACHED
+            case _:
+                return ImageStateKind.MISMATCHED
+
+
+def read_image_state(
+    volume: Volume,
+    image: str,
+    device_uuid: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> ImageState:
+    """
+    Return whether *image* is attached, and which device has *device_uuid*.
+
+    Raises :class:`DeviceProbeError` when the host cannot tell.
+    """
+    by_uuid = f"/dev/disk/by-uuid/{device_uuid}"
+    result = run(
+        ["sh", "-c", _STATE_SCRIPT, "sh", image, by_uuid],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    if result.returncode != 0:
+        raise DeviceProbeError(
+            command="readlink",
+            returncode=result.returncode,
+            stderr=result.stderr.strip(),
+        )
+    facts = [line.partition(" ")[::2] for line in result.stdout.splitlines()]
+    return ImageState(
+        exists=("image", "") in facts,
+        loops=tuple(value for name, value in facts if name == "loop"),
+        uuid_device=next((value for name, value in facts if name == "uuid"), None),
+    )
+
+
+def attach_image(
+    volume: Volume,
+    image: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> subprocess.CompletedProcess[str]:
+    """
+    Attach *image*, again only when another program took the loop device first.
+
+    Another try after an unclear failure could attach it twice.
+    udev may not have linked its UUID yet: :func:`wait_for_image` waits for that.
+    """
+    return Retrying(
+        stop=stop_after_attempt(_POLL_ATTEMPTS),
+        wait=wait_fixed(_POLL_DELAY_S),
+        retry=retry_if_result(
+            lambda result: result.returncode != 0 and _LOOP_TAKEN in result.stderr,
+        ),
+        retry_error_callback=_last_result,
+        sleep=sleep,
+    )(partial(run, build_attach_command(image), volume, resolved_endpoints))
+
+
+def wait_for_image(
+    until: Callable[[ImageState], bool],
+    volume: Volume,
+    image: str,
+    device_uuid: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> ImageState:
+    """Read the state until it satisfies *until*, and return the last one read."""
+    return Retrying(
+        stop=stop_after_attempt(_POLL_ATTEMPTS),
+        wait=wait_fixed(_POLL_DELAY_S),
+        retry=retry_if_result(lambda state: not until(state)),
+        retry_error_callback=_last_state,
+        sleep=sleep,
+    )(
+        partial(
+            read_image_state,
+            volume,
+            image,
+            device_uuid,
+            resolved_endpoints,
+            run=run,
+        ),
+    )
+
+
+def _last_result(state: RetryCallState) -> subprocess.CompletedProcess[str]:
+    """Return what the last attempt to attach returned."""
+    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
+    return cast("subprocess.CompletedProcess[str]", state.outcome.result())
+
+
+def _last_state(state: RetryCallState) -> ImageState:
+    """Return the last state read, or raise the error that reading it raised."""
+    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
+    return cast("ImageState", state.outcome.result())

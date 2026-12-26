@@ -136,7 +136,7 @@ can only have `udisks`, its default:
 
 | `engine` | Mounts | On |
 |---|---|---|
-| `udisks` | a drive, encrypted with LUKS or not | Linux |
+| `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
 | `apfs` | an encrypted APFS volume of a drive | macOS |
 | `disk-image` | an encrypted disk image | macOS |
 
@@ -145,13 +145,15 @@ can only have `udisks`, its default:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"udisks"` | `"udisks"` | Mounts a drive of a Linux host through udisks2 |
+| `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
 | `device-uuid` | string | **required** | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). |
+| `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or
-`blkid`).
+`blkid`). With `image`, it is that of what the image holds: [Disk
+images](usage.md#disk-images) says how to read it.
 
 #### `mount` with `engine: apfs`
 

@@ -101,24 +101,35 @@ owned_by_testuser() {
     umount "$2"
 }
 
+# Not /dev/mapper/$mapper: containers share /dev, and another's udev can remove the name
+# between two of these commands. No udev knows this node.
+cleartext=/srv/luks-cleartext
+
+# open_new_luks <device>: encrypt it, and open it as $cleartext
+open_new_luks() {
+    local numbers
+    echo -n "$passphrase" | cryptsetup luksFormat --batch-mode \
+        --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$1" -
+    echo -n "$passphrase" | cryptsetup open "$1" "$mapper" -
+    numbers=$(dmsetup info --columns --noheadings --options major,minor "$mapper")
+    mknod "$cleartext" b "${numbers%%:*}" "${numbers##*:}"
+}
+
+close_luks() {
+    rm "$cleartext"
+    cryptsetup close "$mapper"
+}
+
 encrypted=$(plug_in btrfs-encrypted-backups 128M)
 if ! cryptsetup isLuks "$encrypted"; then
     path=/srv/btrfs-encrypted-backups
-    echo -n "$passphrase" | cryptsetup luksFormat --batch-mode \
-        --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$encrypted" -
+    open_new_luks "$encrypted"
     uuid=$(cryptsetup luksUUID "$encrypted")
-    echo -n "$passphrase" | cryptsetup open "$encrypted" "$mapper" -
-    # Not /dev/mapper/$mapper: containers share /dev, and another's udev can remove the name
-    # between two of these commands. No udev knows this node.
-    cleartext=/srv/luks-cleartext
-    numbers=$(dmsetup info --columns --noheadings --options major,minor "$mapper")
-    mknod "$cleartext" b "${numbers%%:*}" "${numbers##*:}"
     mkfs.btrfs -q "$cleartext"
     fstab_entry "/dev/mapper/luks-$uuid" "$path" btrfs \
         noauto,nofail,x-udisks-auth,user_subvol_rm_allowed
     owned_by_testuser "$cleartext" "$path"
-    rm "$cleartext"
-    cryptsetup close "$mapper"
+    close_luks
     echo "$uuid" >/srv/luks-uuid
     echo 1 >/srv/luks-available
 fi
@@ -142,4 +153,16 @@ if [ ! -e /srv/multi-device-uuid ]; then
     fstab_entry "UUID=$uuid" "$path" btrfs noauto,nofail,x-udisks-auth
     owned_by_testuser "$first" "$path"
     echo "$uuid" >/srv/multi-device-uuid
+fi
+
+# An encrypted disk image that is left detached, for nbkp to attach.
+if [ ! -e /srv/encrypted-image-uuid ]; then
+    image=/srv/encrypted-image.img
+    truncate -s 32M "$image"
+    device=$(losetup --find --show "$image")
+    open_new_luks "$device"
+    mkfs.ext4 -q -E "root_owner=$(id -u testuser):$(id -g testuser)" "$cleartext"
+    close_luks
+    losetup --detach "$device"
+    cryptsetup luksUUID "$image" >/srv/encrypted-image-uuid
 fi

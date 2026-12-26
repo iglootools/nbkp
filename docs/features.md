@@ -243,7 +243,7 @@ after it. The `engine` of a volume says how:
 
 | `engine` | Mounts | Runs on | Setup guide |
 |---|---|---|---|
-| `udisks` | a drive, encrypted with LUKS or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
+| `udisks` | a drive or a disk image, encrypted with LUKS or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
 | `apfs` | an encrypted APFS volume of a drive | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 | `disk-image` | an encrypted disk image, `.dmg` or `.sparsebundle` | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 
@@ -422,6 +422,7 @@ backup.
 | Several SSH endpoints for one volume, chosen by location or network | `remote` | Experimental |
 | Unlocking and mounting LUKS drives, at the path udisks chooses | `disks` | Production-ready |
 | Mounting drives without encryption, or at a fixed `path` from `/etc/fstab` | `disks` | Experimental |
+| Mounting disk images on Linux, encrypted with LUKS or not | `disks` | Experimental |
 | Unlocking and mounting encrypted APFS volumes and disk images, on macOS | `disks` | Experimental |
 | Secrets from the system keyring | `credentials` | Production-ready |
 | Secrets from a prompt, an environment variable or a command | `credentials` | Experimental |

@@ -194,6 +194,7 @@ class TestVolumeStatusJson:
             "volume": "my-vol",
             "status": "probed",
             "device_present": True,
+            "attached": None,
             "unlocked": True,
             "mounted": True,
         }
@@ -209,6 +210,7 @@ class TestVolumeStatusJson:
             "status": "unreachable",
             "error": "timed out [x]",
             "device_present": None,
+            "attached": None,
             "unlocked": None,
             "mounted": None,
         }

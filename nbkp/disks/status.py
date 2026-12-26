@@ -34,6 +34,11 @@ class MountStatusData(Protocol):
         ...
 
     @property
+    def attached(self) -> bool | None:
+        """Return whether the volume's disk image is attached; None without one."""
+        ...
+
+    @property
     def unlocked(self) -> bool | None:
         """Return whether the volume is unlocked; None when unknown."""
         ...
