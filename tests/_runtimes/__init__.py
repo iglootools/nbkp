@@ -55,6 +55,7 @@ class Capability(StrEnum):
     """What a test can need of the runtime. The value completes "it needs ..."."""
 
     STORAGE_HOST = "a storage host and a bastion, over SSH"
+    REMOTE_ZFS = "ZFS on the storage host"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"

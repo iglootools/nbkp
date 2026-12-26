@@ -298,7 +298,10 @@ It fails when a write was lost, and the sync then fails too (`flush`).
 - **It runs once.** The kernel reports a lost write to one flush only, so a
   retry would succeed.
 - **btrfs and ZFS snapshots need none:** taking one already writes everything to
-  the disk, and fails when it cannot.
+  the disk. When it cannot, btrfs fails. ZFS fails too once it has noticed that
+  the drive is gone, which takes it a few seconds. A snapshot taken before that
+  hangs, whatever the pool's `failmode`, and nbkp
+  [stops waiting for it](#how-each-engine-works) after ten minutes.
 - **On macOS it finds nothing out.** Its `sync` flushes every filesystem and
   always succeeds.
 

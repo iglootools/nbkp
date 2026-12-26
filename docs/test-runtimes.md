@@ -32,16 +32,18 @@ on each pull request, and a merge waits for all of them.
 |---|---|---|---|---|---|
 | `unit` | `tests` | nothing | once, without a runtime |  |  |
 | `integration-fs` | `tests/integration_fs` | nothing | once, without a runtime |  |  |
-| `integration-fs` | `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
-| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
-| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
+| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py`, `tests/integration_fs/test_every_engine.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py`, `tests/integration_fs/test_every_engine.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
+| `integration-remote` | `tests/integration_remote/test_destination_full.py`, `tests/integration_remote/test_drive_pulled_out.py`, `tests/integration_remote/test_zfs.py` | a storage host and a bastion, over SSH; ZFS on the storage host | no | no | **runs** |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
 
 <!-- END TEST MATRIX -->
 
 A test that does not run on a runtime is skipped there, and the skip names what
-is missing: `docker-systemd does not provide: ZFS where nbkp runs`.
+is missing: `docker-systemd does not provide: ZFS where nbkp runs`. The suite
+ends with how many tests the runtime could not run, and which runtime can.
 
 **Local volumes** are on the system nbkp itself runs on, and a Mac has neither
 btrfs, XFS nor ZFS. So the tests of `tests/integration_fs/` that need one run on

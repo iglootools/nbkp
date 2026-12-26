@@ -129,10 +129,10 @@ loop-mounted images, created at startup.
 Within a worker, the `cleanup_remote` fixture clears the shared remote paths
 between tests.
 
-`integration_fs/reflink/` takes local reflink snapshots twice: on the filesystem
-of `tmp_path`, which is APFS on a Mac, and on the storage host's XFS volume. The
-first is skipped where the filesystem has no reflinks, such as ext4 in CI. The
-second always runs, and is the only test of them where nbkp runs on Linux.
+`integration_fs/reflink/` takes local reflink snapshots on the filesystem of
+`tmp_path`, APFS on a Mac, and on the storage host's XFS volume. The first is
+skipped where that filesystem has no reflinks, such as ext4, so CI never tests
+the command nbkp clones files with on macOS.
 
 ### The local volumes container
 

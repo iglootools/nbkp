@@ -4,8 +4,6 @@ Integration tests: the btrfs module on a volume of the machine it runs on.
 They exercise its local (subprocess) code path.
 """
 
-import os
-import shutil
 import subprocess
 from collections.abc import Generator
 from pathlib import Path
@@ -29,21 +27,9 @@ from tests._btrfs_helpers import (
 )
 from tests._runtimes import Capability
 from tests.fixtures.config import rsync_sync
+from tests.integration_fs.btrfs.volume import open_btrfs_directory
 
 pytestmark = pytest.mark.needs(Capability.LOCAL_BTRFS)
-
-# The btrfs mount point — set by the storage host
-BTRFS_MOUNT = os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups")
-
-
-@pytest.fixture(scope="session", autouse=True)
-def btrfs_volume() -> None:
-    """Fail where `--beside-volumes` is given and there is no volume."""
-    if not Path(BTRFS_MOUNT).is_dir():
-        pytest.fail(
-            f"no btrfs volume at {BTRFS_MOUNT}. Run these tests on a storage host, with"
-            " `uv run pytest tests/integration_remote/test_local_volumes.py`",
-        )
 
 
 def _make_btrfs_config(
@@ -76,53 +62,8 @@ def _make_btrfs_config(
 
 @pytest.fixture
 def btrfs_dst() -> Generator[Path]:
-    """
-    Create a destination directory on the btrfs mount.
-
-    Uses a subdirectory of BTRFS_MOUNT to ensure btrfs ops work.
-    """
-    dst = Path(BTRFS_MOUNT) / f"test-{os.getpid()}"
-    dst.mkdir(exist_ok=True)
-    yield dst
-    # Cleanup: delete any snapshot subvolumes first
-    snaps_dir = dst / "snapshots"
-    if snaps_dir.is_dir():
-        for snap in sorted(snaps_dir.iterdir()):
-            subprocess.run(
-                [
-                    "btrfs",
-                    "property",
-                    "set",
-                    str(snap),
-                    "ro",
-                    "false",
-                ],
-                capture_output=True,
-                check=False,
-            )
-            subprocess.run(
-                [
-                    "btrfs",
-                    "subvolume",
-                    "delete",
-                    str(snap),
-                ],
-                capture_output=True,
-                check=False,
-            )
-    staging_sub = dst / "staging"
-    if staging_sub.is_dir():
-        subprocess.run(
-            [
-                "btrfs",
-                "subvolume",
-                "delete",
-                str(staging_sub),
-            ],
-            capture_output=True,
-            check=False,
-        )
-    shutil.rmtree(dst, ignore_errors=True)
+    with open_btrfs_directory() as directory:
+        yield directory
 
 
 @pytest.fixture

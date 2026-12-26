@@ -138,6 +138,7 @@ RUNTIME = Runtime(
     provides=frozenset(
         {
             Capability.STORAGE_HOST,
+            Capability.REMOTE_ZFS,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
             Capability.LOCAL_ZFS,
