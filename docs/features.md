@@ -26,6 +26,9 @@ Which features are proven and which are experimental is in
 - [Outputs](#outputs)
 - [Production Readiness](#production-readiness)
   - [Help Make a Feature Production-Ready](#help-make-a-feature-production-ready)
+- [Rejected Features](#rejected-features)
+  - [MergerFS](#mergerfs)
+  - [SnapRAID](#snapraid)
 - [Testing and QA](#testing-and-qa)
 - [Supported Commands](#supported-commands)
 <!-- tocstop -->
@@ -442,6 +445,56 @@ paths from your configuration.
 A feature becomes production-ready once such reports, or the maintainer's own
 use, show regular runs and a successful restore. The pull request that changes
 its level here links to them.
+
+## Rejected Features
+
+What was considered and decided against, so that nobody has to look into it
+twice. Ideas that are still open are in the
+[high-level priorities](https://github.com/iglootools/nbkp/issues/12), and what
+is missing without having been rejected is in the README's
+[Known Limitations](../README.md#known-limitations).
+
+| Rejected | Why |
+|---|---|
+| Support for [MergerFS](https://trapexit.github.io/mergerfs/latest/) pools | A pool with a missing drive still looks complete: [details](#mergerfs) |
+| Support for [SnapRAID](https://www.snapraid.it/) | It protects drives that are always there, with files that rarely change: [details](#snapraid) |
+| Syncs between two remote servers | One machine holds the credentials and runs the checks: [Non-Goals](../README.md#non-goals) |
+| Bidirectional syncs | A backup is a one-way copy: [Known Limitations](../README.md#known-limitations) |
+| Snapshots with bcachefs or LVM thin | Hard to install for one, hard to read for the other: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
+| Snapshots with NILFS2, or APFS's own | A normal user cannot take them, or not of one volume: [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out) |
+
+### MergerFS
+
+MergerFS shows several drives as one directory. Avoid using such a pool as a
+volume:
+
+- **A missing drive goes unnoticed.** Its files disappear from the pool, while
+  the [sentinels](#volume-safety) may still be there, on another drive. When the
+  pool is a source, rsync then deletes those files from the backup, and only
+  older snapshots keep them. When it is a destination, rsync copies them again
+  to the drives that are left.
+- **The best snapshots do not work through it.** Files cannot be cloned through
+  a pool, nor hard-linked from one of its drives to another.
+- **nbkp could not mount it.** A volume is mounted from one device UUID, and a
+  pool has several.
+
+Instead, make each drive a volume, and split the data between them with one sync
+per directory.
+
+### SnapRAID
+
+SnapRAID computes parity over a set of drives, to rebuild one that fails and to
+repair files that were silently damaged.
+
+- **A backup graph already has complete copies**, each readable without the
+  other drives. A rebuild from parity needs the others.
+- **It expects drives that stay together.** nbkp's come and go, and may be
+  unlocked only for the time of a run.
+- **It is made for large files that rarely change**, and does not keep their
+  permissions or owners.
+
+It can still protect the drives of a media server that nbkp backs up. nbkp needs
+to know nothing about it.
 
 ## Testing and QA
 
