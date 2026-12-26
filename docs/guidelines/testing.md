@@ -131,8 +131,9 @@ between tests.
 
 `integration_fs/reflink/` takes local reflink snapshots on the filesystem of
 `tmp_path`, APFS on a Mac, and on the storage host's XFS volume. The first is
-skipped where that filesystem has no reflinks, such as ext4, so CI never tests
-the command nbkp clones files with on macOS.
+skipped where that filesystem has no reflinks, such as ext4, so on a pull
+request CI does not test the command nbkp clones files with on macOS. Only the
+[weekly macOS run](../continuous-integration.md#the-macos-tests) does.
 
 ### The local volumes container
 

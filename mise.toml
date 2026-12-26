@@ -101,6 +101,13 @@ run = [
   { task = "test-{{usage.suite}}", args = ["--test-runtime", "{{usage.runtime}}"] },
 ]
 
+[tasks.ci-test-integration-fs]
+description = "Install, then run the filesystem tests (the weekly run on macOS)"
+run = [
+  { task = "install" },
+  { task = "test-integration-fs" },
+]
+
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [
