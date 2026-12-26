@@ -409,6 +409,7 @@ backup.
 | `zfs` snapshots | `snapshotengine.zfs` | Experimental |
 | Running nbkp on macOS | all | Production-ready |
 | Running nbkp on Linux | all | Experimental |
+| Running nbkp on Windows, [in WSL2](installation.md#windows-in-wsl2), which the maintainer tests only in CI | all | Experimental |
 | Remote volumes on a Linux server, over a direct SSH connection | `remote` | Production-ready |
 | Bastion hosts (`proxy-jump`, `proxy-jumps`) | `remote` | Experimental |
 | Several SSH endpoints for one volume, chosen by location or network | `remote` | Experimental |
