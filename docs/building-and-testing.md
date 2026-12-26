@@ -178,9 +178,10 @@ On the computer, it deletes:
   such as Colima, run it again with that engine selected.
 - **Untagged images and the containers of build steps are recognized by a
   label**, `io.github.iglootools.project=nbkp`, which each of our Dockerfiles
-  sets first. Those built before the label existed are not found:
-  `docker image prune` and `docker container prune` delete them, along with
-  those of your other projects.
+  sets first. Those built before the label existed are not found, unless you run
+  `mise run clean-computer --unlabeled`. It takes every untagged image that no
+  container uses, and every stopped build container, so other projects' too, but
+  nothing less than an hour old. Add `--dry-run` to look first.
 - **`.venv` stays**: `mise run reinstall` recreates it. So do merged branches
   and their worktrees: `uv run --no-sync iglootools repo prune-branches` deletes
   them.

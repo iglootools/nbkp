@@ -28,7 +28,7 @@ class KeepReason(StrEnum):
 
     RUNNING = auto()
     IN_USE = auto()
-    """Something that is running uses it."""
+    """A container that is kept uses it."""
     RECENT = auto()
     """It may belong to a test run in progress."""
     SHARED = auto()

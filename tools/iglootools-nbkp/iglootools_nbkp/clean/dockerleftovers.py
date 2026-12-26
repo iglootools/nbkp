@@ -40,6 +40,8 @@ _IMAGE = re.compile(
     # The last one is of former versions, as are several that nbkp-test- matches.
     r"nbkp-(test-[\w.-]+|demo-server|local-volumes-test|btrfs-test):[\w.-]+",
 )
+_RANDOM_NAME = re.compile(r"[a-z]+_[a-z]+\d?")
+"""The name Docker gives a container that is created without one."""
 _VOLUMES = (
     REMOTE_BTRFS_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
@@ -57,11 +59,17 @@ _LOOP_DEVICE = re.compile(
 _LIST_LOOPS = "losetup --list --noheadings --output NAME,BACK-FILE"
 
 
-def find_docker_leftovers(now: datetime) -> list[Found]:
-    """List what Docker has of nbkp's. Raises DockerException when it cannot."""
+def find_docker_leftovers(now: datetime, *, unlabeled: bool = False) -> list[Found]:
+    """
+    List what Docker has of nbkp's. Raises DockerException when it cannot.
+
+    With *unlabeled*, also what any project's builds left, which has no name: that of
+    ours from before the label cannot be told from the rest.
+    """
     with closing(dockerlib.from_env()) as client:
         api = client.api
-        containers = classify_containers(api.containers(all=True, size=True), now)
+        listed = api.containers(all=True, size=True)
+        containers = classify_containers(listed, now, unlabeled=unlabeled)
         networks = [
             api.inspect_network(network["Id"])
             for network in api.networks()
@@ -69,36 +77,61 @@ def find_docker_leftovers(now: datetime) -> list[Found]:
         ]
         images = api.images()
         return [
-            *(found for found, _ in containers),
+            *containers,
             *classify_networks(networks, now),
-            *_find_loop_devices(client, [found for found, _ in containers], images),
-            *classify_images(images, _images_in_use(containers)),
+            *_find_loop_devices(client, containers, images),
+            *classify_images(
+                images,
+                images_in_use(listed, containers),
+                now,
+                unlabeled=unlabeled,
+            ),
         ]
 
 
 def classify_containers(
     listed: Sequence[Listed],
     now: datetime,
-) -> list[tuple[Found, str]]:
-    """Return nbkp's containers among those *listed*, each with the ID of its image."""
+    *,
+    unlabeled: bool = False,
+) -> list[Found]:
+    """Return nbkp's containers among those *listed*, and any build's if *unlabeled*."""
     return [
-        (
-            Found(
-                FoundKind.CONTAINER,
-                name,
-                container.get("SizeRw") or 0,
-                _keep_container(container, now),
-            ),
-            container["ImageID"],
+        Found(
+            FoundKind.CONTAINER,
+            name,
+            container.get("SizeRw") or 0,
+            _keep_container(container, now),
         )
         for container in listed
-        for name in (container["Names"][0].removeprefix("/"),)
+        for name in (_container_name(container),)
         if name in _DEMO_CONTAINERS
         or _TEST_NAME.fullmatch(name)
         or _is_labelled(container)
         # testcontainers names none of its containers.
         or _IMAGE.fullmatch(container["Image"])
+        or (unlabeled and _is_build_step(container))
     ]
+
+
+def _container_name(container: Listed) -> str:
+    name: object = container["Names"][0]
+    return str(name).removeprefix("/")
+
+
+def _is_build_step(container: Listed) -> bool:
+    """
+    Tell whether a build left *container*, for any project.
+
+    Strict, as another project's stopped container may hold data: a build gives it no
+    name, and starts a shell in an image it only knows by ID.
+    """
+    return (
+        container["State"] in {"created", "exited", "dead"}
+        and _RANDOM_NAME.fullmatch(_container_name(container)) is not None
+        and str(container["Image"]).startswith("sha256:")
+        and str(container["Command"]).startswith("/bin/sh -c ")
+    )
 
 
 def _keep_container(container: Listed, now: datetime) -> KeepReason | None:
@@ -110,8 +143,14 @@ def _keep_container(container: Listed, now: datetime) -> KeepReason | None:
         return None
 
 
-def _images_in_use(containers: Sequence[tuple[Found, str]]) -> frozenset[str]:
-    return frozenset(image for found, image in containers if found.keep is not None)
+def images_in_use(listed: Sequence[Listed], found: Sequence[Found]) -> frozenset[str]:
+    """Return the IDs of the images of the containers *listed* that stay."""
+    deleted = {each.name for each in found if each.keep is None}
+    return frozenset(
+        container["ImageID"]
+        for container in listed
+        if _container_name(container) not in deleted
+    )
 
 
 def _is_labelled(listed: Listed) -> bool:
@@ -141,27 +180,63 @@ def _keep_network(network: Listed, now: datetime) -> KeepReason | None:
         return None
 
 
-def classify_images(listed: Sequence[Listed], in_use: frozenset[str]) -> list[Found]:
-    """Return nbkp's images among those *listed*, kept when their ID is *in_use*."""
+def classify_images(
+    listed: Sequence[Listed],
+    in_use: frozenset[str],
+    now: datetime,
+    *,
+    unlabeled: bool = False,
+) -> list[Found]:
+    """
+    Return nbkp's images among those *listed*, and any untagged one if *unlabeled*.
+
+    They are kept when their ID is *in_use*.
+    """
     return [
         Found(
             FoundKind.IMAGE,
             name,
             image["Size"],
-            KeepReason.IN_USE if image["Id"] in in_use else None,
+            _keep_image(image, in_use, now),
         )
         for image in listed
-        for name in _names(image)
+        for name in _names(image, unlabeled=unlabeled)
     ]
 
 
-def _names(image: Listed) -> list[str]:
+def _keep_image(
+    image: Listed,
+    in_use: frozenset[str],
+    now: datetime,
+) -> KeepReason | None:
+    if image["Id"] in in_use:
+        return KeepReason.IN_USE
+    # Another project's build may be about to use it.
+    elif _is_unlabeled(image) and is_recent(
+        datetime.fromtimestamp(image["Created"], UTC),
+        now,
+    ):
+        return KeepReason.RECENT
+    else:
+        return None
+
+
+def _is_unlabeled(image: Listed) -> bool:
+    return not (_tags(image) or _is_labelled(image))
+
+
+def _tags(image: Listed) -> list[str]:
+    return [tag for tag in image.get("RepoTags") or () if tag != "<none>:<none>"]
+
+
+def _names(image: Listed, *, unlabeled: bool = False) -> list[str]:
     """Return the names of ours that *image* has, or its ID when it has no name."""
-    tags = [tag for tag in image.get("RepoTags") or () if tag != "<none>:<none>"]
-    if tags:
+    # One pulled by digest has no tag either, but does have a name.
+    is_any_builds = unlabeled and not image.get("RepoDigests")
+    if tags := _tags(image):
         return [tag for tag in tags if _IMAGE.fullmatch(tag)]
     else:
-        return [image["Id"]] if _is_labelled(image) else []
+        return [image["Id"]] if _is_labelled(image) or is_any_builds else []
 
 
 def _find_loop_devices(
@@ -250,7 +325,7 @@ def delete_from_docker(found: Found) -> None:
 
 def _detach(client: dockerlib.DockerClient, device: str) -> None:
     listed = client.api.containers()
-    containers = [found for found, _ in classify_containers(listed, datetime.now(UTC))]
+    containers = classify_containers(listed, datetime.now(UTC))
     images = client.api.images()
     image = _image_to_run(images)
     # Looked up again: a test run may have started meanwhile, and taken the device.
@@ -268,4 +343,5 @@ __all__ = [
     "classify_networks",
     "delete_from_docker",
     "find_docker_leftovers",
+    "images_in_use",
 ]

@@ -16,6 +16,7 @@ from iglootools_nbkp.clean.dockerleftovers import (
     classify_images,
     classify_loop_devices,
     classify_networks,
+    images_in_use,
 )
 from iglootools_nbkp.clean.everything import Deletion, delete_all
 from iglootools_nbkp.clean.found import Found, FoundKind, Inventory, KeepReason
@@ -68,8 +69,7 @@ class TestContainers:
             _container("lucid_volhard"),
             _container("nbkp-test-of-someone"),
         ]
-        found = [found for found, _ in classify_containers(listed, _NOW)]
-        assert _kept(found) == {
+        assert _kept(classify_containers(listed, _NOW)) == {
             "nbkp-demo": None,
             "nbkp-test-95646e8e3fea": None,
             "gracious_elion": None,
@@ -78,13 +78,47 @@ class TestContainers:
 
     @pytest.mark.parametrize("state", ["running", "paused", "restarting"])
     def test_a_running_one_is_kept(self, state: str) -> None:
-        [(found, _)] = classify_containers([_container("nbkp-demo", state)], _NOW)
+        [found] = classify_containers([_container("nbkp-demo", state)], _NOW)
         assert found.keep is KeepReason.RUNNING
 
     def test_a_recent_one_is_kept(self) -> None:
         recent = _container("nbkp-demo", "created", _NOW - timedelta(minutes=5))
-        [(found, _)] = classify_containers([recent], _NOW)
+        [found] = classify_containers([recent], _NOW)
         assert found.keep is KeepReason.RECENT
+
+    def test_unlabeled_adds_only_the_stopped_ones_of_a_build(self) -> None:
+        def step(
+            name: str,
+            state: str = "exited",
+            created: datetime = _OLD,
+            image: str = "sha256:2",
+            command: str = "/bin/sh -c 'apt-get update'",
+        ) -> dict[str, Any]:
+            return {
+                **_container(name, state, created, image=image),
+                "Command": command,
+            }
+
+        listed = [
+            step("lucid_volhard"),
+            step("agitated_wu", "created", _NOW),
+            step("keen_einstein", "running"),
+            step("someones-database"),
+            step("vigorous_wing", image="postgres:18"),
+            step("stoic_einstein", command="postgres"),
+        ]
+        assert classify_containers(listed, _NOW) == []
+        assert _kept(classify_containers(listed, _NOW, unlabeled=True)) == {
+            "lucid_volhard": None,
+            "agitated_wu": KeepReason.RECENT,
+        }
+
+
+def test_an_image_is_in_use_unless_its_container_is_deleted() -> None:
+    listed = [_container("nbkp-demo"), _container("someones-database")]
+    found = classify_containers(listed, _NOW)
+    assert images_in_use(listed[:1], found) == frozenset()
+    assert images_in_use(listed, found) == {"sha256:1"}
 
 
 def test_a_network_is_kept_while_used_or_recent() -> None:
@@ -126,12 +160,42 @@ def test_images_are_told_by_name_or_label_and_kept_while_used() -> None:
             image("sha256:7", "someone/nbkp-test-server:latest"),
         ],
         frozenset({"sha256:1"}),
+        _NOW,
     )
     assert _kept(found) == {
         "nbkp-demo-server:latest": KeepReason.IN_USE,
         "nbkp-btrfs-test:latest": None,
         "nbkp-test-nosystemd:latest": None,
         "sha256:4": None,
+    }
+
+
+def test_unlabeled_adds_the_images_without_a_name() -> None:
+    def image(
+        image_id: str,
+        created: datetime = _OLD,
+        **names: list[str],
+    ) -> dict[str, Any]:
+        return {
+            "Id": image_id,
+            "Created": int(created.timestamp()),
+            "Size": 7,
+            **names,
+        }
+
+    listed = [
+        image("sha256:1"),
+        image("sha256:2", _NOW),
+        image("sha256:3"),
+        image("sha256:4", RepoTags=["debian:13.8"]),
+        image("sha256:5", RepoDigests=["debian@sha256:5"]),
+    ]
+    in_use = frozenset({"sha256:3"})
+    assert classify_images(listed, in_use, _NOW) == []
+    assert _kept(classify_images(listed, in_use, _NOW, unlabeled=True)) == {
+        "sha256:1": None,
+        "sha256:2": KeepReason.RECENT,
+        "sha256:3": KeepReason.IN_USE,
     }
 
 

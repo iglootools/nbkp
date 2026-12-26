@@ -48,7 +48,7 @@ def format_kept(found: Found) -> str:
             command = f"{_STOP_COMMANDS[found.kind]} {shlex.quote(found.name)}"
             why = f"it is running. If nothing uses it: '{command}'"
         case KeepReason.IN_USE:
-            why = "something that is running uses it"
+            why = "a container uses it"
         case KeepReason.RECENT:
             why = "it is less than an hour old, so a test run may be using it"
         case KeepReason.SHARED:
