@@ -155,9 +155,9 @@ mise run clean --everything
 - **`mise run clean`** deletes what comes back by itself: build artifacts,
   caches and bytecode.
 - **`--everything`** does the same in every worktree, then deletes what
-  development left on the computer. It lists it all, with sizes, and asks first.
-  What it deletes can be slow to get back: the VMs are created and provisioned
-  again, and the images rebuilt.
+  development left on the computer. It does not ask: `--dry-run` lists it all,
+  with sizes. What it deletes can be slow to get back: the VMs are created and
+  provisioned again, and the images rebuilt.
 
 On the computer, it deletes:
 
