@@ -198,7 +198,7 @@ def _matches_cleartext_mapper(
 @dataclass(frozen=True)
 class _RuntimeState:
     device_present: bool | None
-    luks_unlocked: bool | None
+    unlocked: bool | None
     mounted: bool | None
     cleartext_device: str | None
     effective_path: str | None
@@ -244,9 +244,7 @@ def _probe_runtime_state(
     mount_known = can_findmnt and luks_known and mountpoint_known
     return _RuntimeState(
         device_present=device_present,
-        luks_unlocked=(cleartext_device is not None)
-        if encrypted and luks_known
-        else None,
+        unlocked=(cleartext_device is not None) if encrypted and luks_known else None,
         mounted=(effective_path is not None) if mount_known else None,
         cleartext_device=cleartext_device,
         effective_path=effective_path,
@@ -292,7 +290,7 @@ def _probe_mountpoint(
 def _observed_state(obs: MountObservation) -> _RuntimeState:
     return _RuntimeState(
         device_present=obs.device_present,
-        luks_unlocked=obs.luks_unlocked,
+        unlocked=obs.unlocked,
         mounted=obs.mounted,
         cleartext_device=obs.cleartext_device,
         effective_path=obs.effective_path,
@@ -334,7 +332,7 @@ def check_mount_capabilities(
         fstab_target=fstab[1].target if fstab[1] is not None else None,
         fstab_source=fstab[1].source if fstab[1] is not None else None,
         device_present=state.device_present,
-        luks_unlocked=state.luks_unlocked,
+        unlocked=state.unlocked,
         mounted=state.mounted,
         cleartext_device=state.cleartext_device,
         effective_path=state.effective_path,

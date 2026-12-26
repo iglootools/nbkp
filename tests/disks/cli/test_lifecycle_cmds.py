@@ -112,7 +112,7 @@ def _failed_mount(
         failure_reason=reason,
         failure=LifecycleFailure(step=step, exit_code=1, message=message),
         device_present=True,
-        luks_unlocked=False,
+        unlocked=False,
     )
 
 
@@ -217,7 +217,7 @@ class TestMount:
 
         assert exit_code == 0, output
         [entry] = json.loads(output)
-        assert (entry["luks_unlocked"], entry["mounted"]) == (True, True)
+        assert (entry["unlocked"], entry["mounted"]) == (True, True)
         assert _udisks_steps(run) == ["unlock", "mount"]
         [unlock] = [c for c in run.calls if c.cmd[:2] == ["udisksctl", "unlock"]]
         assert unlock.stdin == "secret"
@@ -252,7 +252,7 @@ class TestMount:
             "volume": "enc",
             "status": "probed",
             "device_present": True,
-            "luks_unlocked": False,
+            "unlocked": False,
             "mounted": None,
             "failure_reason": "unlock-failed",
             "detail": "unlock failed (exit 1): bad key",
@@ -300,10 +300,10 @@ class TestUmount:
 
         assert exit_code == 1
         [entry] = json.loads(output)
-        assert (entry["luks_unlocked"], entry["mounted"]) == (True, False)
+        assert (entry["unlocked"], entry["mounted"]) == (True, False)
         assert entry["failure_reason"] == "lock-failed"
         assert entry["detail"] == "lock failed (exit 1): busy"
-        assert entry["warning"] == "LUKS container still unlocked, manual lock needed"
+        assert entry["warning"] == "volume still unlocked, manual lock needed"
 
     def test_polkit_refusal_suggests_setup_auth(self) -> None:
         run = _mounted_drive(

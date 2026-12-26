@@ -69,15 +69,15 @@ def _plan(
     )
 
 
-_LOCKED = MountCapabilities(device_present=True, luks_unlocked=False, mounted=False)
+_LOCKED = MountCapabilities(device_present=True, unlocked=False, mounted=False)
 _UNLOCKED_ONLY = MountCapabilities(
     device_present=True,
-    luks_unlocked=True,
+    unlocked=True,
     mounted=False,
 )
 _MOUNTED = MountCapabilities(
     device_present=True,
-    luks_unlocked=True,
+    unlocked=True,
     mounted=True,
     effective_path="/mnt/enc",
 )

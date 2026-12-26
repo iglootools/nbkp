@@ -169,7 +169,7 @@ class TestLuksLifecycle:
             remote_encrypted_volume,
             result.failure,
         )
-        assert result.luks_unlocked is True
+        assert result.unlocked is True
         assert result.mounted is True
 
         try:
@@ -423,7 +423,7 @@ class TestMountObservations:
             assert slug in observations
             obs = observations[slug]
             assert obs.device_present is True
-            assert obs.luks_unlocked is True
+            assert obs.unlocked is True
             assert obs.mounted is True
         finally:
             umount_volumes(config, resolved)
@@ -504,7 +504,7 @@ class TestManagedMount:
             assert slug in observations
             obs = observations[slug]
             assert obs.device_present is True
-            assert obs.luks_unlocked is True
+            assert obs.unlocked is True
             assert obs.mounted is True
 
     @pytest.mark.usefixtures("luks_uuid")

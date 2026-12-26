@@ -61,10 +61,10 @@ class TestMountResultSeverityDefaultStrictness:
             is Severity.ERROR
         )
 
-    def test_udisks_not_available_is_error(self) -> None:
+    def test_tool_not_available_is_error(self) -> None:
         assert (
             mount_result_severity(
-                _result(success=False, reason=MountFailureKind.UDISKS_NOT_AVAILABLE),
+                _result(success=False, reason=MountFailureKind.TOOL_NOT_AVAILABLE),
             )
             is Severity.ERROR
         )
