@@ -29,7 +29,7 @@ ${{ line }}
 #   - Pre-flight checks, run for every sync before any sync starts:
 #       inactive (expected, transient): volume sentinels (.nbkp-vol), endpoint
 #         sentinels (.nbkp-src/.nbkp-dst), unreachable hosts
-#       broken (infrastructure): rsync presence and version (GNU rsync 3.0+, no
+#       broken (infrastructure): rsync presence and version (GNU rsync 3.1+, no
 #         openrsync), snapshot tools (btrfs, stat, findmnt, readlink, ls, ln,
 #         mkdir, rm, cp, zfs), btrfs filesystem / user_subvol_rm_allowed / staging
 #         subvolume, FAT/exFAT rejection for hard links, a filesystem that can clone
@@ -164,10 +164,10 @@ case "$NBKP_PROGRESS" in
 esac
 
 # --- Helpers ---
-# GNU rsync >= 3.0 (openrsync rejected); $1 is the output of `rsync --version`.
+# GNU rsync >= 3.1 (openrsync rejected); $1 is the output of `rsync --version`.
 nbkp_rsync_version_ok() {
     case "$1" in
-        *openrsync*) return 1;;
+        *openrsync*|*"version 3.0."*) return 1;;
         *"version "[3-9].*|*"version "[1-9][0-9].*) return 0;;
         *) return 1;;
     esac

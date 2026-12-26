@@ -29,12 +29,14 @@ from nbkp.mountengine.results import (
     UmountFailureKind,
     UmountResult,
 )
+from nbkp.mountengine.udisks.checks import probe_mount_tools
 from nbkp.mountengine.udisks.lifecycle import (
     mount_volume,
     run_udisks,
     umount_volume,
 )
 from nbkp.remote.connection_lost import ConnectionLostError
+from tests import every_host
 from tests.fakes import FakeCommandRunner, completed
 
 _ENC_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
@@ -96,6 +98,30 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
 
 
 _LOOKUP_ERROR = "Error looking up object for device /dev/disk/by-uuid/" + _ENC_UUID
+
+
+def test_preflight_looks_for_every_program_the_engine_runs() -> None:
+    """One it does not look for fails in the middle of a run instead of before it."""
+    vol = _encrypted_vol()
+    mount = vol.mount
+    assert isinstance(mount, UdisksMountConfig)
+    run = (
+        FakeCommandRunner()
+        .on("lsblk", returns=[_LOCKED, _UNLOCKED])
+        .on("findmnt", returns=[_NOT_MOUNTED, _mounted_at("/mnt/encrypted")])
+    )
+    assert _mount(vol, run).success
+    assert umount_volume(vol, mount, {}, run=run, sleep=lambda _: None).success
+    steps = _udisks_steps(run)
+    looked_for: set[str] = set()
+
+    def which(program: str) -> str:
+        looked_for.add(program)
+        return f"/usr/bin/{program}"
+
+    probe_mount_tools(vol, {}, run=FakeCommandRunner(), which=which)
+    assert steps == ["unlock", "mount", "unmount", "lock"]
+    assert {cmd[0] for cmd in run.commands} - every_host.PROGRAMS <= looked_for
 
 
 class TestRunUdisks:

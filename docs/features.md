@@ -305,11 +305,12 @@ place: volumes are reachable, tools are installed at the right version, and
 filesystem capabilities match the configured snapshot mode.
 
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
-- **Rsync verification**: checks rsync is installed and version is 3.0+ (rejects
+- **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
 - **Programs of command, git, GitHub, rclone and database syncs**: checks that
-  they are installed on the host. A missing one, or a missing rsync, blocks only
-  the syncs that need it
+  they are installed on the host, and that git, rclone and the dump tools are
+  recent enough. A missing or too old one, or a missing rsync, blocks only the
+  syncs that need it
 - **Services that syncs depend on**: checks that a git server, GitHub, cloud
   storage or a database server answers, or runs a command of yours for a command
   sync (`available-when`), and skips the sync when it does not

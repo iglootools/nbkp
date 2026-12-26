@@ -1,8 +1,46 @@
 # Preflight Conventions
 
-What a change to the preflight checks, or to the config schema they validate,
-must update. Read it before adding a preflight error or warning kind, or a
-config field a check validates.
+What preflight must check, and what a change to its checks, or to the config
+schema they validate, must update. Read it before running a command, or using an
+option, that nbkp did not use on a host before, and before adding a preflight
+error or warning kind, or a config field a check validates.
+
+<!-- toc -->
+**On this page**
+
+- [Check all that a run needs of a host](#check-all-that-a-run-needs-of-a-host)
+- [Update every place a preflight error reaches](#update-every-place-a-preflight-error-reaches)
+<!-- tocstop -->
+
+## Check all that a run needs of a host
+
+Whatever part of nbkp needs something of a host, preflight checks it before the
+run starts. That holds for a new engine, and as much for a new command, or a new
+option of one, in code that exists:
+
+- **Every program,** also one that only a shell script runs. The basic tools of
+  a Unix system, listed in `tests/every_host.py`, are taken for granted.
+- **The oldest version that has every option nbkp uses.** Find it by running an
+  old one, or in the tool's changelog, and compare it with the one on the host.
+  When every supported system ships a newer one, say so in the pull request
+  instead.
+- **What a package only recommends,** such as `polkitd` for Debian's udisks2, is
+  named in the fix that preflight prints.
+- **Services, permissions and filesystem features** the program depends on, such
+  as a running `udisksd` or `zfs allow`.
+- **A probe that looks for a file** knows where each documented system puts it.
+  Run it in a container of each one, with and without the package.
+- **No failure reads as inactive** unless something is only absent or out of
+  reach. An inactive sync is skipped, and the run still succeeds.
+
+**Why:** what preflight does not know of fails in the middle of a backup, or
+skips it without a word. A missing `udevadm` made nbkp skip the backups of a
+local drive without an error, and an old git could sign in with the user's own
+password.
+
+**Checked by:** `test-unit`, for the programs of the udisks engine outside its
+scripts, of the snapshot engines, and of the scripts of the sync engines.
+**Not checked:** judgement.
 
 ## Update every place a preflight error reaches
 
@@ -16,7 +54,7 @@ own case renders an empty or generic fix and nothing else fails.
 
 **Checked by:** `test-unit`. **Not checked:** judgement.
 
-- **Troubleshoot output** (`nbkp/preflight/output/remediation.py`): add a `case`
+- **Troubleshoot output** (`nbkp/preflight/output/remediation/`): add a `case`
   in the per-layer fix printer, with actionable remediation text. Fix printers
   are pure rendering: a fix that needs a probed or generated fact (like the
   discovered cleartext mapper or the polkit rule) gets it from

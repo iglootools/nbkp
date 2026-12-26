@@ -56,7 +56,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
         "ssh authentication or host key verification failed"
     ),
     SshEndpointErrorKind.RSYNC_NOT_FOUND: "rsync not found",
-    SshEndpointErrorKind.RSYNC_TOO_OLD: "rsync too old (3.0+ required)",
+    SshEndpointErrorKind.RSYNC_TOO_OLD: "rsync too old (3.1+ required)",
     SshEndpointErrorKind.BTRFS_NOT_FOUND: "btrfs not found",
     SshEndpointErrorKind.ZFS_NOT_FOUND: "zfs not found",
     SshEndpointErrorKind.STAT_NOT_FOUND: "stat not found",
@@ -64,6 +64,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.UDISKSCTL_NOT_FOUND: "udisksctl not found",
     SshEndpointErrorKind.UDISKSD_NOT_RUNNING: "udisksd (udisks2 daemon) not running",
     SshEndpointErrorKind.LSBLK_NOT_FOUND: "lsblk not found",
+    SshEndpointErrorKind.UDEVADM_NOT_FOUND: "udevadm not found",
     SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
         "diskutil not found: the volume's mount engine needs macOS"
     ),

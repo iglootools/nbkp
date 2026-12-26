@@ -969,8 +969,8 @@ Checks include:
     `troubleshoot` show the drop, not only the cascade it leaves on the syncs.
   - Any other exception during the probe is a bug, and propagates instead of
     being reported as an unreachable host.
-- **Rsync availability** — rsync must be installed, in version 3.0 or later.
-  macOS `openrsync` is rejected.
+- **Rsync availability** — rsync must be installed, in version 3.1 or later, the
+  first with `--info=progress2`. macOS `openrsync` is rejected.
   - **Tool errors apply to localhost too.** A remote host's errors cascade to
     its volumes (`SSH_ENDPOINT_INACTIVE`). The orchestrator's own errors mark
     every sync with a side on it `ENDPOINT_HOST_ERRORS`, since localhost is
@@ -1003,7 +1003,7 @@ Checks include:
     `check` and `troubleshoot` show the warning, with the command that sets the
     flag again, but the sync still runs.
 - **Mount infrastructure** — For volumes with mount config:
-  - `udisksctl`, a running `udisksd` daemon, `lsblk` and `findmnt`;
+  - `udisksctl`, a running `udisksd` daemon, `lsblk`, `findmnt` and `udevadm`;
   - the `50-nbkp.rules` polkit rule;
   - for a volume with a declared `path`, an `/etc/fstab` entry whose mountpoint
     is that path *and* whose device spec designates the volume's device:
@@ -1052,7 +1052,7 @@ exit code:
 |---|---|---|
 | **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
 | **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
-| **rsync, or another engine's program or credential, missing** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
+| **rsync, or another engine's program or credential, missing or too old** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
 | **Host out of reach when umounting** | Not fatal | Fatal |
@@ -1342,7 +1342,7 @@ It follows the same run structure as `nbkp run`:
    generated `<sync>_preflight` function that classifies it:
    - *inactive*, checked first: a missing `.nbkp-vol`, `.nbkp-src` or
      `.nbkp-dst`, or an unreachable host;
-   - *no tool*: rsync missing, older than 3.0 or openrsync. Checked last, since
+   - *no tool*: rsync missing, older than 3.1 or openrsync. Checked last, since
      it skips that sync alone;
    - *broken*: missing snapshot tools, a wrong filesystem, a missing
      `user_subvol_rm_allowed`, staging not a subvolume, FAT/exFAT under hard
@@ -1456,6 +1456,10 @@ endpoints, `mirror.sh`. A script rather than a command per repository: over SSH,
 several round trips for each of a few hundred repositories would take minutes.
 It travels as an argument of `sh`, so the host needs nothing but `git`.
 
+- **Which git.** 2.9 or later. nbkp gives an empty `credential.helper` to leave
+  the user's own helpers out, which an older git ignores: it could then sign in
+  with the user's password instead of the configured one. Preflight gives a sync
+  with an older git `ENGINE_TOOL_UNAVAILABLE`.
 - **New or known.** A repository without a mirror is cloned with `--mirror`, and
   one with a mirror is fetched with `--prune`, which also takes rewritten
   branches. A fetch does not follow a change of default branch, so the script
@@ -1532,8 +1536,9 @@ from GitHub's API.
 ### rclone Syncs
 
 An rclone sync (`type: rclone`) runs `rclone sync` on the host that holds its
-endpoint, through a script (`transfer.sh`). It is tested with rclone 1.60, the
-version in Debian 13, and with a current one.
+endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
+`--links`, which preflight checks. It is tested with 1.60, the version in Debian
+13, and with a current one.
 
 - **rclone owns the accounts.** nbkp passes the password of its configuration
   file in `RCLONE_CONFIG_PASS`, and rclone never prompts
@@ -1754,8 +1759,9 @@ does on their system.
 | `test -w <path>` | Directory writability |
 | `test -L <path>` | Tell an absent `latest` from an unreadable one, once `readlink` failed |
 | `test -e /dev/disk/by-uuid/<UUID>` | Drive detection (mount management) |
-| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
-| `rsync --version` | Rsync version check (>= 3.0, reject macOS openrsync) |
+| `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
+| `git --version`, `rclone --version` | Version check on the hosts of git, GitHub and rclone syncs (git >= 2.9, rclone >= 1.46) |
+| `rsync --version` | Rsync version check (>= 3.1, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
 | `zfs list -H -o name,snapdir <staging>` | Find the dataset at `staging/`, and whether its `.zfs` directory is hidden |

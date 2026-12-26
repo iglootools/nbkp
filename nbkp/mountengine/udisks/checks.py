@@ -35,6 +35,7 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 _BTRFS_MODULE_PROBE = (
     "ls /usr/lib/*/udisks2/modules/libudisks2_btrfs.so "
     "/usr/lib/udisks2/modules/libudisks2_btrfs.so "
+    "/usr/lib64/udisks2/modules/libudisks2_btrfs.so "
     "/usr/libexec/udisks2/modules/libudisks2_btrfs.so 2>/dev/null | grep -q ."
 )
 
@@ -63,6 +64,7 @@ def probe_mount_tools(
     has_udisksctl = available("udisksctl")
     has_findmnt = available("findmnt")
     has_lsblk = available("lsblk")
+    has_udevadm = available("udevadm")
     udisksd_running = (
         run(
             ["udisksctl", "status"],
@@ -89,6 +91,7 @@ def probe_mount_tools(
         has_btrfs_module=has_btrfs_module,
         has_findmnt=has_findmnt,
         has_lsblk=has_lsblk,
+        has_udevadm=has_udevadm,
     )
 
 

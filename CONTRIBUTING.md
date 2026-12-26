@@ -28,9 +28,9 @@ can help without writing code: use one on your own data, and report how it went.
 
 This project follows the shared
 [iglootools guidelines](https://github.com/iglootools/common/tree/main/guidelines).
-[docs/guidelines/README.md](docs/guidelines/README.md) records where it deviates
-from them, the rules it adds, the checklists to run for specific kinds of
-change, and the conventions for particular areas of the code. Contributors
+[docs/guidelines/README.md](docs/guidelines/README.md) lists, for each part of
+the system, the document with the rules nbkp adds, where it deviates from the
+shared ones, and the checklists for specific kinds of change. Contributors
 follow the iglootools
 [code of conduct](https://github.com/iglootools/.github/blob/main/CODE_OF_CONDUCT.md);
 report vulnerabilities as the

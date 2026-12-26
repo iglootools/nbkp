@@ -70,7 +70,12 @@ from nbkp.preflight.status.ssh import (
     SshEndpointStatus,
     SshEndpointToolNeeds,
 )
-from nbkp.preflight.status.sync import ServiceDiagnostics, SyncStatus, missing_programs
+from nbkp.preflight.status.sync import (
+    ServiceDiagnostics,
+    SyncStatus,
+    missing_programs,
+    outdated_programs,
+)
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
 from nbkp.preflight.volume_checks import (
     observe_ssh_endpoint,
@@ -87,6 +92,7 @@ from nbkp.remote.resolution import (
 from nbkp.syncengine.engines import (
     check_service,
     has_service_check,
+    minimum_versions,
     required_programs,
 )
 
@@ -440,6 +446,7 @@ def _check_volume_ssh_endpoint(
         resolved_endpoints=resolved_endpoints,
         mount_engines=_mount_engines_on(config, vol_slugs),
         programs=_programs_on(config, vol_slugs, syncs),
+        versioned_programs=_versioned_programs_on(config, vol_slugs, syncs),
         run=host.run,
         which=host.which,
     )
@@ -509,6 +516,21 @@ def _programs_on(
             program
             for sync in _syncs_on(config, vol_slugs, syncs)
             for program in required_programs(sync, config)
+        ),
+    )
+
+
+def _versioned_programs_on(
+    config: Config,
+    vol_slugs: list[str],
+    syncs: Mapping[str, SyncConfig],
+) -> tuple[str, ...]:
+    """Return those of the programs above whose version matters to some sync."""
+    return tuple(
+        dict.fromkeys(
+            program
+            for sync in _syncs_on(config, vol_slugs, syncs)
+            for program in minimum_versions(sync)
         ),
     )
 
@@ -879,9 +901,10 @@ def _check_service(
         if retrieve is not None
         else ()
     )
-    runnable = all(ep.active for ep in endpoints) and not missing_programs(
-        required_programs(sync, config),
-        endpoints,
+    runnable = (
+        all(ep.active for ep in endpoints)
+        and not missing_programs(required_programs(sync, config), endpoints)
+        and not outdated_programs(minimum_versions(sync), endpoints)
     )
     return (
         ServiceDiagnostics(
@@ -944,6 +967,7 @@ def _sync_statuses(
             ),
             selected_syncs=syncs,
             programs=required_programs(sync, config),
+            minimum_versions=minimum_versions(sync),
             dry_run=dry_run,
             service=services.get(slug),
         )

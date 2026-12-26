@@ -5,6 +5,7 @@ from nbkp.config import (
     Config,
     GithubService,
     GithubSyncConfig,
+    GitSyncConfig,
     LocalVolume,
     SnapshotsConfig,
     SyncEndpoint,
@@ -41,6 +42,7 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     localhost_status,
     nas_status,
 )
+from nbkp.syncengine.versions import OutdatedProgram
 
 # btrfs-not-detected and tools-missing keep the destination volume's errors empty
 # although its SSH endpoint has tool errors, so the destination endpoint shows its own
@@ -211,11 +213,13 @@ RSYNC_TOO_OLD = Scenario(
     syncs=(sync_from_laptop("rsync-too-old", "dst-rsync-old"),),
 )
 
-# localhost with lsblk missing while a mount-managed volume is configured
-# (LSBLK_NOT_FOUND).  Localhost errors do not cascade to the volume; the
-# syncs on it carry SyncErrorKind.ENDPOINT_HOST_ERRORS instead.
-_LOCALHOST_LSBLK_MISSING_SSH = localhost_status(
-    mount_tools=UDISKS_TOOLS.model_copy(update={"has_lsblk": False}),
+# localhost with lsblk and udevadm missing (LSBLK_NOT_FOUND, UDEVADM_NOT_FOUND)
+# while a mount-managed volume is configured.  Localhost errors do not cascade to the
+# volume; the syncs on it carry SyncErrorKind.ENDPOINT_HOST_ERRORS instead.
+_LOCALHOST_UDISKS_TOOLS_MISSING_SSH = localhost_status(
+    mount_tools=UDISKS_TOOLS.model_copy(
+        update={"has_lsblk": False, "has_udevadm": False},
+    ),
     needs=MOUNT_NEEDS,
 )
 
@@ -229,7 +233,7 @@ def _host_tool_errors_statuses(
     usb14 = volume_status(
         config,
         "usb-14",
-        _LOCALHOST_LSBLK_MISSING_SSH,
+        _LOCALHOST_UDISKS_TOOLS_MISSING_SSH,
         healthy_caps(),
     )
     return ScenarioStatuses(
@@ -303,6 +307,60 @@ PROGRAM_MISSING = Scenario(
             slug="program-missing",
             destination="dst-program-missing",
             command=["pg_dumpall", "--file={destination}/all.sql"],
+        ),
+    ),
+)
+
+
+_LOCALHOST_PROGRAM_TOO_OLD_SSH = localhost_status(
+    host_tools=HOST_TOOLS.model_copy(update={"program_versions": {"git": (2, 7, 4)}}),
+)
+
+
+def _program_too_old_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.ENGINE_TOOL_UNAVAILABLE (Layer 4): git is there, but too old.
+    usb22 = volume_status(
+        config,
+        "usb-22",
+        _LOCALHOST_PROGRAM_TOO_OLD_SSH,
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(usb22,),
+        syncs=(
+            SyncStatus(
+                slug="program-too-old",
+                config=config.syncs["program-too-old"],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    "dst-program-too-old",
+                    usb22,
+                ),
+                errors=[SyncErrorKind.ENGINE_TOOL_UNAVAILABLE],
+                outdated_programs=(
+                    OutdatedProgram(
+                        name="git",
+                        version="2.7.4",
+                        minimum_version="2.9",
+                    ),
+                ),
+            ),
+        ),
+    )
+
+
+PROGRAM_TOO_OLD = Scenario(
+    statuses=_program_too_old_statuses,
+    volumes=(LocalVolume(slug="usb-22", path="/mnt/usb-22"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-program-too-old", volume="usb-22"),),
+    syncs=(
+        GitSyncConfig(
+            slug="program-too-old",
+            destination="dst-program-too-old",
+            repositories=["https://git.example.com/notes.git"],
         ),
     ),
 )

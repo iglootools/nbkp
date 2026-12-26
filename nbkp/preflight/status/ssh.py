@@ -1,6 +1,7 @@
 """Layer 1 — SSH endpoint: reachability and host tool availability."""
 
 import enum
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from nbkp.config import MountEngineName, SnapshotEngine
 from nbkp.disks import MountToolCapabilities
+from nbkp.syncengine.versions import Version
 
 
 class SshEndpointErrorKind(enum.StrEnum):
@@ -43,6 +45,7 @@ class SshEndpointErrorKind(enum.StrEnum):
     UDISKSCTL_NOT_FOUND = enum.auto()
     UDISKSD_NOT_RUNNING = enum.auto()
     LSBLK_NOT_FOUND = enum.auto()
+    UDEVADM_NOT_FOUND = enum.auto()
 
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
@@ -116,6 +119,9 @@ class HostToolCapabilities(BaseModel):
     has_zfs: bool = False
     missing_programs: tuple[str, ...] = ()
     """The programs that syncs on this host say they need, and that it lacks."""
+    program_versions: Mapping[str, Version] = {}
+    """The versions of the programs that some sync needs a recent one of. One whose
+    version could not be read is left out."""
 
 
 class SshEndpointDiagnostics(BaseModel):
@@ -315,9 +321,10 @@ def _udisks_tool_errors(
     Return the errors for the udisks tools a host lacks.
 
     A host whose drives udisks mounts needs ``udisksctl`` + a running ``udisksd`` (for
-    unlock/mount/lock), ``findmnt`` (mountpoint discovery), and ``lsblk``
-    (cleartext-device discovery).  The udisks btrfs module that btrfs-backed
-    drives want is a warning (see ``_ssh_endpoint_warnings``).
+    unlock/mount/lock), ``findmnt`` (mountpoint discovery), ``lsblk``
+    (cleartext-device discovery), and ``udevadm`` (waiting for udev).  The udisks
+    btrfs module that btrfs-backed drives want is a warning (see
+    ``_ssh_endpoint_warnings``).
     """
     return [
         *(
@@ -344,6 +351,11 @@ def _udisks_tool_errors(
         *(
             [SshEndpointErrorKind.LSBLK_NOT_FOUND]
             if mount_tools.has_lsblk is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
+            if mount_tools.has_udevadm is False
             else []
         ),
     ]

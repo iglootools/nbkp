@@ -17,7 +17,7 @@ first config and run it.
 
 - Python 3.15 (installed for you by `uv tool install` if your system lacks it —
   see below)
-- rsync 3.0+ (macOS ships with openrsync which is not supported — install GNU
+- rsync 3.1+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
 - `btrfs-progs` (only if using btrfs snapshots)
 - `zfsutils-linux` or your distribution's equivalent (only if using ZFS
@@ -25,10 +25,10 @@ first config and run it.
   `PATH`: `sudo ln -s /usr/sbin/zfs /usr/local/bin/zfs`
 - `xfsprogs` (only if using reflink snapshots on XFS), so that preflight can
   tell whether the filesystem supports them
-- git and ssh (only for git and GitHub syncs), on the host that holds their
+- git 2.9+ and ssh (only for git and GitHub syncs), on the host that holds their
   destination
-- [rclone](https://rclone.org/install/) (only for rclone syncs), on the host
-  that holds their endpoint
+- [rclone](https://rclone.org/install/) 1.46+ (only for rclone syncs), on the
+  host that holds their endpoint
 - The dump tools of your databases (only for database syncs), on the host that
   holds their destination: see
   [Database Sync](./config-reference.md#syncsslug--database-sync)

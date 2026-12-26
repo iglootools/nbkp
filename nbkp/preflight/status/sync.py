@@ -18,9 +18,14 @@ from nbkp.preflight.status.endpoint import (
     DestinationEndpointStatus,
     SourceEndpointStatus,
 )
-from nbkp.preflight.status.ssh import ENGINE_TOOL_ERRORS, INACTIVE_SSH_ERRORS
+from nbkp.preflight.status.ssh import (
+    ENGINE_TOOL_ERRORS,
+    INACTIVE_SSH_ERRORS,
+    HostToolCapabilities,
+)
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
+from nbkp.syncengine.versions import OutdatedProgram, Version, outdated
 
 
 class SyncErrorKind(enum.StrEnum):
@@ -130,7 +135,9 @@ class SyncStatus(BaseModel):
     ``/dev/null`` (no snapshot yet).
     """
     missing_programs: tuple[str, ...] = ()
-    """The programs a command sync needs that its host lacks."""
+    """The programs it needs that its host lacks."""
+    outdated_programs: tuple[OutdatedProgram, ...] = ()
+    """The programs it needs that its host has in too old a version."""
     missing_credentials: tuple[str, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
@@ -213,6 +220,7 @@ class SyncStatus(BaseModel):
         selected_syncs: Mapping[str, SyncConfig],
         *,
         programs: Sequence[str],
+        minimum_versions: Mapping[str, Version],
         dry_run: bool,
         service: ServiceDiagnostics | None = None,
     ) -> SyncStatus:
@@ -222,11 +230,14 @@ class SyncStatus(BaseModel):
         A disabled sync gets only ``DISABLED``. *selected_syncs* are the syncs of this
         run: only one of them can replace a source ``latest`` that points to
         ``/dev/null``, and under *dry_run* not even that. *programs* are those the
-        sync needs on its host, and *service* is what checking its needs outside the
-        volumes found, if it has any.
+        sync needs on its host, and *minimum_versions* the oldest version of those where
+        it matters. *service* is what checking its needs outside the volumes found, if
+        it has any.
         """
         dst_diag = dst_ep_status.diagnostics if dst_ep_status is not None else None
-        missing = missing_programs(programs, _present(src_ep_status, dst_ep_status))
+        endpoints = _present(src_ep_status, dst_ep_status)
+        missing = missing_programs(programs, endpoints)
+        too_old = outdated_programs(minimum_versions, endpoints)
         return SyncStatus(
             slug=sync.slug,
             config=sync,
@@ -235,7 +246,11 @@ class SyncStatus(BaseModel):
             errors=(
                 [
                     *_host_errors(sync, src_ep_status, dst_ep_status),
-                    *([SyncErrorKind.ENGINE_TOOL_UNAVAILABLE] if missing else []),
+                    *(
+                        [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
+                        if missing or too_old
+                        else []
+                    ),
                     *(service.errors if service is not None else []),
                     *_sync_errors(
                         sync,
@@ -262,6 +277,7 @@ class SyncStatus(BaseModel):
                 dst_diag.latest.snapshot if dst_diag and dst_diag.latest else None
             ),
             missing_programs=missing,
+            outdated_programs=too_old,
             missing_credentials=(
                 service.missing_credentials if service is not None else ()
             ),
@@ -286,11 +302,29 @@ def missing_programs(
 
     None when its host was not probed: the errors that kept it from being say so.
     """
-    probed = [
-        ep.volume_status.ssh_endpoint_status.diagnostics.host_tools for ep in endpoints
-    ]
-    missing = {p for tools in probed if tools for p in tools.missing_programs}
+    missing = {p for tools in _host_tools(endpoints) for p in tools.missing_programs}
     return tuple(p for p in programs if p in missing)
+
+
+def outdated_programs(
+    minimum_versions: Mapping[str, Version],
+    endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
+) -> tuple[OutdatedProgram, ...]:
+    """Return the programs that the sync's host has, but older than it needs."""
+    return outdated(
+        minimum_versions,
+        [tools.program_versions for tools in _host_tools(endpoints)],
+    )
+
+
+def _host_tools(
+    endpoints: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
+) -> list[HostToolCapabilities]:
+    """Return what the hosts of *endpoints* have, for those that were probed."""
+    probed = (
+        ep.volume_status.ssh_endpoint_status.diagnostics.host_tools for ep in endpoints
+    )
+    return [tools for tools in probed if tools is not None]
 
 
 def _host_errors(

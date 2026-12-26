@@ -1818,6 +1818,33 @@ class TestPreflightParity:
             'nbkp_rsync_version_ok "$(rsync --version 2>/dev/null || true)"' in script
         )
 
+    @pytest.mark.parametrize(
+        ("version", "accepted"),
+        [
+            ("rsync  version 2.6.9  protocol version 29", False),
+            ("rsync  version 3.0.9  protocol version 30", False),
+            ("rsync  version 3.1.0  protocol version 31", True),
+            ("rsync  version 3.4.1  protocol version 32", True),
+            ("rsync  version 10.0.0  protocol version 40", True),
+            ("openrsync: protocol version 29\nrsync version 2.6.9 compatible", False),
+            ("", False),
+        ],
+    )
+    def test_rsync_versions_accepted(self, version: str, *, accepted: bool) -> None:
+        script = generate_script(
+            _local_to_local_config(),
+            _OPTIONS,
+            now=_NOW,
+            resolved_endpoints={},
+        )
+        start = script.index("nbkp_rsync_version_ok() {")
+        function = script[start : script.index("\n}\n", start) + 3]
+        result = subprocess.run(
+            ["bash", "-c", f'{function}nbkp_rsync_version_ok "$1"', "bash", version],
+            check=False,
+        )
+        assert (result.returncode == 0) is accepted
+
     def test_btrfs_destination_checks(self) -> None:
         script = generate_script(
             _btrfs_config(),

@@ -16,10 +16,14 @@ from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
+from nbkp.syncengine.versions import Version
 
 _PACKAGE = "nbkp.syncengine.rclone"
 
 PROGRAM = "rclone"
+
+MINIMUM_VERSION: Version = (1, 46)
+"""The first rclone with ``--links``."""
 
 _PASSWORD_VARIABLE = "RCLONE_CONFIG_PASS"  # noqa: S105 -- a variable name
 

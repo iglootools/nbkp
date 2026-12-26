@@ -15,6 +15,7 @@ existing one runs. How the existing ones work is in
   - [Mount without root](#mount-without-root)
 - [Code](#code)
   - [Update every place a mount engine reaches](#update-every-place-a-mount-engine-reaches)
+  - [Have preflight check all that an engine needs of its host](#have-preflight-check-all-that-an-engine-needs-of-its-host)
 - [Tests](#tests)
   - [Test an engine on a real volume](#test-an-engine-on-a-real-volume)
 - [Documents](#documents)
@@ -97,6 +98,25 @@ new preflight error follows
 instead of before it.
 
 **Checked by:** `lint-types`, less the import contract and the config reference.
+
+### Have preflight check all that an engine needs of its host
+
+Follow
+[Check all that a run needs of a host](../../nbkp/preflight/guidelines.md#check-all-that-a-run-needs-of-a-host)
+when you add an engine, and again when an existing one runs a new command or a
+new option of one:
+
+- **Its programs** are probed by its `probe_mount_tools`, and each has an
+  `SshEndpointErrorKind`.
+- **Its failures** are mapped by `_mount_lifecycle_failure_error`. A
+  `MountFailureKind` it leaves out becomes "not mounted", and the syncs are
+  skipped without a failure.
+
+**Why:** the type checker only sees that preflight knows the engine, not what
+the engine runs.
+
+**Checked by:** `test-unit`, that preflight looks for every program the udisks
+engine runs, except inside scripts. **Not checked:** judgement.
 
 ## Tests
 

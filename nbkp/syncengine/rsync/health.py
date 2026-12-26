@@ -6,7 +6,8 @@ from nbkp.config import Volume
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
-_MIN_RSYNC_VERSION = (3, 0, 0)
+# The first one with --info, which shows the progress of a run.
+_MIN_RSYNC_VERSION = (3, 1, 0)
 
 _GNU_RSYNC_RE = re.compile(r"rsync\s+version\s+(\d+)\.(\d+)\.(\d+)")
 
@@ -31,7 +32,7 @@ def check_rsync_version(
     run: VolumeCommandRunner = run_on_volume,
 ) -> bool:
     """
-    Return whether *volume*'s host has rsync 3.0.0 or later.
+    Return whether *volume*'s host has rsync 3.1.0 or later.
 
     openrsync, and output :func:`parse_rsync_version` cannot parse, count as too old.
     """

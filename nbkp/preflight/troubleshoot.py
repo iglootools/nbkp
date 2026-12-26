@@ -183,6 +183,7 @@ def _sync_issues(
             severity_for_error(error, strictness),
             sync=ss.config,
             missing_programs=ss.missing_programs,
+            outdated_programs=ss.outdated_programs,
             missing_credentials=ss.missing_credentials,
             service_refusal=ss.service_refusal,
         )

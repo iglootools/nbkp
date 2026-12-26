@@ -378,6 +378,11 @@ def _polkit_rules_missing_fix(
             "Required so udisks authorizes unlock/mount/unmount/lock without an"
             " interactive prompt (nbkp runs over SSH / in inactive sessions).",
         ),
+        format_line(
+            FIX,
+            "polkit itself must be installed, or udisks refuses every action:",
+        ),
+        format_command("sudo apt install polkitd", STEP),
         *(
             [
                 format_line(FIX, block.install_hint),

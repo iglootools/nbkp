@@ -322,10 +322,17 @@ class TestObserveRemoteVolume:
         )
         resolved = resolve_all_endpoints(config)
 
-        ssh_diag = observe_ssh_endpoint(remote_backup_volume, resolved)
+        programs = ("git", "rclone")
+        ssh_diag = observe_ssh_endpoint(
+            remote_backup_volume,
+            resolved,
+            programs=programs,
+            versioned_programs=programs,
+        )
         assert ssh_diag.host_tools is not None
         assert ssh_diag.host_tools.has_rsync is True
         assert ssh_diag.host_tools.rsync_version_ok is True
+        assert ssh_diag.host_tools.program_versions.keys() == {*programs}
         assert ssh_diag.host_tools.has_stat is True
 
         diag = observe_volume(

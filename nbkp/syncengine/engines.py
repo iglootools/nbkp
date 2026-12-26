@@ -1,5 +1,7 @@
 """What nbkp asks of an engine before a run, whichever engine it is."""
 
+from collections.abc import Mapping
+
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
@@ -17,9 +19,11 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror
+from nbkp.syncengine.git.repositories import MINIMUM_GIT_VERSION
 from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
+from nbkp.syncengine.versions import Version
 
 
 def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
@@ -41,6 +45,22 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
             return database.required_programs(sync, config)
         case RsyncSyncConfig():
             return ()
+
+
+def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
+    """
+    Return the oldest version that can run *sync*, of the programs where it matters.
+
+    None for rsync, as above, nor for a command, whose needs only its author knows. The
+    dump tools have to be as recent as the server, which ``check.sh`` compares.
+    """
+    match sync:
+        case GitSyncConfig() | GithubSyncConfig():
+            return {"git": MINIMUM_GIT_VERSION}
+        case RcloneSyncConfig():
+            return {rclone.PROGRAM: rclone.MINIMUM_VERSION}
+        case CommandSyncConfig() | DatabaseSyncConfig() | RsyncSyncConfig():
+            return dict[str, Version]()
 
 
 def required_extra(sync: BaseSyncConfig) -> str | None:

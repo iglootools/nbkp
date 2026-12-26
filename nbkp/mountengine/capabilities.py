@@ -23,6 +23,7 @@ class MountToolCapabilities(BaseModel):
     has_btrfs_module: bool | None = None
     has_findmnt: bool | None = None
     has_lsblk: bool | None = None
+    has_udevadm: bool | None = None
 
     has_diskutil: bool | None = None
     macos_version: str | None = None
