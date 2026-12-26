@@ -56,6 +56,7 @@ from nbkp.config.protocol.volume import (
     RemoteVolume,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.snapshotengine.engines import describe
 
@@ -164,7 +165,8 @@ can only have `udisks`, its default:
 |---|---|---|
 | `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | Linux |
 | `apfs` | an APFS volume of a drive, encrypted or not | macOS |
-| `disk-image` | a disk image, encrypted or not | macOS |"""
+| `disk-image` | a disk image, encrypted or not | macOS |
+| `veracrypt` | a VeraCrypt volume in a file | macOS |"""
 
 _UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
@@ -822,6 +824,7 @@ def _volumes_section() -> str:
         ),
         _table_section("`mount` with `engine: apfs`", ApfsMountConfig),
         _table_section("`mount` with `engine: disk-image`", DiskImageMountConfig),
+        _table_section("`mount` with `engine: veracrypt`", VeraCryptMountConfig),
         _table_section(
             "`encryption` — LUKS Encryption Config",
             LuksEncryptionConfig,

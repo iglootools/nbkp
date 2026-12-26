@@ -76,6 +76,8 @@ changing an engine for macOS.
 
 - **Create every image the test uses,** in its own temporary directory, and
   eject it even when the test fails. Never name a volume of the developer.
+- **Install VeraCrypt for its tests,** as
+  [Usage](../usage.md#a-veracrypt-volume) says. They are skipped without it.
 - **Never run a command that can open a dialog,**
   [as in nbkp itself](mount-engines.md#never-wait-for-somebody): the test would
   wait for an answer, on the developer's screen.

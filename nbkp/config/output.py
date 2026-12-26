@@ -38,6 +38,7 @@ from nbkp.config.protocol.volume import (
     DiskImageMountConfig,
     MountConfig,
     UdisksMountConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.kebab import kebab
 
@@ -148,6 +149,8 @@ def format_mount_summary(mount: MountConfig | None) -> str:
             return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
         case DiskImageMountConfig():
             return f"image:{PurePath(mount.image).name}"
+        case VeraCryptMountConfig():
+            return f"image:{PurePath(mount.image).name} veracrypt"
 
 
 def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:

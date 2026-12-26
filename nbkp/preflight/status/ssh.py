@@ -55,6 +55,11 @@ class SshEndpointErrorKind(enum.StrEnum):
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
 
+    # Needed when any volume on this Mac uses the veracrypt mount engine
+    VERACRYPT_NOT_FOUND = enum.auto()
+    VERACRYPT_WITHOUT_FUSE_T = enum.auto()
+    VERACRYPT_TOO_OLD = enum.auto()
+
 
 INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
     {
@@ -309,6 +314,11 @@ def _ssh_mount_tool_errors(
             return _udisks_tool_errors(mount_tools)
         case "apfs" | "disk-image":
             return _macos_tool_errors(mount_tools)
+        case "veracrypt":
+            return [
+                *_macos_tool_errors(mount_tools),
+                *_veracrypt_errors(mount_tools),
+            ]
         case _:
             assert_never(engine)
 
@@ -324,6 +334,26 @@ def _macos_tool_errors(
             return [SshEndpointErrorKind.MACOS_TOO_OLD]
         case _:
             return []
+
+
+def _veracrypt_errors(
+    mount_tools: MountToolCapabilities,
+) -> list[SshEndpointErrorKind]:
+    """Return why VeraCrypt cannot open volumes on this Mac."""
+    if mount_tools.has_veracrypt is False:
+        return [SshEndpointErrorKind.VERACRYPT_NOT_FOUND]
+    return [
+        *(
+            [SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T]
+            if mount_tools.veracrypt_uses_fuse_t is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.VERACRYPT_TOO_OLD]
+            if mount_tools.veracrypt_supported is False
+            else []
+        ),
+    ]
 
 
 def _udisks_tool_errors(

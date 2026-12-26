@@ -9,6 +9,7 @@ from nbkp.config import (
     ApfsMountConfig,
     DiskImageMountConfig,
     LocalVolume,
+    VeraCryptMountConfig,
     Volume,
 )
 from nbkp.credentials import CredentialFn
@@ -52,7 +53,9 @@ class FakeMac:
         return [
             cmd
             for cmd in self.commands.commands
-            if cmd[0] not in {"test", "hdiutil"} and cmd[:2] != ["diskutil", "info"]
+            if cmd[0] not in {"test", "hdiutil"}
+            and cmd[:2] != ["diskutil", "info"]
+            and "--list" not in cmd
         ]
 
 
@@ -61,7 +64,7 @@ def plist(content: Mapping[str, object]) -> subprocess.CompletedProcess[str]:
 
 
 def macos_volume(
-    mount: ApfsMountConfig | DiskImageMountConfig,
+    mount: ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig,
     path: str | None = None,
 ) -> LocalVolume:
     return LocalVolume(slug="docs", path=path, mount=mount)

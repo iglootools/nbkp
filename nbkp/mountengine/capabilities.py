@@ -34,6 +34,13 @@ class MountToolCapabilities(BaseModel):
     macos_supported: bool | None = None
     """Whether that version has every command the macOS engines run."""
 
+    has_veracrypt: bool | None = None
+    veracrypt_uses_fuse_t: bool | None = None
+    """Whether it is the build that uses FUSE-T, and FUSE-T is there."""
+    veracrypt_version: str | None = None
+    veracrypt_supported: bool | None = None
+    """Whether that version is recent enough."""
+
 
 class MountCapabilities(BaseModel):
     """

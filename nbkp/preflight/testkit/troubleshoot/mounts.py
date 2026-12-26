@@ -10,6 +10,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
 from nbkp.preflight import (
@@ -41,6 +42,7 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     MACOS_TOOLS,
     MOUNT_NEEDS,
     UDISKS_TOOLS,
+    VERACRYPT_NEEDS,
     localhost_status,
 )
 
@@ -567,5 +569,56 @@ VERACRYPT_UNLOCK_FAILED = _unmounted_volume_scenario(
         ),
         sentinel_exists=False,
     ),
+    VolumeErrorKind.UNLOCK_FAILED,
+)
+
+
+def _veracrypt_image(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        mount=VeraCryptMountConfig(
+            image="/Users/user/Images/photos.hc",
+            passphrase_id="veracrypt",  # noqa: S106 -- an id, not a passphrase
+            pim=600,
+        ),
+    )
+
+
+# A Mac without VeraCrypt (VERACRYPT_NOT_FOUND).
+VERACRYPT_MISSING = _unmounted_volume_scenario(
+    "veracrypt-missing",
+    _veracrypt_image("veracrypt-missing"),
+    localhost_status(
+        mount_tools=MACOS_TOOLS.model_copy(update={"has_veracrypt": False}),
+        needs=VERACRYPT_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+# The build for macFUSE, of an old version.
+VERACRYPT_UNSUPPORTED = _unmounted_volume_scenario(
+    "veracrypt-unsupported",
+    _veracrypt_image("veracrypt-unsupported"),
+    localhost_status(
+        mount_tools=MACOS_TOOLS.model_copy(
+            update={
+                "has_veracrypt": True,
+                "veracrypt_uses_fuse_t": False,
+                "veracrypt_version": "1.26.7",
+                "veracrypt_supported": False,
+            },
+        ),
+        needs=VERACRYPT_NEEDS,
+    ),
+    _failed_mount_caps("/Volumes/photos", MountFailureKind.MOUNT_FAILED),
+    VolumeErrorKind.MOUNT_FAILED,
+)
+
+VERACRYPT_IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "veracrypt-image-unlock-failed",
+    _veracrypt_image("veracrypt-image-unlock-failed"),
+    localhost_status(mount_tools=MACOS_TOOLS, needs=VERACRYPT_NEEDS),
+    _failed_mount_caps("/Volumes/photos", MountFailureKind.UNLOCK_FAILED),
     VolumeErrorKind.UNLOCK_FAILED,
 )

@@ -300,7 +300,8 @@ prefetch passphrases → unlock → mount → … syncs … → unmount → lock
 - **An engine does the work.** Each way of mounting is an engine, which the
   volume names: `udisks` for the drives and disk images of a Linux host, `apfs`
   for an APFS volume and `disk-image` for a disk image, both on the Mac that
-  runs nbkp. Each takes encrypted volumes and others.
+  runs nbkp. Each takes encrypted volumes and others. `veracrypt` is for a
+  VeraCrypt volume in a file on that Mac.
 - **Identity is the UUID of the device,** so the right drive is used wherever it
   ends up mounted. A disk image is found by its path and, on Linux, must also
   hold the UUID that the volume names. A VeraCrypt volume has no UUID: its

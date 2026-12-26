@@ -124,10 +124,10 @@ It replaces the shell scripts you'd normally maintain, adding:
 - **Structured output** — human-readable for convenience and JSON output for
   scripting and automation
 - **Drives unlocked and mounted for you** — LUKS, VeraCrypt and plain drives and
-  disk images on Linux, APFS volumes and disk images on macOS, encrypted or not.
-  nbkp unlocks and mounts them before the syncs, with passphrases from the
-  keyring of your laptop, and afterward leaves them as it found them. It
-  encrypts nothing itself — see
+  disk images on Linux, APFS volumes, disk images and VeraCrypt files on macOS,
+  encrypted or not. nbkp unlocks and mounts them before the syncs, with
+  passphrases from the keyring of your laptop, and afterward leaves them as it
+  found them. It encrypts nothing itself — see
   [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption).
 - **Easy setup** — run everything from your laptop. A server needs only the
   standard tools its syncs use, such as `rsync` and `btrfs`

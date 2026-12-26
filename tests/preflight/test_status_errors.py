@@ -172,6 +172,42 @@ class TestSshEndpointErrors:
         )
         assert status.errors == errors
 
+    @pytest.mark.parametrize(
+        ("found", "errors"),
+        [
+            ({"has_veracrypt": False}, [SshEndpointErrorKind.VERACRYPT_NOT_FOUND]),
+            (
+                {"veracrypt_uses_fuse_t": False, "veracrypt_supported": False},
+                [
+                    SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T,
+                    SshEndpointErrorKind.VERACRYPT_TOO_OLD,
+                ],
+            ),
+            (
+                {"macos_supported": False, "has_veracrypt": False},
+                [
+                    SshEndpointErrorKind.MACOS_TOO_OLD,
+                    SshEndpointErrorKind.VERACRYPT_NOT_FOUND,
+                ],
+            ),
+            ({"veracrypt_uses_fuse_t": True, "veracrypt_supported": True}, []),
+        ],
+    )
+    def test_the_veracrypt_engine_needs_veracrypt_with_fuse_t(
+        self,
+        found: dict[str, bool],
+        errors: list[SshEndpointErrorKind],
+    ) -> None:
+        tools = {"has_diskutil": True, "macos_supported": True, "has_veracrypt": True}
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities.model_validate(tools | found),
+            ),
+            SshEndpointToolNeeds(mount_engines=frozenset({"veracrypt"})),
+        )
+        assert status.errors == errors
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(

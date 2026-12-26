@@ -447,6 +447,7 @@ is particular to a system stays in the engine for it:
 | `udisks` | the drives and disk images of a Linux host, encrypted with LUKS or VeraCrypt, or not | [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) (`udisksctl`), authorized by polkit |
 | `apfs` | an APFS volume, encrypted or not, on the Mac that runs nbkp | `diskutil` |
 | `disk-image` | a disk image, encrypted or not, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
+| `veracrypt` | a VeraCrypt volume in a file, on the Mac that runs nbkp | VeraCrypt, then `diskutil` and `hdiutil` |
 
 None of them uses `sudo`. The user names the engine, rather than nbkp guessing
 it from the system: the engines do not take the same fields, and a config then
@@ -836,16 +837,16 @@ differs comes before that:
 
 #### Mounting on macOS
 
-`apfs` and `disk-image` differ in how a volume is found, unlocked and locked:
+The engines differ in how a volume is found, unlocked and locked:
 
-| | `apfs` | `disk-image` |
-|---|---|---|
-| Found by | the UUID of the volume | the path of the image |
-| Unlock | `diskutil apfs unlockVolume` | attach the image |
-| Lock | `diskutil apfs lockVolume` | eject the disk of the image |
-| Without encryption | only mounted and unmounted | attached and ejected too |
+| | `apfs` | `disk-image` | `veracrypt` |
+|---|---|---|---|
+| Found by | the UUID of the volume | the path of the image | the path of the file |
+| Unlock | `diskutil apfs unlockVolume` | attach the image | open it with VeraCrypt |
+| Lock | `diskutil apfs lockVolume` | eject the disk of the image | close it with VeraCrypt |
+| Without encryption | only mounted and unmounted | attached and ejected too | does not exist |
 
-All the rest is shared (`mountengine/macos.py`): both mount and unmount with
+All the rest is shared (`mountengine/macos.py`): they all mount and unmount with
 `diskutil`.
 
 - **They work on the local Mac only.** The config refuses them on a remote
@@ -877,6 +878,33 @@ it is unmounted. Two consequences:
 - A volume found unlocked but not mounted ends up locked after a run, where
   [`restore`](#leaving-volumes-as-they-were-found) would leave it unlocked.
 
+##### VeraCrypt on macOS
+
+macOS cannot open a VeraCrypt volume, so nbkp runs VeraCrypt, whose app is also
+a command. Through FUSE, VeraCrypt shows the decrypted volume as a disk image,
+which macOS attaches. nbkp has it stop there (`--filesystem=none`), and mounts
+that image with `diskutil` like any other.
+
+- **Only the build for FUSE-T is supported.** The other one needs macFUSE, a
+  kernel extension, which takes a lower security setting and a restart to allow.
+  FUSE-T is an ordinary program.
+- **Drives are not supported.** VeraCrypt must read the drive itself, which only
+  root may do on macOS. A file belongs to its user.
+- **Every question is answered in advance.** VeraCrypt would otherwise ask for a
+  PIM, for key files and whether to protect a hidden volume. The password goes
+  through stdin.
+- **What is open comes from two lists.** `VeraCrypt --list` links the path of
+  the file to a device, and `hdiutil info` that device to the volume it holds:
+  with APFS, that is on a disk of its own.
+- **`VeraCrypt --list` fails when nothing is open,** with a message in the
+  user's language. nbkp takes it for that only when macOS has no image of
+  VeraCrypt either, so that a volume left open by a real failure is reported.
+- **Preflight looks at VeraCrypt without starting it:** whether it is there, for
+  which FUSE it was built, and its version. Without its FUSE library it cannot
+  start.
+- **It is run by its full path,** as a scheduled run does not have
+  `/usr/local/bin` in its `PATH`.
+
 ##### macOS never asks for a passphrase
 
 A run must not depend on somebody being there: only the keyring may ask
@@ -885,7 +913,7 @@ macOS commands open a dialog when they lack a passphrase, and wait for the
 answer without end. Even one that only reads does so: `diskutil image info` on
 an encrypted image opens it, and so asks for its passphrase.
 
-Hence these rules, for every command of the two engines:
+Hence these rules, for every command of these engines:
 
 - **The passphrase is always on stdin,** with the option that makes the command
   read it there. A wrong one is then a plain error. It is not tried again.
@@ -894,7 +922,7 @@ Hence these rules, for every command of the two engines:
   otherwise ask for the passphrase.
 - **A check never opens a volume.** The state of an image comes from
   `hdiutil info`, which lists the attached images, and that of an APFS volume
-  from `diskutil info`.
+  from `diskutil info`. VeraCrypt lists the volumes it has open.
 - **stdin is never the terminal,** also for a command that needs nothing.
 - **Every command has a time limit:** 30 seconds to read a state, and 5 minutes
   to change one, since macOS may check a filesystem before it mounts it. A
@@ -904,9 +932,13 @@ Hence these rules, for every command of the two engines:
 **Checked by:** the unit tests, whose fake Mac refuses a command without a time
 limit or without stdin.
 
-One dialog is out of nbkp's hands: macOS asks for the passphrase itself when an
-encrypted drive is **plugged in**. nbkp does not wait for it, and the dialog can
-be closed.
+Two dialogs are out of nbkp's hands:
+
+- macOS asks for the passphrase itself when an encrypted drive is
+  **plugged in**. nbkp does not wait for it, and the dialog can be closed.
+- macOS asks **once whether VeraCrypt may access network volumes**, as FUSE-T
+  works over a network protocol. Until somebody answers, opening the volume
+  waits, up to its time limit.
 
 #### Why keyring as the default credential provider
 
@@ -2020,9 +2052,9 @@ A VeraCrypt volume is unlocked with these instead of `udisksctl unlock`:
 | `readlink -f <device>` | Find the kernel's name of the device, which udisks names it by |
 | `sh -c <script> sh 180` | Send the D-Bus messages given on stdin, one of which holds the passphrase, to udisks through `systemd-stdio-bridge`, and print the answer |
 
-With `apfs` and `disk-image`, on macOS, each command runs through a small `sh`
-script that [stops it](#macos-never-asks-for-a-passphrase) when it takes too
-long:
+With `apfs`, `disk-image` and `veracrypt`, on macOS, each command runs through a
+small `sh` script that [stops it](#macos-never-asks-for-a-passphrase) when it
+takes too long:
 
 | Command | Purpose |
 |---|---|
@@ -2035,6 +2067,16 @@ long:
 | `diskutil unmount <device>` | Unmount it |
 | `diskutil apfs lockVolume <device>` | Lock an APFS volume |
 | `diskutil eject <disk>` | Detach a disk image, which locks an encrypted one |
+
+A VeraCrypt volume is opened and closed with these. `VeraCrypt` stands for the
+full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
+
+| Command | Purpose |
+|---|---|
+| `test -x`, `grep -q libfuse-t` and `plutil` on VeraCrypt, `test -e` on the library of FUSE-T | Check that VeraCrypt is the right build, and recent enough |
+| `test -e <image>`, `VeraCrypt --list`, then `hdiutil info -plist` | Read the state of the volume |
+| `VeraCrypt --stdin --filesystem=none --pim=<pim> --keyfiles= --protect-hidden=no --mount <image>` | Open it without mounting it (password on stdin) |
+| `VeraCrypt --dismount <image>` | Close it, once unmounted |
 
 ### SSH transport
 

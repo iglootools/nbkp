@@ -29,6 +29,7 @@ from nbkp.config import (
     SshEndpoint,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
     passphrase_env_var,
 )
 from nbkp.disks import TCRYPT_CONF, cleartext_mapper_name, container_device
@@ -132,6 +133,10 @@ UDISKSD_DETAILS = dedent("""\
     Start it: sudo systemctl enable --now udisks2
     On headless hosts ensure dbus and udisksd are up
     Check: systemctl status udisks2""")
+
+VERACRYPT_INSTALL = dedent("""\
+    brew install macos-fuse-t/homebrew-cask/fuse-t
+    brew install --cask veracrypt-fuse-t""")
 
 LSBLK_DETAILS = dedent("""\
     Needed to discover the unlocked device of encrypted volumes.
@@ -491,7 +496,7 @@ def _user_subvol_rm_persistence(
             ]
         case UdisksMountConfig() as mount:
             return _udisks_persistence(vol, mount, path, ctx)
-        case ApfsMountConfig() | DiskImageMountConfig():
+        case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             # macOS has no btrfs.
             return []
         case _:

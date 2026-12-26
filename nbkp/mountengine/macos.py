@@ -51,8 +51,6 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 OLDEST_SUPPORTED_MACOS = 26
 """The first macOS whose ``diskutil`` attaches disk images."""
 
-_TOOL = "diskutil"
-
 # Long enough for macOS to check a filesystem that was not unmounted cleanly, which it
 # does before mounting it.
 _CHANGE_TIMEOUT_S = 300
@@ -317,8 +315,18 @@ def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
     )
 
 
+def _missing_tool(command: str, returncode: int) -> str | None:
+    """Return the program that *command* runs, when there is no such program."""
+    return (
+        PurePath(command.partition(" ")[0]).name
+        if returncode == _COMMAND_NOT_FOUND
+        else None
+    )
+
+
 def _step_failure(
     step: LifecycleStep,
+    cmd: list[str],
     result: subprocess.CompletedProcess[str],
 ) -> LifecycleFailure:
     # diskutil prints some of its errors on stdout.
@@ -327,7 +335,7 @@ def _step_failure(
         exit_code=result.returncode,
         message=(result.stderr.strip() or result.stdout.strip()),
         timed_out=True if result.returncode in _STOPPED else None,
-        tool=_TOOL if result.returncode == _COMMAND_NOT_FOUND else None,
+        tool=_missing_tool(cmd[0], result.returncode),
     )
 
 
@@ -337,7 +345,7 @@ def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
         exit_code=error.returncode,
         message=error.stderr,
         timed_out=True if error.returncode in _STOPPED else None,
-        tool=_TOOL if error.returncode == _COMMAND_NOT_FOUND else None,
+        tool=_missing_tool(error.command, error.returncode),
     )
 
 
@@ -373,7 +381,7 @@ def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
 
 @dataclass(frozen=True)
 class MacosEngine:
-    """Opens, mounts, unmounts and closes *target* with ``diskutil``."""
+    """Opens and closes *target*, and mounts and unmounts it with ``diskutil``."""
 
     target: MacosTarget
     sleep: Callable[[float], None] = time.sleep
@@ -476,12 +484,13 @@ class MacosEngine:
             if passphrase_id is not None
             else (LifecycleStep.ATTACH, MountFailureKind.ATTACH_FAILED)
         )
+        command = self.target.open_command()
         result = run(
-            self.target.open_command(),
+            command,
             stdin=passphrase,
             timeout_s=_CHANGE_TIMEOUT_S,
         )
-        failure = _step_failure(step, result)
+        failure = _step_failure(step, command, result)
         if result.returncode != 0:
             return (
                 _without_passphrase_id(closed)
@@ -518,12 +527,10 @@ class MacosEngine:
             unlocked=state.unlocked,
         )
         if state.mountpoint is None and state.device is not None:
-            result = run(
-                build_mount_command(state.device, volume.path),
-                timeout_s=_CHANGE_TIMEOUT_S,
-            )
+            command = build_mount_command(state.device, volume.path)
+            result = run(command, timeout_s=_CHANGE_TIMEOUT_S)
             if result.returncode != 0:
-                failure = _step_failure(LifecycleStep.MOUNT, result)
+                failure = _step_failure(LifecycleStep.MOUNT, command, result)
                 return replace(
                     opened,
                     success=False,
@@ -646,7 +653,7 @@ class MacosEngine:
             sleep=self.sleep,
         )
         result = attempts(lambda: run(cmd, timeout_s=_CHANGE_TIMEOUT_S))
-        return _step_failure(step, result) if result.returncode != 0 else None
+        return _step_failure(step, cmd, result) if result.returncode != 0 else None
 
     def check(
         self,

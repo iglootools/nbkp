@@ -4,7 +4,7 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
@@ -76,6 +76,17 @@ _UUID_PATTERN = (
 
 # A UUID on a GPT disk, and the disk's id and the partition's number on an MBR one.
 _PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
+
+
+def _expand_image(v: str) -> str:
+    image = Path(v).expanduser()
+    if not image.is_absolute():
+        raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
+    return str(image)
+
+
+# The path of an image on this machine.
+_LocalImage = Annotated[str, AfterValidator(_expand_image)]
 
 
 class BaseMountConfig(ConfigModel):
@@ -205,7 +216,7 @@ class DiskImageMountConfig(BaseMountConfig):
         default="disk-image",
         description="Mounts a disk image, on macOS",
     )
-    image: str = Field(
+    image: _LocalImage = Field(
         ...,
         min_length=1,
         description=(
@@ -227,14 +238,6 @@ class DiskImageMountConfig(BaseMountConfig):
         """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.passphrase_id
 
-    @field_validator("image")
-    @classmethod
-    def _expand_image(cls, v: str) -> str:
-        image = Path(v).expanduser()
-        if not image.is_absolute():
-            raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
-        return str(image)
-
     @model_validator(mode="after")
     def _require_supported_image(self) -> Self:
         # diskutil refuses to attach an encrypted one: "Operation not supported".
@@ -246,17 +249,47 @@ class DiskImageMountConfig(BaseMountConfig):
         return self
 
 
-type MountEngineName = Literal["udisks", "apfs", "disk-image"]
+class VeraCryptMountConfig(BaseMountConfig):
+    """A VeraCrypt volume in a file on this Mac, opened with VeraCrypt."""
+
+    engine: Literal["veracrypt"] = Field(
+        default="veracrypt",
+        description="Mounts a VeraCrypt volume in a file, on macOS",
+    )
+    image: _LocalImage = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Absolute path to the file that is the volume."
+            " `~` is expanded to the user's home directory."
+        ),
+    )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the password",
+    )
+    pim: int | None = Field(default=None, ge=1, le=_MAX_PIM, description=_PIM)
+
+    @property
+    def unlock_passphrase_id(self) -> str | None:
+        """Return the id of the password that unlocks it."""
+        return self.passphrase_id
+
+
+type MountEngineName = Literal["udisks", "apfs", "disk-image", "veracrypt"]
 """The way nbkp mounts a volume: the ``engine`` of its mount config."""
 
-MountConfig = UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig
+MountConfig = (
+    UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig
+)
 """How nbkp mounts a volume: one model per mount engine."""
 
 
 def image_of(mount: MountConfig) -> str | None:
     """Return the path of the disk image *mount* mounts, ``None`` for a drive."""
     match mount:
-        case DiskImageMountConfig() | UdisksMountConfig():
+        case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
             return mount.image
         case ApfsMountConfig():
             return None

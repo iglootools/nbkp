@@ -15,10 +15,16 @@ from nbkp.config import (
     RemoteVolume,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
     image_of,
 )
 from nbkp.config.output import host_label
-from nbkp.disks import TCRYPT_CONF, build_attach_command
+from nbkp.disks import (
+    TCRYPT_CONF,
+    VERACRYPT,
+    build_attach_command,
+    build_open_options,
+)
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
@@ -111,7 +117,7 @@ def _device_not_present_fix(mount: MountConfig | None) -> Lines:
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
-        case DiskImageMountConfig():
+        case DiskImageMountConfig() | VeraCryptMountConfig():
             return _image_not_found_fix(mount)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
@@ -411,8 +417,31 @@ def _unlock_by_hand(
                     STEP,
                 ),
             ]
+        case VeraCryptMountConfig(pim=pim):
+            return [
+                *_wrong_pim(pim),
+                by_hand,
+                format_command(shlex.join(_veracrypt_by_hand(mount)), STEP),
+            ]
         case _:
             assert_never(mount)
+
+
+def _wrong_pim(pim: int | None) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "The error is the same when the PIM is wrong. The config ",
+            f"has pim: {pim}" if pim is not None else "has none",
+            ", and must have the one the volume was created with, if any.",
+        ),
+    ]
+
+
+def _veracrypt_by_hand(mount: VeraCryptMountConfig) -> list[str]:
+    """Return the command that opens and mounts it, asking for the password."""
+    options = build_open_options(mount.pim)
+    return [VERACRYPT, "--text", *options, "--mount", mount.image]
 
 
 def _unlock_veracrypt_by_hand(
@@ -428,12 +457,7 @@ def _unlock_veracrypt_by_hand(
     """
     pim_option = ["--veracrypt-pim", str(pim)] if pim is not None else []
     return [
-        format_line(
-            FIX,
-            "The error is the same when the PIM is wrong. The config ",
-            f"has pim: {pim}" if pim is not None else "has none",
-            ", and must have the one the volume was created with, if any.",
-        ),
+        *_wrong_pim(pim),
         format_line(
             FIX,
             "It is also the same for a volume whose key derivation is Argon2id, which"
@@ -479,6 +503,8 @@ def _mount_failed_fix(
             return _macos_mount_failed_fix(vol, ["diskutil", "mount", uuid])
         case DiskImageMountConfig(image=image):
             return _macos_mount_failed_fix(vol, ["diskutil", "image", "attach", image])
+        case VeraCryptMountConfig():
+            return _macos_mount_failed_fix(vol, _veracrypt_by_hand(mount))
         case None:
             return [format_line(FIX, "The volume could not be mounted.")]
         case _:

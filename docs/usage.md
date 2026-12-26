@@ -45,6 +45,7 @@ Some features are still experimental: before choosing one, look up its level in
 - [Mount management on macOS](#mount-management-on-macos)
   - [A disk image](#a-disk-image)
   - [An APFS volume](#an-apfs-volume)
+  - [A VeraCrypt volume](#a-veracrypt-volume)
   - [Set it up](#set-it-up)
   - [What to know](#what-to-know)
 <!-- tocstop -->
@@ -1084,10 +1085,10 @@ next one finds it mounted and leaves it so.
 
 ## Mount management on macOS
 
-On the Mac that runs nbkp, it can mount two kinds of volumes: an APFS volume of
-a drive, and a disk image. It unlocks them first when they are encrypted. This
-needs neither `sudo` nor any setup, but macOS 26 or later.
-`nbkp preflight check` says so when the Mac is too old.
+On the Mac that runs nbkp, it can mount an APFS volume of a drive, a disk image,
+and a VeraCrypt volume in a file. It unlocks them first when they are encrypted.
+This needs macOS 26 or later, and no `sudo`. Only VeraCrypt volumes need
+something installed. `nbkp preflight check` says what is missing.
 
 `umount`, `--umount`, `--no-mount`, `disks mount` and `disks umount` work as on
 Linux: see [Running](#running) and [After a run](#after-a-run).
@@ -1129,6 +1130,41 @@ volumes:
       volume-uuid: 3F1C7A52-9D0B-4E57-8C1A-6B2E4D9F0A11
       passphrase-id: backup
 ```
+
+### A VeraCrypt volume
+
+nbkp opens these volumes with VeraCrypt itself. Install the build that uses
+FUSE-T, which needs no kernel extension:
+
+```bash
+brew install macos-fuse-t/homebrew-cask/fuse-t
+brew install --cask veracrypt-fuse-t
+```
+
+Then give the path of the volume:
+
+```yaml
+volumes:
+  photos:
+    type: local
+    mount:
+      engine: veracrypt
+      image: ~/Documents/photos.hc
+      passphrase-id: photos
+```
+
+- **If you gave the volume a PIM,** add it as `pim`. A wrong one gives the same
+  error as a wrong password.
+- **Choose a filesystem that macOS can write to** when you create the volume,
+  such as APFS or Mac OS Extended. To use it on Linux too, choose exFAT.
+- **Allow VeraCrypt to access network volumes** when macOS asks. It does so
+  once, usually at the first [scheduled run](#scheduled-runs), because FUSE-T
+  shows the volume to it as one. Start that first run while you are there.
+- **The other build of VeraCrypt, for macFUSE, is not supported.** Neither are
+  drives encrypted with VeraCrypt, which only root can open on macOS, key files
+  and hidden volumes.
+- **A wrong password takes about 20 seconds to fail:** VeraCrypt tries every
+  algorithm it has.
 
 ### Set it up
 

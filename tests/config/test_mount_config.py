@@ -1,5 +1,6 @@
 """Tests for mount and encryption config models."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from nbkp.config import (
     UdisksMountConfig,
     UmountPolicy,
     VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
     resolve_endpoint_path,
 )
 
@@ -164,6 +166,18 @@ class TestDiskImageMountConfig:
         assert _error_types(excinfo.value) == {
             ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
         }
+
+
+class TestVeraCryptMountConfig:
+    def test_expands_the_home_directory(self) -> None:
+        mount = VeraCryptMountConfig(image="~/photos.hc", passphrase_id="photos")
+        assert mount.image == str(Path.home() / "photos.hc")
+        assert mount.unlock_passphrase_id == "photos"
+
+    def test_a_relative_path_is_rejected(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            VeraCryptMountConfig(image="photos.hc", passphrase_id="photos")
+        assert _error_types(excinfo.value) == {ConfigValidationErrorKind.RELATIVE_PATH}
 
 
 class TestLuksEncryptionConfig:

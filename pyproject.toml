@@ -394,7 +394,7 @@ type = "layers"
 containers = ["nbkp.mountengine"]
 layers = [
   "engines",
-  "udisks | apfs | diskimage",
+  "udisks | apfs | diskimage | veracrypt",
   "macos",
   "engine",
   "observation",
@@ -501,6 +501,7 @@ forbidden_modules = [
   "nbkp.mountengine.udisks",
   "nbkp.mountengine.apfs",
   "nbkp.mountengine.diskimage",
+  "nbkp.mountengine.veracrypt",
 ]
 
 [[tool.importlinter.contracts]]
