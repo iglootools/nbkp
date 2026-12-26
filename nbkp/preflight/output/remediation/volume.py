@@ -14,6 +14,7 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     UdisksMountConfig,
+    image_of,
 )
 from nbkp.config.output import host_label
 from nbkp.fsprotocol import (
@@ -68,6 +69,8 @@ def format_volume_error_fix(
             return _mounted_elsewhere_fix(vol_status, ctx)
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
             return _device_not_present_fix(vol.mount)
+        case VolumeErrorKind.IMAGE_NOT_FOUND:
+            return _image_not_found_fix(vol.mount)
         case VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH:
             return _fstab_mountpoint_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.POLKIT_RULES_MISSING:
@@ -99,15 +102,20 @@ def _device_not_present_fix(mount: MountConfig | None) -> Lines:
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
-        case DiskImageMountConfig(image=image):
-            return [
-                format_line(FIX, "There is no disk image at ", image, "."),
-                format_line(FIX, "Correct the volume's image, or restore the file."),
-            ]
+        case DiskImageMountConfig():
+            return _image_not_found_fix(mount)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
         case _:
             assert_never(mount)
+
+
+def _image_not_found_fix(mount: MountConfig | None) -> Lines:
+    image = image_of(mount) if mount is not None else None
+    return [
+        format_line(FIX, "There is no disk image at ", image or "<image>", "."),
+        format_line(FIX, "Correct the volume's image, or restore the file."),
+    ]
 
 
 def _mounted_elsewhere_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:

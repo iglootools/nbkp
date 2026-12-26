@@ -4,7 +4,13 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import BaseMountConfig, MountConfig, RemoteVolume, Volume
+from nbkp.config import (
+    BaseMountConfig,
+    MountConfig,
+    RemoteVolume,
+    Volume,
+    image_of,
+)
 from nbkp.disks import MountCapabilities, MountFailureKind
 from nbkp.preflight.status.ssh import SshEndpointStatus
 
@@ -27,6 +33,8 @@ class VolumeErrorKind(enum.StrEnum):
     SENTINEL_UNREADABLE = enum.auto()
 
     DEVICE_NOT_PRESENT = enum.auto()
+    # Its disk image does not exist
+    IMAGE_NOT_FOUND = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
@@ -45,6 +53,7 @@ INACTIVE_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(
     {
         VolumeErrorKind.SENTINEL_NOT_FOUND,
         VolumeErrorKind.DEVICE_NOT_PRESENT,
+        VolumeErrorKind.IMAGE_NOT_FOUND,
         VolumeErrorKind.VOLUME_NOT_MOUNTED,
         VolumeErrorKind.SSH_ENDPOINT_INACTIVE,
     },
@@ -152,12 +161,15 @@ def _volume_errors(
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
         case (VolumeCapabilities(mount=MountCapabilities() as caps), BaseMountConfig()):
-            return [_mount_sentinel_error(caps)]
+            return [_mount_sentinel_error(caps, mount)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
 
 
-def _mount_sentinel_error(mount_caps: MountCapabilities) -> VolumeErrorKind:
+def _mount_sentinel_error(
+    mount_caps: MountCapabilities,
+    mount: MountConfig,
+) -> VolumeErrorKind:
     """
     Most specific reason a mount-managed volume's sentinel is missing.
 
@@ -170,6 +182,8 @@ def _mount_sentinel_error(mount_caps: MountCapabilities) -> VolumeErrorKind:
     match mount_caps:
         case _ if specific is not None:
             return specific
+        case MountCapabilities(device_present=False) if image_of(mount) is not None:
+            return VolumeErrorKind.IMAGE_NOT_FOUND
         case MountCapabilities(device_present=False):
             return VolumeErrorKind.DEVICE_NOT_PRESENT
         case MountCapabilities(has_fstab_entry=False):

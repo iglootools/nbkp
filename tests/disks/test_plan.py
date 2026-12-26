@@ -2,6 +2,7 @@
 
 from nbkp.config import (
     Config,
+    DiskImageMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
@@ -114,6 +115,16 @@ class TestMountPlan:
             "enc",
             (),
             PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT),
+        )
+
+    def test_absent_image_needs_nothing(self) -> None:
+        mount = DiskImageMountConfig(image="/Users/me/docs.dmg", passphrase_id="docs")
+        config = _config(LocalVolume(slug="docs", mount=mount))
+        [plan] = _plan(config, {"docs": _ABSENT}, mounting=True)
+        assert plan == VolumePlan(
+            "docs",
+            (),
+            PlanReason(PlanReasonKind.IMAGE_NOT_FOUND),
         )
 
 

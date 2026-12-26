@@ -419,7 +419,7 @@ IMAGE_OLD_MACOS = _unmounted_volume_scenario(
         MountCapabilities(device_present=False, mounted=False),
         sentinel_exists=False,
     ),
-    VolumeErrorKind.DEVICE_NOT_PRESENT,
+    VolumeErrorKind.IMAGE_NOT_FOUND,
 )
 
 # Another volume had the name first, so macOS mounted this one beside it.

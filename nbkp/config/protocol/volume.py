@@ -174,6 +174,15 @@ MountConfig = UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig
 """How nbkp mounts a volume: one model per mount engine."""
 
 
+def image_of(mount: MountConfig) -> str | None:
+    """Return the path of the disk image *mount* mounts, ``None`` for a drive."""
+    match mount:
+        case DiskImageMountConfig():
+            return mount.image
+        case UdisksMountConfig() | ApfsMountConfig():
+            return None
+
+
 class LocalVolume(ConfigModel):
     """
     A volume on the machine nbkp runs on.

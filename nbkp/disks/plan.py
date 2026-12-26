@@ -11,7 +11,7 @@ import enum
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from nbkp.config import Config, MountConfig, Volume
+from nbkp.config import Config, MountConfig, Volume, image_of
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
@@ -41,6 +41,7 @@ class PlanReasonKind(enum.StrEnum):
     """Why a plan holds no (further) action, or cannot say what the run would do."""
 
     DEVICE_NOT_PRESENT = enum.auto()
+    IMAGE_NOT_FOUND = enum.auto()
     ALREADY_MOUNTED = enum.auto()
     NOT_MOUNTED = enum.auto()
     STATE_UNKNOWN = enum.auto()
@@ -102,7 +103,11 @@ def _mount_actions(
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     match (caps.device_present, caps.mounted):
         case (False, _):
-            return (), PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT)
+            return (), PlanReason(
+                PlanReasonKind.DEVICE_NOT_PRESENT
+                if image_of(mount) is None
+                else PlanReasonKind.IMAGE_NOT_FOUND,
+            )
         case (_, True):
             return (), PlanReason(
                 PlanReasonKind.ALREADY_MOUNTED,

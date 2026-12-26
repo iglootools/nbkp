@@ -435,6 +435,8 @@ def plan_reason_text(reason: PlanReason) -> str:
     match reason.kind:
         case PlanReasonKind.DEVICE_NOT_PRESENT:
             return "device not plugged in"
+        case PlanReasonKind.IMAGE_NOT_FOUND:
+            return "no disk image"
         case PlanReasonKind.ALREADY_MOUNTED:
             return f"already mounted at {reason.mounted_at}"
         case PlanReasonKind.NOT_MOUNTED:
