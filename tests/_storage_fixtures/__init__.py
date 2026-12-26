@@ -43,7 +43,14 @@ from nbkp.remote.testkit.docker import (
     ssh_run,
 )
 from tests._runtimes import KeyPair, StorageHosts, add_runtime_option, selected_runtime
-from tests._runtimes.capabilities import add_beside_volumes_option, select_tests
+from tests._runtimes.capabilities import (
+    LOCAL_VOLUMES,
+    add_beside_volumes_option,
+    missing,
+    needs_of,
+    select_tests,
+)
+from tests._runtimes.not_run import LACKING, count_lacking, format_not_run
 from tests._runtimes.selected import runtime_of
 
 
@@ -128,14 +135,34 @@ def pytest_collection_modifyitems(
     items: list[pytest.Item],
 ) -> None:
     """Run each test where what it needs is provided."""
-    left_out = select_tests(
-        items,
-        selected_runtime(config),
-        beside_volumes=config.getoption("--beside-volumes"),
-    )
+    runtime = selected_runtime(config)
+    beside_volumes = config.getoption("--beside-volumes")
+    left_out = select_tests(items, runtime, beside_volumes=beside_volumes)
+    for item in items:
+        needs = needs_of(item)
+        # The others run on the storage host, whose pytest counts them.
+        if beside_volumes or not needs & LOCAL_VOLUMES:
+            lacking = missing(needs, runtime)
+            item.user_properties.extend((LACKING, need.value) for need in lacking)
     if left_out:
         config.hook.pytest_deselected(items=left_out)
         items[:] = [item for item in items if item not in left_out]
+
+
+def pytest_terminal_summary(
+    terminalreporter: pytest.TerminalReporter,
+    config: pytest.Config,
+) -> None:
+    """Say which tests the runtime could not run."""
+    # A test has one report of these: its call, or its setup when it is skipped.
+    reports = [
+        report
+        for outcome in ("passed", "skipped", "failed")
+        for report in terminalreporter.getreports(outcome)
+    ]
+    lacking = count_lacking(p for report in reports for p in report.user_properties)
+    for line in format_not_run(lacking, selected_runtime(config)):
+        terminalreporter.write_line(line, yellow=True)
 
 
 @pytest.fixture(scope="session")

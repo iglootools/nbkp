@@ -42,7 +42,8 @@ on each pull request, and a merge waits for all of them.
 <!-- END TEST MATRIX -->
 
 A test that does not run on a runtime is skipped there, and the skip names what
-is missing: `docker-systemd does not provide: ZFS where nbkp runs`.
+is missing: `docker-systemd does not provide: ZFS where nbkp runs`. The suite
+ends with how many tests the runtime could not run, and which runtime can.
 
 **Local volumes** are on the system nbkp itself runs on, and a Mac has neither
 btrfs, XFS nor ZFS. So the tests of `tests/integration_fs/` that need one run on
