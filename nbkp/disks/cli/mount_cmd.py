@@ -27,9 +27,12 @@ from nbkp.disks.cli.options import VOLUME_OPTION
 from nbkp.disks.output import mount_result_json
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.disks.session import mount_phase
-from nbkp.disks.status import mount_result_statuses, unprobed_volume_statuses
+from nbkp.disks.status import (
+    check_mount_status,
+    mount_result_statuses,
+    unprobed_volume_statuses,
+)
 from nbkp.mountengine.results import MountResult, any_failed
-from nbkp.mountengine.udisks.checks import check_mount_status
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 

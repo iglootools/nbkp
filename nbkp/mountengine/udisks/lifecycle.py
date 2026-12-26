@@ -27,6 +27,7 @@ from tenacity import (
 
 from nbkp.config import MountConfig, Volume
 from nbkp.credentials import CredentialError, CredentialFn
+from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -49,7 +50,6 @@ from nbkp.mountengine.udisks.commands import (
     parse_unlocked_device,
 )
 from nbkp.mountengine.udisks.detection import (
-    DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
     find_mount,

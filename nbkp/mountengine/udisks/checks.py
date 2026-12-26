@@ -12,10 +12,10 @@ from functools import partial
 
 from nbkp.config import MountConfig, Volume
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.udisks.commands import cleartext_mapper_name
 from nbkp.mountengine.udisks.detection import (
-    DeviceProbeError,
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
@@ -378,28 +378,3 @@ def _fstab_check(
             and fstab_source_matches(entry.source, mount, state.cleartext_device),
             entry,
         )
-
-
-def check_mount_status(
-    volume: Volume,
-    mount: MountConfig,
-    resolved_endpoints: ResolvedEndpoints,
-    mount_tools: MountToolCapabilities | None = None,
-    *,
-    run: VolumeCommandRunner = run_on_volume,
-) -> MountCapabilities:
-    """
-    Probe mount capabilities and runtime state for a single volume.
-
-    Lightweight alternative to ``check_volume_capabilities`` — only probes
-    mount-related capabilities (fstab + runtime device/luks/mounted state).
-    Tools are not probed here: with *mount_tools* ``None`` every probe is
-    attempted and a missing tool surfaces as an unknown state.
-    """
-    return check_mount_capabilities(
-        volume,
-        mount,
-        mount_tools,
-        resolved_endpoints,
-        run=run,
-    )
