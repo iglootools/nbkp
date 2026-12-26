@@ -3,10 +3,11 @@ The wsl2 runtime: the WSL2 distribution that runs the tests, on Windows.
 
 It is the storage host and the bastion too, as the runner is for the machine runtime in
 CI, and is set up by the same code. What differs is its kernel, Microsoft's, which has
-no ZFS.
+no ZFS, and the Windows drives it sees under /mnt.
 """
 
 import subprocess
+from pathlib import Path
 
 from tests._runtimes import Capability, Runtime
 from tests._runtimes.shared.machines.hosts import (
@@ -14,6 +15,9 @@ from tests._runtimes.shared.machines.hosts import (
     open_machine_hosts,
 )
 from tests._runtimes.shared.machines.this_machine import set_up_this_machine
+
+WITHOUT_PERMISSIONS = Path("/mnt/nbkp-without-permissions")
+"""Where C: is mounted without the ``metadata`` option, which keeps permissions."""
 
 
 class NotWslError(RuntimeError):
@@ -38,7 +42,17 @@ def _provide_distribution(_at_most: int | None) -> int:
         raise NotWslError(virtualization)
     if not count_ready_machines():
         set_up_this_machine("NBKP_ZFS=no")
+        _mount_drive_without_permissions()
     return 1
+
+
+def _mount_drive_without_permissions() -> None:
+    """Mount C: a second time, as WSL does by default, for the user of the tests."""
+    mount = (
+        f"mkdir -p {WITHOUT_PERMISSIONS} && mount -t drvfs C: {WITHOUT_PERMISSIONS}"
+        ' -o "uid=$(id -u testuser),gid=$(id -g testuser)"'
+    )
+    subprocess.run(["sudo", "bash", "-c", mount], check=True)
 
 
 RUNTIME = Runtime(
@@ -48,6 +62,8 @@ RUNTIME = Runtime(
             Capability.STORAGE_HOST,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
+            Capability.LOCAL_WINDOWS_DRIVE,
+            Capability.WINDOWS_DISK,
         },
     ),
     provide_workers=_provide_distribution,
