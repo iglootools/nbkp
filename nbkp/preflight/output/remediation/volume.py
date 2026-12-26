@@ -17,7 +17,7 @@ from nbkp.config import (
     image_of,
 )
 from nbkp.config.output import host_label
-from nbkp.disks import build_attach_command
+from nbkp.disks import build_attach_command, container_device
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
@@ -94,13 +94,13 @@ def format_volume_error_fix(
 
 def _device_not_present_fix(mount: MountConfig | None) -> Lines:
     match mount:
-        case UdisksMountConfig(device_uuid=uuid):
-            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+        case UdisksMountConfig():
+            device = container_device(mount).path
             return [
                 format_line(FIX, "Plug in the drive and verify:"),
-                format_command(shlex.join(["ls", "-la", by_uuid])),
+                format_command(shlex.join(["ls", "-la", device])),
                 format_line(FIX, "Or with systemd:"),
-                format_command(shlex.join(["udevadm", "info", by_uuid])),
+                format_command(shlex.join(["udevadm", "info", device])),
             ]
         case ApfsMountConfig(volume_uuid=uuid):
             return [
@@ -179,7 +179,7 @@ def _image_mismatch_fix(
 ) -> Lines:
     if not isinstance(vol.mount, UdisksMountConfig) or vol.mount.image is None:
         return [format_line(FIX, "Correct the volume's image or its UUID.")]
-    by_uuid = f"/dev/disk/by-uuid/{vol.mount.device_uuid}"
+    device = container_device(vol.mount).path
     return [
         format_line(
             FIX,
@@ -199,7 +199,7 @@ def _image_mismatch_fix(
             " Find it, then detach or unplug it:",
         ),
         format_command(
-            wrap_cmd(["ls", "-l", by_uuid], vol, ctx.resolved_endpoints),
+            wrap_cmd(["ls", "-l", device], vol, ctx.resolved_endpoints),
             STEP,
         ),
         format_command(
@@ -376,18 +376,18 @@ def _unlock_by_hand(
     match mount:
         case None:
             return []
-        case UdisksMountConfig(device_uuid=uuid):
-            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+        case UdisksMountConfig():
+            device = container_device(mount).path
             return [
                 *_attach_by_hand(vol, mount, ctx),
                 format_line(FIX, "Confirm the device is a LUKS container:"),
                 format_command(
-                    shlex.join(["sudo", "cryptsetup", "isLuks", by_uuid]),
+                    shlex.join(["sudo", "cryptsetup", "isLuks", device]),
                     STEP,
                 ),
                 by_hand,
                 format_command(
-                    shlex.join(["udisksctl", "unlock", "-b", by_uuid]),
+                    shlex.join(["udisksctl", "unlock", "-b", device]),
                     STEP,
                 ),
             ]
@@ -459,7 +459,7 @@ def _udisks_mount_failed_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     device = (
-        f"/dev/disk/by-uuid/{mount.device_uuid}"
+        container_device(mount).path
         if mount.encryption is None
         else cleartext_device(vol, mount, ctx.facts)[0]
     )

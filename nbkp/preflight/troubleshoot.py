@@ -23,6 +23,7 @@ from nbkp.config import (
 )
 from nbkp.disks import (
     DeviceProbeError,
+    container_device,
     discover_cleartext_device,
     generate_auth_rules,
 )
@@ -271,14 +272,15 @@ def _discover_cleartext_device(
     propagating.
     """
     try:
-        return discover_cleartext_device(
+        device = discover_cleartext_device(
             vol,
-            mount.device_uuid,
+            container_device(mount),
             resolved_endpoints,
             run=run,
         )
     except (*ssh_connection_errors(), DeviceProbeError):
         return None
+    return device.path if device is not None else None
 
 
 # Errors whose fix points ``latest`` at the endpoint's newest snapshot.

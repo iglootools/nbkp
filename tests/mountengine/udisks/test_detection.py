@@ -19,9 +19,12 @@ from nbkp.mountengine.udisks.detection import (
     resolve_target_device,
     settle_udev,
 )
+from nbkp.mountengine.udisks.device import CleartextDevice, UuidDevice
 from tests.fakes import FakeCommandRunner, completed
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
+_DEVICE = UuidDevice(_UUID)
+_CLEARTEXT = CleartextDevice("/dev/mapper/x")
 _FINDMNT = [
     "findmnt",
     "--source",
@@ -89,41 +92,41 @@ class TestSettleUdev:
 class TestDetectDevicePresent:
     def test_device_present_when_test_succeeds(self) -> None:
         run = FakeCommandRunner().on("test", returns=completed(0))
-        assert detect_device_present(_local_vol(), _UUID, {}, run=run)
+        assert detect_device_present(_local_vol(), _DEVICE, {}, run=run)
 
     def test_not_present(self) -> None:
         run = FakeCommandRunner().on("test", returns=completed(1))
-        assert not detect_device_present(_local_vol(), _UUID, {}, run=run)
+        assert not detect_device_present(_local_vol(), _DEVICE, {}, run=run)
 
     def test_passes_correct_command(self) -> None:
         run = FakeCommandRunner()
-        detect_device_present(_local_vol(), "aaaa-bbbb-cccc-dddd", {}, run=run)
-        assert run.commands == [["test", "-e", "/dev/disk/by-uuid/aaaa-bbbb-cccc-dddd"]]
+        detect_device_present(_local_vol(), _DEVICE, {}, run=run)
+        assert run.commands == [["test", "-e", _DEVICE.path]]
 
 
 class TestDiscoverCleartextDevice:
     def test_passes_lsblk_command(self) -> None:
         run = _lsblk(f"luks-{_UUID} crypt\n")
-        discover_cleartext_device(_local_vol(), _UUID, {}, run=run)
+        discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run)
         assert run.commands == [
-            ["lsblk", "-rno", "NAME,TYPE", f"/dev/disk/by-uuid/{_UUID}"],
+            ["lsblk", "-rno", "NAME,TYPE", _DEVICE.path],
         ]
 
     def test_returns_mapper_for_crypt_child(self) -> None:
         # lsblk lists the parent (the LUKS container) and its crypt child.
         run = _lsblk(f"sdb part\nluks-{_UUID} crypt\n")
-        device = discover_cleartext_device(_local_vol(), _UUID, {}, run=run)
-        assert device == f"/dev/mapper/luks-{_UUID}"
+        device = discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run)
+        assert device == CleartextDevice(f"/dev/mapper/luks-{_UUID}")
 
     def test_locked_returns_none(self) -> None:
         # No crypt child: container is still locked.
         run = _lsblk("sdb disk\nsdb1 part\n")
-        assert discover_cleartext_device(_local_vol(), _UUID, {}, run=run) is None
+        assert discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run) is None
 
     def test_absent_device_returns_none(self) -> None:
         # lsblk exits 32 when none of the requested devices exists.
         run = FakeCommandRunner().on("lsblk", returns=completed(32))
-        assert discover_cleartext_device(_local_vol(), _UUID, {}, run=run) is None
+        assert discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run) is None
 
     def test_lsblk_failure_raises(self) -> None:
         # A failed probe is not "locked": callers must not act on a guess.
@@ -132,7 +135,7 @@ class TestDiscoverCleartextDevice:
             returns=completed(127, stderr="lsblk: command not found"),
         )
         with pytest.raises(DeviceProbeError) as exc_info:
-            discover_cleartext_device(_local_vol(), _UUID, {}, run=run)
+            discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run)
         assert exc_info.value.returncode == 127
 
 
@@ -145,7 +148,7 @@ class TestResolveTargetDevice:
             {},
             run=run,
         )
-        assert device == f"/dev/disk/by-uuid/{_UUID}"
+        assert device == _DEVICE
         assert run.commands == []
 
     def test_encrypted_discovers_cleartext(self) -> None:
@@ -156,7 +159,7 @@ class TestResolveTargetDevice:
             {},
             run=run,
         )
-        assert device == f"/dev/mapper/luks-{_UUID}"
+        assert device == CleartextDevice(f"/dev/mapper/luks-{_UUID}")
 
     def test_encrypted_locked_returns_none(self) -> None:
         run = _lsblk("sdb part\n")
@@ -177,7 +180,7 @@ class TestFindMountpoint:
             "findmnt",
             returns=completed(0, "/dev/sdb1 /mnt/disk\n"),
         )
-        find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run)
+        find_mountpoint(_local_vol(), _CLEARTEXT, {}, run=run)
         assert run.commands == [
             [
                 "findmnt",
@@ -195,17 +198,15 @@ class TestFindMountpoint:
             "findmnt",
             returns=completed(0, "/dev/sdb1 /mnt/disk\n"),
         )
-        assert find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run) == (
-            "/mnt/disk"
-        )
+        assert find_mountpoint(_local_vol(), _CLEARTEXT, {}, run=run) == ("/mnt/disk")
 
     def test_unmounted_returns_none(self) -> None:
         run = FakeCommandRunner().on("findmnt", returns=completed(1))
-        assert find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run) is None
+        assert find_mountpoint(_local_vol(), _CLEARTEXT, {}, run=run) is None
 
     def test_empty_output_returns_none(self) -> None:
         run = FakeCommandRunner().on("findmnt", returns=completed(0, "\n"))
-        assert find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run) is None
+        assert find_mountpoint(_local_vol(), _CLEARTEXT, {}, run=run) is None
 
     @pytest.mark.parametrize(
         ("returncode", "stderr"),
@@ -221,7 +222,7 @@ class TestFindMountpoint:
             returns=completed(returncode, stderr=stderr),
         )
         with pytest.raises(DeviceProbeError) as exc_info:
-            find_mountpoint(_local_vol(), "/dev/mapper/x", {}, run=run)
+            find_mountpoint(_local_vol(), _CLEARTEXT, {}, run=run)
         assert (exc_info.value.command, exc_info.value.returncode) == (
             "findmnt",
             returncode,
@@ -234,8 +235,6 @@ class TestFindMount:
 
     ``findmnt --source <by-uuid link>`` then finds nothing.
     """
-
-    _LINK = f"/dev/disk/by-uuid/{_UUID}"
 
     @staticmethod
     def _host(btrfs: subprocess.CompletedProcess[str]) -> FakeCommandRunner:
@@ -259,7 +258,7 @@ class TestFindMount:
             "findmnt",
             returns=completed(0, "/dev/sdb1 /mnt/my disk\n"),
         )
-        assert find_mount(_local_vol(), self._LINK, {}, run=run) == ActiveMount(
+        assert find_mount(_local_vol(), _DEVICE, {}, run=run) == ActiveMount(
             device="/dev/sdb1",
             mountpoint="/mnt/my disk",
         )
@@ -267,7 +266,7 @@ class TestFindMount:
 
     def test_btrfs_mounted_by_another_device_is_found_by_uuid(self) -> None:
         run = self._host(self._btrfs_mounts(None, "another-uuid", _UUID))
-        assert find_mount(_local_vol(), self._LINK, {}, run=run) == ActiveMount(
+        assert find_mount(_local_vol(), _DEVICE, {}, run=run) == ActiveMount(
             device="/dev/sdc",
             mountpoint="/mnt/c",
         )
@@ -278,16 +277,16 @@ class TestFindMount:
     )
     def test_other_btrfs_mounts_are_not_the_volume(self, uuids: tuple[str]) -> None:
         run = self._host(self._btrfs_mounts(*uuids))
-        assert find_mount(_local_vol(), self._LINK, {}, run=run) is None
+        assert find_mount(_local_vol(), _DEVICE, {}, run=run) is None
 
     def test_host_without_btrfs_mounts_returns_none(self) -> None:
         run = self._host(completed(1))
-        assert find_mount(_local_vol(), self._LINK, {}, run=run) is None
+        assert find_mount(_local_vol(), _DEVICE, {}, run=run) is None
 
     def test_failed_btrfs_query_raises(self) -> None:
         run = self._host(completed(1, stderr="findmnt: cannot open mountinfo"))
         with pytest.raises(DeviceProbeError):
-            find_mount(_local_vol(), self._LINK, {}, run=run)
+            find_mount(_local_vol(), _DEVICE, {}, run=run)
 
 
 class TestResolveEffectivePath:

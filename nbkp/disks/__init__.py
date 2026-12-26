@@ -70,6 +70,7 @@ from nbkp.mountengine.udisks.commands import (
     cleartext_mapper_name,
 )
 from nbkp.mountengine.udisks.detection import (
+    container_device,
     discover_cleartext_device,
 )
 
@@ -102,6 +103,7 @@ __all__ = [
     "build_attach_command",
     "build_mount_observations",
     "cleartext_mapper_name",
+    "container_device",
     "device_fail_severity",
     "discover_cleartext_device",
     "engine_of",

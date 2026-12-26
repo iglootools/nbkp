@@ -23,6 +23,10 @@ from tenacity import (
 from nbkp.config import Volume
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.commands import build_attach_command
+from nbkp.mountengine.udisks.device import (
+    LoopDevice,
+    UuidDevice,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -67,16 +71,20 @@ class ImageState:
     """What the host says of an image, and of the UUID it should hold."""
 
     exists: bool
-    loops: tuple[str, ...] = ()
+    loops: tuple[LoopDevice, ...] = ()
     """The loop devices the image is attached to."""
     uuid_device: str | None = None
-    """The device that has the configured UUID, ``None`` when none has."""
+    """The path of the device that has the configured UUID, ``None`` when none has."""
+
+    @property
+    def _holds_uuid(self) -> bool:
+        return self.uuid_device in {loop.path for loop in self.loops}
 
     @property
     def kind(self) -> ImageStateKind:
         """Return what the state amounts to."""
         match self:
-            case ImageState(loops=(_, *_)) if self.uuid_device in self.loops:
+            case ImageState(loops=(_, *_)) if self._holds_uuid:
                 return ImageStateKind.ATTACHED
             case ImageState(exists=False):
                 return ImageStateKind.MISSING
@@ -99,7 +107,7 @@ def read_image_state(
 
     Raises :class:`DeviceProbeError` when the host cannot tell.
     """
-    by_uuid = f"/dev/disk/by-uuid/{device_uuid}"
+    by_uuid = UuidDevice(device_uuid).path
     result = run(
         ["sh", "-c", _STATE_SCRIPT, "sh", image, by_uuid],
         volume,
@@ -115,7 +123,7 @@ def read_image_state(
     facts = [line.partition(" ")[::2] for line in result.stdout.splitlines()]
     return ImageState(
         exists=("image", "") in facts,
-        loops=tuple(value for name, value in facts if name == "loop"),
+        loops=tuple(LoopDevice(value) for name, value in facts if name == "loop"),
         uuid_device=next((value for name, value in facts if name == "uuid"), None),
     )
 

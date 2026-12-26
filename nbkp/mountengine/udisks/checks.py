@@ -17,10 +17,16 @@ from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.results import MountFailureKind
 from nbkp.mountengine.udisks.commands import cleartext_mapper_name
 from nbkp.mountengine.udisks.detection import (
+    container_device,
     detect_device_present,
     discover_cleartext_device,
     find_mountpoint,
     findmnt_stdout,
+)
+from nbkp.mountengine.udisks.device import (
+    CleartextDevice,
+    MountableDevice,
+    UuidDevice,
 )
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
 from nbkp.remote.dispatch import (
@@ -277,20 +283,14 @@ def _probe_runtime_state(
     encrypted = mount.encryption is not None
     can_lsblk = mount_tools is None or mount_tools.has_lsblk is not False
     can_findmnt = mount_tools is None or mount_tools.has_findmnt is not False
-    device_present = detect_device_present(
-        volume,
-        mount.device_uuid,
-        resolved_endpoints,
-        run=run,
-    )
+    device = container_device(mount)
+    device_present = detect_device_present(volume, device, resolved_endpoints, run=run)
     cleartext_device, luks_known = (
-        _probe_cleartext(volume, mount, resolved_endpoints, run=run)
+        _probe_cleartext(volume, device, resolved_endpoints, run=run)
         if encrypted and device_present and can_lsblk
         else (None, not encrypted or not device_present)
     )
-    target_device = (
-        cleartext_device if encrypted else f"/dev/disk/by-uuid/{mount.device_uuid}"
-    )
+    target_device = cleartext_device if encrypted else device
     effective_path, mountpoint_known = (
         _probe_mountpoint(volume, target_device, resolved_endpoints, run=run)
         if target_device is not None and device_present and can_findmnt
@@ -301,27 +301,24 @@ def _probe_runtime_state(
         device_present=device_present,
         unlocked=(cleartext_device is not None) if encrypted and luks_known else None,
         mounted=(effective_path is not None) if mount_known else None,
-        cleartext_device=cleartext_device,
+        cleartext_device=(
+            cleartext_device.path if cleartext_device is not None else None
+        ),
         effective_path=effective_path,
     )
 
 
 def _probe_cleartext(
     volume: Volume,
-    mount: UdisksMountConfig,
+    device: UuidDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> tuple[str | None, bool]:
+) -> tuple[CleartextDevice | None, bool]:
     """``(cleartext_device, known)`` — ``known`` is False when lsblk failed."""
     try:
         return (
-            discover_cleartext_device(
-                volume,
-                mount.device_uuid,
-                resolved_endpoints,
-                run=run,
-            ),
+            discover_cleartext_device(volume, device, resolved_endpoints, run=run),
             True,
         )
     except DeviceProbeError:
@@ -330,7 +327,7 @@ def _probe_cleartext(
 
 def _probe_mountpoint(
     volume: Volume,
-    device: str,
+    device: MountableDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,

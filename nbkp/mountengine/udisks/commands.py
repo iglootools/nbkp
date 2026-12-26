@@ -1,8 +1,8 @@
 """
 udisks2 (``udisksctl``) command builders for mount/umount and LUKS unlock/lock.
 
-All functions are pure — they receive pre-resolved values (device paths, LUKS
-UUIDs) and return command lists. No host calls at this layer.
+All functions are pure — they receive devices and return command lists. No host
+calls at this layer.
 
 udisks is authorized purely by polkit (no ``sudo``).  ``--no-user-interaction``
 makes every call non-interactive: polkit either grants via a pre-installed rule
@@ -13,23 +13,30 @@ or denies (no prompt).  The passphrase for ``unlock`` is piped to
 
 import re
 
+from nbkp.mountengine.udisks.device import (
+    CleartextDevice,
+    LoopDevice,
+    MountableDevice,
+    UuidDevice,
+)
+
 # ``udisksctl unlock`` prints e.g. "Unlocked /dev/sdb1 as /dev/dm-0." — capture
 # the cleartext device it created.
 _UNLOCKED_AS_RE = re.compile(r"\bas\s+(/dev/\S+?)\.?\s*$", re.MULTILINE)
 
 
-def parse_unlocked_device(stdout: str) -> str | None:
+def parse_unlocked_device(stdout: str) -> CleartextDevice | None:
     """
     Extract the cleartext device from ``udisksctl unlock`` output.
 
-    Returns the ``/dev/...`` path udisks reported (e.g. ``/dev/dm-0``), or
+    Returns the device udisks reported (e.g. ``/dev/dm-0``), or
     ``None`` if the output didn't match.  Reading udisks's own output is
     race-free, unlike re-probing with ``lsblk`` immediately after unlock —
     the cleartext device node and its sysfs entry appear asynchronously, so a
     prompt ``lsblk`` can miss the crypt child.
     """
     match = _UNLOCKED_AS_RE.search(stdout)
-    return str(match.group(1)) if match else None
+    return CleartextDevice(match.group(1)) if match else None
 
 
 def cleartext_mapper_name(luks_uuid: str) -> str:
@@ -60,7 +67,7 @@ def build_attach_command(image: str) -> list[str]:
     return ["udisksctl", "loop-setup", "--file", image, "--no-user-interaction"]
 
 
-def build_detach_command(loop: str) -> list[str]:
+def build_detach_command(loop: LoopDevice) -> list[str]:
     """
     Build command to detach the disk image of a loop device via udisksctl.
 
@@ -70,12 +77,12 @@ def build_detach_command(loop: str) -> list[str]:
 
         ["udisksctl", "loop-delete", "-b", "/dev/loop0", "--no-user-interaction"]
     """
-    return ["udisksctl", "loop-delete", "-b", loop, "--no-user-interaction"]
+    return ["udisksctl", "loop-delete", "-b", loop.path, "--no-user-interaction"]
 
 
-def build_unlock_command(luks_uuid: str) -> list[str]:
+def build_unlock_command(device: UuidDevice) -> list[str]:
     """
-    Build command to unlock a LUKS container via udisksctl.
+    Build command to unlock the LUKS container on *device* via udisksctl.
 
     Passphrase is read from stdin (``--key-file /dev/stdin``).
 
@@ -88,16 +95,16 @@ def build_unlock_command(luks_uuid: str) -> list[str]:
         "udisksctl",
         "unlock",
         "-b",
-        f"/dev/disk/by-uuid/{luks_uuid}",
+        device.path,
         "--key-file",
         "/dev/stdin",
         "--no-user-interaction",
     ]
 
 
-def build_lock_command(luks_uuid: str) -> list[str]:
+def build_lock_command(device: UuidDevice) -> list[str]:
     """
-    Build command to lock a LUKS container via udisksctl.
+    Build command to lock the encrypted *device* via udisksctl.
 
     Returns e.g.::
 
@@ -108,12 +115,12 @@ def build_lock_command(luks_uuid: str) -> list[str]:
         "udisksctl",
         "lock",
         "-b",
-        f"/dev/disk/by-uuid/{luks_uuid}",
+        device.path,
         "--no-user-interaction",
     ]
 
 
-def build_mount_command(device: str) -> list[str]:
+def build_mount_command(device: MountableDevice) -> list[str]:
     """
     Build command to mount a block device via udisksctl.
 
@@ -135,12 +142,12 @@ def build_mount_command(device: str) -> list[str]:
         ["udisksctl", "mount", "-b", "/dev/mapper/luks-5941f273-...",
          "--no-user-interaction"]
     """
-    return ["udisksctl", "mount", "-b", device, "--no-user-interaction"]
+    return ["udisksctl", "mount", "-b", device.path, "--no-user-interaction"]
 
 
 def build_unmount_command(device: str) -> list[str]:
     """
-    Build command to unmount a block device via udisksctl.
+    Build command to unmount *device*, as the kernel names it, via udisksctl.
 
     Returns e.g.::
 
