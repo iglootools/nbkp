@@ -3,7 +3,7 @@ Which tests run where.
 
 A test declares what it needs, with ``@pytest.mark.needs(Capability.LOCAL_BTRFS)``, and
 a runtime what it provides, in its ``RUNTIME``. A test runs where all it needs is
-provided. See docs/test-runtimes.md.
+provided. See docs/test-runtimes.md, whose matrix is generated from both.
 """
 
 from collections.abc import Mapping
@@ -28,7 +28,7 @@ LOCAL_VOLUME_TESTS = "tests/integration_fs"
 PROVIDES: Mapping[RuntimeKind, frozenset[Capability]] = {
     kind: runtime_of(kind).provides for kind in RuntimeKind
 }
-"""What each runtime provides."""
+"""What each runtime provides, in the order of the matrix."""
 
 
 def add_beside_volumes_option(parser: pytest.Parser) -> None:

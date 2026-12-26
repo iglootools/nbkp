@@ -81,6 +81,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run lint-setup` | Check the project's files against the project-setup guidelines |
 | `mise run lint-shell` | Lint the tracked shell scripts with shellcheck |
 | `mise run lint-taskdocs` | Check that regenerating the task reference in docs/building-and-testing.md changes nothing (fix with `mise run taskdocs`) |
+| `mise run lint-testmatrix` | Check that the matrix in docs/test-runtimes.md is up to date (fix with `mise run testmatrix`) |
 | `mise run lint-toc` | Check that regenerating the tables of contents in the Markdown changes nothing (fix with `mise run toc`) |
 | `mise run lint-types` | Type-check the Python with ty |
 | `mise run lint-workflows` | Check that regenerating the workflows generated from iglootools/common's templates changes nothing (fix with `mise run workflows`) |
@@ -101,6 +102,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run test-integration-fs` | Run the integration-fs tests: tests/integration\_fs/ |
 | `mise run test-integration-remote` | Run the integration-remote tests: tests/integration\_remote/ (on docker-systemd, or --test-runtime) |
 | `mise run test-unit` | Run the unit tests: tests/ |
+| `mise run testmatrix` | Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md |
 | `mise run toc` | Regenerate the tables of contents in the Markdown |
 | `mise run workflows` | Regenerate the workflows generated from iglootools/common's templates |
 
@@ -146,6 +148,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 
 | Command | What it does | Its task |
 |---|---|---|
+| `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
 
 It is a package of its own, in

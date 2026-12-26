@@ -38,8 +38,7 @@ and how to run each suite is in
 
 `mise run preflight` runs every suite on one
 [test runtime](../test-runtimes.md).
-[What runs where](../test-runtimes.md#what-runs-where) depends on what each
-provides.
+[Its matrix](../test-runtimes.md#the-matrix) says which tests run on which.
 
 Without Docker, the Docker runtimes fail rather than skip: a skip would let a
 run that tested nothing pass.

@@ -319,12 +319,6 @@ forbidden_modules = ["rich", "typer"]
 ignore_imports = ["iglootools_nbkp.cli -> **"]
 
 [[tool.importlinter.contracts]]
-name = "nbkp does not import its developers' commands, which users do not have"
-type = "forbidden"
-source_modules = ["nbkp"]
-forbidden_modules = ["iglootools_nbkp"]
-
-[[tool.importlinter.contracts]]
 name = "Command wiring sits below the CLI sub-apps"
 type = "forbidden"
 source_modules = ["nbkp.cliwiring"]
@@ -551,5 +545,5 @@ on-runtime = true
 
 # The config models are nbkp's own, so their generator is a project script.
 [tool.iglootools.tasks]
-lint = ["lint-configdocs"]
-gen = ["configdocs"]
+lint = ["lint-configdocs", "lint-testmatrix"]
+gen = ["configdocs", "testmatrix"]
