@@ -18,6 +18,7 @@ LOCAL_VOLUMES = frozenset(
         Capability.LOCAL_BTRFS,
         Capability.LOCAL_XFS,
         Capability.LOCAL_ZFS,
+        Capability.LOCAL_WINDOWS_DRIVE,
     },
 )
 """
