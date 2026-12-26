@@ -118,9 +118,9 @@ loop-mounted images, created at startup.
 Within a worker, the `cleanup_remote` fixture clears the shared remote paths
 between tests.
 
-`integration_fs/test_reflink.py` takes local reflink snapshots on the filesystem
-of `tmp_path`: APFS on a Mac. It is skipped where that filesystem has no
-reflinks, such as ext4, since the Docker suite covers XFS.
+`integration_fs/reflink/` takes local reflink snapshots on the filesystem of
+`tmp_path`: APFS on a Mac. It is skipped where that filesystem has no reflinks,
+such as ext4, since the Docker suite covers XFS.
 
 ### The local btrfs container
 
