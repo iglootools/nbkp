@@ -15,7 +15,9 @@ _LOCKED = FoundState(unlocked=False, mounted=False)
 _UNLOCKED = FoundState(unlocked=True, mounted=False)
 _MOUNTED = FoundState(unlocked=True, mounted=True)
 _DETACHED = FoundState(unlocked=False, mounted=False, attached=False)
-_DETACHED_UNENCRYPTED = FoundState(unlocked=True, mounted=False, attached=False)
+_UNENCRYPTED = FoundState(unlocked=None, mounted=False)
+_DETACHED_UNENCRYPTED = FoundState(unlocked=None, mounted=False, attached=False)
+_ATTACHED_UNENCRYPTED = FoundState(unlocked=None, mounted=False, attached=True)
 _ATTACHED = FoundState(unlocked=False, mounted=False, attached=True)
 _STATES = [None, _LOCKED, _UNLOCKED, _MOUNTED, _DETACHED, _ATTACHED]
 
@@ -25,15 +27,19 @@ _STATES = [None, _LOCKED, _UNLOCKED, _MOUNTED, _DETACHED, _ATTACHED]
     [
         (_LOCKED, UMOUNT_AND_LOCK),
         (_DETACHED, UMOUNT_AND_LOCK),
+        (_UNENCRYPTED, UMOUNT_AND_LOCK),
         (_DETACHED_UNENCRYPTED, UMOUNT_AND_LOCK),
-        (
-            _ATTACHED,
-            UmountGoal(
-                unmount=True,
-                lock=True,
-                detach=False,
-                kept=KeepReason.FOUND_ATTACHED,
-            ),
+        *(
+            (
+                attached,
+                UmountGoal(
+                    unmount=True,
+                    lock=True,
+                    detach=False,
+                    kept=KeepReason.FOUND_ATTACHED,
+                ),
+            )
+            for attached in (_ATTACHED, _ATTACHED_UNENCRYPTED)
         ),
         (
             _UNLOCKED,

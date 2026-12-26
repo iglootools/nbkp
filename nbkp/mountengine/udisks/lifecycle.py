@@ -425,7 +425,9 @@ def _ensure_attached(
     )
     state = read_image_state(volume, image, uuid, resolved_endpoints, run=run)
     if state.kind is ImageStateKind.DETACHED:
-        on_found(FoundState(unlocked=not encrypted, mounted=False, attached=False))
+        on_found(
+            FoundState(unlocked=detached.unlocked, mounted=False, attached=False),
+        )
         result = attach_image(volume, image, resolved_endpoints, run=run, sleep=sleep)
         if result.returncode != 0:
             reason, failure = _classify_udisks_failure(
@@ -650,7 +652,7 @@ def _mount_device(
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
     # After an unlock, this is the second call, which does not count.
-    on_found(FoundState(unlocked=True, mounted=existing is not None))
+    on_found(FoundState(unlocked=present.unlocked, mounted=existing is not None))
     if existing is not None:
         return replace(present, mounted=True, effective_path=existing)
     result = run_udisks(
