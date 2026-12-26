@@ -69,6 +69,10 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.UDISKSD_NOT_RUNNING: "udisksd (udisks2 daemon) not running",
     SshEndpointErrorKind.LSBLK_NOT_FOUND: "lsblk not found",
     SshEndpointErrorKind.UDEVADM_NOT_FOUND: "udevadm not found",
+    SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND: "systemd-stdio-bridge not found",
+    SshEndpointErrorKind.TCRYPT_NOT_ENABLED: (
+        "udisks is not set up to unlock VeraCrypt volumes"
+    ),
     SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
         "diskutil not found: the volume's mount engine needs macOS"
     ),

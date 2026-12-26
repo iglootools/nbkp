@@ -24,6 +24,9 @@ class MountToolCapabilities(BaseModel):
     has_findmnt: bool | None = None
     has_lsblk: bool | None = None
     has_udevadm: bool | None = None
+    has_stdio_bridge: bool | None = None
+    tcrypt_enabled: bool | None = None
+    """Whether udisks was told to unlock VeraCrypt volumes."""
 
     has_diskutil: bool | None = None
     macos_version: str | None = None

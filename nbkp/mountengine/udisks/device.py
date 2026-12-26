@@ -22,6 +22,18 @@ class UuidDevice:
 
 
 @dataclass(frozen=True)
+class PartitionDevice:
+    """A partition found by its own UUID, as what is on it has none."""
+
+    uuid: str
+
+    @property
+    def path(self) -> str:
+        """Return the link that udev makes to it, in lower case."""
+        return f"/dev/disk/by-partuuid/{self.uuid.lower()}"
+
+
+@dataclass(frozen=True)
 class LoopDevice:
     """The device that a disk image is attached to, such as ``/dev/loop0``."""
 
@@ -40,5 +52,8 @@ class CleartextDevice:
     path: str
 
 
-type MountableDevice = UuidDevice | CleartextDevice
+type VolumeDevice = UuidDevice | PartitionDevice | LoopDevice
+"""What holds a volume, encrypted or not: it is unlocked and locked."""
+
+type MountableDevice = VolumeDevice | CleartextDevice
 """What is mounted: the device that holds the volume, or its cleartext device."""

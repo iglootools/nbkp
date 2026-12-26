@@ -14,10 +14,11 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
     image_of,
 )
 from nbkp.config.output import host_label
-from nbkp.disks import build_attach_command, container_device
+from nbkp.disks import TCRYPT_CONF, build_attach_command
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
@@ -29,6 +30,7 @@ from nbkp.preflight.output.remediation.common import (
     TroubleshootContext,
     cleartext_device,
     credential_lines,
+    device_path,
     format_command,
     format_line,
     fstab_line,
@@ -95,7 +97,7 @@ def format_volume_error_fix(
 def _device_not_present_fix(mount: MountConfig | None) -> Lines:
     match mount:
         case UdisksMountConfig():
-            device = container_device(mount).path
+            device = device_path(mount)
             return [
                 format_line(FIX, "Plug in the drive and verify:"),
                 format_command(shlex.join(["ls", "-la", device])),
@@ -179,7 +181,7 @@ def _image_mismatch_fix(
 ) -> Lines:
     if not isinstance(vol.mount, UdisksMountConfig) or vol.mount.image is None:
         return [format_line(FIX, "Correct the volume's image or its UUID.")]
-    device = container_device(vol.mount).path
+    device = device_path(vol.mount)
     return [
         format_line(
             FIX,
@@ -376,8 +378,10 @@ def _unlock_by_hand(
     match mount:
         case None:
             return []
+        case UdisksMountConfig(encryption=VeraCryptEncryptionConfig(pim=pim)):
+            return _unlock_veracrypt_by_hand(vol, mount, pim, ctx)
         case UdisksMountConfig():
-            device = container_device(mount).path
+            device = device_path(mount)
             return [
                 *_attach_by_hand(vol, mount, ctx),
                 format_line(FIX, "Confirm the device is a LUKS container:"),
@@ -409,6 +413,58 @@ def _unlock_by_hand(
             ]
         case _:
             assert_never(mount)
+
+
+def _unlock_veracrypt_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
+    pim: int | None,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Return what else can be wrong, and how to unlock the volume without nbkp.
+
+    With cryptsetup, which udisks itself uses: udisksctl cannot unlock one.
+    """
+    pim_option = ["--veracrypt-pim", str(pim)] if pim is not None else []
+    return [
+        format_line(
+            FIX,
+            "The error is the same when the PIM is wrong. The config ",
+            f"has pim: {pim}" if pim is not None else "has none",
+            ", and must have the one the volume was created with, if any.",
+        ),
+        format_line(
+            FIX,
+            "It is also the same for a volume whose key derivation is Argon2id, which"
+            " udisks does not support: change it to SHA-512 in VeraCrypt.",
+        ),
+        *_attach_by_hand(vol, mount, ctx),
+        format_line(FIX, "Try unlocking manually, then lock it again:"),
+        *(
+            format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
+            for command in (
+                [
+                    *("sudo", "cryptsetup", "open", "--type", "tcrypt", *pim_option),
+                    *(device_path(mount), "nbkp-try"),
+                ],
+                ["sudo", "cryptsetup", "close", "nbkp-try"],
+            )
+        ),
+        format_line(
+            FIX,
+            "If that works, restart udisks2: it only unlocks VeraCrypt volumes when"
+            f" {TCRYPT_CONF} existed as it started.",
+        ),
+        format_command(
+            wrap_cmd(
+                ["sudo", "systemctl", "restart", "udisks2"],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+            STEP,
+        ),
+    ]
 
 
 def _mount_failed_fix(
@@ -459,7 +515,7 @@ def _udisks_mount_failed_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     device = (
-        container_device(mount).path
+        device_path(mount)
         if mount.encryption is None
         else cleartext_device(vol, mount, ctx.facts)[0]
     )

@@ -17,6 +17,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
     UmountPolicy,
+    VeraCryptEncryptionConfig,
     resolve_endpoint_path,
 )
 
@@ -76,6 +77,79 @@ class TestMountConfig:
         assert m1.device_uuid == "5941f273-f73c-44c5-a3ef-fae7248db1b6"
         m2 = UdisksMountConfig(device_uuid="5941F273-F73C-44C5-A3EF-FAE7248DB1B6")
         assert m2.device_uuid == "5941F273-F73C-44C5-A3EF-FAE7248DB1B6"
+
+
+_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
+
+
+class TestVeraCryptOnUdisks:
+    @pytest.mark.parametrize(
+        "where",
+        [
+            {"image": "/srv/backup.hc"},
+            {"partition-uuid": _UUID},
+            {"partition-uuid": "a3afac02-02"},
+        ],
+    )
+    def test_is_found_by_its_image_or_its_partition(
+        self,
+        where: dict[str, str],
+    ) -> None:
+        mount = UdisksMountConfig.model_validate(
+            {
+                "engine": "udisks",
+                **where,
+                "encryption": {"type": "veracrypt", "passphrase-id": "vc", "pim": 600},
+            },
+        )
+        assert isinstance(mount.encryption, VeraCryptEncryptionConfig)
+        assert mount.encryption.pim == 600
+        assert mount.unlock_passphrase_id == "vc"
+
+    @pytest.mark.parametrize(
+        ("where", "encryption", "error"),
+        [
+            ({}, "veracrypt", ConfigValidationErrorKind.VERACRYPT_LOCATION),
+            (
+                {"image": "/srv/b.hc", "partition-uuid": _UUID},
+                "veracrypt",
+                ConfigValidationErrorKind.VERACRYPT_LOCATION,
+            ),
+            (
+                {"image": "/srv/b.hc", "device-uuid": _UUID},
+                "veracrypt",
+                ConfigValidationErrorKind.VERACRYPT_LOCATION,
+            ),
+            (
+                {"image": "/srv/b.img"},
+                "luks",
+                ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
+            ),
+            ({}, None, ConfigValidationErrorKind.DEVICE_UUID_REQUIRED),
+            (
+                {"device-uuid": _UUID, "partition-uuid": _UUID},
+                "luks",
+                ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
+            ),
+        ],
+    )
+    def test_each_encryption_has_its_own_way_to_find_the_volume(
+        self,
+        where: dict[str, str],
+        encryption: str | None,
+        error: ConfigValidationErrorKind,
+    ) -> None:
+        fields: dict[str, Any] = {"engine": "udisks", **where}
+        if encryption is not None:
+            fields["encryption"] = {"type": encryption, "passphrase-id": "vc"}
+        with pytest.raises(ValidationError) as excinfo:
+            UdisksMountConfig.model_validate(fields)
+        assert _error_types(excinfo.value) == {error}
+
+    @pytest.mark.parametrize("pim", [0, 2147469])
+    def test_a_pim_veracrypt_refuses_is_rejected(self, pim: int) -> None:
+        with pytest.raises(ValidationError):
+            VeraCryptEncryptionConfig(passphrase_id="vc", pim=pim)
 
 
 class TestDiskImageMountConfig:

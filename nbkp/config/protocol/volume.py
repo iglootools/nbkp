@@ -9,18 +9,22 @@ from pydantic import Field, field_validator, model_validator
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 
+_PIM = (
+    "The PIM the volume was created with. Omit it when none was given: VeraCrypt then"
+    " used its default."
+)
+
 
 class LuksEncryptionConfig(ConfigModel):
     """
     LUKS encryption of a volume.
 
-    ``type='luks'`` serves as discriminator for future encryption backends (e.g.
-    VeraCrypt, BitLocker).
+    ``type`` tells it from the other kinds of encryption.
     """
 
     type: Literal["luks"] = Field(
         default="luks",
-        description="Encryption backend. Only `luks` is supported",
+        description="Encryption backend",
     )
     passphrase_id: str = Field(
         ...,
@@ -29,8 +33,29 @@ class LuksEncryptionConfig(ConfigModel):
     )
 
 
-# Future: VeraCryptEncryptionConfig, etc.
-EncryptionConfig = Annotated[LuksEncryptionConfig, Field(discriminator="type")]
+# The largest that VeraCrypt accepts.
+_MAX_PIM = 2147468
+
+
+class VeraCryptEncryptionConfig(ConfigModel):
+    """VeraCrypt encryption of a volume that udisks mounts."""
+
+    type: Literal["veracrypt"] = Field(
+        default="veracrypt",
+        description="Encryption backend",
+    )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the password",
+    )
+    pim: int | None = Field(default=None, ge=1, le=_MAX_PIM, description=_PIM)
+
+
+EncryptionConfig = Annotated[
+    LuksEncryptionConfig | VeraCryptEncryptionConfig,
+    Field(discriminator="type"),
+]
 
 
 class UmountPolicy(StrEnum):
@@ -48,6 +73,9 @@ _UUID_PATTERN = (
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
     r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
+
+# A UUID on a GPT disk, and the disk's id and the partition's number on an MBR one.
+_PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
 
 
 class BaseMountConfig(ConfigModel):
@@ -78,8 +106,8 @@ class UdisksMountConfig(BaseMountConfig):
         default="udisks",
         description="Mounts a drive or a disk image of a Linux host through udisks2",
     )
-    device_uuid: str = Field(
-        ...,
+    device_uuid: str | None = Field(
+        default=None,
         min_length=1,
         pattern=_UUID_PATTERN,
         description=(
@@ -89,6 +117,15 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
+            " Required, except for VeraCrypt volumes, which have none."
+        ),
+    )
+    partition_uuid: str | None = Field(
+        default=None,
+        pattern=_PARTITION_UUID_PATTERN,
+        description=(
+            "UUID of the partition that is a VeraCrypt volume (from"
+            " ``/dev/disk/by-partuuid/``). For VeraCrypt drives only."
         ),
     )
     image: str | None = Field(
@@ -97,7 +134,8 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "Absolute path to the disk image that holds the volume, on its host."
             " nbkp attaches it before mounting. `device-uuid` is then the UUID of"
-            " what the image holds. Omit for a drive."
+            " what the image holds, unless that is a VeraCrypt volume."
+            " Omit for a drive."
         ),
     )
     encryption: EncryptionConfig | None = Field(
@@ -112,6 +150,21 @@ class UdisksMountConfig(BaseMountConfig):
         if v is not None and not v.startswith("/"):
             raise config_error(ConfigValidationErrorKind.RELATIVE_IMAGE, image=v)
         return v
+
+    @model_validator(mode="after")
+    def _require_one_way_to_find_it(self) -> Self:
+        match self:
+            case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):
+                found_by = [self.image, self.partition_uuid]
+                if self.device_uuid is not None or found_by.count(None) != 1:
+                    raise config_error(ConfigValidationErrorKind.VERACRYPT_LOCATION)
+            case UdisksMountConfig(device_uuid=None):
+                raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
+            case UdisksMountConfig(partition_uuid=str()):
+                raise config_error(ConfigValidationErrorKind.PARTITION_UUID_UNUSED)
+            case _:
+                pass
+        return self
 
     @property
     def unlock_passphrase_id(self) -> str | None:

@@ -67,6 +67,7 @@ RUNTIME = Runtime(
         {
             Capability.STORAGE_HOST,
             Capability.REMOTE_ZFS,
+            Capability.REMOTE_VERACRYPT,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
             Capability.LOCAL_ZFS,

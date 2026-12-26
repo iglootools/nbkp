@@ -9,6 +9,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
 from nbkp.preflight import (
@@ -517,4 +518,54 @@ APFS_MOUNT_FAILED = _unmounted_volume_scenario(
     _LOCALHOST_MACOS_SSH,
     _failed_mount_caps("/Volumes/apfs", MountFailureKind.MOUNT_FAILED),
     VolumeErrorKind.MOUNT_FAILED,
+)
+
+
+def _veracrypt_drive(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        mount=UdisksMountConfig(
+            partition_uuid="f24013df-0001-4000-8000-000000000001",
+            encryption=VeraCryptEncryptionConfig(
+                passphrase_id="veracrypt",  # noqa: S106 -- an id, not a passphrase
+                pim=600,
+            ),
+        ),
+    )
+
+
+# udisks was not told to unlock VeraCrypt volumes, and nothing can ask it to.
+VERACRYPT_NOT_SET_UP = _unmounted_volume_scenario(
+    "veracrypt-not-set-up",
+    _veracrypt_drive("veracrypt-not-set-up"),
+    localhost_status(
+        mount_tools=UDISKS_TOOLS.model_copy(
+            update={"has_stdio_bridge": False, "tcrypt_enabled": False},
+        ),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_veracrypt_mount=True,
+        ),
+    ),
+    _mount_caps(
+        MountCapabilities(device_present=True, unlocked=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+)
+
+VERACRYPT_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "veracrypt-unlock-failed",
+    _veracrypt_drive("veracrypt-unlock-failed"),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=True,
+            unlocked=False,
+            mounted=False,
+            mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.UNLOCK_FAILED,
 )

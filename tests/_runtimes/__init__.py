@@ -57,6 +57,7 @@ class Capability(StrEnum):
 
     STORAGE_HOST = "a storage host and a bastion, over SSH"
     REMOTE_ZFS = "ZFS on the storage host"
+    REMOTE_VERACRYPT = "a kernel that unlocks VeraCrypt volumes, on the storage host"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"

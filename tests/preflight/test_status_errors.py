@@ -138,6 +138,40 @@ class TestSshEndpointErrors:
         )
         assert status.errors == [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
 
+    @pytest.mark.parametrize(
+        ("has_veracrypt_mount", "errors"),
+        [
+            (False, []),
+            (
+                True,
+                [
+                    SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND,
+                    SshEndpointErrorKind.TCRYPT_NOT_ENABLED,
+                ],
+            ),
+        ],
+    )
+    def test_only_a_veracrypt_volume_needs_what_unlocks_one(
+        self,
+        errors: list[SshEndpointErrorKind],
+        *,
+        has_veracrypt_mount: bool,
+    ) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(
+                    has_stdio_bridge=False,
+                    tcrypt_enabled=False,
+                ),
+            ),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_veracrypt_mount=has_veracrypt_mount,
+            ),
+        )
+        assert status.errors == errors
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(

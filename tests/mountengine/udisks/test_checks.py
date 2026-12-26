@@ -6,6 +6,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
 )
 from nbkp.disks import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
@@ -309,6 +310,32 @@ class TestFstabSourceMatches:
         expected: bool,
     ) -> None:
         assert fstab_source_matches(source, _encrypted_mount(), cleartext) is expected
+
+    @pytest.mark.parametrize(
+        ("source", "cleartext", "expected"),
+        [
+            ("UUID=99999999-8888-7777-6666-555555555555", None, True),
+            # Its default name depends on the device's number: accept any.
+            ("/dev/mapper/tcrypt-1792", None, True),
+            ("/dev/mapper/tcrypt-1792", "/dev/mapper/tcrypt-1792", True),
+            ("/dev/mapper/tcrypt-1792", "/dev/mapper/tcrypt-1793", False),
+            # The encrypted partition itself cannot be mounted.
+            ("PARTUUID=a3afac02-02", None, False),
+            ("/dev/disk/by-partuuid/a3afac02-02", None, False),
+        ],
+    )
+    def test_source_compared_with_a_veracrypt_volume(
+        self,
+        source: str,
+        cleartext: str | None,
+        *,
+        expected: bool,
+    ) -> None:
+        mount = UdisksMountConfig(
+            partition_uuid="A3AFAC02-02",
+            encryption=VeraCryptEncryptionConfig(passphrase_id="vc"),
+        )
+        assert fstab_source_matches(source, mount, cleartext) is expected
 
     def test_entry_for_another_device_is_a_mismatch(self) -> None:
         run = _fstab_line("UUID=11111111-2222-3333-4444-555555555555", "/mnt/usb").on(

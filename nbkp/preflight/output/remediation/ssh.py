@@ -12,15 +12,17 @@ from nbkp.config import (
     DEFAULT_SSH_PORT,
     SshEndpoint,
 )
-from nbkp.disks import OLDEST_SUPPORTED_MACOS
+from nbkp.disks import OLDEST_SUPPORTED_MACOS, TCRYPT_CONF
 from nbkp.preflight.output.remediation.common import (
     BTRFS_INSTALL,
     COREUTILS_INSTALL,
     FIX,
     LSBLK_DETAILS,
     RSYNC_INSTALL,
+    STDIO_BRIDGE_DETAILS,
     STEP,
     STEP_CMD,
+    TCRYPT_DETAILS,
     UDEVADM_DETAILS,
     UDISKS_BTRFS_DETAILS,
     UDISKSCTL_DETAILS,
@@ -272,6 +274,16 @@ def format_ssh_endpoint_error_fix(
             return titled_lines(
                 Text.assemble("udevadm not found on ", slug, "."),
                 UDEVADM_DETAILS,
+            )
+        case SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("systemd-stdio-bridge not found on ", slug, "."),
+                STDIO_BRIDGE_DETAILS,
+            )
+        case SshEndpointErrorKind.TCRYPT_NOT_ENABLED:
+            return titled_lines(
+                Text.assemble(TCRYPT_CONF, " does not exist on ", slug, "."),
+                TCRYPT_DETAILS,
             )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [

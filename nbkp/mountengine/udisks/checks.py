@@ -10,7 +10,13 @@ import shutil
 from dataclasses import dataclass, replace
 from functools import partial
 
-from nbkp.config import UdisksMountConfig, Volume
+from nbkp.config import (
+    EncryptionConfig,
+    LuksEncryptionConfig,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    Volume,
+)
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
@@ -19,14 +25,15 @@ from nbkp.mountengine.udisks.commands import cleartext_mapper_name
 from nbkp.mountengine.udisks.detection import (
     container_device,
     detect_device_present,
-    discover_cleartext_device,
+    find_cleartext_device,
     find_mountpoint,
     findmnt_stdout,
 )
 from nbkp.mountengine.udisks.device import (
     CleartextDevice,
     MountableDevice,
-    UuidDevice,
+    PartitionDevice,
+    VolumeDevice,
 )
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
 from nbkp.remote.dispatch import (
@@ -46,6 +53,12 @@ _BTRFS_MODULE_PROBE = (
     "/usr/lib64/udisks2/modules/libudisks2_btrfs.so "
     "/usr/libexec/udisks2/modules/libudisks2_btrfs.so 2>/dev/null | grep -q ."
 )
+
+
+# udisksd leaves TrueCrypt and VeraCrypt volumes alone unless this file exists when it
+# starts. Its content does not matter.
+TCRYPT_CONF = "/etc/udisks2/tcrypt.conf"
+"""What makes udisks unlock VeraCrypt volumes."""
 
 
 def probe_mount_tools(
@@ -73,6 +86,16 @@ def probe_mount_tools(
     has_findmnt = available("findmnt")
     has_lsblk = available("lsblk")
     has_udevadm = available("udevadm")
+    has_stdio_bridge = available("systemd-stdio-bridge")
+    tcrypt_enabled = (
+        run(
+            ["test", "-e", TCRYPT_CONF],
+            volume,
+            resolved_endpoints,
+            idempotent=True,
+        ).returncode
+        == 0
+    )
     udisksd_running = (
         run(
             ["udisksctl", "status"],
@@ -100,6 +123,8 @@ def probe_mount_tools(
         has_findmnt=has_findmnt,
         has_lsblk=has_lsblk,
         has_udevadm=has_udevadm,
+        has_stdio_bridge=has_stdio_bridge,
+        tcrypt_enabled=tcrypt_enabled,
     )
 
 
@@ -176,8 +201,10 @@ def fstab_source_matches(
       A cleartext device known only by its kernel name (``/dev/dm-N``, what
       udisks reports right after unlocking it) cannot be told apart from a
       mapper name without a probe, so any mapper name is accepted then.
+    - VeraCrypt: the same, except that the default name cannot be known: udisks
+      makes it from the device's number, which changes.
     """
-    uuid = mount.device_uuid.lower()
+    uuid = mount.device_uuid.lower() if mount.device_uuid is not None else None
     spec = source.strip()
     lowered = spec.lower()
     names_uuid = lowered.removeprefix("uuid=").removeprefix("/dev/disk/by-uuid/")
@@ -185,21 +212,33 @@ def fstab_source_matches(
     match mount.encryption:
         case None:
             return not is_uuid_spec or names_uuid == uuid
-        case _:
+        case LuksEncryptionConfig():
             return not (is_uuid_spec and names_uuid == uuid) and (
                 not spec.startswith("/dev/mapper/")
                 or _matches_cleartext_mapper(spec, uuid, cleartext_device)
             )
+        case VeraCryptEncryptionConfig():
+            return not _names_partition(lowered, mount.partition_uuid) and (
+                not spec.startswith("/dev/mapper/")
+                or _matches_cleartext_mapper(spec, None, cleartext_device)
+            )
+
+
+def _names_partition(spec: str, partition_uuid: str | None) -> bool:
+    return partition_uuid is not None and spec in {
+        f"partuuid={partition_uuid.lower()}",
+        PartitionDevice(partition_uuid).path,
+    }
 
 
 def _matches_cleartext_mapper(
     spec: str,
-    uuid: str,
+    uuid: str | None,
     cleartext_device: str | None,
 ) -> bool:
     match cleartext_device:
         case None:
-            return spec == f"/dev/mapper/{cleartext_mapper_name(uuid)}"
+            return uuid is None or spec == f"/dev/mapper/{cleartext_mapper_name(uuid)}"
         case device if device.startswith("/dev/mapper/"):
             return spec == device
         case _:
@@ -243,6 +282,7 @@ def _probe_image_state(
             _probe_runtime_state(
                 volume,
                 mount,
+                container_device(mount, state.loops),
                 mount_tools,
                 resolved_endpoints,
                 run=run,
@@ -268,13 +308,14 @@ def _probe_image_state(
 def _probe_runtime_state(
     volume: Volume,
     mount: UdisksMountConfig,
+    device: VolumeDevice | None,
     mount_tools: MountToolCapabilities | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
 ) -> _RuntimeState:
     """
-    Probe device presence, LUKS unlock and mount state over the wire.
+    Probe whether *device* is present, unlocked and mounted.
 
     A tool reported missing by *mount_tools* is not invoked — the matching
     field stays ``None`` (unknown) and the SSH-endpoint layer reports the
@@ -283,11 +324,18 @@ def _probe_runtime_state(
     encrypted = mount.encryption is not None
     can_lsblk = mount_tools is None or mount_tools.has_lsblk is not False
     can_findmnt = mount_tools is None or mount_tools.has_findmnt is not False
-    device = container_device(mount)
-    device_present = detect_device_present(volume, device, resolved_endpoints, run=run)
+    device_present = device is not None and detect_device_present(
+        volume,
+        device,
+        resolved_endpoints,
+        run=run,
+    )
     cleartext_device, luks_known = (
-        _probe_cleartext(volume, device, resolved_endpoints, run=run)
-        if encrypted and device_present and can_lsblk
+        _probe_cleartext(volume, mount.encryption, device, resolved_endpoints, run=run)
+        if mount.encryption is not None
+        and device is not None
+        and device_present
+        and can_lsblk
         else (None, not encrypted or not device_present)
     )
     target_device = cleartext_device if encrypted else device
@@ -310,7 +358,8 @@ def _probe_runtime_state(
 
 def _probe_cleartext(
     volume: Volume,
-    device: UuidDevice,
+    encryption: EncryptionConfig,
+    device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
@@ -318,7 +367,13 @@ def _probe_cleartext(
     """``(cleartext_device, known)`` — ``known`` is False when lsblk failed."""
     try:
         return (
-            discover_cleartext_device(volume, device, resolved_endpoints, run=run),
+            find_cleartext_device(
+                volume,
+                encryption,
+                device,
+                resolved_endpoints,
+                run=run,
+            ),
             True,
         )
     except DeviceProbeError:
@@ -375,6 +430,7 @@ def check_mount_capabilities(
         else _probe_runtime_state(
             volume,
             mount,
+            container_device(mount),
             mount_tools,
             resolved_endpoints,
             run=run,

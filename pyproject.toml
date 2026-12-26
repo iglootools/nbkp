@@ -19,6 +19,9 @@ dependencies = [
   # Imported directly (PydanticCustomError, ErrorDetails, which pydantic does not
   # re-export), so its major is bounded here. pydantic pins the exact release it needs.
   "pydantic-core>=2.50,<3.0",
+  # Encodes the D-Bus call that unlocks a VeraCrypt volume, which no udisksctl option
+  # makes. Pure Python, so it is there on every host nbkp runs on.
+  "jeepney>=0.9.0,<1.0",
   "pyyaml>=6.0,<7.0",
   "typer>=0.29.5,<1.0.0",
   # Imported directly for all output, not only through typer, which may leave it unbounded

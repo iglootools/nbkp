@@ -118,6 +118,23 @@ class TestDiscoverCleartextDevice:
         device = discover_cleartext_device(_local_vol(), _DEVICE, {}, run=run)
         assert device == CleartextDevice(f"/dev/mapper/luks-{_UUID}")
 
+    @pytest.mark.parametrize(("cascade", "name"), [(True, "tcrypt-9"), (False, "x_1")])
+    def test_the_last_device_of_a_cascade_is_the_volumes(
+        self,
+        name: str,
+        *,
+        cascade: bool,
+    ) -> None:
+        run = _lsblk("sdb1 part\nx_1 crypt\ntcrypt-9 crypt\n")
+        device = discover_cleartext_device(
+            _local_vol(),
+            _DEVICE,
+            {},
+            cascade=cascade,
+            run=run,
+        )
+        assert device == CleartextDevice(f"/dev/mapper/{name}")
+
     def test_locked_returns_none(self) -> None:
         # No crypt child: container is still locked.
         run = _lsblk("sdb disk\nsdb1 part\n")

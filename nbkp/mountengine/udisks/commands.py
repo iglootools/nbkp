@@ -17,7 +17,7 @@ from nbkp.mountengine.udisks.device import (
     CleartextDevice,
     LoopDevice,
     MountableDevice,
-    UuidDevice,
+    VolumeDevice,
 )
 
 # ``udisksctl unlock`` prints e.g. "Unlocked /dev/sdb1 as /dev/dm-0." — capture
@@ -80,7 +80,7 @@ def build_detach_command(loop: LoopDevice) -> list[str]:
     return ["udisksctl", "loop-delete", "-b", loop.path, "--no-user-interaction"]
 
 
-def build_unlock_command(device: UuidDevice) -> list[str]:
+def build_unlock_command(device: VolumeDevice) -> list[str]:
     """
     Build command to unlock the LUKS container on *device* via udisksctl.
 
@@ -102,7 +102,7 @@ def build_unlock_command(device: UuidDevice) -> list[str]:
     ]
 
 
-def build_lock_command(device: UuidDevice) -> list[str]:
+def build_lock_command(device: VolumeDevice) -> list[str]:
     """
     Build command to lock the encrypted *device* via udisksctl.
 

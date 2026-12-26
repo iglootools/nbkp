@@ -65,17 +65,16 @@ from nbkp.mountengine.udisks.auth import (
     generate_auth_rules,
     generate_polkit_rules,
 )
+from nbkp.mountengine.udisks.checks import TCRYPT_CONF
 from nbkp.mountengine.udisks.commands import (
     build_attach_command,
     cleartext_mapper_name,
 )
-from nbkp.mountengine.udisks.detection import (
-    container_device,
-    discover_cleartext_device,
-)
+from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
 
 __all__ = [
     "OLDEST_SUPPORTED_MACOS",
+    "TCRYPT_CONF",
     "AuthRuleBlock",
     "AuthRules",
     "DeviceProbeError",
@@ -105,7 +104,6 @@ __all__ = [
     "cleartext_mapper_name",
     "container_device",
     "device_fail_severity",
-    "discover_cleartext_device",
     "engine_of",
     "format_volume_name",
     "generate_auth_rules",
@@ -122,6 +120,7 @@ __all__ = [
     "probe_mount_tools",
     "probe_volume_statuses",
     "refused_by_polkit",
+    "resolve_target_device",
     "umount_result_severity",
     "umount_volumes",
     "unknown_volume_names",

@@ -243,7 +243,8 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
         case MountFailureKind.DEVICE_NOT_PRESENT, LifecycleFailure(image=str() as path):
             return f"no disk image at {path}"
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
-            return f"device not plugged in (UUID: {failure.device_uuid})"
+            uuid = failure.device_uuid or failure.partition_uuid
+            return f"device not plugged in (UUID: {uuid})"
         case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
             return f"no UUID {failure.device_uuid} in the disk image {failure.image}"
         case MountFailureKind.IMAGE_MISMATCH, _:

@@ -243,14 +243,15 @@ after it. The `engine` of a volume says how:
 
 | `engine` | Mounts | Runs on | Setup guide |
 |---|---|---|---|
-| `udisks` | a drive or a disk image, encrypted with LUKS or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
+| `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
 | `apfs` | an APFS volume of a drive, encrypted or not | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 | `disk-image` | a disk image, encrypted or not: `.dmg`, `.sparsebundle` or `.sparseimage` | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 
-nbkp does not encrypt anything itself. LUKS or macOS provides encryption at rest
-and SSH protection in transit. Mount management only automates the unlock/lock
-routine: encrypted volumes work without it too, unlocked by hand. What this
-protects against, and what it doesn't: [Encryption](./domain.md#encryption).
+nbkp does not encrypt anything itself. LUKS, VeraCrypt or macOS provides
+encryption at rest and SSH protection in transit. Mount management only
+automates the unlock/lock routine: encrypted volumes work without it too,
+unlocked by hand. What this protects against, and what it doesn't:
+[Encryption](./domain.md#encryption).
 
 - **No `sudo`**: every engine runs as a normal user. On Linux, one polkit rule
   installed beforehand allows it. macOS needs no setup
@@ -294,7 +295,7 @@ protects against, and what it doesn't: [Encryption](./domain.md#encryption).
 - **Pre-flight validation**, with actionable troubleshoot output. It checks:
   - on Linux, `udisksctl` availability and a running `udisksd`, the polkit rule,
     the fstab mapping of declared paths and, for btrfs volumes, the
-    `udisks2-btrfs` module
+    `udisks2-btrfs` module, or for VeraCrypt volumes, that udisks unlocks them
   - on macOS, that the host is a Mac, that its version is recent enough, and
     that the volume is not mounted elsewhere than its declared path
 
@@ -424,6 +425,7 @@ backup.
 | Unlocking and mounting LUKS drives, at the path udisks chooses | `disks` | Production-ready |
 | Mounting drives without encryption, or at a fixed `path` from `/etc/fstab` | `disks` | Experimental |
 | Mounting disk images on Linux, encrypted with LUKS or not | `disks` | Experimental |
+| Unlocking VeraCrypt volumes on Linux | `disks` | Experimental |
 | Mounting APFS volumes and disk images on macOS, encrypted or not | `disks` | Experimental |
 | Secrets from the system keyring | `credentials` | Production-ready |
 | Secrets from a prompt, an environment variable or a command | `credentials` | Experimental |

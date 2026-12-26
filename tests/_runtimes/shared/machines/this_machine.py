@@ -13,7 +13,7 @@ def set_up_this_machine(*settings: str) -> None:
     """
     Add a user, filesystems and an sshd to the machine this runs on.
 
-    *settings* are variables of provision-storage-host.sh, as ``NAME=value``.
+    *settings* are variables of the scripts that set it up, as ``NAME=value``.
     """
     subprocess.run(["sudo", "mkdir", "-p", "/run/sshd"], check=True)
     subprocess.run(["sudo", "/usr/sbin/sshd", "-p", str(_PORT)], check=True)

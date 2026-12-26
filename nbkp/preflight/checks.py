@@ -41,6 +41,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
     Volume,
 )
 from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
@@ -559,8 +560,10 @@ def _compute_tool_needs(
 ) -> SshEndpointToolNeeds:
     endpoints = _endpoints_on(config, vol_slugs, syncs)
     btrfs_volumes = {ep.volume for ep in endpoints if ep.snapshot_mode == "btrfs"}
-    udisks_volumes = {
-        v for v in vol_slugs if isinstance(config.volumes[v].mount, UdisksMountConfig)
+    udisks_mounts = {
+        slug: mount
+        for slug in vol_slugs
+        if isinstance(mount := config.volumes[slug].mount, UdisksMountConfig)
     }
     host_syncs = _syncs_on(config, vol_slugs, syncs)
     return SshEndpointToolNeeds(
@@ -572,7 +575,11 @@ def _compute_tool_needs(
         mount_engines=_mount_engines_on(config, vol_slugs),
         # A drive that udisks mounts backing a btrfs-snapshot endpoint is on
         # btrfs and wants the udisks btrfs module.
-        has_btrfs_mount=bool(udisks_volumes & btrfs_volumes),
+        has_btrfs_mount=bool(udisks_mounts.keys() & btrfs_volumes),
+        has_veracrypt_mount=any(
+            isinstance(mount.encryption, VeraCryptEncryptionConfig)
+            for mount in udisks_mounts.values()
+        ),
     )
 
 

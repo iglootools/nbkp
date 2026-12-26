@@ -114,6 +114,11 @@ def test_state_kind(
     assert state.kind is kind
 
 
+def test_an_image_without_a_uuid_is_attached_once_it_has_a_device() -> None:
+    state = ImageState(exists=True, loops=(LoopDevice(_LOOP),), has_uuid=False)
+    assert state.kind is ImageStateKind.ATTACHED
+
+
 class TestMount:
     def test_attaches_then_unlocks_and_mounts(self) -> None:
         run = (

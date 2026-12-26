@@ -47,6 +47,10 @@ class SshEndpointErrorKind(enum.StrEnum):
     LSBLK_NOT_FOUND = enum.auto()
     UDEVADM_NOT_FOUND = enum.auto()
 
+    # Needed when udisks unlocks a VeraCrypt volume on this host
+    STDIO_BRIDGE_NOT_FOUND = enum.auto()
+    TCRYPT_NOT_ENABLED = enum.auto()
+
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
@@ -104,6 +108,8 @@ class SshEndpointToolNeeds:
     has_btrfs_mount: bool = False
     """Any mount-managed volume on this host is on btrfs (needs the udisks
     btrfs module)."""
+    has_veracrypt_mount: bool = False
+    """Any volume on this host is a VeraCrypt one that udisks unlocks."""
 
 
 class HostToolCapabilities(BaseModel):
@@ -237,6 +243,12 @@ def _ssh_endpoint_errors(
                                 engine,
                             )
                         ),
+                        *(
+                            _tcrypt_errors(diag.mount_tools)
+                            if diag.mount_tools is not None
+                            and needs.has_veracrypt_mount
+                            else []
+                        ),
                     ],
                 ),
             )
@@ -356,6 +368,22 @@ def _udisks_tool_errors(
         *(
             [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
             if mount_tools.has_udevadm is False
+            else []
+        ),
+    ]
+
+
+def _tcrypt_errors(mount_tools: MountToolCapabilities) -> list[SshEndpointErrorKind]:
+    """Return why udisks cannot unlock a VeraCrypt volume on a host."""
+    return [
+        *(
+            [SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND]
+            if mount_tools.has_stdio_bridge is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.TCRYPT_NOT_ENABLED]
+            if mount_tools.tcrypt_enabled is False
             else []
         ),
     ]

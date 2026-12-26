@@ -38,6 +38,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
+  - [VeraCrypt volumes](#veracrypt-volumes)
   - [Running](#running)
   - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
@@ -460,7 +461,7 @@ Keyring. They are never in the config file, which only names them:
 
 | For | The secret to store | Named by |
 |---|---|---|
-| An encrypted drive | Its LUKS passphrase | `passphrase-id` of the volume |
+| An encrypted drive or disk image | Its passphrase | `passphrase-id` of the volume |
 | [GitHub](#github) | A token that lists your repositories | `credential-id` of the service |
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
@@ -920,6 +921,72 @@ For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
   drive first: nbkp mounts in the order of the config, and unmounts in reverse.
 - **An image you attached yourself stays attached,** unless the volume says
   `umount: always`.
+
+### VeraCrypt volumes
+
+nbkp also unlocks volumes made with [VeraCrypt](https://veracrypt.io), in a file
+or on a partition of a drive. The host needs one more thing than those of
+[Prerequisites](#prerequisites). VeraCrypt itself does not have to be there.
+
+1. **Let udisks unlock VeraCrypt volumes.** It leaves them alone unless this
+   file exists when it starts. It can be empty:
+
+   ```bash
+   sudo touch /etc/udisks2/tcrypt.conf
+   sudo systemctl restart udisks2
+   ```
+
+2. **Create the volume with VeraCrypt,** if you have none yet. Choose SHA-512,
+   its default, as the hash algorithm.
+
+3. **Add it to the config.** A volume in a file is named by its path:
+
+   ```yaml
+   volumes:
+     photos:
+       type: remote
+       ssh-endpoint: raspberry-pi4-lan
+       mount:
+         engine: udisks
+         image: /srv/images/photos.hc
+         encryption:
+           type: veracrypt
+           passphrase-id: photos
+   ```
+
+   A partition is named by its `partition-uuid`, in place of `image`. With the
+   drive plugged in, read it on the host:
+
+   ```bash
+   lsblk -o NAME,SIZE,FSTYPE,PARTUUID
+   # sdb
+   # └─sdb1  1.8T         f24013df-0b1c-4f6e-9d2a-7c3e5b8a1d90
+   ```
+
+4. **Store the password** under its `passphrase-id`: `keyring set nbkp photos`.
+
+5. **Install the polkit rule again** for the first volume in a file, as for any
+   [disk image](#disk-images). Then create the sentinel as there.
+
+What to know:
+
+- **There is no `device-uuid`.** An encrypted VeraCrypt volume looks like random
+  data, and has no UUID of its own.
+- **If you gave the volume a PIM,** add it as `pim` next to `type`. A wrong one
+  gives the same error as a wrong password.
+- **Argon2id volumes do not unlock.** That hash algorithm came with VeraCrypt
+  1.26.29, and no released version of cryptsetup, which udisks uses, knows it.
+  The error is again that of a wrong password. In VeraCrypt,
+  *Set Header Key Derivation Algorithm* changes it to SHA-512 and keeps the
+  data.
+- **A wrong password takes about 10 seconds to fail:** udisks tries every
+  algorithm that VeraCrypt has.
+- **A drive encrypted whole, without a partition, is not supported:** it has
+  nothing to recognize it by. Neither are key files, nor hidden volumes.
+- **For a fixed `path`,** the `/etc/fstab` entry must name the filesystem in the
+  volume: `UUID=<uuid>`. Read it with `lsblk -o NAME,UUID` while the volume is
+  unlocked. The name of the unlocked device can change from one time to the
+  next.
 
 ### Running
 

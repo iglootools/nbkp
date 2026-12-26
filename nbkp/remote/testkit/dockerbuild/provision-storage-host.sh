@@ -60,6 +60,12 @@ echo "testuser ALL=(root) NOPASSWD: /usr/sbin/zpool, /usr/sbin/zfs, /usr/bin/cho
 echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh" >/etc/sudoers.d/nbkp-breakable-volume
 grep -q backup-server /etc/hosts || echo "127.0.0.1 backup-server" >>/etc/hosts
 
+# udisks reads whether this file exists when it starts, to unlock VeraCrypt volumes.
+if [ ! -e /etc/udisks2/tcrypt.conf ]; then
+    touch /etc/udisks2/tcrypt.conf
+    systemctl try-restart udisks2
+fi
+
 mkdir -p "$images"
 install -d -o testuser -g testuser /srv/backups
 
