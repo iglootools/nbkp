@@ -1192,6 +1192,35 @@ class TestHardLink:
         assert 'NBKP_DST_FS_TYPE="$(nbkp_macos_fs_type /mnt/dst)"' in script
         assert "stat -f -c %T" not in script
 
+    @pytest.mark.parametrize("remote", [False, True])
+    def test_asks_the_destination_whether_it_keeps_permissions(
+        self,
+        *,
+        remote: bool,
+    ) -> None:
+        config = self._hl_remote_config() if remote else self._hl_config()
+        script = generate_script(
+            config,
+            _OPTIONS,
+            now=_NOW,
+            resolved_endpoints=resolve_all_endpoints(config),
+        )
+        [test] = [
+            ln for ln in script.splitlines() if "test -x" in ln and "uname -r" in ln
+        ]
+        assert test.count("nas.example.com") == (2 if remote else 0)
+        assert '${RSYNC_NO_PERMS:+"$RSYNC_NO_PERMS"}' in script
+        _bash_n(script)
+
+    @pytest.mark.parametrize("option", ["--perms", "--no-perms"])
+    def test_extra_options_decide_about_permissions(self, option: str) -> None:
+        _, config = two_volume_config(
+            dst_snapshots=SnapshotsConfig(engine="hard-link"),
+            rsync_options=RsyncOptions(extra_options=[option]),
+        )
+        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        assert "RSYNC_NO_PERMS" not in script
+
     def test_link_dest_resolution(self) -> None:
         config = self._hl_config()
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})

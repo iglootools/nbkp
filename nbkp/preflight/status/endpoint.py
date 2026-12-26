@@ -101,6 +101,9 @@ class DestinationEndpointWarningKind(enum.StrEnum):
     # rsync then takes every file as changed, and each hard-link snapshot copies them
     # all. NTFS and SMB mounts may be like this, and Windows drives in WSL2 are.
     PERMISSIONS_NOT_KEPT = enum.auto()
+    # The same, where the host has an engine that is sure of it: rsync runs with
+    # --no-perms, and the snapshots share their files.
+    PERMISSIONS_IGNORED = enum.auto()
 
 
 class LatestSymlinkState(BaseModel):
@@ -237,6 +240,9 @@ class DestinationEndpointDiagnostics(BaseModel):
     """Whether the sentinel can be executed, as every file can on a filesystem that
     keeps no permissions: nothing else makes it so.  ``None`` when not probed (no
     hard-link snapshots, or their sync does not compare permissions)."""
+    permissions_ignored: bool = False
+    """Whether the sync that fills it runs with ``--no-perms``, as its host is
+    sure that the filesystem keeps no permissions."""
 
 
 class SourceEndpointStatus(BaseModel):
@@ -352,7 +358,11 @@ def _destination_endpoint_warnings(
             else []
         ),
         *(
-            [DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT]
+            [
+                DestinationEndpointWarningKind.PERMISSIONS_IGNORED
+                if diagnostics.permissions_ignored
+                else DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT,
+            ]
             if diagnostics.sentinel_executable is True
             else []
         ),

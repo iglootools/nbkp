@@ -124,6 +124,7 @@ graph TD
     demo["demo/"]
     disks["disks/"]
     fsprotocol["fsprotocol"]
+    hostengine["hostengine/"]
     kebab["kebab"]
     mountengine["mountengine/"]
     ordering["ordering/"]
@@ -209,6 +210,7 @@ graph TD
     preflight --> credentials
     preflight --> disks
     preflight --> fsprotocol
+    preflight --> hostengine
     preflight --> policy
     preflight --> remote
     preflight --> syncengine
@@ -222,6 +224,7 @@ graph TD
     sh --> config
     sh --> disks
     sh --> fsprotocol
+    sh --> hostengine
     sh --> ordering
     sh --> remote
     sh --> runlock
@@ -327,7 +330,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → backup | sh → sync → preflight → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock → config
+  demo → backup | sh → sync → preflight → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock | hostengine → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -370,7 +373,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Layer | Packages | Contents |
 |---|---|---|
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
-| Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates |
+| Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py`, `hostengine/` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates. `hostengine`: what is particular to one kind of host that holds volumes, one engine each; only WSL2 has one (`wsl.py`). The host finds its own engine, so the rest never knows which it is |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
 | Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `snapshotengine/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |

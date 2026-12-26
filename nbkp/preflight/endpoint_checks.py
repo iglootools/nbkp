@@ -22,6 +22,7 @@ from nbkp.fsprotocol import (
     ZFS_SNAPSHOTS_TARGET,
     Snapshot,
 )
+from nbkp.hostengine.engines import KEEPS_NO_PERMISSIONS_SCRIPT
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_subvolume,
     probe_btrfs_readonly,
@@ -105,6 +106,7 @@ def observe_destination_endpoint(
     *,
     host_tools: HostToolCapabilities,
     compares_permissions: bool = False,
+    may_ignore_permissions: bool = False,
     run: VolumeCommandRunner = run_on_volume,
 ) -> DestinationEndpointDiagnostics:
     """
@@ -114,7 +116,8 @@ def observe_destination_endpoint(
     per snapshot mode, the staging directory, snapshot directories, ``latest``
     symlink, whether the latest btrfs snapshot is read-only, and whether the
     filesystem of hard-link snapshots keeps permissions, when the sync that fills them
-    *compares_permissions*. *capabilities* and
+    *compares_permissions*. *may_ignore_permissions* asks its host whether
+    that sync should do without them. *capabilities* and
     *host_tools* skip the probes the volume or its host cannot answer. When the
     sentinel's presence cannot be told, nothing else is probed.
     """
@@ -203,6 +206,17 @@ def observe_destination_endpoint(
             else None
         ),
         sentinel_executable=sentinel_executable,
+        permissions_ignored=(
+            sentinel_executable is True
+            and may_ignore_permissions
+            and run(
+                ["sh", "-c", KEEPS_NO_PERMISSIONS_SCRIPT, "sh", dst_ep],
+                volume,
+                resolved_endpoints,
+                idempotent=True,
+            ).returncode
+            == 0
+        ),
     )
 
 

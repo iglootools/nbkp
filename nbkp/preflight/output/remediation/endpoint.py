@@ -176,6 +176,9 @@ def format_destination_endpoint_warning_fix(
         case DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT:
             path = endpoint_path(dst_vol, endpoint.subdir)
             return _permissions_fix(dst_vol, path, ctx)
+        case DestinationEndpointWarningKind.PERMISSIONS_IGNORED:
+            path = endpoint_path(dst_vol, endpoint.subdir)
+            return _ignored_permissions_fix(dst_vol, path, ctx)
 
 
 _WSL_METADATA = (
@@ -193,6 +196,28 @@ def _clear_executable(
         format_line(FIX, "Then clear the flag, which existing files may keep:"),
         format_command(
             wrap_cmd(["chmod", "a-x", sentinel_path], dst_vol, ctx.resolved_endpoints),
+        ),
+    ]
+
+
+def _ignored_permissions_fix(
+    dst_vol: LocalVolume | RemoteVolume,
+    path: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "Snapshots share their unchanged files, but restored files will not have"
+            " their permissions. To keep them, mount the drive with permissions:",
+        ),
+        format_line(STEP, _WSL_METADATA),
+        *_clear_executable(dst_vol, f"{path}/{DESTINATION_SENTINEL}", ctx),
+        format_line(
+            FIX,
+            "To do without them and stop this warning, add --no-perms to the"
+            " extra-options of the sync's rsync-options. --perms there makes nbkp"
+            " compare them again, and each snapshot a full copy.",
         ),
     ]
 

@@ -845,6 +845,8 @@ def _permissions_status(
     shared: SharedStatuses,
     sync: str,
     volume: str,
+    *,
+    ignored: bool,
 ) -> ScenarioStatuses:
     """Return a warning on an active endpoint, so the sync stays active."""
     status = volume_status(config, volume, LOCALHOST_SSH_STATUS_BTRFS, healthy_caps())
@@ -869,9 +871,14 @@ def _permissions_status(
                         snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
                         latest=_LATEST_DEVNULL,
                         sentinel_executable=True,
+                        permissions_ignored=ignored,
                     ),
                     errors=[],
-                    warnings=[DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT],
+                    warnings=[
+                        DestinationEndpointWarningKind.PERMISSIONS_IGNORED
+                        if ignored
+                        else DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT,
+                    ],
                 ),
                 errors=[],
             ),
@@ -883,12 +890,15 @@ def _permissions_scenario(
     sync: str,
     volume: str,
     path: str,
+    *,
+    ignored: bool,
 ) -> Scenario:
     return Scenario(
         statuses=partial(
             _permissions_status,
             sync=sync,
             volume=volume,
+            ignored=ignored,
         ),
         volumes=(LocalVolume(slug=volume, path=path),),
         sync_endpoints=(_hard_link_endpoint(f"dst-{volume}", volume),),
@@ -900,7 +910,16 @@ PERMISSIONS_NOT_KEPT = _permissions_scenario(
     "permissions-not-kept",
     "ntfs-drive",
     "/mnt/ntfs-drive",
+    ignored=False,
 )
+
+PERMISSIONS_IGNORED = _permissions_scenario(
+    "permissions-ignored",
+    "windows-drive",
+    "/mnt/c/Backups",
+    ignored=True,
+)
+
 
 LATEST_UNREADABLE = Scenario(
     statuses=_latest_unreadable_statuses,

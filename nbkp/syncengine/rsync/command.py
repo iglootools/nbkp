@@ -125,6 +125,27 @@ def compares_permissions(sync: RsyncSyncConfig) -> bool:
     return bool(answers) and answers[-1]
 
 
+def without_permissions(sync: RsyncSyncConfig) -> RsyncSyncConfig:
+    """
+    Return *sync* with ``--no-perms``, which its own ``extra-options`` can override.
+
+    It comes before them, so ``--perms`` there still wins: see
+    :func:`compares_permissions`.
+    """
+    options = sync.rsync_options
+    extra = ["--no-perms", *options.extra_options]
+    return sync.model_copy(
+        update={"rsync_options": options.model_copy(update={"extra_options": extra})},
+    )
+
+
+def may_ignore_permissions(sync: RsyncSyncConfig) -> bool:
+    """Return whether permissions are compared only by default, not by request."""
+    return compares_permissions(sync) and not compares_permissions(
+        without_permissions(sync),
+    )
+
+
 def _sets_permissions(option: str) -> bool | None:
     match option:
         case "--archive" | "--perms":

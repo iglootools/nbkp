@@ -95,7 +95,11 @@ from nbkp.syncengine.engines import (
     minimum_versions,
     required_programs,
 )
-from nbkp.syncengine.rsync.command import compares_permissions
+from nbkp.syncengine.rsync.command import (
+    compares_permissions,
+    may_ignore_permissions,
+    without_permissions,
+)
 
 
 @dataclass(frozen=True)
@@ -772,6 +776,9 @@ def _check_destination_endpoint(
             resolved_endpoints,
             host_tools=p.host_tools,
             compares_permissions=writer is not None and compares_permissions(writer),
+            may_ignore_permissions=(
+                writer is not None and may_ignore_permissions(writer)
+            ),
             run=run,
         ),
         probe,
@@ -964,7 +971,7 @@ def _sync_statuses(
     """Sync-level interpretation — pure computation, no I/O."""
     return {
         slug: SyncStatus.from_diagnostics(
-            sync=sync,
+            sync=_as_run(sync, dst_ep_statuses),
             src_endpoint=config.source_endpoint(sync),
             src_ep_status=(
                 src_ep_statuses[sync.source] if sync.source is not None else None
@@ -982,3 +989,15 @@ def _sync_statuses(
         )
         for slug, sync in syncs.items()
     }
+
+
+def _as_run(
+    sync: SyncConfig,
+    dst_ep_statuses: Mapping[str, DestinationEndpointStatus],
+) -> SyncConfig:
+    """Return *sync* as a run takes it: without permissions where they are ignored."""
+    if not isinstance(sync, RsyncSyncConfig):
+        return sync
+    diagnostics = dst_ep_statuses[sync.destination].diagnostics
+    ignored = diagnostics is not None and diagnostics.permissions_ignored
+    return without_permissions(sync) if ignored else sync
