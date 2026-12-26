@@ -14,7 +14,11 @@ from tests._runtimes import Capability, RuntimeKind
 from tests._runtimes.selected import runtime_of
 
 LOCAL_VOLUMES = frozenset(
-    {Capability.LOCAL_BTRFS, Capability.LOCAL_XFS, Capability.LOCAL_ZFS},
+    {
+        Capability.LOCAL_BTRFS,
+        Capability.LOCAL_XFS,
+        Capability.LOCAL_ZFS,
+    },
 )
 """
 What a test can use only where the volumes are, on the storage host.
