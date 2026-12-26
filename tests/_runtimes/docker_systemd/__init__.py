@@ -74,7 +74,7 @@ class DockerSystemdHosts:
         """Start a storage container."""
         key = key_pair[1].read_text().strip()
         # The rule nbkp tells users to install, so the tests check that it is enough.
-        rules = generate_polkit_rules("testuser")
+        rules = generate_polkit_rules("testuser", images=True)
         with _open_container(
             lambda name: start_storage_container(name, self._network, key, rules),
         ) as (name, port):

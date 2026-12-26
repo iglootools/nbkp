@@ -154,3 +154,15 @@ if [ ! -e /srv/multi-device-uuid ]; then
     owned_by_testuser "$first" "$path"
     echo "$uuid" >/srv/multi-device-uuid
 fi
+
+# An encrypted disk image that is left detached, for nbkp to attach.
+if [ ! -e /srv/encrypted-image-uuid ]; then
+    image=/srv/encrypted-image.img
+    truncate -s 32M "$image"
+    device=$(losetup --find --show "$image")
+    open_new_luks "$device"
+    mkfs.ext4 -q -E "root_owner=$(id -u testuser):$(id -g testuser)" "$cleartext"
+    close_luks
+    losetup --detach "$device"
+    cryptsetup luksUUID "$image" >/srv/encrypted-image-uuid
+fi

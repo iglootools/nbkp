@@ -27,7 +27,7 @@ def _scripts() -> tuple[str, str]:
 
 def _polkit_rules() -> str:
     """Return the rule nbkp tells users to install, to check that it is enough."""
-    return generate_polkit_rules("testuser")
+    return generate_polkit_rules("testuser", images=True)
 
 
 def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
