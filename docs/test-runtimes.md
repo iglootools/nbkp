@@ -32,9 +32,9 @@ on each pull request, and a merge waits for all of them.
 |---|---|---|---|---|---|
 | `unit` | `tests` | nothing | once, without a runtime |  |  |
 | `integration-fs` | `tests/integration_fs` | nothing | once, without a runtime |  |  |
-| `integration-fs` | `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
-| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
-| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** |
+| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py`, `tests/integration_fs/test_every_engine.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py`, `tests/integration_fs/test_every_engine.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** |
 
