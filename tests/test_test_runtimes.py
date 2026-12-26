@@ -1,11 +1,15 @@
-"""Tests for the choice of the test runtime (docs/test-runtimes.md)."""
+"""Tests for what decides which tests run where (docs/test-runtimes.md)."""
 
 from pathlib import Path
 
 import yaml
 from iglootools.project import load_settings
 
-from tests._runtimes import DEFAULT_RUNTIME, RuntimeKind
+from tests._runtimes import DEFAULT_RUNTIME, Capability, RuntimeKind
+from tests._runtimes.capabilities import (
+    runs_nowhere,
+    why_skipped,
+)
 
 _ROOT = Path(__file__).parents[1]
 _WORKFLOW = _ROOT / ".github" / "workflows" / "preflight.yml"
@@ -17,6 +21,26 @@ def test_iglootools_knows_the_same_runtimes_and_default() -> None:
     assert declared is not None
     assert {runtime.name for runtime in declared.all} == set(RuntimeKind)
     assert declared.default.name == DEFAULT_RUNTIME
+
+
+def test_a_test_of_a_local_volume_runs_beside_the_volumes_only() -> None:
+    needs = frozenset({Capability.LOCAL_BTRFS})
+
+    here = why_skipped(needs, DEFAULT_RUNTIME, beside_volumes=False)
+    assert here == "runs on the storage host, through test_local_volumes.py"
+    assert why_skipped(needs, DEFAULT_RUNTIME, beside_volumes=True) is None
+
+
+def test_needs_that_no_runtime_provides_together_run_nowhere() -> None:
+    host, btrfs = Capability.STORAGE_HOST, Capability.LOCAL_BTRFS
+    provides = {
+        RuntimeKind.DOCKER_SYSTEMD: frozenset({host}),
+        RuntimeKind.DOCKER_NOSYSTEMD: frozenset({btrfs}),
+    }
+
+    assert runs_nowhere(frozenset({host, btrfs}), provides)
+    assert not runs_nowhere(frozenset({btrfs}), provides)
+    assert not runs_nowhere(frozenset(), provides)
 
 
 def test_every_runtime_runs_in_ci() -> None:

@@ -197,7 +197,10 @@ filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExcep
 # build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
 # [tool.ty.environment] extra-paths below does the same for type checking.
 pythonpath = ["build-scripts"]
-markers = ["slow: takes seconds more than most, so the slow suites start it first"]
+markers = [
+  "slow: takes seconds more than most, so the slow suites start it first",
+  "needs(*capabilities): runs only where they are provided (docs/test-runtimes.md)",
+]
 
 # Type-checked with ty, every rule an error (iglootools/common's
 # guidelines/project-setup/python-tooling.md › Type-check with ty).
@@ -505,7 +508,12 @@ needs = ["docker"]
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]
-ignore = ["tests/e2e/", "tests/integration_remote/", "tests/integration_fs/", "tests/integration_zfs/"]
+ignore = [
+  "tests/e2e/",
+  "tests/integration_remote/",
+  "tests/integration_fs/",
+  "tests/integration_zfs/",
+]
 quick = true
 
 [tool.iglootools.test.suites.integration-fs]

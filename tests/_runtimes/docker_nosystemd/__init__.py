@@ -7,6 +7,7 @@ The workarounds that takes are in this directory; docs/test-runtimes.md lists th
 
 import contextlib
 import os
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -43,8 +44,9 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     wait_for_ssh,
 )
-from tests._runtimes import KeyPair, Runtime
+from tests._runtimes import Capability, KeyPair, Runtime
 from tests._runtimes.shared.docker_images import provide_image_once
+from tests._runtimes.shared.local_btrfs_container import run_pytest_in_container
 
 _DOCKERFILE = Path(__file__).resolve().parent / "Dockerfile"
 _IMAGE_TAG = "nbkp-test-nosystemd:latest"
@@ -143,6 +145,10 @@ class DockerNosystemdHosts:
         spec = _bastion_container_spec(key_pair[1].read_text())
         with self._open_container(spec) as container:
             yield _wait_for_endpoint("bastion", container, key_pair)
+
+    def run_pytest_beside_volumes(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run pytest in a container of its own (:mod:`.local_btrfs_container`)."""
+        return run_pytest_in_container(*args)
 
     @contextlib.contextmanager
     def _open_container(
@@ -265,4 +271,7 @@ done
         wrapped.exec_run(["bash", "-c", script])
 
 
-RUNTIME = Runtime(open_hosts=open_docker_nosystemd_hosts)
+RUNTIME = Runtime(
+    open_hosts=open_docker_nosystemd_hosts,
+    provides=frozenset({Capability.STORAGE_HOST, Capability.LOCAL_BTRFS}),
+)

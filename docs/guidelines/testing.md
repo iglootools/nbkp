@@ -13,6 +13,7 @@ and how to run each suite is in
 
 - [Suites](#suites)
   - [Test runtimes](#test-runtimes)
+  - [Local volumes](#local-volumes)
   - [Parallel test execution](#parallel-test-execution)
   - [The local btrfs container](#the-local-btrfs-container)
   - [ZFS](#zfs)
@@ -30,7 +31,7 @@ and how to run each suite is in
 | Suite | Task | Paths | Holds | Needs |
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
-| Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | local syncs with real rsync, hard links, symlinks, the generated shell script | a filesystem with hard links |
+| Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [a btrfs volume](#local-volumes) for some |
 | Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | Docker, through a [test runtime](#test-runtimes) |
 | End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
 | ZFS integration | `zfs-tests` | `tests/integration_zfs/` | runs of nbkp and of the generated shell script on a ZFS pool it creates | Linux with ZFS, `sudo` without a password |
@@ -47,6 +48,18 @@ that tested nothing pass.
 containers with systemd (the default) or without.
 [test-runtimes.md](../test-runtimes.md) says when to use which, how each starts
 its containers, and how to add one.
+
+### Local volumes
+
+The tests of `tests/integration_fs/` run on the computer pytest is started on,
+less those that need a filesystem few computers have. These say so, with
+`@pytest.mark.needs(Capability.LOCAL_BTRFS)`, and run on the storage host of the
+test runtime, whatever the developer's system is:
+[test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py),
+in the integration suite, starts another pytest there with `--beside-volumes`.
+Each of the two leaves out the tests of the other.
+[capabilities.py](../../tests/_runtimes/capabilities.py) holds the rule, and
+what each runtime provides.
 
 ### Parallel test execution
 
@@ -124,10 +137,11 @@ such as ext4, since the Docker suite covers XFS.
 
 ### The local btrfs container
 
-`test_btrfs_local.py` runs directly on a machine with a btrfs volume at
-`/srv/btrfs-backups` (`NBKP_BTRFS_MOUNT`). Elsewhere, as in CI, it runs itself
-again, serially, in a privileged container built from
-[its own Dockerfile](../../tests/_runtimes/shared/docker_on_host/Dockerfile).
+The [local tests](#local-volumes) that need btrfs expect a volume at
+`/srv/btrfs-backups` or at `NBKP_BTRFS_MOUNT`. On the Docker runtimes,
+[test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py)
+runs them, one at a time, in a privileged container built from
+[its own Dockerfile](../../tests/_runtimes/shared/local_btrfs_container/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 

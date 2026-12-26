@@ -11,6 +11,7 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import Protocol
 
 import pytest
@@ -49,6 +50,13 @@ def selected_runtime(config: pytest.Config) -> RuntimeKind:
     return RuntimeKind(config.getoption("--test-runtime"))
 
 
+class Capability(StrEnum):
+    """What a test can need of the runtime. The value completes "it needs ..."."""
+
+    STORAGE_HOST = "a storage host and a bastion, over SSH"
+    LOCAL_BTRFS = "a btrfs volume where nbkp runs"
+
+
 class StorageHosts(Protocol):
     """What the fixtures ask of a runtime, each host up for as long as its block."""
 
@@ -62,6 +70,10 @@ class StorageHosts(Protocol):
 
     def open_bastion(self, key_pair: KeyPair) -> AbstractContextManager[SshEndpoint]:
         """Provide a jump host that reaches the storage host as `backup-server`."""
+        ...
+
+    def run_pytest_beside_volumes(self, *args: str) -> CompletedProcess[str]:
+        """Run pytest on a storage host itself, from this checkout's files."""
         ...
 
 
@@ -79,4 +91,12 @@ class Runtime:
 
     Takes a directory common to the workers of this run, and to no other run, and the
     worker's name.
+    """
+
+    provides: frozenset[Capability]
+    """
+    What a test can count on.
+
+    A promise: a test that needs it then runs, and fails when it is not there after all,
+    so that a runtime cannot lose something and its tests skip without a word.
     """

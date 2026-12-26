@@ -8,6 +8,7 @@ devices and device-mapper names, and `/dev`.
 """
 
 import contextlib
+import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable, Generator
@@ -32,8 +33,9 @@ from nbkp.remote.testkit.docker import (
     wait_for_ssh,
     write_in_container,
 )
-from tests._runtimes import KeyPair, Runtime
+from tests._runtimes import Capability, KeyPair, Runtime
 from tests._runtimes.shared.docker_images import provide_image_once
+from tests._runtimes.shared.local_btrfs_container import run_pytest_in_container
 
 _SHARED = Path(__file__).resolve().parents[1] / "shared"
 
@@ -89,6 +91,10 @@ class DockerSystemdHosts:
         ) as (_, port):
             yield _wait_for_endpoint("bastion", port, key_pair)
 
+    def run_pytest_beside_volumes(self, *args: str) -> subprocess.CompletedProcess[str]:
+        """Run pytest in a container of its own (:mod:`.local_btrfs_container`)."""
+        return run_pytest_in_container(*args)
+
 
 @contextmanager
 def _open_container(start: Callable[[str], int]) -> Generator[tuple[str, int]]:
@@ -106,4 +112,7 @@ def _wait_for_endpoint(slug: str, port: int, key_pair: KeyPair) -> SshEndpoint:
     return endpoint
 
 
-RUNTIME = Runtime(open_hosts=open_docker_systemd_hosts)
+RUNTIME = Runtime(
+    open_hosts=open_docker_systemd_hosts,
+    provides=frozenset({Capability.STORAGE_HOST, Capability.LOCAL_BTRFS}),
+)
