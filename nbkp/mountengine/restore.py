@@ -17,8 +17,8 @@ from nbkp.config import UmountPolicy
 class FoundState:
     """How a volume was before nbkp unlocked or mounted it."""
 
-    unlocked: bool
-    """Whether its encryption was unlocked. True for an unencrypted volume, which
+    unlocked: bool | None
+    """Whether its encryption was unlocked. ``None`` for an unencrypted volume, which
     has nothing to lock."""
     mounted: bool
     attached: bool | None = None
@@ -76,9 +76,6 @@ def plan_umount(policy: UmountPolicy, found: FoundState | None) -> UmountGoal:
             return _keep(KeepReason.NOT_TOUCHED)
         case UmountPolicy.RESTORE, FoundState(mounted=True):
             return _keep(KeepReason.FOUND_MOUNTED)
-        # Before the unlocked one: an unencrypted image counts as unlocked.
-        case UmountPolicy.RESTORE, FoundState(attached=False):
-            return UMOUNT_AND_LOCK
         case UmountPolicy.RESTORE, FoundState(unlocked=True):
             return UmountGoal(
                 unmount=True,

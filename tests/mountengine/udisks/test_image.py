@@ -136,9 +136,11 @@ class TestMount:
             "--source",
             returns=[_NOT_MOUNTED, _MOUNTED],
         )
-        result = _mount(run, encrypted=False)
+        found: list[FoundState] = []
+        result = _mount(run, found, encrypted=False)
         assert result.success
         assert _udisks_steps(run) == ["loop-setup", "mount"]
+        assert found[0] == FoundState(unlocked=None, mounted=False, attached=False)
 
     def test_an_attached_image_is_not_attached_again(self) -> None:
         run = (

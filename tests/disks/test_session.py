@@ -216,6 +216,26 @@ class TestUmountPolicy:
         ]
         assert _udisks_steps(run) == ["mount", "unmount"]
 
+    def test_an_unencrypted_drive_is_not_said_to_be_left_unlocked(self) -> None:
+        run = FakeCommandRunner().on(
+            "findmnt",
+            "--source",
+            returns=[completed(1), completed(stdout="/dev/sdb1 /mnt/plain\n")],
+        )
+        plain = LocalVolume(slug="plain", mount=UdisksMountConfig(device_uuid=UUID))
+        runtime = fake_runtime(run=run, environ=_ENVIRON)
+
+        with managed_session(
+            Config(volumes={"plain": plain}),
+            {},
+            runtime,
+            writes=False,
+        ) as session:
+            pass
+
+        assert session.umount_results == [UmountResult("plain", success=True)]
+        assert _udisks_steps(run) == ["mount", "unmount"]
+
     def test_a_drive_that_is_absent_needs_nothing(self) -> None:
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))
 
