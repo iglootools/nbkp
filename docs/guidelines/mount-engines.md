@@ -15,6 +15,7 @@ existing one runs. How the existing ones work is in
   - [Mount without root](#mount-without-root)
 - [Code](#code)
   - [Update every place a mount engine reaches](#update-every-place-a-mount-engine-reaches)
+  - [Have preflight check all that an engine needs of its host](#have-preflight-check-all-that-an-engine-needs-of-its-host)
 - [Tests](#tests)
   - [Test an engine on a real volume](#test-an-engine-on-a-real-volume)
 - [Documents](#documents)
@@ -97,6 +98,30 @@ new preflight error follows
 instead of before it.
 
 **Checked by:** `lint-types`, less the import contract and the config reference.
+
+### Have preflight check all that an engine needs of its host
+
+Check each of these when you add an engine, and again when an existing one runs
+a new command or a new option of one:
+
+- **Every program it runs,** also inside a `sh` script, is probed by its
+  `probe_mount_tools` and has an `SshEndpointErrorKind`.
+- **The oldest version that has every option it uses** is compared with the one
+  on the host, unless every supported system ships a newer one. Then say so in
+  the pull request.
+- **Packages its own package only recommends,** such as `polkitd` for Debian's
+  udisks2, are named in the fix that preflight prints.
+- **A probe that looks for a file** knows where each documented system puts it.
+  Run it in a container of each one, with and without the package.
+- **No failure reads as inactive** unless the drive is only absent. A
+  `MountFailureKind` that `_mount_lifecycle_failure_error` does not map becomes
+  "not mounted", and the syncs are skipped without a failure.
+
+**Why:** a missing `udevadm` made nbkp skip the backups of a local drive without
+an error, and Fedora users were told that a package they had was missing.
+
+**Checked by:** `test-unit`, that preflight looks for every program the udisks
+engine runs, except inside scripts. **Not checked:** judgement.
 
 ## Tests
 
