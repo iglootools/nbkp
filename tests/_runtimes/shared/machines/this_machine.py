@@ -9,8 +9,12 @@ from tests._runtimes.shared.machines.state import MachineState
 _PORT = 2222
 
 
-def set_up_this_machine() -> None:
-    """Add a user, filesystems and an sshd to the machine this runs on."""
+def set_up_this_machine(*settings: str) -> None:
+    """
+    Add a user, filesystems and an sshd to the machine this runs on.
+
+    *settings* are variables of provision-storage-host.sh, as ``NAME=value``.
+    """
     subprocess.run(["sudo", "mkdir", "-p", "/run/sshd"], check=True)
     subprocess.run(["sudo", "/usr/sbin/sshd", "-p", str(_PORT)], check=True)
-    provision(MachineState(0), _PORT, as_root=["sudo"])
+    provision(MachineState(0), _PORT, as_root=["sudo", "env", *settings])
