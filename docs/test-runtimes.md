@@ -36,6 +36,7 @@ which [run weekly](continuous-integration.md#the-wsl2-tests).
 | `integration-fs` | `tests/integration_fs` | nothing | once, without a runtime |  |  |  |
 | `integration-fs` | `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** | no |
 | `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py`, `tests/integration_fs/test_every_engine.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/windows_drive/test_windows_drive.py` | a Windows drive where nbkp runs | no | no | no | **runs** |
 | `integration-fs` | `tests/integration_fs/reflink/test_reflink.py`, `tests/integration_fs/test_every_engine.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote/test_destination_full.py`, `tests/integration_remote/test_drive_pulled_out.py`, `tests/integration_remote/test_zfs.py` | a storage host and a bastion, over SSH; ZFS on the storage host | no | no | **runs** | no |
@@ -103,6 +104,8 @@ nbkp works in WSL2, whose kernel is Microsoft's:
 
 - **It has no ZFS**, so the tests that need it are skipped.
 - **It has no AppArmor**, so there is no profile to turn off.
+- **It sees the Windows drives**, under `/mnt`, which the tests back up from and
+  to.
 
 CI [runs it weekly](continuous-integration.md#the-wsl2-tests). To run it on a
 Windows computer, use a distribution that serves nothing else, since the tests

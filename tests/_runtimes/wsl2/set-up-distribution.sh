@@ -11,10 +11,15 @@ checkout=$PWD
 
 useradd --create-home --shell /bin/bash tester
 echo "tester ALL=(ALL) NOPASSWD: ALL" >/etc/sudoers.d/tester
+# metadata is what docs/installation.md tells users to set: Windows drives have no
+# permissions without it.
 cat >>/etc/wsl.conf <<'CONF'
 
 [user]
 default=tester
+
+[automount]
+options="metadata"
 CONF
 
 export DEBIAN_FRONTEND=noninteractive
