@@ -11,6 +11,7 @@ from dataclasses import dataclass
 
 lazy from nbkp.config import LocalVolume, Volume
 lazy from nbkp.credentials import CredentialError
+lazy from nbkp.disks.restore import KeepReason
 
 
 class MountFailureKind(enum.StrEnum):
@@ -151,6 +152,8 @@ class UmountResult:
     success: bool
     failure_reason: UmountFailureKind | None = None
     failure: LifecycleFailure | None = None
+    kept: KeepReason | None = None
+    """Why the volume was left mounted or unlocked, on a success."""
 
 
 def any_failed(results: Sequence[MountResult | UmountResult]) -> bool:

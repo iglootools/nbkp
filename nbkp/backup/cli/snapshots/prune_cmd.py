@@ -38,7 +38,7 @@ def prune_cmd(
     exclude_location: EXCLUDE_LOCATION_OPTION = None,
     network: NETWORK_OPTION = None,
     mount: MOUNT_OPTION = True,
-    umount: UMOUNT_OPTION = True,
+    umount: UMOUNT_OPTION = None,
 ) -> None:
     """
     Remove snapshots beyond the `max-snapshots` limit.

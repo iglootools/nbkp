@@ -41,7 +41,7 @@ def check_cmd(
     exclude_location: EXCLUDE_LOCATION_OPTION = None,
     network: NETWORK_OPTION = None,
     mount: MOUNT_OPTION = True,
-    umount: UMOUNT_OPTION = True,
+    umount: UMOUNT_OPTION = None,
 ) -> None:
     """
     Verify that volumes are reachable and ready for a run.

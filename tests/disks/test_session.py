@@ -20,6 +20,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    UmountPolicy,
 )
 from nbkp.credentials import (
     CredentialError,
@@ -28,6 +29,7 @@ from nbkp.credentials import (
     CredentialPrefetch,
 )
 from nbkp.disks import (
+    KeepReason,
     MountObservation,
     MountObserver,
     MountResult,
@@ -43,7 +45,14 @@ from tests.fakes import (
     completed,
     fake_runtime,
 )
-from tests.fixtures.disks import BUSY, LOCK_FAILED, encrypted_volume, mounted_drive_host
+from tests.fixtures.disks import (
+    BUSY,
+    LOCK_FAILED,
+    UUID,
+    encrypted_volume,
+    locked_drive_host,
+    mounted_drive_host,
+)
 
 _CONFIG = Config(
     volumes={"enc": encrypted_volume()},
@@ -140,22 +149,108 @@ class TestPhases:
         # swallows it; ty cannot tell that entering the session does not.
         assert session.umount_results == [LOCK_FAILED]  # ty: ignore[possibly-unresolved-reference]
 
-    def test_no_umount_leaves_the_drives_mounted(self) -> None:
-        observer = _Recorder()
+    def test_umount_never_leaves_the_drives_mounted(self) -> None:
         runtime = fake_runtime(run=mounted_drive_host(completed()), environ=_ENVIRON)
 
         with managed_session(
             _CONFIG,
             {},
             runtime,
-            observer,
             writes=False,
-            umount=False,
+            umount=UmountPolicy.NEVER,
         ) as session:
             pass
 
-        assert "umount-start enc" not in observer.events
-        assert session.umount_results == []
+        assert session.umount_results == [
+            UmountResult("enc", success=True, kept=KeepReason.UMOUNT_NEVER),
+        ]
+
+
+def _session(
+    run: FakeCommandRunner,
+    policy: UmountPolicy = UmountPolicy.RESTORE,
+    *,
+    override: UmountPolicy | None = None,
+) -> list[UmountResult]:
+    """Return what unmounting ``enc``, whose policy is *policy*, gave."""
+    config = _CONFIG.model_copy(
+        update={"volumes": {"enc": encrypted_volume(umount=policy)}},
+    )
+    runtime = fake_runtime(run=run, environ=_ENVIRON)
+    with managed_session(
+        config,
+        {},
+        runtime,
+        writes=False,
+        umount=override,
+    ) as session:
+        pass
+    return session.umount_results
+
+
+class TestUmountPolicy:
+    def test_a_drive_nbkp_unlocked_and_mounted_is_unmounted_and_locked(self) -> None:
+        run = locked_drive_host()
+
+        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _udisks_steps(run) == ["unlock", "mount", "unmount", "lock"]
+
+    def test_a_drive_found_mounted_is_left_alone(self) -> None:
+        run = mounted_drive_host(completed())
+
+        assert _session(run) == [
+            UmountResult("enc", success=True, kept=KeepReason.FOUND_MOUNTED),
+        ]
+        assert _udisks_steps(run) == []
+
+    def test_a_drive_found_unlocked_is_unmounted_but_not_locked(self) -> None:
+        mounted = completed(stdout="/dev/mapper/luks-enc /mnt/enc\n")
+        run = (
+            FakeCommandRunner()
+            .on("lsblk", returns=completed(stdout=f"sdb part\nluks-{UUID} crypt\n"))
+            .on("findmnt", "--source", returns=[completed(1), mounted])
+        )
+
+        assert _session(run) == [
+            UmountResult("enc", success=True, kept=KeepReason.FOUND_UNLOCKED),
+        ]
+        assert _udisks_steps(run) == ["mount", "unmount"]
+
+    def test_a_drive_that_is_absent_needs_nothing(self) -> None:
+        run = FakeCommandRunner().on("test", "-e", returns=completed(1))
+
+        assert _session(run) == [
+            UmountResult("enc", success=True, kept=KeepReason.NOT_TOUCHED),
+        ]
+
+    def test_a_drive_whose_mount_failed_is_locked_again(self) -> None:
+        run = locked_drive_host().on("udisksctl", "mount", returns=BUSY)
+
+        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _udisks_steps(run)[0] == "unlock"
+        assert _udisks_steps(run)[-1] == "lock"
+
+    def test_a_step_done_again_does_not_change_how_the_drive_was_found(self) -> None:
+        """The second try finds the drive unlocked: by the first, not by the user."""
+        run = locked_drive_host().on(
+            "udisksctl",
+            "unlock",
+            returns=completed(
+                1,
+                stderr="Message recipient disconnected from message bus",
+            ),
+        )
+
+        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _udisks_steps(run) == ["unlock", "mount", "unmount", "lock"]
+
+    def test_the_option_overrides_the_config(self) -> None:
+        run = mounted_drive_host(completed())
+
+        assert _session(run, override=UmountPolicy.ALWAYS) == [
+            UmountResult("enc", success=True),
+        ]
+        assert _udisks_steps(run) == ["unmount", "lock"]
 
 
 class TestRunLock:
@@ -213,6 +308,7 @@ def _config() -> Config:
                 mount=MountConfig(
                     device_uuid=_ONLINE_UUID,
                     encryption=LuksEncryptionConfig(passphrase_id="online-luks"),
+                    umount=UmountPolicy.ALWAYS,
                 ),
             ),
             "offline": LocalVolume(
@@ -276,7 +372,13 @@ class TestPassphrasePrefetch:
             retrievals.append((passphrase_id, len(run.calls)))
             return "secret"
 
-        with managed_mount(_config(), {}, passphrase_fn, umount=False, run=run):
+        with managed_mount(
+            _config(),
+            {},
+            passphrase_fn,
+            umount=UmountPolicy.NEVER,
+            run=run,
+        ):
             pass
 
         # Both ids retrieved, in id order, before the first device is probed.
@@ -297,7 +399,7 @@ class TestPassphrasePrefetch:
             {},
             _recording_passphrase_fn(calls),
             names=["online"],
-            umount=False,
+            umount=UmountPolicy.NEVER,
             run=run,
         ):
             pass
@@ -325,7 +427,13 @@ class TestPassphrasePrefetch:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))
-        with managed_mount(_config(), {}, passphrase_fn, umount=False, run=run) as (
+        with managed_mount(
+            _config(),
+            {},
+            passphrase_fn,
+            umount=UmountPolicy.NEVER,
+            run=run,
+        ) as (
             resolved_config,
             observations,
         ):
@@ -399,7 +507,7 @@ class TestUmountOnInterruption:
                 _config(),
                 {},
                 _recording_passphrase_fn([]),
-                umount=False,
+                umount=UmountPolicy.NEVER,
                 on_prefetch_start=interrupt_prefetch,
                 run=run,
             ),
