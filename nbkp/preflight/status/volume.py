@@ -40,6 +40,8 @@ class VolumeErrorKind(enum.StrEnum):
     IMAGE_MISMATCH = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
+    # Encrypted, but its config names no passphrase
+    PASSPHRASE_ID_MISSING = enum.auto()
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
 
     # fstab config: fixed-path (Option A) mounts only
@@ -209,6 +211,8 @@ def _mount_lifecycle_failure_error(
     match mount_caps.mount_failure_reason:
         case MountFailureKind.NOT_AUTHORIZED:
             return VolumeErrorKind.POLKIT_RULES_MISSING
+        case MountFailureKind.PASSPHRASE_ID_MISSING:
+            return VolumeErrorKind.PASSPHRASE_ID_MISSING
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE:
             return VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE
         case MountFailureKind.MOUNTED_ELSEWHERE:

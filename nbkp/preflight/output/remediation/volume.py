@@ -80,6 +80,8 @@ def format_volume_error_fix(
             return _fstab_mountpoint_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.POLKIT_RULES_MISSING:
             return _polkit_rules_missing_fix(vol, ctx)
+        case VolumeErrorKind.PASSPHRASE_ID_MISSING:
+            return _passphrase_id_missing_fix(vol_status, ctx)
         case VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE:
             return _passphrase_not_available_fix(vol.mount, ctx)
         case VolumeErrorKind.UNLOCK_FAILED:
@@ -147,6 +149,15 @@ def _attach_failed_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     image = (image_of(vol.mount) if vol.mount is not None else None) or "<image>"
+    if isinstance(vol.mount, DiskImageMountConfig):
+        return [
+            format_line(FIX, "macOS failed to attach the disk image."),
+            format_line(FIX, "Try attaching it manually to see the error:"),
+            format_command(
+                shlex.join(["diskutil", "image", "attach", image]),
+                STEP,
+            ),
+        ]
     return [
         format_line(FIX, "udisksctl failed to attach the disk image."),
         format_line(FIX, "The user nbkp runs as there must be able to write to it:"),
@@ -301,6 +312,20 @@ def _fstab_mountpoint_mismatch_fix(
 def _passphrase_id(mount: MountConfig | None) -> str:
     passphrase_id = mount.unlock_passphrase_id if mount is not None else None
     return passphrase_id if passphrase_id is not None else "<passphrase-id>"
+
+
+def _passphrase_id_missing_fix(
+    vol_status: VolumeStatus,
+    ctx: TroubleshootContext,
+) -> Lines:
+    return [
+        format_line(FIX, "The volume is encrypted. Name its passphrase in the config:"),
+        format_line(STEP, "volumes:"),
+        format_line(STEP, "  ", vol_status.slug, ":"),
+        format_line(STEP, "    mount:"),
+        format_line(STEP, "      passphrase-id: ", vol_status.slug),
+        *credential_lines((vol_status.slug,), ctx),
+    ]
 
 
 def _passphrase_not_available_fix(

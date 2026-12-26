@@ -481,6 +481,30 @@ IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
     VolumeErrorKind.UNLOCK_FAILED,
 )
 
+# An unencrypted image that is damaged: attached in a step of its own.
+IMAGE_ATTACH_FAILED = _unmounted_volume_scenario(
+    "image-attach-failed",
+    LocalVolume(
+        slug="image-attach-failed",
+        mount=DiskImageMountConfig(image="/Users/user/Images/plain.dmg"),
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/plain", MountFailureKind.ATTACH_FAILED),
+    VolumeErrorKind.ATTACH_FAILED,
+)
+
+# Encrypted, although its config names no passphrase.
+APFS_PASSPHRASE_ID_MISSING = _unmounted_volume_scenario(
+    "apfs-no-passphrase-id",
+    LocalVolume(
+        slug="apfs-no-passphrase-id",
+        mount=ApfsMountConfig(volume_uuid="cccccccc-dddd-eeee-ffff-111111111111"),
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/locked", MountFailureKind.PASSPHRASE_ID_MISSING),
+    VolumeErrorKind.PASSPHRASE_ID_MISSING,
+)
+
 APFS_MOUNT_FAILED = _unmounted_volume_scenario(
     "apfs-mount-failed",
     LocalVolume(

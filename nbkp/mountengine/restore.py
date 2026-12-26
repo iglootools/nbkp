@@ -23,7 +23,7 @@ class FoundState:
     mounted: bool
     attached: bool | None = None
     """Whether its disk image was attached. ``None`` for what is not attached in a
-    step of its own: a drive, or an image on macOS."""
+    step of its own: a drive, or an encrypted image on macOS."""
 
 
 class KeepReason(StrEnum):

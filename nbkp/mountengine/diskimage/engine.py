@@ -1,4 +1,4 @@
-"""Finding, attaching and detaching an encrypted disk image."""
+"""Finding, attaching and detaching a disk image."""
 
 import os
 from dataclasses import dataclass
@@ -10,13 +10,18 @@ from nbkp.mountengine.results import LifecycleFailure
 
 @dataclass(frozen=True)
 class DiskImage:
-    """An encrypted disk image: attaching it unlocks it, and detaching it locks it."""
+    """
+    A disk image.
+
+    Attaching an encrypted one unlocks it, and detaching it locks it: neither is a step
+    of its own then.
+    """
 
     config: DiskImageMountConfig
 
     @property
-    def passphrase_id(self) -> str:
-        """Return the id of the passphrase that unlocks it."""
+    def passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.config.passphrase_id
 
     @property
@@ -43,29 +48,35 @@ class DiskImage:
             ),
             [],
         )
+        encrypted = self.config.passphrase_id is not None
         if not entities:
-            return TargetState(present=True)
+            return (
+                TargetState(present=True, unlocked=False)
+                if encrypted
+                else TargetState(present=True, attached=False)
+            )
         # The whole disk comes first, and its volume last, after its partitions and
         # the APFS container.
         volume = next((e for e in entities if e.get("mount-point")), entities[-1])
         return TargetState(
             present=True,
-            unlocked=True,
+            unlocked=True if encrypted else None,
+            attached=None if encrypted else True,
             device=volume["dev-entry"],
-            lockable=entities[0]["dev-entry"],
+            closable=entities[0]["dev-entry"],
             mountpoint=volume.get("mount-point") or None,
         )
 
-    def unlock_command(self) -> list[str]:
+    def open_command(self) -> list[str]:
         """Return the command that attaches it without mounting it."""
         return [
             *("diskutil", "image", "attach"),
             *("--stdinpassphrase", "--noMount", self.config.image),
         ]
 
-    def lock_command(self, lockable: str) -> list[str]:
+    def close_command(self, closable: str) -> list[str]:
         """Return the command that detaches it."""
-        return ["diskutil", "eject", lockable]
+        return ["diskutil", "eject", closable]
 
 
 def disk_image_engine(config: DiskImageMountConfig) -> MacosEngine:

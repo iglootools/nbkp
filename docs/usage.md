@@ -43,7 +43,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Consequences and gotchas](#consequences-and-gotchas)
 - [Mount management on macOS](#mount-management-on-macos)
   - [A disk image](#a-disk-image)
-  - [An encrypted APFS volume](#an-encrypted-apfs-volume)
+  - [An APFS volume](#an-apfs-volume)
   - [Set it up](#set-it-up)
   - [What to know](#what-to-know)
 <!-- tocstop -->
@@ -1017,17 +1017,18 @@ next one finds it mounted and leaves it so.
 
 ## Mount management on macOS
 
-On the Mac that runs nbkp, it can unlock and mount two kinds of encrypted
-volumes: an APFS volume of a drive, and a disk image. This needs neither `sudo`
-nor any setup, but macOS 26 or later. `nbkp preflight check` says so when the
-Mac is too old.
+On the Mac that runs nbkp, it can mount two kinds of volumes: an APFS volume of
+a drive, and a disk image. It unlocks them first when they are encrypted. This
+needs neither `sudo` nor any setup, but macOS 26 or later.
+`nbkp preflight check` says so when the Mac is too old.
 
 `umount`, `--umount`, `--no-mount`, `disks mount` and `disks umount` work as on
 Linux: see [Running](#running) and [After a run](#after-a-run).
 
 ### A disk image
 
-Give the path of the image, a `.dmg` or a `.sparsebundle`:
+Give the path of the image, a `.dmg` or a `.sparsebundle`. Leave out
+`passphrase-id` when it is not encrypted:
 
 ```yaml
 volumes:
@@ -1039,14 +1040,14 @@ volumes:
       passphrase-id: docs
 ```
 
-An existing `.sparseimage` is not supported. Convert it with
+A `.sparseimage` works only without encryption. Convert an encrypted one with
 `hdiutil convert old.sparseimage -format UDSB -o new.sparsebundle`, which asks
 for the passphrase of the old one. Add `-encryption` to encrypt the new one.
 
-### An encrypted APFS volume
+### An APFS volume
 
-Give the UUID of the volume, not of its drive or its container. With the volume
-mounted:
+Give the UUID of the volume, not of its drive or its container. Leave out
+`passphrase-id` when it is not encrypted. With the volume mounted:
 
 ```bash
 diskutil info /Volumes/backup | grep "Volume UUID"
@@ -1064,7 +1065,7 @@ volumes:
 
 ### Set it up
 
-1. **Store the passphrase** under the `passphrase-id`:
+1. **Store the passphrase** of an encrypted volume under its `passphrase-id`:
 
    ```bash
    keyring set nbkp docs
@@ -1095,7 +1096,7 @@ volumes:
     once: `nbkp credentials keyring-status` gets it over with.
   - macOS asks for the passphrase of an encrypted drive when you plug it in. You
     can close it: nbkp unlocks the drive when it needs it.
-- **An APFS volume is locked as soon as it is unmounted.** macOS does that, also
-  with `umount: restore` when the volume was unlocked before the run.
+- **An encrypted APFS volume is locked as soon as it is unmounted.** macOS does
+  that, also with `umount: restore` when the volume was unlocked before the run.
 - **A volume in use cannot be unmounted.** nbkp tries for a few seconds, then
   reports it and exits 1. Close what uses it, then run `nbkp disks umount`.

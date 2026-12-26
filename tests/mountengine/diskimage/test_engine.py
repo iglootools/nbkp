@@ -5,12 +5,21 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import DiskImageMountConfig, LocalVolume
+from nbkp.config import DiskImageMountConfig, LocalVolume, UmountPolicy
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.mountengine.capabilities import MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
-from nbkp.mountengine.restore import KeepReason, UmountGoal
-from nbkp.mountengine.results import MountFailureKind, UmountFailureKind
+from nbkp.mountengine.restore import (
+    FoundState,
+    KeepReason,
+    UmountGoal,
+    plan_umount,
+)
+from nbkp.mountengine.results import (
+    LifecycleStep,
+    MountFailureKind,
+    UmountFailureKind,
+)
 from tests.fakes import FakeCommandRunner, completed
 from tests.mountengine._macos import (
     FakeMac,
@@ -318,6 +327,112 @@ class TestCheck:
 
         assert self._check(mac, observation=seen) == (True, True, True, None)
         assert mac.commands.commands == []
+
+
+class TestUnencrypted:
+    """An image whose config names no passphrase: attaching it is a step of its own."""
+
+    _PLAIN = macos_volume(DiskImageMountConfig(image=_IMAGE))
+
+    def test_attaches_then_mounts_without_asking_for_a_passphrase(self) -> None:
+        def unexpected(passphrase_id: str) -> str:
+            raise AssertionError(passphrase_id)
+
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+
+        result, found = mount(self._PLAIN, mac, unexpected)
+
+        assert result.success, result
+        assert (result.attached, result.unlocked, result.mounted) == (True, None, True)
+        assert mac.changes() == [_ATTACH, _MOUNT]
+        assert found == [FoundState(unlocked=None, mounted=False, attached=False)]
+
+    def test_never_leaves_macos_without_a_passphrase(self) -> None:
+        # An image that is encrypted after all would open a dialog.
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+
+        mount(self._PLAIN, mac)
+
+        [attach] = [c for c in mac.commands.calls if c.cmd == _ATTACH]
+        assert attach.stdin not in {None, ""}
+
+    def test_an_image_that_is_encrypted_after_all(self) -> None:
+        mac = _mac(_DETACHED)
+        mac.commands.on(
+            *("diskutil", "image"),
+            returns=completed(1, stderr="Error: Incorrect passphrase\n"),
+        )
+
+        result, _ = mount(self._PLAIN, mac)
+
+        assert result.failure_reason == MountFailureKind.PASSPHRASE_ID_MISSING
+        assert mac.changes() == [_ATTACH]
+
+    def test_an_image_that_cannot_be_attached(self) -> None:
+        mac = _mac(_DETACHED)
+        mac.commands.on("diskutil", "image", returns=completed(1, stderr="corrupt"))
+
+        result, _ = mount(self._PLAIN, mac)
+
+        assert result.failure_reason == MountFailureKind.ATTACH_FAILED
+        assert result.failure is not None
+        assert result.failure.step == LifecycleStep.ATTACH
+        assert result.failure.message == "corrupt"
+
+    def test_an_attached_image_without_a_device(self) -> None:
+        result, _ = mount(self._PLAIN, _mac(_DETACHED))
+
+        assert result.failure_reason == MountFailureKind.ATTACH_FAILED
+
+    def test_unmounts_then_detaches(self) -> None:
+        mac = _mac(_MOUNTED)
+
+        assert umount(self._PLAIN, mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_leaves_what_was_found_attached(self) -> None:
+        mac = _mac(_MOUNTED)
+        goal = plan_umount(
+            UmountPolicy.RESTORE,
+            FoundState(unlocked=None, mounted=False, attached=True),
+        )
+
+        assert umount(self._PLAIN, mac, goal).kept == KeepReason.FOUND_ATTACHED
+        assert mac.changes() == [_UNMOUNT]
+
+    def test_reports_an_image_that_stays_attached(self) -> None:
+        mac = _mac(_MOUNTED)
+        mac.commands.on("diskutil", "eject", returns=completed(1, stderr="no"))
+
+        result = umount(self._PLAIN, mac)
+
+        assert result.failure_reason == UmountFailureKind.DETACH_FAILED
+        assert result.failure is not None
+        assert result.failure.step == LifecycleStep.DETACH
+
+    @pytest.mark.parametrize(
+        ("state", "expected"),
+        [
+            (_DETACHED, (False, None, False)),
+            (_ATTACHED, (True, None, False)),
+            (_MOUNTED, (True, None, True)),
+        ],
+    )
+    def test_reads_each_state(
+        self,
+        state: subprocess.CompletedProcess[str],
+        expected: tuple[bool | None, bool | None, bool | None],
+    ) -> None:
+        caps = engine_for(self._PLAIN).check(
+            self._PLAIN,
+            {},
+            tools=None,
+            observation=None,
+            run=_mac(state),
+        )
+
+        assert caps.device_present is True
+        assert (caps.attached, caps.unlocked, caps.mounted) == expected
 
 
 def test_an_image_reached_through_a_link_is_the_same_image(tmp_path: Path) -> None:

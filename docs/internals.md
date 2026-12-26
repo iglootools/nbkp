@@ -445,8 +445,8 @@ is particular to a system stays in the engine for it:
 | `engine` | Mounts | With |
 |---|---|---|
 | `udisks` | the drives and disk images of a Linux host, encrypted with LUKS or not | [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) (`udisksctl`), authorized by polkit |
-| `apfs` | an encrypted APFS volume, on the Mac that runs nbkp | `diskutil` |
-| `disk-image` | an encrypted disk image, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
+| `apfs` | an APFS volume, encrypted or not, on the Mac that runs nbkp | `diskutil` |
+| `disk-image` | a disk image, encrypted or not, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
 
 None of them uses `sudo`. The user names the engine, rather than nbkp guessing
 it from the system: the engines do not take the same fields, and a config then
@@ -807,6 +807,7 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
 | Found by | the UUID of the volume | the path of the image |
 | Unlock | `diskutil apfs unlockVolume` | attach the image |
 | Lock | `diskutil apfs lockVolume` | eject the disk of the image |
+| Without encryption | only mounted and unmounted | attached and ejected too |
 
 All the rest is shared (`mountengine/macos.py`): both mount and unmount with
 `diskutil`.
@@ -814,12 +815,13 @@ All the rest is shared (`mountengine/macos.py`): both mount and unmount with
 - **They work on the local Mac only.** The config refuses them on a remote
   volume. Nothing prevents it in principle, but nobody has asked for it, and
   macOS restricts what an SSH session may do with disks and the keychain.
-- **They take encrypted volumes only.** macOS mounts the others by itself when
-  they are plugged in.
+- **A volume without a `passphrase-id` is not encrypted.** No passphrase is
+  retrieved for it. When it turns out to be encrypted, nbkp stops with
+  `passphrase-id-missing`, and leaves it closed.
 - **Only recent versions of macOS are supported.** Attaching an image with
   `diskutil` is new in macOS 26. Preflight refuses an older one
   (`macos-too-old`) rather than let the unlock fail in the middle of a run.
-- **A `.sparseimage` is refused,** as `diskutil` cannot attach one.
+- **An encrypted `.sparseimage` is refused,** as `diskutil` cannot attach one.
 - **A volume that is busy is tried again** a few times, for some seconds:
   Spotlight often holds a volume that was just written to. nbkp never forces an
   unmount.
@@ -851,6 +853,9 @@ Hence these rules, for every command of the two engines:
 
 - **The passphrase is always on stdin,** with the option that makes the command
   read it there. A wrong one is then a plain error. It is not tried again.
+- **An image without a `passphrase-id` gets a placeholder** the same way. One
+  that is not encrypted ignores it. One that is refuses it, where macOS would
+  otherwise ask for the passphrase.
 - **A check never opens a volume.** The state of an image comes from
   `hdiutil info`, which lists the attached images, and that of an APFS volume
   from `diskutil info`.
@@ -1966,11 +1971,11 @@ long:
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
 | `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
-| `diskutil image attach --stdinpassphrase --noMount <image>` | Unlock a disk image (passphrase on stdin) |
+| `diskutil image attach --stdinpassphrase --noMount <image>` | Attach a disk image, which unlocks an encrypted one (passphrase on stdin) |
 | `diskutil mount [-mountPoint <path>] <device>` | Mount the volume |
 | `diskutil unmount <device>` | Unmount it |
 | `diskutil apfs lockVolume <device>` | Lock an APFS volume |
-| `diskutil eject <disk>` | Lock a disk image, by detaching it |
+| `diskutil eject <disk>` | Detach a disk image, which locks an encrypted one |
 
 ### SSH transport
 

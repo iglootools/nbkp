@@ -144,6 +144,15 @@ class TestMountPlan:
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
         assert plan == VolumePlan("enc", (), PlanReason(PlanReasonKind.IMAGE_MISMATCH))
 
+    def test_encrypted_volume_without_a_passphrase_id_cannot_be_mounted(self) -> None:
+        state = _LOCKED.model_copy(
+            update={"mount_failure_reason": MountFailureKind.PASSPHRASE_ID_MISSING},
+        )
+        config = _config(_volume("enc", encrypted=False))
+        [plan] = _plan(config, {"enc": state}, mounting=True)
+        reason = PlanReason(PlanReasonKind.PASSPHRASE_ID_MISSING)
+        assert plan == VolumePlan("enc", (), reason)
+
 
 class TestUmountPlan:
     def test_attached_image_is_detached_last(self) -> None:

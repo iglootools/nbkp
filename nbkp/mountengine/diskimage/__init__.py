@@ -1,1 +1,1 @@
-"""The disk image engine: encrypted disk images on this Mac."""
+"""The disk image engine: disk images on this Mac."""

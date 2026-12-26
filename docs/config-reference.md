@@ -137,8 +137,8 @@ can only have `udisks`, its default:
 | `engine` | Mounts | On |
 |---|---|---|
 | `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
-| `apfs` | an encrypted APFS volume of a drive | macOS |
-| `disk-image` | an encrypted disk image | macOS |
+| `apfs` | an APFS volume of a drive, encrypted or not | macOS |
+| `disk-image` | a disk image, encrypted or not | macOS |
 
 #### `mount` with `engine: udisks`
 
@@ -160,18 +160,18 @@ images](usage.md#disk-images) says how to read it.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"apfs"` | `"apfs"` | Mounts an encrypted APFS volume of a drive, on macOS |
+| `engine` | `"apfs"` | `"apfs"` | Mounts an APFS volume of a drive, on macOS |
 | `volume-uuid` | string | **required** | UUID of the APFS volume, from `diskutil info /Volumes/<name>` |
-| `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
+| `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted volumes. |
 
 #### `mount` with `engine: disk-image`
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"disk-image"` | `"disk-image"` | Mounts an encrypted disk image, on macOS |
-| `image` | string | **required** | Absolute path to the image: a `.dmg` or a `.sparsebundle`. `~` is expanded to the user's home directory. |
-| `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
+| `engine` | `"disk-image"` | `"disk-image"` | Mounts a disk image, on macOS |
+| `image` | string | **required** | Absolute path to the image: a `.dmg` or a `.sparsebundle`, or a `.sparseimage` that is not encrypted. `~` is expanded to the user's home directory. |
+| `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted images. |
 
 #### `encryption` — LUKS Encryption Config
 

@@ -1,7 +1,7 @@
 """
-The macOS mount engines, on real encrypted images and volumes.
+The macOS mount engines, on real images and volumes, encrypted or not.
 
-macOS makes both without root. An encrypted APFS volume lives in an image too, as no
+macOS makes both without root. An APFS volume lives in an image too, as no
 test may need a drive.
 """
 
@@ -59,8 +59,8 @@ def _eject(image: Path) -> None:
 
 
 @dataclass(frozen=True)
-class Encrypted:
-    """An encrypted volume that is locked, and what nbkp mounts it with."""
+class ClosedVolume:
+    """A volume that is locked or detached, and what nbkp mounts it with."""
 
     name: str
     mount: ApfsMountConfig | DiskImageMountConfig
@@ -74,27 +74,38 @@ class Encrypted:
         return check_mount_status(volume, self.mount, {})
 
 
-def _sparse_bundle(tmp_path: Path, name: str) -> Path:
+def _sparse_bundle(tmp_path: Path, name: str, *, encrypted: bool = True) -> Path:
     image = tmp_path / f"{name}.sparsebundle"
     _run(
-        *("diskutil", "image", "create", "blank", "--encrypt", "--stdinpassphrase"),
+        *("diskutil", "image", "create", "blank"),
+        *(("--encrypt", "--stdinpassphrase") if encrypted else ()),
         *("--size", "200m", "--volumeName", name, "--fs", "APFS", str(image)),
     )
     return image
 
 
-def _dmg(tmp_path: Path, name: str) -> Path:
+def _dmg(tmp_path: Path, name: str, *, encrypted: bool = True) -> Path:
     image = tmp_path / f"{name}.dmg"
     _run(
-        *("hdiutil", "create", "-quiet", "-encryption", "AES-256", "-stdinpass"),
+        *("hdiutil", "create", "-quiet"),
+        *(("-encryption", "AES-256", "-stdinpass") if encrypted else ()),
         *("-size", "20m", "-fs", "Case-sensitive Journaled HFS+"),
         *("-volname", name, str(image)),
     )
     return image
 
 
-def _apfs_volume(image: Path, name: str) -> str:
-    """Add an encrypted volume to a new container in *image*, and return its UUID."""
+def _sparse_image(tmp_path: Path, name: str) -> Path:
+    image = tmp_path / f"{name}.sparseimage"
+    _run(
+        *("hdiutil", "create", "-quiet", "-type", "SPARSE", "-size", "20m"),
+        *("-fs", "HFS+", "-volname", name, str(image)),
+    )
+    return image
+
+
+def _apfs_volume(image: Path, name: str, *, encrypted: bool = True) -> str:
+    """Add a volume to a new container in *image*, and return its UUID."""
     _run(
         *("diskutil", "image", "create", "blank", "--size", "3g"),
         *("--volumeName", f"{name}-container", "--fs", "APFS", str(image)),
@@ -116,7 +127,8 @@ def _apfs_volume(image: Path, name: str) -> str:
     )
     _run(
         *("diskutil", "apfs", "addVolume", container, "APFS", name),
-        *("-stdinpassphrase", "-nomount"),
+        *(("-stdinpassphrase",) if encrypted else ()),
+        "-nomount",
     )
     listed = plistlib.loads(
         _run("diskutil", "apfs", "list", "-plist", container).encode(),
@@ -130,7 +142,10 @@ def _apfs_volume(image: Path, name: str) -> str:
 
 
 @pytest.fixture(params=["sparsebundle", "dmg", "apfs"])
-def encrypted(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Encrypted]:
+def encrypted(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+) -> Iterator[ClosedVolume]:
     # Tests run at the same time, and /Volumes is shared by all of them.
     name = f"nbkp-test-{secrets.token_hex(4)}"
     image = tmp_path / f"{name}.sparsebundle"
@@ -143,9 +158,33 @@ def encrypted(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Encryp
                 create = _dmg if kind == "dmg" else _sparse_bundle
                 image = create(tmp_path, name)
                 mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
-        yield Encrypted(name, mount)
+        yield ClosedVolume(name, mount)
     finally:
         _eject(image)
+
+
+@pytest.fixture(params=["sparsebundle", "dmg", "sparseimage"])
+def plain_image(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+) -> Iterator[ClosedVolume]:
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = tmp_path / f"{name}.{request.param}"
+    try:
+        match request.param:
+            case "sparsebundle":
+                _sparse_bundle(tmp_path, name, encrypted=False)
+            case "dmg":
+                _dmg(tmp_path, name, encrypted=False)
+            case _:
+                _sparse_image(tmp_path, name)
+        yield ClosedVolume(name, DiskImageMountConfig(image=str(image)))
+    finally:
+        _eject(image)
+
+
+def _no_passphrase(passphrase_id: str) -> str:
+    raise AssertionError(passphrase_id)
 
 
 def _mount(config: Config, passphrase: str = _PASSPHRASE) -> MountResult:
@@ -157,7 +196,7 @@ def _state(status: MountCapabilities) -> tuple[bool | None, bool | None, bool | 
     return status.device_present, status.unlocked, status.mounted
 
 
-def test_unlocks_mounts_and_locks_again(encrypted: Encrypted) -> None:
+def test_unlocks_mounts_and_locks_again(encrypted: ClosedVolume) -> None:
     config = encrypted.config()
     assert _state(encrypted.status()) == (True, False, False)
 
@@ -172,7 +211,7 @@ def test_unlocks_mounts_and_locks_again(encrypted: Encrypted) -> None:
     assert _state(encrypted.status()) == (True, False, False)
 
 
-def test_a_wrong_passphrase_fails_without_a_dialog(encrypted: Encrypted) -> None:
+def test_a_wrong_passphrase_fails_without_a_dialog(encrypted: ClosedVolume) -> None:
     # A dialog would hold the command until its time limit, and so the test.
     result = _mount(encrypted.config(), "wrong")
 
@@ -182,7 +221,10 @@ def test_a_wrong_passphrase_fails_without_a_dialog(encrypted: Encrypted) -> None
     assert _state(encrypted.status()) == (True, False, False)
 
 
-def test_mounts_at_the_path_of_the_config(encrypted: Encrypted, tmp_path: Path) -> None:
+def test_mounts_at_the_path_of_the_config(
+    encrypted: ClosedVolume,
+    tmp_path: Path,
+) -> None:
     mountpoint = tmp_path / "mountpoint"
     mountpoint.mkdir()
 
@@ -194,7 +236,7 @@ def test_mounts_at_the_path_of_the_config(encrypted: Encrypted, tmp_path: Path) 
     assert umounted.success, umounted
 
 
-def test_a_volume_already_mounted_is_left_mounted(encrypted: Encrypted) -> None:
+def test_a_volume_already_mounted_is_left_mounted(encrypted: ClosedVolume) -> None:
     config = encrypted.config()
     assert _mount(config).success
 
@@ -204,7 +246,7 @@ def test_a_volume_already_mounted_is_left_mounted(encrypted: Encrypted) -> None:
     assert _state(encrypted.status()) == (True, True, True)
 
 
-def test_a_file_left_open_keeps_the_volume_mounted(encrypted: Encrypted) -> None:
+def test_a_file_left_open_keeps_the_volume_mounted(encrypted: ClosedVolume) -> None:
     config = encrypted.config()
     mounted = _mount(config)
     assert mounted.effective_path is not None
@@ -215,3 +257,60 @@ def test_a_file_left_open_keeps_the_volume_mounted(encrypted: Encrypted) -> None
     assert not umounted.success
     assert umounted.failure is not None
     assert umounted.failure.message not in {None, ""}
+
+
+def test_attaches_mounts_and_detaches_an_unencrypted_image(
+    plain_image: ClosedVolume,
+) -> None:
+    config = plain_image.config()
+    assert plain_image.status().attached is False
+
+    with managed_mount(config, {}, _no_passphrase) as (mounted, _):
+        path = mounted.volumes["secret"].path
+        assert path == f"/Volumes/{plain_image.name}"
+        (Path(path) / "file").write_text("content")
+        assert _state(plain_image.status()) == (True, None, True)
+
+    assert plain_image.status().attached is False
+
+
+def test_an_unencrypted_image_found_attached_is_left_attached(
+    plain_image: ClosedVolume,
+) -> None:
+    assert isinstance(plain_image.mount, DiskImageMountConfig)
+    _run("diskutil", "image", "attach", "--noMount", plain_image.mount.image)
+
+    with managed_mount(plain_image.config(), {}, _no_passphrase):
+        assert plain_image.status().mounted is True
+
+    status = plain_image.status()
+    assert (status.attached, status.mounted) == (True, False)
+
+
+def test_mounts_and_unmounts_an_unencrypted_apfs_volume(tmp_path: Path) -> None:
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = tmp_path / f"{name}.sparsebundle"
+    try:
+        uuid = _apfs_volume(image, name, encrypted=False)
+        volume = ClosedVolume(name, ApfsMountConfig(volume_uuid=uuid))
+        assert _state(volume.status()) == (True, None, False)
+
+        with managed_mount(volume.config(), {}, _no_passphrase):
+            assert _state(volume.status()) == (True, None, True)
+
+        assert _state(volume.status()) == (True, None, False)
+    finally:
+        _eject(image)
+
+
+def test_an_encrypted_volume_without_a_passphrase_id_opens_no_dialog(
+    encrypted: ClosedVolume,
+) -> None:
+    # A dialog would hold the command until its time limit, and so the test.
+    mount = encrypted.mount.model_copy(update={"passphrase_id": None})
+    volume = ClosedVolume(encrypted.name, mount)
+
+    result = _mount(volume.config())
+
+    assert result.failure_reason == MountFailureKind.PASSPHRASE_ID_MISSING
+    assert _state(encrypted.status()) == (True, False, False)

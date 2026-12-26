@@ -1,4 +1,4 @@
-"""Finding, unlocking and locking an encrypted APFS volume."""
+"""Finding, unlocking and locking an APFS volume."""
 
 from dataclasses import dataclass
 
@@ -15,13 +15,13 @@ _NOT_FOUND = "could not find disk"
 
 @dataclass(frozen=True)
 class ApfsVolume:
-    """An encrypted APFS volume, found by its UUID."""
+    """An APFS volume, found by its UUID."""
 
     config: ApfsMountConfig
 
     @property
-    def passphrase_id(self) -> str:
-        """Return the id of the passphrase that unlocks it."""
+    def passphrase_id(self) -> str | None:
+        """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.config.passphrase_id
 
     @property
@@ -37,27 +37,29 @@ class ApfsVolume:
             if _NOT_FOUND in message.lower():
                 return TargetState(present=False)
             raise DeviceProbeError(command=_INFO, returncode=1, stderr=message)
-        unlocked = info.get("Locked") is not True
-        device = str(info["DeviceIdentifier"]) if unlocked else None
+        locked = info.get("Locked") is True
+        encrypted = self.config.passphrase_id is not None
+        device = None if locked else str(info["DeviceIdentifier"])
         return TargetState(
             present=True,
-            unlocked=unlocked,
+            # Locked also when the config says nothing of an encryption.
+            unlocked=not locked if encrypted or locked else None,
             device=device,
-            lockable=device,
+            closable=device if encrypted else None,
             # Empty when it is not mounted.
             mountpoint=str(info.get("MountPoint") or "") or None,
         )
 
-    def unlock_command(self) -> list[str]:
+    def open_command(self) -> list[str]:
         """Return the command that unlocks it without mounting it."""
         return [
             *("diskutil", "apfs", "unlockVolume", self.config.volume_uuid),
             *("-stdinpassphrase", "-nomount"),
         ]
 
-    def lock_command(self, lockable: str) -> list[str]:
+    def close_command(self, closable: str) -> list[str]:
         """Return the command that locks it."""
-        return ["diskutil", "apfs", "lockVolume", lockable]
+        return ["diskutil", "apfs", "lockVolume", closable]
 
 
 def apfs_engine(config: ApfsMountConfig) -> MacosEngine:

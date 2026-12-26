@@ -28,6 +28,8 @@ class MountFailureKind(enum.StrEnum):
     """The disk image could not be given a device."""
     IMAGE_MISMATCH = enum.auto()
     """The configured UUID is not the one of what the disk image holds."""
+    PASSPHRASE_ID_MISSING = enum.auto()
+    """The volume is encrypted, but its config names no passphrase."""
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
@@ -107,11 +109,13 @@ class LifecycleFailure:
 # Partition of MountFailureKind by lifecycle stage.  Consumed by
 # ``nbkp.disks.output`` to disambiguate "real failure at this stage" (✗)
 # from "no action attempted" (⚠).  ``NOT_AUTHORIZED`` appears in both
-# because polkit can refuse at either the unlock or the mount step; the
+# because polkit can refuse at either the unlock or the mount step, and
+# ``PASSPHRASE_ID_MISSING`` because an image has no unlock step then; the
 # column that is actually ``False`` is the one that failed, so including it
 # in both colours only the failed cell.
 UNLOCK_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
+        MountFailureKind.PASSPHRASE_ID_MISSING,
         MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
         MountFailureKind.UNLOCK_FAILED,
         MountFailureKind.NOT_AUTHORIZED,
@@ -123,6 +127,7 @@ MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.ATTACH_FAILED,
         MountFailureKind.IMAGE_MISMATCH,
+        MountFailureKind.PASSPHRASE_ID_MISSING,
         MountFailureKind.MOUNT_FAILED,
         MountFailureKind.MOUNTED_ELSEWHERE,
         MountFailureKind.NOT_AUTHORIZED,
