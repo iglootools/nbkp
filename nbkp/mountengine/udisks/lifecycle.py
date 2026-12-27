@@ -37,6 +37,7 @@ from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
+    KeepReason,
     UmountGoal,
 )
 from nbkp.mountengine.results import (
@@ -869,17 +870,50 @@ def _umount_volume_inner(
                 if state.kind is ImageStateKind.ATTACHED
                 else None
             )
-            if failed is None and goal.detach and state.loops:
-                failed = _detach(
+            return failed or (
+                _detach_unless_in_use(
                     volume,
                     mount_config,
                     image,
-                    state,
                     resolved_endpoints,
                     run=run,
                     sleep=sleep,
                 )
-            return failed or done
+                if goal.detach and state.loops
+                else done
+            )
+
+
+def _detach_unless_in_use(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    image: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> UmountResult:
+    """Detach *image*, unless another volume in it is mounted or unlocked."""
+    state = read_image_state(
+        volume,
+        image,
+        mount_config.device_uuid,
+        resolved_endpoints,
+        run=run,
+    )
+    done = UmountResult(volume_slug=volume.slug, success=True)
+    if state.in_use:
+        return replace(done, kept=KeepReason.IMAGE_IN_USE)
+    failed = _detach(
+        volume,
+        mount_config,
+        image,
+        state,
+        resolved_endpoints,
+        run=run,
+        sleep=sleep,
+    )
+    return failed or done
 
 
 def _detach(

@@ -22,6 +22,7 @@ class MountObservation:
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None
+    image_mountpoints: tuple[str, ...] = ()
     mount_failure_reason: MountFailureKind | None = None
     """Specific cause when the lifecycle step failed, for preflight to
     upgrade the generic VOLUME_NOT_MOUNTED to a more actionable error.

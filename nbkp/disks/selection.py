@@ -5,7 +5,13 @@ The one selection the mount lifecycle, its dry-run plan and ``disks status``
 share, so they cannot drift.
 """
 
-from nbkp.config import Config, LocalVolume, MountConfig, RemoteVolume, Volume
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    MountConfig,
+    RemoteVolume,
+    Volume,
+)
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 
 

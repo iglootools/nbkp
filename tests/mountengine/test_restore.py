@@ -8,6 +8,7 @@ from nbkp.mountengine.restore import (
     FoundState,
     KeepReason,
     UmountGoal,
+    found_with_image,
     plan_umount,
 )
 
@@ -87,3 +88,24 @@ def test_never_undoes_nothing(found: FoundState | None) -> None:
     goal = plan_umount(UmountPolicy.NEVER, found)
     assert (goal.unmount, goal.lock, goal.detach) == (False, False, False)
     assert goal.kept is KeepReason.UMOUNT_NEVER
+
+
+@pytest.mark.parametrize(
+    ("found", "image_found", "expected"),
+    [
+        # nbkp attached the image for another volume, so this one was closed too.
+        (_ATTACHED, _DETACHED, _DETACHED),
+        (_ATTACHED_UNENCRYPTED, _DETACHED, _DETACHED_UNENCRYPTED),
+        (_MOUNTED, _DETACHED, _DETACHED),
+        # On macOS, attaching an encrypted image is what unlocks it.
+        (_UNLOCKED, _LOCKED, _LOCKED),
+        (_ATTACHED, _ATTACHED, _ATTACHED),
+        (_MOUNTED, _UNLOCKED, _MOUNTED),
+    ],
+)
+def test_a_volume_is_found_as_the_image_it_shares_was(
+    found: FoundState,
+    image_found: FoundState,
+    expected: FoundState,
+) -> None:
+    assert found_with_image(found, image_found) == expected

@@ -26,6 +26,28 @@ class FoundState:
     step of its own: a drive, or an encrypted image on macOS."""
 
 
+def found_with_image(found: FoundState, image_found: FoundState) -> FoundState:
+    """
+    Return how a volume was, from *image_found*, the state its disk image was found in.
+
+    Volumes can share an image. The first one nbkp mounts attaches it, so the others are
+    found attached by nbkp itself: nothing in an image that was closed could be open.
+    """
+    # An encrypted image on macOS is unlocked by attaching it, in one step.
+    was_closed = image_found.attached is False or (
+        image_found.attached is None and image_found.unlocked is False
+    )
+    return (
+        FoundState(
+            unlocked=None if found.unlocked is None else False,
+            mounted=False,
+            attached=image_found.attached,
+        )
+        if was_closed
+        else found
+    )
+
+
 class KeepReason(StrEnum):
     """Why a volume was left mounted, unlocked or attached, when nothing went wrong."""
 
@@ -35,6 +57,8 @@ class KeepReason(StrEnum):
     """nbkp unmounted it, but it was unlocked before nbkp started."""
     FOUND_ATTACHED = auto()
     """nbkp locked it, but its disk image was attached before nbkp started."""
+    IMAGE_IN_USE = auto()
+    """nbkp locked it, but something else in its disk image is mounted or unlocked."""
     UMOUNT_NEVER = auto()
     """Its policy is ``never``."""
     NOT_TOUCHED = auto()
