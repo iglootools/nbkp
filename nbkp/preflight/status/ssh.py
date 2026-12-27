@@ -47,9 +47,18 @@ class SshEndpointErrorKind(enum.StrEnum):
     LSBLK_NOT_FOUND = enum.auto()
     UDEVADM_NOT_FOUND = enum.auto()
 
+    # Needed when udisks unlocks a VeraCrypt volume on this host
+    STDIO_BRIDGE_NOT_FOUND = enum.auto()
+    TCRYPT_NOT_ENABLED = enum.auto()
+
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
+
+    # Needed when any volume on this Mac uses the veracrypt mount engine
+    VERACRYPT_NOT_FOUND = enum.auto()
+    VERACRYPT_WITHOUT_FUSE_T = enum.auto()
+    VERACRYPT_TOO_OLD = enum.auto()
 
 
 INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
@@ -104,6 +113,8 @@ class SshEndpointToolNeeds:
     has_btrfs_mount: bool = False
     """Any mount-managed volume on this host is on btrfs (needs the udisks
     btrfs module)."""
+    has_veracrypt_mount: bool = False
+    """Any volume on this host is a VeraCrypt one that udisks unlocks."""
 
 
 class HostToolCapabilities(BaseModel):
@@ -237,6 +248,12 @@ def _ssh_endpoint_errors(
                                 engine,
                             )
                         ),
+                        *(
+                            _tcrypt_errors(diag.mount_tools)
+                            if diag.mount_tools is not None
+                            and needs.has_veracrypt_mount
+                            else []
+                        ),
                     ],
                 ),
             )
@@ -297,6 +314,11 @@ def _ssh_mount_tool_errors(
             return _udisks_tool_errors(mount_tools)
         case "apfs" | "disk-image":
             return _macos_tool_errors(mount_tools)
+        case "veracrypt":
+            return [
+                *_macos_tool_errors(mount_tools),
+                *_veracrypt_errors(mount_tools),
+            ]
         case _:
             assert_never(engine)
 
@@ -312,6 +334,26 @@ def _macos_tool_errors(
             return [SshEndpointErrorKind.MACOS_TOO_OLD]
         case _:
             return []
+
+
+def _veracrypt_errors(
+    mount_tools: MountToolCapabilities,
+) -> list[SshEndpointErrorKind]:
+    """Return why VeraCrypt cannot open volumes on this Mac."""
+    if mount_tools.has_veracrypt is False:
+        return [SshEndpointErrorKind.VERACRYPT_NOT_FOUND]
+    return [
+        *(
+            [SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T]
+            if mount_tools.veracrypt_uses_fuse_t is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.VERACRYPT_TOO_OLD]
+            if mount_tools.veracrypt_supported is False
+            else []
+        ),
+    ]
 
 
 def _udisks_tool_errors(
@@ -356,6 +398,22 @@ def _udisks_tool_errors(
         *(
             [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
             if mount_tools.has_udevadm is False
+            else []
+        ),
+    ]
+
+
+def _tcrypt_errors(mount_tools: MountToolCapabilities) -> list[SshEndpointErrorKind]:
+    """Return why udisks cannot unlock a VeraCrypt volume on a host."""
+    return [
+        *(
+            [SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND]
+            if mount_tools.has_stdio_bridge is False
+            else []
+        ),
+        *(
+            [SshEndpointErrorKind.TCRYPT_NOT_ENABLED]
+            if mount_tools.tcrypt_enabled is False
             else []
         ),
     ]

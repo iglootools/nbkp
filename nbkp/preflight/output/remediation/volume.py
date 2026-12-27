@@ -14,10 +14,17 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
     image_of,
 )
 from nbkp.config.output import host_label
-from nbkp.disks import build_attach_command
+from nbkp.disks import (
+    TCRYPT_CONF,
+    VERACRYPT,
+    build_attach_command,
+    build_open_options,
+)
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
@@ -29,6 +36,7 @@ from nbkp.preflight.output.remediation.common import (
     TroubleshootContext,
     cleartext_device,
     credential_lines,
+    device_path,
     format_command,
     format_line,
     fstab_line,
@@ -94,13 +102,13 @@ def format_volume_error_fix(
 
 def _device_not_present_fix(mount: MountConfig | None) -> Lines:
     match mount:
-        case UdisksMountConfig(device_uuid=uuid):
-            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+        case UdisksMountConfig():
+            device = device_path(mount)
             return [
                 format_line(FIX, "Plug in the drive and verify:"),
-                format_command(shlex.join(["ls", "-la", by_uuid])),
+                format_command(shlex.join(["ls", "-la", device])),
                 format_line(FIX, "Or with systemd:"),
-                format_command(shlex.join(["udevadm", "info", by_uuid])),
+                format_command(shlex.join(["udevadm", "info", device])),
             ]
         case ApfsMountConfig(volume_uuid=uuid):
             return [
@@ -109,7 +117,7 @@ def _device_not_present_fix(mount: MountConfig | None) -> Lines:
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
-        case DiskImageMountConfig():
+        case DiskImageMountConfig() | VeraCryptMountConfig():
             return _image_not_found_fix(mount)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
@@ -179,7 +187,7 @@ def _image_mismatch_fix(
 ) -> Lines:
     if not isinstance(vol.mount, UdisksMountConfig) or vol.mount.image is None:
         return [format_line(FIX, "Correct the volume's image or its UUID.")]
-    by_uuid = f"/dev/disk/by-uuid/{vol.mount.device_uuid}"
+    device = device_path(vol.mount)
     return [
         format_line(
             FIX,
@@ -199,7 +207,7 @@ def _image_mismatch_fix(
             " Find it, then detach or unplug it:",
         ),
         format_command(
-            wrap_cmd(["ls", "-l", by_uuid], vol, ctx.resolved_endpoints),
+            wrap_cmd(["ls", "-l", device], vol, ctx.resolved_endpoints),
             STEP,
         ),
         format_command(
@@ -376,18 +384,20 @@ def _unlock_by_hand(
     match mount:
         case None:
             return []
-        case UdisksMountConfig(device_uuid=uuid):
-            by_uuid = f"/dev/disk/by-uuid/{uuid}"
+        case UdisksMountConfig(encryption=VeraCryptEncryptionConfig(pim=pim)):
+            return _unlock_veracrypt_by_hand(vol, mount, pim, ctx)
+        case UdisksMountConfig():
+            device = device_path(mount)
             return [
                 *_attach_by_hand(vol, mount, ctx),
                 format_line(FIX, "Confirm the device is a LUKS container:"),
                 format_command(
-                    shlex.join(["sudo", "cryptsetup", "isLuks", by_uuid]),
+                    shlex.join(["sudo", "cryptsetup", "isLuks", device]),
                     STEP,
                 ),
                 by_hand,
                 format_command(
-                    shlex.join(["udisksctl", "unlock", "-b", by_uuid]),
+                    shlex.join(["udisksctl", "unlock", "-b", device]),
                     STEP,
                 ),
             ]
@@ -407,8 +417,84 @@ def _unlock_by_hand(
                     STEP,
                 ),
             ]
+        case VeraCryptMountConfig(pim=pim):
+            return [
+                *_wrong_pim(pim),
+                format_line(
+                    FIX,
+                    "If it took too long, macOS may have asked whether VeraCrypt may"
+                    " access network volumes, which FUSE-T needs. Allow it in System"
+                    " Settings, Privacy & Security, Files & Folders.",
+                ),
+                by_hand,
+                format_command(shlex.join(_veracrypt_by_hand(mount)), STEP),
+            ]
         case _:
             assert_never(mount)
+
+
+def _wrong_pim(pim: int | None) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "The error is the same when the PIM is wrong. The config ",
+            f"has pim: {pim}" if pim is not None else "has none",
+            ", and must have the one the volume was created with, if any.",
+        ),
+    ]
+
+
+def _veracrypt_by_hand(mount: VeraCryptMountConfig) -> list[str]:
+    """Return the command that opens and mounts it, asking for the password."""
+    options = build_open_options(mount.pim)
+    return [VERACRYPT, "--text", *options, "--mount", mount.image]
+
+
+def _unlock_veracrypt_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
+    pim: int | None,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """
+    Return what else can be wrong, and how to unlock the volume without nbkp.
+
+    With cryptsetup, which udisks itself uses: udisksctl cannot unlock one.
+    """
+    pim_option = ["--veracrypt-pim", str(pim)] if pim is not None else []
+    return [
+        *_wrong_pim(pim),
+        format_line(
+            FIX,
+            "It is also the same for a volume whose key derivation is Argon2id, which"
+            " udisks does not support: change it to SHA-512 in VeraCrypt.",
+        ),
+        *_attach_by_hand(vol, mount, ctx),
+        format_line(FIX, "Try unlocking manually, then lock it again:"),
+        *(
+            format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
+            for command in (
+                [
+                    *("sudo", "cryptsetup", "open", "--type", "tcrypt", *pim_option),
+                    *(device_path(mount), "nbkp-try"),
+                ],
+                ["sudo", "cryptsetup", "close", "nbkp-try"],
+            )
+        ),
+        format_line(
+            FIX,
+            "If that works, restart udisks2: it only unlocks VeraCrypt volumes when"
+            f" {TCRYPT_CONF} existed as it started.",
+        ),
+        format_command(
+            wrap_cmd(
+                ["sudo", "systemctl", "restart", "udisks2"],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+            STEP,
+        ),
+    ]
 
 
 def _mount_failed_fix(
@@ -423,6 +509,8 @@ def _mount_failed_fix(
             return _macos_mount_failed_fix(vol, ["diskutil", "mount", uuid])
         case DiskImageMountConfig(image=image):
             return _macos_mount_failed_fix(vol, ["diskutil", "image", "attach", image])
+        case VeraCryptMountConfig():
+            return _macos_mount_failed_fix(vol, _veracrypt_by_hand(mount))
         case None:
             return [format_line(FIX, "The volume could not be mounted.")]
         case _:
@@ -459,7 +547,7 @@ def _udisks_mount_failed_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     device = (
-        f"/dev/disk/by-uuid/{mount.device_uuid}"
+        device_path(mount)
         if mount.encryption is None
         else cleartext_device(vol, mount, ctx.facts)[0]
     )

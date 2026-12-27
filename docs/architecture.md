@@ -56,6 +56,9 @@ to each for the hard parts:
 - **`diskutil`** — the same lifecycle for APFS volumes and disk images,
   encrypted or not, on the Mac that runs nbkp. It needs neither `sudo` nor
   setup: [Mounting on macOS](./internals.md#mounting-on-macos).
+- **D-Bus** (`jeepney`, `systemd-stdio-bridge`) — the one call to udisks that
+  `udisksctl` cannot make, unlocking a VeraCrypt volume:
+  [VeraCrypt on Linux](./internals.md#veracrypt-on-linux).
 - **LUKS / dm-crypt** (`cryptsetup`) — full-volume encryption at rest for backup
   destinations. nbkp has no encryption of its own
   ([Encryption](./domain.md#encryption)). The operator only uses `cryptsetup`
@@ -405,22 +408,24 @@ Domain cores:
   cache.
 
 - **`mountengine/`** — the engines that unlock, mount, unmount and lock a
-  volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`).
-  Engines do not import each other: what they share sits beside them. That is
-  the interface each one implements (`engine.py`), the results and failure kinds
-  (`results.py`), the probed state (`capabilities.py`, `observation.py`), what
-  to undo after a run (`restore.py`) and the errors (`errors.py`). `engines.py`
-  sits above them and picks the engine of a volume's `mount` config. The modules
-  that only hold data never import an engine, a rule an import-linter contract
-  holds.
+  volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`,
+  `veracrypt/`). Engines do not import each other: what they share sits beside
+  them. That is the interface each one implements (`engine.py`), the results and
+  failure kinds (`results.py`), the probed state (`capabilities.py`,
+  `observation.py`), what to undo after a run (`restore.py`) and the errors
+  (`errors.py`). `engines.py` sits above them and picks the engine of a volume's
+  `mount` config. The modules that only hold data never import an engine, a rule
+  an import-linter contract holds.
 
   `udisks/` builds the `udisksctl` commands (`commands.py`), reads the device
   state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
-  checks the host's setup (`checks.py`), attaches disk images (`image.py`) and
-  generates the polkit rule (`auth.py`).
+  checks the host's setup (`checks.py`), attaches disk images (`image.py`),
+  unlocks VeraCrypt volumes over D-Bus (`veracrypt.py`) and generates the polkit
+  rule (`auth.py`).
 
-  `apfs/` and `diskimage/` only say how to find, unlock and lock their kind of
-  volume. `macos.py`, beside them, does the rest for both.
+  `apfs/`, `diskimage/` and `veracrypt/` only say how to find, unlock and lock
+  their kind of volume on macOS. `macos.py`, beside them, does the rest for all
+  three. VeraCrypt volumes on Linux are the work of `udisks/`.
 
 - **`disks/`** — mounting the volumes of a config, whichever engine each one
   uses:

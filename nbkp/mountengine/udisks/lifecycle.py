@@ -1,8 +1,8 @@
 """
 Mount and unmount one volume through udisks2 (``udisksctl``).
 
-Mounting finds the device, or attaches a disk image to get one, unlocks a LUKS
-container and mounts the filesystem; unmounting undoes these in reverse. Around
+Mounting finds the device, or attaches a disk image to get one, unlocks a LUKS or
+VeraCrypt volume and mounts the filesystem; unmounting undoes these in reverse. Around
 them: the retries while udisks catches up with udev, how a failed step is
 classified, and the results. :mod:`.commands` builds the commands,
 :mod:`.detection` reads the device state and :mod:`.image` attaches the images.
@@ -25,7 +25,13 @@ from tenacity import (
     wait_fixed,
 )
 
-from nbkp.config import UdisksMountConfig, Volume
+from nbkp.config import (
+    EncryptionConfig,
+    LuksEncryptionConfig,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    Volume,
+)
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.restore import (
@@ -51,12 +57,18 @@ from nbkp.mountengine.udisks.commands import (
     parse_unlocked_device,
 )
 from nbkp.mountengine.udisks.detection import (
+    container_device,
     detect_device_present,
-    discover_cleartext_device,
+    device_to_mount,
+    find_cleartext_device,
     find_mount,
     find_mountpoint,
-    resolve_target_device,
     settle_udev,
+)
+from nbkp.mountengine.udisks.device import (
+    CleartextDevice,
+    MountableDevice,
+    VolumeDevice,
 )
 from nbkp.mountengine.udisks.image import (
     ImageState,
@@ -65,6 +77,7 @@ from nbkp.mountengine.udisks.image import (
     read_image_state,
     wait_for_image,
 )
+from nbkp.mountengine.udisks.veracrypt import unlock_veracrypt
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import (
@@ -99,7 +112,8 @@ _UDISKS_UNAVAILABLE_SIGNATURES = (
 # Transient udisks races worth a brief retry. udisks learns about block devices
 # from udev events, asynchronously: right after a lock, an unlock or a drive being
 # plugged in it may not have an object for the device yet ("looking up object"), or
-# not have probed it ("no such interface", "is not a mountable filesystem"). Also
+# not have probed it ("no such interface", "is not a mountable filesystem").
+# "object does not exist" is the first one, when asked over D-Bus. Also
 # covers slow or loaded remote hosts where udev lags. A wrong passphrase or a
 # refused authorization matches none of these, so it is reported at once.
 #
@@ -109,6 +123,7 @@ _UDISKS_UNAVAILABLE_SIGNATURES = (
 _TRANSIENT_UDISKS_SIGNATURES = (
     "is not a mountable filesystem",
     "looking up object",
+    "object does not exist at path",
     "no such interface",
     "failed to activate device: file exists",
 )
@@ -136,8 +151,26 @@ def run_udisks(
     sleep: Callable[[float], None] = time.sleep,
     run: VolumeCommandRunner = run_on_volume,
 ) -> subprocess.CompletedProcess[str]:
+    """Run a ``udisksctl`` command, as :func:`retry_udisks` does."""
+    return retry_udisks(
+        partial(run, command, volume, resolved_endpoints, stdin=stdin),
+        volume,
+        resolved_endpoints,
+        sleep=sleep,
+        run=run,
+    )
+
+
+def retry_udisks(
+    attempt: Callable[[], subprocess.CompletedProcess[str]],
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    sleep: Callable[[float], None],
+    run: VolumeCommandRunner,
+) -> subprocess.CompletedProcess[str]:
     """
-    Run a ``udisksctl`` command, retrying while udisks catches up with udev.
+    Run *attempt*, an action of udisks, again while udisks catches up with udev.
 
     When the retries run out on a transient error, its stderr says so, with the
     number of attempts and how long they spanned, so a timeout reads differently
@@ -150,7 +183,7 @@ def run_udisks(
         before_sleep=lambda _: settle_udev(volume, resolved_endpoints, run=run),
         retry_error_callback=_noting_attempts,
         sleep=sleep,
-    )(partial(run, command, volume, resolved_endpoints, stdin=stdin))
+    )(attempt)
 
 
 def _noting_attempts(state: RetryCallState) -> subprocess.CompletedProcess[str]:
@@ -371,6 +404,7 @@ def _mount_volume_inner(
             return _mount_drive(
                 volume,
                 mount_config,
+                container_device(mount_config),
                 resolved_endpoints,
                 passphrase_fn,
                 on_found=on_found,
@@ -378,7 +412,7 @@ def _mount_volume_inner(
                 sleep=sleep,
             )
         case image:
-            failed = _ensure_attached(
+            attached = _ensure_attached(
                 volume,
                 mount_config,
                 image,
@@ -387,11 +421,12 @@ def _mount_volume_inner(
                 run=run,
                 sleep=sleep,
             )
-            if failed is not None:
-                return failed
+            if isinstance(attached, MountResult):
+                return attached
             result = _mount_drive(
                 volume,
                 mount_config,
+                container_device(mount_config, attached.loops),
                 resolved_endpoints,
                 passphrase_fn,
                 # Does not count when nbkp attached it, as the second call.
@@ -411,8 +446,8 @@ def _ensure_attached(
     on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
-) -> MountResult | None:
-    """Attach *image* unless it is already, and return why it is not usable."""
+) -> ImageState | MountResult:
+    """Attach *image* unless it is already, and return why it is not usable if so."""
     encrypted = mount_config.encryption is not None
     uuid = mount_config.device_uuid
     detached = MountResult(
@@ -447,13 +482,20 @@ def _ensure_attached(
         )
     match state.kind:
         case ImageStateKind.ATTACHED:
-            return None
+            return state
         case ImageStateKind.MISSING:
             return replace(
                 detached,
                 failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
                 failure=LifecycleFailure(image=image),
                 device_present=False,
+            )
+        case ImageStateKind.DETACHED if uuid is None:
+            return replace(
+                detached,
+                failure_reason=MountFailureKind.ATTACH_FAILED,
+                # Attached, but no device found: no command failed.
+                failure=LifecycleFailure(step=LifecycleStep.ATTACH),
             )
         case ImageStateKind.DETACHED | ImageStateKind.MISMATCHED:
             return replace(
@@ -471,6 +513,7 @@ def _ensure_attached(
 def _mount_drive(
     volume: Volume,
     mount_config: UdisksMountConfig,
+    device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
@@ -478,10 +521,10 @@ def _mount_drive(
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> MountResult:
-    """Unlock and mount the device that has the configured UUID."""
-    if not detect_device_present(
+    """Unlock and mount *device*, if it is there."""
+    if device is None or not detect_device_present(
         volume,
-        mount_config.device_uuid,
+        device,
         resolved_endpoints,
         run=run,
     ):
@@ -489,12 +532,16 @@ def _mount_drive(
             volume_slug=volume.slug,
             success=False,
             failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
-            failure=LifecycleFailure(device_uuid=mount_config.device_uuid),
+            failure=LifecycleFailure(
+                device_uuid=mount_config.device_uuid,
+                partition_uuid=mount_config.partition_uuid,
+            ),
             device_present=False,
         )
     match _resolve_device_to_mount(
         volume,
         mount_config,
+        device,
         resolved_endpoints,
         passphrase_fn,
         on_found=on_found,
@@ -503,11 +550,10 @@ def _mount_drive(
     ):
         case MountResult() as failure:
             return failure
-        case str() as device:
+        case mountable:
             return _mount_device(
                 volume,
-                mount_config,
-                device,
+                mountable,
                 resolved_endpoints,
                 on_found=on_found,
                 run=run,
@@ -518,25 +564,27 @@ def _mount_drive(
 def _resolve_device_to_mount(
     volume: Volume,
     mount_config: UdisksMountConfig,
+    device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
     on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
-) -> str | MountResult:
+) -> MountableDevice | MountResult:
     """
-    Return the block device to mount, unlocking the LUKS container first if needed.
+    Return the block device to mount, unlocking *device* first when it is encrypted.
 
     Returns a failed ``MountResult`` when the device cannot be produced.
     """
     match mount_config.encryption:
         case None:
-            return f"/dev/disk/by-uuid/{mount_config.device_uuid}"
+            return device
         case encryption:
-            existing = discover_cleartext_device(
+            existing = find_cleartext_device(
                 volume,
-                mount_config.device_uuid,
+                encryption,
+                device,
                 resolved_endpoints,
                 run=run,
             )
@@ -545,10 +593,10 @@ def _resolve_device_to_mount(
             on_found(FoundState(unlocked=False, mounted=False))
             return _unlock(
                 volume,
-                mount_config.device_uuid,
-                encryption.passphrase_id,
+                encryption,
+                device,
                 resolved_endpoints,
-                passphrase_fn,
+                passphrase_fn=passphrase_fn,
                 run=run,
                 sleep=sleep,
             )
@@ -572,22 +620,23 @@ def _unlock_failure(
 
 def _unlock(
     volume: Volume,
-    device_uuid: str,
-    passphrase_id: str,
+    encryption: EncryptionConfig,
+    device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
-    passphrase_fn: CredentialFn,
     *,
+    passphrase_fn: CredentialFn,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
-) -> str | MountResult:
+) -> CleartextDevice | MountResult:
     """
-    Unlock a LUKS container and return its cleartext device.
+    Unlock the encrypted *device* and return its cleartext device.
 
     A passphrase that cannot be retrieved is reported as
     ``PASSPHRASE_NOT_AVAILABLE`` for a drive that *is* plugged in — the case
     prefetching deliberately leaves to this step (see
     :func:`credentials.prefetch_credentials`).
     """
+    passphrase_id = encryption.passphrase_id
     try:
         passphrase = passphrase_fn(passphrase_id)
     except CredentialError as e:
@@ -596,11 +645,17 @@ def _unlock(
             MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
             LifecycleFailure(passphrase_id=passphrase_id, credential_error=e),
         )
-    result = run_udisks(
-        build_unlock_command(device_uuid),
+    result = retry_udisks(
+        _unlock_attempt(
+            volume,
+            encryption,
+            device,
+            passphrase,
+            resolved_endpoints,
+            run=run,
+        ),
         volume,
         resolved_endpoints,
-        stdin=passphrase,
         sleep=sleep,
         run=run,
     )
@@ -614,15 +669,16 @@ def _unlock(
     # Prefer the device udisks reports on stdout ("Unlocked X as /dev/dm-N");
     # re-probing with lsblk here races the cleartext device's sysfs entry
     # appearing asynchronously after unlock.
-    device = parse_unlocked_device(result.stdout) or discover_cleartext_device(
+    cleartext = parse_unlocked_device(result.stdout) or find_cleartext_device(
         volume,
-        device_uuid,
+        encryption,
+        device,
         resolved_endpoints,
         run=run,
     )
     return (
-        device
-        if device is not None
+        cleartext
+        if cleartext is not None
         else _unlock_failure(
             volume.slug,
             MountFailureKind.UNLOCK_FAILED,
@@ -632,23 +688,53 @@ def _unlock(
     )
 
 
+def _unlock_attempt(
+    volume: Volume,
+    encryption: EncryptionConfig,
+    device: VolumeDevice,
+    passphrase: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> Callable[[], subprocess.CompletedProcess[str]]:
+    """Return what asks udisks to unlock *device*, once per call."""
+    match encryption:
+        case LuksEncryptionConfig():
+            return partial(
+                run,
+                build_unlock_command(device),
+                volume,
+                resolved_endpoints,
+                stdin=passphrase,
+            )
+        case VeraCryptEncryptionConfig(pim=pim):
+            return partial(
+                unlock_veracrypt,
+                device,
+                passphrase,
+                pim,
+                volume,
+                resolved_endpoints,
+                run=run,
+            )
+
+
 def _mount_device(
     volume: Volume,
-    mount_config: UdisksMountConfig,
-    device: str,
+    device: MountableDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> MountResult:
-    encrypted = mount_config.encryption is not None
+    cleartext = device.path if isinstance(device, CleartextDevice) else None
     present = MountResult(
         volume_slug=volume.slug,
         success=True,
         device_present=True,
-        unlocked=True if encrypted else None,
-        cleartext_device=device if encrypted else None,
+        unlocked=True if cleartext is not None else None,
+        cleartext_device=cleartext,
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
     # After an unlock, this is the second call, which does not count.
@@ -693,7 +779,7 @@ def umount_volume(
     sleep: Callable[[float], None] = time.sleep,
 ) -> UmountResult:
     """
-    Umount, lock LUKS and detach the disk image of a volume, as far as *goal* asks.
+    Umount, lock and detach the disk image of a volume, as far as *goal* asks.
 
     A goal with nothing to undo does not contact the host.
     *sleep* paces the retries while udisks catches up with udev (see
@@ -754,6 +840,7 @@ def _umount_volume_inner(
             failed = _umount_drive(
                 volume,
                 mount_config,
+                container_device(mount_config),
                 resolved_endpoints,
                 goal=goal,
                 run=run,
@@ -773,6 +860,7 @@ def _umount_volume_inner(
                 _umount_drive(
                     volume,
                     mount_config,
+                    container_device(mount_config, state.loops),
                     resolved_endpoints,
                     goal=goal,
                     run=run,
@@ -850,20 +938,21 @@ def _detach(
 def _umount_drive(
     volume: Volume,
     mount_config: UdisksMountConfig,
+    device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
     goal: UmountGoal,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> UmountResult | None:
-    """Umount and lock the device, and return the step that failed."""
+    """Umount and lock *device*, and return the step that failed."""
     slug = volume.slug
-
-    device = resolve_target_device(volume, mount_config, resolved_endpoints, run=run)
-
+    if device is None:
+        return None
+    mounted = device_to_mount(volume, mount_config, device, resolved_endpoints, run=run)
     mount = (
-        find_mount(volume, device, resolved_endpoints, run=run)
-        if device is not None
+        find_mount(volume, mounted, resolved_endpoints, run=run)
+        if mounted is not None
         else None
     )
     if goal.unmount and mount is not None:
@@ -887,11 +976,11 @@ def _umount_drive(
                 failure=failure,
             )
 
-    # For an encrypted volume, a resolved device is the cleartext mapper, which
-    # only exists while the container is unlocked.
-    if goal.lock and mount_config.encryption is not None and device is not None:
+    # For an encrypted volume, that device is the cleartext mapper, which only
+    # exists while the container is unlocked.
+    if goal.lock and mount_config.encryption is not None and mounted is not None:
         result = run_udisks(
-            build_lock_command(mount_config.device_uuid),
+            build_lock_command(device),
             volume,
             resolved_endpoints,
             sleep=sleep,

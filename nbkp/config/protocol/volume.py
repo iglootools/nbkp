@@ -4,23 +4,27 @@ from enum import StrEnum, auto
 from pathlib import Path
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+
+_PIM = (
+    "The PIM the volume was created with. Omit it when none was given: VeraCrypt then"
+    " used its default."
+)
 
 
 class LuksEncryptionConfig(ConfigModel):
     """
     LUKS encryption of a volume.
 
-    ``type='luks'`` serves as discriminator for future encryption backends (e.g.
-    VeraCrypt, BitLocker).
+    ``type`` tells it from the other kinds of encryption.
     """
 
     type: Literal["luks"] = Field(
         default="luks",
-        description="Encryption backend. Only `luks` is supported",
+        description="Encryption backend",
     )
     passphrase_id: str = Field(
         ...,
@@ -29,8 +33,29 @@ class LuksEncryptionConfig(ConfigModel):
     )
 
 
-# Future: VeraCryptEncryptionConfig, etc.
-EncryptionConfig = Annotated[LuksEncryptionConfig, Field(discriminator="type")]
+# The largest that VeraCrypt accepts.
+_MAX_PIM = 2147468
+
+
+class VeraCryptEncryptionConfig(ConfigModel):
+    """VeraCrypt encryption of a volume that udisks mounts."""
+
+    type: Literal["veracrypt"] = Field(
+        default="veracrypt",
+        description="Encryption backend",
+    )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the password",
+    )
+    pim: int | None = Field(default=None, ge=1, le=_MAX_PIM, description=_PIM)
+
+
+EncryptionConfig = Annotated[
+    LuksEncryptionConfig | VeraCryptEncryptionConfig,
+    Field(discriminator="type"),
+]
 
 
 class UmountPolicy(StrEnum):
@@ -48,6 +73,20 @@ _UUID_PATTERN = (
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}"
     r"-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
+
+# A UUID on a GPT disk, and the disk's id and the partition's number on an MBR one.
+_PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
+
+
+def _expand_image(v: str) -> str:
+    image = Path(v).expanduser()
+    if not image.is_absolute():
+        raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
+    return str(image)
+
+
+# The path of an image on this machine.
+_LocalImage = Annotated[str, AfterValidator(_expand_image)]
 
 
 class BaseMountConfig(ConfigModel):
@@ -78,8 +117,8 @@ class UdisksMountConfig(BaseMountConfig):
         default="udisks",
         description="Mounts a drive or a disk image of a Linux host through udisks2",
     )
-    device_uuid: str = Field(
-        ...,
+    device_uuid: str | None = Field(
+        default=None,
         min_length=1,
         pattern=_UUID_PATTERN,
         description=(
@@ -89,6 +128,15 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
+            " Required, except for VeraCrypt volumes, which have none."
+        ),
+    )
+    partition_uuid: str | None = Field(
+        default=None,
+        pattern=_PARTITION_UUID_PATTERN,
+        description=(
+            "UUID of the partition that is a VeraCrypt volume (from"
+            " ``/dev/disk/by-partuuid/``). For VeraCrypt drives only."
         ),
     )
     image: str | None = Field(
@@ -97,13 +145,22 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "Absolute path to the disk image that holds the volume, on its host."
             " nbkp attaches it before mounting. `device-uuid` is then the UUID of"
-            " what the image holds. Omit for a drive."
+            " what the image holds, unless that is a VeraCrypt volume."
+            " Omit for a drive."
         ),
     )
     encryption: EncryptionConfig | None = Field(
         default=None,
         description="Encryption config. Omit for unencrypted volumes.",
     )
+
+    @field_validator("encryption", mode="before")
+    @classmethod
+    def _require_encryption_type(cls, v: object) -> object:
+        # pydantic would say that it cannot extract a tag.
+        if isinstance(v, dict) and "type" not in v:
+            raise config_error(ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED)
+        return v
 
     @field_validator("image")
     @classmethod
@@ -112,6 +169,21 @@ class UdisksMountConfig(BaseMountConfig):
         if v is not None and not v.startswith("/"):
             raise config_error(ConfigValidationErrorKind.RELATIVE_IMAGE, image=v)
         return v
+
+    @model_validator(mode="after")
+    def _require_one_way_to_find_it(self) -> Self:
+        match self:
+            case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):
+                found_by = [self.image, self.partition_uuid]
+                if self.device_uuid is not None or found_by.count(None) != 1:
+                    raise config_error(ConfigValidationErrorKind.VERACRYPT_LOCATION)
+            case UdisksMountConfig(device_uuid=None):
+                raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
+            case UdisksMountConfig(partition_uuid=str()):
+                raise config_error(ConfigValidationErrorKind.PARTITION_UUID_UNUSED)
+            case _:
+                pass
+        return self
 
     @property
     def unlock_passphrase_id(self) -> str | None:
@@ -152,7 +224,7 @@ class DiskImageMountConfig(BaseMountConfig):
         default="disk-image",
         description="Mounts a disk image, on macOS",
     )
-    image: str = Field(
+    image: _LocalImage = Field(
         ...,
         min_length=1,
         description=(
@@ -174,14 +246,6 @@ class DiskImageMountConfig(BaseMountConfig):
         """Return the id of the passphrase that unlocks it, ``None`` without one."""
         return self.passphrase_id
 
-    @field_validator("image")
-    @classmethod
-    def _expand_image(cls, v: str) -> str:
-        image = Path(v).expanduser()
-        if not image.is_absolute():
-            raise config_error(ConfigValidationErrorKind.RELATIVE_PATH, path=v)
-        return str(image)
-
     @model_validator(mode="after")
     def _require_supported_image(self) -> Self:
         # diskutil refuses to attach an encrypted one: "Operation not supported".
@@ -193,17 +257,47 @@ class DiskImageMountConfig(BaseMountConfig):
         return self
 
 
-type MountEngineName = Literal["udisks", "apfs", "disk-image"]
+class VeraCryptMountConfig(BaseMountConfig):
+    """A VeraCrypt volume in a file on this Mac, opened with VeraCrypt."""
+
+    engine: Literal["veracrypt"] = Field(
+        default="veracrypt",
+        description="Mounts a VeraCrypt volume in a file, on macOS",
+    )
+    image: _LocalImage = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Absolute path to the file that is the volume."
+            " `~` is expanded to the user's home directory."
+        ),
+    )
+    passphrase_id: str = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the password",
+    )
+    pim: int | None = Field(default=None, ge=1, le=_MAX_PIM, description=_PIM)
+
+    @property
+    def unlock_passphrase_id(self) -> str | None:
+        """Return the id of the password that unlocks it."""
+        return self.passphrase_id
+
+
+type MountEngineName = Literal["udisks", "apfs", "disk-image", "veracrypt"]
 """The way nbkp mounts a volume: the ``engine`` of its mount config."""
 
-MountConfig = UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig
+MountConfig = (
+    UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig
+)
 """How nbkp mounts a volume: one model per mount engine."""
 
 
 def image_of(mount: MountConfig) -> str | None:
     """Return the path of the disk image *mount* mounts, ``None`` for a drive."""
     match mount:
-        case DiskImageMountConfig() | UdisksMountConfig():
+        case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
             return mount.image
         case ApfsMountConfig():
             return None
@@ -307,6 +401,18 @@ class RemoteVolume(ConfigModel):
             " When set, nbkp manages the volume's mount lifecycle."
         ),
     )
+
+    @field_validator("mount", mode="before")
+    @classmethod
+    def _refuse_macos_engine(cls, v: object) -> object:
+        match v:
+            case {"engine": "apfs" | "disk-image" | "veracrypt" as engine}:
+                raise config_error(
+                    ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
+                    engine=engine,
+                )
+            case _:
+                return v
 
     @field_validator("path", mode="before")
     @classmethod

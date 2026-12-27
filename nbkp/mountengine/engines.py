@@ -10,6 +10,7 @@ from nbkp.config import (
     MountConfig,
     MountEngineName,
     UdisksMountConfig,
+    VeraCryptMountConfig,
     Volume,
 )
 from nbkp.mountengine.apfs.engine import apfs_engine
@@ -19,6 +20,8 @@ from nbkp.mountengine.engine import MountEngine
 from nbkp.mountengine.macos import probe_macos_tools
 from nbkp.mountengine.udisks.checks import probe_mount_tools as probe_udisks_tools
 from nbkp.mountengine.udisks.engine import UdisksEngine
+from nbkp.mountengine.veracrypt.checks import probe_veracrypt_tools
+from nbkp.mountengine.veracrypt.engine import veracrypt_engine
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -45,6 +48,8 @@ def engine_of(mount: MountConfig) -> MountEngine:
             return apfs_engine(mount)
         case DiskImageMountConfig():
             return disk_image_engine(mount)
+        case VeraCryptMountConfig():
+            return veracrypt_engine(mount)
         case _:
             assert_never(mount)
 
@@ -77,5 +82,7 @@ def _probe_of(engine: MountEngineName) -> _ProbeToolsFn:
             return probe_udisks_tools
         case "apfs" | "disk-image":
             return probe_macos_tools
+        case "veracrypt":
+            return probe_veracrypt_tools
         case _:
             assert_never(engine)

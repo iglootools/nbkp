@@ -2,7 +2,8 @@
 The macOS mount engines, on real images and volumes, encrypted or not.
 
 macOS makes both without root. An APFS volume lives in an image too, as no
-test may need a drive.
+test may need a drive. The tests of VeraCrypt are skipped where it is not
+installed.
 """
 
 import plistlib
@@ -21,12 +22,14 @@ from nbkp.config import (
     Config,
     DiskImageMountConfig,
     LocalVolume,
+    VeraCryptMountConfig,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.results import MountFailureKind, MountResult
+from nbkp.mountengine.veracrypt.checks import VERACRYPT
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
 
@@ -58,12 +61,27 @@ def _eject(image: Path) -> None:
             _run("diskutil", "eject", disk)
 
 
+def _veracrypt(*args: str) -> str:
+    return _run(VERACRYPT, "--text", "--non-interactive", *args)
+
+
+def _close_veracrypt(image: Path) -> None:
+    # It fails while the volume is mounted, and when it is not open.
+    with suppress(subprocess.CalledProcessError):
+        for listed in _veracrypt("--list").splitlines():
+            if str(image) in listed:
+                device = next(p for p in listed.split() if p.startswith("/dev/"))
+                with suppress(subprocess.CalledProcessError):
+                    _run("diskutil", "unmount", device)
+        _veracrypt("--dismount", str(image))
+
+
 @dataclass(frozen=True)
 class ClosedVolume:
     """A volume that is locked or detached, and what nbkp mounts it with."""
 
     name: str
-    mount: ApfsMountConfig | DiskImageMountConfig
+    mount: ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig
 
     def config(self, path: str | None = None) -> Config:
         volume = LocalVolume(slug="secret", path=path, mount=self.mount)
@@ -72,6 +90,12 @@ class ClosedVolume:
     def status(self) -> MountCapabilities:
         [volume] = self.config().volumes.values()
         return check_mount_status(volume, self.mount, {})
+
+
+def _close(image: Path) -> None:
+    if image.is_file() and Path(VERACRYPT).exists():
+        _close_veracrypt(image)
+    _eject(image)
 
 
 def _sparse_bundle(tmp_path: Path, name: str, *, encrypted: bool = True) -> Path:
@@ -141,7 +165,31 @@ def _apfs_volume(image: Path, name: str, *, encrypted: bool = True) -> str:
     return uuid
 
 
-@pytest.fixture(params=["sparsebundle", "dmg", "apfs"])
+def _veracrypt_volume(
+    image: Path,
+    name: str,
+    *,
+    newfs: str = "newfs_hfs",
+    pim: int = 0,
+) -> None:
+    """Create a volume at *image*, whose filesystem *newfs* makes, and close it."""
+    if not Path(VERACRYPT).exists():
+        pytest.skip("needs VeraCrypt")
+    options = ["--stdin", f"--pim={pim}", "--keyfiles=", "--filesystem=none"]
+    _veracrypt(
+        *("--create", str(image), "--size=40M", "--volume-type=normal"),
+        *("--encryption=AES", "--hash=SHA-512", "--random-source=/dev/urandom"),
+        *options,
+    )
+    _veracrypt(*options, "--protect-hidden=no", "--mount", str(image))
+    [listed] = [
+        line for line in _veracrypt("--list").splitlines() if str(image) in line
+    ]
+    _run(newfs, "-v", name, next(p for p in listed.split() if p.startswith("/dev/")))
+    _veracrypt("--dismount", str(image))
+
+
+@pytest.fixture(params=["sparsebundle", "dmg", "apfs", "veracrypt"])
 def encrypted(
     request: pytest.FixtureRequest,
     tmp_path: Path,
@@ -154,13 +202,16 @@ def encrypted(
             case "apfs":
                 uuid = _apfs_volume(image, name)
                 mount = ApfsMountConfig(volume_uuid=uuid, passphrase_id="test")
+            case "veracrypt":
+                _veracrypt_volume(image, name)
+                mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
             case kind:
                 create = _dmg if kind == "dmg" else _sparse_bundle
                 image = create(tmp_path, name)
                 mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
         yield ClosedVolume(name, mount)
     finally:
-        _eject(image)
+        _close(image)
 
 
 @pytest.fixture(params=["sparsebundle", "dmg", "sparseimage"])
@@ -314,3 +365,21 @@ def test_an_encrypted_volume_without_a_passphrase_id_opens_no_dialog(
 
     assert result.failure_reason == MountFailureKind.PASSPHRASE_ID_MISSING
     assert _state(encrypted.status()) == (True, False, False)
+
+
+def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> None:
+    # VeraCrypt quotes a path that has a space, and APFS adds a disk of its own.
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = tmp_path / f"my {name}.hc"
+    try:
+        _veracrypt_volume(image, name, newfs="newfs_apfs", pim=1)
+        mount = VeraCryptMountConfig(image=str(image), passphrase_id="test", pim=1)
+        volume = ClosedVolume(name, mount)
+
+        with managed_mount(volume.config(), {}, lambda _: _PASSPHRASE) as (mounted, _):
+            assert mounted.volumes["secret"].path == f"/Volumes/{name}"
+            assert _state(volume.status()) == (True, True, True)
+
+        assert _state(volume.status()) == (True, False, False)
+    finally:
+        _close(image)

@@ -17,6 +17,11 @@ entry supersedes an old one.
   - [Decision](#decision-1)
   - [Rationale](#rationale-1)
   - [Consequences](#consequences-1)
+- [ADR-003 — Unlock VeraCrypt volumes through udisks on Linux, and with VeraCrypt on macOS](#adr-003--unlock-veracrypt-volumes-through-udisks-on-linux-and-with-veracrypt-on-macos)
+  - [Context](#context-2)
+  - [Decision](#decision-2)
+  - [Rationale](#rationale-2)
+  - [Consequences](#consequences-2)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -134,3 +139,46 @@ A solution has to fit how nbkp works:
   limit, instead of hanging.
 - **What would reopen it:** a macOS without `hdiutil info`, or somebody who
   needs the encrypted volumes of a remote Mac.
+
+## ADR-003 — Unlock VeraCrypt volumes through udisks on Linux, and with VeraCrypt on macOS
+
+**Date:** 2026-12-26
+
+**Status:** Accepted
+
+### Context
+
+A VeraCrypt volume can be opened on Linux, macOS and Windows, which neither LUKS
+nor an encrypted disk image can. nbkp has to open one as it does the others: as
+a normal user, with nobody there to answer, and without showing the password to
+other users of the host.
+
+### Decision
+
+- On Linux, the `udisks` engine unlocks them. nbkp calls the D-Bus interface of
+  udisks itself, through `systemd-stdio-bridge`.
+- On macOS, a `veracrypt` engine runs VeraCrypt, in the build that uses FUSE-T.
+  It opens volumes in files only.
+- `encryption.type` names the kind of encryption of a volume on Linux, and is
+  required.
+
+### Rationale
+
+- **udisks needs no root,** and hosts that mount drives for nbkp have it
+  already. VeraCrypt itself and cryptsetup both need root on Linux.
+- **`udisksctl` cannot do it:** it has no option for a PIM, and udisks ignores
+  the password it passes for such a volume. `busctl` and `gdbus` would show the
+  password in their arguments. `systemd-stdio-bridge` comes with systemd and
+  takes it on stdin.
+- **FUSE-T rather than macFUSE:** macFUSE is a kernel extension, and few users
+  want to lower the security of their Mac to allow one.
+- **Files only on macOS:** a drive belongs to root there.
+
+### Consequences
+
+- **A host needs `/etc/udisks2/tcrypt.conf`,** or udisks leaves these volumes
+  alone. Preflight reports it.
+- **Volumes that use Argon2id do not unlock on Linux** until a cryptsetup that
+  knows it is released and in the distributions.
+- **What would reopen it:** a `udisksctl` that takes a PIM, or a way for a
+  normal user to open a drive on macOS.

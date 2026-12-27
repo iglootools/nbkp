@@ -69,10 +69,17 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.UDISKSD_NOT_RUNNING: "udisksd (udisks2 daemon) not running",
     SshEndpointErrorKind.LSBLK_NOT_FOUND: "lsblk not found",
     SshEndpointErrorKind.UDEVADM_NOT_FOUND: "udevadm not found",
+    SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND: "systemd-stdio-bridge not found",
+    SshEndpointErrorKind.TCRYPT_NOT_ENABLED: (
+        "udisks is not set up to unlock VeraCrypt volumes"
+    ),
     SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
         "diskutil not found: the volume's mount engine needs macOS"
     ),
     SshEndpointErrorKind.MACOS_TOO_OLD: "macOS too old for the volume's mount engine",
+    SshEndpointErrorKind.VERACRYPT_NOT_FOUND: "VeraCrypt not found",
+    SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T: "VeraCrypt does not use FUSE-T",
+    SshEndpointErrorKind.VERACRYPT_TOO_OLD: "VeraCrypt too old",
 }
 
 _SSH_ENDPOINT_WARNING: dict[SshEndpointWarningKind, str] = {

@@ -28,9 +28,11 @@ from nbkp.config import (
     SecretFallback,
     SshEndpoint,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
     passphrase_env_var,
 )
-from nbkp.disks import cleartext_mapper_name
+from nbkp.disks import TCRYPT_CONF, cleartext_mapper_name, container_device
 from nbkp.fsprotocol import (
     DEVNULL_TARGET,
     LATEST_LINK,
@@ -124,13 +126,18 @@ UDISKSCTL_DETAILS = dedent("""\
     Mount management uses udisks2 (udisksctl).
     Install: sudo apt install udisks2
     (add udisks2-btrfs for btrfs volumes)
-    Check: which udisksctl""")
+    Check: which udisksctl
+    On a Mac, set the volume's engine to apfs, disk-image or veracrypt instead""")
 
 UDISKSD_DETAILS = dedent("""\
     Mount management talks to udisksd over D-Bus.
     Start it: sudo systemctl enable --now udisks2
     On headless hosts ensure dbus and udisksd are up
     Check: systemctl status udisks2""")
+
+VERACRYPT_INSTALL = dedent("""\
+    brew install macos-fuse-t/homebrew-cask/fuse-t
+    brew install --cask veracrypt-fuse-t""")
 
 LSBLK_DETAILS = dedent("""\
     Needed to discover the unlocked device of encrypted volumes.
@@ -141,6 +148,16 @@ UDEVADM_DETAILS = dedent("""\
     Needed to wait for a drive to appear before mounting it.
     Install: sudo apt install udev
     Check: which udevadm""")
+
+STDIO_BRIDGE_DETAILS = dedent("""\
+    Needed to unlock VeraCrypt volumes through udisks.
+    Install: sudo apt install systemd
+    Check: which systemd-stdio-bridge""")
+
+TCRYPT_DETAILS = dedent(f"""\
+    udisks only unlocks VeraCrypt volumes when this file exists as it starts.
+    Create it: sudo touch {TCRYPT_CONF}
+    Then restart udisks2: sudo systemctl restart udisks2""")
 
 UDISKS_BTRFS_DETAILS = dedent("""\
     Recommended to mount btrfs volumes via udisks.
@@ -335,6 +352,16 @@ def endpoint_proxy_chain(
     return resolve_proxy_chain(config, server) or None
 
 
+def device_path(mount: UdisksMountConfig) -> str:
+    """
+    Return the path of the device that holds the volume.
+
+    With a placeholder for the loop device of an image that has no UUID.
+    """
+    device = container_device(mount)
+    return device.path if device is not None else "/dev/loopN"
+
+
 def cleartext_device(
     vol: LocalVolume | RemoteVolume,
     mount: UdisksMountConfig,
@@ -351,10 +378,16 @@ def cleartext_device(
     let the caller say so.
     """
     discovered = facts.cleartext_devices.get(vol.slug)
+    default = (
+        cleartext_mapper_name(mount.device_uuid)
+        if mount.device_uuid is not None
+        # A VeraCrypt volume, whose name comes from its device's number.
+        else "tcrypt-N"
+    )
     return (
         (discovered, True)
         if discovered is not None
-        else (f"/dev/mapper/{cleartext_mapper_name(mount.device_uuid)}", False)
+        else (f"/dev/mapper/{default}", False)
     )
 
 
@@ -383,6 +416,24 @@ def fstab_line(
             return [
                 format_command(
                     f"UUID={mount.device_uuid}  {path}  {fs_and_options}",
+                    STEP,
+                ),
+            ]
+        case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):
+            device, _ = cleartext_device(vol, mount, ctx.facts)
+            return [
+                format_command(f"UUID=<fs-uuid>  {path}  {fs_and_options}", STEP),
+                format_line(
+                    STEP,
+                    "Replace <fs-uuid> with the UUID of the filesystem in the volume,"
+                    " which you can read once it is unlocked:",
+                ),
+                format_command(
+                    wrap_cmd(
+                        ["lsblk", "-no", "UUID", device],
+                        vol,
+                        ctx.resolved_endpoints,
+                    ),
                     STEP,
                 ),
             ]
@@ -446,7 +497,7 @@ def _user_subvol_rm_persistence(
             ]
         case UdisksMountConfig() as mount:
             return _udisks_persistence(vol, mount, path, ctx)
-        case ApfsMountConfig() | DiskImageMountConfig():
+        case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             # macOS has no btrfs.
             return []
         case _:

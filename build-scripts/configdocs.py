@@ -55,6 +55,8 @@ from nbkp.config.protocol.volume import (
     LuksEncryptionConfig,
     RemoteVolume,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.snapshotengine.engines import describe
 
@@ -161,19 +163,25 @@ can only have `udisks`, its default:
 
 | `engine` | Mounts | On |
 |---|---|---|
-| `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
+| `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | Linux |
 | `apfs` | an APFS volume of a drive, encrypted or not | macOS |
-| `disk-image` | a disk image, encrypted or not | macOS |"""
+| `disk-image` | a disk image, encrypted or not | macOS |
+| `veracrypt` | a VeraCrypt volume in a file | macOS |
+
+On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
+[VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two."""
 
 _UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or
 `blkid`). With `image`, it is that of what the image holds: [Disk
-images](usage.md#disk-images) says how to read it."""
+images](usage.md#disk-images) says how to read it.
+
+A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
+`device-uuid`: see [VeraCrypt volumes](usage.md#veracrypt-volumes)."""
 
 _LUKS_ENCRYPTION_NOTES = """\
-The `type: luks` field is a discriminator for future encryption backend extensibility.
-Currently only LUKS is supported.
+`type` says how the volume is encrypted, and is required.
 
 The `passphrase-id` is used as a lookup key with the configured `credential-provider`.
 Multiple volumes can share the same `passphrase-id` — the passphrase is cached in memory
@@ -187,7 +195,7 @@ credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `credential-provider` | `"keyring"` \\| `"prompt"` \\| `"env"` \\| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of syncs, are retrieved |
+| `credential-provider` | `"keyring"` \\| `"prompt"` \\| `"env"` \\| `"command"` | `"keyring"` | How the passphrases of volumes, and the credentials of syncs, are retrieved |
 | `credential-command` | list of strings | `null` | Command template for `command` provider. Must contain `{id}` placeholder (e.g. `["pass", "show", "nbkp/{id}"]`). A leading `~` in the program (the first item) is expanded |
 
 Providers:
@@ -677,6 +685,8 @@ def _type_str(info: FieldInfo) -> str:
             return _type_str(_keeping_constraints(info, args[0]))
         case (_, types.UnionType) if len(non_none) == 1:
             return _type_str(_keeping_constraints(info, non_none[0]))
+        case (_, types.UnionType) if all(map(_is_model_class, non_none)):
+            return "object"
         case (_, typing.Literal):
             return " \\| ".join(f'`"{a}"`' for a in args)
         case (_, builtins.list):
@@ -817,10 +827,15 @@ def _volumes_section() -> str:
         ),
         _table_section("`mount` with `engine: apfs`", ApfsMountConfig),
         _table_section("`mount` with `engine: disk-image`", DiskImageMountConfig),
+        _table_section("`mount` with `engine: veracrypt`", VeraCryptMountConfig),
         _table_section(
             "`encryption` — LUKS Encryption Config",
             LuksEncryptionConfig,
             _LUKS_ENCRYPTION_NOTES,
+        ),
+        _table_section(
+            "`encryption` — VeraCrypt Encryption Config",
+            VeraCryptEncryptionConfig,
         ),
         "---",
         _CREDENTIAL_PROVIDER_NOTES,

@@ -2,8 +2,22 @@
 
 PROGRAMS = frozenset(
     {
-        *("cat", "chmod", "cp", "dirname", "find", "grep", "head", "ln", "ls"),
-        *("mkdir", "mv", "readlink", "rm", "sed", "sh", "sleep", "tail", "test", "tr"),
+        *("base64", "cat", "chmod", "cp", "dirname", "find", "grep", "head", "ln"),
+        *(
+            "ls",
+            "mkdir",
+            "mkfifo",
+            "mktemp",
+            "mv",
+            "readlink",
+            "rm",
+            "sed",
+            "sh",
+            "sleep",
+            "tail",
+            "test",
+            "tr",
+        ),
     },
 )
 """The basic tools of a Unix system. A new entry is a decision not to check for it."""

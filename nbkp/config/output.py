@@ -38,6 +38,7 @@ from nbkp.config.protocol.volume import (
     DiskImageMountConfig,
     MountConfig,
     UdisksMountConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.kebab import kebab
 
@@ -133,16 +134,23 @@ def format_mount_summary(mount: MountConfig | None) -> str:
         case None:
             return ""
         case UdisksMountConfig():
+            uuid = mount.device_uuid or mount.partition_uuid or ""
             source = (
-                f"uuid:{mount.device_uuid[:8]}\u2026"
+                f"uuid:{uuid[:8]}\u2026"
                 if mount.image is None
                 else f"image:{PurePath(mount.image).name}"
             )
-            return source if mount.encryption is None else f"{source} luks"
+            return (
+                source
+                if mount.encryption is None
+                else f"{source} {mount.encryption.type}"
+            )
         case ApfsMountConfig():
             return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
         case DiskImageMountConfig():
             return f"image:{PurePath(mount.image).name}"
+        case VeraCryptMountConfig():
+            return f"image:{PurePath(mount.image).name} veracrypt"
 
 
 def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
@@ -540,20 +548,42 @@ def _duplicate_endpoint_location(ctx: Mapping[str, Any]) -> str:
     )
 
 
-def _format_image_problem(
-    kind: Literal[
-        ConfigValidationErrorKind.RELATIVE_IMAGE,
-        ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
-    ],
-    image: str,
-) -> str:
+type _MountProblem = Literal[
+    ConfigValidationErrorKind.RELATIVE_IMAGE,
+    ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
+    ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
+    ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
+    ConfigValidationErrorKind.VERACRYPT_LOCATION,
+    ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
+    ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
+]
+
+
+def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
     match kind:
         case ConfigValidationErrorKind.RELATIVE_IMAGE:
-            return f"image must be an absolute path, got {image!r}"
+            return f"image must be an absolute path, got {ctx['image']!r}"
         case ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE:
             return (
-                f"macOS cannot attach the encrypted image {image!r}: convert it"
+                f"macOS cannot attach the encrypted image {ctx['image']!r}: convert it"
                 " to a .sparsebundle or a .dmg"
+            )
+        case ConfigValidationErrorKind.DEVICE_UUID_REQUIRED:
+            return "device-uuid is required, unless the volume is a VeraCrypt one"
+        case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
+            return "partition-uuid is for VeraCrypt volumes: remove it"
+        case ConfigValidationErrorKind.VERACRYPT_LOCATION:
+            return (
+                "a VeraCrypt volume has no UUID of its own: set either image or"
+                " partition-uuid, and no device-uuid"
+            )
+        case ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED:
+            return "encryption needs a type: 'luks' or 'veracrypt'"
+        case ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE:
+            return (
+                f"engine '{ctx['engine']}' is for the volumes of the Mac nbkp runs on."
+                " A remote volume has engine 'udisks', which opens VeraCrypt volumes"
+                " too, with encryption type 'veracrypt'"
             )
 
 
@@ -679,8 +709,13 @@ def format_validation_problem(
         case (
             ConfigValidationErrorKind.RELATIVE_IMAGE
             | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
+            | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
+            | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
+            | ConfigValidationErrorKind.VERACRYPT_LOCATION
+            | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
+            | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE
         ):
-            return _format_image_problem(kind, ctx["image"])
+            return _format_mount_problem(kind, ctx)
         case ConfigValidationErrorKind.INVALID_FILTER:
             return (
                 "Filter must be a string or a dict with exactly one"

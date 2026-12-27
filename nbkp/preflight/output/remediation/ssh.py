@@ -12,20 +12,23 @@ from nbkp.config import (
     DEFAULT_SSH_PORT,
     SshEndpoint,
 )
-from nbkp.disks import OLDEST_SUPPORTED_MACOS
+from nbkp.disks import OLDEST_SUPPORTED_MACOS, OLDEST_SUPPORTED_VERACRYPT, TCRYPT_CONF
 from nbkp.preflight.output.remediation.common import (
     BTRFS_INSTALL,
     COREUTILS_INSTALL,
     FIX,
     LSBLK_DETAILS,
     RSYNC_INSTALL,
+    STDIO_BRIDGE_DETAILS,
     STEP,
     STEP_CMD,
+    TCRYPT_DETAILS,
     UDEVADM_DETAILS,
     UDISKS_BTRFS_DETAILS,
     UDISKSCTL_DETAILS,
     UDISKSD_DETAILS,
     UTIL_LINUX_INSTALL,
+    VERACRYPT_INSTALL,
     ZFS_INSTALL,
     Lines,
     TroubleshootContext,
@@ -273,16 +276,45 @@ def format_ssh_endpoint_error_fix(
                 Text.assemble("udevadm not found on ", slug, "."),
                 UDEVADM_DETAILS,
             )
+        case SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("systemd-stdio-bridge not found on ", slug, "."),
+                STDIO_BRIDGE_DETAILS,
+            )
+        case SshEndpointErrorKind.TCRYPT_NOT_ENABLED:
+            return titled_lines(
+                Text.assemble(TCRYPT_CONF, " does not exist on ", slug, "."),
+                TCRYPT_DETAILS,
+            )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [
                 format_line(
                     FIX,
-                    "The apfs and disk-image mount engines work on macOS only. For a"
-                    " drive of a Linux host, set the volume's mount to engine: udisks.",
+                    "The apfs, disk-image and veracrypt mount engines work on macOS"
+                    " only. On Linux, the udisks engine mounts drives and images. It"
+                    " opens VeraCrypt volumes too, with encryption.type: veracrypt.",
                 ),
             ]
         case SshEndpointErrorKind.MACOS_TOO_OLD:
             return _macos_too_old(status)
+        case SshEndpointErrorKind.VERACRYPT_NOT_FOUND:
+            return [
+                format_line(FIX, "Install VeraCrypt in /Applications, with FUSE-T:"),
+                format_command(VERACRYPT_INSTALL, STEP),
+            ]
+        case SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T:
+            return [
+                format_line(
+                    FIX,
+                    "nbkp needs the build of VeraCrypt that uses FUSE-T, and FUSE-T"
+                    " itself. The other build uses macFUSE. Remove it if you have it:",
+                ),
+                format_command("brew uninstall --cask veracrypt", STEP),
+                format_line(FIX, "Then install the one that uses FUSE-T:"),
+                format_command(VERACRYPT_INSTALL, STEP),
+            ]
+        case SshEndpointErrorKind.VERACRYPT_TOO_OLD:
+            return _veracrypt_too_old(status)
 
 
 def _macos_too_old(status: SshEndpointStatus) -> Lines:
@@ -291,13 +323,29 @@ def _macos_too_old(status: SshEndpointStatus) -> Lines:
     return [
         format_line(
             FIX,
-            "The apfs and disk-image mount engines need macOS ",
+            "The apfs, disk-image and veracrypt mount engines need macOS ",
             str(OLDEST_SUPPORTED_MACOS),
             " or later",
             *([", and this is ", found] if found is not None else []),
             ". Upgrade macOS, or remove the volume's mount section and mount it"
             " yourself.",
         ),
+    ]
+
+
+def _veracrypt_too_old(status: SshEndpointStatus) -> Lines:
+    tools = status.diagnostics.mount_tools
+    found = tools.veracrypt_version if tools is not None else None
+    return [
+        format_line(
+            FIX,
+            "The veracrypt mount engine needs VeraCrypt ",
+            OLDEST_SUPPORTED_VERACRYPT,
+            " or later",
+            *([", and this is ", found] if found is not None else []),
+            ". Upgrade it:",
+        ),
+        format_command("brew upgrade --cask veracrypt-fuse-t", STEP),
     ]
 
 

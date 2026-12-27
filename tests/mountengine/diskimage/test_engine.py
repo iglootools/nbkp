@@ -449,3 +449,17 @@ def test_an_image_reached_through_a_link_is_the_same_image(tmp_path: Path) -> No
     result, _ = mount(volume, _mac(plist({"images": [attached]})))
 
     assert result.effective_path == "/Volumes/docs"
+
+
+def test_an_image_that_another_program_is_attaching_is_left_out() -> None:
+    # An entity without a device: seen when images were attached at the same time.
+    attaching = {
+        "image-path": "/Users/me/other.dmg",
+        "system-entities": [{"content-hint": "Apple_HFS"}],
+    }
+    mac = _mac(plist({"images": [attaching]}), _ATTACHED, _MOUNTED)
+
+    result, found = mount(_volume(), mac)
+
+    assert result.success, result
+    assert [(f.unlocked, f.mounted) for f in found] == [(False, False)]

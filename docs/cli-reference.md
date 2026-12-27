@@ -175,14 +175,14 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `mount`: Unlock LUKS and mount volumes.
-* `umount`: Umount volumes and lock LUKS.
+* `mount`: Unlock and mount volumes.
+* `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
 * `setup-auth`: Generate the polkit rule for udisks-based...
 
 ### `nbkp disks mount`
 
-Unlock LUKS and mount volumes.
+Unlock and mount volumes.
 
 Mounts all volumes with mount config, or specific ones via --volume.
 
@@ -205,7 +205,7 @@ $ nbkp disks mount [OPTIONS]
 
 ### `nbkp disks umount`
 
-Umount volumes and lock LUKS.
+Umount and lock volumes.
 
 Umounts all volumes with mount config, or specific ones via --volume.
 

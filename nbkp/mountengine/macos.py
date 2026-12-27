@@ -51,8 +51,6 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 OLDEST_SUPPORTED_MACOS = 26
 """The first macOS whose ``diskutil`` attaches disk images."""
 
-_TOOL = "diskutil"
-
 # Long enough for macOS to check a filesystem that was not unmounted cleanly, which it
 # does before mounting it.
 _CHANGE_TIMEOUT_S = 300
@@ -125,6 +123,18 @@ class TargetState:
     def open(self) -> bool:
         """Return whether it can be mounted as it is."""
         return self.unlocked is not False and self.attached is not False
+
+
+@dataclass(frozen=True)
+class AttachedImage:
+    """A disk image that macOS has attached, whoever attached it."""
+
+    path: str
+    devices: tuple[str, ...]
+    """The disk of the image, then its partitions and what they hold."""
+    volume: str
+    """The device that ``diskutil`` mounts and unmounts."""
+    mountpoint: str | None
 
 
 class MacosTarget(Protocol):
@@ -205,6 +215,45 @@ def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
     return parsed
 
 
+def read_attached_images(run: RunFn) -> list[AttachedImage]:
+    """
+    Return the disk images that are attached.
+
+    Never from ``diskutil image info``, which opens the image it describes, and so asks
+    for its passphrase in a dialog. Raises :class:`DeviceProbeError` when they cannot be
+    read.
+    """
+    listed = read_plist(["hdiutil", "info", "-plist"], run)
+    # An entity has no device while its image is being attached or detached, which
+    # another program may be doing at any time.
+    entities_by_path = {
+        image["image-path"]: [
+            entity
+            for entity in image.get("system-entities", [])
+            if entity.get("dev-entry")
+        ]
+        for image in listed.get("images", [])
+        if image.get("image-path")
+    }
+    return [
+        _attached_image(path, entities)
+        for path, entities in entities_by_path.items()
+        if entities
+    ]
+
+
+def _attached_image(path: str, entities: list[dict[str, Any]]) -> AttachedImage:
+    # The whole disk comes first, and its volume last, after its partitions and the
+    # APFS container.
+    volume = next((e for e in entities if e.get("mount-point")), entities[-1])
+    return AttachedImage(
+        path=path,
+        devices=tuple(e["dev-entry"] for e in entities),
+        volume=volume["dev-entry"],
+        mountpoint=volume.get("mount-point") or None,
+    )
+
+
 def build_mount_command(device: str, path: str | None) -> list[str]:
     """
     Return the command that mounts *device*, at *path* when it is declared.
@@ -249,8 +298,12 @@ def probe_macos_tools(
     )
 
 
-def _same_place(one: str, other: str) -> bool:
-    # /tmp and /var are links into /private, and the kernel reports the latter.
+def same_place(one: str, other: str) -> bool:
+    """
+    Return whether two paths of this Mac are the same file or directory.
+
+    ``/tmp`` and ``/var`` are links into ``/private``, and macOS reports the latter.
+    """
     return os.path.realpath(one) == os.path.realpath(other)
 
 
@@ -258,12 +311,22 @@ def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
     return (
         volume.path is not None
         and mountpoint is not None
-        and not _same_place(volume.path, mountpoint)
+        and not same_place(volume.path, mountpoint)
+    )
+
+
+def _missing_tool(command: str, returncode: int) -> str | None:
+    """Return the program that *command* runs, when there is no such program."""
+    return (
+        PurePath(command.partition(" ")[0]).name
+        if returncode == _COMMAND_NOT_FOUND
+        else None
     )
 
 
 def _step_failure(
     step: LifecycleStep,
+    cmd: list[str],
     result: subprocess.CompletedProcess[str],
 ) -> LifecycleFailure:
     # diskutil prints some of its errors on stdout.
@@ -272,7 +335,7 @@ def _step_failure(
         exit_code=result.returncode,
         message=(result.stderr.strip() or result.stdout.strip()),
         timed_out=True if result.returncode in _STOPPED else None,
-        tool=_TOOL if result.returncode == _COMMAND_NOT_FOUND else None,
+        tool=_missing_tool(cmd[0], result.returncode),
     )
 
 
@@ -282,7 +345,7 @@ def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
         exit_code=error.returncode,
         message=error.stderr,
         timed_out=True if error.returncode in _STOPPED else None,
-        tool=_TOOL if error.returncode == _COMMAND_NOT_FOUND else None,
+        tool=_missing_tool(error.command, error.returncode),
     )
 
 
@@ -318,7 +381,7 @@ def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
 
 @dataclass(frozen=True)
 class MacosEngine:
-    """Opens, mounts, unmounts and closes *target* with ``diskutil``."""
+    """Opens and closes *target*, and mounts and unmounts it with ``diskutil``."""
 
     target: MacosTarget
     sleep: Callable[[float], None] = time.sleep
@@ -421,12 +484,13 @@ class MacosEngine:
             if passphrase_id is not None
             else (LifecycleStep.ATTACH, MountFailureKind.ATTACH_FAILED)
         )
+        command = self.target.open_command()
         result = run(
-            self.target.open_command(),
+            command,
             stdin=passphrase,
             timeout_s=_CHANGE_TIMEOUT_S,
         )
-        failure = _step_failure(step, result)
+        failure = _step_failure(step, command, result)
         if result.returncode != 0:
             return (
                 _without_passphrase_id(closed)
@@ -463,12 +527,10 @@ class MacosEngine:
             unlocked=state.unlocked,
         )
         if state.mountpoint is None and state.device is not None:
-            result = run(
-                build_mount_command(state.device, volume.path),
-                timeout_s=_CHANGE_TIMEOUT_S,
-            )
+            command = build_mount_command(state.device, volume.path)
+            result = run(command, timeout_s=_CHANGE_TIMEOUT_S)
             if result.returncode != 0:
-                failure = _step_failure(LifecycleStep.MOUNT, result)
+                failure = _step_failure(LifecycleStep.MOUNT, command, result)
                 return replace(
                     opened,
                     success=False,
@@ -591,7 +653,7 @@ class MacosEngine:
             sleep=self.sleep,
         )
         result = attempts(lambda: run(cmd, timeout_s=_CHANGE_TIMEOUT_S))
-        return _step_failure(step, result) if result.returncode != 0 else None
+        return _step_failure(step, cmd, result) if result.returncode != 0 else None
 
     def check(
         self,

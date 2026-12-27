@@ -10,8 +10,21 @@ import json
 import subprocess
 from dataclasses import dataclass
 
-from nbkp.config import UdisksMountConfig, Volume
+from nbkp.config import (
+    EncryptionConfig,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    Volume,
+)
 from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.udisks.device import (
+    CleartextDevice,
+    LoopDevice,
+    MountableDevice,
+    PartitionDevice,
+    UuidDevice,
+    VolumeDevice,
+)
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -19,10 +32,6 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 # Long enough for udev to finish a lock/unlock or a drive being plugged in; settle
 # returns as soon as the queue is empty, so this only bounds the worst case.
 _UDEV_SETTLE_TIMEOUT_S = 10
-
-
-# udev's links from a filesystem or LUKS container's UUID to its device.
-_BY_UUID_DIR = "/dev/disk/by-uuid/"
 
 
 # The shell's exit statuses for a command it could not run: not executable (126)
@@ -70,22 +79,69 @@ def settle_udev(
         )
 
 
+def container_device(
+    mount: UdisksMountConfig,
+    loops: tuple[LoopDevice, ...] = (),
+) -> VolumeDevice | None:
+    """
+    Return the device that holds the volume, plugged in or not.
+
+    A VeraCrypt volume in an image is only found by the device it is attached to: the
+    first of *loops*, or ``None`` without any.
+    """
+    match mount:
+        case UdisksMountConfig(device_uuid=str() as uuid):
+            return UuidDevice(uuid)
+        case UdisksMountConfig(partition_uuid=str() as uuid):
+            return PartitionDevice(uuid)
+        case _:
+            return next(iter(loops), None)
+
+
+def find_container(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> VolumeDevice | None:
+    """
+    Return the device that holds the volume, reading its image's.
+
+    ``None`` when the image is not attached: a device with its UUID is then another's.
+    """
+    if mount.image is None:
+        return container_device(mount)
+    state = read_image_state(
+        volume,
+        mount.image,
+        mount.device_uuid,
+        resolved_endpoints,
+        run=run,
+    )
+    return (
+        container_device(mount, state.loops)
+        if state.kind is ImageStateKind.ATTACHED
+        else None
+    )
+
+
 def detect_device_present(
     volume: Volume,
-    device_uuid: str,
+    device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> bool:
     """
-    Check if a device UUID exists in ``/dev/disk/by-uuid/``.
+    Check if *device* exists.
 
-    Uses ``test -e`` (not ``-f``) because these entries are symlinks.
+    Uses ``test -e`` (not ``-f``) because udev's links are symlinks.
     Maintained by udev — no root, no parsing, works on all
     systemd-based Linux.
     """
     result = run(
-        ["test", "-e", f"/dev/disk/by-uuid/{device_uuid}"],
+        ["test", "-e", device.path],
         volume,
         resolved_endpoints,
         idempotent=True,
@@ -95,15 +151,16 @@ def detect_device_present(
 
 def discover_cleartext_device(
     volume: Volume,
-    luks_uuid: str,
+    device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    cascade: bool = False,
     run: VolumeCommandRunner = run_on_volume,
-) -> str | None:
+) -> CleartextDevice | None:
     """
-    Discover the unlocked cleartext device for a LUKS container.
+    Discover the unlocked cleartext device of the encrypted *device*.
 
-    Runs ``lsblk -rno NAME,TYPE /dev/disk/by-uuid/<luks-uuid>`` and returns
+    Runs ``lsblk -rno NAME,TYPE <device>`` and returns
     ``/dev/mapper/<name>`` for the ``crypt`` child, or ``None`` when the
     container is still locked (no crypt child) or the device is absent.
     Raises :class:`DeviceProbeError` when ``lsblk`` itself fails.
@@ -111,19 +168,24 @@ def discover_cleartext_device(
     Discovering the device (rather than assuming ``luks-<uuid>``) makes nbkp
     agnostic to what named the mapper: a LUKS2 header label and an
     ``/etc/crypttab`` entry both override the default.
+
+    With *cascade*, as VeraCrypt volumes can be, each cipher has a device on top of
+    the one before, and the last is the volume's.
     """
     result = run(
-        ["lsblk", "-rno", "NAME,TYPE", f"/dev/disk/by-uuid/{luks_uuid}"],
+        ["lsblk", "-rno", "NAME,TYPE", device.path],
         volume,
         resolved_endpoints,
         idempotent=True,
     )
     match result.returncode:
         case 0:
-            rows = (line.split() for line in result.stdout.splitlines())
-            return next(
-                (f"/dev/mapper/{row[0]}" for row in rows if row[1:2] == ["crypt"]),
-                None,
+            rows = [line.split() for line in result.stdout.splitlines()]
+            names = [row[0] for row in rows if row[1:2] == ["crypt"]]
+            return (
+                CleartextDevice(f"/dev/mapper/{names[-1 if cascade else 0]}")
+                if names
+                else None
             )
         case 32:
             # lsblk: none of the requested devices exists — the container is
@@ -138,28 +200,76 @@ def discover_cleartext_device(
             )
 
 
+def find_cleartext_device(
+    volume: Volume,
+    encryption: EncryptionConfig,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> CleartextDevice | None:
+    """
+    Return the cleartext device of *device*, as its *encryption* lays it out.
+
+    ``None`` while it is locked. Raises :class:`DeviceProbeError` as
+    :func:`discover_cleartext_device` does.
+    """
+    return discover_cleartext_device(
+        volume,
+        device,
+        resolved_endpoints,
+        cascade=isinstance(encryption, VeraCryptEncryptionConfig),
+        run=run,
+    )
+
+
+def device_to_mount(
+    volume: Volume,
+    mount_config: UdisksMountConfig,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> MountableDevice | None:
+    """
+    Return *device* itself, or its cleartext device when it is encrypted.
+
+    ``None`` while it is locked. Raises :class:`DeviceProbeError` as
+    :func:`discover_cleartext_device` does.
+    """
+    match mount_config.encryption:
+        case None:
+            return device
+        case encryption:
+            return find_cleartext_device(
+                volume,
+                encryption,
+                device,
+                resolved_endpoints,
+                run=run,
+            )
+
+
 def resolve_target_device(
     volume: Volume,
     mount_config: UdisksMountConfig,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
-) -> str | None:
+) -> MountableDevice | None:
     """
     Resolve the block device to mount/unmount for a volume.
 
     For unencrypted volumes this is ``/dev/disk/by-uuid/<fs-uuid>``.  For
     encrypted volumes it is the discovered cleartext mapper, or ``None`` when
-    the container is still locked or absent.  Raises :class:`DeviceProbeError`
-    when the state cannot be determined.
+    the container is still locked or absent, or its image not attached.  Raises
+    :class:`DeviceProbeError` when the state cannot be determined.
     """
-    if mount_config.encryption is None:
-        return f"/dev/disk/by-uuid/{mount_config.device_uuid}"
-    return discover_cleartext_device(
-        volume,
-        mount_config.device_uuid,
-        resolved_endpoints,
-        run=run,
+    device = find_container(volume, mount_config, resolved_endpoints, run=run)
+    return (
+        device_to_mount(volume, mount_config, device, resolved_endpoints, run=run)
+        if device is not None
+        else None
     )
 
 
@@ -168,12 +278,13 @@ class ActiveMount:
     """Where a filesystem is mounted, and the device udisks unmounts it by."""
 
     device: str
+    """Its path, as the kernel names it."""
     mountpoint: str
 
 
 def find_mount(
     volume: Volume,
-    device: str,
+    device: MountableDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
@@ -194,7 +305,7 @@ def find_mount(
     # findmnt, not udisks' Filesystem.MountPoints.
     # See "Why findmnt for every mount query, not udisks" in docs/internals.md.
     result = run(
-        ["findmnt", "--source", device, "-n", "--nofsroot", "-o", "SOURCE,TARGET"],
+        ["findmnt", "--source", device.path, "-n", "--nofsroot", "-o", "SOURCE,TARGET"],
         volume,
         resolved_endpoints,
         idempotent=True,
@@ -205,13 +316,8 @@ def find_mount(
         # A device path has no space, a mountpoint can.
         source, mountpoint = mounts[0].split(maxsplit=1)
         return ActiveMount(device=source, mountpoint=mountpoint.strip())
-    elif device.startswith(_BY_UUID_DIR):
-        return _find_btrfs_mount(
-            volume,
-            device.removeprefix(_BY_UUID_DIR),
-            resolved_endpoints,
-            run=run,
-        )
+    elif isinstance(device, UuidDevice):
+        return _find_btrfs_mount(volume, device.uuid, resolved_endpoints, run=run)
     else:
         return None
 
@@ -261,7 +367,7 @@ def _find_btrfs_mount(
 
 def find_mountpoint(
     volume: Volume,
-    device: str,
+    device: MountableDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner = run_on_volume,
@@ -314,17 +420,6 @@ def resolve_effective_path(
     """
     if volume.path is not None:
         return volume.path
-    if mount_config.image is not None:
-        state = read_image_state(
-            volume,
-            mount_config.image,
-            mount_config.device_uuid,
-            resolved_endpoints,
-            run=run,
-        )
-        # The mountpoint of another device with this UUID is not the volume's.
-        if state.kind is not ImageStateKind.ATTACHED:
-            return None
     device = resolve_target_device(volume, mount_config, resolved_endpoints, run=run)
     if device is None:
         return None

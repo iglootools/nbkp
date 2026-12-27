@@ -138,6 +138,76 @@ class TestSshEndpointErrors:
         )
         assert status.errors == [SshEndpointErrorKind.UDEVADM_NOT_FOUND]
 
+    @pytest.mark.parametrize(
+        ("has_veracrypt_mount", "errors"),
+        [
+            (False, []),
+            (
+                True,
+                [
+                    SshEndpointErrorKind.STDIO_BRIDGE_NOT_FOUND,
+                    SshEndpointErrorKind.TCRYPT_NOT_ENABLED,
+                ],
+            ),
+        ],
+    )
+    def test_only_a_veracrypt_volume_needs_what_unlocks_one(
+        self,
+        errors: list[SshEndpointErrorKind],
+        *,
+        has_veracrypt_mount: bool,
+    ) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(
+                    has_stdio_bridge=False,
+                    tcrypt_enabled=False,
+                ),
+            ),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_veracrypt_mount=has_veracrypt_mount,
+            ),
+        )
+        assert status.errors == errors
+
+    @pytest.mark.parametrize(
+        ("found", "errors"),
+        [
+            ({"has_veracrypt": False}, [SshEndpointErrorKind.VERACRYPT_NOT_FOUND]),
+            (
+                {"veracrypt_uses_fuse_t": False, "veracrypt_supported": False},
+                [
+                    SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T,
+                    SshEndpointErrorKind.VERACRYPT_TOO_OLD,
+                ],
+            ),
+            (
+                {"macos_supported": False, "has_veracrypt": False},
+                [
+                    SshEndpointErrorKind.MACOS_TOO_OLD,
+                    SshEndpointErrorKind.VERACRYPT_NOT_FOUND,
+                ],
+            ),
+            ({"veracrypt_uses_fuse_t": True, "veracrypt_supported": True}, []),
+        ],
+    )
+    def test_the_veracrypt_engine_needs_veracrypt_with_fuse_t(
+        self,
+        found: dict[str, bool],
+        errors: list[SshEndpointErrorKind],
+    ) -> None:
+        tools = {"has_diskutil": True, "macos_supported": True, "has_veracrypt": True}
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities.model_validate(tools | found),
+            ),
+            SshEndpointToolNeeds(mount_engines=frozenset({"veracrypt"})),
+        )
+        assert status.errors == errors
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(

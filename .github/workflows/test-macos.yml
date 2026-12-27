@@ -40,6 +40,11 @@ jobs:
       # bash 4. Not flock: nbkp must also work on a Mac without it, and a test checks that.
       - name: Install system dependencies
         run: brew install rsync bash
+      # In the build for FUSE-T, the only one nbkp supports.
+      - name: Install VeraCrypt
+        run: |
+          brew install macos-fuse-t/homebrew-cask/fuse-t
+          brew install --cask veracrypt-fuse-t
       - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
         with:
           # renovate: datasource=github-releases depName=jdx/mise

@@ -18,13 +18,13 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 
 @dataclass(frozen=True)
 class UdisksEngine:
-    """Mounts a drive or disk image of a Linux host, unlocking LUKS first."""
+    """Mounts a drive or disk image of a Linux host, unlocking it first."""
 
     config: UdisksMountConfig
 
     @property
     def encrypted(self) -> bool:
-        """Return whether the drive is a LUKS container."""
+        """Return whether the drive is unlocked before it is mounted."""
         return self.config.encryption is not None
 
     def mount(

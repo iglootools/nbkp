@@ -36,6 +36,7 @@ UDISKS_TOOLS = MountToolCapabilities(
 _NO_NEEDS = SshEndpointToolNeeds()
 MOUNT_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"udisks"}))
 DISK_IMAGE_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"disk-image"}))
+VERACRYPT_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"veracrypt"}))
 BTRFS_SNAPSHOT_NEEDS = SshEndpointToolNeeds(
     snapshot_engines=frozenset({"btrfs"}),
 )

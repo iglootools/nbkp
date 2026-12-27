@@ -237,6 +237,7 @@ class TestFailures:
     def test_a_copy_attached_first_is_not_mounted(self, encrypted: _Host) -> None:
         copy = f"{encrypted.image}.copy"
         ssh_run(encrypted.endpoint, ["cp", encrypted.image, copy])
+        assert encrypted.mount.device_uuid is not None
         copied = _Host(
             encrypted.endpoint,
             _volume(copy, encrypted.mount.device_uuid, encrypted=True),

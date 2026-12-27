@@ -9,6 +9,8 @@ from nbkp.config import (
     SnapshotsConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
 )
 from nbkp.disks import MountFailureKind, MountToolCapabilities
 from nbkp.preflight import (
@@ -40,6 +42,7 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     MACOS_TOOLS,
     MOUNT_NEEDS,
     UDISKS_TOOLS,
+    VERACRYPT_NEEDS,
     localhost_status,
 )
 
@@ -517,4 +520,105 @@ APFS_MOUNT_FAILED = _unmounted_volume_scenario(
     _LOCALHOST_MACOS_SSH,
     _failed_mount_caps("/Volumes/apfs", MountFailureKind.MOUNT_FAILED),
     VolumeErrorKind.MOUNT_FAILED,
+)
+
+
+def _veracrypt_drive(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        mount=UdisksMountConfig(
+            partition_uuid="f24013df-0001-4000-8000-000000000001",
+            encryption=VeraCryptEncryptionConfig(
+                passphrase_id="veracrypt",  # noqa: S106 -- an id, not a passphrase
+                pim=600,
+            ),
+        ),
+    )
+
+
+# udisks was not told to unlock VeraCrypt volumes, and nothing can ask it to.
+VERACRYPT_NOT_SET_UP = _unmounted_volume_scenario(
+    "veracrypt-not-set-up",
+    _veracrypt_drive("veracrypt-not-set-up"),
+    localhost_status(
+        mount_tools=UDISKS_TOOLS.model_copy(
+            update={"has_stdio_bridge": False, "tcrypt_enabled": False},
+        ),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_veracrypt_mount=True,
+        ),
+    ),
+    _mount_caps(
+        MountCapabilities(device_present=True, unlocked=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+)
+
+VERACRYPT_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "veracrypt-unlock-failed",
+    _veracrypt_drive("veracrypt-unlock-failed"),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=True,
+            unlocked=False,
+            mounted=False,
+            mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.UNLOCK_FAILED,
+)
+
+
+def _veracrypt_image(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        mount=VeraCryptMountConfig(
+            image="/Users/user/Images/photos.hc",
+            passphrase_id="veracrypt",  # noqa: S106 -- an id, not a passphrase
+            pim=600,
+        ),
+    )
+
+
+# A Mac without VeraCrypt (VERACRYPT_NOT_FOUND).
+VERACRYPT_MISSING = _unmounted_volume_scenario(
+    "veracrypt-missing",
+    _veracrypt_image("veracrypt-missing"),
+    localhost_status(
+        mount_tools=MACOS_TOOLS.model_copy(update={"has_veracrypt": False}),
+        needs=VERACRYPT_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+# The build for macFUSE, of an old version.
+VERACRYPT_UNSUPPORTED = _unmounted_volume_scenario(
+    "veracrypt-unsupported",
+    _veracrypt_image("veracrypt-unsupported"),
+    localhost_status(
+        mount_tools=MACOS_TOOLS.model_copy(
+            update={
+                "has_veracrypt": True,
+                "veracrypt_uses_fuse_t": False,
+                "veracrypt_version": "1.26.7",
+                "veracrypt_supported": False,
+            },
+        ),
+        needs=VERACRYPT_NEEDS,
+    ),
+    _failed_mount_caps("/Volumes/photos", MountFailureKind.MOUNT_FAILED),
+    VolumeErrorKind.MOUNT_FAILED,
+)
+
+VERACRYPT_IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "veracrypt-image-unlock-failed",
+    _veracrypt_image("veracrypt-image-unlock-failed"),
+    localhost_status(mount_tools=MACOS_TOOLS, needs=VERACRYPT_NEEDS),
+    _failed_mount_caps("/Volumes/photos", MountFailureKind.UNLOCK_FAILED),
+    VolumeErrorKind.UNLOCK_FAILED,
 )

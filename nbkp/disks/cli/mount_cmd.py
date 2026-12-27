@@ -58,7 +58,7 @@ def mount_cmd(
     ] = False,
 ) -> None:
     """
-    Unlock LUKS and mount volumes.
+    Unlock and mount volumes.
 
     Mounts all volumes with mount config, or specific ones via --volume.
     """

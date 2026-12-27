@@ -109,7 +109,7 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 |---|---|---|---|
 | `type` | `"local"` | **required** | Volume type discriminator |
 | `path` | string | `null` | Absolute path to the volume. `~` is expanded to the user's home directory. Trailing slashes are stripped. Optional only for mount-managed volumes: when omitted, the mountpoint that udisks (``/run/media/<user>/<label>``) or macOS (``/Volumes/<name>``) chooses is discovered at runtime. Required when ``mount`` is not set. |
-| `mount` | nbkp.config.protocol.volume.UdisksMountConfig | nbkp.config.protocol.volume.ApfsMountConfig | nbkp.config.protocol.volume.DiskImageMountConfig | None | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
+| `mount` | object | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
 
 > **YAML caveat:** Bare `~` is interpreted as `null` by YAML. Always quote it: `path: "~"` or `path: "~/subdir"`.
 
@@ -136,9 +136,13 @@ can only have `udisks`, its default:
 
 | `engine` | Mounts | On |
 |---|---|---|
-| `udisks` | a drive or a disk image, encrypted with LUKS or not | Linux |
+| `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | Linux |
 | `apfs` | an APFS volume of a drive, encrypted or not | macOS |
 | `disk-image` | a disk image, encrypted or not | macOS |
+| `veracrypt` | a VeraCrypt volume in a file | macOS |
+
+On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
+[VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two.
 
 #### `mount` with `engine: udisks`
 
@@ -146,14 +150,18 @@ can only have `udisks`, its default:
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
-| `device-uuid` | string | **required** | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). |
-| `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds. Omit for a drive. |
+| `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). Required, except for VeraCrypt volumes, which have none. |
+| `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``). For VeraCrypt drives only. |
+| `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, unless that is a VeraCrypt volume. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or
 `blkid`). With `image`, it is that of what the image holds: [Disk
 images](usage.md#disk-images) says how to read it.
+
+A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
+`device-uuid`: see [VeraCrypt volumes](usage.md#veracrypt-volumes).
 
 #### `mount` with `engine: apfs`
 
@@ -173,19 +181,36 @@ images](usage.md#disk-images) says how to read it.
 | `image` | string | **required** | Absolute path to the image: a `.dmg` or a `.sparsebundle`, or a `.sparseimage` that is not encrypted. `~` is expanded to the user's home directory. |
 | `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted images. |
 
+#### `mount` with `engine: veracrypt`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
+| `engine` | `"veracrypt"` | `"veracrypt"` | Mounts a VeraCrypt volume in a file, on macOS |
+| `image` | string | **required** | Absolute path to the file that is the volume. `~` is expanded to the user's home directory. |
+| `passphrase-id` | string | **required** | Credential lookup key for the password |
+| `pim` | integer (>= 1, <= 2147468) | `null` | The PIM the volume was created with. Omit it when none was given: VeraCrypt then used its default. |
+
 #### `encryption` — LUKS Encryption Config
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"luks"` | `"luks"` | Encryption backend. Only `luks` is supported |
+| `type` | `"luks"` | `"luks"` | Encryption backend |
 | `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
 
-The `type: luks` field is a discriminator for future encryption backend extensibility.
-Currently only LUKS is supported.
+`type` says how the volume is encrypted, and is required.
 
 The `passphrase-id` is used as a lookup key with the configured `credential-provider`.
 Multiple volumes can share the same `passphrase-id` — the passphrase is cached in memory
 during a single run.
+
+#### `encryption` — VeraCrypt Encryption Config
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"veracrypt"` | `"veracrypt"` | Encryption backend |
+| `passphrase-id` | string | **required** | Credential lookup key for the password |
+| `pim` | integer (>= 1, <= 2147468) | `null` | The PIM the volume was created with. Omit it when none was given: VeraCrypt then used its default. |
 
 ---
 
@@ -196,7 +221,7 @@ credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How the LUKS passphrases, and the credentials of syncs, are retrieved |
+| `credential-provider` | `"keyring"` \| `"prompt"` \| `"env"` \| `"command"` | `"keyring"` | How the passphrases of volumes, and the credentials of syncs, are retrieved |
 | `credential-command` | list of strings | `null` | Command template for `command` provider. Must contain `{id}` placeholder (e.g. `["pass", "show", "nbkp/{id}"]`). A leading `~` in the program (the first item) is expanded |
 
 Providers:

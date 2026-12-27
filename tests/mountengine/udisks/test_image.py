@@ -16,6 +16,7 @@ from nbkp.mountengine.results import (
 )
 from nbkp.mountengine.udisks.checks import check_mount_capabilities
 from nbkp.mountengine.udisks.detection import resolve_effective_path
+from nbkp.mountengine.udisks.device import LoopDevice
 from nbkp.mountengine.udisks.image import ImageState, ImageStateKind
 from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 from tests.fakes import FakeCommandRunner, completed
@@ -96,21 +97,26 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
         (False, (), None, ImageStateKind.MISSING),
         (False, (), _COPY, ImageStateKind.MISSING),
         (True, (), None, ImageStateKind.DETACHED),
-        (True, (_LOOP,), _LOOP, ImageStateKind.ATTACHED),
-        (True, (_LOOP, _COPY), _COPY, ImageStateKind.ATTACHED),
-        (True, (_LOOP,), None, ImageStateKind.MISMATCHED),
-        (True, (_LOOP,), _COPY, ImageStateKind.MISMATCHED),
+        (True, (LoopDevice(_LOOP),), _LOOP, ImageStateKind.ATTACHED),
+        (True, (LoopDevice(_LOOP), LoopDevice(_COPY)), _COPY, ImageStateKind.ATTACHED),
+        (True, (LoopDevice(_LOOP),), None, ImageStateKind.MISMATCHED),
+        (True, (LoopDevice(_LOOP),), _COPY, ImageStateKind.MISMATCHED),
         (True, (), _COPY, ImageStateKind.MISMATCHED),
     ],
 )
 def test_state_kind(
     exists: bool,  # noqa: FBT001 -- parametrized
-    loops: tuple[str, ...],
+    loops: tuple[LoopDevice, ...],
     uuid_device: str | None,
     kind: ImageStateKind,
 ) -> None:
     state = ImageState(exists=exists, loops=loops, uuid_device=uuid_device)
     assert state.kind is kind
+
+
+def test_an_image_without_a_uuid_is_attached_once_it_has_a_device() -> None:
+    state = ImageState(exists=True, loops=(LoopDevice(_LOOP),), has_uuid=False)
+    assert state.kind is ImageStateKind.ATTACHED
 
 
 class TestMount:

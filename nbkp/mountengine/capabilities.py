@@ -24,12 +24,22 @@ class MountToolCapabilities(BaseModel):
     has_findmnt: bool | None = None
     has_lsblk: bool | None = None
     has_udevadm: bool | None = None
+    has_stdio_bridge: bool | None = None
+    tcrypt_enabled: bool | None = None
+    """Whether udisks was told to unlock VeraCrypt volumes."""
 
     has_diskutil: bool | None = None
     macos_version: str | None = None
     """As ``sw_vers`` prints it."""
     macos_supported: bool | None = None
     """Whether that version has every command the macOS engines run."""
+
+    has_veracrypt: bool | None = None
+    veracrypt_uses_fuse_t: bool | None = None
+    """Whether it is the build that uses FUSE-T, and FUSE-T is there."""
+    veracrypt_version: str | None = None
+    veracrypt_supported: bool | None = None
+    """Whether that version is recent enough."""
 
 
 class MountCapabilities(BaseModel):

@@ -92,6 +92,7 @@ class LifecycleFailure:
     tool: str | None = None
     """What the engine mounts with, when the host lacks a part of it."""
     device_uuid: str | None = None
+    partition_uuid: str | None = None
     image: str | None = None
     """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
     configured UUID (``IMAGE_MISMATCH``)."""

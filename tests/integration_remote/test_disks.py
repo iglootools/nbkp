@@ -29,6 +29,7 @@ from nbkp.mountengine.udisks.detection import (
     find_mountpoint,
     resolve_target_device,
 )
+from nbkp.mountengine.udisks.device import UuidDevice
 from nbkp.mountengine.udisks.lifecycle import mount_volume, run_udisks, umount_volume
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -47,7 +48,12 @@ def _unlock_luks(
     luks_uuid: str,
 ) -> None:
     """Unlock the LUKS container via the production udisksctl builder."""
-    run_udisks(build_unlock_command(luks_uuid), volume, resolved, stdin=LUKS_PASSPHRASE)
+    run_udisks(
+        build_unlock_command(UuidDevice(luks_uuid)),
+        volume,
+        resolved,
+        stdin=LUKS_PASSPHRASE,
+    )
 
 
 def _lock_luks(
@@ -56,7 +62,7 @@ def _lock_luks(
     luks_uuid: str,
 ) -> None:
     """Lock the LUKS container via the production udisksctl builder."""
-    run_udisks(build_lock_command(luks_uuid), volume, resolved)
+    run_udisks(build_lock_command(UuidDevice(luks_uuid)), volume, resolved)
 
 
 def _cleanup(
@@ -68,7 +74,7 @@ def _cleanup(
     assert volume.mount is not None
     device = resolve_target_device(volume, volume.mount, resolved)
     if device is not None:
-        run_on_volume(build_unmount_command(device), volume, resolved)
+        run_on_volume(build_unmount_command(device.path), volume, resolved)
     _lock_luks(volume, resolved, luks_uuid)
 
 
@@ -81,7 +87,11 @@ class TestDetectDevicePresent:
     ) -> None:
         """UUID symlink exists in /dev/disk/by-uuid/."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        assert detect_device_present(remote_encrypted_volume, luks_uuid, resolved)
+        assert detect_device_present(
+            remote_encrypted_volume,
+            UuidDevice(luks_uuid),
+            resolved,
+        )
 
     def test_not_present(
         self,
@@ -92,7 +102,7 @@ class TestDetectDevicePresent:
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         assert not detect_device_present(
             remote_encrypted_volume,
-            "00000000-0000-0000-0000-000000000000",
+            UuidDevice("00000000-0000-0000-0000-000000000000"),
             resolved,
         )
 
@@ -107,7 +117,11 @@ class TestDiscoverCleartextDevice:
         """No cleartext device while the LUKS container is locked."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
         assert (
-            discover_cleartext_device(remote_encrypted_volume, luks_uuid, resolved)
+            discover_cleartext_device(
+                remote_encrypted_volume,
+                UuidDevice(luks_uuid),
+                resolved,
+            )
             is None
         )
 
@@ -123,11 +137,11 @@ class TestDiscoverCleartextDevice:
         try:
             device = discover_cleartext_device(
                 remote_encrypted_volume,
-                luks_uuid,
+                UuidDevice(luks_uuid),
                 resolved,
             )
             assert device is not None
-            assert device.startswith("/dev/mapper/")
+            assert device.path.startswith("/dev/mapper/")
         finally:
             _lock_luks(remote_encrypted_volume, resolved, luks_uuid)
 
@@ -141,7 +155,11 @@ class TestDiscoverCleartextDevice:
         _unlock_luks(remote_encrypted_volume, resolved, luks_uuid)
         _lock_luks(remote_encrypted_volume, resolved, luks_uuid)
         assert (
-            discover_cleartext_device(remote_encrypted_volume, luks_uuid, resolved)
+            discover_cleartext_device(
+                remote_encrypted_volume,
+                UuidDevice(luks_uuid),
+                resolved,
+            )
             is None
         )
 
@@ -574,7 +592,11 @@ class TestManagedMount:
                 mount_config,
                 resolved,
             )
-            return device and find_mountpoint(remote_encrypted_volume, device, resolved)
+            return (
+                None
+                if device is None
+                else find_mountpoint(remote_encrypted_volume, device, resolved)
+            )
 
         mount_volumes(config, resolved, lambda _: LUKS_PASSPHRASE)
         try:
@@ -624,7 +646,7 @@ class TestUnencryptedMount:
         finally:
             device = resolve_target_device(volume, mount_config, resolved)
             if device is not None:
-                run_on_volume(build_unmount_command(device), volume, resolved)
+                run_on_volume(build_unmount_command(device.path), volume, resolved)
 
 
 class TestMultiDeviceBtrfs:
