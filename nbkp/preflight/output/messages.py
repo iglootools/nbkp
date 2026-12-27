@@ -46,6 +46,9 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND: (
         "no such logical volume in the configured device"
     ),
+    VolumeErrorKind.PARTITION_NOT_FOUND: (
+        "no partition with the configured volume-uuid in the encrypted volume"
+    ),
     VolumeErrorKind.MOUNT_FAILED: "failed to mount volume",
     VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (
         "volume mounted elsewhere than at its configured path"
@@ -80,6 +83,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
         "udisks is not set up to unlock VeraCrypt volumes"
     ),
     SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING: "udisks2 LVM module not installed",
+    SshEndpointErrorKind.PYTHON_NOT_FOUND: "python3 not found",
     SshEndpointErrorKind.DISKUTIL_NOT_FOUND: (
         "diskutil not found: the volume's mount engine needs macOS"
     ),

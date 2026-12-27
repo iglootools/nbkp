@@ -22,6 +22,11 @@ _LVM = UdisksMountConfig(
     encryption=LuksEncryptionConfig(passphrase_id="lvm"),
     logical_volume="vg/lv",
 )
+_INNER = UdisksMountConfig(
+    device_uuid=_UUID,
+    encryption=LuksEncryptionConfig(passphrase_id="p"),
+    volume_uuid=_UUID,
+)
 
 
 @pytest.mark.parametrize(
@@ -30,6 +35,7 @@ _LVM = UdisksMountConfig(
         (udisks_host(_DRIVE), "udisks2 polkitd", []),
         (udisks_host(_VERACRYPT), "udisks2 polkitd", ["tcrypt.conf"]),
         (udisks_host(_LVM), "udisks2 polkitd udisks2-lvm2", []),
+        (udisks_host(_INNER), "udisks2 polkitd python3", []),
         (
             udisks_host(_DRIVE, btrfs=True),
             "udisks2 polkitd udisks2-btrfs",

@@ -34,6 +34,7 @@ from nbkp.config import (
 )
 from nbkp.disks import (
     TCRYPT_CONF,
+    InnerPartition,
     LogicalVolumeDevice,
     cleartext_mapper_name,
     container_device,
@@ -160,6 +161,11 @@ TCRYPT_DETAILS = dedent(f"""\
     udisks only unlocks VeraCrypt volumes when this file exists as it starts.
     Create it: sudo touch {TCRYPT_CONF}
     Then restart udisks2: sudo systemctl restart udisks2""")
+
+PYTHON_DETAILS = dedent("""\
+    Needed to open the partitions inside an encrypted volume (volume-uuid).
+    Ubuntu/Debian: sudo apt install python3
+    Fedora/RHEL:   sudo dnf install python3""")
 
 UDISKS_LVM_DETAILS = dedent("""\
     Needed to open and close LVM logical volumes through udisks.
@@ -382,11 +388,12 @@ def cleartext_device(
     container UUID produces an fstab line that never matches on such a host.
     Prefer the device udisks actually created (gathered into *facts* when the
     container is unlocked); fall back to the derived default otherwise, and
-    let the caller say so. The name of a logical volume does not change.
+    let the caller say so. What names a logical volume, or a partition inside the
+    volume, does not change.
     """
-    logical_volume = LogicalVolumeDevice.of(mount)
-    if logical_volume is not None:
-        return logical_volume.path, True
+    inner = LogicalVolumeDevice.of(mount) or InnerPartition.of(mount)
+    if inner is not None:
+        return inner.path, True
     discovered = facts.cleartext_devices.get(vol.slug)
     default = (
         cleartext_mapper_name(mount.device_uuid)

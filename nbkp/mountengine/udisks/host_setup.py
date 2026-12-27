@@ -15,7 +15,6 @@ from typing import Literal
 from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
     UdisksFeature,
-    generate_polkit_rules,
 )
 from nbkp.mountengine.udisks.checks import TCRYPT_CONF
 from nbkp.mountengine.udisks.hosts import UdisksHost
@@ -132,6 +131,7 @@ def _write_file(path: str, content: str) -> str:
 
 def _install_packages(host: UdisksHost, distro: Distro | None) -> SetupStep:
     uses_lvm = bool(host.volumes[UdisksFeature.LVM])
+    uses_python = bool(host.volumes[UdisksFeature.INNER_PARTITION])
 
     def names(polkit: str) -> str:
         return " ".join(
@@ -140,6 +140,7 @@ def _install_packages(host: UdisksHost, distro: Distro | None) -> SetupStep:
                 polkit,
                 *(["udisks2-btrfs"] if host.uses_btrfs else []),
                 *(["udisks2-lvm2"] if uses_lvm else []),
+                *(["python3"] if uses_python else []),
             ],
         )
 
@@ -181,7 +182,7 @@ def _install_packages(host: UdisksHost, distro: Distro | None) -> SetupStep:
 
 
 def _install_polkit_rule(host: UdisksHost) -> SetupStep:
-    rules: Sequence[str] = generate_polkit_rules(host.grants).splitlines()
+    rules: Sequence[str] = host.polkit_block().content.splitlines()
     content = "\n".join(rules)
     return SetupStep(
         function="install_polkit_rule",

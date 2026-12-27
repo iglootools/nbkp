@@ -583,6 +583,9 @@ def _compute_tool_needs(
         has_lvm_mount=any(
             mount.logical_volume is not None for mount in udisks_mounts.values()
         ),
+        has_inner_partition=any(
+            mount.volume_uuid is not None for mount in udisks_mounts.values()
+        ),
     )
 
 

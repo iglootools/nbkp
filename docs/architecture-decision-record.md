@@ -22,6 +22,11 @@ entry supersedes an old one.
   - [Decision](#decision-2)
   - [Rationale](#rationale-2)
   - [Consequences](#consequences-2)
+- [ADR-004 — Narrow a broad udisks permission by what each request says](#adr-004--narrow-a-broad-udisks-permission-by-what-each-request-says)
+  - [Context](#context-3)
+  - [Decision](#decision-3)
+  - [Rationale](#rationale-3)
+  - [Consequences](#consequences-3)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -182,3 +187,54 @@ other users of the host.
   knows it is released and in the distributions.
 - **What would reopen it:** a `udisksctl` that takes a PIM, or a way for a
   normal user to open a drive on macOS.
+
+## ADR-004 — Narrow a broad udisks permission by what each request says
+
+**Date:** 2026-12-26
+
+**Status:** Accepted
+
+### Context
+
+The polkit rule that nbkp asks users to install grants only what a backup needs.
+udisks has no permission that is narrow enough for two features:
+
+- **Logical volumes** need `lvm2.manage-lvm`, which also allows to delete any
+  logical volume of the host.
+- **Partitions inside an encrypted volume** need `open-device-system`, which
+  allows to read and write any disk of the host. That amounts to being root.
+
+polkit runs the rule for each request, with details that udisks gives: a message
+that says what is asked for, and the device. udisks documents these details as
+not stable.
+
+### Decision
+
+- Both features are supported, and a host is granted such a permission only when
+  one of its volumes needs it.
+- **For logical volumes,** the rule allows only the messages for activating and
+  deactivating one.
+- **For partitions inside an encrypted volume,** the rule allows only the
+  devices whose UUID, as the kernel has it, is that of a container in the
+  config.
+
+### Rationale
+
+- **It fails closed.** If udisks changes a detail, it refuses the request. The
+  backup then fails with an error, and nothing more is allowed.
+- **The details have been the same since udisks 2.9.4,** the oldest version that
+  was checked.
+- **A warning instead would leave the choice to the user,** who then has to
+  accept a backup account that amounts to root to get the feature.
+- **The name of the device is not enough.** A label or `crypttab` can change it.
+
+### Consequences
+
+- **The rule names LUKS containers,** those with a `volume-uuid` only. Another
+  one needs the setup of the host again.
+- **A VeraCrypt volume has no UUID,** so with one, the rule allows any unlocked
+  VeraCrypt volume of the host.
+- **What only mounts and unlocks is not narrowed to devices.** See
+  [Why polkit-only](internals.md#why-polkit-only).
+- **LVM thin snapshots stay out.** The permission was only one of the reasons in
+  ADR-001, and the others remain.

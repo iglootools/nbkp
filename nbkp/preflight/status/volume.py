@@ -43,6 +43,8 @@ class VolumeErrorKind(enum.StrEnum):
     UNLOCK_FAILED = enum.auto()
     # Its device does not hold the configured logical volume
     LOGICAL_VOLUME_NOT_FOUND = enum.auto()
+    # No partition in its encrypted volume has the configured UUID
+    PARTITION_NOT_FOUND = enum.auto()
     MOUNT_FAILED = enum.auto()
     # Encrypted, but its config names no passphrase
     PASSPHRASE_ID_MISSING = enum.auto()
@@ -229,6 +231,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.VOLUME_UUID_MISSING
         case MountFailureKind.LOGICAL_VOLUME_NOT_FOUND:
             return VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND
+        case MountFailureKind.PARTITION_NOT_FOUND:
+            return VolumeErrorKind.PARTITION_NOT_FOUND
         case MountFailureKind.UNLOCK_FAILED:
             return VolumeErrorKind.UNLOCK_FAILED
         case MountFailureKind.MOUNT_FAILED | MountFailureKind.PROBE_FAILED:

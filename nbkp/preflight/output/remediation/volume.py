@@ -101,6 +101,8 @@ def format_volume_error_fix(
             return _unlock_failed_fix(vol_status, ctx)
         case VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND:
             return _logical_volume_not_found_fix(vol, ctx)
+        case VolumeErrorKind.PARTITION_NOT_FOUND:
+            return _partition_not_found_fix(vol, ctx)
         case VolumeErrorKind.MOUNT_FAILED:
             return _mount_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.SSH_ENDPOINT_INACTIVE:
@@ -585,6 +587,44 @@ def _logical_volume_not_found_fix(
                 ["sudo", "vgchange", "-an", "<volume group>"],
                 *lock,
             )
+        ),
+    ]
+
+
+def _partition_not_found_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    if not isinstance(vol.mount, UdisksMountConfig):
+        return [format_line(FIX, "Correct the volume's volume-uuid.")]
+    unlock, lock = _open_and_close(vol.mount, device_path(vol.mount))
+    loop = "/dev/loopN"
+
+    def commands(*lines: list[str]) -> Lines:
+        return [
+            format_command(wrap_cmd(line, vol, ctx.resolved_endpoints), STEP)
+            for line in lines
+        ]
+
+    return [
+        format_line(
+            FIX,
+            "No partition in it has a filesystem with the UUID ",
+            vol.mount.volume_uuid or "<volume-uuid>",
+            ". Unlock it by hand, and list the partitions of the device it gives:",
+        ),
+        *_attach_by_hand(vol, vol.mount, ctx),
+        *commands(
+            *unlock,
+            ["sudo", "losetup", "--find", "--show", "--partscan", "/dev/dm-N"],
+            ["lsblk", "-o", "NAME,FSTYPE,LABEL,UUID", loop],
+        ),
+        format_line(FIX, "Then correct the volume's volume-uuid, and close it with:"),
+        *commands(["sudo", "losetup", "--detach", loop], *lock),
+        format_line(
+            FIX,
+            "When the UUID is right and lsblk -o NAME,LOG-SEC shows sectors of 4096"
+            " bytes, udisks is too old to open these partitions: nbkp needs 2.11.",
         ),
     ]
 

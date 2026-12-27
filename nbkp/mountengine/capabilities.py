@@ -27,6 +27,8 @@ class MountToolCapabilities(BaseModel):
     has_lsblk: bool | None = None
     has_udevadm: bool | None = None
     has_stdio_bridge: bool | None = None
+    has_python: bool | None = None
+    """Whether the partitions inside an encrypted volume can be opened."""
     tcrypt_enabled: bool | None = None
     """Whether udisks was told to unlock VeraCrypt volumes."""
 
@@ -77,7 +79,7 @@ class MountCapabilities(BaseModel):
     image_mountpoints: tuple[str, ...] = ()
     """Where all that the disk image holds is mounted, this volume included."""
     container_mountpoints: tuple[str, ...] = ()
-    """The same, for a device that holds LVM."""
+    """The same, for an encrypted volume or LVM that holds several."""
     mount_failure_reason: MountFailureKind | None = None
     """Why the lifecycle step failed, when it failed for a known cause.
     Used by preflight to upgrade the generic VOLUME_NOT_MOUNTED to a more

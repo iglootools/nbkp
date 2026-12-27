@@ -107,10 +107,32 @@ class LogicalVolumeDevice:
         return f"{self.group}/{self.name}"
 
 
+@dataclass(frozen=True)
+class InnerPartition:
+    """A partition inside an unlocked volume, found by the UUID of its filesystem."""
+
+    uuid: str
+
+    @classmethod
+    def of(cls, mount: UdisksMountConfig) -> Self | None:
+        """Return the one that *mount* names, if any."""
+        return cls(mount.volume_uuid) if mount.volume_uuid is not None else None
+
+    @property
+    def device(self) -> UuidDevice:
+        """Return it as a device found by its UUID."""
+        return UuidDevice(self.uuid)
+
+    @property
+    def path(self) -> str:
+        """Return the link that udev makes to it."""
+        return self.device.path
+
+
 type VolumeDevice = UuidDevice | PartitionDevice | LoopDevice
 """What holds a volume, encrypted or not: it is unlocked and locked."""
 
-type UnlockedDevice = CleartextDevice | LogicalVolumeDevice
+type UnlockedDevice = CleartextDevice | LogicalVolumeDevice | InnerPartition
 """What an encrypted volume has once unlocked: its cleartext device, or one in it."""
 
 type MountableDevice = VolumeDevice | UnlockedDevice

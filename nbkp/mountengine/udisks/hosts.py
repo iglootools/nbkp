@@ -24,6 +24,7 @@ from nbkp.mountengine.udisks.auth import (
     UdisksFeature,
     features_of,
     generate_polkit_rules,
+    opened_ids,
 )
 
 
@@ -37,6 +38,8 @@ class UdisksHost:
     """The users nbkp is there, each with the features its volumes use."""
     volumes: Mapping[UdisksFeature, tuple[str, ...]]
     """The volumes that use each feature."""
+    opened: frozenset[str] = frozenset()
+    """The :func:`~nbkp.mountengine.udisks.auth.opened_ids` of the volumes."""
     uses_veracrypt: bool = False
     uses_btrfs: bool = False
     """Whether a volume keeps btrfs snapshots: the config names no filesystem."""
@@ -66,7 +69,7 @@ class UdisksHost:
         return AuthRuleBlock(
             "polkit rules",
             POLKIT_RULES_PATH,
-            generate_polkit_rules(self.grants),
+            generate_polkit_rules(self.grants, self.opened),
         )
 
 
@@ -119,6 +122,7 @@ def udisks_hosts(
                 feature: tuple(v.slug for v, features in there if feature in features)
                 for feature in UdisksFeature
             },
+            opened=frozenset(i for volume, _ in there for i in opened_ids(volume)),
             uses_veracrypt=any(_is_veracrypt(volume) for volume, _ in there),
             uses_btrfs=any(volume.slug in btrfs for volume, _ in there),
             discovers_btrfs=any(

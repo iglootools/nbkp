@@ -144,6 +144,9 @@ def format_mount_summary(mount: MountConfig | None) -> str:
                 source,
                 mount.encryption.type if mount.encryption is not None else None,
                 mount.logical_volume,
+                f"volume:{mount.volume_uuid[:8]}\u2026"
+                if mount.volume_uuid is not None
+                else None,
             ]
             return " ".join(part for part in parts if part is not None)
         case ApfsMountConfig():
@@ -555,6 +558,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
     ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
+    ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
@@ -583,6 +587,12 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 "without encryption, logical-volume is for LVM in a disk image: set"
                 " image, and no device-uuid. On a drive, leave it out and give"
                 " device-uuid the UUID of the filesystem"
+            )
+        case ConfigValidationErrorKind.INNER_VOLUME_LOCATION:
+            return (
+                "volume-uuid is for a partition inside an encrypted volume. Without"
+                " encryption, device-uuid is the UUID of what the partition holds. In"
+                " LVM, logical-volume is enough"
             )
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
@@ -730,6 +740,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
             | ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION
+            | ConfigValidationErrorKind.INNER_VOLUME_LOCATION
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE

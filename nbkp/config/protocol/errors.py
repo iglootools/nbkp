@@ -65,6 +65,7 @@ class ConfigValidationErrorKind(StrEnum):
     MACOS_ENGINE_ON_REMOTE = auto()
     SAME_IMAGE_VOLUME = auto()
     LOGICAL_VOLUME_LOCATION = auto()
+    INNER_VOLUME_LOCATION = auto()
     INVALID_FILTER = auto()
     FILTERS_NOT_A_LIST = auto()
     UNKNOWN_DIR_MERGE_OPTION = auto()

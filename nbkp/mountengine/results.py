@@ -36,6 +36,8 @@ class MountFailureKind(enum.StrEnum):
     UNLOCK_FAILED = enum.auto()
     LOGICAL_VOLUME_NOT_FOUND = enum.auto()
     """Its device was opened, but does not hold that logical volume."""
+    PARTITION_NOT_FOUND = enum.auto()
+    """The volume was unlocked, but no partition in it has the configured UUID."""
     MOUNT_FAILED = enum.auto()
     NOT_AUTHORIZED = enum.auto()
     TOOL_NOT_AVAILABLE = enum.auto()
@@ -107,12 +109,15 @@ class LifecycleFailure:
     tool: str | None = None
     """What the engine mounts with, when the host lacks a part of it."""
     device_uuid: str | None = None
+    volume_uuid: str | None = None
+    """The one that no partition has (``PARTITION_NOT_FOUND``)."""
     partition_uuid: str | None = None
     image: str | None = None
     """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
     configured UUID (``IMAGE_MISMATCH``)."""
     other_device: str | None = None
-    """The device that has that UUID instead, if any (``IMAGE_MISMATCH``)."""
+    """The device that has that UUID instead, if any (``IMAGE_MISMATCH``,
+    ``PARTITION_NOT_FOUND``)."""
     image_volumes: tuple[ImageVolume, ...] | None = None
     """What the disk image holds (``IMAGE_MISMATCH``, ``VOLUME_UUID_MISSING``)."""
     logical_volume: str | None = None
@@ -154,6 +159,7 @@ MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
         MountFailureKind.VOLUME_UUID_MISSING,
         MountFailureKind.PASSPHRASE_ID_MISSING,
         MountFailureKind.LOGICAL_VOLUME_NOT_FOUND,
+        MountFailureKind.PARTITION_NOT_FOUND,
         MountFailureKind.MOUNT_FAILED,
         MountFailureKind.MOUNTED_ELSEWHERE,
         MountFailureKind.NOT_AUTHORIZED,

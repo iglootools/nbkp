@@ -699,7 +699,7 @@ volumes itself, so there an engine of their own runs VeraCrypt.
 | A volume in a file | yes: `image` | yes: `image` |
 | A partition of a drive | yes: `partition-uuid` | no |
 | A partition of a disk image | yes: `image` and `partition-uuid` | no |
-| Several partitions inside the volume | no | yes: `volume-uuid` |
+| Several partitions inside the volume | yes: [`volume-uuid`](#partitions-inside-an-encrypted-volume) | yes: `volume-uuid` |
 | The password | `passphrase-id`, in `encryption` | `passphrase-id`, in `mount` |
 | The PIM, if any | `pim`, in `encryption` | `pim`, in `mount` |
 | How to set it up | [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux) | [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos) |
@@ -714,7 +714,6 @@ has both.
 | Not supported | Where | Why |
 |---|---|---|
 | A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
-| Several partitions inside one volume | Linux | Only root can open them there. Create a volume on each partition instead: [several partitions](#several-partitions) |
 | LVM inside a volume | macOS | macOS has no LVM. On Linux, [it is supported](#logical-volumes-lvm) |
 | Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
 | The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
@@ -759,10 +758,11 @@ nbkp does not connect to the host for any of this.
 What the steps do:
 
 1. **Install udisks2 and polkit,** and what some volumes need besides:
-   `udisks2-btrfs` for btrfs snapshots, and `udisks2-lvm2` for
-   [logical volumes](#logical-volumes-lvm). For a btrfs volume without
-   snapshots, install `udisks2-btrfs` yourself, as the config does not say what
-   filesystem a volume has.
+   `udisks2-btrfs` for btrfs snapshots, `udisks2-lvm2` for
+   [logical volumes](#logical-volumes-lvm), and `python3` for
+   [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
+   For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
+   the config does not say what filesystem a volume has.
 2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
    *inactive* login session, where udisks would normally demand administrator
    authentication. The rule lets the backup user mount, unlock and lock without
@@ -791,7 +791,9 @@ Adding a drive like those the host has needs no new setup. Do it again when the
 user changes, or when you add the first volume of the host that is encrypted,
 that has a `path`, or that is a [disk image](#disk-images), a
 [logical volume](#logical-volumes-lvm) or a
-[VeraCrypt volume](#veracrypt-volumes-on-linux).
+[VeraCrypt volume](#veracrypt-volumes-on-linux). For
+[partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume),
+do it again for each such encrypted volume.
 
 #### Set up a host with a script
 
@@ -821,7 +823,8 @@ To do all the steps of a host at once, choose one of these:
   > **The script is public for one day.** Anyone with the address can read it,
   > and it cannot be taken back earlier. It holds the name of the backup user
   > and what that user may do. It names neither the host nor the volumes, and
-  > has no passphrase.
+  > has no passphrase. It holds the UUID of a LUKS container only if there are
+  > [partitions inside](#partitions-inside-an-encrypted-volume).
 
 - **Without `--host`,** the terminal shows the script of each host, and
   `--upload` prints a command for each. Only a file needs a choice, as it can
@@ -1065,9 +1068,64 @@ udisksctl loop-delete -b /dev/loop0
 - **nbkp attaches the image once,** and detaches it after the last of its
   volumes. It stays attached while something else in it is mounted or unlocked,
   also when you opened that yourself.
-- **Partitions inside one LUKS container or VeraCrypt volume are not
-  supported:** only root can open those. Encrypt each partition instead, or use
-  [LVM](#logical-volumes-lvm).
+- **Encrypt each partition on its own when you can.** nbkp also opens
+  [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume),
+  but that takes more setup on the host.
+
+#### Partitions inside an encrypted volume
+
+A LUKS container or a VeraCrypt volume can hold partitions of its own. Add one
+volume for each, with the UUID of its filesystem as `volume-uuid`. They all name
+the same encrypted volume:
+
+```yaml
+volumes:
+  docs:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+      encryption:
+        type: luks
+        passphrase-id: backups
+      volume-uuid: 8a3b2c1d-1111-2222-3333-444455556666
+  photos:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+      encryption:
+        type: luks
+        passphrase-id: backups
+      volume-uuid: 9b4c3d2e-1111-2222-3333-444455556666
+```
+
+Run the setup of the host again for each such encrypted volume:
+[Prerequisites](#prerequisites). It installs Python if the host has none, and
+lets the backup user open this encrypted volume once it is unlocked. The rule
+holds the UUID of the LUKS container, so another one needs the setup again.
+
+To read the UUIDs, open the encrypted volume as root:
+
+```bash
+sudo cryptsetup open /dev/disk/by-uuid/<luks-uuid> inner
+# For a VeraCrypt volume: sudo cryptsetup open --type tcrypt --veracrypt <device> inner
+sudo losetup --find --show --partscan \
+  --sector-size "$(sudo blockdev --getss /dev/mapper/inner)" /dev/mapper/inner
+# /dev/loop0
+lsblk -o NAME,FSTYPE,LABEL,UUID /dev/loop0
+sudo losetup --detach /dev/loop0
+sudo cryptsetup close inner
+```
+
+- **nbkp opens the encrypted volume once,** and locks it after the last of its
+  volumes. It stays unlocked while another partition in it is mounted.
+- **A container with sectors of 4096 bytes needs udisks 2.11 or later** on the
+  host. LUKS often uses them on recent drives: `lsblk -o NAME,LOG-SEC` shows the
+  size, once unlocked.
+- **A partition inside that is encrypted too is not supported.**
 
 #### Logical volumes (LVM)
 

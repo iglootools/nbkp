@@ -160,6 +160,7 @@ class TestVolumeErrorsMountUpgrades:
                 MountFailureKind.LOGICAL_VOLUME_NOT_FOUND,
                 VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND,
             ),
+            (MountFailureKind.PARTITION_NOT_FOUND, VolumeErrorKind.PARTITION_NOT_FOUND),
         ],
     )
     def test_image_failures_upgrade(

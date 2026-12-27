@@ -271,6 +271,12 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             return (
                 f"no logical volume {failure.logical_volume} in the volume it names"
             ) + (f", which holds {held}" if held else "")
+        case MountFailureKind.PARTITION_NOT_FOUND, _:
+            return f"no partition with the UUID {failure.volume_uuid} in it" + (
+                f": that UUID is on {failure.other_device}"
+                if failure.other_device is not None
+                else ""
+            )
         case MountFailureKind.PASSPHRASE_ID_MISSING, _:
             return f"encrypted, but its mount config has no {failure.passphrase_key}"
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE, _:

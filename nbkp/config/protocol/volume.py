@@ -173,6 +173,16 @@ class UdisksMountConfig(BaseMountConfig):
         ),
     )
 
+    volume_uuid: str | None = Field(
+        default=None,
+        pattern=_UUID_PATTERN,
+        description=(
+            "UUID of the filesystem to mount, when the encrypted volume holds"
+            " partitions of its own. Several volumes can name the same encrypted one,"
+            " each with its own filesystem."
+        ),
+    )
+
     @field_validator("encryption", mode="before")
     @classmethod
     def _require_encryption_type(cls, v: object) -> object:
@@ -210,6 +220,23 @@ class UdisksMountConfig(BaseMountConfig):
             case _:
                 pass
         return self
+
+    @model_validator(mode="after")
+    def _require_encryption_around_volume(self) -> Self:
+        if self.volume_uuid is not None and (
+            self.encryption is None or self.logical_volume is not None
+        ):
+            raise config_error(ConfigValidationErrorKind.INNER_VOLUME_LOCATION)
+        return self
+
+    @property
+    def inner_volume(self) -> str | None:
+        """What names the volume in the encrypted one or the image, if it holds more."""
+        return (
+            self.volume_uuid.lower()
+            if self.volume_uuid is not None
+            else self.logical_volume
+        )
 
     @property
     def unlock_passphrase_ids(self) -> tuple[str, ...]:
@@ -558,9 +585,9 @@ def image_location(volume: Volume) -> ImageLocation | None:
 
 
 def container_location(volume: Volume) -> ContainerLocation | None:
-    """Return the encrypted volume whose LVM *volume* is in, ``None`` without any."""
+    """Return the encrypted volume that holds *volume* and others, if any."""
     match volume.mount:
-        case UdisksMountConfig(logical_volume=str(), encryption=e) as mount if e:
+        case UdisksMountConfig(inner_volume=str(), encryption=e) as mount if e:
             uuid = mount.device_uuid or mount.partition_uuid
             device = uuid.lower() if uuid is not None else mount.image
             return ContainerLocation(_endpoint_of(volume), device or "")
@@ -576,7 +603,7 @@ def in_same_place(mount: MountConfig, other: MountConfig) -> bool:
     """Return whether two volumes of one disk image could be the same one."""
     uuids = [volume_uuid_of(m) for m in (mount, other)]
     volumes = [
-        m.logical_volume if isinstance(m, UdisksMountConfig) else None
+        m.inner_volume if isinstance(m, UdisksMountConfig) else None
         for m in (mount, other)
     ]
     return (

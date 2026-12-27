@@ -28,8 +28,10 @@ from nbkp.mountengine.udisks.detection import (
     find_mountpoint,
     findmnt_stdout,
     read_lvm_container,
+    read_partitions,
 )
 from nbkp.mountengine.udisks.device import (
+    InnerPartition,
     LogicalVolumeDevice,
     MountableDevice,
     PartitionDevice,
@@ -37,6 +39,7 @@ from nbkp.mountengine.udisks.device import (
     VolumeDevice,
 )
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
+from nbkp.mountengine.udisks.partitions import PYTHON
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
     WhichFn,
@@ -90,6 +93,7 @@ def probe_mount_tools(
     has_lsblk = available("lsblk")
     has_udevadm = available("udevadm")
     has_stdio_bridge = available("systemd-stdio-bridge")
+    has_python = available(PYTHON)
     tcrypt_enabled = (
         run(
             ["test", "-e", TCRYPT_CONF],
@@ -129,6 +133,7 @@ def probe_mount_tools(
         has_lsblk=has_lsblk,
         has_udevadm=has_udevadm,
         has_stdio_bridge=has_stdio_bridge,
+        has_python=has_python,
         tcrypt_enabled=tcrypt_enabled,
     )
 
@@ -208,6 +213,8 @@ def fstab_source_matches(
       mapper name without a probe, so any mapper name is accepted then.
     - A logical volume: the same, except that its mapper name is always known.
       In a disk image without encryption, no UUID is known.
+    - A partition inside an encrypted volume: the UUID is that of its filesystem,
+      which is known, and it has no mapper name.
     - VeraCrypt: the same, except that the default name cannot be known: udisks
       makes it from the device's number, which changes.
     """
@@ -219,6 +226,10 @@ def fstab_source_matches(
     logical_volume = LogicalVolumeDevice.of(mount)
     known = logical_volume.path if logical_volume is not None else cleartext_device
     match mount.encryption:
+        case _ if mount.volume_uuid is not None:
+            return not spec.startswith("/dev/mapper/") and (
+                not is_uuid_spec or names_uuid == mount.volume_uuid.lower()
+            )
         case None if logical_volume is not None:
             return not spec.startswith("/dev/mapper/") or spec == logical_volume.path
         case None:
@@ -381,7 +392,7 @@ class _Unlocked:
     device: UnlockedDevice | None = None
     """What to mount. It can be unlocked with its logical volume inactive."""
     mountpoints: tuple[str, ...] = ()
-    """Where all that a container with LVM holds is mounted."""
+    """Where all that a container holds is mounted, when it holds several volumes."""
 
 
 def _probe_unlocked(
@@ -393,6 +404,7 @@ def _probe_unlocked(
     run: VolumeCommandRunner,
 ) -> _Unlocked:
     logical_volume = LogicalVolumeDevice.of(mount)
+    partition = InnerPartition.of(mount)
     try:
         if logical_volume is None and mount.encryption is not None:
             cleartext = find_cleartext_device(
@@ -402,7 +414,20 @@ def _probe_unlocked(
                 resolved_endpoints,
                 run=run,
             )
-            return _Unlocked(cleartext is not None, cleartext)
+            if cleartext is None or partition is None:
+                return _Unlocked(cleartext is not None, cleartext)
+            held = read_partitions(
+                volume,
+                cleartext,
+                partition,
+                resolved_endpoints,
+                run=run,
+            )
+            return _Unlocked(
+                unlocked=True,
+                device=partition if held.kind is ImageStateKind.ATTACHED else None,
+                mountpoints=held.mountpoints,
+            )
         container = read_lvm_container(volume, device, resolved_endpoints, run=run)
     except DeviceProbeError:
         return _Unlocked(None)

@@ -438,6 +438,49 @@ LVM_VOLUME_NOT_FOUND = _unmounted_volume_scenario(
     VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND,
 )
 
+
+def _inner_partition_volume(slug: str) -> LocalVolume:
+    """Build a volume that is a partition inside a LUKS container."""
+    return LocalVolume(
+        slug=slug,
+        mount=UdisksMountConfig(
+            device_uuid="33333333-4444-5555-6666-777777777777",
+            encryption=LuksEncryptionConfig(passphrase_id="disk"),  # noqa: S106 -- an id
+            volume_uuid="44444444-5555-6666-7777-888888888888",
+        ),
+    )
+
+
+# Nothing on the host can hand the unlocked device back to udisks.
+INNER_PARTITION_NO_PYTHON = _unmounted_volume_scenario(
+    "inner-partition-no-python",
+    _inner_partition_volume("inner-partition-no-python"),
+    localhost_status(
+        mount_tools=UDISKS_TOOLS.model_copy(update={"has_python": False}),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_inner_partition=True,
+        ),
+    ),
+    _mount_caps(
+        MountCapabilities(device_present=True, unlocked=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+)
+
+# The container was unlocked, but no partition in it has the UUID.
+INNER_PARTITION_NOT_FOUND = _unmounted_volume_scenario(
+    "inner-partition-not-found",
+    _inner_partition_volume("inner-partition-not-found"),
+    _LOCALHOST_UDISKS_SSH,
+    _failed_mount_caps(
+        "/run/media/user/docs",
+        MountFailureKind.PARTITION_NOT_FOUND,
+    ),
+    VolumeErrorKind.PARTITION_NOT_FOUND,
+)
+
 # Drive plugged in, but its passphrase cannot be retrieved.
 MOUNT_NO_PASSPHRASE = _unmounted_volume_scenario(
     "mount-no-passphrase",

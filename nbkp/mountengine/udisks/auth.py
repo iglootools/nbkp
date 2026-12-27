@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from textwrap import dedent
 
-from nbkp.config import UdisksMountConfig, Volume
+from nbkp.config import UdisksMountConfig, VeraCryptEncryptionConfig, Volume
 
 POLKIT_RULES_PATH = "/etc/polkit-1/rules.d/50-nbkp.rules"
 
@@ -37,6 +37,7 @@ class UdisksFeature(StrEnum):
     ENCRYPTION = auto()
     DISK_IMAGE = auto()
     LVM = auto()
+    INNER_PARTITION = auto()
 
 
 FEATURE_ACTIONS: Mapping[UdisksFeature, tuple[str, ...]] = {
@@ -50,6 +51,11 @@ FEATURE_ACTIONS: Mapping[UdisksFeature, tuple[str, ...]] = {
         "org.freedesktop.udisks2.encrypted-lock-others",
     ),
     UdisksFeature.DISK_IMAGE: (
+        "org.freedesktop.udisks2.loop-setup",
+        "org.freedesktop.udisks2.loop-delete-others",
+    ),
+    UdisksFeature.INNER_PARTITION: (
+        "org.freedesktop.udisks2.rescan",
         "org.freedesktop.udisks2.loop-setup",
         "org.freedesktop.udisks2.loop-delete-others",
     ),
@@ -69,6 +75,50 @@ _LVM_CONDITION = """\
     }
 """
 
+# Prints the id that the kernel has for the device mapper device named $1.
+_KERNEL_ID_SCRIPT = (
+    "for d in /sys/class/block/dm-*/dm; do"
+    ' if [ "/dev/mapper/$(cat "$d/name")" = "$1" ]; then cat "$d/uuid"; fi; done'
+)
+
+
+def opened_ids(volume: Volume) -> tuple[str, ...]:
+    """
+    Return how the kernel ids start of what *volume* needs opened, once unlocked.
+
+    Only partitions inside a volume need that.
+    """
+    match volume.mount:
+        case UdisksMountConfig(
+            volume_uuid=str(),
+            encryption=VeraCryptEncryptionConfig(),
+        ):
+            # A VeraCrypt volume has no UUID.
+            return ("CRYPT-TCRYPT-",)
+        case UdisksMountConfig(volume_uuid=str(), device_uuid=str() as uuid):
+            digits = uuid.replace("-", "").lower()
+            return (f"CRYPT-LUKS1-{digits}-", f"CRYPT-LUKS2-{digits}-")
+        case _:
+            return ()
+
+
+def _open_condition(opened: Collection[str]) -> str:
+    # udisks has a single action to open any disk. It tells which one by its name, which
+    # a label or crypttab can choose, so what it is comes from the kernel.
+    return f"""\
+    // Opens the unlocked volumes that hold partitions, and no other disk.
+    if (action.id.indexOf("org.freedesktop.udisks2.open-device") == 0) {{
+        var id = polkit.spawn(["sh", "-c",
+            {json.dumps(_KERNEL_ID_SCRIPT)},
+            "sh", action.lookup("device")]);
+        if ({json.dumps(sorted(opened))}.some(function(start) {{
+            return id.indexOf(start) == 0;
+        }})) {{
+            return polkit.Result.YES;
+        }}
+    }}
+"""
+
 
 def features_of(volume: Volume) -> frozenset[UdisksFeature] | None:
     """
@@ -84,6 +134,7 @@ def features_of(volume: Volume) -> frozenset[UdisksFeature] | None:
         UdisksFeature.ENCRYPTION: mount.encryption is not None,
         UdisksFeature.DISK_IMAGE: mount.image is not None,
         UdisksFeature.LVM: mount.logical_volume is not None,
+        UdisksFeature.INNER_PARTITION: mount.volume_uuid is not None,
     }
     return frozenset(feature for feature, used in uses.items() if used)
 
@@ -102,11 +153,15 @@ class AuthRuleBlock:
         return f"Install to: {self.path}"
 
 
-def generate_polkit_rules(grants: Mapping[str, Collection[UdisksFeature]]) -> str:
+def generate_polkit_rules(
+    grants: Mapping[str, Collection[UdisksFeature]],
+    opened: Collection[str] = (),
+) -> str:
     """
     Generate the polkit rules file of one host.
 
     *grants* are the users to authorize, each with the features its volumes use there.
+    *opened* are the :func:`opened_ids` of the volumes, for the users that open some.
 
     Values are embedded as JSON literals (valid JavaScript), so a user name
     containing a quote or backslash cannot break out of the string and alter
@@ -117,11 +172,15 @@ def generate_polkit_rules(grants: Mapping[str, Collection[UdisksFeature]]) -> st
         // Install to: {POLKIT_RULES_PATH}
     """)
     return header + "".join(
-        _rule_for(user, features) for user, features in grants.items()
+        _rule_for(user, features, opened) for user, features in grants.items()
     )
 
 
-def _rule_for(user: str, features: Collection[UdisksFeature]) -> str:
+def _rule_for(
+    user: str,
+    features: Collection[UdisksFeature],
+    opened: Collection[str],
+) -> str:
     actions = [
         *UDISKS_ACTIONS,
         *(
@@ -132,7 +191,9 @@ def _rule_for(user: str, features: Collection[UdisksFeature]) -> str:
         ),
     ]
     # Indented by hand: dedent would trip over the lines of the list.
-    listed = json.dumps(actions, indent=8).removesuffix("]") + "    ]"
+    listed = (
+        json.dumps(list(dict.fromkeys(actions)), indent=8).removesuffix("]") + "    ]"
+    )
     return (
         "polkit.addRule(function(action, subject) {\n"
         f"    if (subject.user != {json.dumps(user)}) {{\n"
@@ -146,6 +207,7 @@ def _rule_for(user: str, features: Collection[UdisksFeature]) -> str:
         "        return polkit.Result.YES;\n"
         "    }\n"
         + (_LVM_CONDITION if UdisksFeature.LVM in features else "")
+        + (_open_condition(opened) if UdisksFeature.INNER_PARTITION in features else "")
         + "    return polkit.Result.NOT_HANDLED;\n"
         "});\n"
     )
