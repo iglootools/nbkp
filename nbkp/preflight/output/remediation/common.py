@@ -74,9 +74,6 @@ class TroubleshootContext:
     resolved_endpoints: ResolvedEndpoints = field(
         default_factory=dict[str, ResolvedEndpoint],
     )
-    local_user: str = "<user>"
-    """User the polkit rule authorizes for local volumes (and remote ones
-    whose SSH endpoint sets no user).  Supplied by the CLI."""
     facts: RemediationFacts = field(default_factory=RemediationFacts)
     """Probed and generated facts, gathered beforehand by
     :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact

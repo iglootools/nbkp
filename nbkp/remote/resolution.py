@@ -179,6 +179,29 @@ def enrich_from_ssh_config(
     )
 
 
+def dialed_endpoints(
+    config: Config,
+    *,
+    ssh_config_path: Path | None = None,
+) -> dict[str, SshEndpoint]:
+    """
+    Return the SSH endpoints of *config* as ``ssh`` connects to them, by slug.
+
+    The user's SSH config fills what they leave out, and an alias becomes the host name
+    it stands for. Raises ``SshConfigError`` as :func:`enrich_from_ssh_config` does.
+    """
+    # A local-only config never reads ~/.ssh/config, so it never imports paramiko.
+    if not config.ssh_endpoints:
+        return {}
+    ssh_config = load_ssh_config(ssh_config_path)
+    return {
+        slug: enrich_from_ssh_config(ep, ssh_config).model_copy(
+            update={"host": resolve_hostname(ep.host, ssh_config)},
+        )
+        for slug, ep in config.ssh_endpoints.items()
+    }
+
+
 def _soft_filter(slugs: list[str], predicate: Callable[[str], bool]) -> list[str]:
     """Apply a filter, keeping the original list if it would leave no candidate."""
     filtered = [s for s in slugs if predicate(s)]

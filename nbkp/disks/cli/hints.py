@@ -17,7 +17,8 @@ def print_auth_hint(
     if refused_by_polkit(results):
         console = Console()
         console.print(
-            "udisks refused the operation (no polkit rule). Generate one with:",
+            "udisks refused the operation (no polkit rule). See how to set up the"
+            " host with:",
         )
         # soft_wrap: the command must stay on one line to copy-paste.
         console.print(

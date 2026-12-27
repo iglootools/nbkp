@@ -86,17 +86,14 @@ def troubleshoot_cmd(
             preflight.sync_statuses,
             strictness,
         )
-        local_user = runtime.local_user()
         context = TroubleshootContext(
             config=cfg,
             resolved_endpoints=resolved,
             invocation=invocation,
-            local_user=local_user,
             facts=gather_remediation_facts(
                 issues,
                 cfg,
                 resolved,
-                local_user,
                 run=runtime.run,
             ),
         )

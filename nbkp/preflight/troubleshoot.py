@@ -23,7 +23,6 @@ from nbkp.config import (
 )
 from nbkp.disks import (
     DeviceProbeError,
-    generate_auth_rules,
     resolve_target_device,
 )
 from nbkp.fsprotocol import SNAPSHOTS_DIR, Snapshot
@@ -32,7 +31,6 @@ from nbkp.preflight.issues import (
     Layer,
     RemediationFacts,
     TroubleshootIssue,
-    polkit_user,
 )
 from nbkp.preflight.severity import (
     PreflightErrorKind,
@@ -363,7 +361,6 @@ def gather_remediation_facts(
     issues: list[TroubleshootIssue],
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
-    local_user: str,
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> RemediationFacts:
@@ -371,13 +368,11 @@ def gather_remediation_facts(
     Gather the facts the remediations need, probing only what an issue needs.
 
     Only issues whose fix shows a cleartext device trigger a discovery, once per
-    encrypted volume; only a missing polkit rule triggers rule generation; only a
-    missing or invalid ``latest`` triggers a snapshot listing, once per endpoint.
+    encrypted volume; only a missing or invalid ``latest`` triggers a snapshot
+    listing, once per endpoint.
 
     Discovery runs ``lsblk`` on the volume's host through *run*
     (:func:`remote.dispatch.run_on_volume` unless a test injects a fake).
-    *local_user* is the user nbkp runs as, which the polkit rule authorizes for
-    local volumes.
     """
     encrypted = {
         vol.slug: (vol, vol.mount)
@@ -392,18 +387,10 @@ def gather_remediation_facts(
         slug: _discover_cleartext_device(vol, mount, resolved_endpoints, run=run)
         for slug, (vol, mount) in encrypted.items()
     }
-    users = {
-        polkit_user(issue.vol_status.config, resolved_endpoints, local_user)
-        for issue in issues
-        if issue.error is VolumeErrorKind.POLKIT_RULES_MISSING
-        and issue.vol_status is not None
-    }
-    rules = {user: generate_auth_rules(config, user).polkit_block() for user in users}
     return RemediationFacts(
         cleartext_devices={
             slug: device for slug, device in discovered.items() if device is not None
         },
-        polkit_rules={user: block for user, block in rules.items() if block},
         newest_snapshots=_find_newest_snapshots(
             issues,
             config,

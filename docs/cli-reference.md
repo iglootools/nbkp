@@ -178,7 +178,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
-* `setup-auth`: Generate the polkit rule for udisks-based...
+* `setup-auth`: Show how to set up each host for udisks to...
 
 ### `nbkp disks mount`
 
@@ -248,7 +248,7 @@ $ nbkp disks status [OPTIONS]
 
 ### `nbkp disks setup-auth`
 
-Generate the polkit rule for udisks-based mount management.
+Show how to set up each host for udisks to mount its volumes.
 
 **Usage**:
 
@@ -259,7 +259,9 @@ $ nbkp disks setup-auth [OPTIONS]
 **Options**:
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-u, --user <str>`: System user the rule authorizes: the user nbkp runs as on the host (the SSH user for remote volumes). Defaults to the current user.
+* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them
+* `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=backup`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
+* `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 

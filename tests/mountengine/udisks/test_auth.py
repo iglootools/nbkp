@@ -1,135 +1,76 @@
-"""Tests for AuthRules block accessors and polkit rule generation."""
+"""Tests for the polkit rules file of a host."""
 
 import pytest
 
-from nbkp.config import (
-    Config,
-    LocalVolume,
-    LuksEncryptionConfig,
-    UdisksMountConfig,
-)
+from nbkp.config import LuksEncryptionConfig, UdisksMountConfig
 from nbkp.mountengine.udisks.auth import (
+    FEATURE_ACTIONS,
     POLKIT_RULES_PATH,
     UDISKS_ACTIONS,
-    UDISKS_IMAGE_ACTIONS,
-    UDISKS_LVM_ACTIONS,
     AuthRuleBlock,
-    AuthRules,
-    generate_auth_rules,
+    UdisksFeature,
+    features_of,
     generate_polkit_rules,
 )
 
-
-class TestAuthRulesBlocks:
-    def test_polkit_block_present(self) -> None:
-        rules = AuthRules(polkit="// rule")
-        block = rules.polkit_block()
-        assert block is not None
-        assert block.name == "polkit rules"
-        assert block.path == POLKIT_RULES_PATH
-        assert block.content == "// rule"
-        assert block.install_hint == f"Install to: {POLKIT_RULES_PATH}"
-
-    def test_polkit_block_absent(self) -> None:
-        rules = AuthRules(polkit=None)
-        assert rules.polkit_block() is None
-
-    def test_no_sudoers_field(self) -> None:
-        """Udisks is authorized purely by polkit — there is no sudoers block."""
-        assert not hasattr(AuthRules(polkit="// rule"), "sudoers")
-        assert not hasattr(AuthRules(polkit="// rule"), "sudoers_block")
-
-    def test_blocks_yields_polkit_only(self) -> None:
-        rules = AuthRules(polkit="// p")
-        names = [b.name for b in rules.blocks()]
-        assert names == ["polkit rules"]
-
-    def test_blocks_empty_when_no_content(self) -> None:
-        assert list(AuthRules(polkit=None).blocks()) == []
+_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
 
 
-class TestAuthRuleBlockInstallHint:
-    def test_install_hint_format(self) -> None:
-        block = AuthRuleBlock(name="polkit rules", path="/etc/foo", content="x")
-        assert block.install_hint == "Install to: /etc/foo"
+def test_the_install_hint_names_the_file() -> None:
+    block = AuthRuleBlock(name="polkit rules", path="/etc/foo", content="x")
+    assert block.install_hint == "Install to: /etc/foo"
 
 
 class TestGeneratePolkitRules:
-    def test_contains_user(self) -> None:
-        rule = generate_polkit_rules("backup")
-        assert 'subject.user == "backup"' in rule
-
     def test_user_is_escaped(self) -> None:
         """A quote in the user name cannot break out of the JS string."""
-        rule = generate_polkit_rules('evil" || true || "')
+        rule = generate_polkit_rules({'evil" || true || "': ()})
         assert r'subject.user == "evil\" || true || \""' in rule
 
-    def test_contains_udisks_action_ids(self) -> None:
-        rule = generate_polkit_rules("backup")
-        assert "org.freedesktop.udisks2.filesystem-mount" in rule
-        assert "org.freedesktop.udisks2.encrypted-unlock-system" in rule
-        for action in UDISKS_ACTIONS:
-            assert action in rule
+    def test_grants_what_a_drive_needs(self) -> None:
+        rule = generate_polkit_rules({"backup": ()})
+        assert 'subject.user == "backup"' in rule
+        assert all(f'"{action}"' in rule for action in UDISKS_ACTIONS)
+        assert POLKIT_RULES_PATH in rule
 
-    def test_install_path_referenced(self) -> None:
-        assert POLKIT_RULES_PATH in generate_polkit_rules("backup")
+    @pytest.mark.parametrize("feature", UdisksFeature)
+    def test_grants_the_actions_of_a_feature_only_with_it(
+        self,
+        feature: UdisksFeature,
+    ) -> None:
+        without = generate_polkit_rules({"backup": set(UdisksFeature) - {feature}})
+        granted = generate_polkit_rules({"backup": [feature]})
+        for action in FEATURE_ACTIONS[feature]:
+            assert action not in without
+            assert action in granted
 
-
-def _config_with_mount(image: str | None = None) -> Config:
-    return Config(
-        volumes={
-            "enc": LocalVolume(
-                slug="enc",
-                path="/mnt/enc",
-                mount=UdisksMountConfig(
-                    device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
-                    image=image,
-                    encryption=LuksEncryptionConfig(passphrase_id="enc"),
-                ),
-            ),
-        },
-    )
-
-
-def _config_without_mount() -> Config:
-    return Config(
-        volumes={"plain": LocalVolume(slug="plain", path="/mnt/plain")},
-    )
+    def test_each_user_is_granted_its_own_actions(self) -> None:
+        rules = generate_polkit_rules({"alice": (), "bob": [UdisksFeature.LVM]})
+        [_, alice, bob] = rules.split("polkit.addRule")
+        assert 'subject.user == "alice"' in alice
+        assert "manage-lvm" not in alice
+        assert 'subject.user == "bob"' in bob
+        assert "manage-lvm" in bob
 
 
-class TestGenerateAuthRules:
-    def test_with_mount_volume_generates_polkit(self) -> None:
-        rules = generate_auth_rules(_config_with_mount(), "backup")
-        assert rules.polkit is not None
-        assert 'subject.user == "backup"' in rules.polkit
-
-    def test_without_mount_volume_no_rules(self) -> None:
-        rules = generate_auth_rules(_config_without_mount(), "backup")
-        assert rules.polkit is None
-        assert list(rules.blocks()) == []
-
-    def test_only_a_disk_image_is_granted_the_loop_actions(self) -> None:
-        drive = generate_auth_rules(_config_with_mount(), "backup").polkit
-        image = generate_auth_rules(_config_with_mount("/srv/docs.img"), "backup")
-        assert drive is not None
-        assert image.polkit is not None
-        for action in UDISKS_IMAGE_ACTIONS:
-            assert action not in drive
-            assert action in image.polkit
-
-
-@pytest.mark.parametrize("logical_volume", [None, "backups/docs"])
-def test_only_a_config_with_a_logical_volume_may_manage_lvm(
+@pytest.mark.parametrize(
+    ("image", "logical_volume", "expected"),
+    [
+        (None, None, set()),
+        ("/srv/docs.img", None, {UdisksFeature.DISK_IMAGE}),
+        (None, "backups/docs", {UdisksFeature.LVM}),
+        ("/srv/d.img", "b/d", {UdisksFeature.DISK_IMAGE, UdisksFeature.LVM}),
+    ],
+)
+def test_a_mount_uses_only_the_features_it_names(
+    image: str | None,
     logical_volume: str | None,
+    expected: set[UdisksFeature],
 ) -> None:
-    """The action allows more than nbkp needs, so no other config is granted it."""
     mount = UdisksMountConfig(
-        device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+        device_uuid=_UUID,
         encryption=LuksEncryptionConfig(passphrase_id="docs"),
+        image=image,
         logical_volume=logical_volume,
     )
-    volume = LocalVolume(slug="docs", mount=mount)
-    rules = generate_auth_rules(Config(volumes={"docs": volume}), "backup").polkit
-    assert rules is not None
-    [action] = UDISKS_LVM_ACTIONS
-    assert (action in rules) == (logical_volume is not None)
+    assert features_of(mount) == expected

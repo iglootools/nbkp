@@ -347,10 +347,9 @@ keyring set nbkp backup-drives
 # Volumes whose config omits `path` need no fstab entry — udisks mounts them
 # at /run/media/<user>/<label> and nbkp discovers the path at runtime.
 
-# 4. Generate and install the polkit authorization rule
-nbkp disks setup-auth -c config.yaml > 50-nbkp.rules
-# Review the file, then install it:
-sudo install -m 0644 50-nbkp.rules /etc/polkit-1/rules.d/50-nbkp.rules
+# 4. Set up the host: install udisks, and let the backup user mount.
+#    This shows the steps, to review and do on the host:
+nbkp disks setup-auth -c config.yaml
 
 # 5. Create sentinel files
 touch /mnt/seagate8tb/.nbkp-vol /mnt/iomega1tb/.nbkp-vol /mnt/usb-plain/.nbkp-vol
@@ -733,48 +732,48 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 
 ### Prerequisites
 
-1. **Install udisks2** (and `udisks2-btrfs` if any mount-managed volume holds a
-   btrfs filesystem, and `udisks2-lvm2` if any is
-   [in LVM](#lvm-in-a-luks-container)):
+Each host needs some setup of its own, once. nbkp works out what from the
+config: which packages the volumes need, which user connects, and what that user
+must be allowed to do. This shows the steps for every host, to review and copy:
 
-   ```bash
-   sudo apt install udisks2 udisks2-btrfs        # Debian/Ubuntu
-   # or: sudo dnf install udisks2 udisks2-btrfs  # Fedora
-   ```
+```bash
+nbkp disks setup-auth -c config.yaml
+```
 
-2. **Ensure the udisks daemon is running:**
+- **`--host nas` shows one host.** It takes an SSH endpoint of the host, or
+  `localhost` for this machine.
+- **`--distro debian`, `ubuntu` or `fedora` leaves out the commands of the
+  others.** For a distribution that derives from one of these, name that one.
+- **`-o json` prints the polkit rules,** for scripting.
 
-   ```bash
-   systemctl enable --now udisks2.service
-   udisksctl status   # should list block devices
-   ```
+nbkp does not connect to the host for any of this.
 
-3. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
+What the steps do:
+
+1. **Install udisks2 and polkit,** and what some volumes need besides:
+   `udisks2-btrfs` for btrfs snapshots, and `udisks2-lvm2` for
+   [logical volumes](#lvm-in-a-luks-container). For a btrfs volume without
+   snapshots, install `udisks2-btrfs` yourself, as the config does not say what
+   filesystem a volume has.
+2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
    *inactive* login session, where udisks would normally demand administrator
-   authentication. A polkit rule grants the backup user the udisks actions
-   unconditionally so the unattended path works. Generate and install it with:
+   authentication. The rule lets the backup user mount, unlock and lock without
+   it. It is the **only** authorization: there is no sudoers file.
+   - It is for the user of the SSH endpoint, or for the current user when the
+     endpoint names none and for local volumes. `--user HOST=USER` replaces it,
+     for each host you name.
+   - It is not specific to any device, so it covers every volume of the host.
+3. **Let udisks unlock [VeraCrypt volumes](#veracrypt-volumes-on-linux),** if
+   the host has any.
+4. **Allow the mount option that deleting btrfs snapshots needs,** if a volume
+   with such snapshots has no `path`. With a `path`, the option goes in
+   [its fstab entry](#mount-point-models-fstab--crypttab).
+5. **Start udisks,** now and with the host.
 
-   ```bash
-   nbkp disks setup-auth -c config.yaml > 50-nbkp.rules
-   # Review the file, then install it:
-   sudo install -m 0644 50-nbkp.rules /etc/polkit-1/rules.d/50-nbkp.rules
-   ```
-
-   `--user` is the user nbkp runs as on the host (the SSH user for remote
-   volumes); it defaults to the user running `setup-auth`, so pass `-u <user>`
-   when generating the rule on another machine. `-o json` emits the rule text
-   and install path for scripting.
-
-   The rule is the **only** authorization artifact — no sudoers file is
-   generated. It grants the backup user the udisks actions
-   (`filesystem-mount[-system]`, `filesystem-fstab`,
-   `encrypted-unlock[-system]`, `encrypted-lock-others`, etc.).
-
-   The rule is not specific to any device, so one rule covers every
-   mount-managed volume. Adding a drive needs no new rule. Generate and install
-   it again when you change `--user`, or when you add the first
-   [disk image](#disk-images) or the first
-   [logical volume](#lvm-in-a-luks-container), which need more actions.
+Adding a drive needs no new setup. Do it again when the user changes, or when
+you add the first [disk image](#disk-images),
+[logical volume](#lvm-in-a-luks-container) or
+[VeraCrypt volume](#veracrypt-volumes-on-linux) of the host.
 
 ### Mount-point models: fstab × crypttab
 
@@ -946,7 +945,7 @@ runs as on the host:
    ```
 
 5. **Install the polkit rule again,** as in [Prerequisites](#prerequisites). The
-   rule for a config without an image does not allow attaching one.
+   rule for a host without an image does not allow attaching one.
 
 6. **Mount it and create its sentinel.** udisks names the directory after the
    label given to `mkfs.ext4`:
@@ -1045,23 +1044,15 @@ volumes:
 while the container is unlocked. It works in a [disk image](#disk-images) too:
 add its `image`.
 
-The host needs two more things than those of [Prerequisites](#prerequisites):
-
-1. **Install the LVM module of udisks:**
-
-   ```bash
-   sudo apt install udisks2-lvm2    # Debian/Ubuntu
-   # or: sudo dnf install udisks2-lvm2  # Fedora
-   ```
-
-2. **Install the polkit rule again** for the first logical volume. Without it,
-   nbkp cannot lock the container after the backup.
+Run the setup of the host again for the first logical volume:
+[Prerequisites](#prerequisites). It installs the LVM module of udisks, and the
+new permission, without which nbkp cannot lock the container after the backup.
 
 What to know:
 
 - **The rule allows more than nbkp does.** udisks has a single permission for
   LVM. It also lets the backup user create, resize and delete any logical volume
-  of the host. `setup-auth` grants it only when the config has a
+  of the host. `setup-auth` grants it only on a host that has a volume with a
   `logical-volume`. If that is too much, use partitions, each with a LUKS
   container.
 - **nbkp unlocks the container once,** and locks it after the last of its
@@ -1075,21 +1066,12 @@ What to know:
 ### VeraCrypt volumes on Linux
 
 udisks also unlocks [VeraCrypt volumes](#veracrypt-volumes), in a file or on a
-partition of a drive. The host needs one more thing than those of
-[Prerequisites](#prerequisites). VeraCrypt itself does not have to be there.
+partition of a drive. VeraCrypt itself does not have to be on the host.
 
-1. **Let udisks unlock VeraCrypt volumes.** It leaves them alone unless this
-   file exists when it starts. It can be empty:
-
-   ```bash
-   sudo touch /etc/udisks2/tcrypt.conf
-   sudo systemctl restart udisks2
-   ```
-
-2. **Create the volume with VeraCrypt,** if you have none yet. Choose SHA-512,
+1. **Create the volume with VeraCrypt,** if you have none yet. Choose SHA-512,
    its default, as the hash algorithm.
 
-3. **Add it to the config.** A volume in a file is named by its path:
+2. **Add it to the config.** A volume in a file is named by its path:
 
    ```yaml
    volumes:
@@ -1115,10 +1097,11 @@ partition of a drive. The host needs one more thing than those of
 
    For a partition [in a disk image](#several-partitions), give both.
 
-4. **Store the password** under its `passphrase-id`: `keyring set nbkp photos`.
+3. **Store the password** under its `passphrase-id`: `keyring set nbkp photos`.
 
-5. **Install the polkit rule again** for the first volume in a file, as for any
-   [disk image](#disk-images). Then create the sentinel as there.
+4. **Run the setup of the host again** for the first of these volumes:
+   [Prerequisites](#prerequisites). udisks leaves VeraCrypt volumes alone until
+   then. Then create the sentinel as for a [disk image](#disk-images).
 
 What to know:
 

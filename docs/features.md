@@ -298,10 +298,12 @@ unlocked by hand. What this protects against, and what it doesn't:
   - `--no-mount` leaves mounting out.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
-- **Polkit-only authorization on Linux**: `disks setup-auth` generates a single
-  polkit rule (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user
-  the udisks actions for passwordless mount/umount. This is required because
-  nbkp runs over SSH / in inactive sessions.
+- **Setup of each Linux host**: `disks setup-auth` works out what each host
+  needs from the config, and shows the steps.
+- **Polkit-only authorization on Linux**: one of these steps is a polkit rule
+  (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the udisks
+  actions that the volumes of that host need for passwordless mount/umount. This
+  is required because nbkp runs over SSH / in inactive sessions.
 - **Pre-flight validation**, with actionable troubleshoot output. It checks:
   - on Linux, `udisksctl` availability and a running `udisksd`, the polkit rule,
     the fstab mapping of declared paths and, for btrfs volumes, the

@@ -1,5 +1,5 @@
 """
-Tests for `disks mount` / `disks umount` / `disks setup-auth`.
+Tests for `disks mount` / `disks umount`.
 
 The decisions behind the commands' outcome are tested from plain results;
 the commands run against a host whose answers a FakeCommandRunner scripts
@@ -40,7 +40,6 @@ from nbkp.disks.plan import (
     plan_incomplete,
 )
 from nbkp.mountengine.results import LifecycleFailure, LifecycleStep, MountFailureKind
-from nbkp.mountengine.udisks.auth import generate_polkit_rules
 from nbkp.runlock import hold_run_lock
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
 from tests.fixtures.cli import runner
@@ -579,35 +578,3 @@ class TestDryRun:
         assert plan["probe_failed"] is True
         assert plan["reason"] == "unreachable"
         assert plan["detail"] == "unreachable: timed out"
-
-
-class TestSetupAuth:
-    def test_json_output_holds_the_polkit_rule(self) -> None:
-        result = runner.invoke(
-            app,
-            ["disks", "setup-auth", "-c", "config.yaml", "-u", "backup", "-o", "json"],
-        )
-        assert result.exit_code == 0, result.output
-        [rule] = json.loads(result.output)["rules"]
-        assert rule["path"] == "/etc/polkit-1/rules.d/50-nbkp.rules"
-        assert 'subject.user == "backup"' in rule["content"]
-
-    def test_defaults_to_current_user(self) -> None:
-        result = runner.invoke(
-            app,
-            ["disks", "setup-auth", "-c", "config.yaml"],
-            obj=fake_runtime(local_user="alice"),
-        )
-        assert 'subject.user == "alice"' in result.output
-
-    def test_stdout_holds_only_the_rule_file(self) -> None:
-        """Regression: `#` header lines on stdout made a redirected file invalid."""
-        result = runner.invoke(
-            app,
-            ["disks", "setup-auth", "-c", "config.yaml", "-u", "backup"],
-        )
-        assert result.exit_code == 0, result.output
-        assert result.stdout.rstrip("\n") == generate_polkit_rules("backup").rstrip(
-            "\n",
-        )
-        assert "Install to: /etc/polkit-1/rules.d/50-nbkp.rules" in result.stderr

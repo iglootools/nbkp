@@ -103,7 +103,6 @@ class TestNewestSnapshotGathering:
             _INVALID_DST,
             btrfs_config(),
             {},
-            "alice",
             run=run,
         )
         assert facts.newest_snapshots == {"ep-dst": mac_newest}
@@ -119,7 +118,6 @@ class TestNewestSnapshotGathering:
             _INVALID_DST,
             btrfs_config(),
             {},
-            "alice",
             run=run,
         )
         assert facts.newest_snapshots == {"ep-dst": None}
@@ -133,7 +131,6 @@ class TestNewestSnapshotGathering:
             _INVALID_DST,
             btrfs_config(),
             {},
-            "alice",
             run=run,
         )
         assert facts.newest_snapshots == {}
@@ -144,7 +141,6 @@ class TestNewestSnapshotGathering:
             _INVALID_DST,
             btrfs_config(),
             {},
-            "alice",
             run=run,
         )
         assert facts.newest_snapshots == {}
@@ -156,7 +152,6 @@ class TestNewestSnapshotGathering:
             issues,
             btrfs_config(),
             {},
-            "alice",
             run=run,
         )
         assert facts.newest_snapshots == {}

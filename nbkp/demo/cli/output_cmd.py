@@ -187,7 +187,6 @@ def _print_troubleshoot(runtime: Runtime) -> None:
         issues,
         config,
         ctx.resolved_endpoints,
-        ctx.local_user,
         run=runtime.run,
     )
     _print_sample(

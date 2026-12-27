@@ -324,8 +324,8 @@ prefetch passphrases → unlock → mount → … syncs … → unmount → lock
   drive that was already open stays open, unless the volume says
   `umount: always`.
 
-On Linux hosts this goes through udisks2, authorized by a single polkit rule. On
-macOS it goes through `diskutil`, which needs no authorization. Mechanics,
+On Linux hosts this goes through udisks2, authorized by one polkit rule on each.
+On macOS it goes through `diskutil`, which needs no authorization. Mechanics,
 authorization, and the reasons behind each choice:
 [Volume Mount Management](./internals.md#volume-mount-management).
 
