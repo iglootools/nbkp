@@ -16,47 +16,72 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from textwrap import dedent
 
-from nbkp.config import UdisksMountConfig
+from nbkp.config import UdisksMountConfig, Volume
 
 POLKIT_RULES_PATH = "/etc/polkit-1/rules.d/50-nbkp.rules"
 
-# The udisks polkit actions nbkp needs. Why each one, and why the mount and
-# unlock halves stay symmetric: see "Why polkit-only" in docs/internals.md.
+# What any volume needs. Why each one, and why the mount and unlock halves stay
+# symmetric: see "Why polkit-only" in docs/internals.md.
 UDISKS_ACTIONS = [
     "org.freedesktop.udisks2.filesystem-mount",
     "org.freedesktop.udisks2.filesystem-mount-system",
     "org.freedesktop.udisks2.filesystem-mount-other-seat",
-    "org.freedesktop.udisks2.filesystem-fstab",
     "org.freedesktop.udisks2.filesystem-unmount-others",
-    "org.freedesktop.udisks2.encrypted-unlock",
-    "org.freedesktop.udisks2.encrypted-unlock-system",
-    "org.freedesktop.udisks2.encrypted-unlock-other-seat",
-    "org.freedesktop.udisks2.encrypted-unlock-crypttab",
-    "org.freedesktop.udisks2.encrypted-lock-others",
 ]
 
 
 class UdisksFeature(StrEnum):
-    """What a volume uses of udisks that takes more permissions than a drive does."""
+    """What a volume uses of udisks that takes more permissions than mounting does."""
 
+    FIXED_PATH = auto()
+    ENCRYPTION = auto()
     DISK_IMAGE = auto()
     LVM = auto()
 
 
 FEATURE_ACTIONS: Mapping[UdisksFeature, tuple[str, ...]] = {
+    # The path is that of its fstab entry.
+    UdisksFeature.FIXED_PATH: ("org.freedesktop.udisks2.filesystem-fstab",),
+    UdisksFeature.ENCRYPTION: (
+        "org.freedesktop.udisks2.encrypted-unlock",
+        "org.freedesktop.udisks2.encrypted-unlock-system",
+        "org.freedesktop.udisks2.encrypted-unlock-other-seat",
+        "org.freedesktop.udisks2.encrypted-unlock-crypttab",
+        "org.freedesktop.udisks2.encrypted-lock-others",
+    ),
     UdisksFeature.DISK_IMAGE: (
         "org.freedesktop.udisks2.loop-setup",
         "org.freedesktop.udisks2.loop-delete-others",
     ),
-    # The only action udisks has for LVM: it also allows creating and removing any
-    # logical volume of the host.
-    UdisksFeature.LVM: ("org.freedesktop.udisks2.lvm2.manage-lvm",),
 }
+"""The actions each feature needs, whatever they are asked for."""
+
+# udisks has a single action for LVM, which also covers creating and deleting any
+# logical volume. The message it would show tells what is asked for. It has not
+# changed since udisks 2.9, and polkit gets it untranslated.
+_LVM_CONDITION = """\
+    // Opens and closes logical volumes. Does not create, resize or delete them.
+    if (action.id == "org.freedesktop.udisks2.lvm2.manage-lvm" &&
+        ["Authentication is required to activate a logical volume",
+         "Authentication is required to deactivate a logical volume"
+        ].indexOf(action.lookup("polkit.message")) > -1) {
+        return polkit.Result.YES;
+    }
+"""
 
 
-def features_of(mount: UdisksMountConfig) -> frozenset[UdisksFeature]:
-    """Return what *mount* uses of udisks beyond mounting a drive."""
+def features_of(volume: Volume) -> frozenset[UdisksFeature] | None:
+    """
+    Return what *volume* uses of udisks beyond mounting a drive.
+
+    ``None`` when udisks does not mount it.
+    """
+    mount = volume.mount
+    if not isinstance(mount, UdisksMountConfig):
+        return None
     uses = {
+        UdisksFeature.FIXED_PATH: volume.path is not None,
+        UdisksFeature.ENCRYPTION: mount.encryption is not None,
         UdisksFeature.DISK_IMAGE: mount.image is not None,
         UdisksFeature.LVM: mount.logical_volume is not None,
     }
@@ -99,16 +124,28 @@ def generate_polkit_rules(grants: Mapping[str, Collection[UdisksFeature]]) -> st
 def _rule_for(user: str, features: Collection[UdisksFeature]) -> str:
     actions = [
         *UDISKS_ACTIONS,
-        *(a for f in UdisksFeature if f in features for a in FEATURE_ACTIONS[f]),
+        *(
+            a
+            for f in UdisksFeature
+            if f in features
+            for a in FEATURE_ACTIONS.get(f, ())
+        ),
     ]
     # Indented by hand: dedent would trip over the lines of the list.
     listed = json.dumps(actions, indent=8).removesuffix("]") + "    ]"
     return (
         "polkit.addRule(function(action, subject) {\n"
+        f"    if (subject.user != {json.dumps(user)}) {{\n"
+        "        return polkit.Result.NOT_HANDLED;\n"
+        "    }\n"
+        "    // Those in -others are to close what another user opened, which"
+        " `umount: always`\n"
+        "    // and `nbkp disks umount` do.\n"
         f"    var actions = {listed};\n"
-        f"    if (subject.user == {json.dumps(user)} &&\n"
-        "        actions.indexOf(action.id) > -1) {\n"
+        "    if (actions.indexOf(action.id) > -1) {\n"
         "        return polkit.Result.YES;\n"
         "    }\n"
+        + (_LVM_CONDITION if UdisksFeature.LVM in features else "")
+        + "    return polkit.Result.NOT_HANDLED;\n"
         "});\n"
     )

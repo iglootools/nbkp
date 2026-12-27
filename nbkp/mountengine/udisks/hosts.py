@@ -87,7 +87,7 @@ def udisks_hosts(
     used = [
         (volume, features)
         for volume in config.volumes.values()
-        if (features := _features(volume)) is not None
+        if (features := features_of(volume)) is not None
     ]
     groups = reduce(
         _add_to_groups,
@@ -127,15 +127,6 @@ def udisks_hosts(
         )
 
     return [host(group) for group in groups]
-
-
-def _features(volume: Volume) -> frozenset[UdisksFeature] | None:
-    """Return what *volume* uses of udisks, ``None`` when udisks does not mount it."""
-    match volume.mount:
-        case UdisksMountConfig() as mount:
-            return features_of(mount)
-        case _:
-            return None
 
 
 def _is_veracrypt(volume: Volume) -> bool:

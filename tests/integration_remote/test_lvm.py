@@ -146,6 +146,24 @@ def test_unmounting_one_leaves_the_other(storage_endpoint: SshEndpoint) -> None:
     assert set(_state(config).values()) == {_CLOSED}
 
 
+def test_the_polkit_rule_does_not_allow_deleting_a_volume(
+    storage_endpoint: SshEndpoint,
+    config: Config,
+) -> None:
+    """Udisks has one permission for all of LVM, which the rule has to narrow."""
+    [*call, _, signature, count, option, kind, value] = build_deactivate_command(
+        LogicalVolumeDevice(_GROUP, "my-docs"),
+    )
+    with managed_mount(config, resolve_all_endpoints(config), _passphrase):
+        result = ssh_run(
+            storage_endpoint,
+            [*call, "Delete", signature, count, option, kind, value],
+            check=False,
+        )
+    assert result.returncode != 0
+    assert "Not authorized" in result.stderr
+
+
 def test_an_inactive_volume_is_activated(
     storage_endpoint: SshEndpoint,
     config: Config,
