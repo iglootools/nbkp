@@ -692,6 +692,7 @@ volumes itself, so there an engine of their own runs VeraCrypt.
 | A volume in a file | yes: `image` | yes: `image` |
 | A partition of a drive | yes: `partition-uuid` | no |
 | A partition of a disk image | yes: `image` and `partition-uuid` | no |
+| Several partitions inside the volume | no | yes: `volume-uuid` |
 | The password | `passphrase-id`, in `encryption` | `passphrase-id`, in `mount` |
 | The PIM, if any | `pim`, in `encryption` | `pim`, in `mount` |
 | How to set it up | [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux) | [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos) |
@@ -706,7 +707,7 @@ has both.
 | Not supported | Where | Why |
 |---|---|---|
 | A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
-| Several partitions inside one volume | both | On Linux, only root can open them. Create a volume on each partition instead: [several partitions](#several-partitions) |
+| Several partitions inside one volume | Linux | Only root can open them there. Create a volume on each partition instead: [several partitions](#several-partitions) |
 | Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
 | The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
 | Argon2id as the hash algorithm | Linux | udisks relies on cryptsetup, and no released version of it knows this algorithm. [Change it to SHA-512](#veracrypt-volumes-on-linux) |
@@ -1196,6 +1197,49 @@ A `.sparseimage` works only without encryption. Convert an encrypted one with
 `hdiutil convert old.sparseimage -format UDSB -o new.sparsebundle`, which asks
 for the passphrase of the old one. Add `-encryption` to encrypt the new one.
 
+#### Several volumes in an image
+
+An image can hold several volumes: partitions, or the APFS volumes of a
+container. Add one nbkp volume for each, all with the same `image`, and each
+with its `volume-uuid`:
+
+```yaml
+volumes:
+  docs:
+    type: local
+    mount:
+      engine: disk-image
+      image: ~/Documents/archive.sparsebundle
+      passphrase-id: archive
+      volume-uuid: 6C1EFAFE-6CA7-4D55-8E35-E606D241EC03
+  photos:
+    type: local
+    mount:
+      engine: disk-image
+      image: ~/Documents/archive.sparsebundle
+      passphrase-id: archive
+      volume-uuid: 1653E897-6197-4423-BF49-60F2D8C94A77
+      volume-passphrase-id: photos
+```
+
+To read the UUIDs, attach the image, then eject it again:
+
+```bash
+diskutil image attach --noMount ~/Documents/archive.sparsebundle
+diskutil list
+diskutil info disk5s1 | grep "Volume UUID"
+diskutil eject disk4
+```
+
+- **`volume-uuid` is required when there are several.** nbkp never picks one
+  itself, and prints the UUIDs it found. It also mounts nothing when the image
+  has no volume with that UUID.
+- **`passphrase-id` opens the image, and `volume-passphrase-id` the volume in
+  it.** The second is for an APFS volume that is encrypted itself, as `photos`
+  is here. Give the ones that apply: both, either or neither.
+- **nbkp attaches the image once,** and ejects it after the last of its volumes.
+  It stays attached while anything else in it is mounted.
+
 ### An APFS volume
 
 Give the UUID of the volume, not of its drive or its container. Leave out
@@ -1214,6 +1258,9 @@ volumes:
       volume-uuid: 3F1C7A52-9D0B-4E57-8C1A-6B2E4D9F0A11
       passphrase-id: backup
 ```
+
+A drive with several volumes needs nothing more: add an nbkp volume for each,
+with its UUID.
 
 ### VeraCrypt volumes on macOS
 
@@ -1244,6 +1291,8 @@ volumes:
 - **Allow VeraCrypt to access network volumes** when macOS asks. It does so
   once, usually at the first [scheduled run](#scheduled-runs), because FUSE-T
   shows the volume to it as one. Start that first run while you are there.
+- **When the volume holds several partitions,** add an nbkp volume for each,
+  with its `volume-uuid`, as for [a disk image](#several-volumes-in-an-image).
 - **A wrong password takes about 20 seconds to fail:** VeraCrypt tries every
   algorithm it has.
 

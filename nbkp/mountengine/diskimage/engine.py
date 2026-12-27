@@ -1,33 +1,43 @@
-"""Finding, attaching and detaching a disk image."""
+"""Finding, attaching and detaching a disk image, and unlocking a volume in it."""
 
 from dataclasses import dataclass
 
 from nbkp.config import DiskImageMountConfig
 from nbkp.mountengine.macos import (
+    CloseStep,
     MacosEngine,
+    OpenStep,
     RunFn,
     TargetState,
-    read_attached_images,
+    VolumeProblem,
+    lock_apfs_step,
     same_place,
+    unlock_apfs_step,
 )
-from nbkp.mountengine.results import LifecycleFailure
+from nbkp.mountengine.macos_images import (
+    AttachedImage,
+    find_volume,
+    read_attached_images,
+)
+from nbkp.mountengine.results import LifecycleFailure, LifecycleStep
 
 
 @dataclass(frozen=True)
 class DiskImage:
     """
-    A disk image.
+    A volume of a disk image.
 
-    Attaching an encrypted one unlocks it, and detaching it locks it: neither is a step
-    of its own then.
+    Attaching an encrypted image unlocks it, and detaching it locks it: neither is a
+    step of its own then. It is one again when the volume in it is encrypted too, which
+    is unlocked after attaching the image, and locked before detaching it.
     """
 
     config: DiskImageMountConfig
 
     @property
-    def passphrase_id(self) -> str | None:
-        """Return the id of the passphrase that unlocks it, ``None`` without one."""
-        return self.config.passphrase_id
+    def encrypted(self) -> bool:
+        """Return whether its config names a passphrase."""
+        return bool(self.config.unlock_passphrase_ids)
 
     @property
     def absent(self) -> LifecycleFailure:
@@ -38,7 +48,6 @@ class DiskImage:
         """Return its state, from the list of attached images."""
         if run(["test", "-e", self.config.image]).returncode != 0:
             return TargetState(present=False)
-        encrypted = self.config.passphrase_id is not None
         attached = next(
             (
                 image
@@ -47,32 +56,69 @@ class DiskImage:
             ),
             None,
         )
-        if attached is None:
-            return (
-                TargetState(present=True, unlocked=False)
-                if encrypted
-                else TargetState(present=True, attached=False)
-            )
-        return TargetState(
-            present=True,
-            unlocked=True if encrypted else None,
-            attached=None if encrypted else True,
-            device=attached.volume,
-            closable=attached.devices[0],
-            mountpoint=attached.mountpoint,
-            image_mountpoints=attached.mountpoints,
+        return (
+            self._read_attached(attached, run)
+            if attached is not None
+            else self._detached()
         )
 
-    def open_command(self) -> list[str]:
-        """Return the command that attaches it without mounting it."""
-        return [
-            *("diskutil", "image", "attach"),
-            *("--stdinpassphrase", "--noMount", self.config.image),
-        ]
+    @property
+    def _unlocked_by_attaching(self) -> bool:
+        return (
+            self.config.passphrase_id is not None
+            and self.config.volume_passphrase_id is None
+        )
 
-    def close_command(self, closable: str) -> list[str]:
-        """Return the command that detaches it."""
-        return ["diskutil", "eject", closable]
+    def _detached(self) -> TargetState:
+        by_attaching = self._unlocked_by_attaching
+        return TargetState(
+            present=True,
+            unlocked=False if self.encrypted else None,
+            attached=None if by_attaching else False,
+            opening=OpenStep(
+                LifecycleStep.UNLOCK if by_attaching else LifecycleStep.ATTACH,
+                [
+                    *("diskutil", "image", "attach"),
+                    *("--stdinpassphrase", "--noMount", self.config.image),
+                ],
+                self.config.passphrase_id,
+            ),
+        )
+
+    def _read_attached(self, image: AttachedImage, run: RunFn) -> TargetState:
+        found = find_volume(image, self.config.image, self.config.volume_uuid, run)
+        problem = found if isinstance(found, VolumeProblem) else None
+        volume = None if isinstance(found, VolumeProblem) else found
+        # Locked also when the config says nothing of an encryption.
+        locked = volume is not None and volume.locked
+        by_attaching = self._unlocked_by_attaching and not locked
+        nested = self.config.volume_passphrase_id is not None
+        device = volume.device if volume is not None and not locked else None
+        detach = CloseStep(
+            LifecycleStep.LOCK if by_attaching else LifecycleStep.DETACH,
+            ["diskutil", "eject", image.devices[0]],
+            detaches_image=True,
+        )
+        return TargetState(
+            present=True,
+            unlocked=not locked if nested or locked else True if by_attaching else None,
+            attached=None if by_attaching else True,
+            device=device,
+            mountpoint=volume.mountpoint if volume is not None else None,
+            image_mountpoints=tuple(image.mountpoints.values()),
+            opening=unlock_apfs_step(
+                volume.device,
+                self.config.volume_passphrase_id,
+                "volume-passphrase-id",
+            )
+            if volume is not None and locked
+            else None,
+            closings=(
+                *((lock_apfs_step(device),) if nested and device is not None else ()),
+                detach,
+            ),
+            problem=problem,
+        )
 
 
 def disk_image_engine(config: DiskImageMountConfig) -> MacosEngine:

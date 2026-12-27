@@ -12,6 +12,7 @@ from tests.fakes import FakeCommandRunner, completed
 from tests.mountengine._macos import (
     FakeMac,
     engine_for,
+    holding,
     macos_volume,
     mount,
     plist,
@@ -44,6 +45,10 @@ _HFS = {"dev-entry": "/dev/disk9"}
 _APFS = [_HFS, {"dev-entry": "/dev/disk10"}, {"dev-entry": "/dev/disk10s1"}]
 
 
+_HOLDS_HFS = {"/dev/disk9": {"VolumeUUID": "A"}}
+_HOLDS_APFS = {"/dev/disk10s1": {"VolumeUUID": "B"}}
+
+
 def _volume(pim: int | None = None) -> LocalVolume:
     return macos_volume(
         VeraCryptMountConfig(image=_IMAGE, passphrase_id="photos", pim=pim),
@@ -55,10 +60,11 @@ def _mac(
         subprocess.CompletedProcess[str],
         subprocess.CompletedProcess[str],
     ],
+    volumes: dict[str, dict[str, str]] = _HOLDS_HFS,
 ) -> FakeMac:
     """Build a Mac in *states*, one read after the other: listed, then attached."""
     return FakeMac(
-        FakeCommandRunner()
+        holding(volumes)
         .on(*_TEXT, "--list", returns=[listed for listed, _ in states])
         .on("hdiutil", returns=[attached for _, attached in states]),
     )
@@ -102,6 +108,7 @@ class TestMount:
             _CLOSED,
             (_listed(), _attached(*_APFS)),
             (_listed("/dev/disk10s1"), _attached(*_APFS[:2], mounted)),
+            volumes=_HOLDS_APFS,
         )
 
         result, _ = mount(_volume(), mac)

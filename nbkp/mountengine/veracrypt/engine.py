@@ -7,13 +7,16 @@ from dataclasses import dataclass
 from nbkp.config import VeraCryptMountConfig
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.macos import (
+    CloseStep,
     MacosEngine,
+    OpenStep,
     RunFn,
     TargetState,
-    read_attached_images,
+    VolumeProblem,
     same_place,
 )
-from nbkp.mountengine.results import LifecycleFailure
+from nbkp.mountengine.macos_images import find_volume, read_attached_images
+from nbkp.mountengine.results import LifecycleFailure, LifecycleStep
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
 
 _COMMAND = [VERACRYPT, "--text", "--non-interactive"]
@@ -40,9 +43,9 @@ class VeraCryptVolume:
     config: VeraCryptMountConfig
 
     @property
-    def passphrase_id(self) -> str | None:
-        """Return the id of the password that unlocks it."""
-        return self.config.passphrase_id
+    def encrypted(self) -> bool:
+        """Return whether its config names a password, as it always does."""
+        return True
 
     @property
     def absent(self) -> LifecycleFailure:
@@ -64,14 +67,30 @@ class VeraCryptVolume:
             raise _unreadable(listed)
         device = self._device_in(listed.stdout)
         if device is None:
-            return TargetState(present=True, unlocked=False)
+            return TargetState(present=True, unlocked=False, opening=self._open_step())
         attached = next((i for i in images if device in i.devices), None)
+        found = (
+            find_volume(attached, self.config.image, self.config.volume_uuid, run)
+            if attached is not None
+            else None
+        )
+        volume = None if isinstance(found, VolumeProblem) else found
         return TargetState(
             present=True,
             unlocked=True,
-            device=attached.volume if attached is not None else None,
-            closable=self.config.image,
-            mountpoint=attached.mountpoint if attached is not None else None,
+            device=volume.device if volume is not None else None,
+            mountpoint=volume.mountpoint if volume is not None else None,
+            image_mountpoints=tuple(attached.mountpoints.values())
+            if attached is not None
+            else (),
+            closings=(
+                CloseStep(
+                    LifecycleStep.LOCK,
+                    [*_COMMAND, "--dismount", self.config.image],
+                    detaches_image=True,
+                ),
+            ),
+            problem=found if isinstance(found, VolumeProblem) else None,
         )
 
     def _device_in(self, listed: str) -> str | None:
@@ -86,16 +105,16 @@ class VeraCryptVolume:
             None,
         )
 
-    def open_command(self) -> list[str]:
-        """Return the command that opens it without mounting it."""
-        return [
-            *(*_COMMAND, "--stdin", "--filesystem=none"),
-            *(*build_open_options(self.config.pim), "--mount", self.config.image),
-        ]
-
-    def close_command(self, closable: str) -> list[str]:
-        """Return the command that closes it."""
-        return [*_COMMAND, "--dismount", closable]
+    def _open_step(self) -> OpenStep:
+        return OpenStep(
+            LifecycleStep.UNLOCK,
+            [
+                *(*_COMMAND, "--stdin", "--filesystem=none"),
+                *build_open_options(self.config.pim),
+                *("--mount", self.config.image),
+            ],
+            self.config.passphrase_id,
+        )
 
 
 def build_open_options(pim: int | None) -> list[str]:

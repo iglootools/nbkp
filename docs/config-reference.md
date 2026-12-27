@@ -179,7 +179,9 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"disk-image"` | `"disk-image"` | Mounts a disk image, on macOS |
 | `image` | string | **required** | Absolute path to the image: a `.dmg` or a `.sparsebundle`, or a `.sparseimage` that is not encrypted. `~` is expanded to the user's home directory. |
-| `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted images. |
+| `passphrase-id` | string | `null` | Credential lookup key for the passphrase of the image. Omit for unencrypted images. |
+| `volume-uuid` | string | `null` | UUID of the volume, from `diskutil info`. Required when the image holds several. |
+| `volume-passphrase-id` | string | `null` | Credential lookup key for the passphrase of the volume in the image, when that is an encrypted APFS volume. The image can be encrypted or not. |
 
 #### `mount` with `engine: veracrypt`
 
@@ -190,6 +192,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `image` | string | **required** | Absolute path to the file that is the volume. `~` is expanded to the user's home directory. |
 | `passphrase-id` | string | **required** | Credential lookup key for the password |
 | `pim` | integer (>= 1, <= 2147468) | `null` | The PIM the volume was created with. Omit it when none was given: VeraCrypt then used its default. |
+| `volume-uuid` | string | `null` | UUID of the volume, from `diskutil info`. Required when the image holds several. |
 
 #### `encryption` — LUKS Encryption Config
 

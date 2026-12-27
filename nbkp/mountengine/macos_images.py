@@ -1,0 +1,137 @@
+"""
+The disk images that macOS has attached, and the volumes they hold.
+
+macOS sees an open VeraCrypt volume as one of them.
+"""
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from nbkp.mountengine.macos import RunFn, VolumeProblem, read_plist
+from nbkp.mountengine.results import ImageVolume, LifecycleFailure, MountFailureKind
+
+
+@dataclass(frozen=True)
+class AttachedImage:
+    """A disk image that macOS has attached, whoever attached it."""
+
+    path: str
+    devices: tuple[str, ...]
+    """The disk of the image, then its partitions and what they hold."""
+    mountpoints: Mapping[str, str]
+    """Where what it holds is mounted, by device."""
+
+
+@dataclass(frozen=True)
+class AttachedVolume:
+    """A volume in an attached image."""
+
+    device: str
+    """What ``diskutil`` mounts and unmounts."""
+    uuid: str | None
+    name: str
+    locked: bool
+    mountpoint: str | None = None
+
+
+def read_attached_images(run: RunFn) -> list[AttachedImage]:
+    """
+    Return the disk images that are attached.
+
+    Never from ``diskutil image info``, which opens the image it describes, and so asks
+    for its passphrase in a dialog. Raises :class:`DeviceProbeError` when they cannot be
+    read.
+    """
+    listed = read_plist(["hdiutil", "info", "-plist"], run)
+    # An entity has no device while its image is being attached or detached, which
+    # another program may be doing at any time.
+    entities_by_path = {
+        image["image-path"]: [
+            entity
+            for entity in image.get("system-entities", [])
+            if entity.get("dev-entry")
+        ]
+        for image in listed.get("images", [])
+        if image.get("image-path")
+    }
+    return [
+        AttachedImage(
+            path=path,
+            devices=tuple(e["dev-entry"] for e in entities),
+            mountpoints={
+                e["dev-entry"]: e["mount-point"]
+                for e in entities
+                if e.get("mount-point")
+            },
+        )
+        for path, entities in entities_by_path.items()
+        if entities
+    ]
+
+
+def find_volume(
+    image: AttachedImage,
+    path: str,
+    uuid: str | None,
+    run: RunFn,
+) -> AttachedVolume | VolumeProblem:
+    """
+    Return the volume *uuid* of the image at *path*, or its only one without a UUID.
+
+    Raises :class:`DeviceProbeError` when they cannot be read.
+    """
+    volumes = _read_volumes(image, run)
+    named = [v for v in volumes if uuid is None or _same_uuid(v.uuid, uuid)]
+    held = tuple(ImageVolume(name=v.name, uuid=v.uuid) for v in volumes)
+    match named:
+        case [volume]:
+            return volume
+        case [] if uuid is None:
+            # Never formatted, or in a way macOS cannot read: mounting it says so.
+            return AttachedVolume(image.devices[-1], uuid=None, name="", locked=False)
+        case []:
+            return VolumeProblem(
+                MountFailureKind.IMAGE_MISMATCH,
+                LifecycleFailure(
+                    image=path,
+                    device_uuid=uuid,
+                    other_device=_read_info(str(uuid), run).get("DeviceNode"),
+                    image_volumes=held,
+                ),
+            )
+        case _:
+            return VolumeProblem(
+                MountFailureKind.VOLUME_UUID_MISSING,
+                LifecycleFailure(image=path, image_volumes=held),
+            )
+
+
+def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
+    infos = [(device, _read_info(device, run)) for device in image.devices]
+    # The disk, its partition table, an EFI partition and an APFS container have
+    # neither. What is mounted is a volume, also when diskutil fails to describe it.
+    # By device and not by UUID, which a copy of the image has too.
+    return [
+        AttachedVolume(
+            device=device,
+            uuid=info.get("VolumeUUID"),
+            name=str(info.get("VolumeName") or ""),
+            locked=info.get("Locked") is True,
+            mountpoint=image.mountpoints.get(device),
+        )
+        for device, info in infos
+        if info.get("VolumeUUID")
+        or info.get("FilesystemType")
+        or device in image.mountpoints
+    ]
+
+
+def _read_info(device: str, run: RunFn) -> dict[str, Any]:
+    """Return what ``diskutil`` says of *device*, which is no volume if it is gone."""
+    info = read_plist(["diskutil", "info", "-plist", device], run)
+    return {} if info.get("Error") else info
+
+
+def _same_uuid(one: str | None, other: str) -> bool:
+    return one is not None and one.lower() == other.lower()

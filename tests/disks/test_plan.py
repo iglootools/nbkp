@@ -278,6 +278,21 @@ class TestSharedImage:
 
         return _config(volume("one", 1), volume("two", 2))
 
+    def _on_mac(self) -> Config:
+        return _config(
+            *(
+                LocalVolume(
+                    slug=slug,
+                    mount=DiskImageMountConfig(
+                        image="/srv/docs.img",
+                        passphrase_id="docs",
+                        volume_uuid=f"00000000-0000-0000-0000-00000000000{number}",
+                    ),
+                )
+                for number, slug in enumerate(("one", "two"))
+            ),
+        )
+
     def _mounted(self, slug: str, *, attached: bool | None) -> MountCapabilities:
         return MountCapabilities(
             device_present=True,
@@ -292,6 +307,16 @@ class TestSharedImage:
         state = MountCapabilities(device_present=True, attached=False, mounted=False)
         plans = _plan(self._config(), {"one": state, "two": state}, mounting=True)
         assert [p.actions for p in plans] == [(_ATTACH, _MOUNT), (_MOUNT,)]
+
+    def test_an_encrypted_one_on_macos_is_unlocked_once(self) -> None:
+        states = {"one": _LOCKED, "two": _LOCKED}
+        plans = _plan(self._on_mac(), dict(states), mounting=True)
+        assert [p.actions for p in plans] == [(_UNLOCK, _MOUNT), (_MOUNT,)]
+
+    def test_an_encrypted_one_on_macos_is_locked_with_the_last_volume(self) -> None:
+        states = {s: self._mounted(s, attached=None) for s in ("one", "two")}
+        plans = _plan(self._on_mac(), dict(states), mounting=False)
+        assert [p.actions for p in plans] == [(_UNMOUNT,), (_UNMOUNT, _LOCK)]
 
     def test_is_detached_with_the_last_volume(self) -> None:
         states = {s: self._mounted(s, attached=True) for s in ("one", "two")}

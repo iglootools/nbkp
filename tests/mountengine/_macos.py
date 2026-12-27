@@ -63,6 +63,24 @@ def plist(content: Mapping[str, object]) -> subprocess.CompletedProcess[str]:
     return completed(stdout=plistlib.dumps(dict(content)).decode())
 
 
+def holding(
+    volumes: Mapping[str, Mapping[str, object] | list[Mapping[str, object]]],
+) -> FakeCommandRunner:
+    """
+    Build a Mac on which ``diskutil`` describes *volumes*, and no other device.
+
+    A list describes a volume that changes, one read after the other.
+    """
+    commands = FakeCommandRunner()
+    for device, info in volumes.items():
+        states = info if isinstance(info, list) else [info]
+        commands.on(
+            *("diskutil", "info", "-plist", device),
+            returns=[plist(state) for state in states],
+        )
+    return commands.on("diskutil", "info", returns=plist({}))
+
+
 def macos_volume(
     mount: ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig,
     path: str | None = None,

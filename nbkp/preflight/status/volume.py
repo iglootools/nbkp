@@ -38,6 +38,8 @@ class VolumeErrorKind(enum.StrEnum):
     ATTACH_FAILED = enum.auto()
     # Its disk image does not hold the configured UUID
     IMAGE_MISMATCH = enum.auto()
+    # Its disk image holds several volumes, and its config does not say which
+    VOLUME_UUID_MISSING = enum.auto()
     UNLOCK_FAILED = enum.auto()
     MOUNT_FAILED = enum.auto()
     # Encrypted, but its config names no passphrase
@@ -221,6 +223,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.ATTACH_FAILED
         case MountFailureKind.IMAGE_MISMATCH:
             return VolumeErrorKind.IMAGE_MISMATCH
+        case MountFailureKind.VOLUME_UUID_MISSING:
+            return VolumeErrorKind.VOLUME_UUID_MISSING
         case MountFailureKind.UNLOCK_FAILED:
             return VolumeErrorKind.UNLOCK_FAILED
         case MountFailureKind.MOUNT_FAILED | MountFailureKind.PROBE_FAILED:

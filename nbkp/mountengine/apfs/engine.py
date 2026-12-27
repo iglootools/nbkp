@@ -4,7 +4,14 @@ from dataclasses import dataclass
 
 from nbkp.config import ApfsMountConfig
 from nbkp.mountengine.errors import DeviceProbeError
-from nbkp.mountengine.macos import MacosEngine, RunFn, TargetState, read_plist
+from nbkp.mountengine.macos import (
+    MacosEngine,
+    RunFn,
+    TargetState,
+    lock_apfs_step,
+    read_plist,
+    unlock_apfs_step,
+)
 from nbkp.mountengine.results import LifecycleFailure
 
 _INFO = "diskutil info"
@@ -20,9 +27,9 @@ class ApfsVolume:
     config: ApfsMountConfig
 
     @property
-    def passphrase_id(self) -> str | None:
-        """Return the id of the passphrase that unlocks it, ``None`` without one."""
-        return self.config.passphrase_id
+    def encrypted(self) -> bool:
+        """Return whether its config names a passphrase."""
+        return self.config.passphrase_id is not None
 
     @property
     def absent(self) -> LifecycleFailure:
@@ -38,28 +45,21 @@ class ApfsVolume:
                 return TargetState(present=False)
             raise DeviceProbeError(command=_INFO, returncode=1, stderr=message)
         locked = info.get("Locked") is True
-        encrypted = self.config.passphrase_id is not None
         device = None if locked else str(info["DeviceIdentifier"])
         return TargetState(
             present=True,
             # Locked also when the config says nothing of an encryption.
-            unlocked=not locked if encrypted or locked else None,
+            unlocked=not locked if self.encrypted or locked else None,
             device=device,
-            closable=device if encrypted else None,
             # Empty when it is not mounted.
             mountpoint=str(info.get("MountPoint") or "") or None,
+            opening=unlock_apfs_step(self.config.volume_uuid, self.config.passphrase_id)
+            if locked
+            else None,
+            closings=(lock_apfs_step(device),)
+            if self.encrypted and device is not None
+            else (),
         )
-
-    def open_command(self) -> list[str]:
-        """Return the command that unlocks it without mounting it."""
-        return [
-            *("diskutil", "apfs", "unlockVolume", self.config.volume_uuid),
-            *("-stdinpassphrase", "-nomount"),
-        ]
-
-    def close_command(self, closable: str) -> list[str]:
-        """Return the command that locks it."""
-        return ["diskutil", "apfs", "lockVolume", closable]
 
 
 def apfs_engine(config: ApfsMountConfig) -> MacosEngine:

@@ -496,6 +496,63 @@ IMAGE_ATTACH_FAILED = _unmounted_volume_scenario(
     VolumeErrorKind.ATTACH_FAILED,
 )
 
+
+def _shared_image(
+    slug: str,
+    volume_uuid: str | None = None,
+    volume_passphrase_id: str | None = None,
+) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        mount=DiskImageMountConfig(
+            image=f"/Users/user/Images/{slug}.dmg",
+            volume_uuid=volume_uuid,
+            volume_passphrase_id=volume_passphrase_id,
+        ),
+    )
+
+
+# An image with several partitions, and a config that does not say which.
+IMAGE_VOLUME_UUID_MISSING = _unmounted_volume_scenario(
+    "image-no-volume-uuid",
+    _shared_image("image-no-volume-uuid"),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/several", MountFailureKind.VOLUME_UUID_MISSING),
+    VolumeErrorKind.VOLUME_UUID_MISSING,
+)
+
+IMAGE_VOLUME_MISMATCH = _unmounted_volume_scenario(
+    "image-volume-mismatch",
+    _shared_image(
+        "image-volume-mismatch",
+        volume_uuid="cccccccc-dddd-eeee-ffff-222222222222",
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _failed_mount_caps("/Volumes/mismatch", MountFailureKind.IMAGE_MISMATCH),
+    VolumeErrorKind.IMAGE_MISMATCH,
+)
+
+# The image was attached, but not the encrypted volume in it unlocked.
+IMAGE_VOLUME_UNLOCK_FAILED = _unmounted_volume_scenario(
+    "image-volume-unlock-failed",
+    _shared_image(
+        "image-volume-unlock-failed",
+        volume_passphrase_id="inner",  # noqa: S106 -- an id, not a passphrase
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=True,
+            attached=True,
+            unlocked=False,
+            mounted=False,
+            mount_failure_reason=MountFailureKind.UNLOCK_FAILED,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.UNLOCK_FAILED,
+)
+
 # Encrypted, although its config names no passphrase.
 APFS_PASSPHRASE_ID_MISSING = _unmounted_volume_scenario(
     "apfs-no-passphrase-id",

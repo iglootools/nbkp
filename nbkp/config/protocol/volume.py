@@ -188,9 +188,9 @@ class UdisksMountConfig(BaseMountConfig):
         return self
 
     @property
-    def unlock_passphrase_id(self) -> str | None:
-        """Return the id of the passphrase that unlocks it, ``None`` without one."""
-        return self.encryption.passphrase_id if self.encryption is not None else None
+    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+        """Return the ids of the passphrases that unlock it, none without encryption."""
+        return (self.encryption.passphrase_id,) if self.encryption is not None else ()
 
 
 class ApfsMountConfig(BaseMountConfig):
@@ -214,9 +214,14 @@ class ApfsMountConfig(BaseMountConfig):
     )
 
     @property
-    def unlock_passphrase_id(self) -> str | None:
-        """Return the id of the passphrase that unlocks it, ``None`` without one."""
-        return self.passphrase_id
+    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+        """Return the ids of the passphrases that unlock it, none without encryption."""
+        return (self.passphrase_id,) if self.passphrase_id is not None else ()
+
+
+_IMAGE_VOLUME_UUID = (
+    "UUID of the volume, from `diskutil info`. Required when the image holds several."
+)
 
 
 class DiskImageMountConfig(BaseMountConfig):
@@ -239,14 +244,29 @@ class DiskImageMountConfig(BaseMountConfig):
         default=None,
         min_length=1,
         description=(
-            "Credential lookup key for the passphrase. Omit for unencrypted images."
+            "Credential lookup key for the passphrase of the image. Omit for"
+            " unencrypted images."
+        ),
+    )
+    volume_uuid: str | None = Field(
+        default=None,
+        pattern=_UUID_PATTERN,
+        description=_IMAGE_VOLUME_UUID,
+    )
+    volume_passphrase_id: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Credential lookup key for the passphrase of the volume in the image, when"
+            " that is an encrypted APFS volume. The image can be encrypted or not."
         ),
     )
 
     @property
-    def unlock_passphrase_id(self) -> str | None:
-        """Return the id of the passphrase that unlocks it, ``None`` without one."""
-        return self.passphrase_id
+    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+        """Return the ids of the passphrases that unlock it, none without encryption."""
+        ids = (self.passphrase_id, self.volume_passphrase_id)
+        return tuple(i for i in ids if i is not None)
 
     @model_validator(mode="after")
     def _require_supported_image(self) -> Self:
@@ -280,11 +300,16 @@ class VeraCryptMountConfig(BaseMountConfig):
         description="Credential lookup key for the password",
     )
     pim: int | None = Field(default=None, ge=1, le=_MAX_PIM, description=_PIM)
+    volume_uuid: str | None = Field(
+        default=None,
+        pattern=_UUID_PATTERN,
+        description=_IMAGE_VOLUME_UUID,
+    )
 
     @property
-    def unlock_passphrase_id(self) -> str | None:
-        """Return the id of the password that unlocks it."""
-        return self.passphrase_id
+    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+        """Return the ids of the passwords that unlock it: always one."""
+        return (self.passphrase_id,)
 
 
 type MountEngineName = Literal["udisks", "apfs", "disk-image", "veracrypt"]
@@ -484,10 +509,8 @@ def volume_uuid_of(mount: MountConfig) -> str | None:
     match mount:
         case UdisksMountConfig():
             return mount.device_uuid or mount.partition_uuid
-        case ApfsMountConfig():
+        case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             return mount.volume_uuid
-        case DiskImageMountConfig() | VeraCryptMountConfig():
-            return None
 
 
 def image_location(volume: Volume) -> ImageLocation | None:
