@@ -86,8 +86,8 @@ def container_device(
     """
     Return the device that holds the volume, plugged in or not.
 
-    A VeraCrypt volume in an image is only found by the device it is attached to: the
-    first of *loops*, or ``None`` without any.
+    An image that is a VeraCrypt volume is only found by the device it is attached to:
+    the first of *loops*, or ``None`` without any.
     """
     match mount:
         case UdisksMountConfig(device_uuid=str() as uuid):
@@ -115,7 +115,7 @@ def find_container(
     state = read_image_state(
         volume,
         mount.image,
-        mount.device_uuid,
+        container_device(mount),
         resolved_endpoints,
         run=run,
     )

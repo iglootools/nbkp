@@ -91,6 +91,7 @@ class TestVeraCryptOnUdisks:
             {"image": "/srv/backup.hc"},
             {"partition-uuid": _UUID},
             {"partition-uuid": "a3afac02-02"},
+            {"image": "/srv/drive.img", "partition-uuid": _UUID},
         ],
     )
     def test_is_found_by_its_image_or_its_partition(
@@ -112,11 +113,6 @@ class TestVeraCryptOnUdisks:
         ("where", "encryption", "error"),
         [
             ({}, "veracrypt", ConfigValidationErrorKind.VERACRYPT_LOCATION),
-            (
-                {"image": "/srv/b.hc", "partition-uuid": _UUID},
-                "veracrypt",
-                ConfigValidationErrorKind.VERACRYPT_LOCATION,
-            ),
             (
                 {"image": "/srv/b.hc", "device-uuid": _UUID},
                 "veracrypt",
@@ -374,3 +370,43 @@ def test_a_remote_volume_refuses_the_engines_of_macos(engine: str) -> None:
     assert _error_types(excinfo.value) == {
         ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
     }
+
+
+class TestSameImage:
+    """Several volumes in one disk image."""
+
+    _OTHER_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b7"
+
+    def _config(self, *mounts: UdisksMountConfig | VeraCryptMountConfig) -> Config:
+        return Config(
+            volumes={
+                f"vol-{n}": LocalVolume(slug=f"vol-{n}", mount=mount)
+                for n, mount in enumerate(mounts)
+            },
+        )
+
+    def test_each_has_a_uuid_of_its_own(self) -> None:
+        config = self._config(
+            UdisksMountConfig(image="/srv/a.img", device_uuid=_UUID),
+            UdisksMountConfig(image="/srv/a.img", device_uuid=self._OTHER_UUID),
+            UdisksMountConfig(image="/srv/copy.img", device_uuid=_UUID),
+        )
+        assert len(config.volumes) == 3
+
+    def test_the_same_volume_twice_is_refused(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            self._config(
+                UdisksMountConfig(image="/srv/a.img", device_uuid=_UUID),
+                UdisksMountConfig(image="/srv/a.img", device_uuid=_UUID.upper()),
+            )
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+        }
+
+    def test_an_image_that_is_one_volume_is_not_shared(self) -> None:
+        whole = VeraCryptMountConfig(image="/srv/a.hc", passphrase_id="vc")
+        with pytest.raises(ValidationError) as excinfo:
+            self._config(whole, whole)
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+        }

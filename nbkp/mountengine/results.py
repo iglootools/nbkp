@@ -97,7 +97,7 @@ class LifecycleFailure:
     """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
     configured UUID (``IMAGE_MISMATCH``)."""
     other_device: str | None = None
-    """The device that has the UUID instead, if any (``IMAGE_MISMATCH``)."""
+    """The device that has that UUID instead, if any (``IMAGE_MISMATCH``)."""
     mounted_at: str | None = None
     """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
     timed_out: bool | None = None

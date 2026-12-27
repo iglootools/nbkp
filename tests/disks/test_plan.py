@@ -268,15 +268,11 @@ class TestPlanLifecycle:
 class TestSharedImage:
     """Two volumes in the same disk image."""
 
-    def _config(self, *, on_mac: bool = False) -> Config:
+    def _config(self) -> Config:
         def volume(slug: str, number: int) -> LocalVolume:
-            mount: MountConfig = (
-                DiskImageMountConfig(image="/srv/docs.img", passphrase_id="docs")
-                if on_mac
-                else UdisksMountConfig(
-                    device_uuid=f"00000000-0000-0000-0000-00000000000{number}",
-                    image="/srv/docs.img",
-                )
+            mount = UdisksMountConfig(
+                device_uuid=f"00000000-0000-0000-0000-00000000000{number}",
+                image="/srv/docs.img",
             )
             return LocalVolume(slug=slug, mount=mount)
 
@@ -297,20 +293,10 @@ class TestSharedImage:
         plans = _plan(self._config(), {"one": state, "two": state}, mounting=True)
         assert [p.actions for p in plans] == [(_ATTACH, _MOUNT), (_MOUNT,)]
 
-    def test_an_encrypted_one_on_macos_is_unlocked_once(self) -> None:
-        config = self._config(on_mac=True)
-        plans = _plan(config, {"one": _LOCKED, "two": _LOCKED}, mounting=True)
-        assert [p.actions for p in plans] == [(_UNLOCK, _MOUNT), (_MOUNT,)]
-
     def test_is_detached_with_the_last_volume(self) -> None:
         states = {s: self._mounted(s, attached=True) for s in ("one", "two")}
         plans = _plan(self._config(), dict(states), mounting=False)
         assert [p.actions for p in plans] == [(_UNMOUNT,), (_UNMOUNT, _DETACH)]
-
-    def test_an_encrypted_one_on_macos_is_locked_with_the_last_volume(self) -> None:
-        states = {s: self._mounted(s, attached=None) for s in ("one", "two")}
-        plans = _plan(self._config(on_mac=True), dict(states), mounting=False)
-        assert [p.actions for p in plans] == [(_UNMOUNT,), (_UNMOUNT, _LOCK)]
 
     def test_stays_attached_for_a_volume_left_mounted(self) -> None:
         states = {s: self._mounted(s, attached=True) for s in ("one", "two")}

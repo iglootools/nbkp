@@ -28,6 +28,7 @@ RUN apt-get update && \
     cryptsetup \
     sudo \
     e2fsprogs \
+    fdisk \
     udisks2 \
     udisks2-btrfs \
     polkitd \

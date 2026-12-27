@@ -556,6 +556,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
+    ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
 ]
 
 
@@ -574,8 +575,14 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
             return "partition-uuid is for VeraCrypt volumes: remove it"
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
-                "a VeraCrypt volume has no UUID of its own: set either image or"
-                " partition-uuid, and no device-uuid"
+                "a VeraCrypt volume has no UUID of its own: set image, partition-uuid"
+                " or both, and no device-uuid"
+            )
+        case ConfigValidationErrorKind.SAME_IMAGE_VOLUME:
+            return (
+                f"volumes {' and '.join(f"'{v}'" for v in ctx['volumes'])} are the same"
+                f" one in the disk image {ctx['image']!r}: give each the UUID of its"
+                " own, or remove one"
             )
         case ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED:
             return "encryption needs a type: 'luks' or 'veracrypt'"
@@ -714,6 +721,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE
+            | ConfigValidationErrorKind.SAME_IMAGE_VOLUME
         ):
             return _format_mount_problem(kind, ctx)
         case ConfigValidationErrorKind.INVALID_FILTER:

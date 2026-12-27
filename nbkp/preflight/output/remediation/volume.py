@@ -22,7 +22,9 @@ from nbkp.config.output import host_label
 from nbkp.disks import (
     TCRYPT_CONF,
     VERACRYPT,
+    LoopDevice,
     build_attach_command,
+    build_detach_command,
     build_open_options,
 )
 from nbkp.fsprotocol import (
@@ -191,11 +193,30 @@ def _image_mismatch_fix(
     return [
         format_line(
             FIX,
-            "The volume's device-uuid must be the UUID of what the image holds:",
+            "The volume's UUID must be the one of what the image holds, or of what one"
+            " of its partitions does. Attach the image, which prints its device, to"
+            " read them:",
         ),
         format_command(
             wrap_cmd(
-                ["/usr/sbin/blkid", vol.mount.image],
+                build_attach_command(vol.mount.image)[:-1],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+            STEP,
+        ),
+        format_command(
+            wrap_cmd(
+                ["lsblk", "-o", "NAME,FSTYPE,LABEL,UUID,PARTUUID", "/dev/loopN"],
+                vol,
+                ctx.resolved_endpoints,
+            ),
+            STEP,
+        ),
+        format_line(STEP, "Then detach it, with the same device:"),
+        format_command(
+            wrap_cmd(
+                build_detach_command(LoopDevice("/dev/loopN"))[:-1],
                 vol,
                 ctx.resolved_endpoints,
             ),
@@ -213,11 +234,6 @@ def _image_mismatch_fix(
         format_command(
             wrap_cmd(["/usr/sbin/losetup", "--list"], vol, ctx.resolved_endpoints),
             STEP,
-        ),
-        format_line(
-            STEP,
-            "An image with partitions is not supported: it must hold the filesystem or"
-            " the LUKS container directly.",
         ),
     ]
 

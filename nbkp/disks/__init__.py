@@ -68,9 +68,11 @@ from nbkp.mountengine.udisks.auth import (
 from nbkp.mountengine.udisks.checks import TCRYPT_CONF
 from nbkp.mountengine.udisks.commands import (
     build_attach_command,
+    build_detach_command,
     cleartext_mapper_name,
 )
 from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
+from nbkp.mountengine.udisks.device import LoopDevice
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
@@ -85,6 +87,7 @@ __all__ = [
     "KeepReason",
     "LifecycleFailure",
     "LifecycleStep",
+    "LoopDevice",
     "MountCapabilities",
     "MountFailureKind",
     "MountObservation",
@@ -104,6 +107,7 @@ __all__ = [
     "any_umount_fatal",
     "apply_effective_paths",
     "build_attach_command",
+    "build_detach_command",
     "build_mount_observations",
     "build_open_options",
     "cleartext_mapper_name",

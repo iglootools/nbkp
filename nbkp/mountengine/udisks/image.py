@@ -25,7 +25,7 @@ from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.commands import build_attach_command
 from nbkp.mountengine.udisks.device import (
     LoopDevice,
-    UuidDevice,
+    VolumeDevice,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -85,8 +85,13 @@ class ImageState:
     """Where what it holds is mounted."""
 
     @property
-    def _holds_uuid(self) -> bool:
-        return self.uuid_device in {loop.path for loop in self.loops}
+    def _holds_uuid_device(self) -> bool:
+        """Return whether the UUID is on the image itself, or on a partition of it."""
+        # Such as /dev/loop0p2, on /dev/loop0.
+        loops = {loop.path for loop in self.loops}
+        device = self.uuid_device or ""
+        disk, _, partition = device.rpartition("p")
+        return device in loops or (disk in loops and partition.isdecimal())
 
     @property
     def kind(self) -> ImageStateKind:
@@ -94,7 +99,7 @@ class ImageState:
         match self:
             case ImageState(loops=(_, *_), has_uuid=False):
                 return ImageStateKind.ATTACHED
-            case ImageState(loops=(_, *_)) if self._holds_uuid:
+            case ImageState(loops=(_, *_)) if self._holds_uuid_device:
                 return ImageStateKind.ATTACHED
             case ImageState(exists=False):
                 return ImageStateKind.MISSING
@@ -107,19 +112,27 @@ class ImageState:
 def read_image_state(
     volume: Volume,
     image: str,
-    device_uuid: str | None,
+    device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
 ) -> ImageState:
     """
-    Return whether *image* is attached, and which device has *device_uuid*, if given.
+    Return whether *image* is attached, and what the link of *device* names, if given.
+
+    *device* is the one that holds the volume, on the image or on a partition of it.
 
     Raises :class:`DeviceProbeError` when the host cannot tell.
     """
-    by_uuid = UuidDevice(device_uuid).path if device_uuid is not None else ""
     result = run(
-        ["sh", "-c", _STATE_SCRIPT, "sh", image, by_uuid],
+        [
+            "sh",
+            "-c",
+            _STATE_SCRIPT,
+            "sh",
+            image,
+            device.path if device is not None else "",
+        ],
         volume,
         resolved_endpoints,
         idempotent=True,
@@ -137,7 +150,7 @@ def read_image_state(
         exists=("image", "") in facts,
         loops=tuple(LoopDevice(value) for name, value in facts if name == "loop"),
         uuid_device=next((value for name, value in facts if name == "uuid"), None),
-        has_uuid=device_uuid is not None,
+        has_uuid=device is not None,
         in_use=any(row[0] == "crypt" or len(row) > 1 for row in held),
         mountpoints=tuple(row[1].strip() for row in held if len(row) > 1),
     )
@@ -172,7 +185,7 @@ def wait_for_image(
     until: Callable[[ImageState], bool],
     volume: Volume,
     image: str,
-    device_uuid: str | None,
+    device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
@@ -190,7 +203,7 @@ def wait_for_image(
             read_image_state,
             volume,
             image,
-            device_uuid,
+            device,
             resolved_endpoints,
             run=run,
         ),

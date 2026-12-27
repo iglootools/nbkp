@@ -246,10 +246,12 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             uuid = failure.device_uuid or failure.partition_uuid
             return f"device not plugged in (UUID: {uuid})"
         case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
-            return f"no UUID {failure.device_uuid} in the disk image {failure.image}"
+            uuid = failure.device_uuid or failure.partition_uuid
+            return f"no UUID {uuid} in the disk image {failure.image}"
         case MountFailureKind.IMAGE_MISMATCH, _:
+            uuid = failure.device_uuid or failure.partition_uuid
             return (
-                f"UUID {failure.device_uuid} is on {failure.other_device},"
+                f"UUID {uuid} is on {failure.other_device},"
                 f" not in the disk image {failure.image}"
             )
         case MountFailureKind.PASSPHRASE_ID_MISSING, _:

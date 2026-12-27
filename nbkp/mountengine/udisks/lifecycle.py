@@ -450,7 +450,6 @@ def _ensure_attached(
 ) -> ImageState | MountResult:
     """Attach *image* unless it is already, and return why it is not usable if so."""
     encrypted = mount_config.encryption is not None
-    uuid = mount_config.device_uuid
     detached = MountResult(
         volume_slug=volume.slug,
         success=False,
@@ -459,7 +458,8 @@ def _ensure_attached(
         unlocked=False if encrypted else None,
         mounted=False,
     )
-    state = read_image_state(volume, image, uuid, resolved_endpoints, run=run)
+    device = container_device(mount_config)
+    state = read_image_state(volume, image, device, resolved_endpoints, run=run)
     if state.kind is ImageStateKind.DETACHED:
         on_found(
             FoundState(unlocked=detached.unlocked, mounted=False, attached=False),
@@ -476,7 +476,7 @@ def _ensure_attached(
             lambda now: now.kind is ImageStateKind.ATTACHED,
             volume,
             image,
-            uuid,
+            device,
             resolved_endpoints,
             run=run,
             sleep=sleep,
@@ -491,7 +491,7 @@ def _ensure_attached(
                 failure=LifecycleFailure(image=image),
                 device_present=False,
             )
-        case ImageStateKind.DETACHED if uuid is None:
+        case ImageStateKind.DETACHED if device is None:
             return replace(
                 detached,
                 failure_reason=MountFailureKind.ATTACH_FAILED,
@@ -504,7 +504,8 @@ def _ensure_attached(
                 failure_reason=MountFailureKind.IMAGE_MISMATCH,
                 failure=LifecycleFailure(
                     image=image,
-                    device_uuid=uuid,
+                    device_uuid=mount_config.device_uuid,
+                    partition_uuid=mount_config.partition_uuid,
                     other_device=state.uuid_device,
                 ),
                 attached=bool(state.loops),
@@ -852,7 +853,7 @@ def _umount_volume_inner(
             state = read_image_state(
                 volume,
                 image,
-                mount_config.device_uuid,
+                container_device(mount_config),
                 resolved_endpoints,
                 run=run,
             )
@@ -897,7 +898,7 @@ def _detach_unless_in_use(
     state = read_image_state(
         volume,
         image,
-        mount_config.device_uuid,
+        container_device(mount_config),
         resolved_endpoints,
         run=run,
     )
@@ -942,7 +943,7 @@ def _detach(
         lambda now: not now.loops or refused is not None,
         volume,
         image,
-        mount_config.device_uuid,
+        container_device(mount_config),
         resolved_endpoints,
         run=run,
         sleep=sleep,

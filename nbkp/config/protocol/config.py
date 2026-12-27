@@ -40,7 +40,12 @@ from nbkp.config.protocol.sync import (
 )
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
-from nbkp.config.protocol.volume import RemoteVolume, Volume
+from nbkp.config.protocol.volume import (
+    RemoteVolume,
+    Volume,
+    image_location,
+    volume_uuid_of,
+)
 
 
 class CredentialProvider(enum.StrEnum):
@@ -501,6 +506,7 @@ class Config(ConfigModel):
                 self._unknown_proxy_jump_errors,
                 self._circular_proxy_jump_errors,
                 self._volume_reference_errors,
+                self._same_image_volume_errors,
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
                 self._service_reference_errors,
@@ -555,6 +561,27 @@ class Config(ConfigModel):
             _unknown_reference(ReferenceKind.VOLUME, ep_slug, ep.volume)
             for ep_slug, ep in self.sync_endpoints.items()
             if ep.volume not in self.volumes
+        )
+
+    def _same_image_volume_errors(self) -> Iterator[ValueError]:
+        located = [
+            (slug, image, volume_uuid_of(volume.mount))
+            for slug, volume in self.volumes.items()
+            if volume.mount is not None
+            and (image := image_location(volume)) is not None
+        ]
+        return (
+            config_error(
+                ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+                volumes=[slug_a, slug_b],
+                image=image_a.path,
+            )
+            for (slug_a, image_a, uuid_a), (slug_b, image_b, uuid_b) in combinations(
+                located,
+                2,
+            )
+            if image_a == image_b
+            and (uuid_a is None or uuid_b is None or uuid_a.lower() == uuid_b.lower())
         )
 
     def _sync_endpoint_location_errors(self) -> Iterator[ValueError]:
