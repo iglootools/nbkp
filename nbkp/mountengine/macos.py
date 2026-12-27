@@ -31,6 +31,7 @@ from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
 from nbkp.mountengine.results import (
     LifecycleFailure,
@@ -393,10 +394,6 @@ def _kind_of[K: (MountFailureKind, UmountFailureKind)](
     return kind(kind.TOOL_NOT_AVAILABLE) if failure.tool is not None else failed
 
 
-def _is_not_mounted(state: TargetState) -> bool:
-    return state.mountpoint is None
-
-
 def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
     output = f"{result.stdout} {result.stderr}".lower()
     return (
@@ -601,16 +598,13 @@ class MacosEngine:
 
     def _read_mounted(self, run: RunFn) -> TargetState:
         """Read the state of a volume just mounted, until it has its mountpoint."""
-        states = Retrying(
-            stop=stop_after_attempt(_MOUNTED_ATTEMPTS),
-            wait=wait_fixed(_MOUNTED_DELAY_S),
-            retry=retry_if_result(_is_not_mounted),
-            retry_error_callback=lambda state: (
-                state.outcome.result() if state.outcome is not None else None
-            ),
+        return read_until(
+            lambda: self.target.read(run),
+            lambda state: state.mountpoint is not None,
+            attempts=_MOUNTED_ATTEMPTS,
+            delay_s=_MOUNTED_DELAY_S,
             sleep=self.sleep,
         )
-        return states(lambda: self.target.read(run))
 
     def umount(
         self,

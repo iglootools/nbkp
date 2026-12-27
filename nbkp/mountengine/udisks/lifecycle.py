@@ -34,6 +34,7 @@ from nbkp.config import (
 )
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -606,14 +607,14 @@ def _wait_for_device(
     Its link was there when the state of the image was read, so a missing one is most
     likely being made again by udev. A drive is not waited for: it may be unplugged.
     """
-    return Retrying(
-        stop=stop_after_attempt(_UDISKS_RETRY_ATTEMPTS),
-        wait=wait_fixed(_UDISKS_RETRY_DELAY_S),
-        retry=retry_if_result(lambda present: not present),
-        before_sleep=lambda _: settle_udev(volume, resolved_endpoints, run=run),
-        retry_error_callback=lambda _: False,
+    return read_until(
+        partial(detect_device_present, volume, device, resolved_endpoints, run=run),
+        bool,
+        attempts=_UDISKS_RETRY_ATTEMPTS,
+        delay_s=_UDISKS_RETRY_DELAY_S,
         sleep=sleep,
-    )(partial(detect_device_present, volume, device, resolved_endpoints, run=run))
+        before_again=lambda: settle_udev(volume, resolved_endpoints, run=run),
+    )
 
 
 def _resolve_device_to_mount(
