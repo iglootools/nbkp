@@ -73,7 +73,8 @@ remove)
         zpool destroy -f "$pool"
     fi
     umount "$path" 2>/dev/null || true
-    dmsetup remove "$mapper"
+    # Containers share the devices, and the udev of another can have this one open.
+    dmsetup remove --retry "$mapper"
     losetup --detach "$(loop_device)"
     rm -f "$image" "$node"
     ;;

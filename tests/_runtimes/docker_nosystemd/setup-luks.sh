@@ -68,7 +68,7 @@ chown testuser:testuser "$BTRFS_ENCRYPTED_PATH"
 umount "$BTRFS_ENCRYPTED_PATH"
 rm "$FMT_DEV"
 cryptsetup close "$LUKS_MAPPER" 2>/dev/null \
-    || dmsetup remove -f "$LUKS_MAPPER" 2>/dev/null || true
+    || dmsetup remove --force --retry "$LUKS_MAPPER" 2>/dev/null || true
 
 # Add an fstab entry so udisks mounts the volume at the fixed path. udisks
 # names the device it unlocks `luks-<uuid>` (lowercase, no crypttab), so the
@@ -175,7 +175,7 @@ mknod "$FMT_DEV" b "${_mm%%:*}" "${_mm##*:}"
 mkfs.ext4 -q -E "root_owner=$(id -u testuser):$(id -g testuser)" "$FMT_DEV"
 rm "$FMT_DEV"
 cryptsetup close "$LUKS_MAPPER" 2>/dev/null \
-    || dmsetup remove -f "$LUKS_MAPPER"
+    || dmsetup remove --force --retry "$LUKS_MAPPER"
 losetup --detach "$IMAGE_LOOP"
 cryptsetup luksUUID "$IMAGE" > /srv/encrypted-image-uuid
 
