@@ -552,12 +552,12 @@ def _mount_drive(
     sleep: Callable[[float], None],
 ) -> MountResult:
     """Unlock and mount *device*, if it is there."""
-    if device is None or not detect_device_present(
-        volume,
-        device,
-        resolved_endpoints,
-        run=run,
-    ):
+    present = device is not None and (
+        detect_device_present(volume, device, resolved_endpoints, run=run)
+        if mount_config.image is None
+        else _wait_for_device(volume, device, resolved_endpoints, run=run, sleep=sleep)
+    )
+    if device is None or not present:
         return MountResult(
             volume_slug=volume.slug,
             success=False,
@@ -590,6 +590,30 @@ def _mount_drive(
                 run=run,
                 sleep=sleep,
             )
+
+
+def _wait_for_device(
+    volume: Volume,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> bool:
+    """
+    Return whether *device*, on an attached image, exists, or does within about 10 s.
+
+    Its link was there when the state of the image was read, so a missing one is most
+    likely being made again by udev. A drive is not waited for: it may be unplugged.
+    """
+    return Retrying(
+        stop=stop_after_attempt(_UDISKS_RETRY_ATTEMPTS),
+        wait=wait_fixed(_UDISKS_RETRY_DELAY_S),
+        retry=retry_if_result(lambda present: not present),
+        before_sleep=lambda _: settle_udev(volume, resolved_endpoints, run=run),
+        retry_error_callback=lambda _: False,
+        sleep=sleep,
+    )(partial(detect_device_present, volume, device, resolved_endpoints, run=run))
 
 
 def _resolve_device_to_mount(
