@@ -24,11 +24,8 @@ case "$arch" in
         ;;
 esac
 
-directory=$(mktemp -d)
-trap 'rm -rf "$directory"' EXIT
-# apt reads the package as its own user.
-chmod 755 "$directory"
-package="$directory/veracrypt.deb"
+# Beside those apt downloads, which CI caches.
+package="/var/cache/apt/archives/veracrypt-console_${version}_$arch.deb"
 curl -fsSL --retry 3 --max-time 120 -o "$package" \
     "https://github.com/veracrypt/VeraCrypt/releases/download/VeraCrypt_$version/veracrypt-console-$version-Ubuntu-26.04-$arch.deb"
 echo "$checksum  $package" | sha256sum --check --quiet

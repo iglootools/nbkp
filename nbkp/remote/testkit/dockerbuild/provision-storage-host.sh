@@ -29,13 +29,14 @@ if [ "${NBKP_PACKAGES:-}" != installed ] && ! dpkg --status "${packages[@]}" >/d
     # authorizes nobody until it restarts.
     apt-get install -qy --no-install-recommends polkitd
     apt-get install -qy --no-install-recommends "${packages[@]}"
-    if [ "${NBKP_ZFS:-yes}" = yes ]; then
-        # The ZFS package adds the udev rule that opens /dev/zfs to every user, then loads
-        # the module. udev can handle the device before it has read the rule, and /dev/zfs
-        # then stays root's.
-        udevadm control --reload
-        udevadm trigger --settle /dev/zfs
-    fi
+fi
+if [ "${NBKP_PACKAGES:-}" != installed ] && [ "${NBKP_ZFS:-yes}" = yes ]; then
+    # The ZFS package adds the udev rule that opens /dev/zfs to every user, then loads the
+    # module. udev can handle the device before it has read the rule, and /dev/zfs then stays
+    # root's. Even when the package was there already: CI installs it from its cache.
+    modprobe zfs
+    udevadm control --reload
+    udevadm trigger --settle /dev/zfs
 fi
 
 # Ubuntu 26.04 confines mariadbd to the directories of its package. The tests start one of

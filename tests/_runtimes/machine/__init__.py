@@ -11,6 +11,7 @@ import subprocess
 import sys
 
 from tests._runtimes import Capability, Runtime, SuiteDemand
+from tests._runtimes.machine.package_cache import cached_packages
 from tests._runtimes.machine.vms import start_vms
 from tests._runtimes.shared.machines.hosts import (
     count_ready_machines,
@@ -33,7 +34,7 @@ def start_machines(vms: int | None) -> None:
     None stands for as many as this computer takes.
     """
     if _on_runner():
-        set_up_this_machine()
+        _set_up_runner(SuiteDemand())
     else:
         start_vms(vms or vm_count(this_computer(sys.platform)))
 
@@ -52,7 +53,7 @@ def provide_machines(demand: SuiteDemand) -> int:
     if ready := count_ready_machines():
         return ready
     if _on_runner():
-        set_up_this_machine(*(() if demand.extras else _WITHOUT_EXTRAS))
+        _set_up_runner(demand)
     else:
         machines = provisioned_machines()
         count = [str(len(machines))] if machines else []
@@ -63,6 +64,11 @@ def provide_machines(demand: SuiteDemand) -> int:
             check=True,
         )
     return len(provisioned_machines())
+
+
+def _set_up_runner(demand: SuiteDemand) -> None:
+    with cached_packages():
+        set_up_this_machine(*(() if demand.extras else _WITHOUT_EXTRAS))
 
 
 def _on_runner() -> bool:

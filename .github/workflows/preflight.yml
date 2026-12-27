@@ -32,6 +32,7 @@ env:
   # and only the strictness differs.
   UV_LOCKED: 1
   NBKP_TEST_IMAGES: /tmp/nbkp-test-images
+  NBKP_TEST_PACKAGES: /tmp/nbkp-test-packages
 
 jobs:
   # In parallel: `preflight-quick`, and the `test` job for each suite on each runtime, which
@@ -80,6 +81,18 @@ jobs:
         with:
           path: /tmp/nbkp-test-images
           key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker_nosystemd/**', 'tests/_runtimes/shared/**') }}
+      # The packages that make the runner a storage host, which a slow mirror can take minutes
+      # to send. The tests install them from here, or put them here
+      # (tests/_runtimes/machine/package_cache.py). They have to fit those of the runner's
+      # image, whose version only its shell knows.
+      - name: Read the version of the runner's image
+        if: env.TEST_RUNTIME == 'machine'
+        run: echo "IMAGE_VERSION=$ImageVersion" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: env.TEST_RUNTIME == 'machine'
+        with:
+          path: /tmp/nbkp-test-packages
+          key: test-packages-${{ env.SUITE }}-${{ env.IMAGE_VERSION }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/provision-storage-host.sh', 'tests/_runtimes/machine/**', 'tests/_runtimes/shared/machines/**', 'tests/e2e/conftest.py') }}
       # Each job is named after its task: preflight-quick runs ci-preflight-quick. The test job
       # gives its task a suite and a runtime.
       - run: mise run "ci-$GITHUB_JOB" ${SUITE:+"$SUITE" "$TEST_RUNTIME"}

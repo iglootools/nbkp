@@ -12,8 +12,9 @@ mapper=nbkp-lvm-setup
 
 # NBKP_LVM=no where the kernel may lack what LVM needs.
 [ "${NBKP_LVM:-yes}" = yes ] || exit 0
-DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends \
-    lvm2 thin-provisioning-tools udisks2-lvm2
+packages=(lvm2 thin-provisioning-tools udisks2-lvm2)
+dpkg --status "${packages[@]}" >/dev/null 2>&1 ||
+    DEBIAN_FRONTEND=noninteractive apt-get install -qy --no-install-recommends "${packages[@]}"
 [ ! -e "$image" ] || exit 0
 
 close() {

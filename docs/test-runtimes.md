@@ -311,6 +311,10 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
   [their conftest](../tests/e2e/conftest.py). Those are 50 MB of packages, which
   took a runner with a slow mirror over 8 minutes on 2026-12-27. A VM gets them
   all, since the next suite may use them.
+- **Cache in CI the packages that are left**, in the directory that
+  `NBKP_TEST_PACKAGES` names
+  ([how](../tests/_runtimes/machine/package_cache.py)). A runner that finds them
+  there asks no mirror for anything.
 - **Hand out the tests one at a time, the longest first**, with
   `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
   gives a worker several tests in a row, and the three end-to-end ones then wait
