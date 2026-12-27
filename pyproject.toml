@@ -344,7 +344,7 @@ layers = [
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste",
   "nbkp.config",
 ]
 ignore_imports = [

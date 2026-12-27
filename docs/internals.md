@@ -605,6 +605,19 @@ volumes before they start, and umount in a `finally` block, so even on failure.
 which `host_setup.py` lists. nbkp never does them itself: they take root, which
 it never has.
 
+The script that `--script` prints comes from the same list:
+
+- **`main` is called on the last line,** so that a script cut short during a
+  download does nothing.
+- **It never replaces a configuration that is not nbkp's.** When
+  `mount_options.conf` has other options, the script says what to add and stops.
+- **`--upload` sends the script to dpaste.com.** That service needs no account,
+  gives the text back unchanged, and deletes it after a day. paste.rs works too,
+  but keeps it for longer. The printed command checks the SHA-256 of what it
+  downloads, as whoever runs the service could change it. The script names
+  neither the host nor its volumes. It still holds the name of the backup user,
+  so uploading is never the default.
+
 **Shell script limitation** — The scripts `sh` generates leave mount management
 out: credential retrieval depends on Python backends (keyring, prompt). Mount
 the volumes with mount config before running a generated script, and umount them

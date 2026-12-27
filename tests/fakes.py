@@ -18,6 +18,7 @@ from typing import Any
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
+from nbkp.paste import UploadFn
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
 from nbkp.runlock import RunLockFn
@@ -219,6 +220,11 @@ def _no_prompt(passphrase_id: str) -> str:
     raise UnexpectedPromptError(passphrase_id)
 
 
+def _no_upload(content: str) -> str:
+    message = f"unexpected upload of {len(content)} characters"
+    raise AssertionError(message)
+
+
 @dataclass(frozen=True)
 class FakeRunLock:
     """
@@ -249,6 +255,8 @@ def fake_runtime(
     local_user: str = "backup",
     home: Path = _NOWHERE / "home",
     run_lock: RunLockFn | None = None,
+    upload: UploadFn | None = None,
+    is_terminal: bool = False,
 ) -> Runtime:
     """
     Return a :class:`~nbkp.cliwiring.runtime.Runtime` touching nothing real.
@@ -275,5 +283,7 @@ def fake_runtime(
         run_credential_command=run_credential_command or _no_credential_command,
         prompt_credential=prompt_credential or _no_prompt,
         local_user=lambda: local_user,
+        upload=upload or _no_upload,
+        is_terminal=lambda: is_terminal,
         run_lock=run_lock if run_lock is not None else FakeRunLock(),
     )

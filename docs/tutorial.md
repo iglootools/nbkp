@@ -597,6 +597,15 @@ them **on the Pi**:
 nbkp disks setup-auth -c ~/.config/nbkp/config.yaml
 ```
 
+Or let a script do them. Read it first:
+
+```bash
+nbkp disks setup-auth -c ~/.config/nbkp/config.yaml --script > nbkp-setup.sh
+less nbkp-setup.sh
+scp nbkp-setup.sh ubuntu@10.0.0.42:
+ssh -t ubuntu@10.0.0.42 sudo sh nbkp-setup.sh
+```
+
 More: [usage.md → Prerequisites](./usage.md#prerequisites).
 
 The backup hub is now ready: each drive is formatted, seeded, and locked, and
