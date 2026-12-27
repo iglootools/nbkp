@@ -449,7 +449,8 @@ Domain cores:
   - observation (`volume_checks.py`, `endpoint_checks.py`, `ssh_checks.py`,
     `snapshot_checks.py`), walked layer by layer by `checks.py`. Which SSH
     endpoints it probes, and through which volume, is decided in
-    `endpoint_scope.py`, which contacts no host;
+    `endpoint_scope.py`, and what each host needs in `needs.py`. Neither
+    contacts a host;
   - interpretation (`status/`, one module per layer);
   - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
     hosts to gather the facts their fixes need (cleartext devices, newest
