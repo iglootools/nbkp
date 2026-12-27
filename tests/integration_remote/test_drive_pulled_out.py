@@ -5,6 +5,7 @@ rsync succeeds all the same: what it wrote is in memory, and unmounting the volu
 says nothing either. Only a flush, or a btrfs or ZFS snapshot, finds out.
 """
 
+import re
 import subprocess
 import sys
 from collections.abc import Generator
@@ -39,6 +40,8 @@ from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._whole_runs import ENGINES
 
 _LOST = "Input/output error"
+# btrfs writes by itself too, and then finds out before the snapshot does.
+_LOST_OR_READ_ONLY = f"{_LOST}|Read-only file system"
 _GONE = "No such file or directory"
 _SUSPENDED = "pool I/O is currently suspended"
 _HUNG = "zfs did not finish in 3 seconds"
@@ -81,7 +84,7 @@ def _broken_with(
         case "reflink":
             return "xfs", SyncFailureKind.SNAPSHOT, _LOST, ()
         case "btrfs":
-            return "btrfs", SyncFailureKind.SNAPSHOT, _LOST, ()
+            return "btrfs", SyncFailureKind.SNAPSHOT, _LOST_OR_READ_ONLY, ()
         case "zfs":
             needs = (Capability.REMOTE_ZFS,)
             return "zfs", SyncFailureKind.SNAPSHOT, _SUSPENDED, needs
@@ -172,4 +175,4 @@ def test_the_sync_fails(
     said = result.flush_error or (
         result.snapshot_failure and result.snapshot_failure.stderr
     )
-    assert reason in cast("str", said)
+    assert re.search(reason, cast("str", said))
