@@ -28,6 +28,7 @@ class RuntimeKind(StrEnum):
     DOCKER_SYSTEMD = "docker-systemd"
     DOCKER_NOSYSTEMD = "docker-nosystemd"
     MACHINE = "machine"
+    WSL2 = "wsl2"
 
 
 DEFAULT_RUNTIME = RuntimeKind.DOCKER_SYSTEMD
@@ -59,6 +60,9 @@ class Capability(StrEnum):
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"
+    LOCAL_WINDOWS_DRIVE = "a Windows drive where nbkp runs"
+    WINDOWS_DISK = "a disk and a drive of Windows on the storage host"
+    KEYRING = "a system keyring where nbkp runs"
 
 
 class StorageHosts(Protocol):

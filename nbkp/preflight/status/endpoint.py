@@ -98,6 +98,12 @@ class DestinationEndpointWarningKind(enum.StrEnum):
     # (a delete that failed after clearing it, or a manual change), so it
     # can be modified.
     LATEST_SNAPSHOT_WRITABLE = enum.auto()
+    # rsync then takes every file as changed, and each hard-link snapshot copies them
+    # all. NTFS and SMB mounts may be like this, and Windows drives in WSL2 are.
+    PERMISSIONS_NOT_KEPT = enum.auto()
+    # The same, where the host has an engine that is sure of it: rsync runs with
+    # --no-perms, and the snapshots share their files.
+    PERMISSIONS_IGNORED = enum.auto()
 
 
 class LatestSymlinkState(BaseModel):
@@ -230,6 +236,13 @@ class DestinationEndpointDiagnostics(BaseModel):
     """Whether the btrfs snapshot ``latest`` points to is read-only.  ``None``
     when not probed (no btrfs snapshots, no valid ``latest``, no ``btrfs``
     tool, not on btrfs) or when the probe failed."""
+    sentinel_executable: bool | None = None
+    """Whether the sentinel can be executed, as every file can on a filesystem that
+    keeps no permissions: nothing else makes it so.  ``None`` when not probed (no
+    hard-link snapshots, or their sync does not compare permissions)."""
+    permissions_ignored: bool = False
+    """Whether the sync that fills it runs with ``--no-perms``, as its host is
+    sure that the filesystem keeps no permissions."""
 
 
 class SourceEndpointStatus(BaseModel):
@@ -328,13 +341,32 @@ class DestinationEndpointStatus(BaseModel):
                 else []
             ),
             warnings=(
-                [DestinationEndpointWarningKind.LATEST_SNAPSHOT_WRITABLE]
-                if volume_status.active
-                and diagnostics is not None
-                and diagnostics.latest_snapshot_readonly is False
+                _destination_endpoint_warnings(diagnostics)
+                if volume_status.active and diagnostics is not None
                 else []
             ),
         )
+
+
+def _destination_endpoint_warnings(
+    diagnostics: DestinationEndpointDiagnostics,
+) -> list[DestinationEndpointWarningKind]:
+    return [
+        *(
+            [DestinationEndpointWarningKind.LATEST_SNAPSHOT_WRITABLE]
+            if diagnostics.latest_snapshot_readonly is False
+            else []
+        ),
+        *(
+            [
+                DestinationEndpointWarningKind.PERMISSIONS_IGNORED
+                if diagnostics.permissions_ignored
+                else DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT,
+            ]
+            if diagnostics.sentinel_executable is True
+            else []
+        ),
+    ]
 
 
 def _source_endpoint_errors(

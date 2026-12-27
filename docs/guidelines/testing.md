@@ -48,7 +48,9 @@ run that tested nothing pass.
 ### Test runtimes
 
 `--test-runtime` selects what the integration and end-to-end tests run against:
-containers with systemd (the default), containers without, or a machine.
+containers with systemd (the default), containers without, a machine, or a WSL2
+distribution. `wsl2` needs Windows and
+[cannot run on a Mac](../test-runtimes.md#wsl2).
 [test-runtimes.md](../test-runtimes.md) says when to use which, what runs on
 each and how to add one.
 

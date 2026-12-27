@@ -85,6 +85,12 @@ _DESTINATION_ENDPOINT_WARNING: dict[DestinationEndpointWarningKind, str] = {
     DestinationEndpointWarningKind.LATEST_SNAPSHOT_WRITABLE: (
         f"the snapshot {LATEST_LINK} points to is not read-only"
     ),
+    DestinationEndpointWarningKind.PERMISSIONS_NOT_KEPT: (
+        "the filesystem keeps no permissions, so each snapshot is a full copy"
+    ),
+    DestinationEndpointWarningKind.PERMISSIONS_IGNORED: (
+        "the Windows drive keeps no permissions, so nbkp runs rsync with --no-perms"
+    ),
 }
 
 _SYNC: dict[SyncErrorKind, str] = {

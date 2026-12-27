@@ -341,7 +341,7 @@ layers = [
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine",
   "nbkp.config",
 ]
 ignore_imports = [
@@ -366,6 +366,13 @@ layers = [
   "masking",
 ]
 exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Only the choice of the host engine imports WSL's"
+type = "protected"
+# What only WSL2 needs stays in one module: the rest does not know which engines exist.
+protected_modules = ["nbkp.hostengine.wsl"]
+allowed_importers = ["nbkp.hostengine.engines"]
 
 [[tool.importlinter.contracts]]
 name = "Snapshot engines do not import each other"
@@ -556,6 +563,8 @@ needs = ["docker"]
 needs = ["docker"]
 
 [tool.iglootools.test.runtimes.machine]
+
+[tool.iglootools.test.runtimes.wsl2]
 
 [tool.iglootools.test.suites.unit]
 paths = ["tests/"]

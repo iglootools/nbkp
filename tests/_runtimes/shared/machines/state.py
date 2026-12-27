@@ -5,7 +5,7 @@ from pathlib import Path
 
 from tests._runtimes import KeyPair
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
 STATES_DIR = Path(".cache/test-machine")
 """In a checkout, a directory per machine it knows of, named after its number."""
 _STATES = PROJECT_ROOT / STATES_DIR

@@ -15,7 +15,13 @@ from dataclasses import dataclass
 from textwrap import dedent
 
 from nbkp.config import LocalVolume, RemoteVolume
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR
+from nbkp.fsprotocol import (
+    DESTINATION_SENTINEL,
+    LATEST_LINK,
+    SNAPSHOTS_DIR,
+    STAGING_DIR,
+)
+from nbkp.hostengine.engines import KEEPS_NO_PERMISSIONS_SCRIPT
 from nbkp.sh.commands import snapshot_date_format, vol_cmd
 from nbkp.sh.quoting import (
     INDENT,
@@ -44,6 +50,7 @@ from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
     hard_link_link_dest,
+    may_ignore_permissions,
 )
 
 
@@ -68,6 +75,7 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                     _link_dest_block(spec),
                 ),
                 Step("Create snapshot directory", _mkdir_block(spec)),
+                *_permissions_steps(spec),
                 Step("Rsync", _rsync_block(spec, hard_link_dest_suffix(SNAPSHOT_TS))),
                 flush,
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
@@ -252,6 +260,31 @@ def _mkdir_block(spec: SyncSpec) -> str:
     )
 
 
+def _permissions_steps(spec: SyncSpec) -> tuple[Step, ...]:
+    """Do without permissions where the destination's host says so, as in run."""
+    if not may_ignore_permissions(spec.sync):
+        return ()
+    executable = _on_dst(
+        spec,
+        ["test", "-x", f"{spec.dst_path}/{DESTINATION_SENTINEL}"],
+    )
+    keeps_none = _on_dst(
+        spec,
+        ["sh", "-c", KEEPS_NO_PERMISSIONS_SCRIPT, "sh", spec.dst_path],
+    )
+    message = "The destination keeps no permissions: running rsync with --no-perms"
+    body = "\n".join(
+        [
+            'RSYNC_NO_PERMS=""',
+            f"if {executable} && {keeps_none}; then",
+            _indent(f"nbkp_log {quote(message)}", 1),
+            _indent('RSYNC_NO_PERMS="--no-perms"', 1),
+            "fi",
+        ],
+    )
+    return (Step("Permissions, which a Windows drive in WSL2 may not keep", body),)
+
+
 def _rsync_command(spec: SyncSpec, dest_suffix: str | None) -> list[str]:
     """``build_rsync_command`` with local volume paths made script-relative."""
     cmd = build_rsync_command(
@@ -293,6 +326,12 @@ def _rsync_block(spec: SyncSpec, dest_suffix: str | None) -> str:
         *(
             ['${RSYNC_LINK_DEST:+"$RSYNC_LINK_DEST"}']
             if spec.dst_ep.snapshot_mode == "hard-link"
+            else []
+        ),
+        *(
+            ['${RSYNC_NO_PERMS:+"$RSYNC_NO_PERMS"}']
+            if spec.dst_ep.snapshot_mode == "hard-link"
+            and may_ignore_permissions(spec.sync)
             else []
         ),
         '${RSYNC_DRY_RUN_FLAG:+"$RSYNC_DRY_RUN_FLAG"}',

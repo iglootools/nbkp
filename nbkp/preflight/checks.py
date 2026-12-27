@@ -95,6 +95,11 @@ from nbkp.syncengine.engines import (
     minimum_versions,
     required_programs,
 )
+from nbkp.syncengine.rsync.command import (
+    compares_permissions,
+    may_ignore_permissions,
+    without_permissions,
+)
 
 
 @dataclass(frozen=True)
@@ -710,6 +715,11 @@ def _check_sync_endpoints(
         )
         for slug, ep in _source_endpoints(config, syncs).items()
     }
+    writers = {
+        sync.destination: sync
+        for sync in syncs.values()
+        if isinstance(sync, RsyncSyncConfig)
+    }
     dst = {
         slug: progress.track(
             f"dst:{slug}",
@@ -719,6 +729,7 @@ def _check_sync_endpoints(
                 volume_statuses[ep.volume],
                 _endpoint_probe(config, ep, volume_statuses),
                 resolved_endpoints,
+                writer=writers.get(slug),
                 run=run,
             ),
         )
@@ -753,6 +764,7 @@ def _check_destination_endpoint(
     probe: _EndpointProbe | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    writer: RsyncSyncConfig | None,
     run: VolumeCommandRunner,
 ) -> DestinationEndpointStatus:
     diagnostics, observed_volume_status = _observe_endpoint(
@@ -763,6 +775,10 @@ def _check_destination_endpoint(
             p.capabilities,
             resolved_endpoints,
             host_tools=p.host_tools,
+            compares_permissions=writer is not None and compares_permissions(writer),
+            may_ignore_permissions=(
+                writer is not None and may_ignore_permissions(writer)
+            ),
             run=run,
         ),
         probe,
@@ -955,7 +971,7 @@ def _sync_statuses(
     """Sync-level interpretation — pure computation, no I/O."""
     return {
         slug: SyncStatus.from_diagnostics(
-            sync=sync,
+            sync=_as_run(sync, dst_ep_statuses),
             src_endpoint=config.source_endpoint(sync),
             src_ep_status=(
                 src_ep_statuses[sync.source] if sync.source is not None else None
@@ -973,3 +989,15 @@ def _sync_statuses(
         )
         for slug, sync in syncs.items()
     }
+
+
+def _as_run(
+    sync: SyncConfig,
+    dst_ep_statuses: Mapping[str, DestinationEndpointStatus],
+) -> SyncConfig:
+    """Return *sync* as a run takes it: without permissions where they are ignored."""
+    if not isinstance(sync, RsyncSyncConfig):
+        return sync
+    diagnostics = dst_ep_statuses[sync.destination].diagnostics
+    ignored = diagnostics is not None and diagnostics.permissions_ignored
+    return without_permissions(sync) if ignored else sync

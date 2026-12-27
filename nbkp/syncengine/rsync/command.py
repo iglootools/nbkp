@@ -110,6 +110,54 @@ def _base_rsync_args(
     ]
 
 
+def compares_permissions(sync: RsyncSyncConfig) -> bool:
+    """
+    Return whether rsync takes a file whose permissions differ as changed.
+
+    It does with ``--perms``, which the default ``-a`` implies. As for rsync, the last
+    option that says something about it wins.
+    """
+    answers = [
+        answer
+        for option in _base_rsync_args(sync, dry_run=False, link_dest=None)
+        if (answer := _sets_permissions(option)) is not None
+    ]
+    return bool(answers) and answers[-1]
+
+
+def without_permissions(sync: RsyncSyncConfig) -> RsyncSyncConfig:
+    """
+    Return *sync* with ``--no-perms``, which its own ``extra-options`` can override.
+
+    It comes before them, so ``--perms`` there still wins: see
+    :func:`compares_permissions`.
+    """
+    options = sync.rsync_options
+    extra = ["--no-perms", *options.extra_options]
+    return sync.model_copy(
+        update={"rsync_options": options.model_copy(update={"extra_options": extra})},
+    )
+
+
+def may_ignore_permissions(sync: RsyncSyncConfig) -> bool:
+    """Return whether permissions are compared only by default, not by request."""
+    return compares_permissions(sync) and not compares_permissions(
+        without_permissions(sync),
+    )
+
+
+def _sets_permissions(option: str) -> bool | None:
+    match option:
+        case "--archive" | "--perms":
+            return True
+        case "--no-perms" | "--no-p":
+            return False
+        case _ if option.startswith("-") and not option.startswith("--"):
+            return True if {"a", "p"} & set(option) else None
+        case _:
+            return None
+
+
 def _filter_args(sync: RsyncSyncConfig) -> list[str]:
     return [
         *[f"--filter={rule}" for rule in sync.filters],

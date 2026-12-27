@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from nbkp.disks import generate_polkit_rules
 from nbkp.remote.testkit.docker import DOCKER_DIR
-from tests._runtimes.machine.state import PROJECT_ROOT, MachineState
+from tests._runtimes.shared.machines.state import PROJECT_ROOT, MachineState
 
 _PROVISION = DOCKER_DIR / "provision-storage-host.sh"
 _BREAKABLE_VOLUME = PROJECT_ROOT / "tests/_runtimes/shared/breakable-volume.sh"
