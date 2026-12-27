@@ -137,6 +137,14 @@ class TestFormatValidationProblem:
                 "Syncs 'a' and 'b' share destination endpoint 'd'",
             ),
             (
+                _K.SAME_IMAGE_VOLUME,
+                {"volumes": ["a", "b"], "image": "/srv/a.img"},
+                (
+                    "volumes 'a' and 'b' are the same one in the disk image"
+                    " '/srv/a.img': give each the UUID of its own, or remove one"
+                ),
+            ),
+            (
                 _K.CYCLIC_DEPENDENCY,
                 {"cycle": ["a", "b", "a"]},
                 "Cyclic sync dependency: a -> b -> a",

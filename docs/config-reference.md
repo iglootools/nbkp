@@ -151,8 +151,8 @@ On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracryp
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
 | `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). Required, except for VeraCrypt volumes, which have none. |
-| `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``). For VeraCrypt drives only. |
-| `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, unless that is a VeraCrypt volume. Omit for a drive. |
+| `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. For VeraCrypt volumes only. |
+| `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, or of what one of its partitions does. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or

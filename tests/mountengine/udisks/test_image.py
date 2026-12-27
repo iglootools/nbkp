@@ -36,6 +36,7 @@ _DETACHED = completed(0, "image\n")
 _ATTACHED = completed(0, f"uuid {_LOOP}\nimage\nloop {_LOOP}\n")
 _UNLINKED = completed(0, f"image\nloop {_LOOP}\n")
 _COPY_ATTACHED = completed(0, f"uuid {_COPY}\nimage\n")
+_PARTITION_ATTACHED = completed(0, f"uuid {_LOOP}p2\nimage\nloop {_LOOP}\n")
 _BOTH_ATTACHED = completed(0, f"uuid {_COPY}\nimage\nloop {_LOOP}\n")
 
 _LUKS_LOCKED = completed(0, "loop0 loop\n")
@@ -104,6 +105,8 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
         (True, (), None, ImageStateKind.DETACHED),
         (True, (LoopDevice(_LOOP),), _LOOP, ImageStateKind.ATTACHED),
         (True, (LoopDevice(_LOOP), LoopDevice(_COPY)), _COPY, ImageStateKind.ATTACHED),
+        (True, (LoopDevice(_LOOP),), f"{_LOOP}p2", ImageStateKind.ATTACHED),
+        (True, (LoopDevice(_LOOP),), f"{_LOOP}0p2", ImageStateKind.MISMATCHED),
         (True, (LoopDevice(_LOOP),), None, ImageStateKind.MISMATCHED),
         (True, (LoopDevice(_LOOP),), _COPY, ImageStateKind.MISMATCHED),
         (True, (), _COPY, ImageStateKind.MISMATCHED),
@@ -140,6 +143,17 @@ class TestMount:
         assert run.commands_starting_with("udisksctl", "loop-setup") == [
             ["udisksctl", "loop-setup", "--file", _IMAGE, "--no-user-interaction"],
         ]
+
+    def test_mounts_a_partition_of_the_image(self) -> None:
+        run = (
+            _host(_DETACHED, _PARTITION_ATTACHED)
+            .on("lsblk", returns=_LUKS_LOCKED)
+            .on("findmnt", returns=[_NOT_MOUNTED, _MOUNTED])
+            .on("udisksctl", "unlock", returns=completed(0, "Unlocked x as /dev/dm-0."))
+        )
+        result = _mount(run)
+        assert result.success, result
+        assert _udisks_steps(run) == ["loop-setup", "unlock", "mount"]
 
     def test_an_unencrypted_image_needs_no_unlock(self) -> None:
         run = _host(_DETACHED, _ATTACHED).on(

@@ -178,11 +178,14 @@ done
 """
 
 
+@pytest.mark.parametrize("in_image", [False, True])
 @pytest.mark.parametrize("label", ["gpt", "dos"])
 def test_a_partition_is_left_locked(
     storage_endpoint: SshEndpoint,
     create: CreateVolume,
     label: str,
+    *,
+    in_image: bool,
 ) -> None:
     volume = create()
     drive = f"/home/testuser/drive-{uuid.uuid4().hex}.img"
@@ -191,18 +194,21 @@ def test_a_partition_is_left_locked(
         ["sh", "-c", _PARTITION_SCRIPT, "sh", volume, drive, label],
     )
     device, partition_uuid = found.stdout.split()
+    # The script attaches it: nbkp leaves it so.
+    attached = True if in_image else None
     try:
         host = _Host(
             storage_endpoint,
             UdisksMountConfig(
+                image=drive if in_image else None,
                 partition_uuid=partition_uuid.upper(),
                 encryption=VeraCryptEncryptionConfig(passphrase_id="vc"),
             ),
         )
-        assert host.state() == (None, False, False)
+        assert host.state() == (attached, False, False)
         end = host.back_up()
         assert end.success, umount_failure_detail(end)
-        assert host.state() == (None, False, False)
+        assert host.state() == (attached, False, False)
     finally:
         ssh_run(
             storage_endpoint,

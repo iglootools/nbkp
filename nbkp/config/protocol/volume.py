@@ -137,7 +137,8 @@ class UdisksMountConfig(BaseMountConfig):
         pattern=_PARTITION_UUID_PATTERN,
         description=(
             "UUID of the partition that is a VeraCrypt volume (from"
-            " ``/dev/disk/by-partuuid/``). For VeraCrypt drives only."
+            " ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`."
+            " For VeraCrypt volumes only."
         ),
     )
     image: str | None = Field(
@@ -146,7 +147,7 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "Absolute path to the disk image that holds the volume, on its host."
             " nbkp attaches it before mounting. `device-uuid` is then the UUID of"
-            " what the image holds, unless that is a VeraCrypt volume."
+            " what the image holds, or of what one of its partitions does."
             " Omit for a drive."
         ),
     )
@@ -175,8 +176,8 @@ class UdisksMountConfig(BaseMountConfig):
     def _require_one_way_to_find_it(self) -> Self:
         match self:
             case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):
-                found_by = [self.image, self.partition_uuid]
-                if self.device_uuid is not None or found_by.count(None) != 1:
+                located = self.image is not None or self.partition_uuid is not None
+                if self.device_uuid is not None or not located:
                     raise config_error(ConfigValidationErrorKind.VERACRYPT_LOCATION)
             case UdisksMountConfig(device_uuid=None):
                 raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
@@ -476,6 +477,17 @@ class ImageLocation:
     ssh_endpoint: str | None
     """The host it is on, ``None`` for this one."""
     path: str
+
+
+def volume_uuid_of(mount: MountConfig) -> str | None:
+    """Return the UUID that tells the volume from the others in its disk image."""
+    match mount:
+        case UdisksMountConfig():
+            return mount.device_uuid or mount.partition_uuid
+        case ApfsMountConfig():
+            return mount.volume_uuid
+        case DiskImageMountConfig() | VeraCryptMountConfig():
+            return None
 
 
 def image_location(volume: Volume) -> ImageLocation | None:

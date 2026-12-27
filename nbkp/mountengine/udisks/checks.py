@@ -272,7 +272,7 @@ def _probe_image_state(
         state = read_image_state(
             volume,
             image,
-            mount.device_uuid,
+            container_device(mount),
             resolved_endpoints,
             run=run,
         )

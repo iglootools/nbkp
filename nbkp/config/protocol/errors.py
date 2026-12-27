@@ -63,6 +63,7 @@ class ConfigValidationErrorKind(StrEnum):
     VERACRYPT_LOCATION = auto()
     ENCRYPTION_TYPE_REQUIRED = auto()
     MACOS_ENGINE_ON_REMOTE = auto()
+    SAME_IMAGE_VOLUME = auto()
     INVALID_FILTER = auto()
     FILTERS_NOT_A_LIST = auto()
     UNKNOWN_DIR_MERGE_OPTION = auto()

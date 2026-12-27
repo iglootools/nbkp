@@ -796,9 +796,14 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
 - **Detaching is checked by reading the state again.** `loop-delete` succeeds on
   a device in use, and the kernel detaches it only when nothing uses it anymore.
   An image that is still attached after 10 seconds is a `detach-failed`.
-- **An image with partitions is not supported.** Its UUIDs are on the partitions
-  (`/dev/loop0p1`), not on the device of the image, so it is an
-  `image-mismatch`.
+- **The UUID can be on a partition of the image.** udisks has the kernel read
+  the partition table when it attaches a file, so each partition gets a device
+  (`/dev/loop0p1`) and its links. This needs no other permission.
+- **Partitions inside an unlocked volume are not supported,** LUKS or VeraCrypt.
+  The kernel makes no devices for them, and udisks has no function that does.
+  The only way found, `Block.OpenDevice` then `Manager.LoopSetup` on the
+  unlocked device, takes the `open-device-system` permission: to read and write
+  every disk of the host, which amounts to being root.
 
 #### VeraCrypt on Linux
 

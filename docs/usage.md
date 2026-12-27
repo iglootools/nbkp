@@ -691,6 +691,7 @@ volumes itself, so there an engine of their own runs VeraCrypt.
 | To install | nothing more than for the other drives, but one file to create | VeraCrypt and FUSE-T |
 | A volume in a file | yes: `image` | yes: `image` |
 | A partition of a drive | yes: `partition-uuid` | no |
+| A partition of a disk image | yes: `image` and `partition-uuid` | no |
 | The password | `passphrase-id`, in `encryption` | `passphrase-id`, in `mount` |
 | The PIM, if any | `pim`, in `encryption` | `pim`, in `mount` |
 | How to set it up | [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux) | [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos) |
@@ -705,6 +706,7 @@ has both.
 | Not supported | Where | Why |
 |---|---|---|
 | A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
+| Several partitions inside one volume | both | On Linux, only root can open them. Create a volume on each partition instead: [several partitions](#several-partitions) |
 | Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
 | The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
 | Argon2id as the hash algorithm | Linux | udisks relies on cryptsetup, and no released version of it knows this algorithm. [Change it to SHA-512](#veracrypt-volumes-on-linux) |
@@ -955,8 +957,6 @@ For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
 `sudo`, and leave out `encryption`.
 
 - **`image` is an absolute path** on the host of the volume. `~` is refused.
-- **The image must hold the filesystem or the LUKS container directly.** One
-  with partitions, such as the image of a whole drive, is not supported.
 - **Never attach a copy at the same time.** A copy has the same UUID, so nothing
   tells the two apart. nbkp mounts nothing when that UUID is on another device
   than the image, and preflight says so.
@@ -964,6 +964,48 @@ For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
   drive first: nbkp mounts in the order of the config, and unmounts in reverse.
 - **An image you attached yourself stays attached,** unless the volume says
   `umount: always`.
+
+#### Several partitions
+
+A drive or an image can have several partitions, each encrypted or not. Add one
+volume for each, with the UUID of what that partition holds. In an image, they
+all name the same `image`:
+
+```yaml
+volumes:
+  docs:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      image: /srv/images/drive.img
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+      encryption:
+        type: luks
+        passphrase-id: docs
+  photos:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      image: /srv/images/drive.img
+      device-uuid: 8a3b2c1d-1111-2222-3333-444455556666
+```
+
+To read the UUIDs in an image, attach it, then detach it again:
+
+```bash
+udisksctl loop-setup --file /srv/images/drive.img
+# Mapped file /srv/images/drive.img as /dev/loop0.
+lsblk -o NAME,FSTYPE,LABEL,UUID,PARTUUID /dev/loop0
+udisksctl loop-delete -b /dev/loop0
+```
+
+- **nbkp attaches the image once,** and detaches it after the last of its
+  volumes. It stays attached while something else in it is mounted or unlocked,
+  also when you opened that yourself.
+- **Partitions inside one LUKS container or VeraCrypt volume are not
+  supported:** only root can open those. Encrypt each partition instead.
 
 ### VeraCrypt volumes on Linux
 
@@ -1005,6 +1047,8 @@ partition of a drive. The host needs one more thing than those of
    # sdb
    # └─sdb1  1.8T         f24013df-0b1c-4f6e-9d2a-7c3e5b8a1d90
    ```
+
+   For a partition [in a disk image](#several-partitions), give both.
 
 4. **Store the password** under its `passphrase-id`: `keyring set nbkp photos`.
 

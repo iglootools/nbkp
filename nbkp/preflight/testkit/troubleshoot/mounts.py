@@ -577,7 +577,7 @@ def _veracrypt_image(slug: str) -> LocalVolume:
     return LocalVolume(
         slug=slug,
         mount=VeraCryptMountConfig(
-            image="/Users/user/Images/photos.hc",
+            image=f"/Users/user/Images/{slug}.hc",
             passphrase_id="veracrypt",  # noqa: S106 -- an id, not a passphrase
             pim=600,
         ),
