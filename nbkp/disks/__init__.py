@@ -78,23 +78,28 @@ from nbkp.mountengine.udisks.device import (
     LoopDevice,
 )
 from nbkp.mountengine.udisks.host_setup import (
+    ALL_PARTS,
+    BackupTools,
     Distro,
+    SetupPart,
     SetupStep,
     Snippet,
     generate_setup_script,
     setup_steps,
 )
-from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
+from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts, volumes_on
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
 __all__ = [
+    "ALL_PARTS",
     "OLDEST_SUPPORTED_MACOS",
     "OLDEST_SUPPORTED_VERACRYPT",
     "POLKIT_RULES_PATH",
     "TCRYPT_CONF",
     "VERACRYPT",
     "AuthRuleBlock",
+    "BackupTools",
     "DeviceProbeError",
     "Distro",
     "InnerPartition",
@@ -114,6 +119,7 @@ __all__ = [
     "PlanReasonKind",
     "ProbeEndFn",
     "SessionPorts",
+    "SetupPart",
     "SetupStep",
     "Snippet",
     "UdisksFeature",
@@ -155,4 +161,5 @@ __all__ = [
     "umount_volumes",
     "unknown_volume_names",
     "unlocked_fail_severity",
+    "volumes_on",
 ]

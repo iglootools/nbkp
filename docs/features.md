@@ -300,7 +300,9 @@ unlocked by hand. What this protects against, and what it doesn't:
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Setup of each Linux host**: `disks setup-auth` works out what each host
-  needs from the config, and shows the steps.
+  needs from the config, and shows the steps: the packages to install, for the
+  volumes and for the syncs, and the configuration.
+  - `--install-apps` or `--write-conf` does only one of these two parts.
   - `--script` prints a shell script that does them, with a function for each.
   - `--copy` copies that script to each host over SSH.
   - `--upload` makes it public for a day, and prints a command that downloads,

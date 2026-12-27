@@ -347,7 +347,8 @@ keyring set nbkp backup-drives
 # Volumes whose config omits `path` need no fstab entry — udisks mounts them
 # at /run/media/<user>/<label> and nbkp discovers the path at runtime.
 
-# 4. Set up the host: install udisks, and let the backup user mount.
+# 4. Set up the host: install udisks and what the syncs run, and let the backup
+#    user mount.
 #    This shows the steps, to review and do on the host:
 nbkp disks setup-auth -c config.yaml
 #    Or let a script do them. Read it first:
@@ -740,8 +741,9 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 ### Prerequisites
 
 Each host needs some setup of its own, once. nbkp works out what from the
-config: which packages the volumes need, which user connects, and what that user
-must be allowed to do. This shows the steps for every host, to review and copy:
+config: which packages the volumes and the syncs need, which user connects, and
+what that user must be allowed to do. This shows the steps for every host with
+volumes that udisks mounts, to review and copy:
 
 ```bash
 nbkp disks setup-auth -c config.yaml
@@ -751,18 +753,27 @@ nbkp disks setup-auth -c config.yaml
   `localhost` for this machine.
 - **`--distro debian`, `ubuntu` or `fedora` leaves out the commands of the
   others.** For a distribution that derives from one of these, name that one.
+- **`--install-apps` shows only the packages to install,** and `--write-conf`
+  only the configuration, for when you install packages in your own way, or only
+  the config of nbkp changed. Without either, both are shown.
 - **`-o json` prints the polkit rules,** for scripting.
 
 nbkp does not connect to the host for any of this.
 
 What the steps do:
 
-1. **Install udisks2 and polkit,** and what some volumes need besides:
-   `udisks2-btrfs` for btrfs snapshots, `udisks2-lvm2` for
-   [logical volumes](#logical-volumes-lvm), and `python3` for
-   [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
-   For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
-   the config does not say what filesystem a volume has.
+1. **Install the packages:**
+   - udisks2 and polkit, and what some volumes need besides: `udisks2-btrfs` for
+     btrfs snapshots, `udisks2-lvm2` for
+     [logical volumes](#logical-volumes-lvm), and `python3` for
+     [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
+     For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
+     the config does not say what filesystem a volume has.
+   - The tools that the syncs of the host run: rsync, git, rclone, the clients
+     of the databases, or `btrfs-progs`.
+   - nbkp names the programs it knows no package for, for you to install: ZFS,
+     which each distribution installs in its own way, and those of
+     [your own commands](#commands-of-your-own).
 2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
    *inactive* login session, where udisks would normally demand administrator
    authentication. The rule lets the backup user mount, unlock and lock without
@@ -788,17 +799,18 @@ What the steps do:
 5. **Start udisks,** now and with the host.
 
 Adding a drive like those the host has needs no new setup. Do it again when the
-user changes, or when you add the first volume of the host that is encrypted,
-that has a `path`, or that is a [disk image](#disk-images), a
-[logical volume](#logical-volumes-lvm) or a
+user changes, when a sync needs a tool that the host lacks, or when you add the
+first volume of the host that is encrypted, that has a `path`, or that is a
+[disk image](#disk-images), a [logical volume](#logical-volumes-lvm) or a
 [VeraCrypt volume](#veracrypt-volumes-on-linux). For
 [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume),
 do it again for each such encrypted volume.
 
 #### Set up a host with a script
 
-A script can do all the steps of a host at once. It has a function for each
-step, and `main`, at the end, calls them. Choose how it gets there:
+A script can do all the steps of a host at once, or only those that
+`--install-apps` or `--write-conf` chooses. It has a function for each step, and
+`main`, at the end, calls them. Choose how it gets there:
 
 | Option | Who can read the script | The host needs |
 |---|---|---|
@@ -852,6 +864,10 @@ step, and `main`, at the end, calls them. Choose how it gets there:
 
 - **The script looks on the host for `apt-get`, then `dnf`,** to install the
   packages. `--distro` chooses for it.
+
+- **It never removes a package.** When one that it installs conflicts with
+  another, such as the MySQL of another vendor, it stops. Install the packages
+  yourself, then use `--write-conf`.
 
 - **It can run any number of times,** and never replaces the mount options that
   somebody else configured: it says what to add, and stops.

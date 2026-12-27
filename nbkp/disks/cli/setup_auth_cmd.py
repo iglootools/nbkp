@@ -2,7 +2,7 @@
 
 import hashlib
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping
 from typing import Annotated, Never
 
 import typer
@@ -21,13 +21,17 @@ from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.disks import (
+    ALL_PARTS,
+    BackupTools,
     Distro,
+    SetupPart,
     SetupStep,
     Snippet,
     UdisksHost,
     generate_setup_script,
     setup_steps,
     udisks_hosts,
+    volumes_on,
 )
 from nbkp.disks.cli.setup_copy import FILE_NAME, CopyError, copy_script
 from nbkp.paste import (
@@ -37,6 +41,7 @@ from nbkp.paste import (
     UploadFn,
     encrypt_text,
 )
+from nbkp.preflight import backup_tools_on
 
 _PUBLIC = (
     f"The script is public for {EXPIRY_DAYS} day. Read it, then run this on {{host}}:"
@@ -84,6 +89,26 @@ def setup_auth_cmd(
             ),
         ),
     ] = None,
+    install_apps: Annotated[
+        bool,
+        typer.Option(
+            "--install-apps",
+            help=(
+                "Only install the packages: udisks, and the tools that the syncs of the"
+                " host run, such as rsync. Default: this and --write-conf"
+            ),
+        ),
+    ] = False,
+    write_conf: Annotated[
+        bool,
+        typer.Option(
+            "--write-conf",
+            help=(
+                "Only write the configuration: the polkit rule, and what udisks needs"
+                " for some volumes. The packages must be there already"
+            ),
+        ),
+    ] = False,
     script: Annotated[
         bool,
         typer.Option("--script", help="Print a shell script that sets up each host"),
@@ -121,7 +146,7 @@ def setup_auth_cmd(
     ] = False,
     output: OUTPUT_OPTION = OutputFormat.HUMAN,
 ) -> None:
-    """Show how to set up each host for udisks to mount its volumes."""
+    """Show how to set up each host whose volumes udisks mounts."""
     _require_one_way(script=script, upload=upload, encrypt=encrypt, copy=copy)
     runtime = runtime_of(ctx)
     ssh_config = runtime.ssh_config_path()
@@ -137,31 +162,35 @@ def setup_auth_cmd(
         users or [],
         output,
     )
-    if (
-        script
-        and output is OutputFormat.HUMAN
-        and len(chosen) > 1
-        and not runtime.is_terminal()
-    ):
-        # In one file, they would set up a single machine with what all of them need.
-        names = ", ".join(h.name for h in chosen)
-        message = f"a file can hold the script of one host. Choose it with -H: {names}"
-        raise typer.BadParameter(message)
+    if script and output is OutputFormat.HUMAN and not runtime.is_terminal():
+        _require_one_host(chosen)
     resolved = (
         resolve_endpoints(cfg, None, None, None, output, ssh_config_path=ssh_config)
         if copy
         else {}
     )
-    if output is OutputFormat.HUMAN and not chosen:
-        typer.echo("No volume uses the udisks mount engine.", err=True)
+    parts = _parts(install_apps=install_apps, write_conf=write_conf)
+    tools = {h.name: backup_tools_on(cfg, volumes_on(h, cfg)) for h in chosen}
+
+    def script_of(chosen_host: UdisksHost) -> str:
+        return generate_setup_script(
+            chosen_host,
+            distro,
+            parts=parts,
+            tools=tools[chosen_host.name],
+        )
 
     def command_of(chosen_host: UdisksHost) -> str:
-        setup = generate_setup_script(chosen_host, distro)
         try:
             return (
-                copy_script(chosen_host, setup, resolved, run=runtime.run)
+                copy_script(
+                    chosen_host,
+                    script_of(chosen_host),
+                    resolved,
+                    run=runtime.run,
+                )
                 if copy
-                else _upload(setup, runtime.upload, encrypt=encrypt)
+                else _upload(script_of(chosen_host), runtime.upload, encrypt=encrypt)
             )
         except (CopyError, UploadError) as e:
             _exit_on_failed_delivery(e, chosen_host, output)
@@ -171,19 +200,40 @@ def setup_auth_cmd(
             echo_json(
                 {
                     "hosts": [
-                        _host_json(h, distro, command_of(h) if upload or copy else None)
+                        _host_json(
+                            h,
+                            tools[h.name],
+                            script_of(h),
+                            command_of(h) if upload or copy else None,
+                        )
                         for h in chosen
                     ],
                 },
             )
         case OutputFormat.HUMAN if script:
-            _print_scripts(chosen, distro, is_terminal=runtime.is_terminal())
+            _print_scripts(chosen, script_of, is_terminal=runtime.is_terminal())
         case OutputFormat.HUMAN if copy:
             _print_commands(chosen, command_of, _COPIED)
         case OutputFormat.HUMAN if upload:
             _print_commands(chosen, command_of, _ENCRYPTED if encrypt else _PUBLIC)
         case OutputFormat.HUMAN:
-            _print_steps(chosen, distro)
+            _print_steps(
+                chosen,
+                lambda h: setup_steps(h, distro, parts=parts, tools=tools[h.name]),
+            )
+    if output is OutputFormat.HUMAN:
+        _print_notes(tools, parts)
+
+
+def _parts(*, install_apps: bool, write_conf: bool) -> frozenset[SetupPart]:
+    """Return the parts of the setup the options choose, all of them without any."""
+    match install_apps, write_conf:
+        case True, False:
+            return frozenset({SetupPart.APPS})
+        case False, True:
+            return frozenset({SetupPart.CONF})
+        case _:
+            return ALL_PARTS
 
 
 def _require_one_way(*, script: bool, upload: bool, encrypt: bool, copy: bool) -> None:
@@ -192,6 +242,15 @@ def _require_one_way(*, script: bool, upload: bool, encrypt: bool, copy: bool) -
         raise typer.BadParameter(message)
     if encrypt and not upload:
         message = "--encrypt goes with --upload"
+        raise typer.BadParameter(message)
+
+
+def _require_one_host(hosts: list[UdisksHost]) -> None:
+    """Refuse to write the scripts of several *hosts* to one file."""
+    # It would set up a single machine with what all of them need.
+    if len(hosts) > 1:
+        names = ", ".join(h.name for h in hosts)
+        message = f"a file can hold the script of one host. Choose it with -H: {names}"
         raise typer.BadParameter(message)
 
 
@@ -236,7 +295,8 @@ def _with_given_user(host: UdisksHost, given: list[tuple[str, str]]) -> UdisksHo
 
 def _host_json(
     host: UdisksHost,
-    distro: Distro | None,
+    tools: BackupTools,
+    script: str,
     command: str | None,
 ) -> dict[str, object]:
     block = host.polkit_block()
@@ -245,7 +305,8 @@ def _host_json(
         "ssh_endpoints": list(host.endpoints),
         "users": list(host.grants),
         "rules": [{"name": block.name, "path": block.path, "content": block.content}],
-        "script": generate_setup_script(host, distro),
+        "unpackaged_programs": list(tools.unpackaged),
+        "script": script,
         "command": command,
     }
 
@@ -290,13 +351,13 @@ def _exit_on_failed_delivery(
 
 def _print_scripts(
     hosts: list[UdisksHost],
-    distro: Distro | None,
+    script_of: Callable[[UdisksHost], str],
     *,
     is_terminal: bool,
 ) -> None:
     console = Console()
     for host in hosts:
-        script = generate_setup_script(host, distro)
+        script = script_of(host)
         if is_terminal:
             _print_heading(console, host)
             _print_snippet(console, Snippet(script))
@@ -321,11 +382,31 @@ def _print_heading(console: Console, host: UdisksHost) -> None:
     console.print(Rule(Text(host.name, style="bold"), align="left"))
 
 
-def _print_steps(hosts: list[UdisksHost], distro: Distro | None) -> None:
+def _print_notes(
+    tools: Mapping[str, BackupTools],
+    parts: Collection[SetupPart],
+) -> None:
+    """Say that there is no host, or what each needs that nbkp cannot install."""
+    if not tools:
+        typer.echo("No volume uses the udisks mount engine.", err=True)
+    for name, needed in tools.items():
+        if needed.unpackaged and SetupPart.APPS in parts:
+            programs = ", ".join(needed.unpackaged)
+            typer.echo(
+                f"Also make sure that {name} has these, which nbkp knows no package"
+                f" for: {programs}",
+                err=True,
+            )
+
+
+def _print_steps(
+    hosts: list[UdisksHost],
+    steps_of: Callable[[UdisksHost], list[SetupStep]],
+) -> None:
     console = Console()
     for host in hosts:
         _print_heading(console, host)
-        for number, step in enumerate(setup_steps(host, distro), start=1):
+        for number, step in enumerate(steps_of(host), start=1):
             _print_step(console, number, step)
         console.print()
     if hosts:

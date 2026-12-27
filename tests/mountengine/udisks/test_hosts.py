@@ -9,7 +9,7 @@ from nbkp.config import (
     UdisksMountConfig,
 )
 from nbkp.mountengine.udisks.auth import UdisksFeature
-from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
+from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts, volumes_on
 
 _DRIVE = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
 _IMAGE = _DRIVE.model_copy(update={"image": "/srv/docs.img"})
@@ -112,6 +112,26 @@ def test_one_address_is_another_host_on_another_port_or_behind_a_bastion() -> No
     )
 
     assert [h.name for h in hosts] == ["one", "two", "three"]
+
+
+def test_a_host_has_the_volumes_that_udisks_does_not_mount_too() -> None:
+    lan, wan, other = (_endpoint(slug, slug) for slug in ("lan", "wan", "other"))
+    volumes = [
+        LocalVolume(slug="here", path="/mnt/here"),
+        LocalVolume(slug="drive", mount=_DRIVE),
+        _remote("a", _DRIVE, "lan", "wan"),
+        RemoteVolume(slug="plain", ssh_endpoint="wan", path="/srv"),
+        RemoteVolume(slug="elsewhere", ssh_endpoint="other", path="/srv"),
+    ]
+    config = Config(
+        ssh_endpoints={ep.slug: ep for ep in (lan, wan, other)},
+        volumes={v.slug: v for v in volumes},
+    )
+
+    [local, remote] = udisks_hosts(config, config.ssh_endpoints, "alice")
+
+    assert volumes_on(local, config) == ["here", "drive"]
+    assert volumes_on(remote, config) == ["a", "plain"]
 
 
 def test_a_given_user_replaces_all_those_of_the_host() -> None:

@@ -201,6 +201,7 @@ graph TD
     disks --> mountengine
     disks --> paste
     disks --> policy
+    disks --> preflight
     disks --> remote
     disks --> runlock
     disks --> theme
@@ -450,7 +451,8 @@ Domain cores:
     `snapshot_checks.py`), walked layer by layer by `checks.py`. Which SSH
     endpoints it probes, and through which volume, is decided in
     `endpoint_scope.py`, and what each host needs in `needs.py`. Neither
-    contacts a host;
+    contacts a host. `packages.py` names the packages that bring it, for
+    `disks setup-auth`;
   - interpretation (`status/`, one module per layer);
   - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
     hosts to gather the facts their fixes need (cleartext devices, newest

@@ -136,6 +136,17 @@ def udisks_hosts(
     return [host(group) for group in groups]
 
 
+def volumes_on(host: UdisksHost, config: Config) -> list[str]:
+    """Return every volume on *host*, those that udisks does not mount included."""
+    return [
+        volume.slug
+        for volume in config.volumes.values()
+        # The endpoints of a volume all lead to one host. A local one has none.
+        if set(_slugs(volume)) & set(host.endpoints)
+        or not (_slugs(volume) or host.endpoints)
+    ]
+
+
 def _is_veracrypt(volume: Volume) -> bool:
     match volume.mount:
         case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):

@@ -11,9 +11,11 @@ from typer.testing import Result
 
 from nbkp.cli import app
 from nbkp.config import (
+    CommandSyncConfig,
     Config,
     RemoteVolume,
     SshEndpoint,
+    SyncEndpoint,
     UdisksMountConfig,
 )
 from nbkp.mountengine.udisks.auth import UdisksFeature, generate_polkit_rules
@@ -70,7 +72,7 @@ def test_every_host_is_shown_with_its_steps(tmp_path: Path) -> None:
     local, nas = result.stdout.split("nas ─")
     assert local.startswith("localhost ─")
     for shown in (local, nas):
-        assert "1. Install what mounts the volumes" in shown
+        assert "1. Install what the volumes and the syncs need" in shown
         assert "Write this to /etc/polkit-1/rules.d/50-nbkp.rules:" in shown
     # As it is, so that it can be copied.
     rules = generate_polkit_rules({"alice": [UdisksFeature.DISK_IMAGE]})
@@ -304,6 +306,63 @@ def test_an_unknown_host_is_refused(tmp_path: Path) -> None:
 
     assert result.exit_code == 2
     assert "nsa" in result.stderr
+
+
+class TestParts:
+    def _config(self) -> Config:
+        """Return the two hosts, where the NAS also has a volume of its own."""
+        hosts = _two_hosts()
+        return hosts.model_copy(
+            update={
+                "volumes": {
+                    **hosts.volumes,
+                    "data": RemoteVolume(slug="data", ssh_endpoint="nas", path="/data"),
+                },
+                "sync_endpoints": {"db": SyncEndpoint(slug="db", volume="data")},
+                "syncs": {
+                    "c": CommandSyncConfig(
+                        slug="c",
+                        source="db",
+                        command=["sqlite3"],
+                        requires=["restic"],
+                    ),
+                },
+            },
+        )
+
+    def test_the_packages_can_be_installed_alone(self, tmp_path: Path) -> None:
+        """With what the syncs of a volume that udisks does not mount need."""
+        args = ("--host", "nas", "--install-apps")
+        result = _invoke(tmp_path, self._config(), *args)
+
+        assert result.exit_code == 0, result.output
+        assert "sudo apt install udisks2 polkitd sqlite3\n" in result.stdout
+        assert "50-nbkp.rules" not in result.stdout
+        assert "nas has these, which nbkp knows no package for: restic" in result.stderr
+
+    def test_the_configuration_can_be_written_alone(self, tmp_path: Path) -> None:
+        args = ("--host", "nas", "--write-conf", "--script")
+        result = _invoke(tmp_path, self._config(), *args)
+
+        assert result.exit_code == 0, result.output
+        assert "50-nbkp.rules" in result.stdout
+        assert "apt-get" not in result.stdout
+        assert result.stderr == ""
+
+    def test_both_are_the_default(self, tmp_path: Path) -> None:
+        args = ("--host", "nas", "--script")
+        both = ("--install-apps", "--write-conf")
+        assert (
+            _invoke(tmp_path, self._config(), *args).stdout
+            == _invoke(tmp_path, self._config(), *args, *both).stdout
+        )
+
+    def test_json_names_the_programs_without_a_package(self, tmp_path: Path) -> None:
+        result = _invoke(tmp_path, self._config(), "-o", "json")
+
+        assert result.exit_code == 0, result.output
+        hosts = json.loads(result.stdout)["hosts"]
+        assert [h["unpackaged_programs"] for h in hosts] == [[], ["restic"]]
 
 
 def test_a_config_without_udisks_needs_no_rule(tmp_path: Path) -> None:

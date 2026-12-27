@@ -607,6 +607,10 @@ it never has.
 
 The script that `--script` prints comes from the same list:
 
+- **It installs what preflight would look for,** as both read the needs of the
+  host in `preflight/needs.py`. A program without a known package is named in
+  the terminal, never in the script: it can be the user's own, and the script
+  can be uploaded.
 - **`main` is called on the last line,** so that a script cut short during a
   download does nothing.
 - **It never replaces a configuration that is not nbkp's.** When

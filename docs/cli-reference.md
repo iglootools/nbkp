@@ -178,7 +178,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
-* `setup-auth`: Show how to set up each host for udisks to...
+* `setup-auth`: Show how to set up each host whose volumes...
 
 ### `nbkp disks mount`
 
@@ -248,7 +248,7 @@ $ nbkp disks status [OPTIONS]
 
 ### `nbkp disks setup-auth`
 
-Show how to set up each host for udisks to mount its volumes.
+Show how to set up each host whose volumes udisks mounts.
 
 **Usage**:
 
@@ -262,6 +262,8 @@ $ nbkp disks setup-auth [OPTIONS]
 * `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required to save a script to a file when the volumes are on several hosts
 * `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=backup`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
+* `--install-apps`: Only install the packages: udisks, and the tools that the syncs of the host run, such as rsync. Default: this and --write-conf
+* `--write-conf`: Only write the configuration: the polkit rule, and what udisks needs for some volumes. The packages must be there already
 * `--script`: Print a shell script that sets up each host
 * `--upload`: Upload that script to dpaste.com, and print a command for each host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
 * `--encrypt`: With --upload, encrypt the script first. Only the printed command has the key. The host needs `openssl`
