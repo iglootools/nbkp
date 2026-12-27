@@ -52,7 +52,7 @@ def found_with_container(found: FoundState, container_found: FoundState) -> Foun
     """
     Return how a logical volume was, from *container_found*.
 
-    That is the state its LUKS container was found in, which volumes can share as they
+    That is the state its encrypted volume was found in, which volumes can share as they
     do a disk image: the first one nbkp mounts unlocks it for the others.
     """
     return (
@@ -72,7 +72,7 @@ class KeepReason(StrEnum):
     FOUND_ATTACHED = auto()
     """nbkp locked it, but its disk image was attached before nbkp started."""
     CONTAINER_IN_USE = auto()
-    """nbkp unmounted it, but something else in its LUKS container is mounted."""
+    """nbkp unmounted it, but something else in its encrypted volume is mounted."""
     IMAGE_IN_USE = auto()
     """nbkp locked it, but something else in its disk image is mounted or unlocked."""
     UMOUNT_NEVER = auto()

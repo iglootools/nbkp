@@ -35,7 +35,7 @@ class MountFailureKind(enum.StrEnum):
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
     UNLOCK_FAILED = enum.auto()
     LOGICAL_VOLUME_NOT_FOUND = enum.auto()
-    """The LUKS container was unlocked, but does not hold that logical volume."""
+    """Its device was opened, but does not hold that logical volume."""
     MOUNT_FAILED = enum.auto()
     NOT_AUTHORIZED = enum.auto()
     TOOL_NOT_AVAILABLE = enum.auto()
@@ -71,7 +71,7 @@ class LifecycleStep(enum.StrEnum):
     ATTACH = enum.auto()
     UNLOCK = enum.auto()
     ACTIVATE = enum.auto()
-    """Of the logical volume in a LUKS container."""
+    """Of the logical volume in the device."""
     MOUNT = enum.auto()
     UMOUNT = enum.auto()
     DEACTIVATE = enum.auto()

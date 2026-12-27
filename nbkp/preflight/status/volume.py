@@ -41,7 +41,7 @@ class VolumeErrorKind(enum.StrEnum):
     # Its disk image holds several volumes, and its config does not say which
     VOLUME_UUID_MISSING = enum.auto()
     UNLOCK_FAILED = enum.auto()
-    # Its LUKS container does not hold the configured logical volume
+    # Its device does not hold the configured logical volume
     LOGICAL_VOLUME_NOT_FOUND = enum.auto()
     MOUNT_FAILED = enum.auto()
     # Encrypted, but its config names no passphrase

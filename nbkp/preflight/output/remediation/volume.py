@@ -559,18 +559,19 @@ def _logical_volume_not_found_fix(
     if not isinstance(vol.mount, UdisksMountConfig):
         return [format_line(FIX, "Correct the volume's logical-volume.")]
     device = device_path(vol.mount)
+    unlock, lock = _open_and_close(vol.mount, device)
     return [
         format_line(
             FIX,
-            "The LUKS container has no logical volume ",
+            "There is no logical volume ",
             vol.mount.logical_volume or "<volume group>/<logical volume>",
-            ". Unlock it by hand, and list what it holds:",
+            " in it. Open it by hand, and list what it holds:",
         ),
         *_attach_by_hand(vol, vol.mount, ctx),
         *(
             format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
             for command in (
-                ["udisksctl", "unlock", "-b", device],
+                *unlock,
                 ["sudo", "lvs", "-o", "vg_name,lv_name,lv_active,devices"],
             )
         ),
@@ -582,10 +583,33 @@ def _logical_volume_not_found_fix(
             format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
             for command in (
                 ["sudo", "vgchange", "-an", "<volume group>"],
-                ["udisksctl", "lock", "-b", device],
+                *lock,
             )
         ),
     ]
+
+
+def _open_and_close(
+    mount: UdisksMountConfig,
+    device: str,
+) -> tuple[list[list[str]], list[list[str]]]:
+    """Return the commands that unlock and lock *device*, none without encryption."""
+    match mount.encryption:
+        case None:
+            return [], []
+        case VeraCryptEncryptionConfig(pim=pim):
+            # udisksctl has no option for a PIM.
+            options = [f"--veracrypt-pim={pim}"] if pim is not None else []
+            opened = ["cryptsetup", "open", "--type=tcrypt", "--veracrypt", *options]
+            return (
+                [["sudo", *opened, device, "nbkp-check"]],
+                [["sudo", "cryptsetup", "close", "nbkp-check"]],
+            )
+        case _:
+            return (
+                [["udisksctl", "unlock", "-b", device]],
+                [["udisksctl", "lock", "-b", device]],
+            )
 
 
 def _wrong_pim(pim: int | None) -> Lines:
@@ -703,7 +727,7 @@ def _udisks_mount_failed_fix(
 ) -> Lines:
     device = (
         device_path(mount)
-        if mount.encryption is None
+        if mount.encryption is None and mount.logical_volume is None
         else cleartext_device(vol, mount, ctx.facts)[0]
     )
     return [

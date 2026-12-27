@@ -77,7 +77,7 @@ class MountCapabilities(BaseModel):
     image_mountpoints: tuple[str, ...] = ()
     """Where all that the disk image holds is mounted, this volume included."""
     container_mountpoints: tuple[str, ...] = ()
-    """The same, for a LUKS container that holds LVM."""
+    """The same, for a device that holds LVM."""
     mount_failure_reason: MountFailureKind | None = None
     """Why the lifecycle step failed, when it failed for a known cause.
     Used by preflight to upgrade the generic VOLUME_NOT_MOUNTED to a more

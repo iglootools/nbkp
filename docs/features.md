@@ -253,8 +253,8 @@ A VeraCrypt volume has engine `udisks` on Linux and `veracrypt` on macOS:
 what is not supported.
 
 A drive or an image can hold several volumes, each encrypted or not. nbkp mounts
-the ones that the config names, each by its UUID. On Linux, a LUKS container can
-hold several too, [with LVM](./usage.md#lvm-in-a-luks-container).
+the ones that the config names, each by its UUID. On Linux, an encrypted volume
+can hold several too, [with LVM](./usage.md#logical-volumes-lvm).
 
 nbkp does not encrypt anything itself. LUKS, VeraCrypt or macOS provides
 encryption at rest and SSH protection in transit. Mount management only
@@ -441,7 +441,7 @@ backup.
 | Unlocking and mounting LUKS drives, at the path udisks chooses | `disks` | Production-ready |
 | Mounting drives without encryption, or at a fixed `path` from `/etc/fstab` | `disks` | Experimental |
 | Mounting disk images on Linux, encrypted with LUKS or not | `disks` | Experimental |
-| Mounting LVM logical volumes in a LUKS container | `disks` | Experimental |
+| Mounting LVM logical volumes | `disks` | Experimental |
 | Unlocking VeraCrypt volumes on Linux | `disks` | Experimental |
 | Mounting APFS volumes and disk images on macOS, encrypted or not | `disks` | Experimental |
 | Unlocking VeraCrypt volumes on macOS | `disks` | Experimental |

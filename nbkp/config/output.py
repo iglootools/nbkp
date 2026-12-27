@@ -554,7 +554,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
     ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
-    ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
+    ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
@@ -574,12 +574,15 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
         case ConfigValidationErrorKind.DEVICE_UUID_REQUIRED:
             return "device-uuid is required, unless the volume is a VeraCrypt one"
         case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
-            return "partition-uuid is for VeraCrypt volumes: remove it"
-        case ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS:
             return (
-                "logical-volume is for LVM in a LUKS container, and needs encryption"
-                " type 'luks'. Without a container, give device-uuid the UUID of the"
-                " filesystem"
+                "partition-uuid is for VeraCrypt volumes, and for LVM in a disk image"
+                " without encryption: remove it"
+            )
+        case ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION:
+            return (
+                "without encryption, logical-volume is for LVM in a disk image: set"
+                " image, and no device-uuid. On a drive, leave it out and give"
+                " device-uuid the UUID of the filesystem"
             )
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
@@ -726,7 +729,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
             | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
-            | ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS
+            | ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE

@@ -132,12 +132,16 @@ class TestVeraCryptOnUdisks:
             (
                 {"device-uuid": _UUID, "logical-volume": "vg/lv"},
                 None,
-                ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
+                ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
             ),
             (
-                {"image": "/srv/b.hc", "logical-volume": "vg/lv"},
-                "veracrypt",
-                ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
+                {
+                    "image": "/srv/b.img",
+                    "device-uuid": _UUID,
+                    "logical-volume": "vg/lv",
+                },
+                None,
+                ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
             ),
         ],
     )
@@ -153,6 +157,28 @@ class TestVeraCryptOnUdisks:
         with pytest.raises(ValidationError) as excinfo:
             UdisksMountConfig.model_validate(fields)
         assert _error_types(excinfo.value) == {error}
+
+    @pytest.mark.parametrize(
+        "where",
+        [
+            {"image": "/srv/b.hc", "encryption": {"type": "veracrypt"}},
+            {"partition-uuid": _UUID, "encryption": {"type": "veracrypt"}},
+            {"device-uuid": _UUID, "encryption": {"type": "luks"}},
+            {"image": "/srv/b.img"},
+            {"image": "/srv/b.img", "partition-uuid": _UUID},
+        ],
+    )
+    def test_lvm_is_in_an_encrypted_volume_or_a_disk_image(
+        self,
+        where: dict[str, Any],
+    ) -> None:
+        if "encryption" in where:
+            where = {
+                **where,
+                "encryption": {**where["encryption"], "passphrase-id": "p"},
+            }
+        mount = UdisksMountConfig.model_validate({**where, "logical-volume": "vg/lv"})
+        assert mount.logical_volume == "vg/lv"
 
     @pytest.mark.parametrize("pim", [0, 2147469])
     def test_a_pim_veracrypt_refuses_is_rejected(self, pim: int) -> None:

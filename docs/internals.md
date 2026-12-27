@@ -687,7 +687,7 @@ actions. A host is granted only what its own volumes need.
 | `encrypted-lock-others` | Lock a LUKS container unlocked by a *different* user | lock drives left unlocked by another session or a prior run |
 | `loop-setup` | Attach a file to a loop device | attach a disk image. Only granted on a host that has one |
 | `loop-delete-others` | Detach a loop device set up by a *different* user | detach an image that another user attached, for `umount: always` and `disks umount`. Only granted with `loop-setup` |
-| `lvm2.manage-lvm`, to activate and deactivate | Activate and deactivate logical volumes | activate the logical volumes of a LUKS container, and deactivate them to lock it. Only granted on a host with a `logical-volume` |
+| `lvm2.manage-lvm`, to activate and deactivate | Activate and deactivate logical volumes | activate the logical volumes of a container, and deactivate them to close it. Only granted on a host with a `logical-volume` |
 
 The `-system` variants cover devices udisks treats as internal/fixed rather than
 removable; the `-others` / `-other-seat` variants cover acting on a device that
@@ -842,11 +842,11 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
   every disk of the host, which amounts to being root. LVM has none of these
   limits, as the next section shows.
 
-#### LVM in a LUKS container
+#### Logical volumes (LVM)
 
-A volume with a `logical-volume` is one of those that a LUKS container holds.
-The container is unlocked and locked as any other. In between, LVM has its own
-step: a logical volume has a device only while it is active.
+A volume with a `logical-volume` is one of those that an encrypted volume or a
+disk image holds. That container is opened and closed as any other. In between,
+LVM has its own step: a logical volume has a device only while it is active.
 
 - **The host activates them, most of the time.** After an unlock, udev has LVM
   activate all it finds. nbkp reads what is active with `lsblk`, and asks udisks
@@ -870,6 +870,12 @@ step: a logical volume has a device only while it is active.
   it before unlocking, not after: without the module, the container could be
   unlocked but not locked again. Preflight looks for the module's file
   (`udisks-lvm-module-missing`).
+- **In an image without encryption, there is nothing to lock.** The logical
+  volumes keep the image attached instead, so they are deactivated before it is
+  detached. LVM has a UUID that udev makes no link for, so the image is found by
+  its path, as for VeraCrypt.
+- **On a drive without encryption, nbkp does nothing about LVM.** The host
+  activates the volumes, and the filesystem has a UUID to find it by.
 - **Object paths have their own spelling.** udisks writes `my-docs` as
   `my_2ddocs` in the path of the object, and the kernel writes it as `my--docs`
   in `/dev/mapper`.
