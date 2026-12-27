@@ -2,7 +2,7 @@
 
 import pytest
 
-from nbkp.config import LuksEncryptionConfig, UdisksMountConfig
+from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
 from nbkp.mountengine.udisks.auth import (
     FEATURE_ACTIONS,
     POLKIT_RULES_PATH,
@@ -25,15 +25,15 @@ class TestGeneratePolkitRules:
     def test_user_is_escaped(self) -> None:
         """A quote in the user name cannot break out of the JS string."""
         rule = generate_polkit_rules({'evil" || true || "': ()})
-        assert r'subject.user == "evil\" || true || \""' in rule
+        assert r'subject.user != "evil\" || true || \""' in rule
 
     def test_grants_what_a_drive_needs(self) -> None:
         rule = generate_polkit_rules({"backup": ()})
-        assert 'subject.user == "backup"' in rule
+        assert 'subject.user != "backup"' in rule
         assert all(f'"{action}"' in rule for action in UDISKS_ACTIONS)
         assert POLKIT_RULES_PATH in rule
 
-    @pytest.mark.parametrize("feature", UdisksFeature)
+    @pytest.mark.parametrize("feature", FEATURE_ACTIONS)
     def test_grants_the_actions_of_a_feature_only_with_it(
         self,
         feature: UdisksFeature,
@@ -41,36 +41,53 @@ class TestGeneratePolkitRules:
         without = generate_polkit_rules({"backup": set(UdisksFeature) - {feature}})
         granted = generate_polkit_rules({"backup": [feature]})
         for action in FEATURE_ACTIONS[feature]:
-            assert action not in without
-            assert action in granted
+            assert f'"{action}"' not in without
+            assert f'"{action}"' in granted
 
     def test_each_user_is_granted_its_own_actions(self) -> None:
         rules = generate_polkit_rules({"alice": (), "bob": [UdisksFeature.LVM]})
         [_, alice, bob] = rules.split("polkit.addRule")
-        assert 'subject.user == "alice"' in alice
+        assert 'subject.user != "alice"' in alice
         assert "manage-lvm" not in alice
-        assert 'subject.user == "bob"' in bob
+        assert 'subject.user != "bob"' in bob
         assert "manage-lvm" in bob
+
+    def test_says_why_it_reaches_what_others_opened(self) -> None:
+        """Whoever reviews the file may not have read the usage guide."""
+        assert "// Those in -others are" in generate_polkit_rules({"backup": ()})
+
+    def test_lvm_is_granted_for_some_operations_only(self) -> None:
+        rules = generate_polkit_rules({"backup": [UdisksFeature.LVM]})
+        listed = rules.partition("];")[0]
+        assert "manage-lvm" not in listed
+        assert 'action.lookup("polkit.message")' in rules
+
+
+_LUKS = LuksEncryptionConfig(passphrase_id="docs")
 
 
 @pytest.mark.parametrize(
-    ("image", "logical_volume", "expected"),
+    ("path", "mount", "expected"),
     [
-        (None, None, set()),
-        ("/srv/docs.img", None, {UdisksFeature.DISK_IMAGE}),
-        (None, "backups/docs", {UdisksFeature.LVM}),
-        ("/srv/d.img", "b/d", {UdisksFeature.DISK_IMAGE, UdisksFeature.LVM}),
+        (None, {}, set()),
+        ("/mnt/docs", {}, {UdisksFeature.FIXED_PATH}),
+        (None, {"encryption": _LUKS}, {UdisksFeature.ENCRYPTION}),
+        (None, {"image": "/srv/docs.img"}, {UdisksFeature.DISK_IMAGE}),
+        (
+            None,
+            {"encryption": _LUKS, "logical_volume": "backups/docs"},
+            {UdisksFeature.ENCRYPTION, UdisksFeature.LVM},
+        ),
     ],
 )
-def test_a_mount_uses_only_the_features_it_names(
-    image: str | None,
-    logical_volume: str | None,
+def test_a_volume_uses_only_the_features_it_names(
+    path: str | None,
+    mount: dict[str, object],
     expected: set[UdisksFeature],
 ) -> None:
-    mount = UdisksMountConfig(
-        device_uuid=_UUID,
-        encryption=LuksEncryptionConfig(passphrase_id="docs"),
-        image=image,
-        logical_volume=logical_volume,
-    )
-    assert features_of(mount) == expected
+    config = UdisksMountConfig.model_validate({"device_uuid": _UUID, **mount})
+    assert features_of(LocalVolume(slug="v", path=path, mount=config)) == expected
+
+
+def test_a_volume_udisks_does_not_mount_uses_nothing_of_it() -> None:
+    assert features_of(LocalVolume(slug="v", path="/mnt/docs")) is None

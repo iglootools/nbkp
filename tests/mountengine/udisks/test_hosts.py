@@ -61,7 +61,7 @@ def test_each_host_allows_only_what_its_volumes_need() -> None:
 
     assert [(h.name, h.grants) for h in hosts] == [
         ("localhost", {"alice": frozenset()}),
-        ("pi", {"pi": {UdisksFeature.LVM}}),
+        ("pi", {"pi": {UdisksFeature.ENCRYPTION, UdisksFeature.LVM}}),
         ("nas", {"alice": {UdisksFeature.DISK_IMAGE}}),
     ]
 
@@ -78,7 +78,9 @@ def test_the_endpoints_of_one_volume_are_one_host() -> None:
     )
 
     assert host.names == ("lan", "wan")
-    assert host.grants == {"pi": {UdisksFeature.DISK_IMAGE, UdisksFeature.LVM}}
+    assert host.grants == {
+        "pi": {UdisksFeature.DISK_IMAGE, UdisksFeature.ENCRYPTION, UdisksFeature.LVM},
+    }
 
 
 def test_endpoints_with_one_address_are_one_host_with_two_users() -> None:
@@ -122,5 +124,9 @@ def test_a_given_user_replaces_all_those_of_the_host() -> None:
         ),
     )
     assert host.with_user("backup").grants == {
-        "backup": {UdisksFeature.DISK_IMAGE, UdisksFeature.LVM},
+        "backup": {
+            UdisksFeature.DISK_IMAGE,
+            UdisksFeature.ENCRYPTION,
+            UdisksFeature.LVM,
+        },
     }

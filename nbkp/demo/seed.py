@@ -22,6 +22,7 @@ from nbkp.config.testkit import write_config
 from nbkp.credentials import CredentialFn
 from nbkp.disks import (
     MountResult,
+    UdisksFeature,
     UmountResult,
     generate_polkit_rules,
     mount_phase,
@@ -489,7 +490,9 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
             STORAGE_CONTAINER_NAME,
             network_name,
             authorized_key,
-            generate_polkit_rules({"testuser": ()}),
+            generate_polkit_rules(
+                {"testuser": [UdisksFeature.FIXED_PATH, UdisksFeature.ENCRYPTION]},
+            ),
             drives=luks,
         )
     storage = create_test_ssh_endpoint(

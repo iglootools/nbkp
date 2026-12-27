@@ -770,7 +770,16 @@ What the steps do:
    - It is for the user of the SSH endpoint, or for the current user when the
      endpoint names none and for local volumes. `--user HOST=USER` replaces it,
      for each host you name.
+   - It allows only what the volumes of the host use: unlocking if one is
+     encrypted, fstab entries if one has a `path`, attaching an image if one is
+     in an image, and opening logical volumes if one is on LVM.
    - It is not specific to any device, so it covers every volume of the host.
+   - It also lets the backup user unmount, lock and detach
+     **what another user opened**, on any drive of the host. nbkp only does so
+     for a volume of the config, with `umount: always` or `nbkp disks umount`.
+     Without these permissions, both would fail on a drive that somebody else
+     mounted. If you need neither, remove the actions that end in `-others` from
+     the rule.
 3. **Let udisks unlock [VeraCrypt volumes](#veracrypt-volumes-on-linux),** if
    the host has any.
 4. **Allow the mount option that deleting btrfs snapshots needs,** if a volume
@@ -778,10 +787,11 @@ What the steps do:
    [its fstab entry](#mount-point-models-fstab--crypttab).
 5. **Start udisks,** now and with the host.
 
-Adding a drive needs no new setup. Do it again when the user changes, or when
-you add the first [disk image](#disk-images),
-[logical volume](#lvm-in-a-luks-container) or
-[VeraCrypt volume](#veracrypt-volumes-on-linux) of the host.
+Adding a drive like those the host has needs no new setup. Do it again when the
+user changes, or when you add the first volume of the host that is encrypted,
+that has a `path`, or that is a [disk image](#disk-images), a
+[logical volume](#lvm-in-a-luks-container) or a
+[VeraCrypt volume](#veracrypt-volumes-on-linux).
 
 #### Set up a host with a script
 
@@ -1098,11 +1108,8 @@ new permission, without which nbkp cannot lock the container after the backup.
 
 What to know:
 
-- **The rule allows more than nbkp does.** udisks has a single permission for
-  LVM. It also lets the backup user create, resize and delete any logical volume
-  of the host. `setup-auth` grants it only on a host that has a volume with a
-  `logical-volume`. If that is too much, use partitions, each with a LUKS
-  container.
+- **The rule lets the backup user open and close any logical volume** of the
+  host, but not create, resize or delete one.
 - **nbkp unlocks the container once,** and locks it after the last of its
   volumes. It stays unlocked while something else in it is mounted.
 - **Locking it closes all its logical volumes,** also those that the config does
