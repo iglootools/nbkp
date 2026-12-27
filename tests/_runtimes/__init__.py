@@ -59,6 +59,9 @@ class Capability(StrEnum):
     REMOTE_ZFS = "ZFS on the storage host"
     REMOTE_VERACRYPT = "a kernel that unlocks VeraCrypt volumes, on the storage host"
     REMOTE_LVM = "disk images with LVM, on the storage host"
+    REMOTE_INNER_PARTITIONS = (
+        "encrypted disk images with partitions inside, on the storage host"
+    )
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"

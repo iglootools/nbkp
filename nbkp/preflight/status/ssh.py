@@ -53,6 +53,7 @@ class SshEndpointErrorKind(enum.StrEnum):
 
     # Needed when a volume on this host is an LVM logical volume
     UDISKS_LVM_MODULE_MISSING = enum.auto()
+    PYTHON_NOT_FOUND = enum.auto()
 
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
@@ -121,6 +122,9 @@ class SshEndpointToolNeeds:
     has_lvm_mount: bool = False
     """Any volume on this host is an LVM logical volume (needs the udisks LVM
     module)."""
+    has_inner_partition: bool = False
+    """Any volume on this host is a partition inside an encrypted one (needs
+    Python)."""
 
 
 class HostToolCapabilities(BaseModel):
@@ -265,6 +269,13 @@ def _ssh_endpoint_errors(
                             if diag.mount_tools is not None
                             and needs.has_lvm_mount
                             and diag.mount_tools.has_lvm_module is False
+                            else []
+                        ),
+                        *(
+                            [SshEndpointErrorKind.PYTHON_NOT_FOUND]
+                            if diag.mount_tools is not None
+                            and needs.has_inner_partition
+                            and diag.mount_tools.has_python is False
                             else []
                         ),
                     ],

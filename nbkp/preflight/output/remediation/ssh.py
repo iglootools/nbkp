@@ -18,6 +18,7 @@ from nbkp.preflight.output.remediation.common import (
     COREUTILS_INSTALL,
     FIX,
     LSBLK_DETAILS,
+    PYTHON_DETAILS,
     RSYNC_INSTALL,
     STDIO_BRIDGE_DETAILS,
     STEP,
@@ -291,6 +292,11 @@ def format_ssh_endpoint_error_fix(
             return titled_lines(
                 Text.assemble("The udisks2 LVM module is not installed on ", slug, "."),
                 UDISKS_LVM_DETAILS,
+            )
+        case SshEndpointErrorKind.PYTHON_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("python3 not found on ", slug, "."),
+                PYTHON_DETAILS,
             )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [

@@ -20,6 +20,7 @@ from nbkp.config import (
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.device import (
     CleartextDevice,
+    InnerPartition,
     LogicalVolumeDevice,
     LoopDevice,
     MountableDevice,
@@ -27,7 +28,11 @@ from nbkp.mountengine.udisks.device import (
     UuidDevice,
     VolumeDevice,
 )
-from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
+from nbkp.mountengine.udisks.image import (
+    ImageState,
+    ImageStateKind,
+    read_image_state,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -309,6 +314,7 @@ def device_to_mount(
     :class:`DeviceProbeError` as :func:`discover_cleartext_device` does.
     """
     logical_volume = LogicalVolumeDevice.of(mount_config)
+    partition = InnerPartition.of(mount_config)
     match mount_config.encryption:
         case _ if logical_volume is not None:
             container = read_lvm_container(volume, device, resolved_endpoints, run=run)
@@ -318,13 +324,46 @@ def device_to_mount(
         case None:
             return device
         case encryption:
-            return find_cleartext_device(
+            cleartext = find_cleartext_device(
                 volume,
                 encryption,
                 device,
                 resolved_endpoints,
                 run=run,
             )
+            if cleartext is None or partition is None:
+                return cleartext
+            held = read_partitions(
+                volume,
+                cleartext,
+                partition,
+                resolved_endpoints,
+                run=run,
+            )
+            return partition if held.kind is ImageStateKind.ATTACHED else None
+
+
+def read_partitions(
+    volume: Volume,
+    device: CleartextDevice,
+    partition: InnerPartition,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> ImageState:
+    """
+    Return whether the partitions of *device* have devices, *partition* among them.
+
+    They do once a loop device is attached to it, as to a disk image. Raises
+    :class:`DeviceProbeError` as :func:`read_image_state` does.
+    """
+    return read_image_state(
+        volume,
+        device.path,
+        partition.device,
+        resolved_endpoints,
+        run=run,
+    )
 
 
 def resolve_target_device(

@@ -143,6 +143,20 @@ class TestVeraCryptOnUdisks:
                 None,
                 ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
             ),
+            (
+                {"device-uuid": _UUID, "volume-uuid": _UUID},
+                None,
+                ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
+            ),
+            (
+                {
+                    "device-uuid": _UUID,
+                    "volume-uuid": _UUID,
+                    "logical-volume": "vg/lv",
+                },
+                "luks",
+                ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
+            ),
         ],
     )
     def test_each_encryption_has_its_own_way_to_find_the_volume(
@@ -462,6 +476,24 @@ class TestSameImage:
         for other in ("vg/a", None):
             with pytest.raises(ValidationError) as excinfo:
                 self._config(volume("vg/a"), volume(other))
+            assert _error_types(excinfo.value) == {
+                ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+            }
+
+    def test_a_container_can_hold_several_partitions(self) -> None:
+        def volume(uuid: str | None) -> UdisksMountConfig:
+            return UdisksMountConfig(
+                image="/srv/a.img",
+                device_uuid=_UUID,
+                encryption=LuksEncryptionConfig(passphrase_id="p"),
+                volume_uuid=uuid,
+            )
+
+        one, two = "aaaaaaaa-1111-2222-3333-444455556666", _UUID
+        assert len(self._config(volume(one), volume(two)).volumes) == 2
+        for other in (one.upper(), None):
+            with pytest.raises(ValidationError) as excinfo:
+                self._config(volume(one), volume(other))
             assert _error_types(excinfo.value) == {
                 ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
             }

@@ -310,7 +310,7 @@ prefetch passphrases → unlock → mount → … syncs … → unmount → lock
 - **Volumes can share a drive or an image.** Each names its own UUID. The image
   is attached once, and detached when nothing in it is in use anymore. LVM
   volumes in one encrypted volume name the same one, and each its logical
-  volume.
+  volume. So do partitions in one, each with the UUID of its filesystem.
 - **The mountpoint can be fixed or discovered.** Either the volume declares a
   `path`, or the path is omitted and nbkp discovers wherever the system mounted
   it.

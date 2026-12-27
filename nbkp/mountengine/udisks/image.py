@@ -31,19 +31,31 @@ from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 # sysfs rather than losetup, which Debian keeps out of a normal user's PATH. The link is
-# tested first, as readlink -f also resolves one that does not exist.
+# tested first, as readlink -f also resolves one that does not exist. lsblk does not
+# show the loop device on an unlocked device as part of it: see partitions.py.
 _STATE_SCRIPT = """\
+loops_on() {
+    for file in /sys/block/loop*/loop/backing_file; do
+        [ "$(cat "$file" 2>/dev/null)" = "$1" ] || continue
+        device=${file#/sys/block/}
+        echo "/dev/${device%%/*}"
+    done
+}
+show_held() {
+    lsblk -lno TYPE,MOUNTPOINT "$1" 2>/dev/null | sed "s/^/holds /"
+    for unlocked in $(lsblk -lnpo TYPE,KNAME "$1" 2>/dev/null | sed -n "s/^crypt *//p")
+    do
+        for loop in $(loops_on "$unlocked"); do show_held "$loop"; done
+    done
+}
 udevadm settle --timeout=10 2>/dev/null
 [ ! -e "$2" ] || echo "uuid $(readlink -f "$2")"
 [ -e "$1" ] || exit 0
 echo image
 image=$(readlink -f "$1") || exit 1
-for file in /sys/block/loop*/loop/backing_file; do
-    [ "$(cat "$file" 2>/dev/null)" = "$image" ] || continue
-    device=${file#/sys/block/}
-    device=/dev/${device%%/*}
+for device in $(loops_on "$image"); do
     echo "loop $device"
-    lsblk -lno TYPE,MOUNTPOINT "$device" 2>/dev/null | sed "s/^/holds /"
+    show_held "$device"
 done
 """
 

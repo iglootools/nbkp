@@ -13,6 +13,7 @@ _PROVISION = DOCKER_DIR / "provision-storage-host.sh"
 _BREAKABLE_VOLUME = PROJECT_ROOT / "tests/_runtimes/shared/breakable-volume.sh"
 _INSTALL_VERACRYPT = Path(__file__).resolve().parent / "install-veracrypt.sh"
 _SET_UP_LVM = Path(__file__).resolve().parent / "set-up-lvm.sh"
+_SET_UP_PARTITIONS = Path(__file__).resolve().parent / "set-up-partitions.sh"
 
 
 def provisioning_fingerprint() -> str:
@@ -21,18 +22,27 @@ def provisioning_fingerprint() -> str:
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
-def _scripts() -> tuple[str, str, str, str]:
+def _scripts() -> tuple[str, str, str, str, str]:
     return (
         _PROVISION.read_text(encoding="utf-8"),
         _BREAKABLE_VOLUME.read_text(encoding="utf-8"),
         _INSTALL_VERACRYPT.read_text(encoding="utf-8"),
         _SET_UP_LVM.read_text(encoding="utf-8"),
+        _SET_UP_PARTITIONS.read_text(encoding="utf-8"),
     )
 
 
 def _polkit_rules() -> str:
     """Return the rule nbkp tells users to install, to check that it is enough."""
-    return generate_polkit_rules({"testuser": list(UdisksFeature)})
+    return generate_polkit_rules(
+        {"testuser": list(UdisksFeature)},
+        # Those that set-up-partitions.sh makes.
+        [
+            "CRYPT-TCRYPT-",
+            "CRYPT-LUKS2-70617274000040008000000000000010-",
+            "CRYPT-LUKS2-70617274000040008000000000000020-",
+        ],
+    )
 
 
 def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
@@ -41,7 +51,13 @@ def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
 
     *as_root* is the command that runs another one as root there.
     """
-    provision_storage_host, breakable_volume, install_veracrypt, set_up_lvm = _scripts()
+    (
+        provision_storage_host,
+        breakable_volume,
+        install_veracrypt,
+        set_up_lvm,
+        set_up_partitions,
+    ) = _scripts()
     private, public = machine.key_pair
     machine.directory.mkdir(parents=True, exist_ok=True)
     if not private.exists():
@@ -62,6 +78,7 @@ def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
     )
     run_as_root("bash", "-s", stdin=install_veracrypt)
     run_as_root("bash", "-s", stdin=set_up_lvm)
+    run_as_root("bash", "-s", stdin=set_up_partitions)
     run_as_root(
         *("bash", "-c", "cat >/breakable-volume.sh && chmod 755 /breakable-volume.sh"),
         stdin=breakable_volume,

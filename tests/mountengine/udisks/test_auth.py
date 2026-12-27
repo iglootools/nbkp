@@ -2,7 +2,12 @@
 
 import pytest
 
-from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
+from nbkp.config import (
+    LocalVolume,
+    LuksEncryptionConfig,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+)
 from nbkp.mountengine.udisks.auth import (
     FEATURE_ACTIONS,
     POLKIT_RULES_PATH,
@@ -11,6 +16,7 @@ from nbkp.mountengine.udisks.auth import (
     UdisksFeature,
     features_of,
     generate_polkit_rules,
+    opened_ids,
 )
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
@@ -38,11 +44,20 @@ class TestGeneratePolkitRules:
         self,
         feature: UdisksFeature,
     ) -> None:
+        others = {
+            action
+            for other in set(UdisksFeature) - {feature}
+            for action in FEATURE_ACTIONS.get(other, ())
+        }
         without = generate_polkit_rules({"backup": set(UdisksFeature) - {feature}})
         granted = generate_polkit_rules({"backup": [feature]})
         for action in FEATURE_ACTIONS[feature]:
-            assert f'"{action}"' not in without
+            assert (f'"{action}"' in without) == (action in others)
             assert f'"{action}"' in granted
+
+    def test_an_action_of_two_features_is_granted_once(self) -> None:
+        rules = generate_polkit_rules({"backup": list(UdisksFeature)})
+        assert rules.count('"org.freedesktop.udisks2.loop-setup"') == 1
 
     def test_each_user_is_granted_its_own_actions(self) -> None:
         rules = generate_polkit_rules({"alice": (), "bob": [UdisksFeature.LVM]})
@@ -62,8 +77,45 @@ class TestGeneratePolkitRules:
         assert "manage-lvm" not in listed
         assert 'action.lookup("polkit.message")' in rules
 
+    def test_only_the_volumes_that_hold_partitions_can_be_opened(self) -> None:
+        opened = ["CRYPT-TCRYPT-"]
+        rules = generate_polkit_rules(
+            {"backup": [UdisksFeature.INNER_PARTITION]},
+            opened,
+        )
+        assert "open-device" not in rules.partition("];")[0]
+        assert '["CRYPT-TCRYPT-"].some(' in rules
+        assert "open-device" not in generate_polkit_rules({"backup": ()}, opened)
+
 
 _LUKS = LuksEncryptionConfig(passphrase_id="docs")
+_DIGITS = _UUID.replace("-", "")
+
+
+@pytest.mark.parametrize(
+    ("mount", "expected"),
+    [
+        ({"device_uuid": _UUID, "encryption": _LUKS}, ()),
+        (
+            {"device_uuid": _UUID.upper(), "encryption": _LUKS, "volume_uuid": _UUID},
+            (f"CRYPT-LUKS1-{_DIGITS}-", f"CRYPT-LUKS2-{_DIGITS}-"),
+        ),
+        (
+            {
+                "image": "/srv/a.hc",
+                "encryption": VeraCryptEncryptionConfig(passphrase_id="docs"),
+                "volume_uuid": _UUID,
+            },
+            ("CRYPT-TCRYPT-",),
+        ),
+    ],
+)
+def test_a_volume_opens_only_what_holds_its_partition(
+    mount: dict[str, object],
+    expected: tuple[str, ...],
+) -> None:
+    config = UdisksMountConfig.model_validate(mount)
+    assert opened_ids(LocalVolume(slug="v", mount=config)) == expected
 
 
 @pytest.mark.parametrize(
@@ -77,6 +129,11 @@ _LUKS = LuksEncryptionConfig(passphrase_id="docs")
             None,
             {"encryption": _LUKS, "logical_volume": "backups/docs"},
             {UdisksFeature.ENCRYPTION, UdisksFeature.LVM},
+        ),
+        (
+            None,
+            {"encryption": _LUKS, "volume_uuid": _UUID},
+            {UdisksFeature.ENCRYPTION, UdisksFeature.INNER_PARTITION},
         ),
     ],
 )

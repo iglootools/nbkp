@@ -72,7 +72,11 @@ from nbkp.mountengine.udisks.commands import (
     cleartext_mapper_name,
 )
 from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
-from nbkp.mountengine.udisks.device import LogicalVolumeDevice, LoopDevice
+from nbkp.mountengine.udisks.device import (
+    InnerPartition,
+    LogicalVolumeDevice,
+    LoopDevice,
+)
 from nbkp.mountengine.udisks.host_setup import (
     Distro,
     SetupStep,
@@ -93,6 +97,7 @@ __all__ = [
     "AuthRuleBlock",
     "DeviceProbeError",
     "Distro",
+    "InnerPartition",
     "KeepReason",
     "LifecycleFailure",
     "LifecycleStep",

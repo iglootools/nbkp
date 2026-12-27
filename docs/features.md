@@ -254,7 +254,8 @@ what is not supported.
 
 A drive or an image can hold several volumes, each encrypted or not. nbkp mounts
 the ones that the config names, each by its UUID. On Linux, an encrypted volume
-can hold several too, [with LVM](./usage.md#logical-volumes-lvm).
+can hold several too, [with LVM](./usage.md#logical-volumes-lvm) or
+[partitions of its own](./usage.md#partitions-inside-an-encrypted-volume).
 
 nbkp does not encrypt anything itself. LUKS, VeraCrypt or macOS provides
 encryption at rest and SSH protection in transit. Mount management only

@@ -192,6 +192,26 @@ class TestSshEndpointErrors:
             [SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING] if has_lvm_mount else []
         )
 
+    @pytest.mark.parametrize("has_inner_partition", [False, True])
+    def test_only_a_partition_inside_a_volume_needs_python(
+        self,
+        *,
+        has_inner_partition: bool,
+    ) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(has_python=False),
+            ),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_inner_partition=has_inner_partition,
+            ),
+        )
+        assert status.errors == (
+            [SshEndpointErrorKind.PYTHON_NOT_FOUND] if has_inner_partition else []
+        )
+
     @pytest.mark.parametrize(
         ("found", "errors"),
         [

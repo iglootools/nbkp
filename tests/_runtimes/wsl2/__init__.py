@@ -41,7 +41,12 @@ def _provide_distribution(_demand: SuiteDemand) -> int:
     if virtualization != "wsl":
         raise NotWslError(virtualization)
     if not count_ready_machines():
-        set_up_this_machine("NBKP_ZFS=no", "NBKP_VERACRYPT=no", "NBKP_LVM=no")
+        set_up_this_machine(
+            "NBKP_ZFS=no",
+            "NBKP_VERACRYPT=no",
+            "NBKP_LVM=no",
+            "NBKP_INNER_PARTITIONS=no",
+        )
         _mount_drive_without_permissions()
     return 1
 

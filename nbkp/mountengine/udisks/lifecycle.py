@@ -56,6 +56,7 @@ from nbkp.mountengine.udisks.commands import (
     build_enable_lvm_command,
     build_lock_command,
     build_mount_command,
+    build_rescan_command,
     build_unlock_command,
     build_unmount_command,
     parse_unlocked_device,
@@ -69,10 +70,12 @@ from nbkp.mountengine.udisks.detection import (
     find_mount,
     find_mountpoint,
     read_lvm_container,
+    read_partitions,
     settle_udev,
 )
 from nbkp.mountengine.udisks.device import (
     CleartextDevice,
+    InnerPartition,
     LogicalVolumeDevice,
     MountableDevice,
     VolumeDevice,
@@ -83,6 +86,12 @@ from nbkp.mountengine.udisks.image import (
     attach_image,
     read_image_state,
     wait_for_image,
+)
+from nbkp.mountengine.udisks.partitions import (
+    PYTHON,
+    attach_partitions,
+    needs_rescan,
+    read_sector_size,
 )
 from nbkp.mountengine.udisks.veracrypt import unlock_veracrypt
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -100,6 +109,9 @@ _TOOL = "udisks2"
 # answers without it.
 _LVM_MODULE = "udisks2-lvm2"
 _MODULE_MISSING_SIGNATURE = "error initializing module"
+
+# The exit status of a shell for a program it does not find.
+_NOT_FOUND_STATUS = 127
 
 # udisksd has no object for a logical volume that does not exist, or not yet.
 _NO_OBJECT_SIGNATURE = "object does not exist at path"
@@ -625,6 +637,16 @@ def _resolve_device_to_mount(
         )
     if isinstance(opened, MountResult):
         return opened
+    partition = InnerPartition.of(mount_config)
+    if partition is not None and isinstance(opened, CleartextDevice):
+        return _open_partition(
+            volume,
+            opened,
+            partition,
+            resolved_endpoints,
+            run=run,
+            sleep=sleep,
+        )
     return (
         _activate(
             volume,
@@ -705,6 +727,88 @@ def _activate(
         )
         if result.returncode == 0 or _NO_OBJECT_SIGNATURE in result.stderr.lower()
         else failed
+    )
+
+
+def _open_partition(
+    volume: Volume,
+    device: CleartextDevice,
+    partition: InnerPartition,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> InnerPartition | MountResult:
+    """Return *partition* once it has a device, which the unlocked *device* holds."""
+    failed = MountResult(
+        volume_slug=volume.slug,
+        success=False,
+        device_present=True,
+        unlocked=True,
+        mounted=False,
+    )
+    state = read_partitions(volume, device, partition, resolved_endpoints, run=run)
+    if state.kind is ImageStateKind.DETACHED:
+        result = retry_udisks(
+            partial(attach_partitions, volume, device, resolved_endpoints, run=run),
+            volume,
+            resolved_endpoints,
+            sleep=sleep,
+            run=run,
+        )
+        if result.returncode != 0:
+            reason, failure = _classify_udisks_failure(
+                result,
+                MountFailureKind.MOUNT_FAILED,
+                LifecycleStep.ATTACH,
+            )
+            return replace(
+                failed,
+                failure_reason=(
+                    MountFailureKind.TOOL_NOT_AVAILABLE
+                    if result.returncode == _NOT_FOUND_STATUS
+                    else reason
+                ),
+                failure=(
+                    replace(failure, tool=PYTHON)
+                    if result.returncode == _NOT_FOUND_STATUS
+                    else failure
+                ),
+            )
+        state = read_partitions(volume, device, partition, resolved_endpoints, run=run)
+    # Also when an interrupted attempt attached it and got no further.
+    if state.kind is not ImageStateKind.ATTACHED and needs_rescan(
+        read_sector_size(volume, device, resolved_endpoints, run=run),
+    ):
+        for loop in state.loops:
+            run_udisks(
+                build_rescan_command(loop),
+                volume,
+                resolved_endpoints,
+                sleep=sleep,
+                run=run,
+            )
+    if state.kind is not ImageStateKind.ATTACHED and state.uuid_device is None:
+        state = wait_for_image(
+            lambda now: now.kind is ImageStateKind.ATTACHED,
+            volume,
+            device.path,
+            partition.device,
+            resolved_endpoints,
+            run=run,
+            sleep=sleep,
+        )
+    return (
+        partition
+        if state.kind is ImageStateKind.ATTACHED
+        else replace(
+            failed,
+            failure_reason=MountFailureKind.PARTITION_NOT_FOUND,
+            failure=LifecycleFailure(
+                volume_uuid=partition.uuid,
+                other_device=state.uuid_device,
+            ),
+        )
     )
 
 
@@ -1011,8 +1115,8 @@ def _detach_unless_in_use(
         return replace(done, kept=KeepReason.IMAGE_IN_USE)
     failed = _detach(
         volume,
-        mount_config,
         image,
+        container_device(mount_config),
         state,
         resolved_endpoints,
         run=run,
@@ -1023,8 +1127,8 @@ def _detach_unless_in_use(
 
 def _detach(
     volume: Volume,
-    mount_config: UdisksMountConfig,
     image: str,
+    device: VolumeDevice | None,
     state: ImageState,
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -1032,7 +1136,7 @@ def _detach(
     sleep: Callable[[float], None],
 ) -> UmountResult | None:
     """
-    Detach *image*, and return why it is still attached.
+    Detach *image*, which holds *device*, and return why it is still attached.
 
     The state decides, not the commands: one succeeds on a device in use, which stays
     attached, and fails on a device detached meanwhile.
@@ -1047,7 +1151,7 @@ def _detach(
         lambda now: not now.loops or refused is not None,
         volume,
         image,
-        container_device(mount_config),
+        device,
         resolved_endpoints,
         run=run,
         sleep=sleep,
@@ -1142,32 +1246,108 @@ def _umount_drive(
             if (goal.lock if encrypted else goal.detach)
             else None
         )
+    partition = InnerPartition.of(mount_config)
+    if goal.lock and partition is not None and mount_config.encryption is not None:
+        return _lock_partitions(
+            volume,
+            mount_config.encryption,
+            device,
+            partition,
+            resolved_endpoints,
+            run=run,
+            sleep=sleep,
+        )
     # For an encrypted volume, that device is the cleartext mapper, which only
     # exists while the container is unlocked.
     if goal.lock and mount_config.encryption is not None and mounted is not None:
-        result = run_udisks(
-            build_lock_command(device),
-            volume,
-            resolved_endpoints,
-            sleep=sleep,
-            run=run,
-        )
-        if result.returncode != 0:
-            # A failure, not a warning: the volume is left unlocked, which is
-            # what the lifecycle exists to prevent.
-            reason, failure = _classify_udisks_failure(
-                result,
-                UmountFailureKind.LOCK_FAILED,
-                LifecycleStep.LOCK,
-            )
-            return UmountResult(
-                volume_slug=slug,
-                success=False,
-                failure_reason=reason,
-                failure=failure,
-            )
-
+        return _lock(volume, device, resolved_endpoints, run=run, sleep=sleep)
     return None
+
+
+def _lock(
+    volume: Volume,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> UmountResult | None:
+    """Lock *device*, and return why it is still unlocked."""
+    result = run_udisks(
+        build_lock_command(device),
+        volume,
+        resolved_endpoints,
+        sleep=sleep,
+        run=run,
+    )
+    if result.returncode == 0:
+        return None
+    # A failure, not a warning: the volume is left unlocked, which is what the
+    # lifecycle exists to prevent.
+    reason, failure = _classify_udisks_failure(
+        result,
+        UmountFailureKind.LOCK_FAILED,
+        LifecycleStep.LOCK,
+    )
+    return UmountResult(
+        volume_slug=volume.slug,
+        success=False,
+        failure_reason=reason,
+        failure=failure,
+    )
+
+
+def _lock_partitions(
+    volume: Volume,
+    encryption: EncryptionConfig,
+    device: VolumeDevice,
+    partition: InnerPartition,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+    sleep: Callable[[float], None],
+) -> UmountResult | None:
+    """
+    Lock *device* unless another partition in it is mounted.
+
+    The loop device that shows its partitions keeps it open, and is detached first.
+    """
+    cleartext = find_cleartext_device(
+        volume,
+        encryption,
+        device,
+        resolved_endpoints,
+        run=run,
+    )
+    if cleartext is None:
+        return None
+    state = read_partitions(volume, cleartext, partition, resolved_endpoints, run=run)
+    if state.in_use:
+        return UmountResult(
+            volume_slug=volume.slug,
+            success=True,
+            kept=KeepReason.CONTAINER_IN_USE,
+        )
+    still_attached = (
+        _detach(
+            volume,
+            cleartext.path,
+            partition.device,
+            state,
+            resolved_endpoints,
+            run=run,
+            sleep=sleep,
+        )
+        if state.loops
+        else None
+    )
+    return still_attached or _lock(
+        volume,
+        device,
+        resolved_endpoints,
+        run=run,
+        sleep=sleep,
+    )
 
 
 def _close_lvm(

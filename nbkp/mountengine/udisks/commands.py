@@ -121,16 +121,16 @@ def build_lock_command(device: VolumeDevice) -> list[str]:
     ]
 
 
-_UDISKS = "org.freedesktop.UDisks2"
-_UDISKS_PATH = "/org/freedesktop/UDisks2"
+UDISKS = "org.freedesktop.UDisks2"
+UDISKS_PATH = "/org/freedesktop/UDisks2"
 
-# udisksctl has no command for LVM. This one never asks for an authorization either.
+# udisksctl has no command for these. This one never asks for an authorization either.
 _CALL_UDISKS = [
     "busctl",
     "--system",
     "--allow-interactive-authorization=no",
     "call",
-    _UDISKS,
+    UDISKS,
 ]
 
 
@@ -142,8 +142,8 @@ def build_enable_lvm_command() -> list[str]:
     """
     return [
         *_CALL_UDISKS,
-        f"{_UDISKS_PATH}/Manager",
-        f"{_UDISKS}.Manager",
+        f"{UDISKS_PATH}/Manager",
+        f"{UDISKS}.Manager",
         *("EnableModule", "sb", "lvm2", "true"),
     ]
 
@@ -162,9 +162,19 @@ def _call_logical_volume(device: LogicalVolumeDevice, method: str) -> list[str]:
     path = "/".join(map(object_name, (device.group, device.name)))
     return [
         *_CALL_UDISKS,
-        f"{_UDISKS_PATH}/lvm/{path}",
-        f"{_UDISKS}.LogicalVolume",
+        f"{UDISKS_PATH}/lvm/{path}",
+        f"{UDISKS}.LogicalVolume",
         *(method, "a{sv}", "1", "auth.no_user_interaction", "b", "true"),
+    ]
+
+
+def build_rescan_command(loop: LoopDevice) -> list[str]:
+    """Build command to have the kernel read the partition table of *loop* again."""
+    return [
+        *_CALL_UDISKS,
+        f"{UDISKS_PATH}/block_devices/{object_name(loop.path.rpartition('/')[2])}",
+        f"{UDISKS}.Block",
+        *("Rescan", "a{sv}", "1", "auth.no_user_interaction", "b", "true"),
     ]
 
 
