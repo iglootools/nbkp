@@ -360,12 +360,15 @@ def ssh_run(
     """
     result = run_remote_command(server, command)
     if check and result.returncode != 0:
-        raise subprocess.CalledProcessError(
+        error = subprocess.CalledProcessError(
             result.returncode,
             command,
             result.stdout,
             result.stderr,
         )
+        # Its own message has neither.
+        error.add_note(f"{result.stdout}{result.stderr}".strip())
+        raise error
     return result
 
 
