@@ -850,6 +850,10 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
   step [starts over](#retries) from the state, and attaches only what is still
   detached. Once attached, nbkp waits up to 10 seconds for udev to link the
   UUID.
+- **A link that was there can be missing a moment later.** This was seen once,
+  in CI, right after an image with partitions was attached. udev was most likely
+  making the link again. So nbkp [looks again](#retries) for the device of an
+  attached image, while a drive that is not there is reported at once.
 - **Detaching is checked by reading the state again.** `loop-delete` succeeds on
   a device in use, and the kernel detaches it only when nothing uses it anymore.
   An image that is still attached after 10 seconds is a `detach-failed`.
@@ -1972,6 +1976,7 @@ What is retried, and when:
 | A mount or umount step | Its connection drops during an `udisksctl` action, or udisksd exits before answering one ("Message recipient disconnected from message bus") | 3 in all, from the device detection, after 1 s then 3 s |
 | Any remote command on a reused connection | The connection proves dead before the command starts | 2 in all, at once, on a new connection |
 | An action of udisks | udisks has not caught up with udev yet ("looking up object", "Object does not exist at path", "no such interface", "is not a mountable filesystem"), or an unlock finds the mapping of a drive that was pulled out ("Failed to activate device: File exists") | Up to 20, 0.5 s apart, settling udev before each |
+| Looking for the device of an attached disk image on Linux | Its link is missing, though it was there when the state of the image was read | Up to 20, 0.5 s apart, settling udev before each |
 | Attaching a disk image on Linux | Another program took the loop device that udisks was about to use ("Device or resource busy"), so nothing was attached | Up to 20, 0.5 s apart |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 

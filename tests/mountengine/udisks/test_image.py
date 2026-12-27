@@ -187,6 +187,28 @@ class TestMount:
         assert _mount(run, encrypted=False).success
         assert _udisks_steps(run) == ["loop-setup"]
 
+    @pytest.mark.parametrize("states", [[_DETACHED, _ATTACHED], [_ATTACHED]])
+    def test_waits_for_a_link_that_udev_makes_again(
+        self,
+        states: list[subprocess.CompletedProcess[str]],
+    ) -> None:
+        run = (
+            _host(*states)
+            .on("test", "-e", returns=[completed(1), completed(1), completed(0)])
+            .on("findmnt", returns=_MOUNTED)
+        )
+        result = _mount(run, encrypted=False)
+        assert result.success, result
+        assert len(run.commands_starting_with("test", "-e")) == 3
+
+    def test_a_link_that_does_not_come_back_is_a_missing_device(self) -> None:
+        run = _host(_DETACHED, _ATTACHED).on("test", "-e", returns=completed(1))
+        result = _mount(run)
+        assert result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+        assert result.failure == LifecycleFailure(device_uuid=_UUID)
+        assert result.attached is True
+        assert _udisks_steps(run) == ["loop-setup"]
+
     def test_a_missing_image_is_not_attached(self) -> None:
         run = _host(_MISSING)
         found: list[FoundState] = []
