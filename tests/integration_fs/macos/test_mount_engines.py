@@ -32,6 +32,7 @@ from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, MountResult
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
@@ -384,6 +385,20 @@ def _devices(image: Path) -> list[str]:
     ]
 
 
+def _attached_devices(image: Path) -> list[str]:
+    """Return the devices of an image just attached, once macOS lists them."""
+    # Under load, it can take a moment after `diskutil image attach` returned.
+    devices = read_until(
+        lambda: _devices(image),
+        bool,
+        attempts=20,
+        delay_s=0.25,
+        sleep=time.sleep,
+    )
+    assert devices, f"{image} was attached, and has no device"
+    return devices
+
+
 def _info(device: str) -> dict[str, object]:
     # It describes an error in a property list too.
     described = subprocess.run(
@@ -478,7 +493,7 @@ def partitioned(
         )
         attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
         _run(*attach, str(image))
-        _partition(_devices(image)[0], *names)
+        _partition(_attached_devices(image)[0], *names)
         uuids = _uuids(_devices(image))
         _eject(image)
         outer = {"passphrase-id": "outer"} if encrypted else {}
@@ -558,7 +573,7 @@ def nested(
         )
         attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
         _run(*attach, str(image))
-        [volume] = [d for d in _devices(image) if "VolumeUUID" in _info(d)]
+        [volume] = [d for d in _attached_devices(image) if "VolumeUUID" in _info(d)]
         _run(
             *("diskutil", "apfs", "addVolume", volume.rpartition("s")[0], "APFS"),
             *(secret, "-stdinpassphrase", "-nomount"),

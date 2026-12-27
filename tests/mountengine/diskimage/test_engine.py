@@ -244,13 +244,13 @@ class TestMount:
 
 class TestUmount:
     def test_unmounts_then_detaches(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _DETACHED)
 
         assert umount(_volume(), mac).success
         assert mac.changes() == [_UNMOUNT, _EJECT]
 
     def test_leaves_what_was_found_attached(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _ATTACHED)
         goal = UmountGoal(
             unmount=True,
             lock=False,
@@ -276,8 +276,11 @@ class TestUmount:
     def test_does_not_eject_an_image_another_volume_uses(self) -> None:
         own = {**_VOLUME, "mount-point": "/Volumes/docs"}
         other = {"dev-entry": "/dev/disk4s3", "mount-point": "/Volumes/photos"}
-        image = {"image-path": _IMAGE, "system-entities": [_DISK, own, other]}
-        mac = _mac(plist({"images": [image]}))
+        images = [
+            plist({"images": [{"image-path": _IMAGE, "system-entities": entities}]})
+            for entities in ([_DISK, own, other], [_DISK, _VOLUME, other])
+        ]
+        mac = _mac(*images)
         volume = macos_volume(
             DiskImageMountConfig(image=_IMAGE, passphrase_id="docs", volume_uuid=_UUID),
         )
@@ -291,9 +294,35 @@ class TestUmount:
         assert umount(_volume(), mac).success
         assert mac.changes() == []
 
+    def test_waits_until_macos_shows_it_closed(self) -> None:
+        mac = _mac(_MOUNTED, _MOUNTED, _ATTACHED, _DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_closes_one_that_looked_closed_at_first(self) -> None:
+        mac = _mac(_DETACHED, *[_MOUNTED] * 6, _DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_closes_one_that_two_more_readings_leave_out(self) -> None:
+        mac = _mac(*[_DETACHED] * 3, *[_MOUNTED] * 4, _DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_reports_one_that_macos_still_shows_as_open(self) -> None:
+        # Each command says that it worked.
+        result = umount(_volume(), _mac(_MOUNTED, _ATTACHED))
+
+        assert result.failure_reason == UmountFailureKind.LOCK_FAILED
+        assert result.failure is not None
+        assert result.failure.step == LifecycleStep.LOCK
+
     def test_waits_for_a_busy_volume(self) -> None:
         busy = completed(1, stderr="disk4s2 was already dissented by PID 1 (mds)")
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _DETACHED)
         mac.commands.on("diskutil", "unmount", returns=[busy, busy, completed()])
 
         assert umount(_volume(), mac).success
@@ -423,13 +452,13 @@ class TestUnencrypted:
         assert result.failure_reason == MountFailureKind.ATTACH_FAILED
 
     def test_unmounts_then_detaches(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _DETACHED)
 
         assert umount(self._PLAIN, mac).success
         assert mac.changes() == [_UNMOUNT, _EJECT]
 
     def test_leaves_what_was_found_attached(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _ATTACHED)
         goal = plan_umount(
             UmountPolicy.RESTORE,
             FoundState(unlocked=None, mounted=False, attached=True),
@@ -587,7 +616,7 @@ class TestSeveralVolumes:
 
     def test_a_uuid_that_is_not_in_the_image_does_not_keep_it_attached(self) -> None:
         volume = self._photos(**{"volume-uuid": "22222222-2222-2222-2222-222222222222"})
-        mac = _mac_with_two(_with_two())
+        mac = _mac_with_two(_with_two(), _DETACHED)
 
         assert umount(volume, mac).success
         assert mac.changes() == [_EJECT]
@@ -675,20 +704,24 @@ class TestEncryptedVolumeInAnImage:
         assert mac.changes() == [_UNLOCK_PHOTOS]
 
     def test_unmounts_locks_then_detaches(self) -> None:
-        mac = _mac_with_two(_with_two("photos"))
+        mac = _mac_with_two(_with_two("photos"), _DETACHED)
 
         assert umount(self._volume(), mac).success
         assert mac.changes() == [_UMOUNT_PHOTOS, _LOCK_PHOTOS, _EJECT]
 
     def test_one_that_macos_locked_is_no_failure(self) -> None:
-        mac = _mac_with_two(_with_two("photos"), _with_two(), locked=[False, True])
+        mac = _mac_with_two(
+            *(_with_two("photos"), _with_two(), _DETACHED),
+            locked=[False, True],
+        )
         mac.commands.on("diskutil", "apfs", returns=completed(1, stderr="is locked"))
 
         assert umount(self._volume(), mac).success
         assert mac.changes() == [_UMOUNT_PHOTOS, _LOCK_PHOTOS, _EJECT]
 
     def test_is_locked_when_the_image_stays_attached(self) -> None:
-        mac = _mac_with_two(_with_two("docs", "photos"))
+        mounted = (_with_two("docs", "photos"), _with_two("docs"))
+        mac = _mac_with_two(*mounted, locked=[False, True])
 
         assert umount(self._volume(), mac).kept is KeepReason.IMAGE_IN_USE
         assert mac.changes() == [_UMOUNT_PHOTOS, _LOCK_PHOTOS]
