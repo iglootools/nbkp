@@ -32,7 +32,12 @@ from nbkp.config import (
     VeraCryptMountConfig,
     passphrase_env_var,
 )
-from nbkp.disks import TCRYPT_CONF, cleartext_mapper_name, container_device
+from nbkp.disks import (
+    TCRYPT_CONF,
+    LogicalVolumeDevice,
+    cleartext_mapper_name,
+    container_device,
+)
 from nbkp.fsprotocol import (
     DEVNULL_TARGET,
     LATEST_LINK,
@@ -158,6 +163,11 @@ TCRYPT_DETAILS = dedent(f"""\
     udisks only unlocks VeraCrypt volumes when this file exists as it starts.
     Create it: sudo touch {TCRYPT_CONF}
     Then restart udisks2: sudo systemctl restart udisks2""")
+
+UDISKS_LVM_DETAILS = dedent("""\
+    Needed to open and close LVM logical volumes through udisks.
+    Ubuntu/Debian: sudo apt install udisks2-lvm2
+    Fedora/RHEL:   sudo dnf install udisks2-lvm2""")
 
 UDISKS_BTRFS_DETAILS = dedent("""\
     Recommended to mount btrfs volumes via udisks.
@@ -375,8 +385,11 @@ def cleartext_device(
     container UUID produces an fstab line that never matches on such a host.
     Prefer the device udisks actually created (gathered into *facts* when the
     container is unlocked); fall back to the derived default otherwise, and
-    let the caller say so.
+    let the caller say so. The name of a logical volume does not change.
     """
+    logical_volume = LogicalVolumeDevice.of(mount)
+    if logical_volume is not None:
+        return logical_volume.path, True
     discovered = facts.cleartext_devices.get(vol.slug)
     default = (
         cleartext_mapper_name(mount.device_uuid)

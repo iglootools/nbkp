@@ -708,6 +708,7 @@ has both.
 |---|---|---|
 | A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
 | Several partitions inside one volume | Linux | Only root can open them there. Create a volume on each partition instead: [several partitions](#several-partitions) |
+| LVM inside a volume | both | nbkp opens it only [in a LUKS container](#lvm-in-a-luks-container) |
 | Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
 | The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
 | Argon2id as the hash algorithm | Linux | udisks relies on cryptsetup, and no released version of it knows this algorithm. [Change it to SHA-512](#veracrypt-volumes-on-linux) |
@@ -733,7 +734,8 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 ### Prerequisites
 
 1. **Install udisks2** (and `udisks2-btrfs` if any mount-managed volume holds a
-   btrfs filesystem):
+   btrfs filesystem, and `udisks2-lvm2` if any is
+   [in LVM](#lvm-in-a-luks-container)):
 
    ```bash
    sudo apt install udisks2 udisks2-btrfs        # Debian/Ubuntu
@@ -771,7 +773,8 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
    The rule is not specific to any device, so one rule covers every
    mount-managed volume. Adding a drive needs no new rule. Generate and install
    it again when you change `--user`, or when you add the first
-   [disk image](#disk-images), which needs two more actions.
+   [disk image](#disk-images) or the first
+   [logical volume](#lvm-in-a-luks-container), which need more actions.
 
 ### Mount-point models: fstab × crypttab
 
@@ -1006,7 +1009,68 @@ udisksctl loop-delete -b /dev/loop0
   volumes. It stays attached while something else in it is mounted or unlocked,
   also when you opened that yourself.
 - **Partitions inside one LUKS container or VeraCrypt volume are not
-  supported:** only root can open those. Encrypt each partition instead.
+  supported:** only root can open those. Encrypt each partition instead, or use
+  [LVM](#lvm-in-a-luks-container).
+
+#### LVM in a LUKS container
+
+One LUKS container can hold several volumes when it holds LVM. Add one volume
+for each logical volume, all with the same `device-uuid`, that of the container:
+
+```yaml
+volumes:
+  docs:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+      encryption:
+        type: luks
+        passphrase-id: backups
+      logical-volume: backups/docs
+  photos:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    mount:
+      engine: udisks
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+      encryption:
+        type: luks
+        passphrase-id: backups
+      logical-volume: backups/photos
+```
+
+`logical-volume` is `<volume group>/<logical volume>`, as `sudo lvs` prints them
+while the container is unlocked. It works in a [disk image](#disk-images) too:
+add its `image`.
+
+The host needs two more things than those of [Prerequisites](#prerequisites):
+
+1. **Install the LVM module of udisks:**
+
+   ```bash
+   sudo apt install udisks2-lvm2    # Debian/Ubuntu
+   # or: sudo dnf install udisks2-lvm2  # Fedora
+   ```
+
+2. **Install the polkit rule again** for the first logical volume. Without it,
+   nbkp cannot lock the container after the backup.
+
+What to know:
+
+- **The rule allows more than nbkp does.** udisks has a single permission for
+  LVM. It also lets the backup user create, resize and delete any logical volume
+  of the host. `setup-auth` grants it only when the config has a
+  `logical-volume`. If that is too much, use partitions, each with a LUKS
+  container.
+- **nbkp unlocks the container once,** and locks it after the last of its
+  volumes. It stays unlocked while something else in it is mounted.
+- **Locking it closes all its logical volumes,** also those that the config does
+  not name.
+- **LVM without a LUKS container needs none of this** on a drive: give
+  `device-uuid` the UUID of the filesystem. In a disk image, it is not
+  supported.
 
 ### VeraCrypt volumes on Linux
 

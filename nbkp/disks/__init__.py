@@ -72,7 +72,7 @@ from nbkp.mountengine.udisks.commands import (
     cleartext_mapper_name,
 )
 from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
-from nbkp.mountengine.udisks.device import LoopDevice
+from nbkp.mountengine.udisks.device import LogicalVolumeDevice, LoopDevice
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
@@ -87,6 +87,7 @@ __all__ = [
     "KeepReason",
     "LifecycleFailure",
     "LifecycleStep",
+    "LogicalVolumeDevice",
     "LoopDevice",
     "MountCapabilities",
     "MountFailureKind",

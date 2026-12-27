@@ -395,6 +395,49 @@ MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
     VolumeErrorKind.IMAGE_MISMATCH,
 )
 
+
+def _lvm_volume(slug: str) -> LocalVolume:
+    """Build a volume that is an LVM logical volume in a LUKS container."""
+    return LocalVolume(
+        slug=slug,
+        mount=UdisksMountConfig(
+            device_uuid="33333333-4444-5555-6666-777777777777",
+            encryption=LuksEncryptionConfig(passphrase_id="lvm"),  # noqa: S106 -- an id
+            logical_volume="backups/photos",
+        ),
+    )
+
+
+# udisks lacks the module without which it could not lock the container again.
+LVM_MODULE_MISSING = _unmounted_volume_scenario(
+    "lvm-module-missing",
+    _lvm_volume("lvm-module-missing"),
+    localhost_status(
+        mount_tools=UDISKS_TOOLS.model_copy(update={"has_lvm_module": False}),
+        needs=SshEndpointToolNeeds(
+            mount_engines=frozenset({"udisks"}),
+            has_lvm_mount=True,
+        ),
+    ),
+    _mount_caps(
+        MountCapabilities(device_present=True, unlocked=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+)
+
+# The container was unlocked, but the logical volume is not in it.
+LVM_VOLUME_NOT_FOUND = _unmounted_volume_scenario(
+    "lvm-volume-not-found",
+    _lvm_volume("lvm-volume-not-found"),
+    _LOCALHOST_UDISKS_SSH,
+    _failed_mount_caps(
+        "/run/media/user/photos",
+        MountFailureKind.LOGICAL_VOLUME_NOT_FOUND,
+    ),
+    VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND,
+)
+
 # Drive plugged in, but its passphrase cannot be retrieved.
 MOUNT_NO_PASSPHRASE = _unmounted_volume_scenario(
     "mount-no-passphrase",

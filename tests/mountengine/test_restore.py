@@ -8,6 +8,7 @@ from nbkp.mountengine.restore import (
     FoundState,
     KeepReason,
     UmountGoal,
+    found_with_container,
     found_with_image,
     plan_umount,
 )
@@ -109,3 +110,20 @@ def test_a_volume_is_found_as_the_image_it_shares_was(
     expected: FoundState,
 ) -> None:
     assert found_with_image(found, image_found) == expected
+
+
+@pytest.mark.parametrize(
+    ("found", "container_found", "expected"),
+    [
+        # nbkp unlocked the container for another volume, so this one was locked too.
+        (_UNLOCKED, _LOCKED, _LOCKED),
+        (_UNLOCKED, _UNLOCKED, _UNLOCKED),
+        (_MOUNTED, _UNLOCKED, _MOUNTED),
+    ],
+)
+def test_a_volume_is_found_as_the_container_it_shares_was(
+    found: FoundState,
+    container_found: FoundState,
+    expected: FoundState,
+) -> None:
+    assert found_with_container(found, container_found) == expected

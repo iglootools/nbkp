@@ -129,6 +129,16 @@ class TestVeraCryptOnUdisks:
                 "luks",
                 ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
             ),
+            (
+                {"device-uuid": _UUID, "logical-volume": "vg/lv"},
+                None,
+                ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
+            ),
+            (
+                {"image": "/srv/b.hc", "logical-volume": "vg/lv"},
+                "veracrypt",
+                ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
+            ),
         ],
     )
     def test_each_encryption_has_its_own_way_to_find_the_volume(
@@ -148,6 +158,16 @@ class TestVeraCryptOnUdisks:
     def test_a_pim_veracrypt_refuses_is_rejected(self, pim: int) -> None:
         with pytest.raises(ValidationError):
             VeraCryptEncryptionConfig(passphrase_id="vc", pim=pim)
+
+
+@pytest.mark.parametrize("name", ["docs", "vg/", "/dev/vg/lv", "vg/-lv", "vg/l v"])
+def test_a_logical_volume_is_named_with_its_group(name: str) -> None:
+    with pytest.raises(ValidationError):
+        UdisksMountConfig(
+            device_uuid=_UUID,
+            encryption=LuksEncryptionConfig(passphrase_id="docs"),
+            logical_volume=name,
+        )
 
 
 class TestDiskImageMountConfig:
@@ -402,6 +422,23 @@ class TestSameImage:
         assert _error_types(excinfo.value) == {
             ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
         }
+
+    def test_a_container_can_hold_several_logical_volumes(self) -> None:
+        def volume(name: str | None) -> UdisksMountConfig:
+            return UdisksMountConfig(
+                image="/srv/a.img",
+                device_uuid=_UUID,
+                encryption=LuksEncryptionConfig(passphrase_id="lvm"),
+                logical_volume=name,
+            )
+
+        assert len(self._config(volume("vg/a"), volume("vg/b")).volumes) == 2
+        for other in ("vg/a", None):
+            with pytest.raises(ValidationError) as excinfo:
+                self._config(volume("vg/a"), volume(other))
+            assert _error_types(excinfo.value) == {
+                ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+            }
 
     def test_an_image_that_is_one_volume_is_not_shared(self) -> None:
         whole = VeraCryptMountConfig(image="/srv/a.hc", passphrase_id="vc")

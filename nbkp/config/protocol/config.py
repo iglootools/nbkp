@@ -44,7 +44,7 @@ from nbkp.config.protocol.volume import (
     RemoteVolume,
     Volume,
     image_location,
-    volume_uuid_of,
+    in_same_place,
 )
 
 
@@ -566,7 +566,7 @@ class Config(ConfigModel):
 
     def _same_image_volume_errors(self) -> Iterator[ValueError]:
         located = [
-            (slug, image, volume_uuid_of(volume.mount))
+            (slug, image, volume.mount)
             for slug, volume in self.volumes.items()
             if volume.mount is not None
             and (image := image_location(volume)) is not None
@@ -577,12 +577,11 @@ class Config(ConfigModel):
                 volumes=[slug_a, slug_b],
                 image=image_a.path,
             )
-            for (slug_a, image_a, uuid_a), (slug_b, image_b, uuid_b) in combinations(
+            for (slug_a, image_a, mount_a), (slug_b, image_b, mount_b) in combinations(
                 located,
                 2,
             )
-            if image_a == image_b
-            and (uuid_a is None or uuid_b is None or uuid_a.lower() == uuid_b.lower())
+            if image_a == image_b and in_same_place(mount_a, mount_b)
         )
 
     def _sync_endpoint_location_errors(self) -> Iterator[ValueError]:

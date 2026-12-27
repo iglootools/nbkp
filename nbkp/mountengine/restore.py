@@ -7,7 +7,7 @@ docs/internals.md.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 
 from nbkp.config import UmountPolicy
@@ -48,6 +48,20 @@ def found_with_image(found: FoundState, image_found: FoundState) -> FoundState:
     )
 
 
+def found_with_container(found: FoundState, container_found: FoundState) -> FoundState:
+    """
+    Return how a logical volume was, from *container_found*.
+
+    That is the state its LUKS container was found in, which volumes can share as they
+    do a disk image: the first one nbkp mounts unlocks it for the others.
+    """
+    return (
+        replace(found, unlocked=False, mounted=False)
+        if container_found.unlocked is False
+        else found
+    )
+
+
 class KeepReason(StrEnum):
     """Why a volume was left mounted, unlocked or attached, when nothing went wrong."""
 
@@ -57,6 +71,8 @@ class KeepReason(StrEnum):
     """nbkp unmounted it, but it was unlocked before nbkp started."""
     FOUND_ATTACHED = auto()
     """nbkp locked it, but its disk image was attached before nbkp started."""
+    CONTAINER_IN_USE = auto()
+    """nbkp unmounted it, but something else in its LUKS container is mounted."""
     IMAGE_IN_USE = auto()
     """nbkp locked it, but something else in its disk image is mounted or unlocked."""
     UMOUNT_NEVER = auto()

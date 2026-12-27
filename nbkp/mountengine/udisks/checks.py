@@ -28,11 +28,13 @@ from nbkp.mountengine.udisks.detection import (
     find_cleartext_device,
     find_mountpoint,
     findmnt_stdout,
+    read_lvm_container,
 )
 from nbkp.mountengine.udisks.device import (
-    CleartextDevice,
+    LogicalVolumeDevice,
     MountableDevice,
     PartitionDevice,
+    UnlockedDevice,
     VolumeDevice,
 )
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
@@ -54,6 +56,8 @@ _BTRFS_MODULE_PROBE = (
     "/usr/libexec/udisks2/modules/libudisks2_btrfs.so 2>/dev/null | grep -q ."
 )
 
+# The one for LVM, in the udisks2-lvm2 package, is in the same directory.
+_LVM_MODULE_PROBE = _BTRFS_MODULE_PROBE.replace("_btrfs.so", "_lvm2.so")
 
 # udisksd leaves TrueCrypt and VeraCrypt volumes alone unless this file exists when it
 # starts. Its content does not matter.
@@ -107,19 +111,21 @@ def probe_mount_tools(
         if has_udisksctl
         else False
     )
-    has_btrfs_module = (
+    has_btrfs_module, has_lvm_module = (
         run(
-            ["sh", "-c", _BTRFS_MODULE_PROBE],
+            ["sh", "-c", probe],
             volume,
             resolved_endpoints,
             idempotent=True,
         ).returncode
         == 0
+        for probe in (_BTRFS_MODULE_PROBE, _LVM_MODULE_PROBE)
     )
     return MountToolCapabilities(
         has_udisksctl=has_udisksctl,
         udisksd_running=udisksd_running,
         has_btrfs_module=has_btrfs_module,
+        has_lvm_module=has_lvm_module,
         has_findmnt=has_findmnt,
         has_lsblk=has_lsblk,
         has_udevadm=has_udevadm,
@@ -201,6 +207,7 @@ def fstab_source_matches(
       A cleartext device known only by its kernel name (``/dev/dm-N``, what
       udisks reports right after unlocking it) cannot be told apart from a
       mapper name without a probe, so any mapper name is accepted then.
+    - A logical volume: the same, except that its mapper name is always known.
     - VeraCrypt: the same, except that the default name cannot be known: udisks
       makes it from the device's number, which changes.
     """
@@ -213,9 +220,11 @@ def fstab_source_matches(
         case None:
             return not is_uuid_spec or names_uuid == uuid
         case LuksEncryptionConfig():
+            logical_volume = LogicalVolumeDevice.of(mount)
+            known = logical_volume.path if logical_volume is not None else None
             return not (is_uuid_spec and names_uuid == uuid) and (
                 not spec.startswith("/dev/mapper/")
-                or _matches_cleartext_mapper(spec, uuid, cleartext_device)
+                or _matches_cleartext_mapper(spec, uuid, known or cleartext_device)
             )
         case VeraCryptEncryptionConfig():
             return not _names_partition(lowered, mount.partition_uuid) and (
@@ -254,6 +263,7 @@ class _RuntimeState:
     effective_path: str | None
     attached: bool | None = None
     image_mountpoints: tuple[str, ...] = ()
+    container_mountpoints: tuple[str, ...] = ()
     failure_reason: MountFailureKind | None = None
     """Why mounting would fail, when the state says so already."""
 
@@ -333,54 +343,81 @@ def _probe_runtime_state(
         resolved_endpoints,
         run=run,
     )
-    cleartext_device, luks_known = (
-        _probe_cleartext(volume, mount.encryption, device, resolved_endpoints, run=run)
+    unlocked = (
+        _probe_unlocked(
+            volume,
+            mount,
+            mount.encryption,
+            device,
+            resolved_endpoints,
+            run=run,
+        )
         if mount.encryption is not None
         and device is not None
         and device_present
         and can_lsblk
-        else (None, not encrypted or not device_present)
+        else _Unlocked(None if device_present else False)
     )
-    target_device = cleartext_device if encrypted else device
+    target_device = unlocked.device if encrypted else device
     effective_path, mountpoint_known = (
         _probe_mountpoint(volume, target_device, resolved_endpoints, run=run)
         if target_device is not None and device_present and can_findmnt
         else (None, True)
     )
-    mount_known = can_findmnt and luks_known and mountpoint_known
+    unlock_known = not encrypted or unlocked.unlocked is not None
+    mount_known = can_findmnt and unlock_known and mountpoint_known
     return _RuntimeState(
         device_present=device_present,
-        unlocked=(cleartext_device is not None) if encrypted and luks_known else None,
+        unlocked=unlocked.unlocked if encrypted else None,
         mounted=(effective_path is not None) if mount_known else None,
         cleartext_device=(
-            cleartext_device.path if cleartext_device is not None else None
+            unlocked.device.path if unlocked.device is not None else None
         ),
         effective_path=effective_path,
+        container_mountpoints=unlocked.mountpoints,
     )
 
 
-def _probe_cleartext(
+@dataclass(frozen=True)
+class _Unlocked:
+    """Whether an encrypted volume is unlocked, and what that gives."""
+
+    unlocked: bool | None
+    """``None`` when it could not be read."""
+    device: UnlockedDevice | None = None
+    """What to mount. A container can be unlocked with its logical volume inactive."""
+    mountpoints: tuple[str, ...] = ()
+    """Where all that a container with LVM holds is mounted."""
+
+
+def _probe_unlocked(
     volume: Volume,
+    mount: UdisksMountConfig,
     encryption: EncryptionConfig,
     device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> tuple[CleartextDevice | None, bool]:
-    """``(cleartext_device, known)`` — ``known`` is False when lsblk failed."""
+) -> _Unlocked:
+    logical_volume = LogicalVolumeDevice.of(mount)
     try:
-        return (
-            find_cleartext_device(
+        if logical_volume is None:
+            cleartext = find_cleartext_device(
                 volume,
                 encryption,
                 device,
                 resolved_endpoints,
                 run=run,
-            ),
-            True,
-        )
+            )
+            return _Unlocked(cleartext is not None, cleartext)
+        container = read_lvm_container(volume, device, resolved_endpoints, run=run)
     except DeviceProbeError:
-        return None, False
+        return _Unlocked(None)
+    return _Unlocked(
+        container.unlocked,
+        logical_volume if logical_volume in container.logical_volumes else None,
+        tuple(container.mountpoints.values()),
+    )
 
 
 def _probe_mountpoint(
@@ -460,6 +497,7 @@ def check_mount_capabilities(
         cleartext_device=state.cleartext_device,
         effective_path=state.effective_path,
         image_mountpoints=state.image_mountpoints,
+        container_mountpoints=state.container_mountpoints,
         mount_failure_reason=state.failure_reason,
     )
 

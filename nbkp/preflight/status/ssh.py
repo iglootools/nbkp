@@ -51,6 +51,9 @@ class SshEndpointErrorKind(enum.StrEnum):
     STDIO_BRIDGE_NOT_FOUND = enum.auto()
     TCRYPT_NOT_ENABLED = enum.auto()
 
+    # Needed when a volume on this host is an LVM logical volume
+    UDISKS_LVM_MODULE_MISSING = enum.auto()
+
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
@@ -115,6 +118,9 @@ class SshEndpointToolNeeds:
     btrfs module)."""
     has_veracrypt_mount: bool = False
     """Any volume on this host is a VeraCrypt one that udisks unlocks."""
+    has_lvm_mount: bool = False
+    """Any volume on this host is an LVM logical volume (needs the udisks LVM
+    module)."""
 
 
 class HostToolCapabilities(BaseModel):
@@ -252,6 +258,13 @@ def _ssh_endpoint_errors(
                             _tcrypt_errors(diag.mount_tools)
                             if diag.mount_tools is not None
                             and needs.has_veracrypt_mount
+                            else []
+                        ),
+                        *(
+                            [SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING]
+                            if diag.mount_tools is not None
+                            and needs.has_lvm_mount
+                            and diag.mount_tools.has_lvm_module is False
                             else []
                         ),
                     ],

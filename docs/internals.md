@@ -655,7 +655,7 @@ password — the following udisks actions (all prefixed
 `org.freedesktop.udisks2.`). The set is deliberately scoped to the unlock →
 mount → umount → lock lifecycle across removable, system (fstab-listed), and
 multi-seat devices; it includes no configuration-modifying or destructive
-actions.
+actions, except for `lvm2.manage-lvm`, which only a config with LVM needs.
 
 | Action | What it grants | Why nbkp needs it |
 |---|---|---|
@@ -671,6 +671,7 @@ actions.
 | `encrypted-lock-others` | Lock a LUKS container unlocked by a *different* user | lock drives left unlocked by another session or a prior run |
 | `loop-setup` | Attach a file to a loop device | attach a disk image. Only granted when the config has one |
 | `loop-delete-others` | Detach a loop device set up by a *different* user | detach an image that another user attached, for `umount: always` and `disks umount`. Only granted with `loop-setup` |
+| `lvm2.manage-lvm` | Activate, deactivate, create, resize and delete logical volumes | activate the logical volumes of a LUKS container, and deactivate them to lock it. Only granted when the config has a `logical-volume` |
 
 The `-system` variants cover devices udisks treats as internal/fixed rather than
 removable; the `-others` / `-other-seat` variants cover acting on a device that
@@ -704,7 +705,14 @@ device-specific, so a single rule covers every mount-managed volume, and adding
 a drive needs no regeneration. Two things change the output: the `--user` value,
 and whether *some* volume has an `image`, which adds the two `loop-*` actions.
 They are left out otherwise, so that a host with only drives grants no more than
-drives need.
+drives need. A volume with a `logical-volume` adds `lvm2.manage-lvm` in the same
+way.
+
+**`manage-lvm` is broader than the rest.** It is the only action that the LVM
+module of udisks has. It covers activating a logical volume, which nbkp needs,
+and also creating, resizing and deleting one, which it does not. So only a
+config that needs it is granted it, and
+[the usage guide](usage.md#lvm-in-a-luks-container) says what it allows.
 
 **The grant covers every block device, deliberately.** The rule says *which*
 operations the backup user may perform, not *on which devices*: whoever holds
@@ -734,9 +742,9 @@ considered and rejected for now:
   design removes.
 - **The exposure is bounded by the account.** The grant adds nothing for someone
   who already has root, and the actions it lists exclude everything destructive
-  (format, repartition, re-key, edit fstab/crypttab). Use a dedicated,
-  unprivileged backup account whose SSH key is held only by the orchestrator, so
-  that holding the account is already a trusted position.
+  (format, repartition, re-key, edit fstab/crypttab), except for LVM. Use a
+  dedicated, unprivileged backup account whose SSH key is held only by the
+  orchestrator, so that holding the account is already a trusted position.
 
 Revisit this when nbkp records the cleartext filesystem's identity (for example
 an optional `filesystem-uuid` in the `mount` section), or when udisks makes its
@@ -803,7 +811,40 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
   The kernel makes no devices for them, and udisks has no function that does.
   The only way found, `Block.OpenDevice` then `Manager.LoopSetup` on the
   unlocked device, takes the `open-device-system` permission: to read and write
-  every disk of the host, which amounts to being root.
+  every disk of the host, which amounts to being root. LVM has none of these
+  limits, as the next section shows.
+
+#### LVM in a LUKS container
+
+A volume with a `logical-volume` is one of those that a LUKS container holds.
+The container is unlocked and locked as any other. In between, LVM has its own
+step: a logical volume has a device only while it is active.
+
+- **The host activates them, most of the time.** After an unlock, udev has LVM
+  activate all it finds. nbkp reads what is active with `lsblk`, and asks udisks
+  to activate its own only when it is missing. Until udisks has seen the volume
+  group, it answers that there is no such object, and nbkp
+  [asks again](#retries) for up to 10 seconds. After that, the volume does not
+  exist: `logical-volume-not-found`.
+- **An active logical volume keeps the container open.** `udisksctl lock` fails
+  with "Device or resource busy" until each of them is deactivated, whoever
+  activated it. nbkp does so in the reverse order of `lsblk`, which lists a thin
+  volume after its pool. It leaves out what LVM makes for its own use, such as
+  `pool_tmeta`: that goes with the volume it is a part of.
+- **Volumes share the container as they share an image.** It is unlocked for the
+  first one, and locked after the last. While something else in it is mounted,
+  it stays unlocked (`container-in-use`). As with an image, how the first volume
+  was found tells how all of them were.
+- **`busctl` makes the calls,** as `udisksctl` has no command for LVM. It is
+  told twice not to ask for a password: `--allow-interactive-authorization=no`
+  for the bus, and `auth.no_user_interaction` for udisks.
+- **udisks loads its LVM module on demand,** with `EnableModule`. nbkp asks for
+  it before unlocking, not after: without the module, the container could be
+  unlocked but not locked again. Preflight looks for the module's file
+  (`udisks-lvm-module-missing`).
+- **Object paths have their own spelling.** udisks writes `my-docs` as
+  `my_2ddocs` in the path of the object, and the kernel writes it as `my--docs`
+  in `/dev/mapper`.
 
 #### VeraCrypt on Linux
 
@@ -1943,10 +1984,11 @@ does on their system.
 | `sh -c <script> sh 30 5 sh -c <reachable.sh> …` | Ask the servers of a git sync whether one answers, with `git ls-remote`, stopped after 30 seconds |
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
+| `lsblk -lno NAME,TYPE,MOUNTPOINT <dev>` | The same for a container that holds LVM, with its active logical volumes and what is mounted |
 | `findmnt --source <dev> -n --nofsroot -o SOURCE,TARGET` | Check if a device is mounted, and discover its mountpoint and the device node the kernel mounted |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted volume the query above did not find, which may be a btrfs filesystem on several devices |
 | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | fstab entry for a declared mountpoint, and the device it names |
-| `sh -c 'ls <udisks2-modules-dir>/libudisks2_btrfs.so … 2>/dev/null \| grep -q .'` | Detect the udisks2 btrfs module (`udisks2-btrfs` package) in the usual module directories |
+| `sh -c 'ls <udisks2-modules-dir>/libudisks2_btrfs.so … 2>/dev/null \| grep -q .'` | Detect the udisks2 btrfs module (`udisks2-btrfs` package) in the usual module directories. The same for `libudisks2_lvm2.so` (`udisks2-lvm2`) |
 
 ### Rsync synchronization
 
@@ -2072,6 +2114,8 @@ A volume with an `image` also runs:
 | `sh -c <script> sh <image> /dev/disk/by-uuid/<uuid>` | Read whether the image exists, the loop devices it is attached to, and the device that has the UUID |
 | `udisksctl loop-setup --file <image> --no-user-interaction` | Attach the image |
 | `udisksctl loop-delete -b /dev/loop<n> --no-user-interaction` | Detach it, once the volume is unmounted and locked |
+| `busctl --system --allow-interactive-authorization=no call org.freedesktop.UDisks2 …/Manager … EnableModule sb lvm2 true` | Load the LVM module of udisks, for a volume with a `logical-volume` |
+| `busctl … call org.freedesktop.UDisks2 …/lvm/<group>/<volume> … Activate`, `Deactivate` | Activate its logical volume, and deactivate all those of the container before locking it |
 
 A VeraCrypt volume is unlocked with these instead of `udisksctl unlock`:
 

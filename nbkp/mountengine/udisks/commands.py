@@ -15,6 +15,7 @@ import re
 
 from nbkp.mountengine.udisks.device import (
     CleartextDevice,
+    LogicalVolumeDevice,
     LoopDevice,
     MountableDevice,
     VolumeDevice,
@@ -118,6 +119,58 @@ def build_lock_command(device: VolumeDevice) -> list[str]:
         device.path,
         "--no-user-interaction",
     ]
+
+
+_UDISKS = "org.freedesktop.UDisks2"
+_UDISKS_PATH = "/org/freedesktop/UDisks2"
+
+# udisksctl has no command for LVM. This one never asks for an authorization either.
+_CALL_UDISKS = [
+    "busctl",
+    "--system",
+    "--allow-interactive-authorization=no",
+    "call",
+    _UDISKS,
+]
+
+
+def build_enable_lvm_command() -> list[str]:
+    """
+    Build command to have udisks load its LVM module, which it does on demand only.
+
+    It succeeds when the module is loaded already.
+    """
+    return [
+        *_CALL_UDISKS,
+        f"{_UDISKS_PATH}/Manager",
+        f"{_UDISKS}.Manager",
+        *("EnableModule", "sb", "lvm2", "true"),
+    ]
+
+
+def build_activate_command(device: LogicalVolumeDevice) -> list[str]:
+    """Build command to give a logical volume its device."""
+    return _call_logical_volume(device, "Activate")
+
+
+def build_deactivate_command(device: LogicalVolumeDevice) -> list[str]:
+    """Build command to remove the device of a logical volume, which frees LUKS."""
+    return _call_logical_volume(device, "Deactivate")
+
+
+def _call_logical_volume(device: LogicalVolumeDevice, method: str) -> list[str]:
+    path = "/".join(map(object_name, (device.group, device.name)))
+    return [
+        *_CALL_UDISKS,
+        f"{_UDISKS_PATH}/lvm/{path}",
+        f"{_UDISKS}.LogicalVolume",
+        *(method, "a{sv}", "1", "auth.no_user_interaction", "b", "true"),
+    ]
+
+
+def object_name(name: str) -> str:
+    """Return *name* as udisks writes it in an object path: "dm-0" is "dm_2d0"."""
+    return re.sub(r"[^A-Za-z0-9_]", lambda char: f"_{ord(char[0]):02x}", name)
 
 
 def build_mount_command(device: MountableDevice) -> list[str]:

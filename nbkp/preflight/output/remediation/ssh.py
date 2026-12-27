@@ -25,6 +25,7 @@ from nbkp.preflight.output.remediation.common import (
     TCRYPT_DETAILS,
     UDEVADM_DETAILS,
     UDISKS_BTRFS_DETAILS,
+    UDISKS_LVM_DETAILS,
     UDISKSCTL_DETAILS,
     UDISKSD_DETAILS,
     UTIL_LINUX_INSTALL,
@@ -285,6 +286,11 @@ def format_ssh_endpoint_error_fix(
             return titled_lines(
                 Text.assemble(TCRYPT_CONF, " does not exist on ", slug, "."),
                 TCRYPT_DETAILS,
+            )
+        case SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING:
+            return titled_lines(
+                Text.assemble("The udisks2 LVM module is not installed on ", slug, "."),
+                UDISKS_LVM_DETAILS,
             )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [

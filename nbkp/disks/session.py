@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from nbkp.config import Config, UmountPolicy, image_location
+from nbkp.config import Config, UmountPolicy, container_location, image_location
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -45,6 +45,7 @@ from nbkp.mountengine.observation import (
 from nbkp.mountengine.restore import (
     FoundState,
     UmountGoals,
+    found_with_container,
     found_with_image,
     plan_umount,
 )
@@ -352,13 +353,30 @@ def _states_before_nbkp(
     config: Config,
     found: dict[str, FoundState],
 ) -> dict[str, FoundState]:
-    """Return how each volume was before nbkp attached an image that others share."""
-    image_by_slug = {slug: image_location(config.volumes[slug]) for slug in found}
-    # In the order they were found, and the first one tells how the image was.
-    first_by_image = {image_by_slug[slug]: found[slug] for slug in reversed(found)}
+    """
+    Return how each volume was before nbkp mounted any.
+
+    The volumes that share a disk image are found attached once it attached the first,
+    and those that share a LUKS container are found unlocked.
+    """
+    volumes = {slug: config.volumes[slug] for slug in found}
+    images = {slug: image_location(volume) for slug, volume in volumes.items()}
+    containers = {slug: container_location(volume) for slug, volume in volumes.items()}
+    in_images = _as_the_first_was(found, images, found_with_image)
+    return _as_the_first_was(in_images, containers, found_with_container)
+
+
+def _as_the_first_was[L](
+    found: dict[str, FoundState],
+    shared: Mapping[str, L | None],
+    combine: Callable[[FoundState, FoundState], FoundState],
+) -> dict[str, FoundState]:
+    """Correct the state of each volume by that of the first one in the same place."""
+    # In the order they were found, and the first one tells how the place was.
+    first = {shared[slug]: found[slug] for slug in reversed(found)}
     return {
-        slug: found_with_image(state, first_by_image[image])
-        if (image := image_by_slug[slug]) is not None
+        slug: combine(state, first[place])
+        if (place := shared[slug]) is not None
         else state
         for slug, state in found.items()
     }

@@ -156,6 +156,10 @@ class TestVolumeErrorsMountUpgrades:
         [
             (MountFailureKind.ATTACH_FAILED, VolumeErrorKind.ATTACH_FAILED),
             (MountFailureKind.IMAGE_MISMATCH, VolumeErrorKind.IMAGE_MISMATCH),
+            (
+                MountFailureKind.LOGICAL_VOLUME_NOT_FOUND,
+                VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND,
+            ),
         ],
     )
     def test_image_failures_upgrade(
