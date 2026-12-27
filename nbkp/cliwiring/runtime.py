@@ -32,6 +32,7 @@ from platformdirs import site_config_dir, user_config_dir
 from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.config import Config, ConfigDirFn, load_config
 from nbkp.credentials import CommandFn, PromptFn, run_captured
+from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.runlock import RunLockFn, hold_run_lock, resolve_run_lock_path
 from nbkp.sync.modes import RsyncRunner
@@ -41,6 +42,11 @@ from nbkp.syncengine.rsync.command import run_rsync
 def utc_now() -> datetime:
     """Return the current time as an aware UTC datetime."""
     return datetime.now(UTC)
+
+
+def stdout_is_terminal() -> bool:
+    """Return whether stdout is a terminal, at the time of the call."""
+    return bool(sys.stdout.isatty())
 
 
 @dataclass(frozen=True)
@@ -72,6 +78,10 @@ class Runtime:
     """Asks the operator for a passphrase (``prompt`` credential provider)."""
     local_user: Callable[[], str] = getpass.getuser
     """The orchestrator user named in suggested polkit rules."""
+    is_terminal: Callable[[], bool] = stdout_is_terminal
+    """Whether the output is shown to somebody, and not saved to a file."""
+    upload: UploadFn = upload_text
+    """Makes a text public, for ``disks setup-auth --upload``."""
     run_lock: RunLockFn = hold_run_lock
     """Holds the lock that keeps two commands touching the drives and
     destinations apart (``run``, ``disks mount``, …), at the path

@@ -1,0 +1,63 @@
+"""Tests for the script that sets up a host."""
+
+import re
+
+import pytest
+
+from nbkp.config import UdisksMountConfig
+from nbkp.mountengine.udisks.host_setup import (
+    Distro,
+    generate_setup_script,
+    setup_steps,
+)
+from tests.fixtures.udisks_hosts import VOLUME, udisks_host
+
+_DRIVE = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
+
+
+def test_main_shows_the_steps_in_order() -> None:
+    host = udisks_host(_DRIVE, btrfs=True)
+    script = generate_setup_script(host)
+    main = script.partition("main() {")[2].partition("    fi\n")[2]
+    called = re.findall(r"^    (\w+)$", main, re.MULTILINE)
+    assert called == [step.function for step in setup_steps(host)]
+    assert "allow_snapshot_deletion" in called
+
+
+def test_a_script_cut_short_does_nothing() -> None:
+    script = generate_setup_script(udisks_host(_DRIVE))
+    assert script.endswith("\n}\n\nmain\n")
+
+
+def test_the_script_names_neither_the_host_nor_its_volumes() -> None:
+    """It can be uploaded."""
+    script = generate_setup_script(udisks_host(_DRIVE))
+    assert VOLUME not in script
+    assert "localhost" not in script
+
+
+def test_a_user_name_cannot_end_the_file_in_the_script() -> None:
+    script = generate_setup_script(
+        udisks_host(_DRIVE, user="x\nEND_OF_NBKP_FILE\nreboot"),
+    )
+    assert script.count("\nEND_OF_NBKP_FILE\n") == 1
+    assert "\nreboot" not in script
+
+
+@pytest.mark.parametrize(
+    ("distro", "used", "left_out"),
+    [
+        (Distro.DEBIAN, "apt-get install -y udisks2 polkitd\n", "dnf"),
+        (Distro.UBUNTU, "apt-get install -y udisks2 polkitd\n", "dnf"),
+        (Distro.FEDORA, "dnf install -y udisks2 polkit\n", "apt"),
+    ],
+)
+def test_a_chosen_distribution_is_not_looked_for(
+    distro: Distro,
+    used: str,
+    left_out: str,
+) -> None:
+    script = generate_setup_script(udisks_host(_DRIVE), distro)
+    assert used in script
+    assert left_out not in script
+    assert "command -v" not in script

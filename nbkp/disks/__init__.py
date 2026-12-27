@@ -77,6 +77,7 @@ from nbkp.mountengine.udisks.host_setup import (
     Distro,
     SetupStep,
     Snippet,
+    generate_setup_script,
     setup_steps,
 )
 from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
@@ -129,6 +130,7 @@ __all__ = [
     "engine_of",
     "format_volume_name",
     "generate_polkit_rules",
+    "generate_setup_script",
     "managed_mount",
     "managed_session",
     "managed_volumes",

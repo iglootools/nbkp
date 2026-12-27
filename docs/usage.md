@@ -350,6 +350,14 @@ keyring set nbkp backup-drives
 # 4. Set up the host: install udisks, and let the backup user mount.
 #    This shows the steps, to review and do on the host:
 nbkp disks setup-auth -c config.yaml
+#    Or let a script do them. Read it first:
+nbkp disks setup-auth -c config.yaml --script > nbkp-setup.sh
+less nbkp-setup.sh
+#    In this example, the drives are on the machine that runs nbkp:
+sudo sh nbkp-setup.sh
+#    When they are on another host, such as nas, run it there instead:
+scp nbkp-setup.sh nas:
+ssh -t nas sudo sh nbkp-setup.sh
 
 # 5. Create sentinel files
 touch /mnt/seagate8tb/.nbkp-vol /mnt/iomega1tb/.nbkp-vol /mnt/usb-plain/.nbkp-vol
@@ -774,6 +782,46 @@ Adding a drive needs no new setup. Do it again when the user changes, or when
 you add the first [disk image](#disk-images),
 [logical volume](#lvm-in-a-luks-container) or
 [VeraCrypt volume](#veracrypt-volumes-on-linux) of the host.
+
+#### Set up a host with a script
+
+To do all the steps of a host at once, choose one of these:
+
+- **With a script that you copy there.** It has a function for each step, and
+  `main`, at the end, calls them. Read it first:
+
+  ```bash
+  nbkp disks setup-auth -c config.yaml --host nas --script > nbkp-setup.sh
+  less nbkp-setup.sh
+  scp nbkp-setup.sh nas:
+  ssh -t nas sudo sh nbkp-setup.sh
+  ```
+
+- **With a command that downloads the script,** when copying a file there is a
+  hassle:
+
+  ```bash
+  nbkp disks setup-auth -c config.yaml --host nas --upload
+  ```
+
+  This uploads the script to [dpaste.com](https://dpaste.com), and prints the
+  command to run on the host. The command checks that what it downloads is what
+  nbkp uploaded, then runs it with `sudo`.
+
+  > **The script is public for one day.** Anyone with the address can read it,
+  > and it cannot be taken back earlier. It holds the name of the backup user
+  > and what that user may do. It names neither the host nor the volumes, and
+  > has no passphrase.
+
+- **Without `--host`,** the terminal shows the script of each host, and
+  `--upload` prints a command for each. Only a file needs a choice, as it can
+  hold the script of one host.
+
+- **The script looks on the host for `apt-get`, then `dnf`,** to install the
+  packages. `--distro` chooses for it.
+
+- **It can run any number of times,** and never replaces the mount options that
+  somebody else configured: it says what to add, and stops.
 
 ### Mount-point models: fstab × crypttab
 

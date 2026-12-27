@@ -131,6 +131,7 @@ graph TD
     kebab["kebab"]
     mountengine["mountengine/"]
     ordering["ordering/"]
+    paste["paste"]
     policy["policy"]
     preflight["preflight/"]
     remote["remote/"]
@@ -167,6 +168,7 @@ graph TD
     cliwiring --> credentials
     cliwiring --> disks
     cliwiring --> kebab
+    cliwiring --> paste
     cliwiring --> policy
     cliwiring --> preflight
     cliwiring --> remote
@@ -197,6 +199,7 @@ graph TD
     disks --> credentials
     disks --> kebab
     disks --> mountengine
+    disks --> paste
     disks --> policy
     disks --> remote
     disks --> runlock
