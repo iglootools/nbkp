@@ -202,7 +202,7 @@ class TestRead:
 
 class TestUmount:
     def test_unmounts_then_closes(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _CLOSED)
 
         assert umount(_volume(), mac).success
         assert mac.changes() == [["diskutil", "unmount", "/dev/disk9"], _CLOSE]

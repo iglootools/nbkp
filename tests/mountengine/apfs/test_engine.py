@@ -54,7 +54,7 @@ def test_unlocks_then_mounts() -> None:
 
 
 def test_unmounts_then_locks() -> None:
-    mac = _mac(_MOUNTED)
+    mac = _mac(_MOUNTED, _LOCKED)
 
     assert umount(_volume(), mac).success
     assert mac.changes() == [
@@ -102,7 +102,7 @@ class TestUnencrypted:
         assert found == [FoundState(unlocked=None, mounted=False)]
 
     def test_is_only_unmounted(self) -> None:
-        mac = _mac(_MOUNTED)
+        mac = _mac(_MOUNTED, _UNLOCKED)
 
         assert umount(self._PLAIN, mac).success
         assert mac.changes() == [["diskutil", "unmount", "disk6s1"]]

@@ -22,6 +22,7 @@ from tenacity import (
 
 from nbkp.config import Volume
 from nbkp.mountengine.errors import DeviceProbeError
+from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.udisks.commands import build_attach_command
 from nbkp.mountengine.udisks.device import (
     LoopDevice,
@@ -204,13 +205,7 @@ def wait_for_image(
     sleep: Callable[[float], None],
 ) -> ImageState:
     """Read the state until it satisfies *until*, and return the last one read."""
-    return Retrying(
-        stop=stop_after_attempt(_POLL_ATTEMPTS),
-        wait=wait_fixed(_POLL_DELAY_S),
-        retry=retry_if_result(lambda state: not until(state)),
-        retry_error_callback=_last_state,
-        sleep=sleep,
-    )(
+    return read_until(
         partial(
             read_image_state,
             volume,
@@ -219,6 +214,10 @@ def wait_for_image(
             resolved_endpoints,
             run=run,
         ),
+        until,
+        attempts=_POLL_ATTEMPTS,
+        delay_s=_POLL_DELAY_S,
+        sleep=sleep,
     )
 
 
@@ -226,9 +225,3 @@ def _last_result(state: RetryCallState) -> subprocess.CompletedProcess[str]:
     """Return what the last attempt to attach returned."""
     assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
     return cast("subprocess.CompletedProcess[str]", state.outcome.result())
-
-
-def _last_state(state: RetryCallState) -> ImageState:
-    """Return the last state read, or raise the error that reading it raised."""
-    assert state.outcome is not None  # noqa: S101 -- set once an attempt has run
-    return cast("ImageState", state.outcome.result())

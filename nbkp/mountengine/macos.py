@@ -20,6 +20,7 @@ import subprocess
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import PurePath
 from typing import Any, Protocol
 from xml.parsers.expat import ExpatError
@@ -31,6 +32,7 @@ from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
+from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
 from nbkp.mountengine.results import (
     LifecycleFailure,
@@ -81,9 +83,15 @@ _BUSY_SIGNATURES = (
 _BUSY_ATTEMPTS = 5
 _BUSY_DELAY_S = 2.0
 
-# While macOS attaches many images, what it says of one can lag behind what it did.
-_MOUNTED_ATTEMPTS = 5
-_MOUNTED_DELAY_S = 0.5
+# While macOS attaches many images, what it says of one can lag behind what it did. The
+# man pages of diskutil and hdiutil do not say when a change shows.
+_LAG_ATTEMPTS = 5
+_LAG_DELAY_S = 0.5
+# It can also leave out an image that is attached, which then looks closed.
+_CLOSED_IN_A_ROW = 3
+_UMOUNT_ATTEMPTS = 2
+
+_STILL_OPEN = "macOS still shows it as open"
 
 # Given in place of a passphrase the config does not name. An unencrypted image ignores
 # it, and an encrypted one refuses it, where macOS would ask for one in a dialog.
@@ -393,8 +401,50 @@ def _kind_of[K: (MountFailureKind, UmountFailureKind)](
     return kind(kind.TOOL_NOT_AVAILABLE) if failure.tool is not None else failed
 
 
-def _is_not_mounted(state: TargetState) -> bool:
-    return state.mountpoint is None
+def _closings(state: TargetState, goal: UmountGoal) -> list[CloseStep]:
+    """Return what to close of the volume, as far as *goal* asks."""
+    return [
+        closing
+        for closing in state.closings
+        if (goal.detach if closing.step is LifecycleStep.DETACH else goal.lock)
+    ]
+
+
+def _left_open(
+    state: TargetState,
+    goal: UmountGoal,
+    *,
+    image_in_use: bool,
+) -> LifecycleStep | None:
+    """
+    Return the first step that is still to do for *goal*.
+
+    Another volume that uses the image, *image_in_use*, keeps it attached.
+    """
+    if goal.unmount and state.mountpoint is not None:
+        return LifecycleStep.UMOUNT
+    return next(
+        (
+            closing.step
+            for closing in _closings(state, goal)
+            if not (image_in_use and closing.detaches_image)
+        ),
+        None,
+    )
+
+
+def _umount_failure_of(step: LifecycleStep) -> UmountFailureKind:
+    match step:
+        case LifecycleStep.UMOUNT:
+            return UmountFailureKind.UNMOUNT_FAILED
+        case LifecycleStep.DETACH:
+            return UmountFailureKind.DETACH_FAILED
+        case _:
+            return UmountFailureKind.LOCK_FAILED
+
+
+def _is_still_open(result: UmountResult) -> bool:
+    return result.failure is not None and result.failure.message == _STILL_OPEN
 
 
 def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
@@ -601,16 +651,23 @@ class MacosEngine:
 
     def _read_mounted(self, run: RunFn) -> TargetState:
         """Read the state of a volume just mounted, until it has its mountpoint."""
-        states = Retrying(
-            stop=stop_after_attempt(_MOUNTED_ATTEMPTS),
-            wait=wait_fixed(_MOUNTED_DELAY_S),
-            retry=retry_if_result(_is_not_mounted),
-            retry_error_callback=lambda state: (
-                state.outcome.result() if state.outcome is not None else None
-            ),
+        return self._read_until(lambda state: state.mountpoint is not None, run)
+
+    def _read_until(
+        self,
+        expected: Callable[[TargetState], bool],
+        run: RunFn,
+        *,
+        in_a_row: int = 1,
+    ) -> TargetState:
+        return read_until(
+            lambda: self.target.read(run),
+            expected,
+            attempts=_LAG_ATTEMPTS,
+            delay_s=_LAG_DELAY_S,
             sleep=self.sleep,
+            in_a_row=in_a_row,
         )
-        return states(lambda: self.target.read(run))
 
     def umount(
         self,
@@ -621,20 +678,66 @@ class MacosEngine:
         run: VolumeCommandRunner,
     ) -> UmountResult:
         """Unmount the volume and lock or detach it, as far as *goal* asks."""
-        done = UmountResult(volume.slug, success=True, kept=goal.kept)
         if not (goal.unmount or goal.lock or goal.detach):
-            return done
+            return UmountResult(volume.slug, success=True, kept=goal.kept)
         limited = bind_run(volume, resolved_endpoints, run)
+        # From the state again: a volume that macOS left out looked closed, and nothing
+        # was done to it.
+        attempts = Retrying(
+            stop=stop_after_attempt(_UMOUNT_ATTEMPTS),
+            retry=retry_if_result(_is_still_open),
+            retry_error_callback=lambda state: (
+                state.outcome.result() if state.outcome is not None else None
+            ),
+            sleep=self.sleep,
+        )
         try:
-            state = self.target.read(limited)
+            return attempts(lambda: self._umount_and_verify(volume, goal, limited))
         except DeviceProbeError as e:
             failure = _probe_failure(e)
             return _failed_umount(volume, UmountFailureKind.PROBE_FAILED, failure)
+
+    def _umount_and_verify(
+        self,
+        volume: Volume,
+        goal: UmountGoal,
+        run: RunFn,
+    ) -> UmountResult:
+        """Take the steps that *goal* asks for, and fail if macOS shows one undone."""
+        result = self._umount(volume, goal, run)
+        if not result.success:
+            return result
+        left_open = partial(
+            _left_open,
+            goal=goal,
+            image_in_use=result.kept is KeepReason.IMAGE_IN_USE,
+        )
+        step = left_open(
+            self._read_until(
+                lambda state: left_open(state) is None,
+                run,
+                in_a_row=_CLOSED_IN_A_ROW,
+            ),
+        )
+        return (
+            result
+            if step is None
+            else _failed_umount(
+                volume,
+                _umount_failure_of(step),
+                LifecycleFailure(step=step, message=_STILL_OPEN),
+            )
+        )
+
+    def _umount(self, volume: Volume, goal: UmountGoal, run: RunFn) -> UmountResult:
+        """Take the steps that *goal* asks for. Raises :class:`DeviceProbeError`."""
+        done = UmountResult(volume.slug, success=True, kept=goal.kept)
+        state = self.target.read(run)
         unmount_failure = (
             self._run_unless_busy(
                 ["diskutil", "unmount", state.device],
                 LifecycleStep.UMOUNT,
-                limited,
+                run,
             )
             if goal.unmount
             and state.mountpoint is not None
@@ -648,22 +751,17 @@ class MacosEngine:
                 unmount_failure,
             )
         # A loop: what is around the volume is only closed once the volume is.
-        for closing in state.closings:
-            detaching = closing.step is LifecycleStep.DETACH
-            if not (goal.detach if detaching else goal.lock):
-                continue
+        for closing in _closings(state, goal):
             # Detaching the image would unmount the others too.
             if closing.detaches_image and any(
                 m != state.mountpoint for m in state.image_mountpoints
             ):
                 return replace(done, kept=KeepReason.IMAGE_IN_USE)
-            close_failure = self._close(closing, limited)
+            close_failure = self._close(closing, run)
             if close_failure is not None:
                 return _failed_umount(
                     volume,
-                    UmountFailureKind.DETACH_FAILED
-                    if detaching
-                    else UmountFailureKind.LOCK_FAILED,
+                    _umount_failure_of(closing.step),
                     close_failure,
                 )
         return done

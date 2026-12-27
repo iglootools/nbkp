@@ -401,6 +401,7 @@ layers = [
   "macos",
   "engine",
   "observation",
+  "readings",
   "capabilities",
   "results",
   "restore",
