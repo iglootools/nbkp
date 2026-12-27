@@ -154,6 +154,14 @@ class UdisksMountConfig(BaseMountConfig):
         description="Encryption config. Omit for unencrypted volumes.",
     )
 
+    @field_validator("encryption", mode="before")
+    @classmethod
+    def _require_encryption_type(cls, v: object) -> object:
+        # pydantic would say that it cannot extract a tag.
+        if isinstance(v, dict) and "type" not in v:
+            raise config_error(ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED)
+        return v
+
     @field_validator("image")
     @classmethod
     def _require_absolute_image(cls, v: str | None) -> str | None:
@@ -393,6 +401,18 @@ class RemoteVolume(ConfigModel):
             " When set, nbkp manages the volume's mount lifecycle."
         ),
     )
+
+    @field_validator("mount", mode="before")
+    @classmethod
+    def _refuse_macos_engine(cls, v: object) -> object:
+        match v:
+            case {"engine": "apfs" | "disk-image" | "veracrypt" as engine}:
+                raise config_error(
+                    ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
+                    engine=engine,
+                )
+            case _:
+                return v
 
     @field_validator("path", mode="before")
     @classmethod

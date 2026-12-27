@@ -354,3 +354,23 @@ class TestCredentialProviderConfig:
             credential_command=["pass", "show", "nbkp/{id}"],
         )
         assert cfg.credential_command is not None
+
+
+def test_an_encryption_without_a_type_says_which_there_are() -> None:
+    config = {"image": "/srv/docs.img", "encryption": {"passphrase-id": "docs"}}
+    with pytest.raises(ValidationError) as excinfo:
+        UdisksMountConfig.model_validate(config)
+    assert _error_types(excinfo.value) == {
+        ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
+    }
+
+
+@pytest.mark.parametrize("engine", ["apfs", "disk-image", "veracrypt"])
+def test_a_remote_volume_refuses_the_engines_of_macos(engine: str) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        RemoteVolume.model_validate(
+            {"slug": "v", "ssh-endpoint": "server", "mount": {"engine": engine}},
+        )
+    assert _error_types(excinfo.value) == {
+        ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
+    }

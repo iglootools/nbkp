@@ -61,6 +61,8 @@ class ConfigValidationErrorKind(StrEnum):
     DEVICE_UUID_REQUIRED = auto()
     PARTITION_UUID_UNUSED = auto()
     VERACRYPT_LOCATION = auto()
+    ENCRYPTION_TYPE_REQUIRED = auto()
+    MACOS_ENGINE_ON_REMOTE = auto()
     INVALID_FILTER = auto()
     FILTERS_NOT_A_LIST = auto()
     UNKNOWN_DIR_MERGE_OPTION = auto()

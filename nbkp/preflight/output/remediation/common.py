@@ -126,7 +126,8 @@ UDISKSCTL_DETAILS = dedent("""\
     Mount management uses udisks2 (udisksctl).
     Install: sudo apt install udisks2
     (add udisks2-btrfs for btrfs volumes)
-    Check: which udisksctl""")
+    Check: which udisksctl
+    On a Mac, set the volume's engine to apfs, disk-image or veracrypt instead""")
 
 UDISKSD_DETAILS = dedent("""\
     Mount management talks to udisksd over D-Bus.

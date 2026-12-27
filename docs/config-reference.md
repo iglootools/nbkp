@@ -141,6 +141,9 @@ can only have `udisks`, its default:
 | `disk-image` | a disk image, encrypted or not | macOS |
 | `veracrypt` | a VeraCrypt volume in a file | macOS |
 
+On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
+[VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two.
+
 #### `mount` with `engine: udisks`
 
 | Field | Type | Default | Description |

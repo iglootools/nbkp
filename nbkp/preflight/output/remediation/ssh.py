@@ -291,8 +291,8 @@ def format_ssh_endpoint_error_fix(
                 format_line(
                     FIX,
                     "The apfs, disk-image and veracrypt mount engines work on macOS"
-                    " only. For a drive or an image of a Linux host, set the volume's"
-                    " mount to engine: udisks.",
+                    " only. On Linux, the udisks engine mounts drives and images. It"
+                    " opens VeraCrypt volumes too, with encryption.type: veracrypt.",
                 ),
             ]
         case SshEndpointErrorKind.MACOS_TOO_OLD:

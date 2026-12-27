@@ -246,7 +246,11 @@ after it. The `engine` of a volume says how:
 | `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | a Linux host, local or remote | [Mount management with udisks2](./usage.md#mount-management-with-udisks2) |
 | `apfs` | an APFS volume of a drive, encrypted or not | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 | `disk-image` | a disk image, encrypted or not: `.dmg`, `.sparsebundle` or `.sparseimage` | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
-| `veracrypt` | a VeraCrypt volume in a file | the Mac that runs nbkp | [A VeraCrypt volume](./usage.md#a-veracrypt-volume) |
+| `veracrypt` | a VeraCrypt volume in a file | the Mac that runs nbkp | [VeraCrypt volumes](./usage.md#veracrypt-volumes) |
+
+A VeraCrypt volume has engine `udisks` on Linux and `veracrypt` on macOS:
+[VeraCrypt volumes](./usage.md#veracrypt-volumes) compares the two, and says
+what is not supported.
 
 nbkp does not encrypt anything itself. LUKS, VeraCrypt or macOS provides
 encryption at rest and SSH protection in transit. Mount management only

@@ -33,19 +33,21 @@ Some features are still experimental: before choosing one, look up its level in
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
   - [Databases](#databases)
   - [Commands of your own](#commands-of-your-own)
+- [VeraCrypt volumes](#veracrypt-volumes)
+  - [What is not supported](#what-is-not-supported)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
-  - [VeraCrypt volumes](#veracrypt-volumes)
+  - [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux)
   - [Running](#running)
   - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
 - [Mount management on macOS](#mount-management-on-macos)
   - [A disk image](#a-disk-image)
   - [An APFS volume](#an-apfs-volume)
-  - [A VeraCrypt volume](#a-veracrypt-volume)
+  - [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos)
   - [Set it up](#set-it-up)
   - [What to know](#what-to-know)
 <!-- tocstop -->
@@ -321,6 +323,8 @@ drives via udisks2.
 
 See
 [config-examples/encrypted-removable-drives.yaml](config-examples/encrypted-removable-drives.yaml).
+For VeraCrypt volumes, on Linux and on a Mac, see
+[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml).
 
 System setup (one-time, on the target host):
 
@@ -673,6 +677,44 @@ credentials:
 Do not put a secret in `command` itself: it would be in clear in the config
 file, and visible to the other users of the host while the command runs.
 
+## VeraCrypt volumes
+
+nbkp opens a [VeraCrypt](https://veracrypt.io) volume on Linux and on macOS, but
+not with the same engine.
+**The engine depends on the system that holds the volume.** On Linux it is
+`udisks`, which mounts every kind of volume there. macOS cannot open these
+volumes itself, so there an engine of their own runs VeraCrypt.
+
+| | On a Linux host, local or remote | On the Mac that runs nbkp |
+|---|---|---|
+| `engine` | `udisks`, with `encryption.type: veracrypt` | `veracrypt` |
+| To install | nothing more than for the other drives, but one file to create | VeraCrypt and FUSE-T |
+| A volume in a file | yes: `image` | yes: `image` |
+| A partition of a drive | yes: `partition-uuid` | no |
+| The password | `passphrase-id`, in `encryption` | `passphrase-id`, in `mount` |
+| The PIM, if any | `pim`, in `encryption` | `pim`, in `mount` |
+| How to set it up | [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux) | [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos) |
+
+On a Mac that backs up to a Linux server, the volume on the server has
+`engine: udisks`.
+[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml)
+has both.
+
+### What is not supported
+
+| Not supported | Where | Why |
+|---|---|---|
+| A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
+| Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
+| The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
+| Argon2id as the hash algorithm | Linux | udisks relies on cryptsetup, and no released version of it knows this algorithm. [Change it to SHA-512](#veracrypt-volumes-on-linux) |
+| The build of VeraCrypt for macFUSE | macOS | macFUSE is a kernel extension, which takes a lower security setting. FUSE-T does without |
+| Key files | both | nbkp gives a volume one secret, from the credential provider. A key file would be a second one, to keep on the host |
+| Hidden volumes | both | Writing to the outer volume can destroy the hidden one, and a config that names a hidden volume gives it away |
+
+Open such a volume yourself before the run, and leave out its `mount` section:
+nbkp then backs up to its `path` like to any other directory.
+
 ## Mount management with udisks2
 
 nbkp can manage the mount/umount lifecycle of removable drives (encrypted or
@@ -923,10 +965,10 @@ For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
 - **An image you attached yourself stays attached,** unless the volume says
   `umount: always`.
 
-### VeraCrypt volumes
+### VeraCrypt volumes on Linux
 
-nbkp also unlocks volumes made with [VeraCrypt](https://veracrypt.io), in a file
-or on a partition of a drive. The host needs one more thing than those of
+udisks also unlocks [VeraCrypt volumes](#veracrypt-volumes), in a file or on a
+partition of a drive. The host needs one more thing than those of
 [Prerequisites](#prerequisites). VeraCrypt itself does not have to be there.
 
 1. **Let udisks unlock VeraCrypt volumes.** It leaves them alone unless this
@@ -982,8 +1024,6 @@ What to know:
   data.
 - **A wrong password takes about 10 seconds to fail:** udisks tries every
   algorithm that VeraCrypt has.
-- **A drive encrypted whole, without a partition, is not supported:** it has
-  nothing to recognize it by. Neither are key files, nor hidden volumes.
 - **For a fixed `path`,** the `/etc/fstab` entry must name the filesystem in the
   volume: `UUID=<uuid>`. Read it with `lsblk -o NAME,UUID` while the volume is
   unlocked. The name of the unlocked device can change from one time to the
@@ -1131,10 +1171,10 @@ volumes:
       passphrase-id: backup
 ```
 
-### A VeraCrypt volume
+### VeraCrypt volumes on macOS
 
-nbkp opens these volumes with VeraCrypt itself. Install the build that uses
-FUSE-T, which needs no kernel extension:
+nbkp opens [these volumes](#veracrypt-volumes) with VeraCrypt itself. Install
+the build that uses FUSE-T, which needs no kernel extension:
 
 ```bash
 brew install macos-fuse-t/homebrew-cask/fuse-t
@@ -1160,9 +1200,6 @@ volumes:
 - **Allow VeraCrypt to access network volumes** when macOS asks. It does so
   once, usually at the first [scheduled run](#scheduled-runs), because FUSE-T
   shows the volume to it as one. Start that first run while you are there.
-- **The other build of VeraCrypt, for macFUSE, is not supported.** Neither are
-  drives encrypted with VeraCrypt, which only root can open on macOS, key files
-  and hidden volumes.
 - **A wrong password takes about 20 seconds to fail:** VeraCrypt tries every
   algorithm it has.
 

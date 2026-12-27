@@ -53,7 +53,7 @@ def umount_cmd(
     ] = False,
 ) -> None:
     """
-    Umount volumes and lock LUKS.
+    Umount and lock volumes.
 
     Umounts all volumes with mount config, or specific ones via --volume.
     """

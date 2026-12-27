@@ -1,0 +1,67 @@
+# VeraCrypt volumes on both systems: a Mac backs up a volume in a file to a Linux
+# server, whose own volumes are a file and a partition of a drive.
+#
+# The engine follows the system that holds the volume, not its format:
+#   on this Mac         engine: veracrypt, which runs VeraCrypt
+#   on a Linux host     engine: udisks, with encryption.type: veracrypt
+#
+# What to install on each, and what is not supported: docs/usage.md, "VeraCrypt volumes".
+
+credential-provider: keyring # keyring set nbkp <passphrase-id>
+
+ssh-endpoints:
+  server:
+    host: server.example.com
+    user: backup
+
+volumes:
+  # On this Mac: a volume in a file.
+  mac-photos:
+    type: local
+    mount:
+      engine: veracrypt
+      image: ~/Documents/photos.hc
+      passphrase-id: mac-photos
+
+  # On the Linux server: a volume in a file.
+  server-photos:
+    type: remote
+    ssh-endpoint: server
+    mount:
+      engine: udisks
+      image: /srv/images/photos.hc
+      encryption:
+        type: veracrypt
+        passphrase-id: server-photos
+
+  # On the Linux server: a partition of a drive. It was created with a PIM.
+  server-drive:
+    type: remote
+    ssh-endpoint: server
+    mount:
+      engine: udisks
+      partition-uuid: f24013df-0b1c-4f6e-9d2a-7c3e5b8a1d90 # lsblk -o NAME,PARTUUID
+      encryption:
+        type: veracrypt
+        passphrase-id: server-drive
+        pim: 600
+
+sync-endpoints:
+  mac-photos:
+    volume: mac-photos
+
+  server-photos:
+    volume: server-photos
+
+  server-drive-photos:
+    volume: server-drive
+    subdir: photos
+
+syncs:
+  photos-to-server:
+    source: mac-photos
+    destination: server-photos
+
+  photos-to-drive:
+    source: server-photos
+    destination: server-drive-photos

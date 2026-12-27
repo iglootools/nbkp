@@ -166,7 +166,10 @@ can only have `udisks`, its default:
 | `udisks` | a drive or a disk image, encrypted with LUKS or VeraCrypt, or not | Linux |
 | `apfs` | an APFS volume of a drive, encrypted or not | macOS |
 | `disk-image` | a disk image, encrypted or not | macOS |
-| `veracrypt` | a VeraCrypt volume in a file | macOS |"""
+| `veracrypt` | a VeraCrypt volume in a file | macOS |
+
+On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
+[VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two."""
 
 _UDISKS_NOTES = """\
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or

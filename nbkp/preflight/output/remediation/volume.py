@@ -420,6 +420,12 @@ def _unlock_by_hand(
         case VeraCryptMountConfig(pim=pim):
             return [
                 *_wrong_pim(pim),
+                format_line(
+                    FIX,
+                    "If it took too long, macOS may have asked whether VeraCrypt may"
+                    " access network volumes, which FUSE-T needs. Allow it in System"
+                    " Settings, Privacy & Security, Files & Folders.",
+                ),
                 by_hand,
                 format_command(shlex.join(_veracrypt_by_hand(mount)), STEP),
             ]
