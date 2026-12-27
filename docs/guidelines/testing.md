@@ -130,10 +130,12 @@ keep them from disturbing each other:
 - **Trigger udev only for the container's own devices.** A global
   `udevadm trigger` makes other containers' `/dev/disk/by-uuid` links vanish,
   and the LUKS tests then fail now and then with `DEVICE_NOT_PRESENT`.
-- **Bind-mount the host's `/dev` and `/run/udev`.** With a private `/dev`,
-  udisks sometimes refuses to mount an unlocked device
-  (`is not a mountable filesystem`). Do not share the network or `/run/dbus`
-  too: the bastion tests' containers would then conflict.
+- **Bind-mount the host's `/dev`, and nothing else of its state.** With a
+  private `/dev`, udisks sometimes refuses to mount an unlocked device
+  (`is not a mountable filesystem`). With a shared `/run/udev`, the containers'
+  udev daemons write to one database, and a new partition sometimes gets no
+  link. With a shared network or `/run/dbus`, the bastion tests' containers
+  conflict.
 - **Keep `DM_DISABLE_UDEV=1` in `setup-luks.sh`.** Waiting for the shared udev
   can hang `cryptsetup close`.
 - **Build the image under the file lock.** Concurrent builds of one tag fail in
