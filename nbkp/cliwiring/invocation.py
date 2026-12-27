@@ -2,7 +2,7 @@
 The flags a command was invoked with, for building follow-up suggestions.
 
 Suggested commands (``Run nbkp preflight troubleshoot …``, ``nbkp disks
-setup-auth …``) must be copy-pasteable as-is: they carry the same config file
+setup-auth …``) must be copy-pasteable as-is: they carry the same config directory
 — relative to the working directory — and the same endpoint-selection flags
 as the command that printed them, so the follow-up looks at the same setup.
 A suggested ``preflight troubleshoot`` also keeps the strictness and leaves the
@@ -65,7 +65,7 @@ class Invocation:
         )
 
     def config_args(self) -> list[str]:
-        """``-c <config>`` when an explicit config file was given."""
+        """``-c <config>`` when an explicit config directory was given."""
         return (
             ["-c", str(relative_path(self.config_path, self.cwd))]
             if self.config_path is not None

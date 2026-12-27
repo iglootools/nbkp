@@ -31,15 +31,15 @@ OLD = "2026-03-01T10:00:00.000Z"
 MID = "2026-03-04T10:00:00.000Z"
 NEW = "2026-03-06T14:30:00.000Z"
 SNAPSHOTS = "/backup/photos/snapshots"
-_HINT = "nbkp preflight troubleshoot -c config.yaml -N private"
+_HINT = "nbkp preflight troubleshoot -c . -N private"
 
 
 @pytest.fixture(autouse=True)
 def in_tmp_path(tmp_path: Path, chdir: Callable[[Path], None]) -> None:
     """
-    Run every test from ``tmp_path``, where it writes ``config.yaml``.
+    Run every test from ``tmp_path``, where it writes the config.
 
-    Commands get ``-c config.yaml``, and the troubleshoot hints they print
+    Commands get ``-c .``, and the troubleshoot hints they print
     show that same short relative path.
     """
     chdir(tmp_path)
@@ -76,7 +76,7 @@ def _nas(
 def _invoke(run: FakeCommandRunner, *args: str) -> tuple[int, str]:
     result = runner.invoke(
         app,
-        ["snapshots", *args, "-c", "config.yaml"],
+        ["snapshots", *args, "-c", "."],
         obj=fake_runtime(run=run),
     )
     return result.exit_code, result.output
@@ -202,7 +202,7 @@ class TestRunLock:
         with hold_run_lock(lock_path):
             result = runner.invoke(
                 app,
-                ["snapshots", "prune", "-c", "config.yaml", "-o", "json"],
+                ["snapshots", "prune", "-c", ".", "-o", "json"],
                 obj=runtime,
             )
 
@@ -243,7 +243,7 @@ class TestRunLock:
 
         result = runner.invoke(
             app,
-            ["snapshots", *args, "-c", "config.yaml"],
+            ["snapshots", *args, "-c", "."],
             obj=runtime,
         )
 

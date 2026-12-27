@@ -130,10 +130,10 @@ Overrides [Give every command JSON output](#give-every-command-json-output) and
 `demo seed` and `demo output` take neither option.
 
 **Why:** they are manual-QA helpers, not backup commands. `seed` *writes* a
-config (to `<base-dir>/config.yaml`) rather than reading one, and `output`
-renders the human formatters with built-in fake data. `seed`'s report is for the
-person running the demo: the one scripted caller, `demo/demo.sh`, already knows
-where the config lands, because it passes `--base-dir`.
+config (to `<base-dir>`) rather than reading one, and `output` renders the human
+formatters with built-in fake data. `seed`'s report is for the person running
+the demo: the one scripted caller, `demo/demo.sh`, already knows where the
+config lands, because it passes `--base-dir`.
 
 **Retires when:** a script or workflow has to read what `seed` created, by
 giving `seed` `--output json` (the base directory, config path and container

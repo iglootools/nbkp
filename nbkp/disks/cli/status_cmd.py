@@ -12,6 +12,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.config import SyncsFile
 from nbkp.disks.cli.common import probe_and_show_status, require_known_names
 from nbkp.disks.cli.options import VOLUME_OPTION
 
@@ -28,7 +29,7 @@ def status_cmd(
 ) -> None:
     """Show mount status for volumes with mount config."""
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
     require_known_names(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,

@@ -1,10 +1,13 @@
-"""Finding, loading and validating the nbkp config file."""
+"""Finding, loading and validating the nbkp config files."""
 
 from nbkp.config.loader import (
+    DISKS_FILE,
+    SYNCS_FILE,
     ConfigDirFn,
     ConfigError,
     ConfigErrorKind,
-    find_config_file,
+    SyncsFile,
+    find_config_dir,
     load_config,
 )
 from nbkp.config.protocol import (
@@ -68,9 +71,11 @@ from nbkp.config.xdg import resolve_xdg_dir
 __all__ = [
     "DEFAULT_SSH_PORT",
     "DESTINATION_PLACEHOLDER",
+    "DISKS_FILE",
     "LOCAL_HOST_SLUG",
     "PASSPHRASE_ENV_PREFIX",
     "SOURCE_PLACEHOLDER",
+    "SYNCS_FILE",
     "ApfsMountConfig",
     "BaseMountConfig",
     "BaseSyncConfig",
@@ -111,13 +116,14 @@ __all__ = [
     "SshEndpoint",
     "SyncConfig",
     "SyncEndpoint",
+    "SyncsFile",
     "UdisksMountConfig",
     "UmountPolicy",
     "VeraCryptEncryptionConfig",
     "VeraCryptMountConfig",
     "Volume",
     "container_location",
-    "find_config_file",
+    "find_config_dir",
     "image_location",
     "image_of",
     "join_subdir",

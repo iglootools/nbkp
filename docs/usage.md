@@ -17,6 +17,7 @@ Some features are still experimental: before choosing one, look up its level in
 - [Commands](#commands)
   - [Scheduled runs](#scheduled-runs)
 - [Config](#config)
+  - [Two files](#two-files)
   - [Config File Location](#config-file-location)
   - [Configuration Reference](#configuration-reference)
   - [Example 1: Home NAS backup](#example-1-home-nas-backup)
@@ -58,9 +59,9 @@ See [Installation instructions](./installation.md)
 
 ## Quick Start
 
-1. Create a config file at `~/.config/nbkp/config.yaml` (see
+1. Create `disks.yaml` and `syncs.yaml` in `~/.config/nbkp` (see
    [Example 1](#example-1-home-nas-backup) and the examples after it below, or
-   start from a file in [config-examples/](config-examples/))
+   start from a directory in [config-examples/](config-examples/))
 2. Create sentinel files on each volume:
 
 For regular destinations (without snapshots):
@@ -177,10 +178,18 @@ See [The Run Lock](./internals.md#the-run-lock).
 
 ## Config
 
+### Two files
+
+- **`disks.yaml` describes your hosts and volumes:** where each one is, and how
+  to unlock and mount it. It stands on its own, so the `disks` commands work
+  before you write a single sync.
+- **`syncs.yaml` says what to back up:** the services, sync endpoints and syncs,
+  which refer to the volumes of `disks.yaml` by name.
+
 ### Config File Location
 
-nbkp looks for `config.yaml` in `--config`, then the XDG and platform config
-directories. See
+nbkp looks for the two files in the directory that `--config` names, then in the
+XDG and platform config directories. See
 [Config File Location](./config-reference.md#config-file-location) for the exact
 search order.
 
@@ -196,7 +205,7 @@ drive as a secondary destination. The NAS is accessible both on the home LAN and
 remotely via a public hostname.
 
 See
-[config-examples/home-nas-backup.yaml](config-examples/home-nas-backup.yaml).
+[config-examples/home-nas-backup/](config-examples/home-nas-backup/).
 
 Usage:
 
@@ -290,7 +299,7 @@ to a remote server, across different snapshot backends, and back to a local
 destination.
 
 See
-[config-examples/multi-hop-chain.yaml](config-examples/multi-hop-chain.yaml).
+[config-examples/multi-hop-chain/](config-examples/multi-hop-chain/).
 
 The syncs form a chain: `step-1 → step-2 → step-3 → step-4 → step-5 → step-6`.
 nbkp detects these dependencies automatically and runs them in order. If any
@@ -322,9 +331,9 @@ USB drive. nbkp automatically unlocks, mounts, syncs, umounts, and locks the
 drives via udisks2.
 
 See
-[config-examples/encrypted-removable-drives.yaml](config-examples/encrypted-removable-drives.yaml).
+[config-examples/encrypted-removable-drives/](config-examples/encrypted-removable-drives/).
 For VeraCrypt volumes, on Linux and on a Mac, see
-[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml).
+[config-examples/veracrypt-volumes/](config-examples/veracrypt-volumes/).
 
 System setup (one-time, on the target host):
 
@@ -349,9 +358,9 @@ keyring set nbkp backup-drives
 
 # 4. Set up the host: install udisks, and let the backup user mount.
 #    This shows the steps, to review and do on the host:
-nbkp disks setup-auth -c config.yaml
+nbkp disks setup-auth
 #    Or let a script do them. Read it first:
-nbkp disks setup-auth -c config.yaml --script > nbkp-setup.sh
+nbkp disks setup-auth --script > nbkp-setup.sh
 less nbkp-setup.sh
 #    In this example, the drives are on the machine that runs nbkp:
 sudo sh nbkp-setup.sh
@@ -409,7 +418,7 @@ that fans the backups out to the hub's other drives. The tutorial explains each
 choice along the way, from labelling the drives to the polkit rule.
 
 The tutorial mirrors a real config,
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml).
+[config-examples/personal-setup/](config-examples/personal-setup/).
 
 ### Example 5: A backup graph with GitHub, a database and the cloud
 
@@ -417,7 +426,7 @@ A laptop's documents, every GitHub repository of an account and a PostgreSQL
 database go to a removable drive that keeps snapshots, then on to a NAS. The
 documents go from the drive to the cloud too.
 
-See [config-examples/backup-graph.yaml](config-examples/backup-graph.yaml).
+See [config-examples/backup-graph/](config-examples/backup-graph/).
 
 Set it up, once the drive and the NAS have their
 [sentinels](#quick-start):
@@ -706,7 +715,7 @@ volumes itself, so there an engine of their own runs VeraCrypt.
 
 On a Mac that backs up to a Linux server, the volume on the server has
 `engine: udisks`.
-[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml)
+[config-examples/veracrypt-volumes/](config-examples/veracrypt-volumes/)
 has both.
 
 ### What is not supported
@@ -744,7 +753,7 @@ config: which packages the volumes need, which user connects, and what that user
 must be allowed to do. This shows the steps for every host, to review and copy:
 
 ```bash
-nbkp disks setup-auth -c config.yaml
+nbkp disks setup-auth
 ```
 
 - **`--host nas` shows one host.** It takes an SSH endpoint of the host, or
@@ -810,7 +819,7 @@ step, and `main`, at the end, calls them. Choose how it gets there:
 - **`--copy` copies it over SSH,** and prints the command that runs it:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --copy
+  nbkp disks setup-auth --host nas --copy
   # ssh -t nas 'sudo sh nbkp-setup.sh'
   ```
 
@@ -820,7 +829,7 @@ step, and `main`, at the end, calls them. Choose how it gets there:
 - **`--script` prints it,** for you to copy. Read it first:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --script > nbkp-setup.sh
+  nbkp disks setup-auth --host nas --script > nbkp-setup.sh
   less nbkp-setup.sh
   scp nbkp-setup.sh nas:
   ssh -t nas sudo sh nbkp-setup.sh
@@ -830,7 +839,7 @@ step, and `main`, at the end, calls them. Choose how it gets there:
   is a hassle:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --upload
+  nbkp disks setup-auth --host nas --upload
   ```
 
   This uploads the script to [dpaste.com](https://dpaste.com), and prints the
@@ -909,7 +918,7 @@ udisks actually names the mapper (`luks-<uuid>` for an unlabelled LUKS2 header,
 the label otherwise):
 
 ```yaml
-# config.yaml
+# disks.yaml
 volumes:
   seagate8tb:
     type: remote
@@ -942,7 +951,7 @@ no fstab entry). udisks mounts at `/run/media/<ssh-user>/<label>`, which nbkp
 discovers at runtime:
 
 ```yaml
-# config.yaml
+# disks.yaml
 volumes:
   seagate8tb:
     type: remote

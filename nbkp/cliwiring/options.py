@@ -32,12 +32,11 @@ CONFIG_OPTION = Annotated[
         "--config",
         "-c",
         help=(
-            "Path to config file. Default: the first config.yaml found in"
-            " $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform's user"
-            " and site config directories for nbkp"
+            "Directory of the config files, disks.yaml and syncs.yaml. Default: the"
+            " first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the"
+            " platform's user and site config directories for nbkp"
         ),
-        file_okay=True,
-        dir_okay=False,
+        metavar="DIR",
         callback=expand_user_path,
     ),
 ]

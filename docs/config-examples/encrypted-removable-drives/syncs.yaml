@@ -1,0 +1,30 @@
+sync-endpoints:
+  laptop-photos:
+    volume: laptop
+    subdir: photos
+
+  seagate-photos:
+    volume: seagate8tb
+    subdir: photos
+    snapshots:
+      engine: hard-link
+      max-snapshots: 30
+
+  iomega-photos:
+    volume: iomega1tb
+
+  usb-photos:
+    volume: usb-plain
+
+syncs:
+  photos-to-seagate:
+    source: laptop-photos
+    destination: seagate-photos
+
+  photos-to-iomega:
+    source: laptop-photos
+    destination: iomega-photos
+
+  photos-to-usb:
+    source: laptop-photos
+    destination: usb-photos

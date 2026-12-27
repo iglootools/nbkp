@@ -128,7 +128,7 @@ class TestSuggestedCommands:
         ctx = TroubleshootContext(
             config=config,
             invocation=Invocation(
-                config_path=Path("/home/me/nbkp/config.yaml"),
+                config_path=Path("/home/me/nbkp"),
                 locations=("home",),
                 cwd=Path("/home/me"),
             ),
@@ -138,7 +138,7 @@ class TestSuggestedCommands:
             config,
             ctx,
         )
-        assert "nbkp disks mount -v usb -c nbkp/config.yaml -l home" in out
+        assert "nbkp disks mount -v usb -c nbkp -l home" in out
 
     @pytest.mark.parametrize("host", ["localhost", "nas"])
     def test_polkit_fix_generates_the_rule_of_the_host(self, host: str) -> None:

@@ -20,6 +20,7 @@ from nbkp.cliwiring.config import (
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.config import SyncsFile
 from nbkp.disks import (
     Distro,
     SetupStep,
@@ -125,7 +126,7 @@ def setup_auth_cmd(
     _require_one_way(script=script, upload=upload, encrypt=encrypt, copy=copy)
     runtime = runtime_of(ctx)
     ssh_config = runtime.ssh_config_path()
-    cfg = load_config_or_exit(runtime, config, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.OPTIONAL)
     endpoints = dialed_endpoints_or_exit(
         cfg,
         output,

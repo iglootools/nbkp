@@ -134,7 +134,7 @@ class SeedError(Exception):
 
 class SeedResult(BaseModel):
     """
-    What a seed produced: its directory, config file and config.
+    What a seed produced: its directory, that of its config files, and the config.
 
     The container SSH ports are set only when the demo started containers.
     """
@@ -142,7 +142,7 @@ class SeedResult(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     base_dir: Path
-    config_path: Path
+    config_dir: Path
     config: Config
     bastion_port: int | None = None
     storage_port: int | None = None
@@ -321,7 +321,7 @@ def seed_plan(
     return [
         f"create seed directory {target}",
         *(step.planned for step in seed_steps(docker=docker, luks=luks)),
-        "write config.yaml",
+        "write disks.yaml and syncs.yaml",
     ]
 
 
@@ -450,10 +450,10 @@ def _seed(
     )
     with mounted:
         _seed_data(config, containers, big_file_size, steps)
-    config_path = write_config(base_dir, config)
+    config_dir = write_config(base_dir, config)
     return SeedResult(
         base_dir=base_dir,
-        config_path=config_path,
+        config_dir=config_dir,
         config=config,
         bastion_port=containers.bastion_port if containers else None,
         storage_port=containers.storage_port if containers else None,

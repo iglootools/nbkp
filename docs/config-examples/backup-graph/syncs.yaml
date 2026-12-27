@@ -1,26 +1,3 @@
-# Documents, GitHub repositories and a database go to a drive, then on to a NAS. The
-# documents go from the drive to the cloud too.
-
-credential-provider: keyring
-
-ssh-endpoints:
-  nas:
-    host: nas # matches "Host nas" in ~/.ssh/config
-
-volumes:
-  laptop:
-    type: local
-    path: "~" # quote ~ (YAML treats bare ~ as null)
-
-  drive:
-    type: local
-    path: /mnt/drive
-
-  nas:
-    type: remote
-    ssh-endpoint: nas
-    path: /volume1/backups
-
 services:
   github:
     type: github

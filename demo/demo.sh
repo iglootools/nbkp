@@ -27,7 +27,7 @@ DEMO_COMMENT_COLOR=$CYAN
 # A fresh private directory, never a fixed path under the shared /tmp: another local user
 # could create that path first, or plant a symlink there, before the demo seeds into it.
 DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nbkp-demo.XXXXXX")"
-CFG="$DEMO_DIR/config.yaml"
+CFG="$DEMO_DIR"
 SH="$DEMO_DIR/backup.sh"
 
 # Pause between commands so the viewer can read the output

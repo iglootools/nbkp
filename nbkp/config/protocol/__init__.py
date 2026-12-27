@@ -1,4 +1,4 @@
-"""The pydantic schema of the nbkp config file."""
+"""The pydantic schema of the nbkp config files."""
 
 from nbkp.config.protocol.base import ConfigModel, Slug
 from nbkp.config.protocol.config import (

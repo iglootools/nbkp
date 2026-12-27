@@ -20,7 +20,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config
+from nbkp.config import Config, SyncsFile
 from nbkp.disks.cli.common import print_plan, print_volume_statuses, require_known_names
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.cli.options import VOLUME_OPTION
@@ -63,7 +63,7 @@ def mount_cmd(
     Mounts all volumes with mount config, or specific ones via --volume.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
     require_known_names(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,

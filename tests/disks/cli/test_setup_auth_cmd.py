@@ -6,7 +6,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 from typer.testing import Result
 
 from nbkp.cli import app
@@ -16,6 +15,7 @@ from nbkp.config import (
     SshEndpoint,
     UdisksMountConfig,
 )
+from nbkp.config.testkit import write_sections
 from nbkp.mountengine.udisks.auth import UdisksFeature, generate_polkit_rules
 from nbkp.paste import UploadError, UploadFn
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
@@ -49,10 +49,10 @@ def _invoke(
 ) -> Result:
     # Without the unset keys: `user: null` would win over the SSH config.
     dumped = config.model_dump(mode="json", by_alias=True, exclude_none=True)
-    (tmp_path / "config.yaml").write_text(yaml.safe_dump(dumped))
+    write_sections(tmp_path, dumped)
     return runner.invoke(
         app,
-        ["disks", "setup-auth", "-c", str(tmp_path / "config.yaml"), *args],
+        ["disks", "setup-auth", "-c", str(tmp_path), *args],
         obj=fake_runtime(
             local_user="alice",
             home=tmp_path,

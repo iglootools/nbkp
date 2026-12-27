@@ -10,6 +10,7 @@ from nbkp.config.testkit import write_config
 from nbkp.sh.cli.sh_cmd import write_script_file
 from tests.fakes import FIXED_NOW, FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
+from tests.fixtures.config import write_raw_config
 from tests.fixtures.preflight import sample_config
 from tests.sh.test_sh import mount_managed_config
 
@@ -75,7 +76,7 @@ class TestShCommand:
 
         result = runner.invoke(
             app,
-            ["sh", "--config", "config.yaml", "-o", "out/backup.sh"],
+            ["sh", "--config", ".", "-o", "out/backup.sh"],
         )
         assert result.exit_code == 0
         assert "Written to out/backup.sh" in result.output
@@ -108,8 +109,10 @@ class TestShCommand:
         assert "NBKP_SCRIPT_DIR" in content
 
     def test_config_error(self, tmp_path: Path) -> None:
-        bad = tmp_path / "config.yaml"
-        bad.write_text("volumes:\n  v:\n    type: ftp\n    path: /x\n")
+        bad = write_raw_config(
+            tmp_path,
+            "volumes:\n  v:\n    type: ftp\n    path: /x\n",
+        )
 
         result = runner.invoke(app, ["sh", "--config", str(bad)])
         assert result.exit_code == 2

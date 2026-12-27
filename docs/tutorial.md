@@ -16,8 +16,7 @@ This walks through building a real, multi-drive backup setup from scratch:
   **relay** drive fans data out to the hub's remaining drives, all on the hub
   itself (no laptop round-trip).
 
-It mirrors
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml), a
+It mirrors [config-examples/personal-setup/](config-examples/personal-setup/), a
 real-world config that follows the same no-fstab model used here. The full
 reference material lives in [domain.md](./domain.md) (the domain model),
 [config-reference.md](./config-reference.md) (every config field),
@@ -118,9 +117,8 @@ ORIGINALS — where the only copy of something lives
 ```
 
 Every arrow above is a `sync` in
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — 26
-of them across 32 sync endpoints. B4 has you start from that file rather than
-retype it.
+[config-examples/personal-setup/](config-examples/personal-setup/) — 26 of them
+across 32 sync endpoints. B4 has you start from that file rather than retype it.
 
 Two things make this more than a star of independent copies:
 
@@ -383,7 +381,7 @@ physical device.
 
 Once every drive has been through A3, that stanza of `drive-config.sh` is
 complete — these are the values from
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml):
+[config-examples/personal-setup/](config-examples/personal-setup/):
 
 ```bash
 declare -A LUKS_UUID=(
@@ -594,13 +592,13 @@ artifact — no sudoers. More:
 them **on the Pi**:
 
 ```bash
-nbkp disks setup-auth -c ~/.config/nbkp/config.yaml
+nbkp disks setup-auth
 ```
 
 Or let a script do them. Read it first:
 
 ```bash
-nbkp disks setup-auth -c ~/.config/nbkp/config.yaml --script > nbkp-setup.sh
+nbkp disks setup-auth --script > nbkp-setup.sh
 less nbkp-setup.sh
 scp nbkp-setup.sh ubuntu@10.0.0.42:
 ssh -t ubuntu@10.0.0.42 sudo sh nbkp-setup.sh
@@ -689,15 +687,15 @@ Passphrases never live in the config. Other providers (`prompt`, `env`,
 ### B4. Write the config
 
 Everything in this tutorial is already written down in
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml) — the
-config this walkthrough mirrors: both SSH endpoints, the four hub drives, the
-dual-role SSDs, every sync endpoint, and the relay fan-out. Start from it rather
-than from a blank file:
+[config-examples/personal-setup/](config-examples/personal-setup/) — the config
+this walkthrough mirrors: both SSH endpoints, the four hub drives, the dual-role
+SSDs, every sync endpoint, and the relay fan-out. Start from it rather than from
+a blank file:
 
 ```bash
 mkdir -p ~/.config/nbkp
-curl -fsSL -o ~/.config/nbkp/config.yaml \
-  https://raw.githubusercontent.com/iglootools/nbkp/main/docs/config-examples/personal-setup.yaml
+curl -fsSL --remote-name-all --output-dir ~/.config/nbkp \
+  https://raw.githubusercontent.com/iglootools/nbkp/main/docs/config-examples/personal-setup/{disks,syncs}.yaml
 ```
 
 Then adapt it to your setup — at minimum:

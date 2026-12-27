@@ -108,7 +108,7 @@ At home with the drive plugged in, all of it runs. Without the drive, nothing
 here can, and nbkp says so and tries again next time. With the drive but away
 from home, the drive and the cloud are up to date, and the NAS catches up later.
 The whole config:
-[backup-graph.yaml](https://github.com/iglootools/nbkp/blob/main/docs/config-examples/backup-graph.yaml).
+[backup-graph](https://github.com/iglootools/nbkp/tree/main/docs/config-examples/backup-graph).
 
 It replaces the shell scripts you'd normally maintain, adding:
 
@@ -235,7 +235,7 @@ together:
 | Sets up temporary camp | Unlocks and mounts a drive, then unmounts and locks it |
 | Follows a route, stage by stage | Follows the backup graph: GitHub, then the drive, then the NAS |
 | Trades with the towns on the way | Copies from and to GitHub, databases and cloud storage |
-| Carries only the essentials | Uses existing tools, plain files and one config file |
+| Carries only the essentials | Uses existing tools, plain files and two config files |
 
 ## Contribute
 

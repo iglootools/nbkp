@@ -41,7 +41,7 @@ $ nbkp run [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-n, --dry-run`: Perform a dry run
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
@@ -73,7 +73,7 @@ $ nbkp sh [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output-file <file>`: Write script to file (made executable)
 * `--relative-src`: Make source paths relative to script location (requires --output-file)
 * `--relative-dst`: Make destination paths relative to script location (requires --output-file)
@@ -117,7 +117,7 @@ $ nbkp config show [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 
@@ -155,7 +155,7 @@ $ nbkp credentials keyring-status [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 
@@ -194,7 +194,7 @@ $ nbkp disks mount [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -217,7 +217,7 @@ $ nbkp disks umount [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -238,7 +238,7 @@ $ nbkp disks status [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -258,7 +258,7 @@ $ nbkp disks setup-auth [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required to save a script to a file when the volumes are on several hosts
 * `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
@@ -299,7 +299,7 @@ $ nbkp ordering graph [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json|mermaid|mermaid-ascii>`: Output format: human (a tree), json, mermaid (Mermaid syntax) or mermaid-ascii (the Mermaid graph drawn as ASCII art)  [default: human]
 * `--help`: Show this message and exit.
 
@@ -337,7 +337,7 @@ $ nbkp preflight check [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -361,7 +361,7 @@ $ nbkp preflight troubleshoot [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -404,7 +404,7 @@ $ nbkp snapshots prune [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
@@ -428,7 +428,7 @@ $ nbkp snapshots show [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)

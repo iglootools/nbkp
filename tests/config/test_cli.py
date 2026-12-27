@@ -1,24 +1,21 @@
 import json
 from pathlib import Path
 
-import yaml
-
 from nbkp.cli import app
 from nbkp.config import ConfigErrorKind
-from nbkp.config.testkit import write_config
+from nbkp.config.testkit import write_config, write_sections
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner, strip_panel
+from tests.fixtures.config import write_raw_config
 from tests.fixtures.preflight import sample_config
 from tests.nas import nas_config
 
-_MISSING = "/nonexistent/nbkp/config.yaml"
-"""A config path no test machine has: the real file lookup fails on it."""
+_MISSING = "/nonexistent/nbkp"
+"""A config directory no test machine has: the real file lookup fails on it."""
 
 
 def _write_raw(tmp_path: Path, text: str) -> str:
-    path = tmp_path / "config.yaml"
-    path.write_text(text)
-    return str(path)
+    return str(write_raw_config(tmp_path, text))
 
 
 _INVALID_TYPE = "volumes:\n  v:\n    type: ftp\n    path: /x\n"
@@ -75,9 +72,7 @@ class TestInvalidSshConfig:
         # write_config writes every field, the default port included.
         data = nas_config().model_dump(by_alias=True, mode="json")
         del data["ssh-endpoints"]["nas"]["port"]
-        path = tmp_path / "config.yaml"
-        path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
-        return path
+        return write_sections(tmp_path, data)
 
     @staticmethod
     def _home_with_bad_port(tmp_path: Path) -> Path:
@@ -185,7 +180,7 @@ class TestConfigError:
         result = runner.invoke(app, ["preflight", "check", "--config", _MISSING])
         assert result.exit_code == 2
         out = strip_panel(result.output)
-        assert f"Config file not found: {_MISSING}" in out
+        assert f"Config file not found: {_MISSING}/disks.yaml" in out
 
     def test_validation_error_message(self, tmp_path: Path) -> None:
         bad = _write_raw(tmp_path, _INVALID_TYPE)
@@ -230,6 +225,6 @@ class TestConfigErrorJson:
         assert json.loads(result.stdout) == {
             "error": {
                 "reason": "file-not-found",
-                "message": f"Config file not found: {_MISSING}",
+                "message": f"Config file not found: {_MISSING}/disks.yaml",
             },
         }

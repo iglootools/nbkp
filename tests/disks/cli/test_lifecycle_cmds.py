@@ -62,9 +62,9 @@ def _config() -> Config:
 @pytest.fixture(autouse=True)
 def run_from_config_dir(tmp_path: Path, chdir: Callable[[Path], None]) -> None:
     """
-    Run every test from a directory holding ``_config()`` as ``config.yaml``.
+    Run every test from a directory holding ``_config()``.
 
-    Commands get ``-c config.yaml``, and the hints they print show that
+    Commands get ``-c .``, and the hints they print show that
     same short relative path.
     """
     chdir(tmp_path)
@@ -90,7 +90,7 @@ def _mounted_drive(**udisks: subprocess.CompletedProcess[str]) -> FakeCommandRun
 def _invoke(run: FakeCommandRunner, *args: str) -> tuple[int, str]:
     result = runner.invoke(
         app,
-        ["disks", *args, "-c", "config.yaml"],
+        ["disks", *args, "-c", "."],
         obj=fake_runtime(run=run, environ={"NBKP_PASSPHRASE_ENC": "secret"}),
     )
     return result.exit_code, result.output
@@ -226,7 +226,7 @@ class TestMount:
 
         result = runner.invoke(
             app,
-            ["disks", "mount", "-c", "config.yaml", "-o", "json"],
+            ["disks", "mount", "-c", ".", "-o", "json"],
             obj=fake_runtime(run=run, environ={"NBKP_PASSPHRASE_ENC": ""}),
         )
 
@@ -269,7 +269,7 @@ class TestMount:
         exit_code, output = _invoke(run, "mount")
 
         assert exit_code == 1
-        assert "nbkp disks setup-auth -c config.yaml" in output
+        assert "nbkp disks setup-auth -c ." in output
 
     def test_failure_suggests_troubleshoot(self) -> None:
         run = locked_drive_host().on(
@@ -281,7 +281,7 @@ class TestMount:
         exit_code, output = _invoke(run, "mount", "-N", "private")
 
         assert exit_code == 1
-        assert "nbkp preflight troubleshoot -c config.yaml -N private" in output
+        assert "nbkp preflight troubleshoot -c . -N private" in output
 
 
 class TestUmount:
@@ -313,7 +313,7 @@ class TestUmount:
         exit_code, output = _invoke(run, "umount")
 
         assert exit_code == 1
-        assert "nbkp disks setup-auth -c config.yaml" in output
+        assert "nbkp disks setup-auth -c ." in output
 
     def test_failure_suggests_troubleshoot(self) -> None:
         run = _mounted_drive(unmount=completed(1, stderr="target is busy"))
@@ -321,7 +321,7 @@ class TestUmount:
         exit_code, output = _invoke(run, "umount", "-N", "private")
 
         assert exit_code == 1
-        assert "nbkp preflight troubleshoot -c config.yaml -N private" in output
+        assert "nbkp preflight troubleshoot -c . -N private" in output
 
 
 _OTHER_UUID = "0c6f4a52-3b1e-4d7a-9f0e-2b8c5d1e7a90"
@@ -349,7 +349,7 @@ def _invoke_prompting(
     )
     result = runner.invoke(
         app,
-        ["disks", "mount", "-c", "config.yaml"],
+        ["disks", "mount", "-c", "."],
         obj=fake_runtime(run=run, prompt_credential=prompt),
         input=stdin,
     )
@@ -471,7 +471,7 @@ class TestRunLock:
         with hold_run_lock(lock_path):
             result = runner.invoke(
                 app,
-                ["disks", command, "-c", "config.yaml", "-o", "json"],
+                ["disks", command, "-c", ".", "-o", "json"],
                 obj=runtime,
             )
 
@@ -492,7 +492,7 @@ class TestRunLock:
 
         result = runner.invoke(
             app,
-            ["disks", command, "-c", "config.yaml", "--dry-run"],
+            ["disks", command, "-c", ".", "--dry-run"],
             obj=runtime,
         )
 

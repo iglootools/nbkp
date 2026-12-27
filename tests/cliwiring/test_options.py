@@ -9,7 +9,7 @@ from tests.fixtures.cli import runner
 
 class TestExpandUserPath:
     def test_tilde_is_expanded_before_resolving(self) -> None:
-        assert expand_user_path(Path("~/nbkp.yaml")) == Path.home() / "nbkp.yaml"
+        assert expand_user_path(Path("~/nbkp")) == Path.home() / "nbkp"
 
     def test_none_stays_none(self) -> None:
         assert expand_user_path(None) is None
@@ -18,9 +18,9 @@ class TestExpandUserPath:
         # `--config=~/…` (after `=`) is passed to nbkp unexpanded.
         result = runner.invoke(
             app,
-            ["config", "show", "--config=~/nbkp-no-such-config.yaml", "-o", "json"],
+            ["config", "show", "--config=~/nbkp-no-such-config", "-o", "json"],
         )
 
         assert result.exit_code == 2
-        assert str(Path.home() / "nbkp-no-such-config.yaml") in result.output
+        assert str(Path.home() / "nbkp-no-such-config") in result.output
         assert "/~/" not in result.output

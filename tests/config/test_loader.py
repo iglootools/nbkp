@@ -10,6 +10,8 @@ from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
 from nbkp.config import (
+    DISKS_FILE,
+    SYNCS_FILE,
     Config,
     ConfigError,
     ConfigErrorKind,
@@ -22,13 +24,14 @@ from nbkp.config import (
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
-    find_config_file,
+    SyncsFile,
+    find_config_dir,
     load_config,
 )
 from nbkp.config.loader import ConfigDirFn
-from nbkp.config.testkit import config_to_yaml
+from nbkp.config.testkit import write_config, write_sections
 from nbkp.remote.resolution import resolve_proxy_chain
-from tests.fixtures.config import rsync_sync
+from tests.fixtures.config import rsync_sync, write_raw_config
 
 
 def _validation_errors(path: Path) -> list[ErrorDetails]:
@@ -54,8 +57,8 @@ def _validation_error_types(path: Path) -> set[str]:
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _SHIPPED_EXAMPLES = sorted(
     [
-        *(_PROJECT_ROOT / "docs" / "config-examples").glob("*.yaml"),
-        _PROJECT_ROOT / "marketing" / "r-backup-intro" / "config.yaml",
+        *(_PROJECT_ROOT / "docs" / "config-examples").iterdir(),
+        _PROJECT_ROOT / "marketing" / "r-backup-intro" / "config",
     ],
 )
 
@@ -80,27 +83,25 @@ def _search_in(tmp_path: Path) -> _SearchArgs:
 
 
 def _place_config(directory: Path) -> Path:
-    path = directory / "config.yaml"
-    path.parent.mkdir(parents=True)
-    path.write_text(config_to_yaml(Config()))
-    return path
+    directory.mkdir(parents=True)
+    return write_config(directory, Config())
 
 
-class TestFindConfigFile:
+class TestFindConfigDir:
     def test_explicit_path(self, sample_config_file: Path) -> None:
-        result = find_config_file(str(sample_config_file))
+        result = find_config_dir(str(sample_config_file))
         assert result == sample_config_file
 
     def test_explicit_path_missing(self) -> None:
         with pytest.raises(ConfigError) as excinfo:
-            find_config_file("/nonexistent/config.yaml")
+            find_config_dir("/nonexistent")
         assert excinfo.value.kind == ConfigErrorKind.FILE_NOT_FOUND
 
     def test_xdg_config(self, tmp_path: Path) -> None:
         xdg = tmp_path / "xdg"
         cfg = _place_config(xdg / "nbkp")
         _place_config(tmp_path / "user-config" / "nbkp")
-        result = find_config_file(
+        result = find_config_dir(
             environ={"XDG_CONFIG_HOME": str(xdg)},
             **_search_in(tmp_path),
         )
@@ -108,7 +109,7 @@ class TestFindConfigFile:
 
     def test_home_config_without_xdg(self, tmp_path: Path) -> None:
         cfg = _place_config(tmp_path / "home" / ".config" / "nbkp")
-        assert find_config_file(environ={}, **_search_in(tmp_path)) == cfg
+        assert find_config_dir(environ={}, **_search_in(tmp_path)) == cfg
 
     @pytest.mark.parametrize("xdg", ["", "relative"])
     def test_empty_or_relative_xdg_ignored(
@@ -121,7 +122,7 @@ class TestFindConfigFile:
         _place_config(workdir / (xdg or ".") / "nbkp")
         cfg = _place_config(tmp_path / "home" / ".config" / "nbkp")
         chdir(workdir)
-        result = find_config_file(
+        result = find_config_dir(
             environ={"XDG_CONFIG_HOME": xdg},
             **_search_in(tmp_path),
         )
@@ -130,48 +131,136 @@ class TestFindConfigFile:
     def test_platform_user_dir_before_site_dir(self, tmp_path: Path) -> None:
         user = _place_config(tmp_path / "user-config" / "nbkp")
         _place_config(tmp_path / "site-config" / "nbkp")
-        assert find_config_file(environ={}, **_search_in(tmp_path)) == user
+        assert find_config_dir(environ={}, **_search_in(tmp_path)) == user
 
     def test_platform_site_dir(self, tmp_path: Path) -> None:
         site = _place_config(tmp_path / "site-config" / "nbkp")
-        assert find_config_file(environ={}, **_search_in(tmp_path)) == site
+        assert find_config_dir(environ={}, **_search_in(tmp_path)) == site
 
     def test_no_config_found(self, tmp_path: Path) -> None:
         with pytest.raises(ConfigError) as excinfo:
-            find_config_file(environ={}, **_search_in(tmp_path))
+            find_config_dir(environ={}, **_search_in(tmp_path))
         assert excinfo.value.kind == ConfigErrorKind.NO_CONFIG_FOUND
-        assert excinfo.value.searched[0] == (
-            tmp_path / "home" / ".config" / "nbkp" / "config.yaml"
-        )
+        assert excinfo.value.searched[0] == tmp_path / "home" / ".config" / "nbkp"
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root traverses any directory")
     def test_untraversable_explicit_path_is_unreadable(self, tmp_path: Path) -> None:
         cfg = _place_config(tmp_path / "locked")
-        cfg.parent.chmod(0)
+        cfg.chmod(0)
         try:
             with pytest.raises(ConfigError) as excinfo:
-                find_config_file(cfg)
+                find_config_dir(cfg)
         finally:
-            cfg.parent.chmod(0o700)
+            cfg.chmod(0o700)
         assert excinfo.value.kind == ConfigErrorKind.UNREADABLE
-        assert excinfo.value.path == cfg
+        assert excinfo.value.path == cfg / DISKS_FILE
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root traverses any directory")
     def test_untraversable_candidate_stops_search(self, tmp_path: Path) -> None:
         xdg = tmp_path / "xdg"
         cfg = _place_config(xdg / "nbkp")
         _place_config(tmp_path / "site-config" / "nbkp")
-        cfg.parent.chmod(0)
+        cfg.chmod(0)
         try:
             with pytest.raises(ConfigError) as excinfo:
-                find_config_file(
+                find_config_dir(
                     environ={"XDG_CONFIG_HOME": str(xdg)},
                     **_search_in(tmp_path),
                 )
         finally:
-            cfg.parent.chmod(0o700)
+            cfg.chmod(0o700)
         assert excinfo.value.kind == ConfigErrorKind.UNREADABLE
-        assert excinfo.value.path == cfg
+        assert excinfo.value.path == cfg / DISKS_FILE
+
+
+class TestTwoFiles:
+    def test_a_file_is_not_a_config_directory(self, tmp_path: Path) -> None:
+        path = write_config(tmp_path, Config()) / DISKS_FILE
+        with pytest.raises(ConfigError) as excinfo:
+            load_config(path)
+        assert excinfo.value.kind == ConfigErrorKind.NOT_A_DIRECTORY
+
+    def test_the_former_file_is_named(self, tmp_path: Path) -> None:
+        directory = tmp_path / "home" / ".config" / "nbkp"
+        directory.mkdir(parents=True)
+        (directory / "config.yaml").write_text("volumes: {}\n")
+        with pytest.raises(ConfigError) as excinfo:
+            find_config_dir(environ={}, **_search_in(tmp_path))
+        assert excinfo.value.kind == ConfigErrorKind.FORMER_FILE
+        assert excinfo.value.path == directory / "config.yaml"
+
+    @pytest.mark.parametrize("name", [DISKS_FILE, SYNCS_FILE])
+    def test_both_files_are_required(self, tmp_path: Path, name: str) -> None:
+        directory = write_config(tmp_path, Config())
+        (directory / name).unlink()
+        with pytest.raises(ConfigError) as excinfo:
+            load_config(directory)
+        assert excinfo.value.kind == ConfigErrorKind.FILE_NOT_FOUND
+        assert excinfo.value.path == directory / name
+
+    @pytest.mark.parametrize("syncs", [SyncsFile.OPTIONAL, SyncsFile.IGNORED])
+    def test_the_drives_stand_on_their_own(
+        self,
+        sample_config: Config,
+        sample_config_file: Path,
+        syncs: SyncsFile,
+    ) -> None:
+        (sample_config_file / SYNCS_FILE).unlink()
+        cfg = load_config(sample_config_file, syncs=syncs)
+        assert cfg.volumes == sample_config.volumes
+        assert cfg.syncs == {}
+
+    def test_ignored_syncs_are_not_read(self, tmp_path: Path) -> None:
+        directory = write_config(tmp_path, Config())
+        (directory / SYNCS_FILE).write_text("[broken")
+        assert load_config(directory, syncs=SyncsFile.IGNORED) == Config()
+        with pytest.raises(ConfigError) as excinfo:
+            load_config(directory, syncs=SyncsFile.OPTIONAL)
+        assert excinfo.value.kind == ConfigErrorKind.INVALID_YAML
+
+    @pytest.mark.parametrize(
+        ("name", "section", "other"),
+        [
+            (DISKS_FILE, "sync-endpoints", SYNCS_FILE),
+            (SYNCS_FILE, "volumes", DISKS_FILE),
+            (SYNCS_FILE, "ssh_endpoints", DISKS_FILE),
+        ],
+    )
+    def test_a_section_in_the_wrong_file(
+        self,
+        tmp_path: Path,
+        name: str,
+        section: str,
+        other: str,
+    ) -> None:
+        directory = write_config(tmp_path, Config())
+        (directory / name).write_text(f"{section}: {{}}\n")
+        with pytest.raises(ConfigError) as excinfo:
+            load_config(directory)
+        assert excinfo.value.kind == ConfigErrorKind.MISPLACED_SECTION
+        assert excinfo.value.path == directory / name
+        assert f"`{section}` belongs in {other}" in str(excinfo.value.detail)
+
+    @pytest.mark.parametrize(
+        ("text", "at_fault"),
+        [
+            ("volumes: {v: {type: local}}", DISKS_FILE),
+            ("syncs: {s: {source: a}}", SYNCS_FILE),
+            ("volumes: {v: {type: local}}\nsyncs: {s: {source: a}}", "."),
+            # The reference is in one file, and what it names would be in the other.
+            ("syncs: {s: {source: a, destination: b}}", "."),
+        ],
+    )
+    def test_a_validation_error_names_the_file(
+        self,
+        tmp_path: Path,
+        text: str,
+        at_fault: str,
+    ) -> None:
+        with pytest.raises(ConfigError) as excinfo:
+            load_config(write_raw_config(tmp_path, text))
+        assert excinfo.value.kind == ConfigErrorKind.VALIDATION
+        assert excinfo.value.path == tmp_path / at_fault
 
 
 class TestLoadConfig:
@@ -188,31 +277,29 @@ class TestLoadConfig:
         assert cfg == sample_minimal_config
 
     def test_invalid_yaml(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad.yaml"
-        p.write_text("not_a_list:\n  - [invalid")
+        p = write_raw_config(tmp_path, "not_a_list:\n  - [invalid")
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.INVALID_YAML
 
     @pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
     def test_non_utf8_file(self, tmp_path: Path) -> None:
-        p = tmp_path / "latin1.yaml"
-        p.write_bytes("# caf\u00e9\nvolumes: {}\n".encode("latin-1"))
+        p = write_config(tmp_path, Config())
+        (p / DISKS_FILE).write_bytes("# caf\u00e9\nvolumes: {}\n".encode("latin-1"))
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.INVALID_YAML
 
     def test_unreadable_file(self, tmp_path: Path) -> None:
-        p = tmp_path / "config.yaml"
-        p.write_text("syncs: {}\n")
-        p.chmod(0)
+        p = write_config(tmp_path, Config())
+        (p / DISKS_FILE).chmod(0)
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.UNREADABLE
 
     def test_duplicate_sync_key_is_invalid_yaml(self, tmp_path: Path) -> None:
-        p = tmp_path / "config.yaml"
-        p.write_text(
+        p = write_config(tmp_path, Config())
+        (p / SYNCS_FILE).write_text(
             dedent("""\
                 syncs:
                   photos: {source: a, destination: b}
@@ -226,16 +313,16 @@ class TestLoadConfig:
         assert "line 3" in str(excinfo.value.detail)
 
     def test_duplicate_top_level_section_is_invalid_yaml(self, tmp_path: Path) -> None:
-        p = tmp_path / "config.yaml"
-        p.write_text("syncs: {}\nsyncs: {}\n")
+        p = write_config(tmp_path, Config())
+        (p / SYNCS_FILE).write_text("syncs: {}\nsyncs: {}\n")
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.INVALID_YAML
         assert "duplicate key 'syncs'" in str(excinfo.value.detail)
 
     def test_merge_key_may_be_overridden(self, tmp_path: Path) -> None:
-        p = tmp_path / "config.yaml"
-        p.write_text(
+        p = write_config(tmp_path, Config())
+        (p / DISKS_FILE).write_text(
             dedent("""\
                 volumes:
                   a: &vol {type: local, path: /a}
@@ -248,23 +335,21 @@ class TestLoadConfig:
         assert cfg.volumes["b"].path == "/b"
 
     def test_not_a_mapping(self, tmp_path: Path) -> None:
-        p = tmp_path / "list.yaml"
-        p.write_text("- item1\n- item2\n")
+        p = write_raw_config(tmp_path, "- item1\n- item2\n")
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.NOT_A_MAPPING
 
     def test_empty_file_names_config_file(self, tmp_path: Path) -> None:
-        p = tmp_path / "empty.yaml"
-        p.write_text("")
+        p = write_raw_config(tmp_path, "")
         with pytest.raises(ConfigError) as excinfo:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.NOT_A_MAPPING
-        assert Path(str(excinfo.value.path)) == p
+        assert excinfo.value.path == p / DISKS_FILE
 
     def test_invalid_volume_type(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_type.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -276,8 +361,8 @@ class TestLoadConfig:
         assert "union_tag_invalid" in _validation_error_types(p)
 
     def test_missing_local_path(self, tmp_path: Path) -> None:
-        p = tmp_path / "no_path.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -295,8 +380,8 @@ class TestLoadConfig:
         )
 
     def test_missing_remote_host(self, tmp_path: Path) -> None:
-        p = tmp_path / "no_host.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             ssh-endpoints:
               s:
@@ -315,8 +400,8 @@ class TestLoadConfig:
         )
 
     def test_unknown_ssh_endpoint_reference(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_server_ref.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             ssh-endpoints: {}
             volumes:
@@ -330,8 +415,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_unknown_volume_reference(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_ref.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -351,8 +436,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_missing_source_volume(self, tmp_path: Path) -> None:
-        p = tmp_path / "no_src_vol.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -372,8 +457,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_sync_missing_source(self, tmp_path: Path) -> None:
-        p = tmp_path / "no_src.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -393,8 +478,8 @@ class TestLoadConfig:
         )
 
     def test_filter_normalization(self, tmp_path: Path) -> None:
-        p = tmp_path / "filters.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v-src:
@@ -423,8 +508,8 @@ class TestLoadConfig:
         assert sync.filters == ["+ *.jpg", "- *.tmp", "H .git"]
 
     def test_filter_merge_normalization(self, tmp_path: Path) -> None:
-        p = tmp_path / "merge-filters.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v-src:
@@ -455,8 +540,8 @@ class TestLoadConfig:
         ]
 
     def test_filter_dir_merge_exclude_self(self, tmp_path: Path) -> None:
-        p = tmp_path / "dir-merge-exclude.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v-src:
@@ -535,8 +620,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "opts.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         assert sync.rsync_options.default_options_override == [
@@ -568,8 +652,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "extra.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         assert sync.rsync_options.default_options_override is None
@@ -592,8 +675,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "ssh_opts.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         opts = cfg.ssh_endpoints["slow"].connection_options
         assert opts.connect_timeout == 30
@@ -612,8 +694,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "keepalive.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         opts = cfg.ssh_endpoints["keepalive"].connection_options
         assert opts.server_alive_interval == 60
@@ -630,8 +711,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "ch_timeout.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         opts = cfg.ssh_endpoints["ch-timeout"].connection_options
         assert opts.channel_timeout == 30.0
@@ -650,8 +730,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "disabled_algs.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         opts = cfg.ssh_endpoints["restricted"].connection_options
         assert opts.disabled_algorithms == {
@@ -672,8 +751,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "proxy.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         assert cfg.ssh_endpoints["target"].proxy_jump == "bastion"
         chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
@@ -681,8 +759,8 @@ class TestLoadConfig:
         assert chain[0].host == "bastion.example.com"
 
     def test_proxy_jump_unknown_server(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_proxy.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -697,8 +775,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_proxy_jump_circular(self, tmp_path: Path) -> None:
-        p = tmp_path / "circular.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -736,8 +814,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "proxy_jumps.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
         assert len(chain) == 2
@@ -758,8 +835,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "proxy_jumps_single.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
         assert len(chain) == 1
@@ -769,8 +845,8 @@ class TestLoadConfig:
         self,
         tmp_path: Path,
     ) -> None:
-        p = tmp_path / "exclusive.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -791,8 +867,8 @@ class TestLoadConfig:
         )
 
     def test_proxy_jumps_unknown_server(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_proxy_jumps.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -807,8 +883,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_proxy_jumps_circular(self, tmp_path: Path) -> None:
-        p = tmp_path / "circular_jumps.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -832,8 +908,8 @@ class TestLoadConfig:
         self,
         tmp_path: Path,
     ) -> None:
-        p = tmp_path / "extends_jumps.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -899,8 +975,8 @@ class TestLoadConfig:
         assert child.connection_options.compress is True
 
     def test_extends_merges_connection_options(self, tmp_path: Path) -> None:
-        p = tmp_path / "extends_options.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -936,8 +1012,8 @@ class TestLoadConfig:
         self,
         tmp_path: Path,
     ) -> None:
-        p = tmp_path / "extends_jump.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -996,8 +1072,8 @@ class TestLoadConfig:
         assert ep_none.proxy_jump_chain == []
 
     def test_invalid_filter_entry(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_filter.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1044,8 +1120,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "hl.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
@@ -1074,8 +1149,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "hl_no_max.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         dst_ep = cfg.destination_endpoint(sync)
@@ -1122,8 +1196,8 @@ class TestLoadConfig:
         assert ep.snapshot_mode == "hard-link"
 
     def test_location_and_locations_mutual_exclusivity(self, tmp_path: Path) -> None:
-        p = tmp_path / "exclusive_loc.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1162,8 +1236,8 @@ class TestLoadConfig:
         assert ep_none.location_list == []
 
     def test_extends_locations_overrides_parent_location(self, tmp_path: Path) -> None:
-        p = tmp_path / "extends_locs.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1187,8 +1261,8 @@ class TestLoadConfig:
         ]
 
     def test_extends_location_overrides_parent_locations(self, tmp_path: Path) -> None:
-        p = tmp_path / "extends_loc.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1235,8 +1309,7 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "src_btrfs.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
@@ -1266,16 +1339,15 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "src_hl.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         sync = rsync_sync(cfg, "s")
         src_ep = cfg.source_endpoint(sync)
         assert src_ep.snapshot_mode == "hard-link"
 
     def test_unknown_source_endpoint_reference(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_src_ep.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1293,8 +1365,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_unknown_destination_endpoint_reference(self, tmp_path: Path) -> None:
-        p = tmp_path / "bad_dst_ep.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1321,8 +1393,8 @@ class TestLoadConfig:
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.SELF_SYNC}
 
     def test_duplicate_destination_endpoint(self, tmp_path: Path) -> None:
-        p = tmp_path / "dup_dst.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1352,8 +1424,8 @@ class TestLoadConfig:
         )
 
     def test_cyclic_sync_dependency(self, tmp_path: Path) -> None:
-        p = tmp_path / "cycle.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1378,8 +1450,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.CYCLIC_DEPENDENCY in _validation_error_types(p)
 
     def test_duplicate_volume_subdir_in_endpoints(self, tmp_path: Path) -> None:
-        p = tmp_path / "dup_loc.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1401,8 +1473,8 @@ class TestLoadConfig:
         )
 
     def test_duplicate_location_spelled_differently(self, tmp_path: Path) -> None:
-        p = tmp_path / "dup_loc_spelling.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1424,8 +1496,8 @@ class TestLoadConfig:
         )
 
     def test_nested_endpoint_subdir(self, tmp_path: Path) -> None:
-        p = tmp_path / "nested.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1448,8 +1520,8 @@ class TestLoadConfig:
         assert error.get("ctx", {})["parent"] == "ep-parent"
 
     def test_nested_endpoint_root_contains_subdir(self, tmp_path: Path) -> None:
-        p = tmp_path / "root_nested.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1467,8 +1539,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.NESTED_ENDPOINT in _validation_error_types(p)
 
     def test_nested_endpoint_deeply_nested(self, tmp_path: Path) -> None:
-        p = tmp_path / "deep_nested.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1494,8 +1566,7 @@ class TestLoadConfig:
                 "ep2": SyncEndpoint(slug="ep2", volume="v", subdir="backup2"),
             },
         )
-        p = tmp_path / "prefix_ok.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         assert len(cfg.sync_endpoints) == 2
 
@@ -1510,8 +1581,7 @@ class TestLoadConfig:
                 "ep2": SyncEndpoint(slug="ep2", volume="v2", subdir="data/sub"),
             },
         )
-        p = tmp_path / "diff_vol.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         cfg = load_config(str(p))
         assert len(cfg.sync_endpoints) == 2
 
@@ -1529,16 +1599,15 @@ class TestLoadConfig:
                 ),
             },
         )
-        p = tmp_path / "diamond.yaml"
-        p.write_text(config_to_yaml(config))
+        p = write_config(tmp_path, config)
         assert load_config(str(p)).ssh_endpoints["target"].proxy_jump_chain == [
             "b1",
             "b2",
         ]
 
     def test_extends_circular(self, tmp_path: Path) -> None:
-        p = tmp_path / "circular_extends.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1553,8 +1622,8 @@ class TestLoadConfig:
         assert error.get("ctx", {})["chain"] == ["a", "b", "a"]
 
     def test_extends_does_not_inherit_parent_slug(self, tmp_path: Path) -> None:
-        p = tmp_path / "extends_slug.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1569,8 +1638,8 @@ class TestLoadConfig:
 
     @pytest.mark.parametrize("extends", [["base"], {"x": 1}])
     def test_extends_not_a_string(self, tmp_path: Path, extends: object) -> None:
-        p = tmp_path / "extends_list.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1587,8 +1656,8 @@ class TestLoadConfig:
         )
 
     def test_extends_unknown_endpoint(self, tmp_path: Path) -> None:
-        p = tmp_path / "unknown_extends.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             yaml.safe_dump(
                 {
                     "ssh-endpoints": {
@@ -1600,8 +1669,8 @@ class TestLoadConfig:
         assert ConfigValidationErrorKind.UNKNOWN_REFERENCE in _validation_error_types(p)
 
     def test_sync_endpoint_unknown_volume(self, tmp_path: Path) -> None:
-        p = tmp_path / "ep_bad_vol.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               v:
@@ -1890,8 +1959,7 @@ class TestUnknownKeys:
         tmp_path: Path,
     ) -> None:
         raw = {**self._raw_config(sample_config), "credential-providr": "command"}
-        p = tmp_path / "typo.yaml"
-        p.write_text(yaml.safe_dump(raw))
+        p = write_sections(tmp_path, raw)
         errors = _validation_errors(p)
         assert [(e["type"], e["loc"]) for e in errors] == [
             ("extra_forbidden", ("credential-providr",)),
@@ -1905,8 +1973,7 @@ class TestUnknownKeys:
         raw = self._raw_config(sample_config)
         slug, endpoint = next(iter(raw["sync-endpoints"].items()))
         endpoint["snapshots"] = {"engine": "btrfs", "max-snapshot": 5}
-        p = tmp_path / "typo.yaml"
-        p.write_text(yaml.safe_dump(raw))
+        p = write_sections(tmp_path, raw)
         errors = _validation_errors(p)
         assert [(e["type"], e["loc"]) for e in errors] == [
             (
@@ -1918,8 +1985,8 @@ class TestUnknownKeys:
 
 class TestSlugs:
     def test_slug_differing_from_key_rejected(self, tmp_path: Path) -> None:
-        p = tmp_path / "slug.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               a:
@@ -1938,8 +2005,8 @@ class TestSlugs:
         ]
 
     def test_slug_equal_to_key_accepted(self, tmp_path: Path) -> None:
-        p = tmp_path / "slug.yaml"
-        p.write_text(
+        p = write_raw_config(
+            tmp_path,
             dedent("""\
             volumes:
               a:
@@ -1954,7 +2021,7 @@ class TestSlugs:
 class TestShippedExamples:
     def test_examples_found(self) -> None:
         assert len(_SHIPPED_EXAMPLES) >= 2
-        assert all(path.is_file() for path in _SHIPPED_EXAMPLES)
+        assert all(path.is_dir() for path in _SHIPPED_EXAMPLES)
 
     @pytest.mark.parametrize(
         "path",

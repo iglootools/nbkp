@@ -352,14 +352,13 @@ filesystem capabilities match the configured snapshot mode.
 
 ## Configuration
 
-Backup configuration is expressed in a single YAML file that defines SSH
-endpoints, volumes, sync endpoints, and syncs. The config is validated at load
-time with detailed error messages.
+Backup configuration is two YAML files: `disks.yaml` for the SSH endpoints and
+volumes, `syncs.yaml` for the sync endpoints and syncs. The config is validated
+at load time with detailed error messages.
 
-- **YAML config** with standard search order: explicit path,
-  `$XDG_CONFIG_HOME/nbkp/config.yaml`, then the platform user and site config
-  directories (see
-  [Config File Location](./config-reference.md#config-file-location))
+- **YAML config** with standard search order: explicit directory,
+  `$XDG_CONFIG_HOME/nbkp`, then the platform user and site config directories
+  (see [Config File Location](./config-reference.md#config-file-location))
 - **Reusable sync endpoints**: define (volume, subdir, snapshot config) once,
   reference by slug from syncs — prevents duplication and conflicting
   configurations

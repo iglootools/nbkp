@@ -12,6 +12,8 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.config import (
+    DISKS_FILE,
+    SYNCS_FILE,
     CommandSyncConfig,
     Config,
     ConfigError,
@@ -782,11 +784,25 @@ def _config_error_message(e: ConfigError) -> str:
             return f"Config file not found: {e.path}"
         case ConfigErrorKind.UNREADABLE:
             return f"Cannot read config file {e.path}: {e.detail}"
+        case ConfigErrorKind.NOT_A_DIRECTORY:
+            return (
+                f"{e.path} is a file. Give the directory that holds {DISKS_FILE} and"
+                f" {SYNCS_FILE}"
+            )
+        case ConfigErrorKind.FORMER_FILE:
+            return (
+                f"{e.path} is now two files, beside it. Move `credential-provider`,"
+                " `credential-command`, `ssh-endpoints` and `volumes` to"
+                f" {DISKS_FILE}, and the other sections to {SYNCS_FILE}"
+            )
+        case ConfigErrorKind.MISPLACED_SECTION:
+            return f"In {e.path}, {e.detail}"
         case ConfigErrorKind.NO_CONFIG_FOUND:
             searched = ", ".join(str(p) for p in e.searched)
             return (
-                f"No config file found. Searched: {searched}."
-                f" Create one at {e.searched[0]} or pass --config PATH"
+                f"No config found. Searched: {searched}."
+                f" Create {DISKS_FILE} and {SYNCS_FILE} in {e.searched[0]}, or pass"
+                " --config DIR"
                 f" (format: {_CONFIG_REFERENCE_URL}). Example configs to start"
                 f" from: {_CONFIG_EXAMPLES_URL}."
             )
