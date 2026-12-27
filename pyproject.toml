@@ -22,6 +22,10 @@ dependencies = [
   # Encodes the D-Bus call that unlocks a VeraCrypt volume, which no udisksctl option
   # makes. Pure Python, so it is there on every host nbkp runs on.
   "jeepney>=0.9.0,<1.0",
+  # Encrypts the setup script before `disks setup-auth --upload --encrypt` uploads it, and
+  # generates the demo's SSH key. paramiko brings it in anyway, but it is imported
+  # directly, so its major is bounded here.
+  "cryptography>=51.0,<52.0",
   "pyyaml>=6.0,<7.0",
   "typer>=0.29.5,<1.0.0",
   # Imported directly for all output, not only through typer, which may leave it unbounded
@@ -34,9 +38,7 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
-# cryptography generates the demo's SSH key (nbkp/remote/testkit/docker.py). paramiko
-# brings it in anyway, but it is imported directly, so its major is bounded here.
-docker = ["docker>=7.2.0,<8.0", "cryptography>=51.0,<52.0"]
+docker = ["docker>=7.2.0,<8.0"]
 # requests is what PyGithub reports a failed connection with. It is imported directly, so
 # its major is bounded here.
 github = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0"]

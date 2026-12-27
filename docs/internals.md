@@ -617,6 +617,14 @@ The script that `--script` prints comes from the same list:
   downloads, as whoever runs the service could change it. The script names
   neither the host nor its volumes. It still holds the name of the backup user,
   so uploading is never the default.
+- **`--encrypt` hides the script from that service.** nbkp encrypts it with a
+  new random key, in the format of `openssl enc`, which most hosts have.
+  PrivateBin does the same in the browser, but takes a client of its own to
+  download. The SHA-256 is that of the script itself, as this encryption does
+  not detect a change.
+- **`--copy` involves no service.** It writes the script over the SSH connection
+  that nbkp uses, to the home directory. It does not run it: that takes `sudo`,
+  which may ask for a password.
 
 **Shell script limitation** — The scripts `sh` generates leave mount management
 out: credential retrieval depends on Python backends (keyring, prompt). Mount

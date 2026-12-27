@@ -797,10 +797,27 @@ do it again for each such encrypted volume.
 
 #### Set up a host with a script
 
-To do all the steps of a host at once, choose one of these:
+A script can do all the steps of a host at once. It has a function for each
+step, and `main`, at the end, calls them. Choose how it gets there:
 
-- **With a script that you copy there.** It has a function for each step, and
-  `main`, at the end, calls them. Read it first:
+| Option | Who can read the script | The host needs |
+|---|---|---|
+| `--copy` | you | that nbkp can connect to it |
+| `--script` | you | that you can copy a file to it |
+| `--upload --encrypt` | whoever has the printed command | `curl` and `openssl` |
+| `--upload` | anyone with the address | `curl` |
+
+- **`--copy` copies it over SSH,** and prints the command that runs it:
+
+  ```bash
+  nbkp disks setup-auth -c config.yaml --host nas --copy
+  # ssh -t nas 'sudo sh nbkp-setup.sh'
+  ```
+
+  It connects as nbkp does, so as the backup user. If that user may not use
+  `sudo`, log in as one that may, and run the file with `sudo sh` from there.
+
+- **`--script` prints it,** for you to copy. Read it first:
 
   ```bash
   nbkp disks setup-auth -c config.yaml --host nas --script > nbkp-setup.sh
@@ -809,8 +826,8 @@ To do all the steps of a host at once, choose one of these:
   ssh -t nas sudo sh nbkp-setup.sh
   ```
 
-- **With a command that downloads the script,** when copying a file there is a
-  hassle:
+- **`--upload` prints a command that downloads it,** when copying a file there
+  is a hassle:
 
   ```bash
   nbkp disks setup-auth -c config.yaml --host nas --upload
@@ -826,8 +843,11 @@ To do all the steps of a host at once, choose one of these:
   > has no passphrase. It holds the UUID of a LUKS container only if there are
   > [partitions inside](#partitions-inside-an-encrypted-volume).
 
-- **Without `--host`,** the terminal shows the script of each host, and
-  `--upload` prints a command for each. Only a file needs a choice, as it can
+  With `--encrypt`, dpaste.com only gets an encrypted text. The key is in the
+  printed command, so keep that command to yourself.
+
+- **Without `--host`,** the terminal shows the script of each host, and `--copy`
+  and `--upload` print a command for each. Only a file needs a choice, as it can
   hold the script of one host.
 
 - **The script looks on the host for `apt-get`, then `dnf`,** to install the

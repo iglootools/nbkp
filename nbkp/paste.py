@@ -5,12 +5,19 @@ dpaste.com was chosen as it needs no login to upload or download, gives the text
 as it was, and deletes it after a time that the upload sets.
 """
 
+import base64
+import hashlib
+import os
 import re
+import secrets
 import time
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from http.client import HTTPException
+
+lazy from cryptography.hazmat.primitives import padding
+lazy from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 SERVICE = "dpaste.com"
 EXPIRY_DAYS = 1
@@ -49,6 +56,27 @@ def upload_text(content: str) -> str:
     # The service asks for no more than a request per second.
     time.sleep(1)
     return download_address(answer)
+
+
+def encrypt_text(content: str) -> tuple[str, str]:
+    """
+    Return *content* encrypted, and the new key that decrypts it.
+
+    In the format of ``openssl enc -aes-256-cbc -pbkdf2 -a``, as most hosts have that
+    command. It does not detect a change, which the caller has to check for.
+    """
+    key = secrets.token_hex(32)
+    salt = os.urandom(8)
+    # What openssl uses by default. The key is random, so it needs no more.
+    derived = hashlib.pbkdf2_hmac("sha256", key.encode(), salt, 10_000, dklen=48)
+    padder = padding.PKCS7(algorithms.AES.block_size).padder()
+    encryptor = Cipher(
+        algorithms.AES(derived[:32]),
+        modes.CBC(derived[32:]),
+    ).encryptor()
+    padded = padder.update(content.encode()) + padder.finalize()
+    encrypted = encryptor.update(padded) + encryptor.finalize()
+    return base64.encodebytes(b"Salted__" + salt + encrypted).decode(), key
 
 
 def download_address(answer: bytes) -> str:

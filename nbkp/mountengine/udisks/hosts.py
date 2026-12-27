@@ -34,6 +34,8 @@ class UdisksHost:
 
     endpoints: tuple[str, ...]
     """The SSH endpoints that lead to it, none for the machine nbkp runs on."""
+    reached_by: Volume
+    """One of its volumes, to run commands on the host with."""
     grants: Mapping[str, frozenset[UdisksFeature]]
     """The users nbkp is there, each with the features its volumes use."""
     volumes: Mapping[UdisksFeature, tuple[str, ...]]
@@ -113,6 +115,7 @@ def udisks_hosts(
         ]
         return UdisksHost(
             endpoints=group,
+            reached_by=there[0][0],
             grants=_grants(
                 (_user_of(endpoints, slug) or local_user, features)
                 for volume, features in there

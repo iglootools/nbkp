@@ -264,6 +264,8 @@ $ nbkp disks setup-auth [OPTIONS]
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
 * `--script`: Print a shell script that sets up each host
 * `--upload`: Upload that script to dpaste.com, and print a command for each host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
+* `--encrypt`: With --upload, encrypt the script first. Only the printed command has the key. The host needs `openssl`
+* `--copy`: Copy that script to each host over SSH, and print the command that runs it there. No other service sees it
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 

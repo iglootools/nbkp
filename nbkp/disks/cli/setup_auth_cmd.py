@@ -3,7 +3,7 @@
 import hashlib
 import shlex
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Never
 
 import typer
 from rich.console import Console
@@ -15,6 +15,7 @@ from nbkp.cliwiring.config import (
     dialed_endpoints_or_exit,
     load_config_or_exit,
     require_known,
+    resolve_endpoints,
 )
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
@@ -28,7 +29,20 @@ from nbkp.disks import (
     setup_steps,
     udisks_hosts,
 )
-from nbkp.paste import EXPIRY_DAYS, SERVICE, UploadError, UploadFn
+from nbkp.disks.cli.setup_copy import FILE_NAME, CopyError, copy_script
+from nbkp.paste import (
+    EXPIRY_DAYS,
+    SERVICE,
+    UploadError,
+    UploadFn,
+    encrypt_text,
+)
+
+_PUBLIC = (
+    f"The script is public for {EXPIRY_DAYS} day. Read it, then run this on {{host}}:"
+)
+_ENCRYPTED = "The script is encrypted, and this command has the key. Run it on {host}:"
+_COPIED = f"The script is on {{host}}, in ~/{FILE_NAME}. Read it, then run this here:"
 
 
 def setup_auth_cmd(
@@ -85,28 +99,44 @@ def setup_auth_cmd(
             ),
         ),
     ] = False,
+    encrypt: Annotated[
+        bool,
+        typer.Option(
+            "--encrypt",
+            help=(
+                "With --upload, encrypt the script first. Only the printed command has"
+                " the key. The host needs `openssl`"
+            ),
+        ),
+    ] = False,
+    copy: Annotated[
+        bool,
+        typer.Option(
+            "--copy",
+            help=(
+                "Copy that script to each host over SSH, and print the command that"
+                " runs it there. No other service sees it"
+            ),
+        ),
+    ] = False,
     output: OUTPUT_OPTION = OutputFormat.HUMAN,
 ) -> None:
     """Show how to set up each host for udisks to mount its volumes."""
-    if script and upload:
-        message = "--script and --upload exclude each other"
-        raise typer.BadParameter(message)
+    _require_one_way(script=script, upload=upload, encrypt=encrypt, copy=copy)
     runtime = runtime_of(ctx)
+    ssh_config = runtime.ssh_config_path()
     cfg = load_config_or_exit(runtime, config, output)
     endpoints = dialed_endpoints_or_exit(
         cfg,
         output,
-        ssh_config_path=runtime.ssh_config_path(),
+        ssh_config_path=ssh_config,
     )
-    hosts = udisks_hosts(cfg, endpoints, runtime.local_user())
-    given = [_parse_user(value) for value in users or []]
-    named = [*([host] if host is not None else []), *(name for name, _ in given)]
-    known = [name for h in hosts for name in h.names]
-    unknown = [name for name in named if name not in known]
-    require_known("host", unknown, known, output)
-    chosen = [
-        _with_given_user(h, given) for h in hosts if host is None or host in h.names
-    ]
+    chosen = _choose(
+        udisks_hosts(cfg, endpoints, runtime.local_user()),
+        host,
+        users or [],
+        output,
+    )
     if (
         script
         and output is OutputFormat.HUMAN
@@ -117,28 +147,69 @@ def setup_auth_cmd(
         names = ", ".join(h.name for h in chosen)
         message = f"a file can hold the script of one host. Choose it with -H: {names}"
         raise typer.BadParameter(message)
+    resolved = (
+        resolve_endpoints(cfg, None, None, None, output, ssh_config_path=ssh_config)
+        if copy
+        else {}
+    )
     if output is OutputFormat.HUMAN and not chosen:
         typer.echo("No volume uses the udisks mount engine.", err=True)
 
     def command_of(chosen_host: UdisksHost) -> str:
-        return _upload_or_exit(chosen_host, distro, runtime.upload, output)
+        setup = generate_setup_script(chosen_host, distro)
+        try:
+            return (
+                copy_script(chosen_host, setup, resolved, run=runtime.run)
+                if copy
+                else _upload(setup, runtime.upload, encrypt=encrypt)
+            )
+        except (CopyError, UploadError) as e:
+            _exit_on_failed_delivery(e, chosen_host, output)
 
     match output:
         case OutputFormat.JSON:
             echo_json(
                 {
                     "hosts": [
-                        _host_json(h, distro, command_of(h) if upload else None)
+                        _host_json(h, distro, command_of(h) if upload or copy else None)
                         for h in chosen
                     ],
                 },
             )
         case OutputFormat.HUMAN if script:
             _print_scripts(chosen, distro, is_terminal=runtime.is_terminal())
+        case OutputFormat.HUMAN if copy:
+            _print_commands(chosen, command_of, _COPIED)
         case OutputFormat.HUMAN if upload:
-            _print_commands(chosen, command_of)
+            _print_commands(chosen, command_of, _ENCRYPTED if encrypt else _PUBLIC)
         case OutputFormat.HUMAN:
             _print_steps(chosen, distro)
+
+
+def _require_one_way(*, script: bool, upload: bool, encrypt: bool, copy: bool) -> None:
+    if [script, upload, copy].count(True) > 1:
+        message = "--script, --upload and --copy exclude each other"
+        raise typer.BadParameter(message)
+    if encrypt and not upload:
+        message = "--encrypt goes with --upload"
+        raise typer.BadParameter(message)
+
+
+def _choose(
+    hosts: list[UdisksHost],
+    host: str | None,
+    users: list[str],
+    output: OutputFormat,
+) -> list[UdisksHost]:
+    """Return the hosts to show, with the users that the options give them."""
+    given = [_parse_user(value) for value in users]
+    named = [*([host] if host is not None else []), *(name for name, _ in given)]
+    known = [name for h in hosts for name in h.names]
+    unknown = [name for name in named if name not in known]
+    require_known("host", unknown, known, output)
+    return [
+        _with_given_user(h, given) for h in hosts if host is None or host in h.names
+    ]
 
 
 def _parse_user(value: str) -> tuple[str, str]:
@@ -179,33 +250,42 @@ def _host_json(
     }
 
 
-def _upload_or_exit(
-    host: UdisksHost,
-    distro: Distro | None,
-    upload: UploadFn,
-    output: OutputFormat,
-) -> str:
-    """Upload the script of *host*, and return the command that runs it there."""
-    script = generate_setup_script(host, distro)
-    try:
-        url = upload(script)
-    except UploadError as e:
-        message = f"could not upload the script to {SERVICE}: {e}"
-        match output:
-            case OutputFormat.JSON:
-                echo_json({"error": {"reason": "upload-failed", "message": message}})
-            case OutputFormat.HUMAN:
-                typer.echo(
-                    f"Error: {message}. Use --script to copy it yourself.",
-                    err=True,
-                )
-        raise typer.Exit(1) from e
+def _upload(script: str, upload: UploadFn, *, encrypt: bool) -> str:
+    """Upload *script*, and return the command that runs it on its host."""
+    content, key = encrypt_text(script) if encrypt else (script, None)
+    url = shlex.quote(upload(content))
+    fetch = (
+        f'curl -fsSL {url} -o "$f"'
+        if key is None
+        else f"curl -fsSL {url} | openssl enc -d -aes-256-cbc -pbkdf2 -a"
+        f' -pass pass:{key} -out "$f"'
+    )
     digest = hashlib.sha256(script.encode()).hexdigest()
     # Checked, as anyone who runs the service could change what it serves.
     return (
-        f'f=$(mktemp) && curl -fsSL {shlex.quote(url)} -o "$f"'
+        f"f=$(mktemp) && {fetch}"
         f' && echo "{digest}  $f" | sha256sum -c - && sudo sh "$f"'
     )
+
+
+def _exit_on_failed_delivery(
+    error: CopyError | UploadError,
+    host: UdisksHost,
+    output: OutputFormat,
+) -> Never:
+    match error:
+        case CopyError():
+            reason, message = "copy-failed", f"copy the script to {host.name}"
+        case UploadError():
+            reason, message = "upload-failed", f"upload the script to {SERVICE}"
+    message = f"could not {message}: {error}"
+    match output:
+        case OutputFormat.JSON:
+            echo_json({"error": {"reason": reason, "message": message}})
+        case OutputFormat.HUMAN:
+            hint = "Use --script to copy it yourself."
+            typer.echo(f"Error: {message}. {hint}", err=True)
+    raise typer.Exit(1) from error
 
 
 def _print_scripts(
@@ -228,15 +308,12 @@ def _print_scripts(
 def _print_commands(
     hosts: list[UdisksHost],
     command_of: Callable[[UdisksHost], str],
+    explanation: str,
 ) -> None:
     # Each as soon as it is there, so that a later failure loses none.
     for host in hosts:
         command = command_of(host)
-        typer.echo(
-            f"The script is public for {EXPIRY_DAYS} day. Read it, then run this on"
-            f" {host.name}:",
-            err=True,
-        )
+        typer.echo(explanation.format(host=host.name), err=True)
         typer.echo(command)
 
 
@@ -253,8 +330,8 @@ def _print_steps(hosts: list[UdisksHost], distro: Distro | None) -> None:
         console.print()
     if hosts:
         console.print(
-            "To do it all at once, add --script for a shell script, or --upload for a"
-            " command that downloads and runs it.",
+            "To do it all at once, add --script for a shell script, --copy to copy it"
+            " to the host, or --upload for a command that downloads and runs it.",
         )
 
 
