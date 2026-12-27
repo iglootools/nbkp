@@ -854,6 +854,17 @@ The engines differ in how a volume is found, unlocked and locked:
 All the rest is shared (`mountengine/macos.py`): they all mount and unmount with
 `diskutil`.
 
+- **A volume in an image is found among the devices of that image.** nbkp asks
+  `diskutil info` about each, and those with a volume UUID or a filesystem are
+  the volumes: the partition table, an EFI partition and an APFS container have
+  neither. Never by the UUID alone, which a copy of the image has too.
+- **nbkp does not choose between volumes.** Without a `volume-uuid`, an image
+  with several of them is a `volume-uuid-missing`. With one that it does not
+  hold, it is an `image-mismatch`. The image is then ejected again.
+- **Opening is one or two steps.** Attaching an encrypted image unlocks it, so
+  nbkp counts that as the unlock. When the volume in it is encrypted itself,
+  attaching is a step of its own, and the unlock is that of the volume. Closing
+  takes the same steps backwards.
 - **They work on the local Mac only.** The config refuses them on a remote
   volume. Nothing prevents it in principle, but nobody has asked for it, and
   macOS restricts what an SSH session may do with disks and the keychain.

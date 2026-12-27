@@ -395,6 +395,7 @@ containers = ["nbkp.mountengine"]
 layers = [
   "engines",
   "udisks | apfs | diskimage | veracrypt",
+  "macos_images",
   "macos",
   "engine",
   "observation",
@@ -498,6 +499,7 @@ forbidden_modules = [
   "nbkp.disks.session",
   "nbkp.mountengine.engines",
   "nbkp.mountengine.macos",
+  "nbkp.mountengine.macos_images",
   "nbkp.mountengine.udisks",
   "nbkp.mountengine.apfs",
   "nbkp.mountengine.diskimage",

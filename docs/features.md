@@ -252,6 +252,9 @@ A VeraCrypt volume has engine `udisks` on Linux and `veracrypt` on macOS:
 [VeraCrypt volumes](./usage.md#veracrypt-volumes) compares the two, and says
 what is not supported.
 
+A drive or an image can hold several volumes, each encrypted or not. nbkp mounts
+the ones that the config names, each by its UUID.
+
 nbkp does not encrypt anything itself. LUKS, VeraCrypt or macOS provides
 encryption at rest and SSH protection in transit. Mount management only
 automates the unlock/lock routine: encrypted volumes work without it too,

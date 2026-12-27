@@ -303,10 +303,12 @@ prefetch passphrases → unlock → mount → … syncs … → unmount → lock
   runs nbkp. Each takes encrypted volumes and others. `veracrypt` is for a
   VeraCrypt volume in a file on that Mac: on Linux, `udisks` opens those.
 - **Identity is the UUID of the device,** so the right drive is used wherever it
-  ends up mounted. A disk image is found by its path and, on Linux, must also
-  hold the UUID that the volume names. A VeraCrypt volume has no UUID: its
-  partition's stands for it, or its path alone. The `.nbkp-vol` sentinel then
-  confirms the content.
+  ends up mounted. A disk image is found by its path, and must also hold the
+  UUID that the volume names. On macOS, that UUID is only needed when the image
+  holds several volumes. A VeraCrypt volume has no UUID: its partition's stands
+  for it, or its path alone. The `.nbkp-vol` sentinel then confirms the content.
+- **Volumes can share a drive or an image.** Each names its own UUID. The image
+  is attached once, and detached when nothing in it is in use anymore.
 - **The mountpoint can be fixed or discovered.** Either the volume declares a
   `path`, or the path is omitted and nbkp discovers wherever the system mounted
   it.

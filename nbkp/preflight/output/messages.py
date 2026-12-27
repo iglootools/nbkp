@@ -39,12 +39,15 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.IMAGE_NOT_FOUND: "disk image not found",
     VolumeErrorKind.ATTACH_FAILED: "failed to attach disk image",
     VolumeErrorKind.IMAGE_MISMATCH: "disk image does not hold the configured UUID",
+    VolumeErrorKind.VOLUME_UUID_MISSING: (
+        "disk image holds several volumes, but no volume-uuid is set"
+    ),
     VolumeErrorKind.UNLOCK_FAILED: "failed to unlock encrypted volume",
     VolumeErrorKind.MOUNT_FAILED: "failed to mount volume",
     VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (
         "volume mounted elsewhere than at its configured path"
     ),
-    VolumeErrorKind.PASSPHRASE_ID_MISSING: "encrypted, but no passphrase-id",
+    VolumeErrorKind.PASSPHRASE_ID_MISSING: "encrypted, but its passphrase is not named",
     VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE: "passphrase not available",
     VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH: (
         "no fstab entry maps the device to the configured path"

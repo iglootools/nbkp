@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -28,6 +29,7 @@ from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, MountResult
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
 
@@ -36,10 +38,10 @@ pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
 _PASSPHRASE = "a passphrase, with spaces"
 
 
-def _run(*cmd: str) -> str:
+def _run(*cmd: str, passphrase: str = _PASSPHRASE) -> str:
     return subprocess.run(
         cmd,
-        input=_PASSPHRASE,
+        input=passphrase,
         capture_output=True,
         text=True,
         check=True,
@@ -354,6 +356,8 @@ def test_mounts_and_unmounts_an_unencrypted_apfs_volume(tmp_path: Path) -> None:
         _eject(image)
 
 
+# VeraCrypt volumes always have one.
+@pytest.mark.parametrize("encrypted", ["sparsebundle", "dmg", "apfs"], indirect=True)
 def test_an_encrypted_volume_without_a_passphrase_id_opens_no_dialog(
     encrypted: ClosedVolume,
 ) -> None:
@@ -365,6 +369,324 @@ def test_an_encrypted_volume_without_a_passphrase_id_opens_no_dialog(
 
     assert result.failure_reason == MountFailureKind.PASSPHRASE_ID_MISSING
     assert _state(encrypted.status()) == (True, False, False)
+
+
+def _devices(image: Path) -> list[str]:
+    listed = plistlib.loads(_run("hdiutil", "info", "-plist").encode())
+    return [
+        entity["dev-entry"]
+        for attached in listed["images"]
+        if Path(attached["image-path"]).resolve() == image.resolve()
+        for entity in attached["system-entities"]
+    ]
+
+
+def _info(device: str) -> dict[str, object]:
+    # It describes an error in a property list too.
+    described = subprocess.run(
+        ["diskutil", "info", "-plist", device],
+        capture_output=True,
+        check=False,
+    )
+    return dict(plistlib.loads(described.stdout))
+
+
+def _uuids(devices: list[str]) -> dict[str, str]:
+    """Return the UUIDs of the volumes among *devices*, by name."""
+    return {
+        str(info["VolumeName"]): str(info["VolumeUUID"])
+        for info in map(_info, devices)
+        if "VolumeUUID" in info
+    }
+
+
+def _partition(disk: str, *names: str) -> None:
+    """Give *disk* an HFS+ volume and an exFAT one, and leave neither mounted."""
+    hfs, exfat = names
+    _run(
+        *("diskutil", "partitionDisk", disk, "GPT"),
+        *("JHFS+", hfs, "50%", "ExFAT", exfat, "50%"),
+    )
+    _run("diskutil", "unmountDisk", disk)
+
+
+@dataclass(frozen=True)
+class SharedImage:
+    """An image with several volumes, and the nbkp volume of each."""
+
+    image: Path
+    uuids: dict[str, str]
+    keys: dict[str, dict[str, str]]
+    """What else the mount config of each needs, by name."""
+
+    def config(self, *names: str, **keys: str) -> Config:
+        return Config(
+            volumes={
+                name: LocalVolume(
+                    slug=name,
+                    mount=DiskImageMountConfig.model_validate(
+                        {
+                            "image": str(self.image),
+                            "volume-uuid": self.uuids[name],
+                            **self.keys.get(name, {}),
+                            **keys,
+                        },
+                    ),
+                )
+                for name in names or self.uuids
+            },
+        )
+
+    def states(self) -> dict[str, tuple[bool | None, bool | None, bool | None]]:
+        config = self.config()
+        return {
+            slug: (status.attached, status.unlocked, status.mounted)
+            for slug, volume in config.volumes.items()
+            if volume.mount is not None
+            and (status := check_mount_status(volume, volume.mount, {}))
+        }
+
+
+# macOS handles disks one command at a time, so each test here slows the others down.
+_ONLY_PLAIN = pytest.mark.parametrize("partitioned", ["plain"], indirect=True)
+_ONLY_ENCRYPTED = pytest.mark.parametrize("nested", ["encrypted"], indirect=True)
+
+_PASSPHRASES = {"outer": _PASSPHRASE, "inner": "the one of the volume"}
+
+
+@pytest.fixture(params=["plain", "encrypted"])
+def partitioned(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+) -> Iterator[SharedImage]:
+    names = [f"nt{secrets.token_hex(3)}{kind}" for kind in ("hfs", "fat")]
+    image = tmp_path / "partitioned.dmg"
+    encrypted = request.param == "encrypted"
+    try:
+        _run(
+            *("hdiutil", "create", "-quiet", "-size", "60m", "-layout", "NONE"),
+            *(("-encryption", "AES-256", "-stdinpass") if encrypted else ()),
+            str(image),
+        )
+        attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
+        _run(*attach, str(image))
+        _partition(_devices(image)[0], *names)
+        uuids = _uuids(_devices(image))
+        _eject(image)
+        outer = {"passphrase-id": "outer"} if encrypted else {}
+        yield SharedImage(image, uuids, dict.fromkeys(uuids, outer))
+    finally:
+        _eject(image)
+
+
+def test_volumes_that_share_an_image(partitioned: SharedImage) -> None:
+    config = partitioned.config()
+
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (mounted, _):
+        for name in partitioned.uuids:
+            assert mounted.volumes[name].path == f"/Volumes/{name}"
+            Path(f"/Volumes/{name}/file").write_text(name, encoding="utf-8")
+        assert all(mounted for _, _, mounted in partitioned.states().values())
+
+    assert _devices(partitioned.image) == []
+
+
+@_ONLY_PLAIN
+def test_unmounting_one_of_an_image_leaves_the_other(partitioned: SharedImage) -> None:
+    first, second = partitioned.uuids
+    config = partitioned.config()
+    for result in mount_volumes(config, {}, _PASSPHRASES.__getitem__):
+        assert result.success, result
+
+    [ended] = umount_volumes(config, {}, names=[first])
+
+    assert ended.kept is KeepReason.IMAGE_IN_USE
+    states = partitioned.states()
+    assert (states[first][2], states[second][2]) == (False, True)
+    [ended] = umount_volumes(config, {}, names=[second])
+    assert ended.success, ended
+    assert _devices(partitioned.image) == []
+
+
+@_ONLY_PLAIN
+def test_an_image_with_several_volumes_needs_a_uuid(partitioned: SharedImage) -> None:
+    name = next(iter(partitioned.uuids))
+    mount = {"image": str(partitioned.image), **partitioned.keys[name]}
+    volume = ClosedVolume(name, DiskImageMountConfig.model_validate(mount))
+
+    with managed_mount(volume.config(), {}, _PASSPHRASES.__getitem__) as (_, seen):
+        [observed] = seen.values()
+
+    assert observed.mount_failure_reason is MountFailureKind.VOLUME_UUID_MISSING
+    assert _devices(partitioned.image) == []
+
+
+@_ONLY_PLAIN
+def test_a_uuid_that_the_image_does_not_hold(partitioned: SharedImage) -> None:
+    name = next(iter(partitioned.uuids))
+    config = partitioned.config(name, **{"volume-uuid": str(uuid4())})
+
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (_, seen):
+        [observed] = seen.values()
+
+    assert observed.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH
+    assert _devices(partitioned.image) == []
+
+
+@pytest.fixture(params=["plain", "encrypted"])
+def nested(
+    request: pytest.FixtureRequest,
+    tmp_path: Path,
+) -> Iterator[SharedImage]:
+    """Return an image of a plain APFS volume and an encrypted one."""
+    open_name, secret = (f"nbkp-test-{secrets.token_hex(4)}" for _ in range(2))
+    image = tmp_path / "nested.sparsebundle"
+    encrypted = request.param == "encrypted"
+    try:
+        _run(
+            *("diskutil", "image", "create", "blank"),
+            *(("--encrypt", "--stdinpassphrase") if encrypted else ()),
+            *("--size", "3g", "--volumeName", open_name, "--fs", "APFS", str(image)),
+        )
+        attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
+        _run(*attach, str(image))
+        [volume] = [d for d in _devices(image) if "VolumeUUID" in _info(d)]
+        _run(
+            *("diskutil", "apfs", "addVolume", volume.rpartition("s")[0], "APFS"),
+            *(secret, "-stdinpassphrase", "-nomount"),
+            passphrase=_PASSPHRASES["inner"],
+        )
+        uuids = _uuids(_devices(image))
+        _eject(image)
+        outer = {"passphrase-id": "outer"} if encrypted else {}
+        yield SharedImage(
+            image,
+            uuids,
+            {open_name: outer, secret: {**outer, "volume-passphrase-id": "inner"}},
+        )
+    finally:
+        _eject(image)
+
+
+def _secret(nested: SharedImage) -> str:
+    [name] = [n for n, keys in nested.keys.items() if "volume-passphrase-id" in keys]
+    return name
+
+
+def test_an_encrypted_volume_in_an_image(nested: SharedImage) -> None:
+    secret = _secret(nested)
+    config = nested.config(secret)
+    assert nested.states()[secret] == (False, False, False)
+
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (mounted, _):
+        assert mounted.volumes[secret].path == f"/Volumes/{secret}"
+        Path(f"/Volumes/{secret}/file").write_text("content", encoding="utf-8")
+        assert nested.states()[secret] == (True, True, True)
+
+    assert nested.states()[secret] == (False, False, False)
+
+
+def test_an_encrypted_volume_beside_another_in_an_image(nested: SharedImage) -> None:
+    config = nested.config()
+
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__):
+        assert all(mounted for _, _, mounted in nested.states().values())
+
+    assert _devices(nested.image) == []
+
+
+@_ONLY_ENCRYPTED
+def test_a_wrong_passphrase_of_a_volume_in_an_image(nested: SharedImage) -> None:
+    config = nested.config(_secret(nested))
+    wrong = {**_PASSPHRASES, "inner": "wrong"}
+
+    with managed_mount(config, {}, wrong.__getitem__) as (_, seen):
+        [observed] = seen.values()
+
+    assert observed.mount_failure_reason is MountFailureKind.UNLOCK_FAILED
+    assert _devices(nested.image) == []
+
+
+@_ONLY_ENCRYPTED
+def test_an_encrypted_volume_in_an_image_whose_config_names_no_passphrase(
+    nested: SharedImage,
+) -> None:
+    secret = _secret(nested)
+    keys = {k: v for k, v in nested.keys[secret].items() if k == "passphrase-id"}
+    config = SharedImage(nested.image, nested.uuids, {secret: keys}).config(secret)
+
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (_, seen):
+        [observed] = seen.values()
+
+    assert observed.mount_failure_reason is MountFailureKind.PASSPHRASE_ID_MISSING
+    assert _devices(nested.image) == []
+
+
+@_ONLY_PLAIN
+def test_volumes_that_share_a_drive(partitioned: SharedImage) -> None:
+    """The apfs engine finds each by its UUID, whatever else the drive holds."""
+    attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
+    _run(*attach, str(partitioned.image))
+    first, second = partitioned.uuids
+    config = Config(
+        volumes={
+            name: LocalVolume(slug=name, mount=ApfsMountConfig(volume_uuid=uuid))
+            for name, uuid in partitioned.uuids.items()
+        },
+    )
+
+    for result in mount_volumes(config, {}, _no_passphrase):
+        assert result.success, result
+        assert result.effective_path == f"/Volumes/{result.volume_slug}"
+    [ended] = umount_volumes(config, {}, names=[first])
+
+    assert ended.success, ended
+    assert not Path(f"/Volumes/{first}").exists()
+    assert Path(f"/Volumes/{second}").is_mount()
+
+
+def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
+    image = tmp_path / "shared.hc"
+    names = [f"nt{secrets.token_hex(3)}{kind}" for kind in ("hfs", "fat")]
+    try:
+        _veracrypt_volume(image, names[0])
+        options = ["--stdin", "--pim=0", "--keyfiles=", "--filesystem=none"]
+        _veracrypt(*options, "--protect-hidden=no", "--mount", str(image))
+        [listed] = [x for x in _veracrypt("--list").splitlines() if str(image) in x]
+        disk = next(p for p in listed.split() if p.startswith("/dev/"))
+        _partition(disk, *names)
+        number = disk.removeprefix("/dev/")
+        uuids = _uuids([f"/dev/{number}s{n}" for n in range(1, 4)])
+        _veracrypt("--dismount", str(image))
+        config = Config(
+            volumes={
+                name: LocalVolume(
+                    slug=name,
+                    mount=VeraCryptMountConfig(
+                        image=str(image),
+                        passphrase_id="outer",
+                        volume_uuid=uuids[name],
+                    ),
+                )
+                for name in names
+            },
+        )
+
+        with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (mounted, _):
+            for name in names:
+                assert mounted.volumes[name].path == f"/Volumes/{name}"
+
+        assert not any(str(image) in line for line in _open_veracrypt_volumes())
+    finally:
+        _close(image)
+
+
+def _open_veracrypt_volumes() -> list[str]:
+    # It fails when none is open.
+    try:
+        return _veracrypt("--list").splitlines()
+    except subprocess.CalledProcessError:
+        return []
 
 
 def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> None:

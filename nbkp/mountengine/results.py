@@ -28,6 +28,8 @@ class MountFailureKind(enum.StrEnum):
     """The disk image could not be given a device."""
     IMAGE_MISMATCH = enum.auto()
     """The configured UUID is not the one of what the disk image holds."""
+    VOLUME_UUID_MISSING = enum.auto()
+    """The disk image holds several volumes, and the config does not say which."""
     PASSPHRASE_ID_MISSING = enum.auto()
     """The volume is encrypted, but its config names no passphrase."""
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
@@ -73,6 +75,14 @@ class LifecycleStep(enum.StrEnum):
 
 
 @dataclass(frozen=True)
+class ImageVolume:
+    """A volume that a disk image holds."""
+
+    name: str
+    uuid: str | None
+
+
+@dataclass(frozen=True)
 class LifecycleFailure:
     """
     The facts behind a failed mount or umount; the reason is on the result.
@@ -98,11 +108,15 @@ class LifecycleFailure:
     configured UUID (``IMAGE_MISMATCH``)."""
     other_device: str | None = None
     """The device that has that UUID instead, if any (``IMAGE_MISMATCH``)."""
+    image_volumes: tuple[ImageVolume, ...] | None = None
+    """What the disk image holds (``IMAGE_MISMATCH``, ``VOLUME_UUID_MISSING``)."""
     mounted_at: str | None = None
     """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
     timed_out: bool | None = None
     """The command was stopped because it took too long."""
     passphrase_id: str | None = None
+    passphrase_key: str | None = None
+    """The config key that would name the passphrase (``PASSPHRASE_ID_MISSING``)."""
     credential_error: CredentialError | None = None
     """Why the passphrase could not be retrieved (``PASSPHRASE_NOT_AVAILABLE``)."""
 
@@ -128,6 +142,7 @@ MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.ATTACH_FAILED,
         MountFailureKind.IMAGE_MISMATCH,
+        MountFailureKind.VOLUME_UUID_MISSING,
         MountFailureKind.PASSPHRASE_ID_MISSING,
         MountFailureKind.MOUNT_FAILED,
         MountFailureKind.MOUNTED_ELSEWHERE,

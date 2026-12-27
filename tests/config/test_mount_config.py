@@ -107,7 +107,7 @@ class TestVeraCryptOnUdisks:
         )
         assert isinstance(mount.encryption, VeraCryptEncryptionConfig)
         assert mount.encryption.pim == 600
-        assert mount.unlock_passphrase_id == "vc"
+        assert mount.unlock_passphrase_ids == ("vc",)
 
     @pytest.mark.parametrize(
         ("where", "encryption", "error"),
@@ -154,7 +154,7 @@ class TestDiskImageMountConfig:
     @pytest.mark.parametrize("name", ["d.dmg", "d.sparsebundle", "d.sparseimage"])
     def test_an_unencrypted_image_names_no_passphrase(self, name: str) -> None:
         mount = DiskImageMountConfig(image=f"/Users/me/{name}")
-        assert mount.unlock_passphrase_id is None
+        assert mount.unlock_passphrase_ids == ()
 
     def test_an_encrypted_sparseimage_is_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:
@@ -168,7 +168,7 @@ class TestVeraCryptMountConfig:
     def test_expands_the_home_directory(self) -> None:
         mount = VeraCryptMountConfig(image="~/photos.hc", passphrase_id="photos")
         assert mount.image == str(Path.home() / "photos.hc")
-        assert mount.unlock_passphrase_id == "photos"
+        assert mount.unlock_passphrase_ids == ("photos",)
 
     def test_a_relative_path_is_rejected(self) -> None:
         with pytest.raises(ValidationError) as excinfo:

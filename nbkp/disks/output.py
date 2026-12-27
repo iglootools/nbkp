@@ -225,7 +225,11 @@ def _probe_exited(failure: LifecycleFailure) -> str:
     ).rstrip()
 
 
-_ENCRYPTED_WITHOUT_ID = "encrypted, but its mount config has no passphrase-id"
+def _image_volumes(failure: LifecycleFailure) -> str:
+    return ", ".join(
+        f"{v.name or 'unnamed'} ({v.uuid or 'no UUID'})"
+        for v in failure.image_volumes or ()
+    )
 
 
 def mount_failure_detail(result: MountResult) -> str | None:
@@ -247,15 +251,23 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
             return f"device not plugged in (UUID: {uuid})"
         case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
             uuid = failure.device_uuid or failure.partition_uuid
-            return f"no UUID {uuid} in the disk image {failure.image}"
+            held = _image_volumes(failure)
+            return f"no UUID {uuid} in the disk image {failure.image}" + (
+                f", which holds {held}" if held else ""
+            )
         case MountFailureKind.IMAGE_MISMATCH, _:
             uuid = failure.device_uuid or failure.partition_uuid
             return (
                 f"UUID {uuid} is on {failure.other_device},"
                 f" not in the disk image {failure.image}"
             )
+        case MountFailureKind.VOLUME_UUID_MISSING, _:
+            return (
+                f"the disk image {failure.image} holds several volumes, so its mount"
+                f" config needs a volume-uuid: {_image_volumes(failure)}"
+            )
         case MountFailureKind.PASSPHRASE_ID_MISSING, _:
-            return _ENCRYPTED_WITHOUT_ID
+            return f"encrypted, but its mount config has no {failure.passphrase_key}"
         case MountFailureKind.PASSPHRASE_NOT_AVAILABLE, _:
             return (
                 f"passphrase '{failure.passphrase_id}' not available:"
@@ -469,8 +481,10 @@ def plan_reason_text(reason: PlanReason) -> str:
             return "no disk image"
         case PlanReasonKind.IMAGE_MISMATCH:
             return "the disk image does not hold the configured UUID"
+        case PlanReasonKind.VOLUME_UUID_MISSING:
+            return "the disk image holds several volumes, but no volume-uuid is set"
         case PlanReasonKind.PASSPHRASE_ID_MISSING:
-            return _ENCRYPTED_WITHOUT_ID
+            return "encrypted, but its mount config does not name the passphrase"
         case PlanReasonKind.ALREADY_MOUNTED:
             return f"already mounted at {reason.mounted_at}"
         case PlanReasonKind.NOT_MOUNTED:

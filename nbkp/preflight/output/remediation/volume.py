@@ -86,6 +86,8 @@ def format_volume_error_fix(
             return _attach_failed_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_MISMATCH:
             return _image_mismatch_fix(vol, ctx)
+        case VolumeErrorKind.VOLUME_UUID_MISSING:
+            return _volume_uuid_missing_fix(vol_status)
         case VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH:
             return _fstab_mountpoint_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.POLKIT_RULES_MISSING:
@@ -93,9 +95,9 @@ def format_volume_error_fix(
         case VolumeErrorKind.PASSPHRASE_ID_MISSING:
             return _passphrase_id_missing_fix(vol_status, ctx)
         case VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE:
-            return _passphrase_not_available_fix(vol.mount, ctx)
+            return _passphrase_not_available_fix(vol_status, ctx)
         case VolumeErrorKind.UNLOCK_FAILED:
-            return _unlock_failed_fix(vol, vol.mount, ctx)
+            return _unlock_failed_fix(vol_status, ctx)
         case VolumeErrorKind.MOUNT_FAILED:
             return _mount_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.SSH_ENDPOINT_INACTIVE:
@@ -188,7 +190,10 @@ def _image_mismatch_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     if not isinstance(vol.mount, UdisksMountConfig) or vol.mount.image is None:
-        return [format_line(FIX, "Correct the volume's image or its UUID.")]
+        return [
+            format_line(FIX, "Correct the volume's image or its volume-uuid."),
+            *_read_uuids_on_macos(vol.mount),
+        ]
     device = device_path(vol.mount)
     return [
         format_line(
@@ -235,6 +240,57 @@ def _image_mismatch_fix(
             wrap_cmd(["/usr/sbin/losetup", "--list"], vol, ctx.resolved_endpoints),
             STEP,
         ),
+    ]
+
+
+def _read_uuids_on_macos(mount: MountConfig | None) -> Lines:
+    """Return how to read the UUIDs of the volumes in a disk image on this Mac."""
+    attach = (
+        [VERACRYPT, "--text", "--filesystem=none", "--mount", mount.image]
+        if isinstance(mount, VeraCryptMountConfig)
+        else [
+            *("diskutil", "image", "attach", "--noMount"),
+            (image_of(mount) if mount is not None else None) or "<image>",
+        ]
+    )
+    detach = (
+        [VERACRYPT, "--text", "--dismount", mount.image]
+        if isinstance(mount, VeraCryptMountConfig)
+        else ["diskutil", "eject", "diskN"]
+    )
+    return [
+        format_line(FIX, "Attach the image, and list what it holds:"),
+        format_command(shlex.join(attach), STEP),
+        format_command("diskutil list", STEP),
+        format_line(STEP, "Read the UUID of a volume, then detach the image:"),
+        format_command("diskutil info diskNsM | grep 'Volume UUID'", STEP),
+        format_command(shlex.join(detach), STEP),
+    ]
+
+
+def _volume_uuid_missing_fix(vol_status: VolumeStatus) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "The disk image holds several volumes. Say which one in the config:",
+        ),
+        *_mount_key(vol_status, "volume-uuid", "<UUID>"),
+        *_read_uuids_on_macos(vol_status.config.mount),
+        format_line(
+            FIX,
+            "To back up the others too, add an nbkp volume for each: same image, its"
+            " own volume-uuid.",
+        ),
+    ]
+
+
+def _mount_key(vol_status: VolumeStatus, key: str, value: str) -> Lines:
+    """Return the part of the config that sets *key* on the volume's mount."""
+    return [
+        format_line(STEP, "volumes:"),
+        format_line(STEP, "  ", vol_status.slug, ":"),
+        format_line(STEP, "    mount:"),
+        format_line(STEP, "      ", key, ": ", value),
     ]
 
 
@@ -333,49 +389,78 @@ def _fstab_mountpoint_mismatch_fix(
     ]
 
 
-def _passphrase_id(mount: MountConfig | None) -> str:
-    passphrase_id = mount.unlock_passphrase_id if mount is not None else None
-    return passphrase_id if passphrase_id is not None else "<passphrase-id>"
+def _image_is_attached(vol_status: VolumeStatus) -> bool:
+    """Return whether what is still locked is the volume in the disk image."""
+    caps = vol_status.diagnostics.capabilities if vol_status.diagnostics else None
+    return caps is not None and caps.mount is not None and caps.mount.attached is True
+
+
+def _passphrase(vol_status: VolumeStatus) -> tuple[str, str]:
+    """Return the config key and the id of the passphrase that is asked for next."""
+    match vol_status.config.mount:
+        case DiskImageMountConfig(volume_passphrase_id=str() as volume_id) if (
+            _image_is_attached(vol_status)
+        ):
+            return "volume-passphrase-id", volume_id
+        case None:
+            return "passphrase-id", "<passphrase-id>"
+        case mount:
+            return "passphrase-id", next(
+                iter(mount.unlock_passphrase_ids),
+                "<passphrase-id>",
+            )
 
 
 def _passphrase_id_missing_fix(
     vol_status: VolumeStatus,
     ctx: TroubleshootContext,
 ) -> Lines:
+    in_image = isinstance(
+        vol_status.config.mount,
+        DiskImageMountConfig,
+    ) and _image_is_attached(vol_status)
     return [
-        format_line(FIX, "The volume is encrypted. Name its passphrase in the config:"),
-        format_line(STEP, "volumes:"),
-        format_line(STEP, "  ", vol_status.slug, ":"),
-        format_line(STEP, "    mount:"),
-        format_line(STEP, "      passphrase-id: ", vol_status.slug),
+        format_line(
+            FIX,
+            "The volume in the disk image is encrypted itself."
+            if in_image
+            else "The volume is encrypted.",
+            " Name its passphrase in the config:",
+        ),
+        *_mount_key(
+            vol_status,
+            "volume-passphrase-id" if in_image else "passphrase-id",
+            vol_status.slug,
+        ),
         *credential_lines((vol_status.slug,), ctx),
     ]
 
 
 def _passphrase_not_available_fix(
-    mount: MountConfig | None,
+    vol_status: VolumeStatus,
     ctx: TroubleshootContext,
 ) -> Lines:
+    _, passphrase_id = _passphrase(vol_status)
     return [
         format_line(
             FIX,
             "The volume is there but its passphrase could not be retrieved.",
         ),
-        *credential_lines((_passphrase_id(mount),), ctx),
+        *credential_lines((passphrase_id,), ctx),
     ]
 
 
-def _unlock_failed_fix(
-    vol: LocalVolume | RemoteVolume,
-    mount: MountConfig | None,
-    ctx: TroubleshootContext,
-) -> Lines:
+def _unlock_failed_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
+    vol = vol_status.config
+    key, passphrase_id = _passphrase(vol_status)
     return [
         format_line(FIX, "The volume could not be unlocked."),
         format_line(
             FIX,
-            "Verify the passphrase from your credential provider (passphrase-id '",
-            _passphrase_id(mount),
+            "Verify the passphrase from your credential provider (",
+            key,
+            " '",
+            passphrase_id,
             "') is correct:",
         ),
         format_command(
@@ -386,7 +471,7 @@ def _unlock_failed_fix(
             ),
             STEP,
         ),
-        *_unlock_by_hand(vol, mount, ctx),
+        *_unlock_by_hand(vol, vol.mount, ctx),
     ]
 
 
@@ -431,6 +516,21 @@ def _unlock_by_hand(
                 format_command(
                     shlex.join(["diskutil", "image", "attach", image]),
                     STEP,
+                ),
+                *(
+                    [
+                        format_command(
+                            shlex.join(
+                                [
+                                    *("diskutil", "apfs", "unlockVolume"),
+                                    mount.volume_uuid or "diskNsM",
+                                ],
+                            ),
+                            STEP,
+                        ),
+                    ]
+                    if mount.volume_passphrase_id is not None
+                    else []
                 ),
             ]
         case VeraCryptMountConfig(pim=pim):
