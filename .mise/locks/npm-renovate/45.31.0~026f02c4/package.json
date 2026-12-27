@@ -7,6 +7,6 @@
     }
   },
   "dependencies": {
-    "renovate": "45.30.12"
+    "renovate": "45.31.0"
   }
 }
