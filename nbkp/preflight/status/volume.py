@@ -155,7 +155,7 @@ class VolumeStatus(BaseModel):
             errors=(
                 [VolumeErrorKind.SSH_ENDPOINT_INACTIVE]
                 if isinstance(config, RemoteVolume) and not ssh_endpoint_status.usable
-                else _volume_errors(diagnostics, config.mount)
+                else _volume_errors(diagnostics, config)
                 if diagnostics is not None
                 else []
             ),
@@ -164,15 +164,18 @@ class VolumeStatus(BaseModel):
 
 def _volume_errors(
     diag: VolumeDiagnostics,
-    mount: MountConfig | None = None,
+    volume: Volume,
 ) -> list[VolumeErrorKind]:
-    match (diag.capabilities, mount):
+    match (diag.capabilities, volume.mount):
         case _ if diag.sentinel_unreadable is not None:
             return [VolumeErrorKind.SENTINEL_UNREADABLE]
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
-        case (VolumeCapabilities(mount=MountCapabilities() as caps), BaseMountConfig()):
-            return [_mount_sentinel_error(caps, mount)]
+        case (
+            VolumeCapabilities(mount=MountCapabilities() as caps),
+            BaseMountConfig() as mount,
+        ):
+            return [_mount_sentinel_error(caps, mount, volume.path)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
 
@@ -180,6 +183,7 @@ def _volume_errors(
 def _mount_sentinel_error(
     mount_caps: MountCapabilities,
     mount: MountConfig,
+    path: str | None,
 ) -> VolumeErrorKind:
     """
     Most specific reason a mount-managed volume's sentinel is missing.
@@ -187,7 +191,8 @@ def _mount_sentinel_error(
     A cause the mount lifecycle recorded (e.g. NOT_AUTHORIZED →
     POLKIT_RULES_MISSING) wins, so troubleshoot points at the real fix.
     A missing fstab entry matters because udisks would then mount at
-    /run/media rather than at the declared path.
+    /run/media rather than at the declared path. It explains nothing once the
+    drive is mounted at *path*, which a run fills in when none is declared.
     """
     specific = _mount_lifecycle_failure_error(mount_caps)
     match mount_caps:
@@ -197,6 +202,8 @@ def _mount_sentinel_error(
             return VolumeErrorKind.IMAGE_NOT_FOUND
         case MountCapabilities(device_present=False):
             return VolumeErrorKind.DEVICE_NOT_PRESENT
+        case MountCapabilities(mounted=True, effective_path=str() as at) if at == path:
+            return VolumeErrorKind.SENTINEL_NOT_FOUND
         case MountCapabilities(has_fstab_entry=False):
             return VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH
         case MountCapabilities(mounted=False):
