@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from nbkp.config import (
 )
 from nbkp.mountengine.udisks.auth import UdisksFeature, generate_polkit_rules
 from nbkp.paste import UploadError, UploadFn
-from tests.fakes import fake_runtime
+from tests.fakes import FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.fixtures.disks import encrypted_volume
 
@@ -44,6 +45,7 @@ def _invoke(
     *args: str,
     upload: UploadFn | None = None,
     is_terminal: bool = False,
+    run: FakeCommandRunner | None = None,
 ) -> Result:
     # Without the unset keys: `user: null` would win over the SSH config.
     dumped = config.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -56,6 +58,7 @@ def _invoke(
             home=tmp_path,
             upload=upload,
             is_terminal=is_terminal,
+            run=run,
         ),
     )
 
@@ -124,8 +127,48 @@ def test_the_distribution_can_be_chosen(tmp_path: Path) -> None:
     assert _invoke(tmp_path, config, "--distro", "arch").exit_code == 2
 
 
-def test_a_script_is_printed_or_uploaded(tmp_path: Path) -> None:
-    assert _invoke(tmp_path, _two_hosts(), "--script", "--upload").exit_code == 2
+@pytest.mark.parametrize(
+    "args",
+    [("--script", "--upload"), ("--upload", "--copy"), ("--copy", "--encrypt")],
+)
+def test_a_script_goes_one_way(tmp_path: Path, args: tuple[str, ...]) -> None:
+    assert _invoke(tmp_path, _two_hosts(), *args).exit_code == 2
+
+
+class TestCopy:
+    def test_writes_the_script_on_each_host(self, tmp_path: Path) -> None:
+        run = FakeCommandRunner()
+        result = _invoke(tmp_path, _two_hosts(), "--copy", run=run)
+
+        assert result.exit_code == 0, result.output
+        assert result.stdout.splitlines() == [
+            "sudo sh ~/nbkp-setup.sh",
+            "ssh -t nas 'sudo sh nbkp-setup.sh'",
+        ]
+        script = _invoke(tmp_path, _two_hosts(), "--host", "nas", "--script").stdout
+        [local, nas] = run.calls
+        assert local.endpoint is None
+        assert nas.endpoint is not None
+        assert nas.stdin == script
+        assert nas.cmd == ["sh", "-c", 'umask 077 && cat >"$HOME/nbkp-setup.sh"']
+
+    @pytest.mark.parametrize(
+        "failure",
+        [completed(1, stderr="No space left"), OSError("No space left")],
+    )
+    def test_a_failure_is_reported(
+        self,
+        tmp_path: Path,
+        failure: subprocess.CompletedProcess[str] | OSError,
+    ) -> None:
+        run = FakeCommandRunner().on("sh", returns=failure)
+        args = ("--host", "nas", "--copy")
+        human = _invoke(tmp_path, _two_hosts(), *args, run=run)
+        assert human.exit_code == 1
+        assert human.stdout == ""
+        assert "copy the script to nas: No space left. Use --script" in human.stderr
+        as_json = _invoke(tmp_path, _two_hosts(), *args, "-o", "json", run=run)
+        assert json.loads(as_json.stdout)["error"]["reason"] == "copy-failed"
 
 
 class TestUpload:
@@ -152,6 +195,27 @@ class TestUpload:
             'f=$(mktemp) && curl -fsSL https://paste.test/ABC.txt -o "$f"'
             f' && echo "{digest}  $f" | sha256sum -c - && sudo sh "$f"'
         )
+
+    def test_can_hide_the_script_from_the_service(self, tmp_path: Path) -> None:
+        uploaded: list[str] = []
+
+        def upload(content: str) -> str:
+            uploaded.append(content)
+            return "https://paste.test/ABC.txt"
+
+        result = _invoke(
+            tmp_path,
+            _two_hosts(),
+            *(*self._ARGS, "--encrypt"),
+            upload=upload,
+        )
+
+        assert result.exit_code == 0, result.output
+        [content] = uploaded
+        assert "polkit" not in content
+        key = result.stdout.partition("pass:")[2].partition(" ")[0]
+        assert len(key) == 64
+        assert key not in content
 
     def test_gives_a_command_for_each_host(self, tmp_path: Path) -> None:
         addresses = iter(["https://paste.test/A.txt", "https://paste.test/B.txt"])

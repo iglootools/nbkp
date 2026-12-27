@@ -302,8 +302,9 @@ unlocked by hand. What this protects against, and what it doesn't:
 - **Setup of each Linux host**: `disks setup-auth` works out what each host
   needs from the config, and shows the steps.
   - `--script` prints a shell script that does them, with a function for each.
-  - `--upload` makes that script public for a day, and prints a command that
-    downloads, checks and runs it.
+  - `--copy` copies that script to each host over SSH.
+  - `--upload` makes it public for a day, and prints a command that downloads,
+    checks and runs it. With `--encrypt`, only that command can read it.
 - **Polkit-only authorization on Linux**: one of these steps is a polkit rule
   (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the udisks
   actions that the volumes of that host need for passwordless mount/umount. This
