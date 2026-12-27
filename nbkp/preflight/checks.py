@@ -580,6 +580,9 @@ def _compute_tool_needs(
             isinstance(mount.encryption, VeraCryptEncryptionConfig)
             for mount in udisks_mounts.values()
         ),
+        has_lvm_mount=any(
+            mount.logical_volume is not None for mount in udisks_mounts.values()
+        ),
     )
 
 

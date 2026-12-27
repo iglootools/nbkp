@@ -8,7 +8,8 @@ mapper and its mountpoint.
 
 import json
 import subprocess
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from nbkp.config import (
     EncryptionConfig,
@@ -19,6 +20,7 @@ from nbkp.config import (
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.device import (
     CleartextDevice,
+    LogicalVolumeDevice,
     LoopDevice,
     MountableDevice,
     PartitionDevice,
@@ -172,32 +174,100 @@ def discover_cleartext_device(
     With *cascade*, as VeraCrypt volumes can be, each cipher has a device on top of
     the one before, and the last is the volume's.
     """
+    rows = _lsblk_rows(
+        ["-rno", "NAME,TYPE"],
+        volume,
+        device,
+        resolved_endpoints,
+        run=run,
+    )
+    names = [row[0] for row in rows if row[1:2] == ["crypt"]]
+    return (
+        CleartextDevice(f"/dev/mapper/{names[-1 if cascade else 0]}") if names else None
+    )
+
+
+def _lsblk_rows(
+    options: list[str],
+    volume: Volume,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> list[list[str]]:
+    """
+    Return what ``lsblk`` prints of *device* and all in it, split in three at most.
+
+    Nothing when the device is absent. Raises :class:`DeviceProbeError` when ``lsblk``
+    itself fails.
+    """
     result = run(
-        ["lsblk", "-rno", "NAME,TYPE", device.path],
+        ["lsblk", *options, device.path],
         volume,
         resolved_endpoints,
         idempotent=True,
     )
     match result.returncode:
         case 0:
-            rows = [line.split() for line in result.stdout.splitlines()]
-            names = [row[0] for row in rows if row[1:2] == ["crypt"]]
-            return (
-                CleartextDevice(f"/dev/mapper/{names[-1 if cascade else 0]}")
-                if names
-                else None
-            )
+            return [line.split(maxsplit=2) for line in result.stdout.splitlines()]
         case 32:
             # lsblk: none of the requested devices exists — the container is
             # not plugged in.  Any other non-zero exit means the probe itself
             # failed (lsblk missing, permission problem, …).
-            return None
+            return []
         case _:
             raise DeviceProbeError(
                 command="lsblk",
                 returncode=result.returncode,
                 stderr=result.stderr.strip(),
             )
+
+
+@dataclass(frozen=True)
+class LvmContainer:
+    """The state of a LUKS container that holds LVM."""
+
+    unlocked: bool
+    logical_volumes: tuple[LogicalVolumeDevice, ...] = ()
+    """The active ones, each after those it is made of."""
+    mountpoints: Mapping[str, str] = field(default_factory=dict[str, str])
+    """Where the devices in it are mounted, by their name in ``/dev/mapper``."""
+
+    def in_use_besides(self, logical_volume: LogicalVolumeDevice) -> bool:
+        """Return whether something else in it is mounted, or used as swap."""
+        return any(name != logical_volume.mapper_name for name in self.mountpoints)
+
+
+def read_lvm_container(
+    volume: Volume,
+    device: VolumeDevice,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> LvmContainer:
+    """
+    Return the state of the LUKS container *device* and of the LVM in it.
+
+    Raises :class:`DeviceProbeError` as :func:`discover_cleartext_device` does.
+    """
+    rows = _lsblk_rows(
+        ["-lno", "NAME,TYPE,MOUNTPOINT"],
+        volume,
+        device,
+        resolved_endpoints,
+        run=run,
+    )
+    found = (
+        LogicalVolumeDevice.from_mapper_name(row[0])
+        for row in rows
+        if row[1:2] == ["lvm"]
+    )
+    return LvmContainer(
+        unlocked=any(row[1:2] == ["crypt"] for row in rows),
+        # A thin volume is listed under each part of its pool.
+        logical_volumes=tuple(dict.fromkeys(lv for lv in found if lv is not None)),
+        mountpoints={row[0]: row[2].strip() for row in rows if len(row) > 2},  # noqa: PLR2004 -- NAME, TYPE and MOUNTPOINT
+    )
 
 
 def find_cleartext_device(
@@ -232,14 +302,20 @@ def device_to_mount(
     run: VolumeCommandRunner,
 ) -> MountableDevice | None:
     """
-    Return *device* itself, or its cleartext device when it is encrypted.
+    Return *device* itself, or what unlocking it gives when it is encrypted.
 
-    ``None`` while it is locked. Raises :class:`DeviceProbeError` as
-    :func:`discover_cleartext_device` does.
+    ``None`` while it is locked, or its logical volume not active. Raises
+    :class:`DeviceProbeError` as :func:`discover_cleartext_device` does.
     """
+    logical_volume = LogicalVolumeDevice.of(mount_config)
     match mount_config.encryption:
         case None:
             return device
+        case _ if logical_volume is not None:
+            container = read_lvm_container(volume, device, resolved_endpoints, run=run)
+            return (
+                logical_volume if logical_volume in container.logical_volumes else None
+            )
         case encryption:
             return find_cleartext_device(
                 volume,
@@ -262,7 +338,8 @@ def resolve_target_device(
 
     For unencrypted volumes this is ``/dev/disk/by-uuid/<fs-uuid>``.  For
     encrypted volumes it is the discovered cleartext mapper, or ``None`` when
-    the container is still locked or absent, or its image not attached.  Raises
+    the container is still locked or absent, its logical volume not active, or its
+    image not attached.  Raises
     :class:`DeviceProbeError` when the state cannot be determined.
     """
     device = find_container(volume, mount_config, resolved_endpoints, run=run)

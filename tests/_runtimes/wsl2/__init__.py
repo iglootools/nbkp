@@ -41,7 +41,7 @@ def _provide_distribution(_at_most: int | None) -> int:
     if virtualization != "wsl":
         raise NotWslError(virtualization)
     if not count_ready_machines():
-        set_up_this_machine("NBKP_ZFS=no", "NBKP_VERACRYPT=no")
+        set_up_this_machine("NBKP_ZFS=no", "NBKP_VERACRYPT=no", "NBKP_LVM=no")
         _mount_drive_without_permissions()
     return 1
 

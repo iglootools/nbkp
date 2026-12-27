@@ -154,6 +154,7 @@ On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracryp
 | `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. For VeraCrypt volumes only. |
 | `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, or of what one of its partitions does. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
+| `logical-volume` | string | `null` | The LVM logical volume to mount, as `<volume group>/<logical volume>`, when the LUKS container holds LVM. Several volumes can name the same container, each with its own. |
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or

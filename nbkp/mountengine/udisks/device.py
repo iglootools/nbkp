@@ -6,7 +6,11 @@ the one that appears once it is unlocked, which is mounted. Each kind has a type
 own, so that one is not given in place of the other.
 """
 
+import re
 from dataclasses import dataclass
+from typing import Self
+
+from nbkp.config import UdisksMountConfig
 
 
 @dataclass(frozen=True)
@@ -52,8 +56,62 @@ class CleartextDevice:
     path: str
 
 
+# "<group>-<name>", with each dash of either doubled. What LVM adds for its own needs
+# has one more part, such as "vg-pool-tpool".
+_MAPPER_NAME = re.compile(r"((?:[^-]|--)+)-((?:[^-]|--)+)")
+
+# The parts of a thin pool, a cache, a mirror or a RAID volume. LVM reserves these
+# names, and opens and closes them with the volume they belong to.
+_INTERNAL = re.compile(
+    r"_(cdata|cmeta|corig|cvol|imeta|iorig|mimage|mlog|pmspare|rimage|rmeta|tdata"
+    r"|tmeta|vdata|vorigin|wcorig)",
+)
+
+
+@dataclass(frozen=True)
+class LogicalVolumeDevice:
+    """An LVM logical volume in an unlocked LUKS container."""
+
+    group: str
+    name: str
+
+    @classmethod
+    def of(cls, mount: UdisksMountConfig) -> Self | None:
+        """Return the one that *mount* names, if any."""
+        if mount.logical_volume is None:
+            return None
+        group, name = mount.logical_volume.split("/")
+        return cls(group, name)
+
+    @classmethod
+    def from_mapper_name(cls, mapper_name: str) -> Self | None:
+        """Return the one of that name, ``None`` for what is internal to LVM."""
+        match = _MAPPER_NAME.fullmatch(mapper_name)
+        if match is None or _INTERNAL.search(match[2]) is not None:
+            return None
+        return cls(*(part.replace("--", "-") for part in match.groups()))
+
+    @property
+    def mapper_name(self) -> str:
+        """Return its name in ``/dev/mapper``, as ``lsblk`` prints it."""
+        return "-".join(part.replace("-", "--") for part in (self.group, self.name))
+
+    @property
+    def path(self) -> str:
+        """Return the link that udev makes to it."""
+        return f"/dev/mapper/{self.mapper_name}"
+
+    @property
+    def label(self) -> str:
+        """Return it as the config writes it."""
+        return f"{self.group}/{self.name}"
+
+
 type VolumeDevice = UuidDevice | PartitionDevice | LoopDevice
 """What holds a volume, encrypted or not: it is unlocked and locked."""
 
-type MountableDevice = VolumeDevice | CleartextDevice
-"""What is mounted: the device that holds the volume, or its cleartext device."""
+type UnlockedDevice = CleartextDevice | LogicalVolumeDevice
+"""What an encrypted volume has once unlocked: its cleartext device, or one in it."""
+
+type MountableDevice = VolumeDevice | UnlockedDevice
+"""What is mounted: the device that holds the volume, or what unlocking it gave."""

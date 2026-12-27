@@ -41,6 +41,8 @@ class VolumeErrorKind(enum.StrEnum):
     # Its disk image holds several volumes, and its config does not say which
     VOLUME_UUID_MISSING = enum.auto()
     UNLOCK_FAILED = enum.auto()
+    # Its LUKS container does not hold the configured logical volume
+    LOGICAL_VOLUME_NOT_FOUND = enum.auto()
     MOUNT_FAILED = enum.auto()
     # Encrypted, but its config names no passphrase
     PASSPHRASE_ID_MISSING = enum.auto()
@@ -225,6 +227,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.IMAGE_MISMATCH
         case MountFailureKind.VOLUME_UUID_MISSING:
             return VolumeErrorKind.VOLUME_UUID_MISSING
+        case MountFailureKind.LOGICAL_VOLUME_NOT_FOUND:
+            return VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND
         case MountFailureKind.UNLOCK_FAILED:
             return VolumeErrorKind.UNLOCK_FAILED
         case MountFailureKind.MOUNT_FAILED | MountFailureKind.PROBE_FAILED:

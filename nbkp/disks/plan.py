@@ -8,14 +8,16 @@ lifecycle steps that state calls for are listed.
 """
 
 import enum
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from nbkp.config import (
     Config,
+    ContainerLocation,
     ImageLocation,
     MountConfig,
     Volume,
+    container_location,
     image_location,
     image_of,
 )
@@ -114,18 +116,26 @@ class VolumePlan:
 
 @dataclass(frozen=True)
 class _EarlierSteps:
-    """What the plan has already done to the disk image a volume is in."""
+    """What the plan has already done to the place that holds a volume, and others."""
 
     opened: bool = False
-    """Whether it attached the image."""
+    """Whether it attached the disk image, or unlocked the LUKS container."""
     unmounted: frozenset[str] = frozenset()
     """The mountpoints of the volumes in it that it unmounted."""
+
+
+@dataclass(frozen=True)
+class _Earlier:
+    """What it did to each of the two places a volume can share."""
+
+    image: _EarlierSteps = _EarlierSteps()
+    container: _EarlierSteps = _EarlierSteps()
 
 
 def _mount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
-    earlier: _EarlierSteps,
+    earlier: _Earlier,
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     match (caps.device_present, caps.mounted):
         case (False, _):
@@ -149,14 +159,17 @@ def _mount_actions(
             return (
                 *(
                     (MountAction.ATTACH,)
-                    if caps.attached is False and not earlier.opened
+                    if caps.attached is False and not earlier.image.opened
                     else ()
                 ),
                 *(
                     (MountAction.UNLOCK,)
                     if engine_of(mount).encrypted
                     and caps.unlocked is not True
-                    and not (earlier.opened and _unlocks_by_attaching(mount, caps))
+                    and not earlier.container.opened
+                    and not (
+                        earlier.image.opened and _unlocks_by_attaching(mount, caps)
+                    )
                     else ()
                 ),
                 MountAction.MOUNT,
@@ -171,15 +184,18 @@ def _unlocks_by_attaching(mount: MountConfig, caps: MountCapabilities) -> bool:
 def _umount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
-    earlier: _EarlierSteps,
+    earlier: _Earlier,
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
-    others = set(caps.image_mountpoints) - {caps.effective_path} - earlier.unmounted
+    own = {caps.effective_path}
+    others = set(caps.image_mountpoints) - own - earlier.image.unmounted
+    beside = set(caps.container_mountpoints) - own - earlier.container.unmounted
     actions = (
         *([MountAction.UNMOUNT] if caps.mounted is True else []),
         *(
             [MountAction.LOCK]
             if engine_of(mount).encrypted
             and caps.unlocked is True
+            and not beside
             and not (others and _unlocks_by_attaching(mount, caps))
             else []
         ),
@@ -195,9 +211,9 @@ def _plan_one(
     *,
     mounting: bool,
     probe: MountProbeFn,
-    earlier: _EarlierSteps,
-) -> tuple[VolumePlan, _EarlierSteps]:
-    """Return the plan of one volume, and what is then done to its image."""
+    earlier: _Earlier,
+) -> tuple[VolumePlan, _Earlier]:
+    """Return the plan of one volume, and what is then done to what it is in."""
     try:
         caps = probe(volume, mount, resolved)
     except ssh_connection_errors() as e:
@@ -211,12 +227,23 @@ def _plan_one(
         else _umount_actions(mount, caps, earlier)
     )
     path = caps.effective_path
-    return VolumePlan(volume.slug, actions, reason), _EarlierSteps(
-        opened=earlier.opened
-        or MountAction.ATTACH in actions
-        or (MountAction.UNLOCK in actions and _unlocks_by_attaching(mount, caps)),
-        unmounted=earlier.unmounted
-        | ({path} if MountAction.UNMOUNT in actions and path is not None else set()),
+    unmounted = (
+        frozenset({path})
+        if MountAction.UNMOUNT in actions and path is not None
+        else frozenset[str]()
+    )
+    unlocks = MountAction.UNLOCK in actions
+    return VolumePlan(volume.slug, actions, reason), _Earlier(
+        image=_EarlierSteps(
+            opened=earlier.image.opened
+            or MountAction.ATTACH in actions
+            or (unlocks and _unlocks_by_attaching(mount, caps)),
+            unmounted=earlier.image.unmounted | unmounted,
+        ),
+        container=_EarlierSteps(
+            opened=earlier.container.opened or unlocks,
+            unmounted=earlier.container.unmounted | unmounted,
+        ),
     )
 
 
@@ -255,31 +282,36 @@ def plan_lifecycle(
 ) -> list[VolumePlan]:
     """Plan mount (``mounting=True``) or umount steps for mount-managed volumes."""
     plans: list[VolumePlan] = []
-    earlier_by_image: dict[ImageLocation, _EarlierSteps] = {}
-    # A loop: each plan depends on what the ones before did to the image they share.
+    done: dict[ImageLocation | ContainerLocation, _EarlierSteps] = {}
+    # A loop: each plan depends on what the ones before did to what they share.
     for _slug, volume, mount in lifecycle_volumes(
         config,
         resolved,
         names,
         mounting=mounting,
     ):
-        image = image_location(volume)
-        plan, steps = _plan_one(
+        image, container = image_location(volume), container_location(volume)
+        plan, now = _plan_one(
             volume,
             mount,
             resolved,
             mounting=mounting,
             probe=probe,
-            earlier=(
-                earlier_by_image.get(image, _EarlierSteps())
-                if image is not None
-                else _EarlierSteps()
+            earlier=_Earlier(
+                image=_steps_at(image, done),
+                container=_steps_at(container, done),
             ),
         )
         plans.append(plan)
         if image is not None:
-            earlier_by_image[image] = steps
+            done[image] = now.image
+        if container is not None:
+            done[container] = now.container
     return plans
+
+
+def _steps_at[L](place: L | None, done: Mapping[L, _EarlierSteps]) -> _EarlierSteps:
+    return done.get(place, _EarlierSteps()) if place is not None else _EarlierSteps()
 
 
 def plan_incomplete(plans: Sequence[VolumePlan]) -> bool:

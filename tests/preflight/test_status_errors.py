@@ -172,6 +172,26 @@ class TestSshEndpointErrors:
         )
         assert status.errors == errors
 
+    @pytest.mark.parametrize("has_lvm_mount", [False, True])
+    def test_only_a_logical_volume_needs_the_lvm_module(
+        self,
+        *,
+        has_lvm_mount: bool,
+    ) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(has_lvm_module=False),
+            ),
+            SshEndpointToolNeeds(
+                mount_engines=frozenset({"udisks"}),
+                has_lvm_mount=has_lvm_mount,
+            ),
+        )
+        assert status.errors == (
+            [SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING] if has_lvm_mount else []
+        )
+
     @pytest.mark.parametrize(
         ("found", "errors"),
         [

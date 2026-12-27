@@ -1,5 +1,7 @@
 """Tests for AuthRules block accessors and polkit rule generation."""
 
+import pytest
+
 from nbkp.config import (
     Config,
     LocalVolume,
@@ -10,6 +12,7 @@ from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
     UDISKS_ACTIONS,
     UDISKS_IMAGE_ACTIONS,
+    UDISKS_LVM_ACTIONS,
     AuthRuleBlock,
     AuthRules,
     generate_auth_rules,
@@ -113,3 +116,20 @@ class TestGenerateAuthRules:
         for action in UDISKS_IMAGE_ACTIONS:
             assert action not in drive
             assert action in image.polkit
+
+
+@pytest.mark.parametrize("logical_volume", [None, "backups/docs"])
+def test_only_a_config_with_a_logical_volume_may_manage_lvm(
+    logical_volume: str | None,
+) -> None:
+    """The action allows more than nbkp needs, so no other config is granted it."""
+    mount = UdisksMountConfig(
+        device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6",
+        encryption=LuksEncryptionConfig(passphrase_id="docs"),
+        logical_volume=logical_volume,
+    )
+    volume = LocalVolume(slug="docs", mount=mount)
+    rules = generate_auth_rules(Config(volumes={"docs": volume}), "backup").polkit
+    assert rules is not None
+    [action] = UDISKS_LVM_ACTIONS
+    assert (action in rules) == (logical_volume is not None)

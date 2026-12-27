@@ -98,6 +98,8 @@ def format_volume_error_fix(
             return _passphrase_not_available_fix(vol_status, ctx)
         case VolumeErrorKind.UNLOCK_FAILED:
             return _unlock_failed_fix(vol_status, ctx)
+        case VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND:
+            return _logical_volume_not_found_fix(vol, ctx)
         case VolumeErrorKind.MOUNT_FAILED:
             return _mount_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.SSH_ENDPOINT_INACTIVE:
@@ -547,6 +549,42 @@ def _unlock_by_hand(
             ]
         case _:
             assert_never(mount)
+
+
+def _logical_volume_not_found_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    if not isinstance(vol.mount, UdisksMountConfig):
+        return [format_line(FIX, "Correct the volume's logical-volume.")]
+    device = device_path(vol.mount)
+    return [
+        format_line(
+            FIX,
+            "The LUKS container has no logical volume ",
+            vol.mount.logical_volume or "<volume group>/<logical volume>",
+            ". Unlock it by hand, and list what it holds:",
+        ),
+        *_attach_by_hand(vol, vol.mount, ctx),
+        *(
+            format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
+            for command in (
+                ["udisksctl", "unlock", "-b", device],
+                ["sudo", "lvs", "-o", "vg_name,lv_name,lv_active,devices"],
+            )
+        ),
+        format_line(
+            FIX,
+            "Then correct the volume's logical-volume, and close it with:",
+        ),
+        *(
+            format_command(wrap_cmd(command, vol, ctx.resolved_endpoints), STEP)
+            for command in (
+                ["sudo", "vgchange", "-an", "<volume group>"],
+                ["udisksctl", "lock", "-b", device],
+            )
+        ),
+    ]
 
 
 def _wrong_pim(pim: int | None) -> Lines:

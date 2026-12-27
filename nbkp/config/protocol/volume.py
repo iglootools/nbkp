@@ -79,6 +79,11 @@ _UUID_PATTERN = (
 _PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
 
 
+# As LVM allows them.
+_LVM_NAME = r"[a-zA-Z0-9+_.][a-zA-Z0-9+_.-]*"
+_LOGICAL_VOLUME_PATTERN = rf"^{_LVM_NAME}/{_LVM_NAME}$"
+
+
 def _expand_image(v: str) -> str:
     image = Path(v).expanduser()
     if not image.is_absolute():
@@ -156,6 +161,16 @@ class UdisksMountConfig(BaseMountConfig):
         description="Encryption config. Omit for unencrypted volumes.",
     )
 
+    logical_volume: str | None = Field(
+        default=None,
+        pattern=_LOGICAL_VOLUME_PATTERN,
+        description=(
+            "The LVM logical volume to mount, as `<volume group>/<logical volume>`,"
+            " when the LUKS container holds LVM. Several volumes can name the same"
+            " container, each with its own."
+        ),
+    )
+
     @field_validator("encryption", mode="before")
     @classmethod
     def _require_encryption_type(cls, v: object) -> object:
@@ -185,6 +200,16 @@ class UdisksMountConfig(BaseMountConfig):
                 raise config_error(ConfigValidationErrorKind.PARTITION_UUID_UNUSED)
             case _:
                 pass
+        return self
+
+    @model_validator(mode="after")
+    def _require_luks_around_lvm(self) -> Self:
+        # What is not in a container is found by the UUID of its filesystem.
+        if self.logical_volume is not None and not isinstance(
+            self.encryption,
+            LuksEncryptionConfig,
+        ):
+            raise config_error(ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS)
         return self
 
     @property
@@ -504,6 +529,19 @@ class ImageLocation:
     path: str
 
 
+@dataclass(frozen=True)
+class ContainerLocation:
+    """
+    Where a LUKS container that holds LVM is.
+
+    The volumes of one share it, and so its unlocking.
+    """
+
+    ssh_endpoint: str | None
+    """The host it is on, ``None`` for this one."""
+    uuid: str
+
+
 def volume_uuid_of(mount: MountConfig) -> str | None:
     """Return the UUID that tells the volume from the others in its disk image."""
     match mount:
@@ -516,14 +554,32 @@ def volume_uuid_of(mount: MountConfig) -> str | None:
 def image_location(volume: Volume) -> ImageLocation | None:
     """Return the disk image *volume* is in, ``None`` for one that is not in any."""
     image = image_of(volume.mount) if volume.mount is not None else None
+    return ImageLocation(_endpoint_of(volume), image) if image is not None else None
+
+
+def container_location(volume: Volume) -> ContainerLocation | None:
+    """Return the LUKS container whose LVM *volume* is in, ``None`` without any."""
+    match volume.mount:
+        case UdisksMountConfig(logical_volume=str(), device_uuid=str() as uuid):
+            return ContainerLocation(_endpoint_of(volume), uuid.lower())
+        case _:
+            return None
+
+
+def _endpoint_of(volume: Volume) -> str | None:
+    return volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
+
+
+def in_same_place(mount: MountConfig, other: MountConfig) -> bool:
+    """Return whether two volumes of one disk image could be the same one."""
+    uuids = [volume_uuid_of(m) for m in (mount, other)]
+    volumes = [
+        m.logical_volume if isinstance(m, UdisksMountConfig) else None
+        for m in (mount, other)
+    ]
     return (
-        ImageLocation(
-            volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None,
-            image,
-        )
-        if image is not None
-        else None
-    )
+        None in uuids or len({u.lower() for u in uuids if u is not None}) == 1
+    ) and (None in volumes or volumes[0] == volumes[1])
 
 
 def join_subdir(base: str, subdir: str | None) -> str:

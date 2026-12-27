@@ -385,6 +385,10 @@ class TestUmountDetail:
             (KeepReason.FOUND_MOUNTED, "left mounted, as it was before"),
             (KeepReason.FOUND_UNLOCKED, "left unlocked, as it was before"),
             (
+                KeepReason.CONTAINER_IN_USE,
+                "left unlocked: something else in its LUKS container is mounted",
+            ),
+            (
                 KeepReason.IMAGE_IN_USE,
                 "disk image left attached: something else in it is in use",
             ),

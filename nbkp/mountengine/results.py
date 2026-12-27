@@ -34,6 +34,8 @@ class MountFailureKind(enum.StrEnum):
     """The volume is encrypted, but its config names no passphrase."""
     PASSPHRASE_NOT_AVAILABLE = enum.auto()
     UNLOCK_FAILED = enum.auto()
+    LOGICAL_VOLUME_NOT_FOUND = enum.auto()
+    """The LUKS container was unlocked, but does not hold that logical volume."""
     MOUNT_FAILED = enum.auto()
     NOT_AUTHORIZED = enum.auto()
     TOOL_NOT_AVAILABLE = enum.auto()
@@ -68,8 +70,11 @@ class LifecycleStep(enum.StrEnum):
 
     ATTACH = enum.auto()
     UNLOCK = enum.auto()
+    ACTIVATE = enum.auto()
+    """Of the logical volume in a LUKS container."""
     MOUNT = enum.auto()
     UMOUNT = enum.auto()
+    DEACTIVATE = enum.auto()
     LOCK = enum.auto()
     DETACH = enum.auto()
 
@@ -110,6 +115,10 @@ class LifecycleFailure:
     """The device that has that UUID instead, if any (``IMAGE_MISMATCH``)."""
     image_volumes: tuple[ImageVolume, ...] | None = None
     """What the disk image holds (``IMAGE_MISMATCH``, ``VOLUME_UUID_MISSING``)."""
+    logical_volume: str | None = None
+    """The one that was not found (``LOGICAL_VOLUME_NOT_FOUND``)."""
+    logical_volumes: tuple[str, ...] | None = None
+    """The active ones of the container (``LOGICAL_VOLUME_NOT_FOUND``)."""
     mounted_at: str | None = None
     """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
     timed_out: bool | None = None
@@ -144,6 +153,7 @@ MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
         MountFailureKind.IMAGE_MISMATCH,
         MountFailureKind.VOLUME_UUID_MISSING,
         MountFailureKind.PASSPHRASE_ID_MISSING,
+        MountFailureKind.LOGICAL_VOLUME_NOT_FOUND,
         MountFailureKind.MOUNT_FAILED,
         MountFailureKind.MOUNTED_ELSEWHERE,
         MountFailureKind.NOT_AUTHORIZED,

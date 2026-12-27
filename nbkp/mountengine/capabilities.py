@@ -21,6 +21,8 @@ class MountToolCapabilities(BaseModel):
     has_udisksctl: bool | None = None
     udisksd_running: bool | None = None
     has_btrfs_module: bool | None = None
+    has_lvm_module: bool | None = None
+    """Whether udisks can open and close LVM logical volumes."""
     has_findmnt: bool | None = None
     has_lsblk: bool | None = None
     has_udevadm: bool | None = None
@@ -74,6 +76,8 @@ class MountCapabilities(BaseModel):
     effective_path: str | None = None
     image_mountpoints: tuple[str, ...] = ()
     """Where all that the disk image holds is mounted, this volume included."""
+    container_mountpoints: tuple[str, ...] = ()
+    """The same, for a LUKS container that holds LVM."""
     mount_failure_reason: MountFailureKind | None = None
     """Why the lifecycle step failed, when it failed for a known cause.
     Used by preflight to upgrade the generic VOLUME_NOT_MOUNTED to a more

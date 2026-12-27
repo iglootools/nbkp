@@ -327,3 +327,44 @@ class TestSharedImage:
         states = {s: self._mounted(s, attached=True) for s in ("one", "two")}
         [plan] = _plan(self._config(), dict(states), mounting=False, names=["one"])
         assert plan.actions == (_UNMOUNT,)
+
+
+class TestSharedContainer:
+    """Two logical volumes in the same LUKS container, of a drive."""
+
+    def _config(self) -> Config:
+        return _config(
+            *(
+                LocalVolume(
+                    slug=slug,
+                    mount=UdisksMountConfig(
+                        device_uuid="00000000-0000-0000-0000-000000000001",
+                        encryption=LuksEncryptionConfig(passphrase_id="lvm"),
+                        logical_volume=f"backups/{slug}",
+                    ),
+                )
+                for slug in ("one", "two")
+            ),
+        )
+
+    def _mounted(self, slug: str) -> MountCapabilities:
+        return _MOUNTED.model_copy(
+            update={
+                "effective_path": f"/mnt/{slug}",
+                "container_mountpoints": ("/mnt/one", "/mnt/two"),
+            },
+        )
+
+    def test_is_unlocked_once(self) -> None:
+        plans = _plan(self._config(), {"one": _LOCKED, "two": _LOCKED}, mounting=True)
+        assert [p.actions for p in plans] == [(_UNLOCK, _MOUNT), (_MOUNT,)]
+
+    def test_is_locked_with_the_last_volume(self) -> None:
+        states = {slug: self._mounted(slug) for slug in ("one", "two")}
+        plans = _plan(self._config(), dict(states), mounting=False)
+        assert [p.actions for p in plans] == [(_UNMOUNT,), (_UNMOUNT, _LOCK)]
+
+    def test_stays_unlocked_for_a_volume_left_mounted(self) -> None:
+        states = {slug: self._mounted(slug) for slug in ("one", "two")}
+        [plan] = _plan(self._config(), dict(states), mounting=False, names=["one"])
+        assert plan.actions == (_UNMOUNT,)

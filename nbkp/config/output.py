@@ -140,11 +140,12 @@ def format_mount_summary(mount: MountConfig | None) -> str:
                 if mount.image is None
                 else f"image:{PurePath(mount.image).name}"
             )
-            return (
-                source
-                if mount.encryption is None
-                else f"{source} {mount.encryption.type}"
-            )
+            parts = [
+                source,
+                mount.encryption.type if mount.encryption is not None else None,
+                mount.logical_volume,
+            ]
+            return " ".join(part for part in parts if part is not None)
         case ApfsMountConfig():
             return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
         case DiskImageMountConfig():
@@ -553,6 +554,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
     ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
+    ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
@@ -573,6 +575,12 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
             return "device-uuid is required, unless the volume is a VeraCrypt one"
         case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
             return "partition-uuid is for VeraCrypt volumes: remove it"
+        case ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS:
+            return (
+                "logical-volume is for LVM in a LUKS container, and needs encryption"
+                " type 'luks'. Without a container, give device-uuid the UUID of the"
+                " filesystem"
+            )
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
                 "a VeraCrypt volume has no UUID of its own: set image, partition-uuid"
@@ -718,6 +726,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
             | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
+            | ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE
