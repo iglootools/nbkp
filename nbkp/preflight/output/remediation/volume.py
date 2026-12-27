@@ -8,6 +8,7 @@ import shlex
 from typing import assert_never
 
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     ApfsMountConfig,
     DiskImageMountConfig,
     LocalVolume,
@@ -20,6 +21,7 @@ from nbkp.config import (
 )
 from nbkp.config.output import host_label
 from nbkp.disks import (
+    POLKIT_RULES_PATH,
     TCRYPT_CONF,
     VERACRYPT,
     LoopDevice,
@@ -30,7 +32,6 @@ from nbkp.disks import (
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
-from nbkp.preflight.issues import polkit_user
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -731,8 +732,7 @@ def _polkit_rules_missing_fix(
     vol: LocalVolume | RemoteVolume,
     ctx: TroubleshootContext,
 ) -> Lines:
-    user = polkit_user(vol, ctx.resolved_endpoints, ctx.local_user)
-    block = ctx.facts.polkit_rules.get(user)
+    host = vol.ssh_endpoint if isinstance(vol, RemoteVolume) else LOCAL_HOST_SLUG
     return [
         format_line(
             FIX,
@@ -750,23 +750,16 @@ def _polkit_rules_missing_fix(
             "polkit itself must be installed, or udisks refuses every action:",
         ),
         format_command("sudo apt install polkitd", STEP),
-        *(
-            [
-                format_line(FIX, block.install_hint),
-                format_command(block.content.rstrip(), STEP),
-            ]
-            if block is not None
-            else []
-        ),
-        format_line(FIX, "Or generate it with:"),
+        format_line(FIX, "See how to set up that host:"),
         format_command(
             ctx.invocation.command(
                 "disks",
                 "setup-auth",
-                "-u",
-                user,
+                "--host",
+                host,
                 endpoint_flags=False,
             ),
             STEP,
         ),
+        format_line(FIX, f"The rule it shows goes to {POLKIT_RULES_PATH}"),
     ]

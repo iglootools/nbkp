@@ -6,10 +6,14 @@ from pathlib import Path
 from nbkp.cliwiring.errors import UnknownNamesError, exit_on_error
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, ConfigError, ConfigErrorKind
+from nbkp.config import Config, ConfigError, ConfigErrorKind, SshEndpoint
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
 from nbkp.remote.output import format_ssh_config_problem
-from nbkp.remote.resolution import SshConfigError, resolve_all_endpoints
+from nbkp.remote.resolution import (
+    SshConfigError,
+    dialed_endpoints,
+    resolve_all_endpoints,
+)
 
 
 def load_config_or_exit(
@@ -114,6 +118,19 @@ def resolve_endpoints(
     ef = build_endpoint_filter(locations, exclude_locations, network)
     try:
         return resolve_all_endpoints(cfg, ef, ssh_config_path=ssh_config_path)
+    except SshConfigError as e:
+        exit_on_error(_ssh_config_error(e, ssh_config_path), output_format)
+
+
+def dialed_endpoints_or_exit(
+    cfg: Config,
+    output_format: OutputFormat,
+    *,
+    ssh_config_path: Path,
+) -> dict[str, SshEndpoint]:
+    """Return every endpoint as ``ssh`` connects to it, or exit 2 as above."""
+    try:
+        return dialed_endpoints(cfg, ssh_config_path=ssh_config_path)
     except SshConfigError as e:
         exit_on_error(_ssh_config_error(e, ssh_config_path), output_format)
 

@@ -527,7 +527,8 @@ maintain.
 
 Two pieces to set up, both one-time and neither per-drive: a mount option udisks
 must be willing to apply, and the authorization that lets nbkp call udisks at
-all.
+all. Read what they are for, then [do both](#do-the-setup) once the config is
+finished (Part B).
 
 #### Mount options for btrfs
 
@@ -544,11 +545,7 @@ btrfs_defaults=user_subvol_rm_allowed
 ```
 
 Both keys are required — `btrfs_allow` *permits* the option, `btrfs_defaults`
-*applies* it by default — then reload the daemon:
-
-```bash
-sudo systemctl restart udisks2.service
-```
+*applies* it by default. udisks reads the file when it starts.
 
 Background on why this (and not `-o` at mount time): the
 [Mount options](./internals.md#volume-mount-management) principle. (Skip this
@@ -586,25 +583,21 @@ step for non-btrfs drives.)
 
 Because nbkp connects over SSH (an *inactive* login session), udisks would
 normally demand interactive admin authentication. A single polkit rule grants
-the backup user the udisks actions unconditionally. Generate it
-**on the laptop** from your finished config (Part B), then install it
-**on the Pi**:
+the backup user (`ubuntu`, the user of the SSH endpoint) the udisks actions
+unconditionally: mount, unlock, lock, … It is the **only** authorization
+artifact — no sudoers. More:
+[Why polkit-only](./internals.md#why-polkit-only).
+
+#### Do the setup
+
+**On the laptop**, from your finished config, show the steps for the Pi. Then do
+them **on the Pi**:
 
 ```bash
-# On the laptop, generate the rule for the Pi's backup user (-u ubuntu).
-# Only the rule goes to stdout; where to install it is printed on stderr.
-nbkp disks setup-auth -c ~/.config/nbkp/config.yaml -u ubuntu > 50-nbkp.rules
-scp 50-nbkp.rules ubuntu@10.0.0.42:/tmp/
-
-# On the Pi:
-sudo install -m 0644 /tmp/50-nbkp.rules /etc/polkit-1/rules.d/50-nbkp.rules
+nbkp disks setup-auth -c ~/.config/nbkp/config.yaml
 ```
 
-The rule grants the `ubuntu` user the udisks actions (mount, unlock, lock, …) so
-the unattended SSH path needs no password. It is the **only** authorization
-artifact — no sudoers. More:
-[usage.md → Prerequisites](./usage.md#prerequisites) and
-[Why polkit-only](./internals.md#why-polkit-only).
+More: [usage.md → Prerequisites](./usage.md#prerequisites).
 
 The backup hub is now ready: each drive is formatted, seeded, and locked, and
 nbkp owns the unlock → mount → sync → umount → lock lifecycle from here on.

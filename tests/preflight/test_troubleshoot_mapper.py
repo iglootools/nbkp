@@ -136,7 +136,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {vol.slug: _LABELLED}
@@ -152,7 +151,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.MOUNT_FAILED),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {}
@@ -165,7 +163,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.UNLOCK_FAILED),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {}
@@ -188,7 +185,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {}
@@ -204,7 +200,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {}
@@ -219,30 +214,6 @@ class TestCleartextDeviceGathering:
             _issues(vol, VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH),
             _config(vol),
             {},
-            "alice",
             run=run,
         )
         assert facts.cleartext_devices == {}
-
-
-class TestPolkitRuleGathering:
-    def test_gathers_the_rule_for_the_volume_user(self) -> None:
-        vol = _volume()
-        facts = gather_remediation_facts(
-            _issues(vol, VolumeErrorKind.POLKIT_RULES_MISSING),
-            _config(vol),
-            {},
-            "alice",
-        )
-        assert set(facts.polkit_rules) == {"alice"}
-        assert 'subject.user == "alice"' in facts.polkit_rules["alice"].content
-
-    def test_no_rule_without_a_polkit_issue(self) -> None:
-        vol = _volume()
-        facts = gather_remediation_facts(
-            _issues(vol, VolumeErrorKind.UNLOCK_FAILED),
-            _config(vol),
-            {},
-            "alice",
-        )
-        assert facts.polkit_rules == {}

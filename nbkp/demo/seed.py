@@ -489,7 +489,7 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
             STORAGE_CONTAINER_NAME,
             network_name,
             authorized_key,
-            generate_polkit_rules("testuser"),
+            generate_polkit_rules({"testuser": ()}),
             drives=luks,
         )
     storage = create_test_ssh_endpoint(

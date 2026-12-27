@@ -5,7 +5,7 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
-from nbkp.disks import generate_polkit_rules
+from nbkp.disks import UdisksFeature, generate_polkit_rules
 from nbkp.remote.testkit.docker import DOCKER_DIR
 from tests._runtimes.shared.machines.state import PROJECT_ROOT, MachineState
 
@@ -32,7 +32,7 @@ def _scripts() -> tuple[str, str, str, str]:
 
 def _polkit_rules() -> str:
     """Return the rule nbkp tells users to install, to check that it is enough."""
-    return generate_polkit_rules("testuser", images=True, logical_volumes=True)
+    return generate_polkit_rules({"testuser": list(UdisksFeature)})
 
 
 def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:

@@ -60,9 +60,9 @@ from nbkp.mountengine.results import (
     refused_by_polkit,
 )
 from nbkp.mountengine.udisks.auth import (
+    POLKIT_RULES_PATH,
     AuthRuleBlock,
-    AuthRules,
-    generate_auth_rules,
+    UdisksFeature,
     generate_polkit_rules,
 )
 from nbkp.mountengine.udisks.checks import TCRYPT_CONF
@@ -73,17 +73,25 @@ from nbkp.mountengine.udisks.commands import (
 )
 from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice, LoopDevice
+from nbkp.mountengine.udisks.host_setup import (
+    Distro,
+    SetupStep,
+    Snippet,
+    setup_steps,
+)
+from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
 __all__ = [
     "OLDEST_SUPPORTED_MACOS",
     "OLDEST_SUPPORTED_VERACRYPT",
+    "POLKIT_RULES_PATH",
     "TCRYPT_CONF",
     "VERACRYPT",
     "AuthRuleBlock",
-    "AuthRules",
     "DeviceProbeError",
+    "Distro",
     "KeepReason",
     "LifecycleFailure",
     "LifecycleStep",
@@ -100,6 +108,10 @@ __all__ = [
     "PlanReasonKind",
     "ProbeEndFn",
     "SessionPorts",
+    "SetupStep",
+    "Snippet",
+    "UdisksFeature",
+    "UdisksHost",
     "UmountFailureKind",
     "UmountResult",
     "VolumePlan",
@@ -116,7 +128,6 @@ __all__ = [
     "device_fail_severity",
     "engine_of",
     "format_volume_name",
-    "generate_auth_rules",
     "generate_polkit_rules",
     "managed_mount",
     "managed_session",
@@ -131,6 +142,8 @@ __all__ = [
     "probe_volume_statuses",
     "refused_by_polkit",
     "resolve_target_device",
+    "setup_steps",
+    "udisks_hosts",
     "umount_result_severity",
     "umount_volumes",
     "unknown_volume_names",

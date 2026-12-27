@@ -1,0 +1,211 @@
+"""
+The hosts udisks mounts volumes on, and what each has to allow.
+
+Several SSH endpoints can lead to one host, such as one for home and one for away.
+A host has a single polkit rules file, so they are put together here.
+"""
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
+from functools import reduce
+
+from nbkp.config import (
+    LOCAL_HOST_SLUG,
+    Config,
+    RemoteVolume,
+    SshEndpoint,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    Volume,
+)
+from nbkp.mountengine.udisks.auth import (
+    POLKIT_RULES_PATH,
+    AuthRuleBlock,
+    UdisksFeature,
+    features_of,
+    generate_polkit_rules,
+)
+
+
+@dataclass(frozen=True)
+class UdisksHost:
+    """A host with volumes that udisks mounts."""
+
+    endpoints: tuple[str, ...]
+    """The SSH endpoints that lead to it, none for the machine nbkp runs on."""
+    grants: Mapping[str, frozenset[UdisksFeature]]
+    """The users nbkp is there, each with the features its volumes use."""
+    volumes: Mapping[UdisksFeature, tuple[str, ...]]
+    """The volumes that use each feature."""
+    uses_veracrypt: bool = False
+    uses_btrfs: bool = False
+    """Whether a volume keeps btrfs snapshots: the config names no filesystem."""
+    discovers_btrfs: bool = False
+    """Whether one of those has no fixed path, so that no fstab entry can give it its
+    mount options."""
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """All the names the host goes by, the main one first."""
+        return self.endpoints or (LOCAL_HOST_SLUG,)
+
+    @property
+    def name(self) -> str:
+        """Its main name: the slug of an endpoint, or ``localhost``."""
+        return self.names[0]
+
+    def with_user(self, user: str) -> UdisksHost:
+        """Return this host with *user* in the place of all its users."""
+        return replace(
+            self,
+            grants=_grants((user, features) for features in self.grants.values()),
+        )
+
+    def polkit_block(self) -> AuthRuleBlock:
+        """Return the polkit rules file to install there."""
+        return AuthRuleBlock(
+            "polkit rules",
+            POLKIT_RULES_PATH,
+            generate_polkit_rules(self.grants),
+        )
+
+
+def udisks_hosts(
+    config: Config,
+    endpoints: Mapping[str, SshEndpoint],
+    local_user: str,
+) -> list[UdisksHost]:
+    """
+    Return the hosts that udisks mounts volumes on, in the order of the config.
+
+    *endpoints* are those of the config, as ssh connects to them
+    (:func:`~nbkp.remote.resolution.dialed_endpoints`).
+
+    The user is that of the SSH endpoint, or *local_user* for a local volume and for
+    an endpoint without one.
+    """
+    used = [
+        (volume, features)
+        for volume in config.volumes.values()
+        if (features := _features(volume)) is not None
+    ]
+    groups = reduce(
+        _add_to_groups,
+        (_same_host(endpoints, _slugs(volume)) for volume, _ in used),
+        list[tuple[str, ...]](),
+    )
+
+    btrfs = {
+        endpoint.volume
+        for endpoint in config.sync_endpoints.values()
+        if endpoint.snapshot_mode == "btrfs"
+    }
+
+    def host(group: tuple[str, ...]) -> UdisksHost:
+        there = [
+            (volume, features)
+            for volume, features in used
+            # A local volume names no endpoint.
+            if set(_slugs(volume)) <= set(group) and bool(_slugs(volume)) == bool(group)
+        ]
+        return UdisksHost(
+            endpoints=group,
+            grants=_grants(
+                (_user_of(endpoints, slug) or local_user, features)
+                for volume, features in there
+                for slug in _candidates(volume)
+            ),
+            volumes={
+                feature: tuple(v.slug for v, features in there if feature in features)
+                for feature in UdisksFeature
+            },
+            uses_veracrypt=any(_is_veracrypt(volume) for volume, _ in there),
+            uses_btrfs=any(volume.slug in btrfs for volume, _ in there),
+            discovers_btrfs=any(
+                volume.slug in btrfs and volume.path is None for volume, _ in there
+            ),
+        )
+
+    return [host(group) for group in groups]
+
+
+def _features(volume: Volume) -> frozenset[UdisksFeature] | None:
+    """Return what *volume* uses of udisks, ``None`` when udisks does not mount it."""
+    match volume.mount:
+        case UdisksMountConfig() as mount:
+            return features_of(mount)
+        case _:
+            return None
+
+
+def _is_veracrypt(volume: Volume) -> bool:
+    match volume.mount:
+        case UdisksMountConfig(encryption=VeraCryptEncryptionConfig()):
+            return True
+        case _:
+            return False
+
+
+def _candidates(volume: Volume) -> list[str | None]:
+    """Return the endpoints nbkp may use for *volume*, ``None`` for a local one."""
+    match volume:
+        case RemoteVolume():
+            return [*volume.endpoint_candidates]
+        case _:
+            return [None]
+
+
+def _slugs(volume: Volume) -> list[str]:
+    """Return every endpoint *volume* names, none for a local one."""
+    match volume:
+        case RemoteVolume():
+            named = [volume.ssh_endpoint, *volume.endpoint_candidates]
+            return list(dict.fromkeys(named))
+        case _:
+            return []
+
+
+def _user_of(endpoints: Mapping[str, SshEndpoint], slug: str | None) -> str | None:
+    return endpoints[slug].user if slug is not None else None
+
+
+def _same_host(
+    endpoints: Mapping[str, SshEndpoint],
+    slugs: list[str],
+) -> tuple[str, ...]:
+    """Return *slugs*, and the other endpoints that connect to the same address."""
+
+    def address(slug: str) -> tuple[str, int, tuple[str, ...]]:
+        # An address can be another host's behind another bastion.
+        ep = endpoints[slug]
+        return ep.host, ep.port, tuple(ep.proxy_jump_chain)
+
+    addresses = {address(slug) for slug in slugs}
+    others = [slug for slug in endpoints if address(slug) in addresses]
+    return tuple(dict.fromkeys([*slugs, *others]))
+
+
+def _add_to_groups(
+    groups: list[tuple[str, ...]],
+    new: tuple[str, ...],
+) -> list[tuple[str, ...]]:
+    """Return *groups* with *new*, merged into the ones it shares an endpoint with."""
+    # The local machine has no endpoint, and is only the same as itself.
+    same = [g for g in groups if set(g) & set(new) or g == new]
+    merged = tuple(dict.fromkeys(slug for g in [*same, new] for slug in g))
+    if not same:
+        return [*groups, merged]
+    return [merged if g == same[0] else g for g in groups if g not in same[1:]]
+
+
+def _grants(
+    pairs: Iterable[tuple[str, frozenset[UdisksFeature]]],
+) -> dict[str, frozenset[UdisksFeature]]:
+    return reduce(
+        lambda grants, pair: {
+            **grants,
+            pair[0]: grants.get(pair[0], frozenset()) | pair[1],
+        },
+        pairs,
+        dict[str, frozenset[UdisksFeature]](),
+    )

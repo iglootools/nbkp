@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any, cast
 
+import pytest
 from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
@@ -15,6 +16,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     LuksEncryptionConfig,
+    RemoteVolume,
     SshConnectionOptions,
     SshEndpoint,
     UdisksMountConfig,
@@ -24,7 +26,6 @@ from nbkp.preflight import (
     RemediationFacts,
     TroubleshootIssue,
     collect_issues,
-    gather_remediation_facts,
 )
 from nbkp.preflight.output import (
     TroubleshootContext,
@@ -44,6 +45,7 @@ from nbkp.preflight.status.volume import (
     VolumeStatus,
 )
 from nbkp.preflight.testkit import troubleshoot_config, troubleshoot_data
+from nbkp.remote.endpoints import ResolvedEndpoint
 
 
 def _render(
@@ -62,7 +64,10 @@ def _render(
     return buf.getvalue()
 
 
-def _volume_status(vol: LocalVolume, error: VolumeErrorKind) -> VolumeStatus:
+def _volume_status(
+    vol: LocalVolume | RemoteVolume,
+    error: VolumeErrorKind,
+) -> VolumeStatus:
     return VolumeStatus(
         slug=vol.slug,
         config=vol,
@@ -135,29 +140,29 @@ class TestSuggestedCommands:
         )
         assert "nbkp disks mount -v usb -c nbkp/config.yaml -l home" in out
 
-    def test_polkit_fix_uses_supplied_local_user(self) -> None:
-        vol = LocalVolume(
-            slug="usb",
-            path="/mnt/usb",
-            mount=UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"),
+    @pytest.mark.parametrize("host", ["localhost", "nas"])
+    def test_polkit_fix_generates_the_rule_of_the_host(self, host: str) -> None:
+        mount = UdisksMountConfig(device_uuid="aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        vol: LocalVolume | RemoteVolume = (
+            LocalVolume(slug="usb", mount=mount)
+            if host == "localhost"
+            else RemoteVolume(slug="usb", ssh_endpoint=host, mount=mount)
         )
-        config = Config(volumes={"usb": vol})
+        config = Config(
+            ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.lan")},
+            volumes={"usb": vol},
+        )
         statuses = {"usb": _volume_status(vol, VolumeErrorKind.POLKIT_RULES_MISSING)}
-        facts = gather_remediation_facts(
-            collect_issues({}, statuses, {}),
-            config,
-            {},
-            "alice",
-        )
         ctx = TroubleshootContext(
             invocation=Invocation(),
             config=config,
-            local_user="alice",
-            facts=facts,
+            resolved_endpoints={
+                "usb": ResolvedEndpoint(server=config.ssh_endpoints["nas"]),
+            },
         )
         out = _render(statuses, config, ctx)
-        assert 'subject.user == "alice"' in out
-        assert "nbkp disks setup-auth -u alice" in out
+        assert f"nbkp disks setup-auth --host {host}" in out
+        assert "/etc/polkit-1/rules.d/50-nbkp.rules" in out
 
 
 def _warning_ssh_status() -> SshEndpointStatus:
