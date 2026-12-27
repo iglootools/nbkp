@@ -10,7 +10,7 @@ import os
 import subprocess
 import sys
 
-from tests._runtimes import Capability, Runtime
+from tests._runtimes import Capability, Runtime, SuiteDemand
 from tests._runtimes.machine.vms import start_vms
 from tests._runtimes.shared.machines.hosts import (
     count_ready_machines,
@@ -19,6 +19,11 @@ from tests._runtimes.shared.machines.hosts import (
 from tests._runtimes.shared.machines.state import PROJECT_ROOT, provisioned_machines
 from tests._runtimes.shared.machines.this_machine import set_up_this_machine
 from tests._runtimes.sizing import this_computer, vm_count
+
+_WITHOUT_EXTRAS = (
+    *("NBKP_SERVICES=no", "NBKP_ZFS=no"),
+    *("NBKP_VERACRYPT=no", "NBKP_LVM=no"),
+)
 
 
 def start_machines(vms: int | None) -> None:
@@ -33,18 +38,21 @@ def start_machines(vms: int | None) -> None:
         start_vms(vms or vm_count(this_computer(sys.platform)))
 
 
-def provide_machines(_at_most: int | None) -> int:
+def provide_machines(demand: SuiteDemand) -> int:
     """
     Return how many machines are up, starting them first unless all are.
 
     All of them, even when a suite has work for fewer: the next one may have more.
 
     Those set up by another version of this checkout's scripts are set up again.
+
+    A VM always gets the extras, since the next suite may use them. The runner gets
+    those of the one suite its job runs.
     """
     if ready := count_ready_machines():
         return ready
     if _on_runner():
-        set_up_this_machine()
+        set_up_this_machine(*(() if demand.extras else _WITHOUT_EXTRAS))
     else:
         machines = provisioned_machines()
         count = [str(len(machines))] if machines else []

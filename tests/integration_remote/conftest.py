@@ -10,7 +10,7 @@ from itertools import chain
 import pytest
 
 from nbkp.config import RemoteVolume, SshEndpoint
-from tests._runtimes import selected_runtime
+from tests._runtimes import SuiteDemand, selected_runtime
 from tests._runtimes.selected import runtime_of
 from tests._storage_fixtures import ssh_run
 from tests._zfs_helpers import ZfsDestination, ZfsPool, open_destination, open_pool
@@ -21,7 +21,7 @@ _ZFS_POOL = "nbkp-remote"
 @pytest.hookimpl(tryfirst=True)
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
     """Set what `-n auto` means here."""
-    return runtime_of(selected_runtime(config)).worker_count()
+    return runtime_of(selected_runtime(config)).worker_count(SuiteDemand())
 
 
 def pytest_configure(config: pytest.Config) -> None:
