@@ -14,9 +14,10 @@ mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
 packages=(
-    btrfs-progs cryptsetup e2fsprogs git mariadb-server polkitd postgresql rclone rsync
-    sqlite3 udisks2 udisks2-btrfs xfsprogs
+    btrfs-progs cryptsetup e2fsprogs git polkitd rsync udisks2 udisks2-btrfs xfsprogs
 )
+# NBKP_SERVICES=no where nothing backs up a database, or uses rclone.
+[ "${NBKP_SERVICES:-yes}" = yes ] && packages+=(mariadb-server postgresql rclone sqlite3)
 # NBKP_ZFS=no where the kernel has no ZFS module.
 [ "${NBKP_ZFS:-yes}" = yes ] && packages+=(zfsutils-linux)
 # Not on a machine that has them: one that was stopped may have no DNS for minutes after it

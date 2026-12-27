@@ -306,6 +306,11 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
   above ran inside it, with QEMU. Provisioning the runner itself takes about 50
   s, and the integration suite then runs in 136 s with one worker, reusing SSH
   connections.
+- **Install in CI only what the suite uses.** The end-to-end tests need no
+  database, rclone, ZFS, LVM or VeraCrypt, and say so in
+  [their conftest](../tests/e2e/conftest.py). Those are 50 MB of packages, which
+  took a runner with a slow mirror over 8 minutes on 2026-12-27. A VM gets them
+  all, since the next suite may use them.
 - **Hand out the tests one at a time, the longest first**, with
   `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
   gives a worker several tests in a row, and the three end-to-end ones then wait

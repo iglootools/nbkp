@@ -9,7 +9,7 @@ no ZFS, and the Windows drives it sees under /mnt.
 import subprocess
 from pathlib import Path
 
-from tests._runtimes import Capability, Runtime
+from tests._runtimes import Capability, Runtime, SuiteDemand
 from tests._runtimes.shared.machines.hosts import (
     count_ready_machines,
     open_machine_hosts,
@@ -30,7 +30,7 @@ class NotWslError(RuntimeError):
         )
 
 
-def _provide_distribution(_at_most: int | None) -> int:
+def _provide_distribution(_demand: SuiteDemand) -> int:
     """Set up the distribution unless it is already, and return its one worker."""
     virtualization = subprocess.run(
         ["systemd-detect-virt"],

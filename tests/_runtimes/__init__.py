@@ -88,6 +88,21 @@ class StorageHosts(Protocol):
 
 
 @dataclass(frozen=True)
+class SuiteDemand:
+    """What a suite asks of the runtime before it starts."""
+
+    tests: int | None = None
+    """How many tests it has to run at once, or None for more than any computer can."""
+
+    extras: bool = True
+    """
+    Whether it uses what only some tests do: databases, rclone, ZFS, LVM and VeraCrypt.
+
+    CI installs them for each job, and waits minutes for them when a mirror is slow.
+    """
+
+
+@dataclass(frozen=True)
 class Runtime:
     """
     What a runtime consists of, which its package defines as ``RUNTIME``.
@@ -111,16 +126,16 @@ class Runtime:
     so that a runtime cannot lose something and its tests skip without a word.
     """
 
-    provide_workers: Callable[[int | None], int]
+    provide_workers: Callable[[SuiteDemand], int]
     """
-    Returns how many workers can run, given how many the suite has work for, or None.
+    Returns how many workers can run, given what the suite asks for.
 
     A machine has one set of volumes, which allows one test at a time: a runtime whose
     workers share machines out starts those that are not up. It runs once, before the
     workers do.
     """
 
-    def worker_count(self, *, at_most: int | None = None) -> int:
-        """Return the number of workers to run, *at_most* that many."""
-        available = self.provide_workers(at_most)
-        return available if at_most is None else min(available, at_most)
+    def worker_count(self, demand: SuiteDemand) -> int:
+        """Return the number of workers to run, one per test at most."""
+        available = self.provide_workers(demand)
+        return available if demand.tests is None else min(available, demand.tests)

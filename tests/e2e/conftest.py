@@ -2,17 +2,17 @@
 
 import pytest
 
-from tests._runtimes import selected_runtime
+from tests._runtimes import SuiteDemand, selected_runtime
 from tests._runtimes.selected import runtime_of
 
 # One per test, since each starts several containers. Raise it when adding a test.
-_TESTS = 3
+_DEMAND = SuiteDemand(tests=3, extras=False)
 
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_xdist_auto_num_workers(config: pytest.Config) -> int:
     """Set what `-n auto` means here."""
-    return runtime_of(selected_runtime(config)).worker_count(at_most=_TESTS)
+    return runtime_of(selected_runtime(config)).worker_count(_DEMAND)
 
 
 def pytest_configure(config: pytest.Config) -> None:
