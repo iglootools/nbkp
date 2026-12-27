@@ -243,50 +243,50 @@ conda_deps = [
 ]
 
 [[tools.dprint]]
-version = "0.67.0"
+version = "0.67.1"
 backend = "aqua:dprint/dprint"
-specifiers = ["0.67.0"]
+specifiers = ["0.67.1"]
 
 [tools.dprint."platforms.linux-arm64"]
-checksum = "sha256:2f16097c568d9139cff55a94e95e61676a079c218db7b0a6357ea3d42f45c869"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-aarch64-unknown-linux-gnu.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680340"
+checksum = "sha256:dc0552cdc704d35a2e107ea6fcc4be29204f591186ac23db0b9c24c7c6e8addd"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-aarch64-unknown-linux-gnu.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117670"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.linux-arm64-musl"]
-checksum = "sha256:7d34c5992133d5a7f9c02081a558699bae73a845641364250889fc1a86551c2f"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-aarch64-unknown-linux-musl.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680345"
+checksum = "sha256:5a6e9839d32578c2e723d847408343ca887c6c9795c7421b39384f9fe239112c"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-aarch64-unknown-linux-musl.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117662"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.linux-x64"]
-checksum = "sha256:3139408c1a105d6f073c5be7cff6d2751ea598cbe836c8eda407ba506d9ee5d7"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-x86_64-unknown-linux-gnu.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680330"
+checksum = "sha256:86871d5d944a9bd8d8827226ccf9620aa02c8e8165f98c1e6199a301ebb6e44b"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-x86_64-unknown-linux-gnu.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117657"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.linux-x64-musl"]
-checksum = "sha256:fe61d159fcae0357d3ceb604006e2fbc18d6f202aeb9a5515427f382994ffb80"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-x86_64-unknown-linux-musl.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680343"
+checksum = "sha256:a93bcc0748dbcbed274d123bbbee415247e06a118157963e54e069588ca8bbb0"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-x86_64-unknown-linux-musl.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117673"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.macos-arm64"]
-checksum = "sha256:7694cbb6675f1dd0367f3fbf61341dc55525aaa7a0a9c2f877dac0e49e0217ac"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-aarch64-apple-darwin.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680350"
+checksum = "sha256:49ff75bcaf8060fe291b9b10cb96ccf1e1aacaaf91e3a6c532a37620b0ef3dba"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-aarch64-apple-darwin.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117663"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.macos-x64"]
-checksum = "sha256:e747bd593bad2306e41677739ed67eddb1fbc84ff46365402eaa441c63e7e96a"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-x86_64-apple-darwin.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680335"
+checksum = "sha256:21e7ff13f76fd3655713705a5dbfd188b9bc45f998a274093c4f38e774c7e1b7"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-x86_64-apple-darwin.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117659"
 provenance = "github-attestations"
 
 [tools.dprint."platforms.windows-x64"]
-checksum = "sha256:01d666b7504865ae13d6b25c8f96e088ce3a6f2c161659518bfebd83172ac139"
-url = "https://github.com/dprint/dprint/releases/download/0.67.0/dprint-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/871680334"
+checksum = "sha256:4445c286bcd014c72f2798f0a2390063caa6fbb78f49d7e54fa74b8c6f296073"
+url = "https://github.com/dprint/dprint/releases/download/0.67.1/dprint-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/dprint/dprint/releases/assets/872117677"
 provenance = "github-attestations"
 
 [[tools.github-cli]]
