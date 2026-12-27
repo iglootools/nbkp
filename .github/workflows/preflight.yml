@@ -87,12 +87,21 @@ jobs:
 
   test:
     # What to run to reproduce a failure: `mise run test-<suite> --test-runtime <runtime>`.
-    name: ${{ matrix.suite }} (${{ matrix.runtime }})
+    # For one shard of it, such as 1/3, with PYTEST_ADDOPTS='--shard 1/3' in front.
+    name: ${{ matrix.suite }} (${{ matrix.runtime }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
       fail-fast: false
       matrix:
         suite: [integration-remote, e2e]
         runtime: [docker-systemd, docker-nosystemd, machine]
+        # The runner is one storage host, so its tests run one at a time, and take twice as
+        # long as those of a Docker runtime. Three jobs take about as long as one of those.
+        exclude:
+          - { suite: integration-remote, runtime: machine }
+        include:
+          - { suite: integration-remote, runtime: machine, shard: 1/3 }
+          - { suite: integration-remote, runtime: machine, shard: 2/3 }
+          - { suite: integration-remote, runtime: machine, shard: 3/3 }
     # The runner is itself the host of the machine runtime.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -103,6 +112,7 @@ jobs:
     env:
       SUITE: ${{ matrix.suite }}
       TEST_RUNTIME: ${{ matrix.runtime }}
+      PYTEST_ADDOPTS: ${{ matrix.shard && format('--shard {0}', matrix.shard) }}
     steps: *steps
 
   # The pull-request build: ci-preflight-quick does not build (mise.md, "Give each workflow job

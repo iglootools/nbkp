@@ -64,6 +64,15 @@ def test_every_runtime_runs_in_ci() -> None:
         assert f"mise run ci-{name}" in _read_jobs(name)[name]["steps"][-1]["run"]
 
 
+def test_ci_runs_every_shard() -> None:
+    matrix = _read_jobs("preflight")["test"]["strategy"]["matrix"]
+    (left_out,) = matrix["exclude"]
+    shards = [job.pop("shard") for job in matrix["include"]]
+
+    assert shards == [f"{n}/{len(shards)}" for n in range(1, len(shards) + 1)]
+    assert all(job == left_out for job in matrix["include"])
+
+
 def _read_jobs(workflow: str) -> dict[str, Any]:
     text = (_WORKFLOWS / f"{workflow}.yml").read_text(encoding="utf-8")
     return yaml.safe_load(text)["jobs"]
