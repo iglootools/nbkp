@@ -6,10 +6,13 @@ test may need a drive. The tests of VeraCrypt are skipped where it is not
 installed.
 """
 
+import fcntl
 import plistlib
 import secrets
 import subprocess
 import sys
+import tempfile
+import time
 from collections.abc import Iterator
 from contextlib import suppress
 from dataclasses import dataclass
@@ -403,10 +406,15 @@ def _uuids(devices: list[str]) -> dict[str, str]:
 def _partition(disk: str, *names: str) -> None:
     """Give *disk* an HFS+ volume and an exFAT one, and leave neither mounted."""
     hfs, exfat = names
-    _run(
-        *("diskutil", "partitionDisk", disk, "GPT"),
-        *("JHFS+", hfs, "50%", "ExFAT", exfat, "50%"),
-    )
+    # The UUID of an exFAT volume comes from the time it is formatted. Tests that format
+    # one in the same second would get the same, and mount that of another.
+    with (Path(tempfile.gettempdir()) / "nbkp-tests-exfat.lock").open("w") as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        time.sleep(1)
+        _run(
+            *("diskutil", "partitionDisk", disk, "GPT"),
+            *("JHFS+", hfs, "50%", "ExFAT", exfat, "50%"),
+        )
     _run("diskutil", "unmountDisk", disk)
 
 
@@ -482,9 +490,9 @@ def partitioned(
 def test_volumes_that_share_an_image(partitioned: SharedImage) -> None:
     config = partitioned.config()
 
-    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (mounted, _):
+    with managed_mount(config, {}, _PASSPHRASES.__getitem__) as (mounted, seen):
         for name in partitioned.uuids:
-            assert mounted.volumes[name].path == f"/Volumes/{name}"
+            assert mounted.volumes[name].path == f"/Volumes/{name}", seen
             Path(f"/Volumes/{name}/file").write_text(name, encoding="utf-8")
         assert all(mounted for _, _, mounted in partitioned.states().values())
 
