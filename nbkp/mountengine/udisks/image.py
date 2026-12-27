@@ -41,7 +41,9 @@ image=$(readlink -f "$1") || exit 1
 for file in /sys/block/loop*/loop/backing_file; do
     [ "$(cat "$file" 2>/dev/null)" = "$image" ] || continue
     device=${file#/sys/block/}
-    echo "loop /dev/${device%%/*}"
+    device=/dev/${device%%/*}
+    echo "loop $device"
+    lsblk -lno TYPE,MOUNTPOINT "$device" 2>/dev/null | sed "s/^/holds /"
 done
 """
 
@@ -77,6 +79,10 @@ class ImageState:
     """The path of the device that has the configured UUID, ``None`` when none has."""
     has_uuid: bool = True
     """Whether the config says which UUID it holds: VeraCrypt volumes have none."""
+    in_use: bool = False
+    """Whether something in it is mounted or unlocked."""
+    mountpoints: tuple[str, ...] = ()
+    """Where what it holds is mounted."""
 
     @property
     def _holds_uuid(self) -> bool:
@@ -125,11 +131,15 @@ def read_image_state(
             stderr=result.stderr.strip(),
         )
     facts = [line.partition(" ")[::2] for line in result.stdout.splitlines()]
+    # The type of each device, then its mountpoint if it is mounted.
+    held = [value.split(maxsplit=1) for name, value in facts if name == "holds"]
     return ImageState(
         exists=("image", "") in facts,
         loops=tuple(LoopDevice(value) for name, value in facts if name == "loop"),
         uuid_device=next((value for name, value in facts if name == "uuid"), None),
         has_uuid=device_uuid is not None,
+        in_use=any(row[0] == "crypt" or len(row) > 1 for row in held),
+        mountpoints=tuple(row[1].strip() for row in held if len(row) > 1),
     )
 
 

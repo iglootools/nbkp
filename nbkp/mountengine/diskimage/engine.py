@@ -60,6 +60,7 @@ class DiskImage:
             device=attached.volume,
             closable=attached.devices[0],
             mountpoint=attached.mountpoint,
+            image_mountpoints=attached.mountpoints,
         )
 
     def open_command(self) -> list[str]:

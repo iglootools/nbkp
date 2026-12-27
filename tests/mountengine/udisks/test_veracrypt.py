@@ -200,7 +200,7 @@ class TestMount:
 def test_unmounts_locks_and_detaches_the_image() -> None:
     run = (
         FakeCommandRunner()
-        .on("sh", returns=[_ATTACHED, _DETACHED])
+        .on("sh", returns=[_ATTACHED, _ATTACHED, _DETACHED])
         .on("lsblk", returns=_UNLOCKED)
         .on("findmnt", returns=_MOUNTED)
     )

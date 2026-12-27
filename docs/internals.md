@@ -1022,6 +1022,18 @@ attaching it is a step of its own:
 | Attached, unlocked, not mounted | unmount | unmount, lock and detach | leave |
 | Mounted | leave | unmount, lock and detach | leave |
 
+Whatever the policy, an image is detached only once nothing in it is mounted or
+unlocked. Volumes can share an image, and the user may have mounted something in
+it too:
+
+- **The first volume nbkp mounts attaches the image, and the last one it
+  unmounts detaches it.** The others are reported with `image-in-use`, or say
+  that the image was left attached.
+- **What counts as found is the image before the first of its volumes.** The
+  others find it attached, but by nbkp itself (`found_with_image`).
+- **On macOS this protects the other volumes:** ejecting an image unmounts all
+  that it holds.
+
 **Why the state, not the actions:** an action's outcome can be unknown. Ctrl-C
 can land between the unlock and its answer, and a connection can drop during it.
 The state recorded before the unlock stays right in both cases. A step done

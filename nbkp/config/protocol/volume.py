@@ -1,5 +1,6 @@
 """The config models of a local or remote volume, its mount and encryption."""
 
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -466,6 +467,28 @@ def _validate_path_requirement(volume: LocalVolume | RemoteVolume) -> None:
 
 
 Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]
+
+
+@dataclass(frozen=True)
+class ImageLocation:
+    """Where a disk image is: the volumes of one share it, and so its attachment."""
+
+    ssh_endpoint: str | None
+    """The host it is on, ``None`` for this one."""
+    path: str
+
+
+def image_location(volume: Volume) -> ImageLocation | None:
+    """Return the disk image *volume* is in, ``None`` for one that is not in any."""
+    image = image_of(volume.mount) if volume.mount is not None else None
+    return (
+        ImageLocation(
+            volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None,
+            image,
+        )
+        if image is not None
+        else None
+    )
 
 
 def join_subdir(base: str, subdir: str | None) -> str:

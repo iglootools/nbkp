@@ -31,7 +31,7 @@ from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
-from nbkp.mountengine.restore import FoundState, UmountGoal
+from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
 from nbkp.mountengine.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -118,6 +118,8 @@ class TargetState:
     closable: str | None = None
     """What is locked or detached again, once open."""
     mountpoint: str | None = None
+    image_mountpoints: tuple[str, ...] = ()
+    """Where all that its disk image holds is mounted, this volume included."""
 
     @property
     def open(self) -> bool:
@@ -135,6 +137,8 @@ class AttachedImage:
     volume: str
     """The device that ``diskutil`` mounts and unmounts."""
     mountpoint: str | None
+    mountpoints: tuple[str, ...]
+    """Where all it holds is mounted."""
 
 
 class MacosTarget(Protocol):
@@ -251,6 +255,7 @@ def _attached_image(path: str, entities: list[dict[str, Any]]) -> AttachedImage:
         devices=tuple(e["dev-entry"] for e in entities),
         volume=volume["dev-entry"],
         mountpoint=volume.get("mount-point") or None,
+        mountpoints=tuple(e["mount-point"] for e in entities if e.get("mount-point")),
     )
 
 
@@ -601,6 +606,9 @@ class MacosEngine:
             if self.encrypted
             else (goal.detach, LifecycleStep.DETACH, UmountFailureKind.DETACH_FAILED)
         )
+        # Detaching the image would unmount the others too.
+        if wanted and any(m != state.mountpoint for m in state.image_mountpoints):
+            return replace(done, kept=KeepReason.IMAGE_IN_USE)
         close_failure = (
             self._close(state.closable, step, limited)
             if wanted and state.closable is not None
@@ -682,6 +690,7 @@ class MacosEngine:
             unlocked=state.unlocked,
             mounted=state.mounted,
             effective_path=state.effective_path,
+            image_mountpoints=state.image_mountpoints,
             mount_failure_reason=state.mount_failure_reason,
         )
 
@@ -696,6 +705,7 @@ class MacosEngine:
             unlocked=state.unlocked,
             mounted=state.mountpoint is not None,
             effective_path=state.mountpoint,
+            image_mountpoints=state.image_mountpoints,
             mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE
             if _elsewhere(volume, state.mountpoint)
             else MountFailureKind.PASSPHRASE_ID_MISSING

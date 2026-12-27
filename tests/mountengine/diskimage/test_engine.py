@@ -247,6 +247,15 @@ class TestUmount:
         assert umount(_volume(), mac, goal).success
         assert mac.commands.commands == []
 
+    def test_does_not_eject_an_image_another_volume_uses(self) -> None:
+        own = {**_VOLUME, "mount-point": "/Volumes/docs"}
+        other = {"dev-entry": "/dev/disk4s3", "mount-point": "/Volumes/photos"}
+        image = {"image-path": _IMAGE, "system-entities": [_DISK, own, other]}
+        mac = _mac(plist({"images": [image]}))
+
+        assert umount(_volume(), mac).kept == KeepReason.IMAGE_IN_USE
+        assert mac.changes() == [_UNMOUNT]
+
     def test_does_nothing_to_a_detached_one(self) -> None:
         mac = _mac(_DETACHED)
 

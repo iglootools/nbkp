@@ -72,6 +72,8 @@ class MountCapabilities(BaseModel):
     mounted: bool | None = None
     cleartext_device: str | None = None
     effective_path: str | None = None
+    image_mountpoints: tuple[str, ...] = ()
+    """Where all that the disk image holds is mounted, this volume included."""
     mount_failure_reason: MountFailureKind | None = None
     """Why the lifecycle step failed, when it failed for a known cause.
     Used by preflight to upgrade the generic VOLUME_NOT_MOUNTED to a more

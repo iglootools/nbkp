@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from nbkp.config import Config, UmountPolicy
+from nbkp.config import Config, UmountPolicy, image_location
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -42,7 +42,12 @@ from nbkp.mountengine.observation import (
     apply_effective_paths,
     build_mount_observations,
 )
-from nbkp.mountengine.restore import FoundState, UmountGoals, plan_umount
+from nbkp.mountengine.restore import (
+    FoundState,
+    UmountGoals,
+    found_with_image,
+    plan_umount,
+)
 from nbkp.mountengine.results import MountResult, UmountResult
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -333,12 +338,29 @@ def managed_mount(
 def _umount_goals(
     config: Config,
     override: UmountPolicy | None,
-    found: Mapping[str, FoundState],
+    found: dict[str, FoundState],
 ) -> UmountGoals:
+    before = _states_before_nbkp(config, found)
     return {
-        slug: plan_umount(override or volume.mount.umount, found.get(slug))
+        slug: plan_umount(override or volume.mount.umount, before.get(slug))
         for slug, volume in config.volumes.items()
         if volume.mount is not None
+    }
+
+
+def _states_before_nbkp(
+    config: Config,
+    found: dict[str, FoundState],
+) -> dict[str, FoundState]:
+    """Return how each volume was before nbkp attached an image that others share."""
+    image_by_slug = {slug: image_location(config.volumes[slug]) for slug in found}
+    # In the order they were found, and the first one tells how the image was.
+    first_by_image = {image_by_slug[slug]: found[slug] for slug in reversed(found)}
+    return {
+        slug: found_with_image(state, first_by_image[image])
+        if (image := image_by_slug[slug]) is not None
+        else state
+        for slug, state in found.items()
     }
 
 

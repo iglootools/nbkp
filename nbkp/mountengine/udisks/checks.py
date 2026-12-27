@@ -253,6 +253,7 @@ class _RuntimeState:
     cleartext_device: str | None
     effective_path: str | None
     attached: bool | None = None
+    image_mountpoints: tuple[str, ...] = ()
     failure_reason: MountFailureKind | None = None
     """Why mounting would fail, when the state says so already."""
 
@@ -288,6 +289,7 @@ def _probe_image_state(
                 run=run,
             ),
             attached=True,
+            image_mountpoints=state.mountpoints,
         )
     else:
         return _RuntimeState(
@@ -297,6 +299,7 @@ def _probe_image_state(
             cleartext_device=None,
             effective_path=None,
             attached=bool(state.loops),
+            image_mountpoints=state.mountpoints,
             failure_reason=(
                 MountFailureKind.IMAGE_MISMATCH
                 if state.kind is ImageStateKind.MISMATCHED
@@ -456,6 +459,7 @@ def check_mount_capabilities(
         mounted=state.mounted,
         cleartext_device=state.cleartext_device,
         effective_path=state.effective_path,
+        image_mountpoints=state.image_mountpoints,
         mount_failure_reason=state.failure_reason,
     )
 

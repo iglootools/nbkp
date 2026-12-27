@@ -5,7 +5,12 @@ import subprocess
 import pytest
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
-from nbkp.mountengine.restore import UMOUNT_AND_LOCK, FoundState, UmountGoal
+from nbkp.mountengine.restore import (
+    UMOUNT_AND_LOCK,
+    FoundState,
+    KeepReason,
+    UmountGoal,
+)
 from nbkp.mountengine.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -244,7 +249,7 @@ class TestMount:
 class TestUmount:
     def test_detaches_last(self) -> None:
         run = (
-            _host(_ATTACHED, _DETACHED)
+            _host(_ATTACHED, _ATTACHED, _DETACHED)
             .on("lsblk", returns=_LUKS_UNLOCKED)
             .on("findmnt", returns=_MOUNTED)
         )
@@ -285,7 +290,7 @@ class TestUmount:
         assert _udisks_steps(run) == []
 
     def test_only_the_image_is_detached_when_a_copy_has_the_uuid(self) -> None:
-        run = _host(_BOTH_ATTACHED, _COPY_ATTACHED)
+        run = _host(_BOTH_ATTACHED, _BOTH_ATTACHED, _COPY_ATTACHED)
         assert _umount(run).success
         assert [c[3] for c in run.commands_starting_with("udisksctl")] == [_LOOP]
 
@@ -300,7 +305,7 @@ class TestUmount:
         )
 
     def test_an_image_detached_meanwhile_is_a_success(self) -> None:
-        run = _host(_ATTACHED, _DETACHED).on(
+        run = _host(_ATTACHED, _ATTACHED, _DETACHED).on(
             "udisksctl",
             "loop-delete",
             returns=completed(1, stderr="No such device or address"),
@@ -315,7 +320,18 @@ class TestUmount:
         )
         result = _umount(run)
         assert result.failure_reason is UmountFailureKind.NOT_AUTHORIZED
-        assert len(run.commands_starting_with("sh")) == 2
+        assert len(run.commands_starting_with("sh")) == 3
+
+    @pytest.mark.parametrize("held", ["part /run/media/me/my photos", "crypt"])
+    def test_an_image_another_volume_uses_is_left_attached(self, held: str) -> None:
+        in_use = completed(0, f"{_ATTACHED.stdout}holds loop\nholds {held}\n")
+        run = _host(_ATTACHED, in_use)
+        assert _umount(run) == UmountResult(
+            "docs",
+            success=True,
+            kept=KeepReason.IMAGE_IN_USE,
+        )
+        assert _udisks_steps(run) == []
 
 
 class TestCheck:
@@ -345,6 +361,19 @@ class TestCheck:
         assert (caps.device_present, caps.attached) == (present, attached)
         assert (caps.unlocked, caps.mounted) == (False, False)
         assert caps.mount_failure_reason is reason
+
+    def test_says_what_else_is_mounted_from_the_image(self) -> None:
+        mounts = "holds loop\nholds part /mnt/a\nholds crypt /mnt/my photos\n"
+        caps = check_mount_capabilities(
+            _volume(path=None),
+            _mount_config(),
+            None,
+            {},
+            run=_host(completed(0, f"{_ATTACHED.stdout}{mounts}"))
+            .on("lsblk", returns=_LUKS_LOCKED)
+            .on("findmnt", returns=_NOT_MOUNTED),
+        )
+        assert caps.image_mountpoints == ("/mnt/a", "/mnt/my photos")
 
     def test_an_attached_image_is_read_as_a_drive_is(self) -> None:
         run = (

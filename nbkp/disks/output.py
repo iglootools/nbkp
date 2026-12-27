@@ -336,6 +336,8 @@ def _keep_reason_text(reason: KeepReason) -> str:
             return "left unlocked, as it was before"
         case KeepReason.FOUND_ATTACHED:
             return "disk image left attached, as it was before"
+        case KeepReason.IMAGE_IN_USE:
+            return "disk image left attached: something else in it is in use"
         case KeepReason.UMOUNT_NEVER:
             return "left mounted: its umount policy is never"
         case KeepReason.NOT_TOUCHED:

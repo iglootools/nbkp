@@ -11,7 +11,14 @@ import enum
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from nbkp.config import Config, MountConfig, Volume, image_of
+from nbkp.config import (
+    Config,
+    ImageLocation,
+    MountConfig,
+    Volume,
+    image_location,
+    image_of,
+)
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
@@ -103,9 +110,20 @@ class VolumePlan:
         return self.reason is not None and self.reason.kind in PROBE_FAILURES
 
 
+@dataclass(frozen=True)
+class _EarlierSteps:
+    """What the plan has already done to the disk image a volume is in."""
+
+    opened: bool = False
+    """Whether it attached the image."""
+    unmounted: frozenset[str] = frozenset()
+    """The mountpoints of the volumes in it that it unmounted."""
+
+
 def _mount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
+    earlier: _EarlierSteps,
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     match (caps.device_present, caps.mounted):
         case (False, _):
@@ -125,28 +143,43 @@ def _mount_actions(
             return (), PlanReason(PlanReasonKind.PASSPHRASE_ID_MISSING)
         case _:
             return (
-                *((MountAction.ATTACH,) if caps.attached is False else ()),
+                *(
+                    (MountAction.ATTACH,)
+                    if caps.attached is False and not earlier.opened
+                    else ()
+                ),
                 *(
                     (MountAction.UNLOCK,)
-                    if engine_of(mount).encrypted and caps.unlocked is not True
+                    if engine_of(mount).encrypted
+                    and caps.unlocked is not True
+                    and not (earlier.opened and _unlocks_by_attaching(mount, caps))
                     else ()
                 ),
                 MountAction.MOUNT,
             ), None
 
 
+def _unlocks_by_attaching(mount: MountConfig, caps: MountCapabilities) -> bool:
+    """Return whether unlocking the volume attaches its image, and locking detaches."""
+    return image_of(mount) is not None and caps.attached is None
+
+
 def _umount_actions(
     mount: MountConfig,
     caps: MountCapabilities,
+    earlier: _EarlierSteps,
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
+    others = set(caps.image_mountpoints) - {caps.effective_path} - earlier.unmounted
     actions = (
         *([MountAction.UNMOUNT] if caps.mounted is True else []),
         *(
             [MountAction.LOCK]
-            if engine_of(mount).encrypted and caps.unlocked is True
+            if engine_of(mount).encrypted
+            and caps.unlocked is True
+            and not (others and _unlocks_by_attaching(mount, caps))
             else []
         ),
-        *([MountAction.DETACH] if caps.attached is True else []),
+        *([MountAction.DETACH] if caps.attached is True and not others else []),
     )
     return actions, (None if actions else PlanReason(PlanReasonKind.NOT_MOUNTED))
 
@@ -158,18 +191,29 @@ def _plan_one(
     *,
     mounting: bool,
     probe: MountProbeFn,
-) -> VolumePlan:
+    earlier: _EarlierSteps,
+) -> tuple[VolumePlan, _EarlierSteps]:
+    """Return the plan of one volume, and what is then done to its image."""
     try:
         caps = probe(volume, mount, resolved)
     except ssh_connection_errors() as e:
-        return VolumePlan(volume.slug, (), _probe_error_reason(volume, e))
+        return VolumePlan(volume.slug, (), _probe_error_reason(volume, e)), earlier
     if _state_unknown(mount, caps):
-        return VolumePlan(volume.slug, (), PlanReason(PlanReasonKind.STATE_UNKNOWN))
-    else:
-        actions, reason = (
-            _mount_actions(mount, caps) if mounting else _umount_actions(mount, caps)
-        )
-        return VolumePlan(volume.slug, actions, reason)
+        unknown = PlanReason(PlanReasonKind.STATE_UNKNOWN)
+        return VolumePlan(volume.slug, (), unknown), earlier
+    actions, reason = (
+        _mount_actions(mount, caps, earlier)
+        if mounting
+        else _umount_actions(mount, caps, earlier)
+    )
+    path = caps.effective_path
+    return VolumePlan(volume.slug, actions, reason), _EarlierSteps(
+        opened=earlier.opened
+        or MountAction.ATTACH in actions
+        or (MountAction.UNLOCK in actions and _unlocks_by_attaching(mount, caps)),
+        unmounted=earlier.unmounted
+        | ({path} if MountAction.UNMOUNT in actions and path is not None else set()),
+    )
 
 
 def _probe_error_reason(volume: Volume, error: BaseException) -> PlanReason:
@@ -206,15 +250,32 @@ def plan_lifecycle(
     probe: MountProbeFn = check_mount_status,
 ) -> list[VolumePlan]:
     """Plan mount (``mounting=True``) or umount steps for mount-managed volumes."""
-    return [
-        _plan_one(vol, mount, resolved, mounting=mounting, probe=probe)
-        for _slug, vol, mount in lifecycle_volumes(
-            config,
+    plans: list[VolumePlan] = []
+    earlier_by_image: dict[ImageLocation, _EarlierSteps] = {}
+    # A loop: each plan depends on what the ones before did to the image they share.
+    for _slug, volume, mount in lifecycle_volumes(
+        config,
+        resolved,
+        names,
+        mounting=mounting,
+    ):
+        image = image_location(volume)
+        plan, steps = _plan_one(
+            volume,
+            mount,
             resolved,
-            names,
             mounting=mounting,
+            probe=probe,
+            earlier=(
+                earlier_by_image.get(image, _EarlierSteps())
+                if image is not None
+                else _EarlierSteps()
+            ),
         )
-    ]
+        plans.append(plan)
+        if image is not None:
+            earlier_by_image[image] = steps
+    return plans
 
 
 def plan_incomplete(plans: Sequence[VolumePlan]) -> bool:
