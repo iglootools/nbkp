@@ -52,6 +52,12 @@ from tests._runtimes.capabilities import (
 )
 from tests._runtimes.not_run import LACKING, count_lacking, format_not_run
 from tests._runtimes.selected import runtime_of
+from tests._runtimes.shards import (
+    InvalidShardError,
+    add_shard_option,
+    parse_shard,
+    tests_in_shard,
+)
 
 
 def assert_sentinels_after_sync(
@@ -128,6 +134,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     """Add the options that decide what runs, and on which runtime."""
     add_runtime_option(parser)
     add_beside_volumes_option(parser)
+    add_shard_option(parser)
 
 
 def pytest_collection_modifyitems(
@@ -144,6 +151,27 @@ def pytest_collection_modifyitems(
         if beside_volumes or not needs & LOCAL_VOLUMES:
             lacking = missing(needs, runtime)
             item.user_properties.extend((LACKING, need.value) for need in lacking)
+    _leave_out(left_out, config, items)
+    if (shard := config.getoption("--shard")) is not None:
+        _leave_out(_outside(shard, items), config, items)
+
+
+def _outside(shard: str, items: list[pytest.Item]) -> list[pytest.Item]:
+    """Return the tests that other shards run."""
+    slow = [item for item in items if item.get_closest_marker("slow") is not None]
+    quick = [item for item in items if item.get_closest_marker("slow") is None]
+    try:
+        inside = set(tests_in_shard(slow, quick, parse_shard(shard)))
+    except InvalidShardError as error:
+        raise pytest.UsageError(str(error)) from error
+    return [item for item in items if item not in inside]
+
+
+def _leave_out(
+    left_out: list[pytest.Item],
+    config: pytest.Config,
+    items: list[pytest.Item],
+) -> None:
     if left_out:
         config.hook.pytest_deselected(items=left_out)
         items[:] = [item for item in items if item not in left_out]

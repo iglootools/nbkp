@@ -86,8 +86,14 @@ mise run test-e2e --test-runtime machine              # one suite
 | Its files, in [tests/_runtimes/](../tests/_runtimes/) | `docker_systemd/`, which runs [the demo's containers](../nbkp/remote/testkit/) | `docker_nosystemd/` | `machine/`, and `shared/machines/` | `wsl2/`, and `shared/machines/` |
 
 **To reproduce a CI failure**, run its suite with the runtime its job names:
-`integration-remote (machine)` is
-`mise run test-integration-remote --test-runtime machine`.
+`integration-remote (docker-systemd)` is
+`mise run test-integration-remote --test-runtime docker-systemd`. A job whose
+name ends with a shard, such as `integration-remote (machine, 1/3)`, runs a
+third of the tests:
+
+```sh
+PYTEST_ADDOPTS='--shard 1/3' mise run test-integration-remote --test-runtime machine
+```
 
 **The Docker engine is not a runtime.** The `docker` command's current context
 decides whether Docker Desktop, Colima or another engine runs the containers
@@ -311,6 +317,11 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
   [their conftest](../tests/e2e/conftest.py). Those are 50 MB of packages, which
   took a runner with a slow mirror over 8 minutes on 2026-12-27. A VM gets them
   all, since the next suite may use them.
+- **Split the integration suite between three jobs in CI**, since the runner
+  runs one test at a time. Each job sets up its own runner. The slow tests are
+  dealt out apart from the others: from the durations of two runs on 2026-12-27,
+  the shards take 141, 129 and 132 s, and 117, 116 and 118 s. With four, the
+  Docker jobs would be the ones to wait for.
 - **Hand out the tests one at a time, the longest first**, with
   `--maxschedchunk 1` and the end-to-end suite in front. By default pytest-xdist
   gives a worker several tests in a row, and the three end-to-end ones then wait

@@ -22,7 +22,7 @@ a `ci-*` task or a shared workflow from
 
 | Workflow | Runs on | What it runs |
 |---|---|---|
-| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
+| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md), split between three jobs where [one would take too long](test-runtimes.md#how-many-workers); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
 | `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `mise run ci-test-integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
 | `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `mise run ci-test-wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
@@ -37,7 +37,7 @@ How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
 [Releasing and Publishing](releasing-and-publishing.md#release-process).
 
 The `main` ruleset requires the `preflight` job to pass before a pull request
-merges ([GitHub Config](#github-config)); since it waits on the other five jobs,
+merges ([GitHub Config](#github-config)); since it waits on every other job,
 they all gate the merge.
 
 ### The macOS tests
