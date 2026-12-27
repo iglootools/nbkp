@@ -69,7 +69,7 @@ def setup_auth_cmd(
             metavar="HOST=USER",
             help=(
                 "System user the polkit rule of a host authorizes, such as"
-                " `nas=backup`. Repeat it for other hosts. Default: the user nbkp is"
+                " `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is"
                 " on the host, which is that of the SSH endpoint, or the current user"
             ),
         ),
@@ -216,7 +216,7 @@ def _parse_user(value: str) -> tuple[str, str]:
     """Return the host and the user of a ``--user`` value."""
     host, _, user = value.partition("=")
     if not host or not user:
-        message = f"'{value}' is not HOST=USER, such as nas=backup"
+        message = f"'{value}' is not HOST=USER, such as nas=nbkp"
         raise typer.BadParameter(message, param_hint="--user")
     return host, user
 

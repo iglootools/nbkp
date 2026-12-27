@@ -260,7 +260,7 @@ $ nbkp disks setup-auth [OPTIONS]
 
 * `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required to save a script to a file when the volumes are on several hosts
-* `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=backup`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
+* `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
 * `--script`: Print a shell script that sets up each host
 * `--upload`: Upload that script to dpaste.com, and print a command for each host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user

@@ -524,7 +524,7 @@ nbkp takes rclone's configuration as it is. Then its secrets may be in clear tex
 services:
   app-db:
     type: postgresql
-    user: backup
+    user: nbkp
     credential-id: app-db
 ```
 
