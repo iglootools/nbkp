@@ -573,6 +573,7 @@ def _mount_drive(
                 volume,
                 mountable,
                 resolved_endpoints,
+                encrypted=mount_config.encryption is not None,
                 on_found=on_found,
                 run=run,
                 sleep=sleep,
@@ -595,55 +596,55 @@ def _resolve_device_to_mount(
 
     Returns a failed ``MountResult`` when the device cannot be produced.
     """
-    match mount_config.encryption:
-        case None:
-            return device
-        case encryption:
-            existing = find_cleartext_device(
-                volume,
-                encryption,
-                device,
-                resolved_endpoints,
-                run=run,
+    encryption = mount_config.encryption
+    logical_volume = LogicalVolumeDevice.of(mount_config)
+    opened = (
+        find_cleartext_device(volume, encryption, device, resolved_endpoints, run=run)
+        if encryption is not None
+        else device
+    )
+    if logical_volume is not None:
+        # Before unlocking: without the module, nothing could lock it again.
+        enabled = run(build_enable_lvm_command(), volume, resolved_endpoints)
+        if enabled.returncode != 0:
+            return _activation_failure(
+                volume.slug,
+                enabled,
+                unlocked=opened is not None if encryption is not None else None,
             )
-            logical_volume = LogicalVolumeDevice.of(mount_config)
-            if logical_volume is not None:
-                # Before unlocking: without the module, nothing could lock it again.
-                enabled = run(build_enable_lvm_command(), volume, resolved_endpoints)
-                if enabled.returncode != 0:
-                    return _activation_failure(
-                        volume.slug,
-                        enabled,
-                        unlocked=existing is not None,
-                    )
-            if existing is None:
-                on_found(FoundState(unlocked=False, mounted=False))
-                existing = _unlock(
-                    volume,
-                    encryption,
-                    device,
-                    resolved_endpoints,
-                    passphrase_fn=passphrase_fn,
-                    run=run,
-                    sleep=sleep,
-                )
-            if logical_volume is None or isinstance(existing, MountResult):
-                return existing
-            return _activate(
-                volume,
-                device,
-                logical_volume,
-                resolved_endpoints,
-                run=run,
-                sleep=sleep,
-            )
+    if encryption is not None and opened is None:
+        on_found(FoundState(unlocked=False, mounted=False))
+        opened = _unlock(
+            volume,
+            encryption,
+            device,
+            resolved_endpoints,
+            passphrase_fn=passphrase_fn,
+            run=run,
+            sleep=sleep,
+        )
+    if isinstance(opened, MountResult):
+        return opened
+    return (
+        _activate(
+            volume,
+            device,
+            logical_volume,
+            resolved_endpoints,
+            encrypted=encryption is not None,
+            run=run,
+            sleep=sleep,
+        )
+        if logical_volume is not None
+        else opened or device
+    )
 
 
 def _activation_failure(
     slug: str,
     result: subprocess.CompletedProcess[str],
     *,
-    unlocked: bool,
+    unlocked: bool | None,
 ) -> MountResult:
     reason, failure = _classify_udisks_failure(
         result,
@@ -667,13 +668,14 @@ def _activate(
     logical_volume: LogicalVolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    encrypted: bool,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> LogicalVolumeDevice | MountResult:
     """
-    Return *logical_volume* once it is active in the unlocked *device*.
+    Return *logical_volume* once it is active in *device*, unlocked if *encrypted*.
 
-    Most hosts activate it on their own soon after the unlock. Asking for it as well
+    Most hosts activate it on their own soon after it appears. Asking for it as well
     waits for that, and covers the others.
     """
     container = read_lvm_container(volume, device, resolved_endpoints, run=run)
@@ -690,7 +692,8 @@ def _activate(
     container = read_lvm_container(volume, device, resolved_endpoints, run=run)
     if logical_volume in container.logical_volumes:
         return logical_volume
-    failed = _activation_failure(volume.slug, result, unlocked=True)
+    unlocked = True if encrypted else None
+    failed = _activation_failure(volume.slug, result, unlocked=unlocked)
     return (
         replace(
             failed,
@@ -827,21 +830,17 @@ def _mount_device(
     device: MountableDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    encrypted: bool,
     on_found: Callable[[FoundState], None],
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> MountResult:
-    cleartext = (
-        device.path
-        if isinstance(device, (CleartextDevice, LogicalVolumeDevice))
-        else None
-    )
     present = MountResult(
         volume_slug=volume.slug,
         success=True,
         device_present=True,
-        unlocked=True if cleartext is not None else None,
-        cleartext_device=cleartext,
+        unlocked=True if encrypted else None,
+        cleartext_device=device.path if encrypted else None,
     )
     existing = find_mountpoint(volume, device, resolved_endpoints, run=run)
     # After an unlock, this is the second call, which does not count.
@@ -1126,15 +1125,22 @@ def _umount_drive(
                 failure=failure,
             )
 
-    if goal.lock and logical_volume is not None and container is not None:
-        return _lock_lvm_container(
-            volume,
-            device,
-            logical_volume,
-            container,
-            resolved_endpoints,
-            run=run,
-            sleep=sleep,
+    if logical_volume is not None and container is not None:
+        encrypted = mount_config.encryption is not None
+        return (
+            _close_lvm(
+                volume,
+                device,
+                logical_volume,
+                container,
+                resolved_endpoints,
+                encrypted=encrypted,
+                run=run,
+                sleep=sleep,
+            )
+            # Without encryption, it is the disk image that they keep open.
+            if (goal.lock if encrypted else goal.detach)
+            else None
         )
     # For an encrypted volume, that device is the cleartext mapper, which only
     # exists while the container is unlocked.
@@ -1164,30 +1170,29 @@ def _umount_drive(
     return None
 
 
-def _lock_lvm_container(
+def _close_lvm(
     volume: Volume,
     device: VolumeDevice,
     logical_volume: LogicalVolumeDevice,
     container: LvmContainer,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    encrypted: bool,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> UmountResult | None:
     """
-    Lock *device* unless another volume in it is mounted.
+    Release *device* unless another volume in it is mounted, and lock it if *encrypted*.
 
     Its logical volumes keep it open, all of them, whoever activated them: each is
     deactivated first. *container* is the state before *logical_volume* was unmounted.
     """
-    if not container.unlocked:
+    if encrypted and not container.unlocked:
         return None
     if container.in_use_besides(logical_volume):
-        return UmountResult(
-            volume_slug=volume.slug,
-            success=True,
-            kept=KeepReason.CONTAINER_IN_USE,
-        )
+        # Without encryption, it is the disk image that stays attached.
+        kept = KeepReason.CONTAINER_IN_USE if encrypted else KeepReason.IMAGE_IN_USE
+        return UmountResult(volume_slug=volume.slug, success=True, kept=kept)
     act = partial(
         run_udisks,
         volume=volume,
@@ -1204,14 +1209,15 @@ def _lock_lvm_container(
             *(build_deactivate_command(lv) for lv in active),
         )
     ]
-    locked = act(build_lock_command(device))
-    if locked.returncode == 0:
-        return None
-    # Locking then only says that the device is busy.
     refused = next((r for r in deactivated if r.returncode != 0), None)
+    locked = act(build_lock_command(device)) if encrypted else None
+    # Locking a device that is still in use only says that it is busy.
+    failed = refused or locked
+    if failed is None or (locked is not None and locked.returncode == 0):
+        return None
     reason, failure = _classify_udisks_failure(
-        refused or locked,
-        UmountFailureKind.LOCK_FAILED,
+        failed,
+        UmountFailureKind.LOCK_FAILED if encrypted else UmountFailureKind.DETACH_FAILED,
         LifecycleStep.DEACTIVATE if refused is not None else LifecycleStep.LOCK,
     )
     return UmountResult(

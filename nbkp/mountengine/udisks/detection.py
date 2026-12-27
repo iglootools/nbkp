@@ -225,9 +225,10 @@ def _lsblk_rows(
 
 @dataclass(frozen=True)
 class LvmContainer:
-    """The state of a LUKS container that holds LVM."""
+    """The state of a device that holds LVM, encrypted or not."""
 
     unlocked: bool
+    """``False`` also when it is not encrypted."""
     logical_volumes: tuple[LogicalVolumeDevice, ...] = ()
     """The active ones, each after those it is made of."""
     mountpoints: Mapping[str, str] = field(default_factory=dict[str, str])
@@ -246,7 +247,7 @@ def read_lvm_container(
     run: VolumeCommandRunner,
 ) -> LvmContainer:
     """
-    Return the state of the LUKS container *device* and of the LVM in it.
+    Return the state of *device* and of the LVM in it.
 
     Raises :class:`DeviceProbeError` as :func:`discover_cleartext_device` does.
     """
@@ -309,13 +310,13 @@ def device_to_mount(
     """
     logical_volume = LogicalVolumeDevice.of(mount_config)
     match mount_config.encryption:
-        case None:
-            return device
         case _ if logical_volume is not None:
             container = read_lvm_container(volume, device, resolved_endpoints, run=run)
             return (
                 logical_volume if logical_volume in container.logical_volumes else None
             )
+        case None:
+            return device
         case encryption:
             return find_cleartext_device(
                 volume,

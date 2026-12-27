@@ -119,7 +119,7 @@ class _EarlierSteps:
     """What the plan has already done to the place that holds a volume, and others."""
 
     opened: bool = False
-    """Whether it attached the disk image, or unlocked the LUKS container."""
+    """Whether it attached the disk image, or unlocked the encrypted volume."""
     unmounted: frozenset[str] = frozenset()
     """The mountpoints of the volumes in it that it unmounted."""
 

@@ -134,7 +134,8 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
-            " Required, except for VeraCrypt volumes, which have none."
+            " Required, except for VeraCrypt volumes and for LVM in a disk image"
+            " without encryption, which have none."
         ),
     )
     partition_uuid: str | None = Field(
@@ -143,7 +144,8 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "UUID of the partition that is a VeraCrypt volume (from"
             " ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`."
-            " For VeraCrypt volumes only."
+            " Also of the one that holds LVM in an image without encryption."
+            " For these only."
         ),
     )
     image: str | None = Field(
@@ -166,8 +168,8 @@ class UdisksMountConfig(BaseMountConfig):
         pattern=_LOGICAL_VOLUME_PATTERN,
         description=(
             "The LVM logical volume to mount, as `<volume group>/<logical volume>`,"
-            " when the LUKS container holds LVM. Several volumes can name the same"
-            " container, each with its own."
+            " when the encrypted volume or the disk image holds LVM. Several volumes"
+            " can name the same one, each with its own logical volume."
         ),
     )
 
@@ -194,22 +196,19 @@ class UdisksMountConfig(BaseMountConfig):
                 located = self.image is not None or self.partition_uuid is not None
                 if self.device_uuid is not None or not located:
                     raise config_error(ConfigValidationErrorKind.VERACRYPT_LOCATION)
+            case UdisksMountConfig(encryption=None, logical_volume=str()):
+                # LVM on a drive without encryption needs nothing of nbkp: the
+                # filesystem is found by its UUID.
+                if self.device_uuid is not None or self.image is None:
+                    raise config_error(
+                        ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
+                    )
             case UdisksMountConfig(device_uuid=None):
                 raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(partition_uuid=str()):
                 raise config_error(ConfigValidationErrorKind.PARTITION_UUID_UNUSED)
             case _:
                 pass
-        return self
-
-    @model_validator(mode="after")
-    def _require_luks_around_lvm(self) -> Self:
-        # What is not in a container is found by the UUID of its filesystem.
-        if self.logical_volume is not None and not isinstance(
-            self.encryption,
-            LuksEncryptionConfig,
-        ):
-            raise config_error(ConfigValidationErrorKind.LOGICAL_VOLUME_NEEDS_LUKS)
         return self
 
     @property
@@ -532,14 +531,15 @@ class ImageLocation:
 @dataclass(frozen=True)
 class ContainerLocation:
     """
-    Where a LUKS container that holds LVM is.
+    Where an encrypted volume that holds several others is.
 
-    The volumes of one share it, and so its unlocking.
+    Those share it, and so its unlocking.
     """
 
     ssh_endpoint: str | None
     """The host it is on, ``None`` for this one."""
-    uuid: str
+    device: str
+    """What the config finds it by: a UUID, or the path of its disk image."""
 
 
 def volume_uuid_of(mount: MountConfig) -> str | None:
@@ -558,10 +558,12 @@ def image_location(volume: Volume) -> ImageLocation | None:
 
 
 def container_location(volume: Volume) -> ContainerLocation | None:
-    """Return the LUKS container whose LVM *volume* is in, ``None`` without any."""
+    """Return the encrypted volume whose LVM *volume* is in, ``None`` without any."""
     match volume.mount:
-        case UdisksMountConfig(logical_volume=str(), device_uuid=str() as uuid):
-            return ContainerLocation(_endpoint_of(volume), uuid.lower())
+        case UdisksMountConfig(logical_volume=str(), encryption=e) as mount if e:
+            uuid = mount.device_uuid or mount.partition_uuid
+            device = uuid.lower() if uuid is not None else mount.image
+            return ContainerLocation(_endpoint_of(volume), device or "")
         case _:
             return None
 

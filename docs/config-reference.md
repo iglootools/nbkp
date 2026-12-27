@@ -150,11 +150,11 @@ On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracryp
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
-| `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). Required, except for VeraCrypt volumes, which have none. |
-| `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. For VeraCrypt volumes only. |
+| `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). Required, except for VeraCrypt volumes and for LVM in a disk image without encryption, which have none. |
+| `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. Also of the one that holds LVM in an image without encryption. For these only. |
 | `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, or of what one of its partitions does. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
-| `logical-volume` | string | `null` | The LVM logical volume to mount, as `<volume group>/<logical volume>`, when the LUKS container holds LVM. Several volumes can name the same container, each with its own. |
+| `logical-volume` | string | `null` | The LVM logical volume to mount, as `<volume group>/<logical volume>`, when the encrypted volume or the disk image holds LVM. Several volumes can name the same one, each with its own logical volume. |
 
 For encrypted volumes, `device-uuid` is the LUKS container UUID (from `crypttab` or
 `blkid`). For unencrypted volumes, it is the filesystem UUID (from `fstab` or

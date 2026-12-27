@@ -44,7 +44,7 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     ),
     VolumeErrorKind.UNLOCK_FAILED: "failed to unlock encrypted volume",
     VolumeErrorKind.LOGICAL_VOLUME_NOT_FOUND: (
-        "LUKS container does not hold the configured logical volume"
+        "no such logical volume in the configured device"
     ),
     VolumeErrorKind.MOUNT_FAILED: "failed to mount volume",
     VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE: (

@@ -715,7 +715,7 @@ has both.
 |---|---|---|
 | A drive encrypted whole, without a partition | Linux | It has no UUID, and nothing tells it from a drive full of random data. Its name, such as `/dev/sdb`, can be another drive's the next time |
 | Several partitions inside one volume | Linux | Only root can open them there. Create a volume on each partition instead: [several partitions](#several-partitions) |
-| LVM inside a volume | both | nbkp opens it only [in a LUKS container](#lvm-in-a-luks-container) |
+| LVM inside a volume | macOS | macOS has no LVM. On Linux, [it is supported](#logical-volumes-lvm) |
 | Any drive | macOS | Only root can read a drive there, and nbkp never runs as root |
 | The volumes of another Mac | macOS | The engines for macOS only work on the Mac that runs nbkp |
 | Argon2id as the hash algorithm | Linux | udisks relies on cryptsetup, and no released version of it knows this algorithm. [Change it to SHA-512](#veracrypt-volumes-on-linux) |
@@ -760,7 +760,7 @@ What the steps do:
 
 1. **Install udisks2 and polkit,** and what some volumes need besides:
    `udisks2-btrfs` for btrfs snapshots, and `udisks2-lvm2` for
-   [logical volumes](#lvm-in-a-luks-container). For a btrfs volume without
+   [logical volumes](#logical-volumes-lvm). For a btrfs volume without
    snapshots, install `udisks2-btrfs` yourself, as the config does not say what
    filesystem a volume has.
 2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
@@ -790,7 +790,7 @@ What the steps do:
 Adding a drive like those the host has needs no new setup. Do it again when the
 user changes, or when you add the first volume of the host that is encrypted,
 that has a `path`, or that is a [disk image](#disk-images), a
-[logical volume](#lvm-in-a-luks-container) or a
+[logical volume](#logical-volumes-lvm) or a
 [VeraCrypt volume](#veracrypt-volumes-on-linux).
 
 #### Set up a host with a script
@@ -1067,12 +1067,12 @@ udisksctl loop-delete -b /dev/loop0
   also when you opened that yourself.
 - **Partitions inside one LUKS container or VeraCrypt volume are not
   supported:** only root can open those. Encrypt each partition instead, or use
-  [LVM](#lvm-in-a-luks-container).
+  [LVM](#logical-volumes-lvm).
 
-#### LVM in a LUKS container
+#### Logical volumes (LVM)
 
-One LUKS container can hold several volumes when it holds LVM. Add one volume
-for each logical volume, all with the same `device-uuid`, that of the container:
+An encrypted volume or a disk image can hold several volumes when it holds LVM.
+Add one volume for each logical volume. They all name the same container:
 
 ```yaml
 volumes:
@@ -1099,24 +1099,27 @@ volumes:
 ```
 
 `logical-volume` is `<volume group>/<logical volume>`, as `sudo lvs` prints them
-while the container is unlocked. It works in a [disk image](#disk-images) too:
-add its `image`.
+while the container is open. What names the container depends on what it is:
+
+| LVM is in | Give |
+|---|---|
+| a LUKS container | `device-uuid`, that of the container, and `encryption` |
+| a [VeraCrypt volume](#veracrypt-volumes-on-linux) | `image` or `partition-uuid`, and `encryption` |
+| a [disk image](#disk-images) without encryption | `image`, and also `partition-uuid` if LVM is on a partition of it |
+| a drive without encryption | nothing of this. Leave out `logical-volume`, and give `device-uuid` the UUID of the filesystem |
 
 Run the setup of the host again for the first logical volume:
 [Prerequisites](#prerequisites). It installs the LVM module of udisks, and the
-new permission, without which nbkp cannot lock the container after the backup.
+new permission, without which nbkp cannot close the container after the backup.
 
 What to know:
 
 - **The rule lets the backup user open and close any logical volume** of the
   host, but not create, resize or delete one.
-- **nbkp unlocks the container once,** and locks it after the last of its
-  volumes. It stays unlocked while something else in it is mounted.
-- **Locking it closes all its logical volumes,** also those that the config does
+- **nbkp opens the container once,** and closes it after the last of its
+  volumes. It stays open while something else in it is mounted.
+- **Closing it closes all its logical volumes,** also those that the config does
   not name.
-- **LVM without a LUKS container needs none of this** on a drive: give
-  `device-uuid` the UUID of the filesystem. In a disk image, it is not
-  supported.
 
 ### VeraCrypt volumes on Linux
 

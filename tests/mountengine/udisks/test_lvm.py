@@ -1,11 +1,16 @@
-"""Tests for how the udisks engine opens and closes LVM in a LUKS container."""
+"""Tests for how the udisks engine opens and closes what is in LVM."""
 
 import subprocess
 
 import pytest
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
-from nbkp.mountengine.restore import FoundState, KeepReason
+from nbkp.mountengine.restore import (
+    UMOUNT_AND_LOCK,
+    FoundState,
+    KeepReason,
+    UmountGoal,
+)
 from nbkp.mountengine.results import (
     LifecycleFailure,
     LifecycleStep,
@@ -49,6 +54,7 @@ _THIN = completed(
 )
 _OTHER_MOUNTED = completed(0, f"{_CRYPT}back--up-my--docs lvm\nback--up-b lvm /b\n")
 _NO_OBJECT = completed(1, stderr="Call failed: Object does not exist at path “/x”")
+_ATTACHED = completed(0, "image\nloop /dev/loop0\n")
 _REFUSED = completed(1, stderr="Call failed: Not authorized to perform operation")
 
 
@@ -255,6 +261,92 @@ class TestUmount:
         assert result.failure_reason is UmountFailureKind.LOCK_FAILED
         assert result.failure is not None
         assert result.failure.step is LifecycleStep.LOCK
+
+
+class TestWithoutEncryption:
+    """In a disk image, where the logical volumes keep it attached."""
+
+    _MOUNT = UdisksMountConfig(image="/srv/d.img", logical_volume="back-up/my-docs")
+    _VOLUME = LocalVolume(slug="docs", mount=_MOUNT)
+    _LVM = "loop0 loop\nback--up-my--docs lvm"
+
+    def _host(
+        self,
+        *lvm: str,
+        image: Response | list[Response] = _ATTACHED,
+    ) -> FakeCommandRunner:
+        return (
+            FakeCommandRunner()
+            .on("sh", returns=image)
+            .on("lsblk", returns=[completed(0, state) for state in lvm])
+            .on("findmnt", returns=completed(1))
+        )
+
+    def test_is_mounted_without_unlocking(self) -> None:
+        run = self._host("loop0 loop\n", self._LVM)
+        found: list[FoundState] = []
+
+        result = mount_volume(
+            self._VOLUME,
+            self._MOUNT,
+            {},
+            lambda _: pytest.fail("no passphrase"),
+            on_found=found.append,
+            run=run,
+            sleep=lambda _: None,
+        )
+
+        assert result.success
+        assert (result.unlocked, result.cleartext_device) == (None, None)
+        assert _actions(run) == ["EnableModule", "Activate", "mount"]
+        assert found == [FoundState(unlocked=None, mounted=False, attached=True)]
+
+    def _umount(self, run: FakeCommandRunner, goal: UmountGoal) -> UmountResult:
+        return umount_volume(
+            self._VOLUME,
+            self._MOUNT,
+            {},
+            goal=goal,
+            run=run,
+            sleep=lambda _: None,
+        )
+
+    def test_is_deactivated_to_detach_the_image(self) -> None:
+        detached = completed(0, "image\n")
+        run = self._host(self._LVM, image=[_ATTACHED, _ATTACHED, detached])
+        assert self._umount(run, UMOUNT_AND_LOCK).success
+        assert _actions(run) == ["EnableModule", "Deactivate", "loop-delete"]
+
+    def test_stays_active_in_an_image_that_stays_attached(self) -> None:
+        run = self._host(self._LVM)
+        goal = UmountGoal(unmount=True, lock=True, detach=False)
+        assert self._umount(run, goal).success
+        assert _actions(run) == []
+
+    def test_keeps_the_image_while_another_volume_is_mounted(self) -> None:
+        run = self._host(f"{self._LVM}\nback--up-b lvm /b\n")
+        assert self._umount(run, UMOUNT_AND_LOCK).kept is KeepReason.IMAGE_IN_USE
+        assert _actions(run) == []
+
+    def test_a_refused_deactivation(self) -> None:
+        run = self._host(self._LVM).on("busctl", returns=[completed(), _REFUSED])
+        result = self._umount(run, UMOUNT_AND_LOCK)
+        assert result.failure_reason is UmountFailureKind.NOT_AUTHORIZED
+        assert result.failure is not None
+        assert result.failure.step is LifecycleStep.DEACTIVATE
+
+    def test_state(self) -> None:
+        run = self._host(f"{self._LVM}\n")
+        caps = check_mount_capabilities(self._VOLUME, self._MOUNT, None, {}, run=run)
+        assert (caps.attached, caps.unlocked, caps.mounted) == (True, None, False)
+        assert caps.cleartext_device is None
+
+    @pytest.mark.parametrize(
+        ("source", "matches"),
+        [(_DOCS.path, True), ("UUID=1", True), ("/dev/mapper/back--up-b", False)],
+    )
+    def test_fstab(self, source: str, matches: bool) -> None:  # noqa: FBT001 -- parametrized
+        assert fstab_source_matches(source, self._MOUNT, None) is matches
 
 
 @pytest.mark.parametrize(

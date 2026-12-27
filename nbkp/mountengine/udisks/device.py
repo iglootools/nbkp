@@ -70,7 +70,7 @@ _INTERNAL = re.compile(
 
 @dataclass(frozen=True)
 class LogicalVolumeDevice:
-    """An LVM logical volume in an unlocked LUKS container."""
+    """An LVM logical volume in an unlocked volume, or in a disk image."""
 
     group: str
     name: str

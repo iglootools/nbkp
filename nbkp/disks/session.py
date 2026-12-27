@@ -357,7 +357,7 @@ def _states_before_nbkp(
     Return how each volume was before nbkp mounted any.
 
     The volumes that share a disk image are found attached once it attached the first,
-    and those that share a LUKS container are found unlocked.
+    and those that share an encrypted volume are found unlocked.
     """
     volumes = {slug: config.volumes[slug] for slug in found}
     images = {slug: image_location(volume) for slug, volume in volumes.items()}

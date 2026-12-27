@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from nbkp.config import (
-    EncryptionConfig,
     LuksEncryptionConfig,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
@@ -208,6 +207,7 @@ def fstab_source_matches(
       udisks reports right after unlocking it) cannot be told apart from a
       mapper name without a probe, so any mapper name is accepted then.
     - A logical volume: the same, except that its mapper name is always known.
+      In a disk image without encryption, no UUID is known.
     - VeraCrypt: the same, except that the default name cannot be known: udisks
       makes it from the device's number, which changes.
     """
@@ -216,20 +216,22 @@ def fstab_source_matches(
     lowered = spec.lower()
     names_uuid = lowered.removeprefix("uuid=").removeprefix("/dev/disk/by-uuid/")
     is_uuid_spec = names_uuid != lowered
+    logical_volume = LogicalVolumeDevice.of(mount)
+    known = logical_volume.path if logical_volume is not None else cleartext_device
     match mount.encryption:
+        case None if logical_volume is not None:
+            return not spec.startswith("/dev/mapper/") or spec == logical_volume.path
         case None:
             return not is_uuid_spec or names_uuid == uuid
         case LuksEncryptionConfig():
-            logical_volume = LogicalVolumeDevice.of(mount)
-            known = logical_volume.path if logical_volume is not None else None
             return not (is_uuid_spec and names_uuid == uuid) and (
                 not spec.startswith("/dev/mapper/")
-                or _matches_cleartext_mapper(spec, uuid, known or cleartext_device)
+                or _matches_cleartext_mapper(spec, uuid, known)
             )
         case VeraCryptEncryptionConfig():
             return not _names_partition(lowered, mount.partition_uuid) and (
                 not spec.startswith("/dev/mapper/")
-                or _matches_cleartext_mapper(spec, None, cleartext_device)
+                or _matches_cleartext_mapper(spec, None, known)
             )
 
 
@@ -335,6 +337,8 @@ def _probe_runtime_state(
     missing tool.  ``mount_tools=None`` means "not probed": try anyway.
     """
     encrypted = mount.encryption is not None
+    # What is mounted is not the device itself, but found in it.
+    opened = encrypted or mount.logical_volume is not None
     can_lsblk = mount_tools is None or mount_tools.has_lsblk is not False
     can_findmnt = mount_tools is None or mount_tools.has_findmnt is not False
     device_present = device is not None and detect_device_present(
@@ -344,34 +348,24 @@ def _probe_runtime_state(
         run=run,
     )
     unlocked = (
-        _probe_unlocked(
-            volume,
-            mount,
-            mount.encryption,
-            device,
-            resolved_endpoints,
-            run=run,
-        )
-        if mount.encryption is not None
-        and device is not None
-        and device_present
-        and can_lsblk
+        _probe_unlocked(volume, mount, device, resolved_endpoints, run=run)
+        if opened and device is not None and device_present and can_lsblk
         else _Unlocked(None if device_present else False)
     )
-    target_device = unlocked.device if encrypted else device
+    target_device = unlocked.device if opened else device
     effective_path, mountpoint_known = (
         _probe_mountpoint(volume, target_device, resolved_endpoints, run=run)
         if target_device is not None and device_present and can_findmnt
         else (None, True)
     )
-    unlock_known = not encrypted or unlocked.unlocked is not None
+    unlock_known = not opened or unlocked.unlocked is not None
     mount_known = can_findmnt and unlock_known and mountpoint_known
     return _RuntimeState(
         device_present=device_present,
         unlocked=unlocked.unlocked if encrypted else None,
         mounted=(effective_path is not None) if mount_known else None,
         cleartext_device=(
-            unlocked.device.path if unlocked.device is not None else None
+            unlocked.device.path if encrypted and unlocked.device is not None else None
         ),
         effective_path=effective_path,
         container_mountpoints=unlocked.mountpoints,
@@ -380,12 +374,12 @@ def _probe_runtime_state(
 
 @dataclass(frozen=True)
 class _Unlocked:
-    """Whether an encrypted volume is unlocked, and what that gives."""
+    """Whether an encrypted volume is unlocked, and what there is to mount in it."""
 
     unlocked: bool | None
-    """``None`` when it could not be read."""
+    """``None`` when it could not be read, ``False`` also for LVM not encrypted."""
     device: UnlockedDevice | None = None
-    """What to mount. A container can be unlocked with its logical volume inactive."""
+    """What to mount. It can be unlocked with its logical volume inactive."""
     mountpoints: tuple[str, ...] = ()
     """Where all that a container with LVM holds is mounted."""
 
@@ -393,7 +387,6 @@ class _Unlocked:
 def _probe_unlocked(
     volume: Volume,
     mount: UdisksMountConfig,
-    encryption: EncryptionConfig,
     device: VolumeDevice,
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -401,10 +394,10 @@ def _probe_unlocked(
 ) -> _Unlocked:
     logical_volume = LogicalVolumeDevice.of(mount)
     try:
-        if logical_volume is None:
+        if logical_volume is None and mount.encryption is not None:
             cleartext = find_cleartext_device(
                 volume,
-                encryption,
+                mount.encryption,
                 device,
                 resolved_endpoints,
                 run=run,

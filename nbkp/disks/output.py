@@ -269,7 +269,7 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
         case MountFailureKind.LOGICAL_VOLUME_NOT_FOUND, _:
             held = ", ".join(failure.logical_volumes or ())
             return (
-                f"no logical volume {failure.logical_volume} in the LUKS container"
+                f"no logical volume {failure.logical_volume} in the volume it names"
             ) + (f", which holds {held}" if held else "")
         case MountFailureKind.PASSPHRASE_ID_MISSING, _:
             return f"encrypted, but its mount config has no {failure.passphrase_key}"
@@ -356,7 +356,7 @@ def _keep_reason_text(reason: KeepReason) -> str:
         case KeepReason.FOUND_ATTACHED:
             return "disk image left attached, as it was before"
         case KeepReason.CONTAINER_IN_USE:
-            return "left unlocked: something else in its LUKS container is mounted"
+            return "left unlocked: something else in it is mounted"
         case KeepReason.IMAGE_IN_USE:
             return "disk image left attached: something else in it is in use"
         case KeepReason.UMOUNT_NEVER:
