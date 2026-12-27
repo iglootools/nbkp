@@ -24,6 +24,8 @@ make_volumes() {
         mkfs.ext4 -q -L "${group#nbkp-test_}-${volume#my-}" -E "root_owner=$owner" \
             "/dev/$group/$volume"
     done
+    # udev activates a new group by itself, which must not come after this.
+    udevadm settle
     vgchange --quiet -an "$group"
 }
 
