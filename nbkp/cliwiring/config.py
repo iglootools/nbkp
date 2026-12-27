@@ -13,6 +13,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncsFile,
 )
+from nbkp.disks import unknown_volume_names
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
 from nbkp.remote.output import format_ssh_config_problem
 from nbkp.remote.resolution import (
@@ -72,6 +73,16 @@ def require_known_syncs(
     """Exit 2 when a ``--sync`` value names no sync."""
     unknown = [name for name in names or [] if name not in cfg.syncs]
     require_known("sync", unknown, cfg.syncs, output_format)
+
+
+def require_known_volumes(
+    cfg: Config,
+    names: list[str] | None,
+    output_format: OutputFormat,
+) -> None:
+    """Exit 2 when a ``--volume`` value matches no volume."""
+    unknown = unknown_volume_names(cfg, names)
+    require_known("volume", unknown, cfg.volumes, output_format)
 
 
 def build_endpoint_filter(

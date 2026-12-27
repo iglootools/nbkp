@@ -74,6 +74,11 @@ EXCLUDE_LOCATION_OPTION = Annotated[
     ),
 ]
 
+VOLUME_OPTION = Annotated[
+    list[str] | None,
+    typer.Option("--volume", "-v", help="Volume name(s) to include"),
+]
+
 NETWORK_OPTION = Annotated[
     NetworkType | None,
     typer.Option(

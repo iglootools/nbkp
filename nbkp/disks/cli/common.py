@@ -1,7 +1,7 @@
 """
 Wiring the ``disks`` commands ``mount``, ``umount`` and ``status`` share.
 
-Shared: the status table, the dry-run plan and the ``--volume`` check.
+Shared: the status table and the dry-run plan.
 """
 
 from collections.abc import Mapping, Sequence
@@ -9,7 +9,6 @@ from collections.abc import Mapping, Sequence
 import typer
 from rich.console import Console
 
-from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.config import Config, Volume
@@ -22,7 +21,6 @@ from nbkp.disks import (
     managed_volumes,
     plan_incomplete,
     probe_volume_statuses,
-    unknown_volume_names,
 )
 from nbkp.disks.output import (
     build_volume_status_table,
@@ -138,20 +136,6 @@ def probe_and_show_status(
         _probe_with_progress(cfg, resolved, names, output_format, run),
         output_format,
         {r.volume_slug: umount_result_json(r) for r in umount_results},
-    )
-
-
-def require_known_names(
-    cfg: Config,
-    names: list[str] | None,
-    output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--volume`` matches no volume."""
-    require_known(
-        "volume",
-        unknown_volume_names(cfg, names),
-        cfg.volumes,
-        output_format,
     )
 
 
