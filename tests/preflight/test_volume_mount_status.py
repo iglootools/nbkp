@@ -219,6 +219,18 @@ class TestVolumeErrorsMountUpgrades:
         )
         assert VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH in errors
 
+    def test_fstab_is_not_blamed_for_a_drive_that_is_where_nbkp_looks(self) -> None:
+        """Regression: a run blamed it for a volume without a declared path."""
+        path = "/run/media/backup/usb"
+        volume = LocalVolume(slug="usb", path=path, mount=_encrypted_mount())
+        status = VolumeStatus.from_diagnostics(
+            "usb",
+            volume,
+            _active_ssh_endpoint_status(),
+            self._diag(has_fstab_entry=False, mounted=True, effective_path=path),
+        )
+        assert status.errors == [VolumeErrorKind.SENTINEL_NOT_FOUND]
+
     def test_device_present_unmounted_emits_volume_not_mounted(self) -> None:
         errors = _volume_errors(
             self._diag(device_present=True, has_fstab_entry=True, mounted=False),
