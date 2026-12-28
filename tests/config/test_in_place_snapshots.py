@@ -113,6 +113,24 @@ def test_a_folder_that_has_snapshots_gets_none() -> None:
     assert list(_snapshots(_derived(raw))) == ["photos"]
 
 
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [
+        # What nothing writes is captured as it is now.
+        ("near", ["snapshot-photos", "snapshot-copy", "near"]),
+        # What a sync left out writes may be half written: its last snapshot is not.
+        ("far", ["far"]),
+    ],
+)
+def test_a_selected_sync_brings_the_snapshots_that_go_with_it(
+    selected: str,
+    expected: list[str],
+) -> None:
+    raw = _raw()
+    raw["volumes"]["backup"]["in-place-snapshots"] = _REFLINK
+    assert _derived(raw).with_in_place_snapshots_of([SyncSlug(selected)]) == expected
+
+
 def test_deriving_twice_changes_nothing() -> None:
     config = _derived(_raw())
     assert config.with_in_place_snapshots() == config

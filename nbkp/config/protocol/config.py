@@ -8,7 +8,7 @@ once every section has been parsed.
 
 import enum
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from itertools import combinations
 from typing import Any, overload
@@ -536,6 +536,65 @@ class Config(ConfigModel):
             },
         )
 
+    def snapshotted_endpoints(self) -> list[SyncEndpoint]:
+        """Return the sync endpoints that a derived sync takes snapshots of."""
+        return [
+            self.sync_endpoints[sync.source]
+            for sync in self.syncs.values()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+        ]
+
+    def with_in_place_snapshots_of(self, syncs: Sequence[SyncSlug]) -> list[SyncSlug]:
+        """
+        Return *syncs*, and those that take the in-place snapshots that go with them.
+
+        Without the snapshot of what a selected sync reads, it would copy the folder as
+        it was at the last run. That is right for a folder that a sync left out here
+        writes: it may be half written, and its last snapshot is not.
+        """
+        selected = [self.syncs[slug] for slug in syncs]
+        read = {sync.source for sync in selected}
+        written = {sync.destination for sync in selected}
+        written_by_any = {sync.destination for sync in self.syncs.values()}
+        taking = [
+            sync.slug
+            for sync in self.syncs.values()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+            and (
+                sync.source in written
+                or (sync.destination in read and sync.source not in written_by_any)
+            )
+        ]
+        return list(dict.fromkeys([*taking, *syncs]))
+
+    def only_in_place_snapshots(
+        self,
+        slugs: Collection[SyncEndpointSlug],
+    ) -> Config:
+        """
+        Return the config with only the syncs that take the snapshots of *slugs*.
+
+        And with only what those use, so that no other drive is mounted or checked. They
+        are enabled: somebody asks for them, whether or not a sync runs with them.
+        """
+        syncs = {
+            slug: sync.model_copy(update={"enabled": True})
+            for slug, sync in self.syncs.items()
+            if isinstance(sync, InPlaceSnapshotSyncConfig) and sync.source in slugs
+        }
+        endpoints = {ep.slug: ep for s in syncs.values() for ep in self.endpoints_of(s)}
+        volumes = {ep.volume: self.volumes[ep.volume] for ep in endpoints.values()}
+        return _without_orphan_ssh_endpoints(
+            self.model_copy(
+                update={
+                    "syncs": syncs,
+                    "sync_endpoints": endpoints,
+                    "volumes": volumes,
+                    "services": {},
+                },
+            ),
+        )
+
     def known_locations(self) -> list[str]:
         """Return every location any SSH endpoint declares, sorted, without repeats."""
         return sorted(
@@ -978,3 +1037,14 @@ class Config(ConfigModel):
                 ),
             ],
         )
+
+
+def _without_orphan_ssh_endpoints(config: Config) -> Config:
+    orphans = config.orphan_ssh_endpoints()
+    if not orphans:
+        return config
+    used = {s: ep for s, ep in config.ssh_endpoints.items() if s not in orphans}
+    # What only an orphan jumps through is one now.
+    return _without_orphan_ssh_endpoints(
+        config.model_copy(update={"ssh_endpoints": used}),
+    )

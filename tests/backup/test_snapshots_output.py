@@ -90,6 +90,25 @@ class TestShowOutput:
         bad = _row(output, "bad-sync")
         assert "unlimited" in bad
         assert _FAILED in bad
+        assert "no backup" not in output
+
+    def test_in_place_snapshots_are_said_to_be_no_backup(self) -> None:
+        output = _render(
+            format_human_show_results,
+            [
+                ShowResult(
+                    sync_slug=SyncSlug("snapshot-photos"),
+                    snapshot_mode="reflink",
+                    in_place=True,
+                    snapshots=(_SNAP,),
+                    latest=_SNAP,
+                    max_snapshots=3,
+                ),
+            ],
+        )
+
+        assert "in place" in _row(output, "snapshot-photos")
+        assert "they are no backup" in output
 
 
 class TestPruneOutput:

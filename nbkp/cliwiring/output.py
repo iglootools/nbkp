@@ -17,6 +17,13 @@ def format_unknown_names(
     )
 
 
+NO_IN_PLACE_SNAPSHOTS = (
+    "the config asks for no in-place snapshots. Add `in-place-snapshots` to a volume"
+    " or a sync endpoint: `nbkp preflight check` says which ones support it, and how."
+)
+"""The error of a command that has no folder to take a snapshot of."""
+
+
 def format_run_lock_error(e: RunLockError, *, only_mounting: bool) -> str:
     """
     Return why the run lock could not be taken, and what to do.

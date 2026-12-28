@@ -100,7 +100,12 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
         preflight = check_all_with_progress(
             cfg,
             use_progress=output is OutputFormat.HUMAN,
-            only_syncs=only_syncs,
+            # Their snapshots are where a sync reads, so it is checked along with them.
+            only_syncs=(
+                cfg.with_in_place_snapshots_of(only_syncs)
+                if only_syncs is not None
+                else None
+            ),
             resolved_endpoints=resolved,
             mount_observations=dict(session.observations),
             strictness=options.strictness,

@@ -355,6 +355,17 @@ def _volume_type_and_endpoint(
             return "local", ""
 
 
+def _in_place_snapshots_summary(vol: LocalVolume | RemoteVolume) -> str:
+    """Return what takes the in-place snapshots on *vol*, and where they go."""
+    match vol.in_place_snapshots:
+        case None:
+            return ""
+        case settings:
+            limit = settings.max_snapshots
+            kept = f" (max: {limit})" if limit is not None else ""
+            return f"{settings.engine}{kept} in {settings.directory}"
+
+
 def _volumes_table(config: Config, resolved: SelectedEndpoints) -> Table:
     table = Table(title="Volumes:")
     table.add_column("Name", style="bold")
@@ -362,6 +373,11 @@ def _volumes_table(config: Config, resolved: SelectedEndpoints) -> Table:
     table.add_column("SSH Endpoint")
     table.add_column("URI")
     table.add_column("Mount Config")
+    has_in_place_snapshots = any(
+        vol.in_place_snapshots is not None for vol in config.volumes.values()
+    )
+    if has_in_place_snapshots:
+        table.add_column("In-Place Snapshots")
     for vol in config.volumes.values():
         vol_type, ssh_ep = _volume_type_and_endpoint(vol, resolved)
         table.add_row(
@@ -370,6 +386,11 @@ def _volumes_table(config: Config, resolved: SelectedEndpoints) -> Table:
             ssh_ep,
             Text(format_volume_display(vol, resolved)),
             format_mount_summary(vol.mount),
+            *(
+                [Text(_in_place_snapshots_summary(vol))]
+                if has_in_place_snapshots
+                else []
+            ),
         )
     return table
 

@@ -1,5 +1,6 @@
 """Render the ``snapshots show`` and ``snapshots prune`` results as text and tables."""
 
+from rich.console import Group, RenderableType
 from rich.table import Table
 from rich.text import Text
 
@@ -92,7 +93,7 @@ def _format_row(r: ShowResult) -> tuple[str, str, str, str, str, Text]:
         case mode:
             return (
                 r.sync_slug,
-                mode,
+                f"{mode} (in place)" if r.in_place else mode,
                 str(len(r.snapshots)),
                 r.latest.name if r.latest else "--",
                 retention_display(r.max_snapshots),
@@ -100,8 +101,12 @@ def _format_row(r: ShowResult) -> tuple[str, str, str, str, str, Text]:
             )
 
 
-def format_human_show_results(results: list[ShowResult]) -> Table:
-    """Return a table of each sync's snapshot mode, count, latest and retention."""
+def format_human_show_results(results: list[ShowResult]) -> RenderableType:
+    """
+    Return a table of each sync's snapshot mode, count, latest and retention.
+
+    Followed by a word on those of sources, which are no second copy of the data.
+    """
     table = Table(title="Snapshots:")
     table.add_column("Name", style="bold")
     table.add_column("Mode")
@@ -113,4 +118,8 @@ def format_human_show_results(results: list[ShowResult]) -> Table:
     for r in results:
         table.add_row(*_format_row(r))
 
-    return table
+    note = Text(
+        "Snapshots in place are on the drive of the folder: they are no backup.",
+        "dim",
+    )
+    return Group(table, note) if any(r.in_place for r in results) else table

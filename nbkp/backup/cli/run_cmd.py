@@ -19,6 +19,7 @@ from nbkp.cliwiring.options import (
     MOUNT_OPTION,
     NETWORK_OPTION,
     OUTPUT_OPTION,
+    PRUNE_OPTION,
     SYNC_OPTION,
     UMOUNT_OPTION,
 )
@@ -44,13 +45,7 @@ def run_cmd(
             help=("Progress mode: none, overall, per-file, or full"),
         ),
     ] = None,
-    prune: Annotated[
-        bool,
-        typer.Option(
-            "--prune/--no-prune",
-            help="Prune old snapshots after sync",
-        ),
-    ] = True,
+    prune: PRUNE_OPTION = True,
     strictness: Annotated[
         Strictness,
         typer.Option(
@@ -95,7 +90,11 @@ def run_cmd(
             config=config,
             output=output,
             dry_run=dry_run,
-            only_syncs=only_syncs,
+            only_syncs=(
+                cfg.with_in_place_snapshots_of(only_syncs)
+                if only_syncs is not None
+                else None
+            ),
             progress=progress,
             prune=prune,
             strictness=strictness,

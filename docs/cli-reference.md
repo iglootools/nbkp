@@ -49,7 +49,7 @@ $ nbkp run [OPTIONS]
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-p, --progress <none|overall|per-file|full>`: Progress mode: none, overall, per-file, or full
-* `--prune / --no-prune`: Prune old snapshots after sync  [default: prune]
+* `--prune / --no-prune`: Prune old snapshots afterwards  [default: prune]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (all errors fatal), ignore-inactive (skip expected-inactive, default)
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
@@ -841,8 +841,37 @@ $ nbkp snapshots [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `create`: Take in-place snapshots now, without a...
 * `prune`: Remove snapshots beyond the...
 * `show`: Display snapshot information for each sync...
+
+### `nbkp snapshots create`
+
+Take in-place snapshots now, without a backup.
+
+For use before doing something risky with the data. `run` takes the same snapshots
+before it copies a folder further. They are on the drive of the folder, so they are
+no backup, and pruning removes them like any other.
+
+**Usage**:
+
+```console
+$ nbkp snapshots create [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-e, --endpoint <list[str]>`: Sync endpoint(s) to take a snapshot of; one that cannot be is an error. Default: every one with `in-place-snapshots`, less those that are away
+* `-n, --dry-run`: Perform a dry run
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--prune / --no-prune`: Prune old snapshots afterwards  [default: prune]
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
+* `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
+* `--help`: Show this message and exit.
 
 ### `nbkp snapshots prune`
 

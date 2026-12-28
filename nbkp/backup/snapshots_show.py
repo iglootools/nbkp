@@ -6,7 +6,13 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.config import Config, SnapshotMode, SyncEndpoint, SyncSlug
+from nbkp.config import (
+    Config,
+    InPlaceSnapshotSyncConfig,
+    SnapshotMode,
+    SyncEndpoint,
+    SyncSlug,
+)
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -40,6 +46,10 @@ def _snapshot_settings(
             return ("none", None)
 
 
+def _is_in_place(status: SyncStatus) -> bool:
+    return isinstance(status.config, InPlaceSnapshotSyncConfig)
+
+
 def _read_snapshots(
     slug: SyncSlug,
     status: SyncStatus,
@@ -52,6 +62,7 @@ def _read_snapshots(
         return ShowResult(
             sync_slug=slug,
             snapshot_mode=mode,
+            in_place=_is_in_place(status),
             snapshots=tuple(list_snapshots(status.config, config, resolved, run=run)),
             latest=read_latest_symlink(
                 status.config,
@@ -65,6 +76,7 @@ def _read_snapshots(
         return ShowResult(
             sync_slug=slug,
             snapshot_mode=mode,
+            in_place=_is_in_place(status),
             snapshots=(),
             latest=None,
             max_snapshots=max_snapshots,
@@ -89,6 +101,7 @@ def _process_candidate(
             return ShowResult(
                 sync_slug=slug,
                 snapshot_mode=mode,
+                in_place=_is_in_place(status),
                 snapshots=(),
                 latest=None,
                 max_snapshots=max_snapshots,
