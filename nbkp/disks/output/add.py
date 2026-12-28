@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import asdict
+from pathlib import Path
 
 from nbkp.disks.add import Addition, AdditionKind
 from nbkp.disks.output.check import describe_contents
@@ -48,15 +49,18 @@ def addition_json(
     name: str,
     addition: Addition,
     entry: Mapping[str, object] | None,
-    written: str | None,
+    path: Path,
+    *,
+    written: bool,
 ) -> dict[str, object]:
-    """Return what ``-o json`` prints."""
+    """Return what ``-o json`` prints, *path* being the file that the volume goes in."""
     return {
         "volume": name,
         "status": addition.kind,
         "config": entry,
         "contents": [asdict(device) for device in addition.contents],
         "described_by": addition.volumes,
+        "file": str(path),
         "written": written,
     }
 
@@ -64,8 +68,9 @@ def addition_json(
 def describe_next(
     name: str,
     addition: Addition,
-    written: str | None,
-    file_name: str,
+    path: Path,
+    *,
+    written: bool,
 ) -> list[str]:
     """Return the lines that follow the volume: what it is, and what to do next."""
     encrypted = addition.mount is not None and addition.mount.encryption is not None
@@ -73,17 +78,17 @@ def describe_next(
         _origin(name, addition),
         f"The passphrase to store for it is {name}." if encrypted else None,
         (
-            "Its filesystem does not show, as it is locked. Once it is in"
-            f" {file_name}, `nbkp disks mount` unlocks it, and"
+            "Its filesystem does not show, as it is locked. Once the volume"
+            " is in the config, `nbkp disks mount` unlocks it, and"
             " `nbkp disks detect --write` adds the rest."
             if addition.is_locked
             else None
         ),
     ]
     end = (
-        f"Written to {written}."
-        if written is not None
-        else f"To add it to {file_name}, add --write."
+        f"Added {name} to {path} (new file)."
+        if written
+        else f"To add it to {path}, a new file, add --write."
     )
     return [*(note for note in notes if note is not None), "", end]
 

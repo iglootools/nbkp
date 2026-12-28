@@ -163,7 +163,8 @@ def _drive_mismatch_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> L
         ),
         format_line(
             FIX,
-            "If the drive is the right one, correct its section of disks.yaml."
+            "If the drive is the right one, correct its section of"
+            f" {ctx.volume_paths.get(vol_status.slug, 'the config')}."
             " Otherwise, attach the one that the config describes.",
         ),
     ]

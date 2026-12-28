@@ -27,6 +27,11 @@ entry supersedes an old one.
   - [Decision](#decision-3)
   - [Rationale](#rationale-3)
   - [Consequences](#consequences-3)
+- [ADR-005 — Split the config with directories, not with includes](#adr-005--split-the-config-with-directories-not-with-includes)
+  - [Context](#context-4)
+  - [Decision](#decision-4)
+  - [Rationale](#rationale-4)
+  - [Consequences](#consequences-4)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -238,3 +243,40 @@ not stable.
   [Why polkit-only](internals.md#why-polkit-only).
 - **LVM thin snapshots stay out.** The permission was only one of the reasons in
   ADR-001, and the others remain.
+
+## ADR-005 — Split the config with directories, not with includes
+
+**Date:** 2026-12-28
+
+**Status:** Accepted
+
+### Context
+
+A config can have hundreds of entries that a script generates, such as a sync
+for each of many cloud accounts. In `syncs.yaml`, the script had to replace the
+part between two comments of a file that a person edits.
+
+### Decision
+
+Every `*.yaml` file of `disks.d/` and `syncs.d/` adds its entries to those of
+`disks.yaml` and `syncs.yaml`. An entry in two files is an error.
+
+### Rationale
+
+- **The config is a directory already.** What is in it is the config, with
+  nothing else to declare, and a script owns its file.
+- **An `include` list in the main files** would report a file that is missing.
+  It is a second place to say what the directory says, and each generated file
+  would need an edit of a file that a person wrote.
+- **Generators that nbkp runs itself** are never out of date. But one that fails
+  would stop every command, and what it generates would run before anybody could
+  read it, although it decides what a sync deletes.
+- **Two directories, not one,** so that the commands about the drives work while
+  a file about the syncs is broken.
+
+### Consequences
+
+- **A file that is missing goes unnoticed,** and so do its syncs.
+- **What would reopen it:** entries that have to change between two runs with
+  nobody to run the script. An executable file in these directories could then
+  be a generator.

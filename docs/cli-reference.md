@@ -304,11 +304,11 @@ $ nbkp config [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `show`: Load, validate, and render the config as...
+* `show`: Load, validate, and render the config and...
 
 ### `nbkp config show`
 
-Load, validate, and render the config as tables or JSON.
+Load, validate, and render the config and its files as tables or JSON.
 
 Useful for verifying that inheritance, filters, and cross-references resolve
 correctly.
@@ -381,7 +381,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 * `list`: List the disks that are plugged into each...
 * `add`: Describe a disk that is plugged in as a...
-* `detect`: Read from each drive what disks.yaml...
+* `detect`: Read from each drive what the config...
 * `create-script`: Write a script that partitions, encrypts...
 * `check`: Check that each drive is what the config...
 * `check-script`: Write a script that makes the checks of...
@@ -394,8 +394,8 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 List the disks that are plugged into each Linux host, and what they hold.
 
-Each is shown by the name that `disks add` takes, with the volume of disks.yaml that
-is on it. It needs no volume in disks.yaml, only the SSH endpoint. It changes
+Each is shown by the name that `disks add` takes, with the volume of the config that
+is on it. It needs no volume in the config, only the SSH endpoint. It changes
 nothing, and needs no root.
 
 Exits with code 1 when no host could be read.
@@ -410,7 +410,7 @@ $ nbkp disks list [OPTIONS]
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of disks.yaml
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of the config
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -418,11 +418,11 @@ $ nbkp disks list [OPTIONS]
 
 ### `nbkp disks add`
 
-Describe a disk that is plugged in as a volume of disks.yaml.
+Describe a disk that is plugged in as a volume of the config.
 
 It reads what the disk holds: its UUID, its labels and its filesystem. For a new
 drive, it chooses them. It prints the volume for you to check, never changes a disk,
-and changes disks.yaml only with --write.
+and adds the volume to the config only with --write.
 
 Exits with code 1 when the disk cannot be described.
 
@@ -445,15 +445,15 @@ $ nbkp disks add [OPTIONS] {name}
 * `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
 * `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
 * `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
-* `--write`: Add the volume to disks.yaml. The rest of it stays as it is
+* `--write`: Add the volume to the config, in a new file of disks.d/
 * `--help`: Show this message and exit.
 
 ### `nbkp disks detect`
 
-Read from each drive what disks.yaml leaves out: its UUID, its disk, its labels.
+Read from each drive what the config leaves out: its UUID, its disk, its labels.
 
 A drive without a UUID there is looked for by the disk or the labels that it has
-under `drive`. It never changes a drive, and changes disks.yaml only with --write.
+under `drive`. It never changes a drive, and changes the config only with --write.
 
 Exits with code 1 when the UUID of a drive was not found.
 
@@ -471,12 +471,12 @@ $ nbkp disks detect [OPTIONS]
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
-* `--write`: Add them to disks.yaml. The rest of it stays as it is
+* `--write`: Add them to the config file of each volume. The rest stays as it is
 * `--help`: Show this message and exit.
 
 ### `nbkp disks create-script`
 
-Write a script that partitions, encrypts and formats the new drives of disks.yaml.
+Write a script that partitions, encrypts and formats the new drives of the config.
 
 nbkp only reads the drives, and says what the script would do. You run it, as root.
 It ERASES each disk, after asking for the name of its drive, and refuses one that is
@@ -557,7 +557,7 @@ $ nbkp disks check-script [OPTIONS]
 
 ### `nbkp disks fix-script`
 
-Write a script that gives the drives the labels that disks.yaml says they have.
+Write a script that gives the drives the labels that the config says they have.
 
 nbkp only reads the drives, and says what the script would do. You run it, as root.
 It touches no data, and keeps a copy of each partition table and LUKS header that it

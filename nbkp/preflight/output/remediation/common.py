@@ -9,8 +9,9 @@ shell commands), so indentation and styling stay uniform across the layers.
 """
 
 import shlex
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from textwrap import dedent
 from typing import assert_never
 
@@ -78,6 +79,10 @@ class TroubleshootContext:
     resolved_endpoints: ResolvedEndpoints = field(
         default_factory=dict[VolumeSlug, ResolvedEndpoint],
     )
+    volume_paths: Mapping[VolumeSlug, Path] = field(
+        default_factory=dict[VolumeSlug, Path],
+    )
+    """The config file that defines each volume."""
     facts: RemediationFacts = field(default_factory=RemediationFacts)
     """Probed and generated facts, gathered beforehand by
     :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact

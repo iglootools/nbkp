@@ -4,7 +4,7 @@ import typer
 from rich.console import Console
 
 from nbkp.cliwiring.config import (
-    load_config_or_exit,
+    load_config_files_or_exit,
     require_known_volumes,
     resolve_endpoints,
 )
@@ -48,7 +48,7 @@ def fix_script_cmd(
     clipboard: CLIPBOARD_OPTION = False,
 ) -> None:
     """
-    Write a script that gives the drives the labels that disks.yaml says they have.
+    Write a script that gives the drives the labels that the config says they have.
 
     nbkp only reads the drives, and says what the script would do. You run it, as root.
     It touches no data, and keeps a copy of each partition table and LUKS header that it
@@ -60,7 +60,13 @@ def fix_script_cmd(
     """
     require_one_way(copy=copy, clipboard=clipboard)
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
+    loaded = load_config_files_or_exit(
+        runtime,
+        config,
+        output,
+        syncs=SyncsFile.IGNORED,
+    )
+    cfg = loaded.config
     names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
@@ -95,7 +101,8 @@ def fix_script_cmd(
             console = Console(stderr=True)
             for check in checks:
                 name = format_volume_name(cfg.volumes[check.volume_slug])
-                console.print(format_fix(check, name), soft_wrap=True)
+                path = loaded.volume_paths[check.volume_slug]
+                console.print(format_fix(check, name, path), soft_wrap=True)
             if not checks:
                 console.print("No volumes found.")
     unreadable = check_failed([c for c in checks if not c.fields])

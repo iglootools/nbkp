@@ -3,7 +3,7 @@
 import typer
 from rich.console import Console
 
-from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
+from nbkp.cliwiring.config import load_config_files_or_exit, resolve_endpoints
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.options import (
@@ -48,7 +48,8 @@ def troubleshoot_cmd(
     Useful when `check` reports problems.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    loaded = load_config_files_or_exit(runtime, config, output)
+    cfg = loaded.config
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -90,6 +91,7 @@ def troubleshoot_cmd(
             config=cfg,
             resolved_endpoints=resolved,
             invocation=invocation,
+            volume_paths=loaded.volume_paths,
             facts=gather_remediation_facts(
                 issues,
                 cfg,

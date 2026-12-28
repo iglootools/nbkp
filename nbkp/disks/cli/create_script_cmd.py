@@ -65,7 +65,7 @@ def create_script_cmd(
     clipboard: CLIPBOARD_OPTION = False,
 ) -> None:
     """
-    Write a script that partitions, encrypts and formats the new drives of disks.yaml.
+    Write a script that partitions, encrypts and formats the new drives of the config.
 
     nbkp only reads the drives, and says what the script would do. You run it, as root.
     It ERASES each disk, after asking for the name of its drive, and refuses one that is

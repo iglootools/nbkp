@@ -49,6 +49,21 @@ class TestFormatConfigError:
         e = ConfigError(ConfigErrorKind.NOT_A_MAPPING, path="/etc/nbkp/disks.yaml")
         assert "Config file /etc/nbkp/disks.yaml must be a YAML mapping" in _render(e)
 
+    def test_a_duplicate_entry_names_both_files(self) -> None:
+        e = ConfigError(
+            ConfigErrorKind.DUPLICATE_ENTRY,
+            path=Path("/c/syncs.d/a.yaml"),
+            other_path=Path("/c/syncs.yaml"),
+            detail="syncs.s",
+        )
+        message = "syncs.s is in both /c/syncs.yaml and /c/syncs.d/a.yaml. Keep one"
+        assert message in _render(e)
+
+    def test_a_yml_file_is_to_be_renamed(self) -> None:
+        path = Path("/c/syncs.d/a.yml")
+        e = ConfigError(ConfigErrorKind.WRONG_EXTENSION, path=path)
+        assert "Rename /c/syncs.d/a.yml" in _render(e)
+
     def test_no_config_found_says_where_to_create_one(self) -> None:
         """The message lists the paths searched and points at the examples."""
         e = ConfigError(

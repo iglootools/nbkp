@@ -11,6 +11,7 @@ from pydantic_core import ErrorDetails
 
 from nbkp.config import (
     DISKS_FILE,
+    FRAGMENT_DIRS,
     SYNCS_FILE,
     Config,
     ConfigError,
@@ -30,6 +31,7 @@ from nbkp.config import (
     VolumeSlug,
     find_config_dir,
     load_config,
+    load_config_files,
 )
 from nbkp.config.loader import ConfigDirFn
 from nbkp.config.testkit import write_config, write_sections
@@ -266,6 +268,177 @@ class TestTwoFiles:
         assert excinfo.value.path == tmp_path / at_fault
 
 
+def _fragment(directory: Path, main: str, name: str, text: str) -> Path:
+    """Write *text* to *name* in the directory that adds to *main*."""
+    path = directory / FRAGMENT_DIRS[main] / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def _config_error(
+    directory: Path,
+    syncs: SyncsFile = SyncsFile.REQUIRED,
+) -> ConfigError:
+    """Load *directory*, expecting it to fail, and return why it did."""
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(directory, syncs=syncs)
+    return excinfo.value
+
+
+_VOLUME = "volumes: {{{}: {{type: local, path: /{}}}}}\n"
+
+
+class TestFragments:
+    """The files of ``disks.d/`` and ``syncs.d/``."""
+
+    def test_add_to_the_main_files(self, tmp_path: Path) -> None:
+        write_raw_config(tmp_path, _VOLUME.format("a", "a"))
+        b = _fragment(tmp_path, DISKS_FILE, "b.yaml", _VOLUME.format("b", "b"))
+        c = _fragment(tmp_path, DISKS_FILE, "a.yaml", _VOLUME.format("c", "c"))
+        endpoints = "{ea: {volume: a}, eb: {volume: b}}"
+        # The other spelling of the section, which merges all the same.
+        _fragment(tmp_path, SYNCS_FILE, "e.yaml", f"sync_endpoints: {endpoints}")
+        sync = "syncs: {s: {source: ea, destination: eb}}"
+        _fragment(tmp_path, SYNCS_FILE, "s.yaml", sync)
+        more = "sync-endpoints: {ec: {volume: c}}"
+        _fragment(tmp_path, SYNCS_FILE, "more.yaml", more)
+
+        loaded = load_config_files(tmp_path)
+
+        assert [*loaded.config.volumes] == ["a", "c", "b"]
+        assert {*loaded.config.sync_endpoints} == {"ea", "eb", "ec"}
+        assert [*loaded.config.syncs] == ["s"]
+        assert loaded.volume_paths == {"a": tmp_path / DISKS_FILE, "b": b, "c": c}
+
+    def test_a_section_with_nothing_under_it_hides_no_entry(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        (tmp_path / DISKS_FILE).write_text(
+            "credential-command:\nssh-endpoints:\nvolumes:\n",
+        )
+        (tmp_path / SYNCS_FILE).write_text("syncs:\n")
+        text = "ssh-endpoints: {nas: {host: nas.lan}}\n" + _VOLUME.format("v", "v")
+        _fragment(tmp_path, DISKS_FILE, "a.yaml", text)
+
+        config = load_config(tmp_path)
+
+        assert [*config.ssh_endpoints] == ["nas"]
+        assert [*config.volumes] == ["v"]
+
+    def test_other_files_are_left_alone(self, tmp_path: Path) -> None:
+        write_config(tmp_path, Config())
+        for name in ("a.yaml.bkp", ".a.yaml", "README.md", "a.yaml~"):
+            _fragment(tmp_path, DISKS_FILE, name, "[broken")
+        assert load_config(tmp_path) == Config()
+
+    def test_a_yml_file_is_not_left_out_silently(self, tmp_path: Path) -> None:
+        write_config(tmp_path, Config())
+        path = _fragment(tmp_path, SYNCS_FILE, "a.yml", "")
+        error = _config_error(tmp_path)
+        assert (error.kind, error.path) == (ConfigErrorKind.WRONG_EXTENSION, path)
+
+    @pytest.mark.parametrize("first", [DISKS_FILE, None])
+    def test_an_entry_in_two_files_is_refused(
+        self,
+        tmp_path: Path,
+        first: str | None,
+    ) -> None:
+        text = _VOLUME.format("v", "v")
+        write_raw_config(tmp_path, text if first is not None else "{}")
+        a = _fragment(tmp_path, DISKS_FILE, "a.yaml", text if first is None else "")
+        b = _fragment(tmp_path, DISKS_FILE, "b.yaml", text)
+
+        error = _config_error(tmp_path)
+
+        assert error.kind == ConfigErrorKind.DUPLICATE_ENTRY
+        assert error.path == b
+        assert error.other_path == (tmp_path / first if first is not None else a)
+        assert error.detail == "volumes.v"
+
+    @pytest.mark.parametrize(
+        ("main", "section", "belongs_in"),
+        [
+            (DISKS_FILE, "syncs", SYNCS_FILE),
+            (SYNCS_FILE, "volumes", DISKS_FILE),
+            # They are about the whole config.
+            (DISKS_FILE, "credential-provider", DISKS_FILE),
+            (DISKS_FILE, "credential_command", DISKS_FILE),
+        ],
+    )
+    def test_a_section_that_belongs_elsewhere_is_refused(
+        self,
+        tmp_path: Path,
+        main: str,
+        section: str,
+        belongs_in: str,
+    ) -> None:
+        write_config(tmp_path, Config())
+        # Even with the name of the main file.
+        path = _fragment(tmp_path, main, main, f"{section}: {{}}")
+        error = _config_error(tmp_path)
+        assert (error.kind, error.path) == (ConfigErrorKind.MISPLACED_SECTION, path)
+        assert error.detail == f"`{section}` belongs in {belongs_in}"
+
+    @pytest.mark.parametrize(
+        ("main_text", "text"),
+        [
+            ("volumes: {a: {type: local, path: /a}}", "volumes: {b: {type: local}}"),
+            ("volumes: {a: {type: local, path: /a}}", "volumes: 1"),
+            ("{}", "volume: {}"),
+        ],
+    )
+    def test_a_validation_error_names_the_fragment(
+        self,
+        tmp_path: Path,
+        main_text: str,
+        text: str,
+    ) -> None:
+        write_raw_config(tmp_path, main_text)
+        path = _fragment(tmp_path, DISKS_FILE, "b.yaml", text)
+        error = _config_error(tmp_path)
+        assert (error.kind, error.path) == (ConfigErrorKind.VALIDATION, path)
+
+    def test_a_setting_that_is_wrong_names_the_main_file(self, tmp_path: Path) -> None:
+        write_raw_config(tmp_path, "credential-command: [{}]")
+        assert _config_error(tmp_path).path == tmp_path / DISKS_FILE
+
+    def test_those_of_syncs_are_ignored_with_it(self, tmp_path: Path) -> None:
+        write_config(tmp_path, Config())
+        _fragment(tmp_path, SYNCS_FILE, "a.yaml", "[broken")
+        assert load_config(tmp_path, syncs=SyncsFile.IGNORED) == Config()
+
+    @pytest.mark.parametrize("syncs", [SyncsFile.OPTIONAL, SyncsFile.REQUIRED])
+    def test_those_of_syncs_need_the_main_file(
+        self,
+        tmp_path: Path,
+        syncs: SyncsFile,
+    ) -> None:
+        write_config(tmp_path, Config())
+        (tmp_path / SYNCS_FILE).unlink()
+        _fragment(tmp_path, SYNCS_FILE, "a.yaml", "")
+        error = _config_error(tmp_path, syncs)
+        assert error.kind == ConfigErrorKind.FILE_NOT_FOUND
+        assert error.path == tmp_path / SYNCS_FILE
+
+    @pytest.mark.parametrize("is_link", [True, False])
+    def test_a_directory_that_cannot_be_read_is_not_absent(
+        self,
+        tmp_path: Path,
+        *,
+        is_link: bool,
+    ) -> None:
+        write_config(tmp_path, Config())
+        path = tmp_path / FRAGMENT_DIRS[DISKS_FILE]
+        if is_link:
+            path.symlink_to(tmp_path / "gone")
+        else:
+            path.write_text("")
+        error = _config_error(tmp_path)
+        assert (error.kind, error.path) == (ConfigErrorKind.UNREADABLE, path)
+
+
 class TestLoadConfig:
     def test_full_config(self, sample_config: Config, sample_config_file: Path) -> None:
         cfg = load_config(str(sample_config_file))
@@ -343,12 +516,12 @@ class TestLoadConfig:
             load_config(str(p))
         assert excinfo.value.kind == ConfigErrorKind.NOT_A_MAPPING
 
-    def test_empty_file_names_config_file(self, tmp_path: Path) -> None:
-        p = write_raw_config(tmp_path, "")
-        with pytest.raises(ConfigError) as excinfo:
-            load_config(str(p))
-        assert excinfo.value.kind == ConfigErrorKind.NOT_A_MAPPING
-        assert excinfo.value.path == p / DISKS_FILE
+    @pytest.mark.parametrize("text", ["", "# Nothing yet.\n"])
+    def test_an_empty_file_adds_nothing(self, tmp_path: Path, text: str) -> None:
+        for name in (DISKS_FILE, SYNCS_FILE):
+            (tmp_path / name).write_text(text)
+            _fragment(tmp_path, name, "more.yaml", text)
+        assert load_config(tmp_path) == Config()
 
     def test_invalid_volume_type(self, tmp_path: Path) -> None:
         p = write_raw_config(

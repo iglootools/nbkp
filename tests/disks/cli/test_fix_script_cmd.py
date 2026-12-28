@@ -7,7 +7,13 @@ from pathlib import Path
 from typer.testing import Result
 
 from nbkp.cli import app
-from nbkp.config import Config, DriveConfig, LocalVolume, UdisksMountConfig
+from nbkp.config import (
+    DISKS_FILE,
+    Config,
+    DriveConfig,
+    LocalVolume,
+    UdisksMountConfig,
+)
 from nbkp.config.testkit import write_config
 from tests.disks.cli.drives import LOCKED, LUKS, OTHER, PLAIN, UNLOCKED, device, host
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
@@ -87,7 +93,8 @@ def test_what_is_more_than_a_name_is_left_and_fails(tmp_path: Path) -> None:
     assert [change["field"] for change in volume["changes"]] == ["filesystem-label"]
     assert [other["field"] for other in volume["not_fixable"]] == ["filesystem"]
     assert len(answer["scripts"]) == 1
-    assert "Correct disks.yaml, or the drive" in _run(tmp_path, mount).stderr
+    path = tmp_path / DISKS_FILE
+    assert f"Correct {path}, or the drive" in _run(tmp_path, mount).stderr
 
 
 def test_the_label_inside_a_locked_drive_is_not_guessed(tmp_path: Path) -> None:

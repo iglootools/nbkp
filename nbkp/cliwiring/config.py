@@ -10,6 +10,7 @@ from nbkp.config import (
     Config,
     ConfigError,
     ConfigErrorKind,
+    LoadedConfig,
     SshEndpoint,
     SshEndpointSlug,
     SyncsFile,
@@ -32,8 +33,24 @@ def load_config_or_exit(
     *,
     syncs: SyncsFile = SyncsFile.REQUIRED,
 ) -> Config:
+    """Load the config, or exit, as :func:`load_config_files_or_exit` does."""
+    return load_config_files_or_exit(
+        runtime,
+        config_dir,
+        output_format,
+        syncs=syncs,
+    ).config
+
+
+def load_config_files_or_exit(
+    runtime: Runtime,
+    config_dir: str | Path | None,
+    output_format: OutputFormat = OutputFormat.HUMAN,
+    *,
+    syncs: SyncsFile = SyncsFile.REQUIRED,
+) -> LoadedConfig:
     """
-    Load the config, or exit with code 2 on error.
+    Load the config and the files it is from, or exit with code 2 on error.
 
     When no directory is given, the config is searched for in *runtime*'s environment.
     A command that is about the drives alone gives ``SyncsFile.IGNORED``.
@@ -43,7 +60,7 @@ def load_config_or_exit(
     scripted callers can still parse the output.
     """
     try:
-        return runtime.load_config(config_dir, syncs)
+        return runtime.load_config_files(config_dir, syncs)
     except ConfigError as e:
         exit_on_error(e, output_format)
 

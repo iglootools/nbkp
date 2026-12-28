@@ -150,8 +150,8 @@ narrow that down further.
 ## Part A — Describe the hub, on the laptop
 
 nbkp runs on the laptop, and so does almost all of this tutorial. You first
-write down what the hub and its drives are to be, in `disks.yaml`. The later
-steps set them up from it, and check them against it.
+write down what the hub and its drives are to be, in the config. The later steps
+set them up from it, and check them against it.
 
 ### A1. Install nbkp
 
@@ -218,8 +218,8 @@ nbkp disks add seagate8tb --host raspberry-pi4-lan \
   --disk usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0 --new
 ```
 
-It prints the volume for you to check, and adds it to `disks.yaml` once you run
-it with `--write`:
+It prints the volume for you to check. Once you run it with `--write`, it adds
+the volume to the config, in `disks.d/seagate8tb.yaml`:
 
 ```yaml
 seagate8tb:
@@ -319,8 +319,8 @@ Passphrases never live in the config. Other providers (`prompt`, `env`,
 
 ### B1. Set up the Pi
 
-nbkp works out from `disks.yaml` what the Pi needs. Look at the steps, then let
-a script do them:
+nbkp works out from the config what the Pi needs. Look at the steps, then let a
+script do them:
 
 ```bash
 nbkp hosts setup --with-drive-tools --with-console-helpers
@@ -368,8 +368,8 @@ mounts each drive.
 ### B2. Create the drives
 
 > ⚠️ **This erases the disks.** nbkp leaves alone a drive that has the
-> `device-uuid` of `disks.yaml`, and refuses a disk that is not blank. For
-> drives that are already encrypted, skip to [B3](#b3-check-the-drives).
+> `device-uuid` of the config, and refuses a disk that is not blank. For drives
+> that are already encrypted, skip to [B3](#b3-check-the-drives).
 
 As in B1, a script does it. Look at it first, then copy it to the Pi:
 
@@ -383,7 +383,7 @@ the disk, and goes on only once you type the name of the drive. It asks for the
 passphrase, which is to be the one that you stored in
 [A4](#a4-store-the-luks-passphrases-in-the-keychain), then makes one partition,
 a LUKS2 container and a btrfs filesystem that belongs to the backup user, with
-the UUID and the labels of `disks.yaml`. If it is stopped halfway, run it again:
+the UUID and the labels of the config. If it is stopped halfway, run it again:
 it starts that drive over, and leaves alone those that are done.
 
 A disk that comes with a filesystem on it is not blank. To erase it anyway, name
@@ -395,8 +395,8 @@ its volume: `nbkp disks create-script --destroy-data seagate8tb --copy`.
 
 ### B3. Check the drives
 
-Back **on the laptop**, unlock and mount the drives, and compare them with
-`disks.yaml`:
+Back **on the laptop**, unlock and mount the drives, and compare them with the
+config:
 
 ```bash
 nbkp disks mount
@@ -430,7 +430,7 @@ nbkp disks fix-script --copy  # writes it to the Pi, and prints how to run it
 > 1. Do B1, then correct the labels as above.
 > 2. Unmount and lock each drive, and remove its line from `/etc/fstab`. udisks
 >    otherwise keeps using it. Its line in `/etc/crypttab` is harmless.
-> 3. Leave `path` out of the volume in `disks.yaml`. The `device-uuid` stays the
+> 3. Leave `path` out of the volume in the config. The `device-uuid` stays the
 >    same.
 
 ---
@@ -600,8 +600,8 @@ nbkp preflight check  # the programs, the drives and the sentinels
 nbkp run
 ```
 
-The first is what proves the new hub: it mounts each drive, compares it with
-`disks.yaml`, and looks for all that the syncs need.
+The first is what proves the new hub: it mounts each drive, compares it with the
+config, and looks for all that the syncs need.
 
 - **What you set up on the Pi by hand is not in the config,** such as a fixed
   address, a firewall or the credentials of other programs. Keep a note of it,

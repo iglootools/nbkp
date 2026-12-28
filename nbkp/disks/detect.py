@@ -16,7 +16,7 @@ from nbkp.config import (
     Volume,
     VolumeSlug,
 )
-from nbkp.disks.configfile import rewrite_disks_file
+from nbkp.disks.configfile import EditTextFn, rewrite_files
 from nbkp.disks.probing import ProbeProblem, linux_drives, probe_drive
 from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.udisks.drive import (
@@ -79,7 +79,13 @@ class Detection:
     @property
     def is_news(self) -> bool:
         """Return whether there is anything to add to the config."""
-        return self.uuid is not None or bool(self.described)
+        return bool(self.added_keys)
+
+    @property
+    def added_keys(self) -> tuple[str, ...]:
+        """Return the keys that it adds to the config."""
+        found = (self.key,) if self.key is not None and self.uuid is not None else ()
+        return (*found, *self.described)
 
 
 def detect_drives(
@@ -182,25 +188,36 @@ def _detect(
             return Detection(slug, DetectionKind.SEVERAL, devices=several)
 
 
-def write_detections(directory: Path, detections: Sequence[Detection]) -> Path:
+def write_detections(
+    detections: Sequence[Detection],
+    paths: Mapping[VolumeSlug, Path],
+) -> None:
     """
-    Add what was found to ``disks.yaml`` in *directory*, and return its path.
+    Add what was found of each volume to the file that defines it, one of *paths*.
 
-    The rest of the file keeps its values and comments. Raises
-    :class:`~nbkp.disks.configfile.DisksFileError`, with the file as it was.
+    The rest of each file keeps its values and comments. Raises
+    :class:`~nbkp.disks.configfile.DisksFileError`.
     """
-    news = [d for d in detections if d.is_news]
+    rewrite_files(
+        {
+            path: _addition([d for d in detections if paths[d.volume_slug] == path])
+            for path in dict.fromkeys(paths[d.volume_slug] for d in detections)
+        },
+    )
+
+
+def _addition(detections: Sequence[Detection]) -> EditTextFn:
+    """Return the edit that adds *detections* to the file of their volumes."""
 
     def edit(document: MutableMapping[str, object]) -> bool:
-        volumes = document["volumes"]
-        for detection in news:
-            mount = _mount_of(volumes, detection.volume_slug)
+        for detection in detections:
+            mount = _mount_of(document["volumes"], detection.volume_slug)
             _add_described(mount, detection.described)
             if detection.uuid is not None:
                 _add_first(mount, str(detection.key), detection.uuid)
-        return bool(news)
+        return bool(detections)
 
-    return rewrite_disks_file(directory, lambda text: edit_yaml(text, edit))
+    return lambda text: edit_yaml(text, edit)
 
 
 def _mount_of(volumes: object, slug: VolumeSlug) -> MutableMapping[str, object]:

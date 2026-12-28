@@ -1,6 +1,7 @@
 """Render what ``disks detect`` found, as text and JSON."""
 
 from dataclasses import asdict
+from pathlib import Path
 
 from rich.text import Text
 
@@ -47,10 +48,23 @@ def _notes(detection: Detection) -> list[str]:
     return []
 
 
-def detection_json(detection: Detection) -> dict[str, object]:
-    """Return the ``-o json`` entry of one volume."""
+def format_update(detection: Detection, path: Path) -> Text:
+    """Return the line that says what was added to the config, and to which file."""
+    keys = ", ".join(detection.added_keys)
+    return Text(f"Updated {detection.volume_slug} in {path}: {keys}")
+
+
+def detection_json(
+    detection: Detection,
+    path: Path,
+    *,
+    written: bool,
+) -> dict[str, object]:
+    """Return the ``-o json`` entry of one volume, which the file at *path* defines."""
     return {
         "volume": detection.volume_slug,
+        "file": str(path),
+        "written": written,
         "status": detection.kind,
         "key": detection.key,
         "uuid": detection.uuid,

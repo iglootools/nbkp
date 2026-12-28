@@ -1,13 +1,20 @@
 """Tests for `disks detect`: finding the UUIDs that the config does not have yet."""
 
 import json
+import os
 from pathlib import Path
 
 import pytest
 from typer.testing import Result
 
 from nbkp.cli import app
-from nbkp.config import DISKS_FILE, DriveConfig
+from nbkp.config import (
+    DISKS_FILE,
+    FRAGMENT_DIRS,
+    DriveConfig,
+    SyncsFile,
+    load_config,
+)
 from tests.disks.cli.drives import (
     LOCKED,
     PLAIN,
@@ -84,7 +91,8 @@ def test_finds_a_drive_by_its_disk_and_writes_its_uuid(tmp_path: Path) -> None:
             " unlocks it"
         ),
         "",
-        "To add them to disks.yaml, add --write.",
+        "To add them, add --write. It changes:",
+        f"  {(tmp_path / DISKS_FILE).resolve()}",
     ]
     before = (tmp_path / DISKS_FILE).read_text()
     assert LOCKED not in before
@@ -92,6 +100,10 @@ def test_finds_a_drive_by_its_disk_and_writes_its_uuid(tmp_path: Path) -> None:
     written = _run(tmp_path, *args, "--write", encrypted=True)
 
     assert written.exit_code == 0, written.output
+    assert written.stdout.splitlines()[-1] == (
+        f"Updated drive in {(tmp_path / DISKS_FILE).resolve()}:"
+        " device-uuid, partition-label, encryption-label"
+    )
     after = (tmp_path / DISKS_FILE).read_text()
     assert after == before.replace(
         "engine: udisks\n",
@@ -256,6 +268,83 @@ def test_a_drive_that_is_away_is_no_error_when_its_uuid_is_known(
 
     assert result.exit_code == 0, result.output
     assert "— it is not attached" in result.stdout
+
+
+def _two_files(tmp_path: Path) -> tuple[Path, Path]:
+    """Write a volume to ``disks.yaml`` and another to ``disks.d/``, without a UUID."""
+    first = tmp_path / DISKS_FILE
+    second = tmp_path / FRAGMENT_DIRS[DISKS_FILE] / "b.yaml"
+    second.parent.mkdir()
+    first.write_text(_CONFIG.format(drive="disk: /dev/disk/by-id/usb-A"))
+    second.write_text(
+        _CONFIG.replace("  drive:\n    type", "  other:\n    type").format(
+            drive="disk: /dev/disk/by-id/usb-A",
+        ),
+    )
+    return first.resolve(), second.resolve()
+
+
+def _detect(tmp_path: Path, *args: str) -> Result:
+    disk = device("/dev/sda", "disk", fstype="ext4", uuid=PLAIN)
+    return runner.invoke(
+        app,
+        ["disks", "detect", "-c", str(tmp_path), "--write", *args],
+        obj=fake_runtime(run=host(disk)),
+    )
+
+
+def test_each_volume_is_updated_in_the_file_that_defines_it(tmp_path: Path) -> None:
+    first, second = _two_files(tmp_path)
+
+    result = _detect(tmp_path)
+
+    assert result.exit_code == 0, result.output
+    assert PLAIN in first.read_text()
+    assert PLAIN in second.read_text()
+    assert f"Updated drive in {first}: device-uuid" in result.stdout
+    assert f"Updated other in {second}: device-uuid" in result.stdout
+    assert {*load_config(tmp_path, syncs=SyncsFile.IGNORED).volumes} == {
+        "drive",
+        "other",
+    }
+
+
+def test_a_file_with_nothing_to_add_is_not_touched(tmp_path: Path) -> None:
+    first, second = _two_files(tmp_path)
+    before = first.stat()
+
+    result = _detect(tmp_path, "-v", "other", "-o", "json")
+
+    [volume] = json.loads(result.stdout)["volumes"]
+    assert (volume["volume"], volume["file"]) == ("other", str(second))
+    assert volume["written"]
+    assert (first.stat().st_ino, first.stat().st_mtime_ns) == (
+        before.st_ino,
+        before.st_mtime_ns,
+    )
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes anywhere")
+@pytest.mark.parametrize("output", ["human", "json"])
+def test_says_what_was_written_before_a_file_that_cannot_be(
+    tmp_path: Path,
+    output: str,
+) -> None:
+    first, second = _two_files(tmp_path)
+    second.parent.chmod(0o500)
+    try:
+        result = _detect(tmp_path, "-o", output)
+    finally:
+        second.parent.chmod(0o700)
+
+    assert result.exit_code == 1
+    assert PLAIN in first.read_text()
+    assert PLAIN not in second.read_text()
+    if output == "json":
+        assert json.loads(result.stdout)["error"]["written"] == [str(first)]
+    else:
+        assert f"Updated drive in {first}" in result.stdout
+        assert str(second) in result.stderr
 
 
 def test_a_config_it_cannot_write_is_reported(tmp_path: Path) -> None:
