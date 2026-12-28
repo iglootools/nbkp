@@ -9,7 +9,7 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from nbkp.config import VolumeSlug
+from nbkp.config import CredentialId, VolumeSlug
 lazy from nbkp.config import LocalVolume, Volume
 lazy from nbkp.credentials import CredentialError
 lazy from nbkp.mountengine.restore import KeepReason
@@ -131,7 +131,7 @@ class LifecycleFailure:
     """Where the volume is mounted (``MOUNTED_ELSEWHERE``)."""
     timed_out: bool | None = None
     """The command was stopped because it took too long."""
-    passphrase_id: str | None = None
+    passphrase_id: CredentialId | None = None
     passphrase_key: str | None = None
     """The config key that would name the passphrase (``PASSPHRASE_ID_MISSING``)."""
     credential_error: CredentialError | None = None

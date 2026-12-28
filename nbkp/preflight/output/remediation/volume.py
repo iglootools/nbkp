@@ -12,6 +12,7 @@ from rich.console import RenderableType
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     ApfsMountConfig,
+    CredentialId,
     DiskImageMountConfig,
     LocalVolume,
     MountConfig,
@@ -495,7 +496,7 @@ def _image_is_attached(vol_status: VolumeStatus) -> bool:
     return caps is not None and caps.mount is not None and caps.mount.attached is True
 
 
-def _passphrase(vol_status: VolumeStatus) -> tuple[str, str]:
+def _passphrase(vol_status: VolumeStatus) -> tuple[str, CredentialId]:
     """Return the config key and the id of the passphrase that is asked for next."""
     match vol_status.config.mount:
         case DiskImageMountConfig(volume_passphrase_id=str() as volume_id) if (
@@ -503,11 +504,11 @@ def _passphrase(vol_status: VolumeStatus) -> tuple[str, str]:
         ):
             return "volume-passphrase-id", volume_id
         case None:
-            return "passphrase-id", "<passphrase-id>"
+            return "passphrase-id", CredentialId("<passphrase-id>")
         case mount:
             return "passphrase-id", next(
                 iter(mount.unlock_passphrase_ids),
-                "<passphrase-id>",
+                CredentialId("<passphrase-id>"),
             )
 
 
@@ -519,6 +520,7 @@ def _passphrase_id_missing_fix(
         vol_status.config.mount,
         DiskImageMountConfig,
     ) and _image_is_attached(vol_status)
+    passphrase_id = CredentialId(vol_status.slug)
     return [
         format_line(
             FIX,
@@ -530,9 +532,9 @@ def _passphrase_id_missing_fix(
         *_mount_key(
             vol_status,
             "volume-passphrase-id" if in_image else "passphrase-id",
-            vol_status.slug,
+            passphrase_id,
         ),
-        *credential_lines((vol_status.slug,), ctx),
+        *credential_lines((passphrase_id,), ctx),
     ]
 
 

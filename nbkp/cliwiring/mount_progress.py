@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import Config, VolumeSlug
+from nbkp.config import Config, CredentialId, VolumeSlug
 from nbkp.credentials import CredentialPrefetch, prefetch_count
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks import (
@@ -85,12 +85,16 @@ class LifecycleProgress:
     def _name(self, slug: VolumeSlug) -> str:
         return self.display_names.get(slug, slug)
 
-    def on_prefetch_start(self, passphrase_id: str) -> None:
+    def on_prefetch_start(self, passphrase_id: CredentialId) -> None:
         """Show that the credential *passphrase_id* is being loaded."""
         if self.credential_bar is not None:
             self.credential_bar.on_start(f"Loading credential {passphrase_id}...")
 
-    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
+    def on_prefetch_end(
+        self,
+        passphrase_id: CredentialId,
+        result: CredentialPrefetch,
+    ) -> None:
         """Record a credential load's outcome; a failure is only a warning."""
         if self.credential_bar is not None:
             self.credential_bar.on_end(

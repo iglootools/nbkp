@@ -7,6 +7,7 @@ from rich.padding import Padding
 from nbkp.config import (
     BaseSyncConfig,
     CommandSyncConfig,
+    CredentialId,
     DatabaseSyncConfig,
     GithubService,
     GithubSyncConfig,
@@ -46,7 +47,7 @@ def format_sync_error_fix(
     *,
     missing_programs: tuple[str, ...] = (),
     outdated_programs: tuple[OutdatedProgram, ...] = (),
-    missing_credentials: tuple[str, ...] = (),
+    missing_credentials: tuple[CredentialId, ...] = (),
     service_refusal: str = "",
 ) -> Lines:
     """
@@ -266,7 +267,7 @@ def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
 
 def _rclone_refused_fix(
     sync: RcloneSyncConfig,
-    credential_ids: tuple[str, ...],
+    credential_ids: tuple[CredentialId, ...],
     ctx: TroubleshootContext,
 ) -> Lines:
     def on_host(*cmd: str) -> Padding:

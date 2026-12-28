@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from nbkp.config import CredentialProvider
+from nbkp.config import CredentialId, CredentialProvider
 from nbkp.credentials import (
     CredentialError,
     CredentialErrorKind,
@@ -30,6 +30,6 @@ def test_keyring_provider_reports_no_backend() -> None:
     pytest.importorskip("keyring")
 
     with pytest.raises(CredentialError) as exc_info:
-        retrieve_credential("any-id", CredentialProvider.KEYRING)
+        retrieve_credential(CredentialId("any-id"), CredentialProvider.KEYRING)
 
     assert exc_info.value.kind == CredentialErrorKind.BACKEND_UNAVAILABLE

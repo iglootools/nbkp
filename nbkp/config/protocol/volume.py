@@ -9,6 +9,7 @@ from typing import Annotated, Literal, Self
 from pydantic import AfterValidator, Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import SLUG_RULE, SshEndpointSlug, VolumeSlug
 
@@ -29,7 +30,7 @@ class LuksEncryptionConfig(ConfigModel):
         default="luks",
         description="Encryption backend",
     )
-    passphrase_id: str = Field(
+    passphrase_id: CredentialId = Field(
         ...,
         min_length=1,
         description="Credential lookup key for the passphrase",
@@ -55,7 +56,7 @@ class VeraCryptEncryptionConfig(ConfigModel):
         default="veracrypt",
         description="Encryption backend",
     )
-    passphrase_id: str = Field(
+    passphrase_id: CredentialId = Field(
         ...,
         min_length=1,
         description="Credential lookup key for the password",
@@ -377,7 +378,7 @@ class UdisksMountConfig(BaseMountConfig):
         )
 
     @property
-    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
         """Return the ids of the passphrases that unlock it, none without encryption."""
         return (self.encryption.passphrase_id,) if self.encryption is not None else ()
 
@@ -394,7 +395,7 @@ class ApfsMountConfig(BaseMountConfig):
         pattern=_UUID_PATTERN,
         description="UUID of the APFS volume, from `diskutil info /Volumes/<name>`",
     )
-    passphrase_id: str | None = Field(
+    passphrase_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -403,7 +404,7 @@ class ApfsMountConfig(BaseMountConfig):
     )
 
     @property
-    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
         """Return the ids of the passphrases that unlock it, none without encryption."""
         return (self.passphrase_id,) if self.passphrase_id is not None else ()
 
@@ -429,7 +430,7 @@ class DiskImageMountConfig(BaseMountConfig):
             " `~` is expanded to the user's home directory."
         ),
     )
-    passphrase_id: str | None = Field(
+    passphrase_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -442,7 +443,7 @@ class DiskImageMountConfig(BaseMountConfig):
         pattern=_UUID_PATTERN,
         description=_IMAGE_VOLUME_UUID,
     )
-    volume_passphrase_id: str | None = Field(
+    volume_passphrase_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -452,7 +453,7 @@ class DiskImageMountConfig(BaseMountConfig):
     )
 
     @property
-    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
         """Return the ids of the passphrases that unlock it, none without encryption."""
         ids = (self.passphrase_id, self.volume_passphrase_id)
         return tuple(i for i in ids if i is not None)
@@ -483,7 +484,7 @@ class VeraCryptMountConfig(BaseMountConfig):
             " `~` is expanded to the user's home directory."
         ),
     )
-    passphrase_id: str = Field(
+    passphrase_id: CredentialId = Field(
         ...,
         min_length=1,
         description="Credential lookup key for the password",
@@ -496,7 +497,7 @@ class VeraCryptMountConfig(BaseMountConfig):
     )
 
     @property
-    def unlock_passphrase_ids(self) -> tuple[str, ...]:
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
         """Return the ids of the passwords that unlock it: always one."""
         return (self.passphrase_id,)
 

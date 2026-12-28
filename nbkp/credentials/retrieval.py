@@ -18,6 +18,7 @@ from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     SecretFallback,
     SyncSlug,
@@ -55,7 +56,7 @@ class CredentialError(Exception):
         self,
         kind: CredentialErrorKind,
         *,
-        credential_id: str | None = None,
+        credential_id: CredentialId | None = None,
         env_var: str | None = None,
         command: list[str] | None = None,
         exit_code: int | None = None,
@@ -96,7 +97,7 @@ class PromptNotSuppliedError(ValueError):
         )
 
 
-def _from_keyring(credential_id: str) -> str:
+def _from_keyring(credential_id: CredentialId) -> str:
     try:
         import keyring  # noqa: PLC0415 -- optional extra (nbkp[keyring])
         from keyring.errors import KeyringError  # noqa: PLC0415 -- optional extra
@@ -122,7 +123,7 @@ def _from_keyring(credential_id: str) -> str:
     return password
 
 
-type CredentialFn = Callable[[str], str]
+type CredentialFn = Callable[[CredentialId], str]
 """Returns the secret of a credential id, raising :class:`CredentialError`."""
 
 
@@ -133,30 +134,30 @@ class CredentialFnNotSuppliedError(RuntimeError):
     A wiring bug, not a user error: a mount session has the function to pass.
     """
 
-    def __init__(self, credential_id: str) -> None:
+    def __init__(self, credential_id: CredentialId) -> None:
         """Build the error; its message names the credential."""
         super().__init__(f"no credential function to retrieve '{credential_id}' with")
 
 
-def no_credential_fn(credential_id: str) -> str:
+def no_credential_fn(credential_id: CredentialId) -> str:
     """Refuse to retrieve anything: the default where no sync should need it."""
     raise CredentialFnNotSuppliedError(credential_id)
 
 
-type PromptFn = Callable[[str], str]
+type PromptFn = Callable[[CredentialId], str]
 """Asks the operator for the secret of a credential id (``prompt`` provider).
 
 Supplied by the CLI layer, so this package stays free of terminal I/O.
 """
 
 
-def _from_prompt(credential_id: str, prompt: PromptFn | None) -> str:
+def _from_prompt(credential_id: CredentialId, prompt: PromptFn | None) -> str:
     if prompt is None:
         raise PromptNotSuppliedError
     return prompt(credential_id)
 
 
-def _from_env(credential_id: str, environ: Mapping[str, str]) -> str:
+def _from_env(credential_id: CredentialId, environ: Mapping[str, str]) -> str:
     env_var = passphrase_env_var(credential_id)
     value = environ.get(env_var)
     if value is None:
@@ -179,7 +180,7 @@ def run_captured(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _from_command(
-    credential_id: str,
+    credential_id: CredentialId,
     command_template: list[str] | None,
     run: CommandFn,
 ) -> str:
@@ -254,7 +255,7 @@ def find_fallback(
 
 
 def retrieve_credential(
-    credential_id: str,
+    credential_id: CredentialId,
     provider: CredentialProvider,
     command_template: list[str] | None = None,
     environ: Mapping[str, str] = os.environ,
@@ -298,11 +299,11 @@ class CredentialCache:
 
     def __init__(self) -> None:
         """Build an empty cache."""
-        self._cache: dict[str, SecretStr] = {}
+        self._cache: dict[CredentialId, SecretStr] = {}
 
     def get_or_retrieve(
         self,
-        credential_id: str,
+        credential_id: CredentialId,
         retrieve_fn: CredentialFn,
     ) -> str:
         """
@@ -327,7 +328,7 @@ def build_credential_fn(
     prompt: PromptFn,
     environ: Mapping[str, str] = os.environ,
     run: CommandFn = run_captured,
-    fallbacks: Mapping[str, SecretFallback] = MappingProxyType({}),
+    fallbacks: Mapping[CredentialId, SecretFallback] = MappingProxyType({}),
 ) -> tuple[CredentialFn, CredentialCache]:
     """
     Build a secret retrieval function backed by a per-run cache.
@@ -339,7 +340,7 @@ def build_credential_fn(
     """
     cache = CredentialCache()
 
-    def retrieve(credential_id: str) -> str:
+    def retrieve(credential_id: CredentialId) -> str:
         try:
             return retrieve_credential(
                 credential_id,
@@ -356,7 +357,7 @@ def build_credential_fn(
                 raise
             return found.secret.get_secret_value()
 
-    def credential_fn(credential_id: str) -> str:
+    def credential_fn(credential_id: CredentialId) -> str:
         return cache.get_or_retrieve(credential_id, retrieve)
 
     return credential_fn, cache
@@ -372,7 +373,7 @@ class CredentialUses:
     """The syncs whose command gets it."""
 
 
-def collect_credential_uses(config: Config) -> dict[str, CredentialUses]:
+def collect_credential_uses(config: Config) -> dict[CredentialId, CredentialUses]:
     """
     Map each configured credential id to what uses it.
 
@@ -426,7 +427,7 @@ class CredentialPrefetch:
     On failure, *error* says why it could not be retrieved.
     """
 
-    credential_id: str
+    credential_id: CredentialId
     uses: CredentialUses
     success: bool
     error: CredentialError | None = None
@@ -438,8 +439,8 @@ def prefetch_credentials(
     config: Config,
     credential_fn: CredentialFn,
     *,
-    on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
+    on_prefetch_start: Callable[[CredentialId], None] | None = None,
+    on_prefetch_end: Callable[[CredentialId, CredentialPrefetch], None] | None = None,
 ) -> list[CredentialPrefetch]:
     """
     Warm the cache with *every* configured credential.
@@ -480,11 +481,11 @@ def prefetch_credentials(
 
 
 def _prefetch_one(
-    credential_id: str,
+    credential_id: CredentialId,
     uses: CredentialUses,
     credential_fn: CredentialFn,
-    on_prefetch_start: Callable[[str], None] | None,
-    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
+    on_prefetch_start: Callable[[CredentialId], None] | None,
+    on_prefetch_end: Callable[[CredentialId, CredentialPrefetch], None] | None,
 ) -> CredentialPrefetch:
     if on_prefetch_start is not None:
         on_prefetch_start(credential_id)

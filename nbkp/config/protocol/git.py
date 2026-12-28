@@ -7,6 +7,7 @@ from typing import Annotated, Literal, override
 
 from pydantic import AfterValidator, Field, model_validator
 
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import HostSyncConfig
@@ -118,7 +119,7 @@ class GitSyncConfig(HostSyncConfig):
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",
     )
-    credential_id: str | None = Field(
+    credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -143,7 +144,7 @@ class GitSyncConfig(HostSyncConfig):
 
     @property
     @override
-    def credential_ids(self) -> tuple[str, ...]:
+    def credential_ids(self) -> tuple[CredentialId, ...]:
         return (self.credential_id,) if self.credential_id is not None else ()
 
     @model_validator(mode="after")

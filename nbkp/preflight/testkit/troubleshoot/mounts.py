@@ -3,6 +3,7 @@
 from nbkp.config import (
     ApfsMountConfig,
     Config,
+    CredentialId,
     DiskImageMountConfig,
     DriveConfig,
     LocalVolume,
@@ -682,7 +683,7 @@ IMAGE_ATTACH_FAILED = _unmounted_volume_scenario(
 def _shared_image(
     slug: str,
     volume_uuid: str | None = None,
-    volume_passphrase_id: str | None = None,
+    volume_passphrase_id: CredentialId | None = None,
 ) -> LocalVolume:
     return LocalVolume(
         slug=slug,
@@ -719,7 +720,7 @@ IMAGE_VOLUME_UNLOCK_FAILED = _unmounted_volume_scenario(
     SyncSlug("image-volume-unlock-failed"),
     _shared_image(
         "image-volume-unlock-failed",
-        volume_passphrase_id="inner",  # noqa: S106 -- an id, not a passphrase
+        volume_passphrase_id=CredentialId("inner"),
     ),
     _LOCALHOST_MACOS_SSH,
     _mount_caps(

@@ -18,7 +18,7 @@ from nbkp.cliwiring.errors import exit_on_error
 from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, UmountPolicy, VolumeSlug
+from nbkp.config import Config, CredentialId, UmountPolicy, VolumeSlug
 from nbkp.credentials import CredentialFn, CredentialPrefetch, build_credential_fn
 from nbkp.disks import (
     MountedSession,
@@ -81,7 +81,7 @@ def lifecycle_session(
         umounting=umounting,
     )
 
-    def prompt(passphrase_id: str) -> str:
+    def prompt(passphrase_id: CredentialId) -> str:
         # The prompt fires at unlock, under the live mount bar.
         with progress.hidden():
             return runtime.prompt_credential(passphrase_id)
@@ -115,12 +115,16 @@ class MountProgressObserver(MountObserver):
         self._show_status = show_status
 
     @override
-    def on_prefetch_start(self, passphrase_id: str) -> None:
+    def on_prefetch_start(self, passphrase_id: CredentialId) -> None:
         """Show the credential being loaded."""
         self.progress.on_prefetch_start(passphrase_id)
 
     @override
-    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
+    def on_prefetch_end(
+        self,
+        passphrase_id: CredentialId,
+        result: CredentialPrefetch,
+    ) -> None:
         """Record the credential load's outcome."""
         self.progress.on_prefetch_end(passphrase_id, result)
 
@@ -167,7 +171,7 @@ def hiding_progress(
     mount bar, or before a command sync runs, under the run's spinner.
     """
 
-    def prompt(passphrase_id: str) -> str:
+    def prompt(passphrase_id: CredentialId) -> str:
         with hidden():
             return runtime.prompt_credential(passphrase_id)
 

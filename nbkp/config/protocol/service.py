@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug
 
 
@@ -30,7 +31,7 @@ class BaseService(ConfigModel):
     """What every service has, whatever holds the data."""
 
     slug: Annotated[ServiceSlug, SLUG_RULE]
-    credential_id: str | None = Field(
+    credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description="Id that the service's secret has in the `credential-provider`",
@@ -51,7 +52,7 @@ class GithubService(BaseService):
         pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$",
         description="Address of the server, for GitHub Enterprise Server",
     )
-    credential_id: str | None = Field(
+    credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -90,7 +91,7 @@ class RcloneService(BaseService):
         pattern=r"^[\w.+@]([\w.+@ -]*[\w.+@-])?$",
         description="Name of the remote, as `rclone listremotes` shows it, without `:`",
     )
-    credential_id: str | None = Field(
+    credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -127,7 +128,7 @@ class DatabaseService(BaseService):
         min_length=1,
         description="Database user to sign in as. Without it, the tool's own default",
     )
-    credential_id: str | None = Field(
+    credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,
         description=(

@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel, ConfigDict, computed_field
 
 from nbkp.config import (
+    CredentialId,
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
@@ -101,7 +102,7 @@ class ServiceDiagnostics:
 
     answer: ServiceAnswer = SERVICE_READY
     """What the service it talks to said, if it has one."""
-    missing_credentials: tuple[str, ...] = ()
+    missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials that could not be retrieved."""
 
     @property
@@ -139,7 +140,7 @@ class SyncStatus(BaseModel):
     """The programs it needs that its host lacks."""
     outdated_programs: tuple[OutdatedProgram, ...] = ()
     """The programs it needs that its host has in too old a version."""
-    missing_credentials: tuple[str, ...] = ()
+    missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused."""

@@ -27,7 +27,7 @@ from xml.parsers.expat import ExpatError
 
 from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_fixed
 
-from nbkp.config import Volume
+from nbkp.config import CredentialId, Volume
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.comparison import DriveField, FieldCheck, same
@@ -127,7 +127,7 @@ class OpenStep:
     step: LifecycleStep
     command: list[str]
     """Opens it without mounting it, with a passphrase on stdin."""
-    passphrase_id: str | None
+    passphrase_id: CredentialId | None
     """Unlocks it. ``None`` when the config names none."""
     passphrase_key: str = "passphrase-id"  # noqa: S105 -- a config key, not a secret
     """The config key that would name it."""
@@ -279,7 +279,7 @@ def build_mount_command(device: str, path: str | None) -> list[str]:
 
 def unlock_apfs_step(
     volume: str,
-    passphrase_id: str | None,
+    passphrase_id: CredentialId | None,
     passphrase_key: str = "passphrase-id",  # noqa: S107 -- a config key, not a secret
 ) -> OpenStep:
     """Return the step that unlocks the APFS *volume*, a UUID or a device."""

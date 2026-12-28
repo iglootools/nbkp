@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import DiskImageMountConfig, LocalVolume, UmountPolicy
+from nbkp.config import CredentialId, DiskImageMountConfig, LocalVolume, UmountPolicy
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.mountengine.capabilities import MountToolCapabilities
 from nbkp.mountengine.observation import MountObservation
@@ -203,7 +203,7 @@ class TestMount:
         assert mac.changes() == [_ATTACH]
 
     def test_a_passphrase_that_cannot_be_retrieved(self) -> None:
-        def missing(passphrase_id: str) -> str:
+        def missing(passphrase_id: CredentialId) -> str:
             raise CredentialError(
                 CredentialErrorKind.NOT_FOUND,
                 credential_id=passphrase_id,

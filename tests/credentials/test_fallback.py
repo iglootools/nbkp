@@ -6,6 +6,7 @@ import pytest
 
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     GithubService,
     LocalVolume,
@@ -47,7 +48,12 @@ def _not_installed(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _github(slug: str, url: str = "https://github.com") -> GithubService:
-    return GithubService(slug=slug, type="github", url=url, credential_id="token")
+    return GithubService(
+        slug=slug,
+        type="github",
+        url=url,
+        credential_id=CredentialId("token"),
+    )
 
 
 def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> str:
@@ -57,9 +63,9 @@ def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> str:
         prompt=lambda _: "",
         environ=environ,
         run=run,
-        fallbacks={"token": _FALLBACK},
+        fallbacks={CredentialId("token"): _FALLBACK},
     )
-    return retrieve("token")
+    return retrieve(CredentialId("token"))
 
 
 @pytest.mark.parametrize(
@@ -101,7 +107,7 @@ def test_the_fallback_depends_on_the_server(
     host: str,
 ) -> None:
     config = Config(services={"hub": _github("hub", url)})
-    fallback = config.secret_fallbacks()["token"]
+    fallback = config.secret_fallbacks()[CredentialId("token")]
     assert fallback.variables == variables
     assert fallback.command == ("gh", "auth", "token", "--hostname", host)
 

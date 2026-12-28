@@ -16,6 +16,7 @@ import paramiko
 import pytest
 
 from nbkp.config import (
+    CredentialId,
     LocalVolume,
     LuksEncryptionConfig,
     UdisksMountConfig,
@@ -489,7 +490,7 @@ class TestMountVolume:
         vol = _encrypted_vol()
         assert isinstance(vol.mount, UdisksMountConfig)
 
-        def no_passphrase(pid: str) -> str:
+        def no_passphrase(pid: CredentialId) -> str:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("lsblk", returns=_LOCKED)

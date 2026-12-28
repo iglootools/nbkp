@@ -16,6 +16,7 @@ import pytest
 
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     LocalVolume,
     LuksEncryptionConfig,
@@ -379,7 +380,7 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
 def _recording_passphrase_fn(calls: list[str]) -> CredentialFn:
     """Return a ``passphrase_fn`` that records the ids it is asked for."""
 
-    def passphrase_fn(passphrase_id: str) -> str:
+    def passphrase_fn(passphrase_id: CredentialId) -> str:
         calls.append(passphrase_id)
         return "secret"
 
@@ -399,7 +400,7 @@ class TestPassphrasePrefetch:
         # Each retrieval records how many host commands had run by then.
         retrievals: list[tuple[str, int]] = []
 
-        def passphrase_fn(passphrase_id: str) -> str:
+        def passphrase_fn(passphrase_id: CredentialId) -> str:
             retrievals.append((passphrase_id, len(run.calls)))
             return "secret"
 
@@ -454,7 +455,7 @@ class TestPassphrasePrefetch:
         assert run.commands == []
 
     def test_prefetch_failure_does_not_abort_the_mount_phase(self) -> None:
-        def passphrase_fn(pid: str) -> str:
+        def passphrase_fn(pid: CredentialId) -> str:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))

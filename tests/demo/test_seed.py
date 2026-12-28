@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     LocalVolume,
     RsyncOptions,
@@ -99,7 +100,7 @@ class TestCredentialProvider:
         )
         assert config.credential_provider == CredentialProvider.COMMAND
         passphrase = retrieve_credential(
-            "test-luks",
+            CredentialId("test-luks"),
             config.credential_provider,
             config.credential_command,
         )

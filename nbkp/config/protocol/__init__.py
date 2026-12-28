@@ -7,6 +7,7 @@ from nbkp.config.protocol.config import (
     CredentialProvider,
     passphrase_env_var,
 )
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.git import GitSyncConfig
@@ -91,6 +92,7 @@ __all__ = [
     "ConfigModel",
     "ConfigValidationErrorKind",
     "ContainerLocation",
+    "CredentialId",
     "CredentialProvider",
     "DatabaseService",
     "DatabaseSyncConfig",

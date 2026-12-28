@@ -4,6 +4,7 @@ import uuid
 from enum import StrEnum, auto
 
 from nbkp.config import (
+    CredentialId,
     DriveConfig,
     LuksEncryptionConfig,
     UdisksMountConfig,
@@ -17,7 +18,7 @@ DRIVE = VolumeSlug("chaos-drive")
 
 PASSPHRASE = "twenty characters or more"  # noqa: S105 -- of throwaway drives
 """As long as VeraCrypt wants it with a low PIM, which makes it fast."""
-PASSPHRASE_ID = "passphrase"  # noqa: S105 -- its name
+PASSPHRASE_ID = CredentialId("passphrase")
 
 
 class HostKind(StrEnum):

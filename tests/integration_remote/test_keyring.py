@@ -6,7 +6,7 @@ import keyring
 import pytest
 from keyring.backends import SecretService
 
-from nbkp.config import CredentialProvider
+from nbkp.config import CredentialId, CredentialProvider
 from nbkp.credentials import (
     CredentialError,
     CredentialErrorKind,
@@ -17,7 +17,7 @@ from tests._runtimes.wsl2.keyring import unlock_keyring
 
 pytestmark = pytest.mark.needs(Capability.KEYRING)
 
-_ID = "nbkp-test"
+_ID = CredentialId("nbkp-test")
 
 
 @pytest.fixture

@@ -22,6 +22,7 @@ from rich.text import Text
 from nbkp.config import (
     ApfsMountConfig,
     Config,
+    CredentialId,
     DiskImageMountConfig,
     LocalVolume,
     RemoteVolume,
@@ -562,7 +563,10 @@ def _udisks_persistence(
     ]
 
 
-def credential_lines(credential_ids: Sequence[str], ctx: TroubleshootContext) -> Lines:
+def credential_lines(
+    credential_ids: Sequence[CredentialId],
+    ctx: TroubleshootContext,
+) -> Lines:
     """Return how to see which credentials are missing, and to add *credential_ids*."""
     fallbacks = ctx.config.secret_fallbacks()
     return [

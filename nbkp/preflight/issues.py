@@ -10,7 +10,7 @@ import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from nbkp.config import SyncConfig, SyncEndpointSlug, VolumeSlug
+from nbkp.config import CredentialId, SyncConfig, SyncEndpointSlug, VolumeSlug
 from nbkp.policy import Severity
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.endpoint import DestinationEndpointStatus
@@ -49,7 +49,7 @@ class TroubleshootIssue:
     """The programs a sync needs that its host lacks."""
     outdated_programs: tuple[OutdatedProgram, ...] = ()
     """The programs it needs that its host has in too old a version."""
-    missing_credentials: tuple[str, ...] = ()
+    missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused."""
