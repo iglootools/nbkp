@@ -9,32 +9,12 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+from nbkp.remote.testkit.lima import as_root_on, delete_vm, ssh_port_of, start_vm
 from tests._runtimes.shared.machines.provisioning import provision
 from tests._runtimes.shared.machines.state import MachineState, forget_machines
 
-# The Ubuntu of GitHub's ubuntu-latest runner, on which CI runs the same tests.
-UBUNTU = "ubuntu-26.04"
-_TEMPLATE = f"template:{UBUNTU}"
-
 VM_PREFIX = "nbkp-test-machine-"
 """What the name of every VM starts with, before its number."""
-
-_START = [
-    *("limactl", "start", "--tty=false"),
-    # Lima waits 10 minutes by default. A VM that starts at all does within one.
-    *("--timeout", "3m"),
-]
-_NEW_VM = [
-    *("--cpus", "2", "--memory", "2", "--disk", "20", "--containerd", "none"),
-    # None of the host's directories: the tests only use SSH.
-    "--mount-none",
-    # Over TCP, as with a real server: over vsock, systemd starts an sshd for each
-    # connection, and some were dropped.
-    *("--set", ".ssh.overVsock = false"),
-    # Lima forwards every port a server listens on, and would take PostgreSQL's and
-    # MariaDB's on this computer.
-    *("--set", '.portForwards = [{"guestPortRange": [1, 65535], "ignore": true}]'),
-]
 
 
 def start_vms(count: int) -> None:
@@ -62,33 +42,16 @@ def _start(vm: int) -> None:
     log stays empty. It holds nothing worth keeping.
     """
     try:
-        _start_once(vm)
+        start_vm(_name(vm))
     except subprocess.CalledProcessError:
         print(f"VM {vm} did not start: replacing it.", file=sys.stderr)  # noqa: T201 -- progress of a slow start
-        subprocess.run(["limactl", "delete", "--force", _name(vm)], check=True)
-        _start_once(vm)
-
-
-def _start_once(vm: int) -> None:
-    exists = _name(vm) in _limactl("list", "--quiet").splitlines()
-    arguments = [_name(vm)] if exists else ["--name", _name(vm), *_NEW_VM, _TEMPLATE]
-    subprocess.run([*_START, *arguments], check=True)
+        delete_vm(_name(vm))
+        start_vm(_name(vm))
 
 
 def _provision(vm: int) -> None:
-    port = int(_limactl("list", "--format", "{{.SSHLocalPort}}", _name(vm)))
-    as_root = ["limactl", "shell", "--workdir", "/", _name(vm), "sudo"]
-    provision(MachineState(vm), port, as_root)
+    provision(MachineState(vm), ssh_port_of(_name(vm)), as_root_on(_name(vm)))
 
 
 def _name(vm: int) -> str:
     return f"{VM_PREFIX}{vm}"
-
-
-def _limactl(*arguments: str) -> str:
-    return subprocess.run(
-        ["limactl", *arguments],
-        check=True,
-        stdout=subprocess.PIPE,
-        text=True,
-    ).stdout

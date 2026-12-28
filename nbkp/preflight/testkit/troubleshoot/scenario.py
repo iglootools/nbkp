@@ -12,6 +12,7 @@ from nbkp.config import (
     SyncEndpoint,
     Volume,
 )
+from nbkp.disks import DriveCheck
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -118,13 +119,15 @@ def volume_status(
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
     errors: tuple[VolumeErrorKind, ...] = (),
+    *,
+    drive: DriveCheck | None = None,
 ) -> VolumeStatus:
     """Return the status of *config*'s volume *slug*, with *errors* as given."""
     return VolumeStatus(
         slug=slug,
         config=config.volumes[slug],
         ssh_endpoint_status=ssh_status,
-        diagnostics=VolumeDiagnostics(capabilities=capabilities),
+        diagnostics=VolumeDiagnostics(capabilities=capabilities, drive=drive),
         errors=list(errors),
     )
 

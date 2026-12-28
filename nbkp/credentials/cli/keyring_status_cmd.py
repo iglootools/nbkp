@@ -7,7 +7,7 @@ from nbkp.cliwiring.config import load_config_or_exit
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import Config
+from nbkp.config import Config, SyncsFile
 from nbkp.credentials import (
     CredentialPrefetch,
     apply_fallback,
@@ -32,7 +32,7 @@ def keyring_status_cmd(
     missing, so a setup script can check the store before scheduling a run.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.OPTIONAL)
     # Same sweep as the one run/mount perform before touching any device, so
     # this command triggers exactly the approval prompts a run would — and,
     # like it, never prompts interactively for the ``prompt`` provider.

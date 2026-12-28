@@ -12,6 +12,8 @@ from rich.table import Table
 from rich.text import Text
 
 from nbkp.config import (
+    DISKS_FILE,
+    SYNCS_FILE,
     CommandSyncConfig,
     Config,
     ConfigError,
@@ -134,11 +136,13 @@ def format_mount_summary(mount: MountConfig | None) -> str:
         case None:
             return ""
         case UdisksMountConfig():
-            uuid = mount.device_uuid or mount.partition_uuid or ""
+            uuid = mount.device_uuid or mount.partition_uuid
             source = (
-                f"uuid:{uuid[:8]}\u2026"
-                if mount.image is None
-                else f"image:{PurePath(mount.image).name}"
+                f"image:{PurePath(mount.image).name}"
+                if mount.image is not None
+                else f"uuid:{uuid[:8]}\u2026"
+                if uuid is not None
+                else "not set up"
             )
             parts = [
                 source,
@@ -559,6 +563,9 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
     ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
     ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
+    ConfigValidationErrorKind.RELATIVE_DISK,
+    ConfigValidationErrorKind.DRIVE_OF_IMAGE,
+    ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
@@ -576,11 +583,15 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 " to a .sparsebundle or a .dmg"
             )
         case ConfigValidationErrorKind.DEVICE_UUID_REQUIRED:
-            return "device-uuid is required, unless the volume is a VeraCrypt one"
+            return (
+                "device-uuid is required, unless the volume is a VeraCrypt one. For a"
+                " drive that is not set up yet, give `drive` its disk or its labels"
+            )
         case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
             return (
-                "partition-uuid is for VeraCrypt volumes, and for LVM in a disk image"
-                " without encryption: remove it"
+                "partition-uuid is for VeraCrypt volumes, for LVM in a disk image"
+                " without encryption, and for a partition whose filesystem has no full"
+                " UUID, in the place of device-uuid: remove one of them"
             )
         case ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION:
             return (
@@ -594,6 +605,15 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 " encryption, device-uuid is the UUID of what the partition holds. In"
                 " LVM, logical-volume is enough"
             )
+        case ConfigValidationErrorKind.RELATIVE_DISK:
+            return (
+                "disk must be an absolute path, such as one in /dev/disk/by-id, got"
+                f" {ctx['disk']!r}"
+            )
+        case ConfigValidationErrorKind.DRIVE_OF_IMAGE:
+            return "disk is for a drive: leave it out when the volume has an image"
+        case ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED:
+            return "encryption-label is for LUKS volumes: remove it"
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
                 "a VeraCrypt volume has no UUID of its own: set image, partition-uuid"
@@ -741,6 +761,9 @@ def format_validation_problem(
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
             | ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION
             | ConfigValidationErrorKind.INNER_VOLUME_LOCATION
+            | ConfigValidationErrorKind.RELATIVE_DISK
+            | ConfigValidationErrorKind.DRIVE_OF_IMAGE
+            | ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE
@@ -782,11 +805,25 @@ def _config_error_message(e: ConfigError) -> str:
             return f"Config file not found: {e.path}"
         case ConfigErrorKind.UNREADABLE:
             return f"Cannot read config file {e.path}: {e.detail}"
+        case ConfigErrorKind.NOT_A_DIRECTORY:
+            return (
+                f"{e.path} is a file. Give the directory that holds {DISKS_FILE} and"
+                f" {SYNCS_FILE}"
+            )
+        case ConfigErrorKind.FORMER_FILE:
+            return (
+                f"{e.path} is now two files, beside it. Move `credential-provider`,"
+                " `credential-command`, `ssh-endpoints` and `volumes` to"
+                f" {DISKS_FILE}, and the other sections to {SYNCS_FILE}"
+            )
+        case ConfigErrorKind.MISPLACED_SECTION:
+            return f"In {e.path}, {e.detail}"
         case ConfigErrorKind.NO_CONFIG_FOUND:
             searched = ", ".join(str(p) for p in e.searched)
             return (
-                f"No config file found. Searched: {searched}."
-                f" Create one at {e.searched[0]} or pass --config PATH"
+                f"No config found. Searched: {searched}."
+                f" Create {DISKS_FILE} and {SYNCS_FILE} in {e.searched[0]}, or pass"
+                " --config DIR"
                 f" (format: {_CONFIG_REFERENCE_URL}). Example configs to start"
                 f" from: {_CONFIG_EXAMPLES_URL}."
             )

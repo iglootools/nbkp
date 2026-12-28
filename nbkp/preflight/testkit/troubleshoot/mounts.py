@@ -4,6 +4,7 @@ from nbkp.config import (
     ApfsMountConfig,
     Config,
     DiskImageMountConfig,
+    DriveConfig,
     LocalVolume,
     LuksEncryptionConfig,
     SnapshotsConfig,
@@ -12,7 +13,13 @@ from nbkp.config import (
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
 )
-from nbkp.disks import MountFailureKind, MountToolCapabilities
+from nbkp.disks import (
+    DriveCheck,
+    DriveCheckKind,
+    MountFailureKind,
+    MountToolCapabilities,
+)
+from nbkp.mountengine.comparison import CheckOutcome, DriveField, FieldCheck
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -85,12 +92,21 @@ def _unmounted_volume_scenario(
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
     error: VolumeErrorKind,
+    *,
+    drive: DriveCheck | None = None,
 ) -> Scenario:
     """Build a sync from the inactive laptop to a volume that is not usable."""
     endpoint = f"{volume.slug}-dst"
 
     def statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
-        vs = volume_status(config, volume.slug, ssh_status, capabilities, (error,))
+        vs = volume_status(
+            config,
+            volume.slug,
+            ssh_status,
+            capabilities,
+            (error,),
+            drive=drive,
+        )
         return ScenarioStatuses(
             volumes=(vs,),
             syncs=(
@@ -271,6 +287,83 @@ MOUNT_DEVICE_MISSING = _unmounted_volume_scenario(
         sentinel_exists=False,
     ),
     VolumeErrorKind.DEVICE_NOT_PRESENT,
+)
+
+_NOT_SET_UP = "mount-not-set-up"
+
+# Described, but neither created nor detected yet (DRIVE_NOT_SET_UP).
+MOUNT_NOT_SET_UP = _unmounted_volume_scenario(
+    _NOT_SET_UP,
+    LocalVolume(
+        slug=_NOT_SET_UP,
+        mount=UdisksMountConfig(
+            encryption=LuksEncryptionConfig(passphrase_id=_NOT_SET_UP),
+            drive=DriveConfig(disk="/dev/disk/by-id/usb-WD_Elements_2620_575833-0:0"),
+        ),
+    ),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=False,
+            mount_failure_reason=MountFailureKind.DRIVE_NOT_SET_UP,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.DRIVE_NOT_SET_UP,
+)
+
+_MISMATCH_UUID = "cccccccc-dddd-eeee-ffff-000000000000"
+
+# Mounted, with another label than in the config (DRIVE_MISMATCH).
+MOUNT_DRIVE_MISMATCH = _unmounted_volume_scenario(
+    "mount-drive-mismatch",
+    LocalVolume(
+        slug="mount-drive-mismatch",
+        mount=UdisksMountConfig(
+            device_uuid=_MISMATCH_UUID,
+            drive=DriveConfig(filesystem="ext4", filesystem_label="photos"),
+        ),
+    ),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(device_present=True, mounted=True),
+        sentinel_exists=True,
+    ),
+    VolumeErrorKind.DRIVE_MISMATCH,
+    drive=DriveCheck(
+        "mount-drive-mismatch",
+        DriveCheckKind.CHECKED,
+        (
+            FieldCheck(DriveField.DEVICE_UUID, CheckOutcome.OK, _MISMATCH_UUID),
+            FieldCheck(DriveField.FILESYSTEM, CheckOutcome.MISMATCH, "ext4", "xfs"),
+            FieldCheck(
+                DriveField.FILESYSTEM_LABEL,
+                CheckOutcome.MISMATCH,
+                "photos",
+                "videos",
+            ),
+        ),
+    ),
+)
+
+# lsblk fails, so nothing says what the drive is (DRIVE_UNREADABLE).
+MOUNT_DRIVE_UNREADABLE = _unmounted_volume_scenario(
+    "mount-drive-unreadable",
+    LocalVolume(
+        slug="mount-drive-unreadable",
+        mount=UdisksMountConfig(device_uuid=_MISMATCH_UUID),
+    ),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(device_present=True, mounted=True),
+        sentinel_exists=True,
+    ),
+    VolumeErrorKind.DRIVE_UNREADABLE,
+    drive=DriveCheck(
+        "mount-drive-unreadable",
+        DriveCheckKind.PROBE_FAILED,
+        detail="lsblk failed (exit 1): lsblk: failed to access sysfs directory",
+    ),
 )
 
 # Device present, but no fstab entry maps it to the configured path, so

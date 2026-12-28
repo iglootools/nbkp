@@ -227,7 +227,7 @@ def _print_summary(
 ) -> None:
     rows = [
         ("Seed directory", str(result.base_dir)),
-        ("Config file", str(result.config_path)),
+        ("Config directory", str(result.config_dir)),
         *(
             [
                 ("Bastion", f"{BASTION_CONTAINER_NAME} (port {result.bastion_port})"),
@@ -326,7 +326,7 @@ def commands_script(
     """
     variables = "\n".join(
         [
-            f"CFG={shlex.quote(str(result.config_path))}",
+            f"CFG={shlex.quote(str(result.config_dir))}",
             f"SH={shlex.quote(str(result.base_dir / 'backup.sh'))}",
         ],
     )

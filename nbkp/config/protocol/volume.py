@@ -1,5 +1,6 @@
 """The config models of a local or remote volume, its mount and encryption."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
@@ -31,6 +32,14 @@ class LuksEncryptionConfig(ConfigModel):
         ...,
         min_length=1,
         description="Credential lookup key for the passphrase",
+    )
+    weak_key_derivation: bool = Field(
+        default=False,
+        description=(
+            "Make ``nbkp disks create-script`` encrypt the drive so that it unlocks at"
+            " once, which also makes its passphrase far easier to guess. For tests,"
+            " not for drives that hold anything of value."
+        ),
     )
 
 
@@ -79,6 +88,16 @@ _UUID_PATTERN = (
 _PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
 
 
+def is_full_uuid(value: str) -> bool:
+    """Return whether *value* can be a ``device-uuid``, unlike a short FAT id."""
+    return re.match(_UUID_PATTERN, value) is not None
+
+
+def is_partition_uuid(value: str) -> bool:
+    """Return whether *value* can be a ``partition-uuid``."""
+    return re.match(_PARTITION_UUID_PATTERN, value) is not None
+
+
 # As LVM allows them.
 _LVM_NAME = r"[a-zA-Z0-9+_.][a-zA-Z0-9+_.-]*"
 _LOGICAL_VOLUME_PATTERN = rf"^{_LVM_NAME}/{_LVM_NAME}$"
@@ -116,6 +135,82 @@ class BaseMountConfig(ConfigModel):
     )
 
 
+def _require_absolute_disk(v: str) -> str:
+    if not v.startswith("/"):
+        raise config_error(ConfigValidationErrorKind.RELATIVE_DISK, disk=v)
+    return v
+
+
+class DriveConfig(ConfigModel):
+    """
+    What a drive is expected to be, for ``disks check`` to compare it with.
+
+    Every field is optional, and every one that is given is checked.
+    """
+
+    disk: Annotated[str, AfterValidator(_require_absolute_disk)] | None = Field(
+        default=None,
+        description=(
+            "The whole disk that holds the volume, by a link that stays the same,"
+            " such as ``/dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0``."
+        ),
+    )
+    partition_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Name of the partition, in the GPT of the disk.",
+    )
+    encryption_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Label of the LUKS container. For LUKS volumes only.",
+    )
+    filesystem: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Type of the filesystem, as ``lsblk`` names it: ``btrfs``, ``ext4``,"
+            " ``xfs``, ``exfat``."
+        ),
+    )
+    filesystem_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Label of the filesystem.",
+    )
+
+    size: str | None = Field(
+        default=None,
+        pattern=r"^[1-9][0-9]*(MiB|GiB|TiB)$",
+        description=(
+            "Size of what holds this volume alone, such as ``500GiB``: its partition,"
+            " its logical volume, or its partition in the encrypted volume."
+            " ``nbkp disks create-script`` gives it the rest of the disk without one,"
+            " so of the volumes that share a disk, only one can leave it out."
+        ),
+    )
+
+    @property
+    def size_mib(self) -> int | None:
+        """Return the size in MiB."""
+        if self.size is None:
+            return None
+        factors = {"MiB": 1, "GiB": 1024, "TiB": 1024 * 1024}
+        return int(self.size[:-3]) * factors[self.size[-3:]]
+
+    @property
+    def locates(self) -> bool:
+        """Return whether it says enough to look for a drive whose UUID is unknown."""
+        return any(
+            (
+                self.disk,
+                self.partition_label,
+                self.encryption_label,
+                self.filesystem_label,
+            ),
+        )
+
+
 class UdisksMountConfig(BaseMountConfig):
     """A drive or a disk image of a Linux host, mounted through udisks2."""
 
@@ -134,8 +229,9 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
-            " Required, except for VeraCrypt volumes and for LVM in a disk image"
-            " without encryption, which have none."
+            " VeraCrypt volumes, exFAT, and LVM in a disk image without encryption have"
+            " none. It can be left out until the drive is set up, when `drive` says"
+            " which one it is: `nbkp disks detect` then finds it."
         ),
     )
     partition_uuid: str | None = Field(
@@ -144,8 +240,9 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "UUID of the partition that is a VeraCrypt volume (from"
             " ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`."
-            " Also of the one that holds LVM in an image without encryption."
-            " For these only."
+            " Also of the one that holds LVM in an image without encryption, and of a"
+            " partition of a drive without encryption whose filesystem has no full"
+            " UUID, such as exFAT. For these only."
         ),
     )
     image: str | None = Field(
@@ -183,6 +280,14 @@ class UdisksMountConfig(BaseMountConfig):
         ),
     )
 
+    drive: DriveConfig | None = Field(
+        default=None,
+        description=(
+            "What the drive or the disk image is expected to be. ``nbkp disks check``"
+            " compares it with what is there. An image has no ``disk``."
+        ),
+    )
+
     @field_validator("encryption", mode="before")
     @classmethod
     def _require_encryption_type(cls, v: object) -> object:
@@ -213,6 +318,17 @@ class UdisksMountConfig(BaseMountConfig):
                     raise config_error(
                         ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
                     )
+            case UdisksMountConfig(
+                device_uuid=None,
+                partition_uuid=str(),
+                encryption=None,
+                image=None,
+            ):
+                pass
+            case UdisksMountConfig(device_uuid=None, partition_uuid=None):
+                # Without one, the drive is still to be set up or detected.
+                if self.drive is None or not self.drive.locates:
+                    raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(device_uuid=None):
                 raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(partition_uuid=str()):
@@ -228,6 +344,27 @@ class UdisksMountConfig(BaseMountConfig):
         ):
             raise config_error(ConfigValidationErrorKind.INNER_VOLUME_LOCATION)
         return self
+
+    @model_validator(mode="after")
+    def _require_a_drive_to_describe(self) -> Self:
+        if (
+            self.drive is not None
+            and self.drive.disk is not None
+            and self.image is not None
+        ):
+            raise config_error(ConfigValidationErrorKind.DRIVE_OF_IMAGE)
+        if (
+            self.drive is not None
+            and self.drive.encryption_label is not None
+            and not isinstance(self.encryption, LuksEncryptionConfig)
+        ):
+            raise config_error(ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED)
+        return self
+
+    @property
+    def is_set_up(self) -> bool:
+        """Return whether the config says what to find the volume by."""
+        return any((self.device_uuid, self.partition_uuid, self.image))
 
     @property
     def inner_volume(self) -> str | None:

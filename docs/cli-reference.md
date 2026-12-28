@@ -19,12 +19,15 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 
 * `run`: Execute all active syncs in dependency order.
 * `sh`: Compile the config into a self-contained...
+* `chaos`: Break a throwaway drive on purpose, to see...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
-* `disks`: Disk mount management commands
+* `disks`: Set up, check, mount and unmount the drives
+* `hosts`: Set up the machines, before their drives...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
 * `snapshots`: Snapshot management commands
+* `syncs`: Prepare the volumes for the syncs, once...
 * `demo`: Demo CLI: sample output rendering and seed...
 
 ## `nbkp run`
@@ -41,7 +44,7 @@ $ nbkp run [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-n, --dry-run`: Perform a dry run
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
@@ -73,7 +76,7 @@ $ nbkp sh [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output-file <file>`: Write script to file (made executable)
 * `--relative-src`: Make source paths relative to script location (requires --output-file)
 * `--relative-dst`: Make destination paths relative to script location (requires --output-file)
@@ -82,6 +85,207 @@ $ nbkp sh [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--portable / --no-portable`: Generate bash 3.2-compatible script  [default: portable]
 * `--platform <str>`: Target platform for snapshot timestamp format and for how a local volume&#x27;s filesystem type is read (e.g. &#x27;darwin&#x27;, &#x27;linux&#x27;). Defaults to the current OS.
+* `--help`: Show this message and exit.
+
+## `nbkp chaos`
+
+Break a throwaway drive on purpose, to see how nbkp takes it.
+
+It is a file that stands for a drive, in a Docker container or a VM that `nbkp chaos start` makes on this machine. No command here touches a drive of yours, nor reads your config.
+
+**Usage**:
+
+```console
+$ nbkp chaos [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `start`: Make a throwaway host with a drive, and...
+* `unplug`: Unplug the throwaway drive, before a...
+* `pull-out`: Have the throwaway drive pulled out during...
+* `fill`: Fill the throwaway drive, so that a backup...
+* `relabel`: Give the throwaway drive another label, as...
+* `clone`: Plug in a copy of the throwaway drive too,...
+* `change-passphrase`: Give nbkp a passphrase that is not the...
+* `verify`: Run a backup, and check that nbkp takes...
+* `repair`: Undo what is broken.
+* `stop`: Remove the host, its drive and the config...
+* `run`: Start, cause each fault, verify and repair...
+
+### `nbkp chaos start`
+
+Make a throwaway host with a drive, and back up to it once.
+
+The drive is an image file on that host. No drive of yours is touched, and your
+config is not read. It stays until `nbkp chaos stop`.
+
+**Usage**:
+
+```console
+$ nbkp chaos start [OPTIONS]
+```
+
+**Options**:
+
+* `--on <docker|vm>`: What the drive is plugged in to: a Docker container, or a VM of Lima, which starts slower and takes every layout  [default: docker]
+* `--layout <plain|luks|luks-lvm|luks-partitions|veracrypt|veracrypt-lvm|veracrypt-partitions>`: How the drive is encrypted and divided. Docker takes `plain` and `luks`  [default: luks]
+* `--help`: Show this message and exit.
+
+### `nbkp chaos unplug`
+
+Unplug the throwaway drive, before a backup starts.
+
+**Usage**:
+
+```console
+$ nbkp chaos unplug [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos pull-out`
+
+Have the throwaway drive pulled out during the next backup, after the files.
+
+**Usage**:
+
+```console
+$ nbkp chaos pull-out [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos fill`
+
+Fill the throwaway drive, so that a backup finds no space left.
+
+**Usage**:
+
+```console
+$ nbkp chaos fill [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos relabel`
+
+Give the throwaway drive another label, as another drive would have.
+
+**Usage**:
+
+```console
+$ nbkp chaos relabel [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos clone`
+
+Plug in a copy of the throwaway drive too, with the same UUIDs.
+
+**Usage**:
+
+```console
+$ nbkp chaos clone [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos change-passphrase`
+
+Give nbkp a passphrase that is not the throwaway drive&#x27;s.
+
+**Usage**:
+
+```console
+$ nbkp chaos change-passphrase [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos verify`
+
+Run a backup, and check that nbkp takes what is broken as it should.
+
+When nothing is broken, the backup should succeed. Exits with code 1 when nbkp did
+something else than it should.
+
+**Usage**:
+
+```console
+$ nbkp chaos verify [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos repair`
+
+Undo what is broken. `nbkp chaos verify` then checks that nbkp works again.
+
+**Usage**:
+
+```console
+$ nbkp chaos repair [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos stop`
+
+Remove the host, its drive and the config that `nbkp chaos start` made.
+
+**Usage**:
+
+```console
+$ nbkp chaos stop [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos run`
+
+Start, cause each fault, verify and repair it, and stop.
+
+After each repair, a backup has to succeed again. Exits with code 1 when nbkp did
+something else than it should.
+
+**Usage**:
+
+```console
+$ nbkp chaos run [OPTIONS] [[FAULT]...]...
+```
+
+**Arguments**:
+
+* `[FAULT]... <list[str]>`: What to break, by the name of its command. Default: everything
+
+**Options**:
+
+* `--on <docker|vm>`: What the drive is plugged in to: a Docker container, or a VM of Lima, which starts slower and takes every layout  [default: docker]
+* `--layout <plain|luks|luks-lvm|luks-partitions|veracrypt|veracrypt-lvm|veracrypt-partitions>`: How the drive is encrypted and divided. Docker takes `plain` and `luks`  [default: luks]
 * `--help`: Show this message and exit.
 
 ## `nbkp config`
@@ -117,7 +321,7 @@ $ nbkp config show [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 
@@ -155,13 +359,13 @@ $ nbkp credentials keyring-status [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 
 ## `nbkp disks`
 
-Disk mount management commands
+Set up, check, mount and unmount the drives
 
 **Usage**:
 
@@ -175,10 +379,211 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `list`: List the disks that are plugged into each...
+* `add`: Describe a disk that is plugged in as a...
+* `detect`: Read from each drive what disks.yaml...
+* `create-script`: Write a script that partitions, encrypts...
+* `check`: Check that each drive is what the config...
+* `check-script`: Write a script that makes the checks of...
+* `fix-script`: Write a script that gives the drives the...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
-* `setup-auth`: Show how to set up each host for udisks to...
+
+### `nbkp disks list`
+
+List the disks that are plugged into each Linux host, and what they hold.
+
+Each is shown by the name that `disks add` takes, with the volume of disks.yaml that
+is on it. It needs no volume in disks.yaml, only the SSH endpoint. It changes
+nothing, and needs no root.
+
+Exits with code 1 when no host could be read.
+
+**Usage**:
+
+```console
+$ nbkp disks list [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of disks.yaml
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--help`: Show this message and exit.
+
+### `nbkp disks add`
+
+Describe a disk that is plugged in as a volume of disks.yaml.
+
+It reads what the disk holds: its UUID, its labels and its filesystem. For a new
+drive, it chooses them. It prints the volume for you to check, never changes a disk,
+and changes disks.yaml only with --write.
+
+Exits with code 1 when the disk cannot be described.
+
+**Usage**:
+
+```console
+$ nbkp disks add [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name <str>`: What to call the volume  [required]
+
+**Options**:
+
+* `--disk <str>`: The disk, by a name that `disks list` shows  [required]
+* `--host <str>`: SSH endpoint of the host, or localhost. Default: the only one there is
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
+* `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
+* `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
+* `--write`: Add the volume to disks.yaml. The rest of it stays as it is
+* `--help`: Show this message and exit.
+
+### `nbkp disks detect`
+
+Read from each drive what disks.yaml leaves out: its UUID, its disk, its labels.
+
+A drive without a UUID there is looked for by the disk or the labels that it has
+under `drive`. It never changes a drive, and changes disks.yaml only with --write.
+
+Exits with code 1 when the UUID of a drive was not found.
+
+**Usage**:
+
+```console
+$ nbkp disks detect [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--write`: Add them to disks.yaml. The rest of it stays as it is
+* `--help`: Show this message and exit.
+
+### `nbkp disks create-script`
+
+Write a script that partitions, encrypts and formats the new drives of disks.yaml.
+
+nbkp only reads the drives, and says what the script would do. You run it, as root.
+It ERASES each disk, after asking for the name of its drive, and refuses one that is
+not blank unless --destroy-data names its volume.
+
+The script is safe to run again: it leaves alone the drives that are there already,
+and starts over one that it was stopped in the middle of.
+
+Exits with code 1 when a drive that is still to be created cannot be.
+
+**Usage**:
+
+```console
+$ nbkp disks create-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--destroy-data VOLUME`: Let the script erase the disk of this volume, even when it holds something. Repeat it for others
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
+
+### `nbkp disks check`
+
+Check that each drive is what the config says. Changes nothing, and needs no sudo.
+
+Exits with code 1 when one is not. A drive or a host that is not there, and what
+is inside a locked drive, are reported as not checked.
+
+**Usage**:
+
+```console
+$ nbkp disks check [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--help`: Show this message and exit.
+
+### `nbkp disks check-script`
+
+Write a script that makes the checks of &#x27;nbkp disks check&#x27;, without nbkp.
+
+It is a second opinion. nbkp checks nothing here: you run the script, on the host of
+the drives. It takes only standard tools, and works without root, but only as root
+does it read the drives themselves. It changes nothing, so it is safe to run again.
+
+**Usage**:
+
+```console
+$ nbkp disks check-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
+
+### `nbkp disks fix-script`
+
+Write a script that gives the drives the labels that disks.yaml says they have.
+
+nbkp only reads the drives, and says what the script would do. You run it, as root.
+It touches no data, and keeps a copy of each partition table and LUKS header that it
+changes. The label of an encrypted filesystem is inside, so mount the drive first.
+
+The script is safe to run again: it only changes the labels that differ.
+
+Exits with code 1 when something else than a label is wrong.
+
+**Usage**:
+
+```console
+$ nbkp disks fix-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
 
 ### `nbkp disks mount`
 
@@ -194,7 +599,7 @@ $ nbkp disks mount [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -217,7 +622,7 @@ $ nbkp disks umount [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -238,7 +643,7 @@ $ nbkp disks status [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -246,26 +651,75 @@ $ nbkp disks status [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
-### `nbkp disks setup-auth`
+## `nbkp hosts`
 
-Show how to set up each host for udisks to mount its volumes.
+Set up the machines, before their drives and syncs
 
 **Usage**:
 
 ```console
-$ nbkp disks setup-auth [OPTIONS]
+$ nbkp hosts [OPTIONS] COMMAND [ARGS]...
 ```
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required to save a script to a file when the volumes are on several hosts
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `setup`: Show how to set up each Linux host, step...
+* `setup-script`: Write a script that sets up each Linux host.
+
+### `nbkp hosts setup`
+
+Show how to set up each Linux host, step by step. Changes nothing there.
+
+**Usage**:
+
+```console
+$ nbkp hosts setup [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required where only one fits, as in a file, when the config has several
 * `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
-* `--script`: Print a shell script that sets up each host
-* `--upload`: Upload that script to dpaste.com, and print a command for each host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
-* `--encrypt`: With --upload, encrypt the script first. Only the printed command has the key. The host needs `openssl`
-* `--copy`: Copy that script to each host over SSH, and print the command that runs it there. No other service sees it
+* `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
+* `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--help`: Show this message and exit.
+
+### `nbkp hosts setup-script`
+
+Write a script that sets up each Linux host.
+
+nbkp does not run it: you do, on the host, as root. It is safe to run again, also on
+a host that is partly set up: it only adds what is missing.
+
+**Usage**:
+
+```console
+$ nbkp hosts setup-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required where only one fits, as in a file, when the config has several
+* `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
+* `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
+* `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
+* `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--upload`: Upload the script to dpaste.com, and print a command for the host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
+* `--encrypt`: Encrypt the script before the upload. Only the printed command has the key. The host needs `openssl`
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 
@@ -299,7 +753,7 @@ $ nbkp ordering graph [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json|mermaid|mermaid-ascii>`: Output format: human (a tree), json, mermaid (Mermaid syntax) or mermaid-ascii (the Mermaid graph drawn as ASCII art)  [default: human]
 * `--help`: Show this message and exit.
 
@@ -337,7 +791,7 @@ $ nbkp preflight check [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -361,7 +815,7 @@ $ nbkp preflight troubleshoot [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
@@ -404,7 +858,7 @@ $ nbkp snapshots prune [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
@@ -428,7 +882,7 @@ $ nbkp snapshots show [OPTIONS]
 
 **Options**:
 
-* `-c, --config <file>`: Path to config file. Default: the first config.yaml found in $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)
@@ -437,6 +891,55 @@ $ nbkp snapshots show [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
+* `--help`: Show this message and exit.
+
+## `nbkp syncs`
+
+Prepare the volumes for the syncs, once the drives are ready
+
+**Usage**:
+
+```console
+$ nbkp syncs [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `init`: Prepare each volume for its syncs: marker...
+
+### `nbkp syncs init`
+
+Prepare each volume for its syncs: marker files, folders and the snapshot layout.
+
+By itself, it mounts the drives and shows what is missing. With --apply, it creates
+it. It never changes nor deletes what is there, never creates a folder to back up,
+and writes nothing where a drive should be mounted and is not. It is safe to run
+again, also after it was stopped.
+
+Exits with code 1 when something is left that it cannot do. A drive that is not
+there is skipped.
+
+**Usage**:
+
+```console
+$ nbkp syncs init [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
+* `--apply`: Create what is missing, not only show it
+* `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

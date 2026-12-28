@@ -9,6 +9,9 @@ here, so importing ``nbkp.disks`` never loads Rich: display code imports
 ``nbkp.disks.output`` explicitly.
 """
 
+from nbkp.disks.check import DriveCheck, DriveCheckKind, check_failed, read_drive
+from nbkp.disks.create import creation_scripts, plan_creation
+from nbkp.disks.fix import fixable, not_fixable
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.plan import (
     PlanReason,
@@ -77,14 +80,6 @@ from nbkp.mountengine.udisks.device import (
     LogicalVolumeDevice,
     LoopDevice,
 )
-from nbkp.mountengine.udisks.host_setup import (
-    Distro,
-    SetupStep,
-    Snippet,
-    generate_setup_script,
-    setup_steps,
-)
-from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
@@ -96,7 +91,8 @@ __all__ = [
     "VERACRYPT",
     "AuthRuleBlock",
     "DeviceProbeError",
-    "Distro",
+    "DriveCheck",
+    "DriveCheckKind",
     "InnerPartition",
     "KeepReason",
     "LifecycleFailure",
@@ -114,10 +110,7 @@ __all__ = [
     "PlanReasonKind",
     "ProbeEndFn",
     "SessionPorts",
-    "SetupStep",
-    "Snippet",
     "UdisksFeature",
-    "UdisksHost",
     "UmountFailureKind",
     "UmountResult",
     "VolumePlan",
@@ -129,13 +122,15 @@ __all__ = [
     "build_detach_command",
     "build_mount_observations",
     "build_open_options",
+    "check_failed",
     "cleartext_mapper_name",
     "container_device",
+    "creation_scripts",
     "device_fail_severity",
     "engine_of",
+    "fixable",
     "format_volume_name",
     "generate_polkit_rules",
-    "generate_setup_script",
     "managed_mount",
     "managed_session",
     "managed_volumes",
@@ -144,13 +139,14 @@ __all__ = [
     "mount_result_severity",
     "mount_volumes",
     "mounted_fail_severity",
+    "not_fixable",
+    "plan_creation",
     "plan_incomplete",
     "probe_mount_tools",
     "probe_volume_statuses",
+    "read_drive",
     "refused_by_polkit",
     "resolve_target_device",
-    "setup_steps",
-    "udisks_hosts",
     "umount_result_severity",
     "umount_volumes",
     "unknown_volume_names",

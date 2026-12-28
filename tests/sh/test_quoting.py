@@ -3,7 +3,6 @@ import subprocess
 from nbkp.sh.quoting import (
     SCRIPT_DIR,
     SNAPSHOT_TS,
-    comment_out,
     quote,
     remote_command,
     shell_var,
@@ -60,8 +59,3 @@ class TestRemoteCommand:
 
     def test_other_arguments_quoted(self) -> None:
         assert remote_command(["test", "-f", "/a b/~x"]) == "test -f '/a b/~x'"
-
-
-class TestCommentOut:
-    def test_prefixes_non_blank_lines(self) -> None:
-        assert comment_out("a\n\n  b\n") == "# a\n\n#   b\n"

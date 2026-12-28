@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import dataclass
 
 from nbkp.config import VeraCryptMountConfig
+from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.macos import (
     CloseStep,
@@ -13,9 +14,15 @@ from nbkp.mountengine.macos import (
     RunFn,
     TargetState,
     VolumeProblem,
+    compare_encryption,
     same_place,
 )
-from nbkp.mountengine.macos_images import find_volume, read_attached_images
+from nbkp.mountengine.macos_images import (
+    AttachedImage,
+    compare_uuid,
+    find_volume,
+    read_attached_images,
+)
 from nbkp.mountengine.results import LifecycleFailure, LifecycleStep
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
 
@@ -56,19 +63,9 @@ class VeraCryptVolume:
         """Return its state, from the volumes that VeraCrypt lists as open."""
         if run(["test", "-e", self.config.image]).returncode != 0:
             return TargetState(present=False)
-        listed = run([*_COMMAND, "--list"])
-        images = read_attached_images(run)
-        # It fails when no volume is open, and says so in the language of the user.
-        # macOS then has no such image either, which tells it from a real failure.
-        none_open = listed.returncode == _FAILED and not any(
-            _OPEN_VOLUME in image.path for image in images
-        )
-        if listed.returncode != 0 and not none_open:
-            raise _unreadable(listed)
-        device = self._device_in(listed.stdout)
+        device, attached = self._find_open(run)
         if device is None:
             return TargetState(present=True, unlocked=False, opening=self._open_step())
-        attached = next((i for i in images if device in i.devices), None)
         found = (
             find_volume(attached, self.config.image, self.config.volume_uuid, run)
             if attached is not None
@@ -92,6 +89,37 @@ class VeraCryptVolume:
             ),
             problem=found if isinstance(found, VolumeProblem) else None,
         )
+
+    def compare(self, run: RunFn) -> tuple[FieldCheck, ...] | None:
+        """Compare the volume in the open file with the config."""
+        device, attached = self._find_open(run)
+        if device is None:
+            return None
+        image, uuid = self.config.image, self.config.volume_uuid
+        return (
+            same(DriveField.IMAGE, image, image),
+            # VeraCrypt opens nothing else.
+            compare_encryption(DriveField.ENCRYPTION, found=True),
+            *(
+                (compare_uuid(find_volume(attached, image, uuid, run), uuid),)
+                if uuid is not None and attached is not None
+                else ()
+            ),
+        )
+
+    def _find_open(self, run: RunFn) -> tuple[str | None, AttachedImage | None]:
+        """Return the device of the volume, if open, and the image macOS sees it as."""
+        listed = run([*_COMMAND, "--list"])
+        images = read_attached_images(run)
+        # It fails when no volume is open, and says so in the language of the user.
+        # macOS then has no such image either, which tells it from a real failure.
+        none_open = listed.returncode == _FAILED and not any(
+            _OPEN_VOLUME in image.path for image in images
+        )
+        if listed.returncode != 0 and not none_open:
+            raise _unreadable(listed)
+        device = self._device_in(listed.stdout)
+        return device, next((i for i in images if device in i.devices), None)
 
     def _device_in(self, listed: str) -> str | None:
         """Return the device of this volume in what VeraCrypt listed, if it is open."""

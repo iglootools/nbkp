@@ -44,6 +44,9 @@ create)
     chown testuser:testuser "$path"
     ;;
 pull)
+    # So that there is always something that is not on the drive yet. Containers share the
+    # kernel, and another one's `sync`, which sgdisk calls, writes out all that rsync wrote.
+    echo unwritten >"$path/.unwritten"
     dmsetup wipe_table --noflush --nolockfs "$mapper"
     ;;
 break)

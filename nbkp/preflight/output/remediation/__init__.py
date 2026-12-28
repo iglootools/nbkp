@@ -17,6 +17,7 @@ from nbkp.preflight.output.remediation.common import (
     Lines,
     TroubleshootContext,
     cleartext_device,
+    format_command,
     format_line,
 )
 from nbkp.preflight.output.remediation.endpoint import (
@@ -37,6 +38,7 @@ __all__ = [
     "Lines",
     "TroubleshootContext",
     "cleartext_device",
+    "format_command",
     "format_destination_endpoint_error_fix",
     "format_destination_endpoint_warning_fix",
     "format_line",

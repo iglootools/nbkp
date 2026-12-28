@@ -308,6 +308,16 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
 
 - **To try a change by hand**, run `uv run --no-sync nbkp demo seed --docker`.
   It creates the environment the Docker suites use, with test data.
+- **To see how nbkp takes a broken drive**, make one with
+  `uv run --no-sync nbkp chaos start`, break it with `nbkp chaos unplug` or
+  another fault, and run any command of nbkp on the config that it names.
+  `nbkp chaos run` goes through every fault by itself. For a layout that takes a
+  VM, let mise fetch Lima:
+  `mise exec lima -- uv run --no-sync nbkp chaos start --on vm --layout luks-lvm`.
+- **To add a fault**, add it to `nbkp/chaos/faults.py` and give it a command.
+  `test_chaos.py` then causes it on every layout that the test runtime can have.
+  An unusual layout is not a fault: it is valid, and has to work. It goes in
+  `nbkp/chaos/layouts.py`.
 - **To check the output's formatting**, run `uv run --no-sync nbkp demo output`.
 - **To run the main scenarios in one go**, run `mise run demo-record`. It goes
   through the same udisks and polkit setup as production.

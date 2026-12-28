@@ -1,0 +1,19 @@
+sync-endpoints:
+  mac-photos:
+    volume: mac-photos
+
+  server-photos:
+    volume: server-photos
+
+  server-drive-photos:
+    volume: server-drive
+    subdir: photos
+
+syncs:
+  photos-to-server:
+    source: mac-photos
+    destination: server-photos
+
+  photos-to-drive:
+    source: server-photos
+    destination: server-drive-photos

@@ -38,6 +38,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run ci-build` | Install, build the package and verify its version (the preflight build job and the publish workflows) |
 | `mise run ci-demo-record` | Record the demo on CI |
 | `mise run ci-preflight-quick` | Install, then run every lint and the unit and filesystem tests |
+| `mise run ci-raspberry-pi-cloudinit` | Install, then start Ubuntu Server for Raspberry Pi for the first time (the weekly run) |
 | `mise run ci-test` | Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd` |
 | `mise run ci-test-integration-fs` | Install, then run the filesystem tests (the weekly run on macOS) |
 | `mise run ci-test-wsl2` | Install, then run every test in a WSL2 distribution (the weekly run on Windows) |
@@ -96,6 +97,7 @@ fail without writing, and `lint` runs every one of them.
 | `mise run mise-tasks` | Regenerate the iglootools tasks in mise.toml |
 | `mise run preflight` | Run every lint and every test (what CI runs) |
 | `mise run preflight-quick` | Run every lint and the quick tests (before each commit) |
+| `mise run raspberry-pi-cloudinit` | Start Ubuntu Server for Raspberry Pi for the first time, with the script of `nbkp hosts setup-script` (Linux on arm64) |
 | `mise run reinstall` | Delete .venv and reinstall dependencies from scratch |
 | `mise run renovate-dry-run` | List the updates Renovate would propose, from this checkout, without writing anything |
 | `mise run start-test-machines` | Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given |

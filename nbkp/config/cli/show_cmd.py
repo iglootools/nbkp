@@ -7,6 +7,7 @@ from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.config import SyncsFile
 from nbkp.config.output import format_human_config
 
 
@@ -22,7 +23,7 @@ def show_cmd(
     correctly.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.OPTIONAL)
     match output:
         case OutputFormat.JSON:
             echo_json(cfg.model_dump(by_alias=True, mode="json"))

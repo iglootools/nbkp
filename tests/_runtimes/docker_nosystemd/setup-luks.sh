@@ -76,11 +76,11 @@ echo "$LUKS_UUID" > /srv/luks-uuid
 
 # Install the polkit rule that grants testuser the udisks actions
 # nbkp needs over SSH (inactive session) — this mirrors what
-# `nbkp disks setup-auth --user testuser` generates.  udisks is
+# `nbkp hosts setup --user testuser` generates.  udisks is
 # polkit-only: no sudoers entry is required for the mount path.
 mkdir -p /etc/polkit-1/rules.d
 cat > /etc/polkit-1/rules.d/50-nbkp.rules <<'POLKIT'
-// Installed by nbkp test container (mirrors `nbkp disks setup-auth`)
+// Installed by nbkp test container (mirrors `nbkp hosts setup`)
 var nbkpActions = [
     "org.freedesktop.udisks2.filesystem-mount",
     "org.freedesktop.udisks2.filesystem-mount-system",

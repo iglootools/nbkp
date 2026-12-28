@@ -28,10 +28,12 @@ from nbkp.config import (
     LocalVolume,
     VeraCryptMountConfig,
 )
+from nbkp.disks.check import check_drives
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
+from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, MountResult
@@ -263,6 +265,9 @@ def test_unlocks_mounts_and_locks_again(encrypted: ClosedVolume) -> None:
     assert mounted.effective_path == f"/Volumes/{encrypted.name}"
     (Path(mounted.effective_path) / "file").write_text("content")
     assert _state(encrypted.status()) == (True, True, True)
+    [check] = check_drives(config, {})
+    assert DriveField.ENCRYPTION in {field.field for field in check.fields}
+    assert {field.outcome for field in check.fields} == {CheckOutcome.OK}
     [umounted] = umount_volumes(config, {})
     assert umounted.success, umounted
     assert _state(encrypted.status()) == (True, False, False)
@@ -329,6 +334,22 @@ def test_attaches_mounts_and_detaches_an_unencrypted_image(
         assert _state(plain_image.status()) == (True, None, True)
 
     assert plain_image.status().attached is False
+
+
+# The config refuses a passphrase for the other kind.
+@pytest.mark.parametrize("plain_image", ["sparsebundle", "dmg"], indirect=True)
+def test_an_image_that_should_be_encrypted_and_is_not(
+    plain_image: ClosedVolume,
+) -> None:
+    """MacOS attaches it all the same, and says nothing of the passphrase."""
+    mount = plain_image.mount.model_copy(update={"passphrase_id": "test"})
+    config = ClosedVolume(plain_image.name, mount).config()
+
+    with managed_mount(config, {}, lambda _: _PASSPHRASE):
+        [check] = check_drives(config, {})
+
+    wrong = [f.field for f in check.fields if f.outcome is not CheckOutcome.OK]
+    assert wrong == [DriveField.ENCRYPTION]
 
 
 def test_an_unencrypted_image_found_attached_is_left_attached(

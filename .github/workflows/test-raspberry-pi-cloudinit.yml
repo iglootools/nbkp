@@ -1,0 +1,53 @@
+name: test-raspberry-pi-cloudinit
+
+# Starts Ubuntu Server for Raspberry Pi for the first time each Thursday, with the script
+# of `nbkp hosts setup-script`. Scheduled, as it is Ubuntu, its cloud-init or its packages
+# that change, and a download of 1.5 GB. Also on the pull requests that change this setup, where
+# no merge waits on it.
+
+on:
+  # Manually trigger the workflow using
+  # gh workflow run test-raspberry-pi-cloudinit.yml # --ref <branch>
+  # gh run list --workflow test-raspberry-pi-cloudinit.yml # --branch <branch>
+  workflow_dispatch:
+  repository_dispatch:
+  schedule:
+    - cron: "00 6 * * 4"
+  pull_request:
+    paths:
+      - .github/workflows/test-raspberry-pi-cloudinit.yml
+      - nbkp/hosts/**
+      - nbkp/mountengine/udisks/auth.py
+      - nbkp/mountengine/udisks/host_setup.py
+      - nbkp/preflight/packages.py
+      - tests/raspberry_pi_cloudinit/**
+
+concurrency:
+  # The tests only read and report, so a run in flight can be abandoned and redone
+  # (workflows.md › Supersede runs that can be redone, but never a push to `main`, in
+  # iglootools/common).
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.event.workflow_run.head_sha || github.sha) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_EXPERIMENTAL: true
+  # Assert that syncing will not change uv.lock (preflight.yml says why).
+  UV_LOCKED: 1
+
+jobs:
+  raspberry-pi-cloudinit:
+    # The processor of a Raspberry Pi, as the image starts on that of the runner.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    # Checkout only. Declared so the job does not inherit the repository's read-write default.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y systemd-container
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+      - run: mise run ci-raspberry-pi-cloudinit

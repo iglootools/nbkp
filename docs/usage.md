@@ -16,7 +16,9 @@ Some features are still experimental: before choosing one, look up its level in
 - [Quick Start](#quick-start)
 - [Commands](#commands)
   - [Scheduled runs](#scheduled-runs)
+  - [What needs root](#what-needs-root)
 - [Config](#config)
+  - [Two files](#two-files)
   - [Config File Location](#config-file-location)
   - [Configuration Reference](#configuration-reference)
   - [Example 1: Home NAS backup](#example-1-home-nas-backup)
@@ -37,6 +39,11 @@ Some features are still experimental: before choosing one, look up its level in
   - [What is not supported](#what-is-not-supported)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
+  - [Describe a drive that is plugged in](#describe-a-drive-that-is-plugged-in)
+  - [Check the drives](#check-the-drives)
+  - [Create the drives](#create-the-drives)
+  - [Fix the labels of a drive](#fix-the-labels-of-a-drive)
+  - [Prepare the volumes for their syncs](#prepare-the-volumes-for-their-syncs)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
@@ -58,10 +65,11 @@ See [Installation instructions](./installation.md)
 
 ## Quick Start
 
-1. Create a config file at `~/.config/nbkp/config.yaml` (see
+1. Create `disks.yaml` and `syncs.yaml` in `~/.config/nbkp` (see
    [Example 1](#example-1-home-nas-backup) and the examples after it below, or
-   start from a file in [config-examples/](config-examples/))
-2. Create sentinel files on each volume:
+   start from a directory in [config-examples/](config-examples/))
+2. Create sentinel files on each volume
+   ([`nbkp syncs init`](#prepare-the-volumes-for-their-syncs) can do it):
 
 For regular destinations (without snapshots):
 
@@ -175,12 +183,38 @@ run picks up the work. It prints
 
 See [The Run Lock](./internals.md#the-run-lock).
 
+### What needs root
+
+nbkp never runs as root, and never calls `sudo`. What takes root is setup that
+you do once, with a script that nbkp writes and you read, then run:
+
+| What | Root | Why |
+|---|---|---|
+| The script of [`hosts setup-script`](#set-up-a-host-with-a-script) | Yes | It installs packages, and lets the backup user mount the drives |
+| The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks |
+| The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
+| The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
+| [`disks list`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
+| [`syncs init`](#prepare-the-volumes-for-their-syncs) | No | But only root creates a ZFS dataset, so it leaves that to you |
+| `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
+
+Each script that needs root stops at once without it, before it changes
+anything.
+
 ## Config
+
+### Two files
+
+- **`disks.yaml` describes your hosts and volumes:** where each one is, and how
+  to unlock and mount it. It stands on its own, so the `disks` commands work
+  before you write a single sync.
+- **`syncs.yaml` says what to back up:** the services, sync endpoints and syncs,
+  which refer to the volumes of `disks.yaml` by name.
 
 ### Config File Location
 
-nbkp looks for `config.yaml` in `--config`, then the XDG and platform config
-directories. See
+nbkp looks for the two files in the directory that `--config` names, then in the
+XDG and platform config directories. See
 [Config File Location](./config-reference.md#config-file-location) for the exact
 search order.
 
@@ -196,7 +230,7 @@ drive as a secondary destination. The NAS is accessible both on the home LAN and
 remotely via a public hostname.
 
 See
-[config-examples/home-nas-backup.yaml](config-examples/home-nas-backup.yaml).
+[config-examples/home-nas-backup/](config-examples/home-nas-backup/).
 
 Usage:
 
@@ -290,7 +324,7 @@ to a remote server, across different snapshot backends, and back to a local
 destination.
 
 See
-[config-examples/multi-hop-chain.yaml](config-examples/multi-hop-chain.yaml).
+[config-examples/multi-hop-chain/](config-examples/multi-hop-chain/).
 
 The syncs form a chain: `step-1 → step-2 → step-3 → step-4 → step-5 → step-6`.
 nbkp detects these dependencies automatically and runs them in order. If any
@@ -322,9 +356,9 @@ USB drive. nbkp automatically unlocks, mounts, syncs, umounts, and locks the
 drives via udisks2.
 
 See
-[config-examples/encrypted-removable-drives.yaml](config-examples/encrypted-removable-drives.yaml).
+[config-examples/encrypted-removable-drives/](config-examples/encrypted-removable-drives/).
 For VeraCrypt volumes, on Linux and on a Mac, see
-[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml).
+[config-examples/veracrypt-volumes/](config-examples/veracrypt-volumes/).
 
 System setup (one-time, on the target host):
 
@@ -347,11 +381,12 @@ keyring set nbkp backup-drives
 # Volumes whose config omits `path` need no fstab entry — udisks mounts them
 # at /run/media/<user>/<label> and nbkp discovers the path at runtime.
 
-# 4. Set up the host: install udisks, and let the backup user mount.
+# 4. Set up the host: install udisks and what the syncs run, and let the backup
+#    user mount.
 #    This shows the steps, to review and do on the host:
-nbkp disks setup-auth -c config.yaml
+nbkp hosts setup
 #    Or let a script do them. Read it first:
-nbkp disks setup-auth -c config.yaml --script > nbkp-setup.sh
+nbkp hosts setup-script > nbkp-setup.sh
 less nbkp-setup.sh
 #    In this example, the drives are on the machine that runs nbkp:
 sudo sh nbkp-setup.sh
@@ -409,7 +444,7 @@ that fans the backups out to the hub's other drives. The tutorial explains each
 choice along the way, from labelling the drives to the polkit rule.
 
 The tutorial mirrors a real config,
-[config-examples/personal-setup.yaml](config-examples/personal-setup.yaml).
+[config-examples/personal-setup/](config-examples/personal-setup/).
 
 ### Example 5: A backup graph with GitHub, a database and the cloud
 
@@ -417,7 +452,7 @@ A laptop's documents, every GitHub repository of an account and a PostgreSQL
 database go to a removable drive that keeps snapshots, then on to a NAS. The
 documents go from the drive to the cloud too.
 
-See [config-examples/backup-graph.yaml](config-examples/backup-graph.yaml).
+See [config-examples/backup-graph/](config-examples/backup-graph/).
 
 Set it up, once the drive and the NAS have their
 [sentinels](#quick-start):
@@ -706,7 +741,7 @@ volumes itself, so there an engine of their own runs VeraCrypt.
 
 On a Mac that backs up to a Linux server, the volume on the server has
 `engine: udisks`.
-[config-examples/veracrypt-volumes.yaml](config-examples/veracrypt-volumes.yaml)
+[config-examples/veracrypt-volumes/](config-examples/veracrypt-volumes/)
 has both.
 
 ### What is not supported
@@ -740,29 +775,46 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 ### Prerequisites
 
 Each host needs some setup of its own, once. nbkp works out what from the
-config: which packages the volumes need, which user connects, and what that user
-must be allowed to do. This shows the steps for every host, to review and copy:
+config: which packages the volumes and the syncs need, which user connects, and
+what that user must be allowed to do. This shows the steps for every Linux host,
+to review and copy:
 
 ```bash
-nbkp disks setup-auth -c config.yaml
+nbkp hosts setup
 ```
 
 - **`--host nas` shows one host.** It takes an SSH endpoint of the host, or
   `localhost` for this machine.
 - **`--distro debian`, `ubuntu` or `fedora` leaves out the commands of the
   others.** For a distribution that derives from one of these, name that one.
+- **`--no-install-apps` leaves out the packages,** for when you install them in
+  your own way, and `--no-write-conf` leaves out the configuration.
 - **`-o json` prints the polkit rules,** for scripting.
 
-nbkp does not connect to the host for any of this.
+nbkp does not connect to the host for any of this. It takes every remote host
+for Linux, as [it supports no other](../README.md#known-limitations). On a NAS
+with its own kind of Linux, install what it needs in its own way.
+
+A host where udisks mounts nothing only needs the packages of its syncs, so it
+gets only a part of the first step.
+
+> **Without a `syncs.yaml`, only rsync is installed to sync with.** Set the host
+> up again once it is written, if its syncs need another tool.
 
 What the steps do:
 
-1. **Install udisks2 and polkit,** and what some volumes need besides:
-   `udisks2-btrfs` for btrfs snapshots, `udisks2-lvm2` for
-   [logical volumes](#logical-volumes-lvm), and `python3` for
-   [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
-   For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
-   the config does not say what filesystem a volume has.
+1. **Install the packages:**
+   - udisks2 and polkit, and what some volumes need besides: `udisks2-btrfs` for
+     btrfs snapshots, `udisks2-lvm2` for
+     [logical volumes](#logical-volumes-lvm), and `python3` for
+     [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
+     For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
+     the config does not say what filesystem a volume has.
+   - The tools that the syncs of the host run: rsync, git, rclone, the clients
+     of the databases, or `btrfs-progs`.
+   - nbkp names the programs it knows no package for, for you to install: ZFS,
+     which each distribution installs in its own way, and those of
+     [your own commands](#commands-of-your-own).
 2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
    *inactive* login session, where udisks would normally demand administrator
    authentication. The rule lets the backup user mount, unlock and lock without
@@ -788,49 +840,68 @@ What the steps do:
 5. **Start udisks,** now and with the host.
 
 Adding a drive like those the host has needs no new setup. Do it again when the
-user changes, or when you add the first volume of the host that is encrypted,
-that has a `path`, or that is a [disk image](#disk-images), a
-[logical volume](#logical-volumes-lvm) or a
+user changes, when a sync needs a tool that the host lacks, or when you add the
+first volume of the host that is encrypted, that has a `path`, or that is a
+[disk image](#disk-images), a [logical volume](#logical-volumes-lvm) or a
 [VeraCrypt volume](#veracrypt-volumes-on-linux). For
 [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume),
 do it again for each such encrypted volume.
 
 #### Set up a host with a script
 
-A script can do all the steps of a host at once. It has a function for each
-step, and `main`, at the end, calls them. Choose how it gets there:
+A script can do all the steps of a host at once, except those that
+`--no-install-apps` or `--no-write-conf` leaves out. A host that has not started
+yet [needs no script](#set-up-a-raspberry-pi-at-its-first-start).
 
-| Option | Who can read the script | The host needs |
+It has a function for each step, and `main`, at the end, calls them.
+**It is safe to run again,** also on a host that is partly set up, or after it
+was stopped: it only adds what is missing. Choose how it gets there:
+
+| `nbkp hosts setup-script` | Who can read the script | The host needs |
 |---|---|---|
 | `--copy` | you | that nbkp can connect to it |
-| `--script` | you | that you can copy a file to it |
+| no option | you | that you can copy a file to it |
+| `--clipboard` | you, and the programs on your machine | that you can paste in a terminal there |
 | `--upload --encrypt` | whoever has the printed command | `curl` and `openssl` |
 | `--upload` | anyone with the address | `curl` |
+
+It takes the options above too.
 
 - **`--copy` copies it over SSH,** and prints the command that runs it:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --copy
+  nbkp hosts setup-script --host nas --copy
   # ssh -t nas 'sudo sh nbkp-setup.sh'
   ```
 
   It connects as nbkp does, so as the backup user. If that user may not use
   `sudo`, log in as one that may, and run the file with `sudo sh` from there.
 
-- **`--script` prints it,** for you to copy. Read it first:
+- **Without an option, it is printed,** for you to copy. Read it first:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --script > nbkp-setup.sh
+  nbkp hosts setup-script --host nas > nbkp-setup.sh
   less nbkp-setup.sh
   scp nbkp-setup.sh nas:
   ssh -t nas sudo sh nbkp-setup.sh
   ```
 
+- **`--clipboard` copies it to the clipboard,** for a host that you have a
+  terminal on, but that nbkp cannot reach:
+
+  ```bash
+  nbkp hosts setup-script --host nas --clipboard
+  ```
+
+  Paste it into a file, as the command shows, and not into the shell, which it
+  would close. On Linux, this takes a desktop session, and `wl-clipboard`,
+  `xclip` or `xsel`.
+
 - **`--upload` prints a command that downloads it,** when copying a file there
   is a hassle:
 
   ```bash
-  nbkp disks setup-auth -c config.yaml --host nas --upload
+  nbkp hosts setup-script --host nas --upload
   ```
 
   This uploads the script to [dpaste.com](https://dpaste.com), and prints the
@@ -847,14 +918,306 @@ step, and `main`, at the end, calls them. Choose how it gets there:
   printed command, so keep that command to yourself.
 
 - **Without `--host`,** the terminal shows the script of each host, and `--copy`
-  and `--upload` print a command for each. Only a file needs a choice, as it can
-  hold the script of one host.
+  and `--upload` print a command for each. A file and the clipboard need a
+  choice, as they can hold the script of one host.
 
 - **The script looks on the host for `apt-get`, then `dnf`,** to install the
   packages. `--distro` chooses for it.
 
-- **It can run any number of times,** and never replaces the mount options that
-  somebody else configured: it says what to add, and stops.
+- **It can install [optional tools](#optional-tools) too.**
+
+- **It never removes a package.** When one that it installs conflicts with
+  another, such as the MySQL of another vendor, it stops. Install the packages
+  yourself, then use `--no-install-apps`.
+
+- **It never replaces the mount options that somebody else configured:** it says
+  what to add, and stops.
+
+#### Optional tools
+
+nbkp needs none of these to back up. Both `hosts setup` and `hosts setup-script`
+take the options:
+
+| Option | Installs | For |
+|---|---|---|
+| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `exfatprogs` | [preparing a new drive](tutorial.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
+| `--with-console-helpers` | `tmux`, `htop`, `ncdu` | working on the host: keeping a long command alive when SSH disconnects, seeing what runs, finding what fills a drive |
+
+#### Set up a Raspberry Pi at its first start
+
+Ubuntu Server configures itself with [cloud-init](https://cloud-init.io) when a
+Raspberry Pi first starts. cloud-init also runs a script of yours, so the Pi can
+be ready for nbkp without logging in to it:
+
+1. **Write the card with
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/),** as usual, and
+   choose Ubuntu Server. In its settings, give the user of the SSH endpoint in
+   your config, allow SSH with your public key, and set up the Wi-Fi if the Pi
+   uses it.
+
+2. **Add the setup of nbkp,** before the first start. Put the card back in, and
+   write the script to its boot partition, as a file named `vendor-data`:
+
+   ```bash
+   nbkp hosts setup-script --host nas --with-drive-tools \
+     --with-console-helpers > /Volumes/system-boot/vendor-data
+   ```
+
+   The last two options are [optional tools](#optional-tools).
+
+3. **Start the Pi with that card.** It needs the network to install packages,
+   which takes a few minutes. This waits for the end, and says whether it
+   worked:
+
+   ```bash
+   ssh ubuntu@nas cloud-init status --wait --long
+   ```
+
+   `ubuntu` is the user of Ubuntu's image. Put in its place the one that you
+   gave in Raspberry Pi Imager, if you gave another.
+
+   If it did not, `/var/log/cloud-init-output.log` on the Pi says why. Once that
+   is fixed, `nbkp hosts setup-script --copy` does the setup again.
+
+What is left is what is particular to the drives, such as
+[encrypting and formatting them](tutorial.md#b2-create-the-drives). With drives
+that exist already, nothing is:
+[the tutorial](tutorial.md#part-e--rebuild-the-hub-in-one-go) rebuilds a hub
+that way for each new version of Ubuntu.
+
+- **The settings from Raspberry Pi Imager stay as they are.** They are in
+  another file, `user-data`. cloud-init reads both.
+- **It has no effect on a Pi that already started once,** as cloud-init does
+  this only the first time. Use `nbkp hosts setup-script --copy` there.
+
+### Describe a drive that is plugged in
+
+nbkp reads what is plugged into each Linux host, so that you do not have to look
+for UUIDs and labels. It only takes the SSH endpoint of the host in
+`disks.yaml`:
+
+```bash
+nbkp disks list                                    # the disks, and what they hold
+nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
+nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
+```
+
+`disks add` prints the volume for you to check. With `--write`, it adds it to
+`disks.yaml`, and leaves the rest of the file as it is. When there are several
+hosts, choose one with `--host`.
+
+- **It describes the drive as it is:** its UUID, whether it is encrypted, its
+  filesystem and its labels.
+- **For a blank disk, or with `--new`, it describes a drive to create:** it
+  chooses a UUID and labels, with LUKS and btrfs unless `--no-encryption` or
+  `--filesystem` say otherwise. It erases nothing: that is up to
+  [`disks create-script`](#create-the-drives).
+- **It does not guess.** It says so when a disk holds several volumes, or
+  something it does not know, such as a VeraCrypt volume.
+
+For a volume that is in `disks.yaml` already, `disks detect` reads what is left
+out there: the disk and the labels of a drive with a `device-uuid`, or the UUID
+of one that you described by its disk or its labels.
+
+```bash
+nbkp disks detect          # shows what it found
+nbkp disks detect --write  # adds it to disks.yaml
+```
+
+- **The filesystem of an encrypted drive** only shows while it is unlocked: run
+  `nbkp disks mount` first.
+- **All of `drive` is optional** for a drive that exists. nbkp finds it by its
+  UUID, and `disks check` compares what you give.
+- **Until a volume has its UUID,** it counts as not set up, and its syncs are
+  skipped.
+
+Neither ever changes a drive.
+[How nbkp names a drive](./internals.md#how-nbkp-names-a-drive) says what they
+run.
+
+### Check the drives
+
+Describe a drive in `disks.yaml`, and nbkp tells you when the drive is something
+else: a wrong label, a drive that was swapped or formatted again, or a clone
+that is attached together with its original.
+
+```yaml
+volumes:
+  seagate8tb:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+      encryption:
+        type: luks
+        passphrase-id: seagate8tb
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        partition-label: seagate8tb
+        encryption-label: seagate8tb-luks
+        filesystem: btrfs
+        filesystem-label: seagate8tb
+```
+
+Every field of `drive` is optional, and each one is an extra safety. Before each
+backup, and before `syncs init` writes anything, nbkp checks all that you give,
+and always the UUID and whether the drive is encrypted. It writes nothing to a
+drive that differs. To check them yourself:
+
+```bash
+nbkp disks check                 # every drive and disk image
+nbkp disks check -v seagate8tb   # one of them
+```
+
+```text
+nas:seagate8tb
+  ✓ device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+  ✓ disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+  ✗ partition-label: expected seagate8tb, found backup
+  ✓ encryption: luks
+  ✓ encryption-label: seagate8tb-luks
+  — filesystem: btrfs (not checked: the volume is locked)
+  — filesystem-label: seagate8tb (not checked: the volume is locked)
+```
+
+- **It changes nothing and needs no sudo.** It never unlocks a drive either. To
+  check the filesystem of an encrypted one, run `nbkp disks mount` first.
+
+- **A mismatch exits with code 1.** A drive or a host that is not there does
+  not: nothing says that the config is wrong.
+
+- **A disk image is checked while it is attached,** and takes a `drive` too,
+  with everything but `disk`.
+
+- **On a Mac,** nbkp checks the UUID of the volume and, when the config names a
+  passphrase, that the image or the volume really is encrypted. macOS attaches
+  one that isn't without a word.
+
+For a second opinion on the Linux hosts, `nbkp disks check-script` prints a
+shell script that makes the same checks with `lsblk` and `blkid`, without nbkp.
+It does not look at the drives itself, and takes `--copy` and `--clipboard` too:
+
+```bash
+nbkp disks check-script | ssh nas sh
+```
+
+With sudo, the script reads the drives themselves rather than what the system
+remembers of them.
+
+### Create the drives
+
+`disks create-script` partitions, encrypts and formats the new drives that
+`disks.yaml` describes. It never does it itself: it
+[takes root](#what-needs-root), and **erases the disks**, so it writes a script
+for you to read and run.
+
+```bash
+nbkp disks create-script              # prints the script, and what it would do
+nbkp disks create-script --copy       # copies it to each host, and prints how to run it
+nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
+```
+
+[`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to
+create. By hand, it takes the `disk` and the `filesystem` under `drive`, and a
+UUID that you choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the
+`partition-uuid` for an exFAT drive without encryption, as exFAT has no full
+UUID.
+
+- **It makes the drive that `disks.yaml` describes,** on the `disk` that it
+  names, with its UUID, its labels and its filesystem. These are what nbkp
+  [checks](#check-the-drives) before each backup from then on.
+- **It makes one partition for each volume,** encrypted with LUKS, with
+  VeraCrypt or not at all, with btrfs, ext4, xfs or exFAT. Volumes that name the
+  same encrypted one share its partition, as
+  [logical volumes](#logical-volumes-lvm) or as
+  [partitions inside it](#partitions-inside-an-encrypted-volume).
+- **The script is safe to run again.** It leaves alone a drive that is there
+  already, so you can add one to `disks.yaml` and run it again. A drive that it
+  was stopped in the middle of, by you or by a power cut, is started over.
+- **It refuses a disk that is not blank,** or in use. To erase one that holds
+  something, name all its volumes: `--destroy-data seagate8tb`.
+- **The script asks again, for each disk,** and for the passphrase, which nbkp
+  never sees.
+
+The host needs the tools of `nbkp hosts setup-script --with-drive-tools` and,
+for a VeraCrypt volume,
+[VeraCrypt itself](https://veracrypt.io).
+
+#### Several volumes on a disk
+
+Give each volume the same `disk`, and a `size` to all but one, which takes the
+rest:
+
+```yaml
+volumes:
+  photos:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 4c1b3f0e-6f0f-4a53-9a83-0d5a7a5f1c11
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        filesystem: ext4
+        size: 500GiB
+  documents:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 9d0a6c52-1c39-4b0e-8f5c-5b2f5e0f7a22
+      encryption:
+        type: luks
+        passphrase-id: documents
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        filesystem: btrfs
+```
+
+The script makes all the volumes of a disk at once. It does not add one to a
+disk that holds others already: create that one yourself, and let `disks check`
+check it.
+
+### Fix the labels of a drive
+
+`disks fix-script` gives a drive the labels that `disks.yaml` says it has, with
+a script as well. It touches no data, and keeps a copy of each partition table
+and LUKS header that it changes:
+
+```bash
+nbkp disks fix-script         # prints the script, and what it would change
+nbkp disks fix-script --copy  # copies it to each host, and prints how to run it
+```
+
+The script is safe to run again: it only changes the labels that differ.
+
+Run it as root, with `sudo`: it writes to the partition table and to the
+headers. Mount an encrypted drive first, as the label of its filesystem is
+inside. Anything else that differs is not a label: either the config or the
+drive is the wrong one, and only you can tell which.
+
+### Prepare the volumes for their syncs
+
+`syncs init` creates the [sentinels](#quick-start), the folders and the snapshot
+layout that the syncs of `syncs.yaml` need:
+
+```bash
+nbkp syncs init                     # mounts the drives, and shows what is missing
+nbkp syncs init --apply             # creates it
+nbkp syncs init -v usb --apply      # for one volume
+```
+
+- **It writes only on the right drive.** The volume has to be the drive that the
+  config describes, or a mounted one. It checks again right before it writes, so
+  a drive that is pulled out meanwhile does not fill the disk below it.
+- **A volume on the disk of the system has to be declared,** with
+  `--allow-system-disk <volume>`. nbkp cannot tell it from a drive that is not
+  mounted.
+- **It never creates a folder to back up,** nor marks an empty one, except where
+  another sync is about to fill it.
+- **It never changes nor deletes what is there,** so run it again after adding a
+  sync.
 
 ### Mount-point models: fstab × crypttab
 
@@ -909,7 +1272,7 @@ udisks actually names the mapper (`luks-<uuid>` for an unlabelled LUKS2 header,
 the label otherwise):
 
 ```yaml
-# config.yaml
+# disks.yaml
 volumes:
   seagate8tb:
     type: remote
@@ -942,7 +1305,7 @@ no fstab entry). udisks mounts at `/run/media/<ssh-user>/<label>`, which nbkp
 discovers at runtime:
 
 ```yaml
-# config.yaml
+# disks.yaml
 volumes:
   seagate8tb:
     type: remote

@@ -1,10 +1,13 @@
-"""Fake config builders for manual testing, and writing a config to a file."""
+"""Fake config builders for manual testing, and writing a config to its files."""
 
+from collections.abc import Mapping
 from pathlib import Path
 
 import yaml
 
 from nbkp.config import (
+    DISKS_FILE,
+    SYNCS_FILE,
     Config,
     LocalVolume,
     RemoteVolume,
@@ -168,24 +171,26 @@ def config_show_config() -> Config:
     )
 
 
-def config_to_yaml(config: Config) -> str:
-    """Serialize ``config`` to the YAML the loader reads back as an equal config."""
-    return str(
-        yaml.safe_dump(
-            config.model_dump(by_alias=True, mode="json"),
-            default_flow_style=False,
-            sort_keys=False,
-        ),
-    )
-
-
-def write_config(directory: Path, config: Config, name: str = "config.yaml") -> Path:
+def write_sections(directory: Path, sections: Mapping[str, object]) -> Path:
     """
-    Write ``config`` as ``directory/name`` and return the file's path.
+    Write the *sections* of a config to its two files in *directory*, and return it.
 
-    Lets a CLI test or the demo pass a real file to ``-c`` so the loader and
-    config file lookup run, instead of injecting a ``Config`` past them.
+    Lets a CLI test or the demo pass a real directory to ``-c`` so the loader and
+    the search run, instead of injecting a ``Config`` past them.
     """
-    path = directory / name
-    path.write_text(config_to_yaml(config), encoding="utf-8")
-    return path
+    of_syncs = ("services", "sync-endpoints", "syncs")
+    files = {
+        DISKS_FILE: {k: v for k, v in sections.items() if k not in of_syncs},
+        SYNCS_FILE: {k: v for k, v in sections.items() if k in of_syncs},
+    }
+    for name, content in files.items():
+        (directory / name).write_text(
+            yaml.safe_dump(content, default_flow_style=False, sort_keys=False),
+            encoding="utf-8",
+        )
+    return directory
+
+
+def write_config(directory: Path, config: Config) -> Path:
+    """Write ``config`` as :func:`write_sections` does, and return the directory."""
+    return write_sections(directory, config.model_dump(by_alias=True, mode="json"))

@@ -1,15 +1,15 @@
 """
 What to set up on a host before nbkp can mount volumes there, one step at a time.
 
-It is all the setup that is the host's own. What is particular to a volume, such as
-its filesystem, its sentinel or an fstab entry, is not part of it. See "Set up a host"
-in docs/usage.md.
+It is all the setup that is the host's own, in two parts that can be done apart:
+installing packages, and configuring what they bring. What is particular to a volume,
+such as its filesystem, its sentinel or an fstab entry, is not part of it. See "Set up a
+host" in docs/usage.md.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, replace
 from enum import StrEnum, auto
-from textwrap import dedent, indent
 from typing import Literal
 
 from nbkp.mountengine.udisks.auth import (
@@ -17,19 +17,12 @@ from nbkp.mountengine.udisks.auth import (
     UdisksFeature,
 )
 from nbkp.mountengine.udisks.checks import TCRYPT_CONF
-from nbkp.mountengine.udisks.hosts import UdisksHost
+from nbkp.mountengine.udisks.hosts import LinuxHost
+from nbkp.shelltemplate import render
 
 MOUNT_OPTIONS_CONF = "/etc/udisks2/mount_options.conf"
 
 _BTRFS_OPTION = "user_subvol_rm_allowed"
-_MOUNT_OPTIONS = dedent(f"""\
-    [defaults]
-    btrfs_allow={_BTRFS_OPTION}
-    btrfs_defaults={_BTRFS_OPTION}
-    """)
-
-# Ends a file in the script. No file has a line with it.
-_END_OF_FILE = "END_OF_NBKP_FILE"
 
 
 class Distro(StrEnum):
@@ -38,6 +31,45 @@ class Distro(StrEnum):
     DEBIAN = auto()
     UBUNTU = auto()
     FEDORA = auto()
+
+
+class SetupPart(StrEnum):
+    """A part of the setup that can be done without the other."""
+
+    APPS = auto()
+    """Installing packages."""
+    CONF = auto()
+    """Writing configuration, and restarting what reads it."""
+
+
+ALL_PARTS = frozenset(SetupPart)
+
+# What preparing a drive takes. Their names are the same with apt and dnf.
+DRIVE_TOOLS = ("cryptsetup", "gdisk", "btrfs-progs", "exfatprogs")
+# What makes working on the host easier. nbkp uses none of them.
+CONSOLE_HELPERS = ("tmux", "htop", "ncdu")
+
+
+@dataclass(frozen=True)
+class BackupTools:
+    """The packages that the syncs on a host need, besides those that mount."""
+
+    apt: tuple[str, ...] = ()
+    dnf: tuple[str, ...] = ()
+    unpackaged: tuple[str, ...] = ()
+    """The programs that nbkp knows no package for. The script does not name them, as it
+    can be uploaded, and they can be the user's own."""
+
+    def with_packages(self, names: Sequence[str]) -> BackupTools:
+        """Return these and the packages *names*, which apt and dnf both have."""
+        return replace(
+            self,
+            apt=tuple(dict.fromkeys([*self.apt, *names])),
+            dnf=tuple(dict.fromkeys([*self.dnf, *names])),
+        )
+
+
+_NO_TOOLS = BackupTools()
 
 
 @dataclass(frozen=True)
@@ -61,19 +93,38 @@ class SetupStep:
     title: str
     why: str
     snippets: tuple[Snippet, ...]
-    """How to do it by hand."""
-    body: str
-    """How the script does it, as root."""
+    """How to do it by hand. How the script does it is in its template."""
 
 
-def setup_steps(host: UdisksHost, distro: Distro | None = None) -> list[SetupStep]:
+def setup_steps(
+    host: LinuxHost,
+    distro: Distro | None = None,
+    *,
+    parts: Collection[SetupPart] = ALL_PARTS,
+    tools: BackupTools = _NO_TOOLS,
+) -> list[SetupStep]:
     """
-    Return the steps that prepare *host* for the volumes it has.
+    Return the steps of *parts* that prepare *host* for its volumes and its syncs.
 
     Without a *distro*, they are for all of them, and the script finds out on the host.
+    There are none when the host needs nothing of *parts*.
     """
     return [
-        _install_packages(host, distro),
+        *(
+            [_install_packages(host, distro, tools)]
+            if SetupPart.APPS in parts and (host.uses_udisks or tools.apt)
+            else []
+        ),
+        *(
+            _configuration_steps(host)
+            if SetupPart.CONF in parts and host.uses_udisks
+            else []
+        ),
+    ]
+
+
+def _configuration_steps(host: LinuxHost) -> list[SetupStep]:
+    return [
         _install_polkit_rule(host),
         *([_ALLOW_VERACRYPT] if host.uses_veracrypt else []),
         *([_ALLOW_SNAPSHOT_DELETION] if host.discovers_btrfs else []),
@@ -81,115 +132,108 @@ def setup_steps(host: UdisksHost, distro: Distro | None = None) -> list[SetupSte
     ]
 
 
-def generate_setup_script(host: UdisksHost, distro: Distro | None = None) -> str:
+def generate_setup_script(
+    host: LinuxHost,
+    distro: Distro | None = None,
+    *,
+    parts: Collection[SetupPart] = ALL_PARTS,
+    tools: BackupTools = _NO_TOOLS,
+) -> str:
     """
-    Return a shell script that runs the steps of *host*, a function for each.
+    Return a shell script that runs the :func:`setup_steps`, a function for each.
 
     It names neither the host nor its volumes, as it can be uploaded. Running it again
     changes nothing more.
     """
-    steps = setup_steps(host, distro)
-    parts = [
-        "#!/bin/sh",
-        "# Prepare this host for nbkp to mount its volumes.",
-        "# Generated by nbkp disks setup-auth. Read main at the end, then run as root.",
-        "set -eu",
-        *(f"\n{_function(step)}" for step in steps),
-        "",
-        "main() {",
-        '    if [ "$(id -u)" -ne 0 ]; then',
-        '        echo "Run this script as root, with sudo." >&2',
-        "        exit 1",
-        "    fi",
-        *(f"    {step.function}" for step in steps),
-        '    echo "This host is ready for nbkp."',
-        "}",
-        "",
-        # Last, so that a script cut short while it was downloaded does nothing.
-        "main",
-    ]
-    return "\n".join(parts) + "\n"
-
-
-def _function(step: SetupStep) -> str:
-    return f"# {step.title}.\n# {step.why}\n{step.function}() {{\n{step.body}\n}}"
-
-
-def _in_function(body: str) -> str:
-    return indent(dedent(body).strip("\n"), "    ")
-
-
-def _write_file(path: str, content: str) -> str:
-    """Return the command that writes *content*, whose lines cannot be indented."""
-    # Not `install /dev/stdin`, which the coreutils of Ubuntu 26.04 cannot read.
-    return (
-        f"    cat >{path} <<'{_END_OF_FILE}'\n"
-        f"{content.rstrip(chr(10))}\n{_END_OF_FILE}\n"
-        f"    chmod 0644 {path}"
+    return render(
+        "nbkp.mountengine.udisks",
+        "setup-host.sh.j2",
+        steps=setup_steps(host, distro, parts=parts, tools=tools),
+        distro=distro,
+        packages=_packages(host, tools),
+        uses_udisks=host.uses_udisks,
+        polkit_rules=_polkit_rules(host),
+        tcrypt_conf=TCRYPT_CONF,
+        mount_options=_MOUNT_OPTIONS,
+        btrfs_option=_BTRFS_OPTION,
+        done=(
+            "This host is ready for nbkp."
+            if set(parts) >= ALL_PARTS
+            else "This part of the setup is done."
+        ),
     )
 
 
-def _install_packages(host: UdisksHost, distro: Distro | None) -> SetupStep:
+@dataclass(frozen=True)
+class _Packages:
+    """What to install, as the arguments of each package manager."""
+
+    apt: str
+    dnf: str
+
+
+def _packages(host: LinuxHost, tools: BackupTools) -> _Packages:
     uses_lvm = bool(host.volumes[UdisksFeature.LVM])
     uses_python = bool(host.volumes[UdisksFeature.INNER_PARTITION])
 
-    def names(polkit: str) -> str:
+    def names(polkit: str, others: tuple[str, ...]) -> str:
         return " ".join(
             [
-                "udisks2",
-                polkit,
+                *(["udisks2", polkit] if host.uses_udisks else []),
                 *(["udisks2-btrfs"] if host.uses_btrfs else []),
                 *(["udisks2-lvm2"] if uses_lvm else []),
                 *(["python3"] if uses_python else []),
+                *others,
             ],
         )
 
-    apt, dnf = names("polkitd"), names("polkit")
+    return _Packages(apt=names("polkitd", tools.apt), dnf=names("polkit", tools.dnf))
+
+
+def _install_packages(
+    host: LinuxHost,
+    distro: Distro | None,
+    tools: BackupTools,
+) -> SetupStep:
+    packages = _packages(host, tools)
+    apt, dnf = f"sudo apt install {packages.apt}", f"sudo dnf install {packages.dnf}"
     match distro:
         case Distro.DEBIAN | Distro.UBUNTU:
-            snippets = (Snippet(f"sudo apt install {apt}"),)
-            body = f"""
-                apt-get update
-                apt-get install -y {apt}
-            """
+            snippets = (Snippet(apt),)
         case Distro.FEDORA:
-            snippets = (Snippet(f"sudo dnf install {dnf}"),)
-            body = f"dnf install -y {dnf}"
+            snippets = (Snippet(dnf),)
         case None:
             snippets = (
-                Snippet(f"sudo apt install {apt}", note="On Debian and Ubuntu:"),
-                Snippet(f"sudo dnf install {dnf}", note="On Fedora:"),
+                Snippet(apt, note="On Debian and Ubuntu:"),
+                Snippet(dnf, note="On Fedora:"),
             )
-            body = f"""
-                if command -v apt-get >/dev/null; then
-                    apt-get update
-                    apt-get install -y {apt}
-                elif command -v dnf >/dev/null; then
-                    dnf install -y {dnf}
-                else
-                    echo "Neither apt nor dnf is here. Install these first:" >&2
-                    echo "{dnf}" >&2
-                    command -v udisksctl >/dev/null
-                fi
-            """
     return SetupStep(
         function="install_packages",
-        title="Install what mounts the volumes",
-        why="udisks mounts them, and polkit decides who may ask it to.",
+        title=(
+            "Install what the volumes and the syncs need"
+            if host.uses_udisks
+            else "Install what the syncs need"
+        ),
+        why=(
+            "udisks mounts the volumes, and polkit decides who may ask it to."
+            if host.uses_udisks
+            else "nbkp runs these tools there. It mounts no drive."
+        ),
         snippets=snippets,
-        body=_in_function(body),
     )
 
 
-def _install_polkit_rule(host: UdisksHost) -> SetupStep:
-    rules: Sequence[str] = host.polkit_block().content.splitlines()
-    content = "\n".join(rules)
+def _polkit_rules(host: LinuxHost) -> Snippet:
+    content = "\n".join(host.polkit_block().content.splitlines())
+    return Snippet(content, "javascript", POLKIT_RULES_PATH)
+
+
+def _install_polkit_rule(host: LinuxHost) -> SetupStep:
     return SetupStep(
         function="install_polkit_rule",
         title="Let the backup user mount the volumes without a password",
         why="nbkp runs with nobody there to type one.",
-        snippets=(Snippet(content, "javascript", POLKIT_RULES_PATH),),
-        body=_write_file(POLKIT_RULES_PATH, content),
+        snippets=(_polkit_rules(host),),
     )
 
 
@@ -198,26 +242,19 @@ _ALLOW_VERACRYPT = SetupStep(
     title="Let udisks unlock VeraCrypt volumes",
     why="It leaves them alone unless this file exists. The file can be empty.",
     snippets=(Snippet(f"sudo touch {TCRYPT_CONF}"),),
-    body=f"    touch {TCRYPT_CONF}",
+)
+
+_MOUNT_OPTIONS = Snippet(
+    f"[defaults]\nbtrfs_allow={_BTRFS_OPTION}\nbtrfs_defaults={_BTRFS_OPTION}",
+    "ini",
+    MOUNT_OPTIONS_CONF,
 )
 
 _ALLOW_SNAPSHOT_DELETION = SetupStep(
     function="allow_snapshot_deletion",
     title="Let the backup user delete btrfs snapshots",
     why="Pruning old ones needs this mount option, for all btrfs volumes.",
-    snippets=(Snippet(_MOUNT_OPTIONS.rstrip("\n"), "ini", MOUNT_OPTIONS_CONF),),
-    body=_in_function(f"""
-        if grep -qs {_BTRFS_OPTION} {MOUNT_OPTIONS_CONF}; then
-            return
-        fi
-        if [ -e {MOUNT_OPTIONS_CONF} ]; then
-            echo "{MOUNT_OPTIONS_CONF} has other options. Add this one to its" >&2
-            echo "btrfs_allow and btrfs_defaults: {_BTRFS_OPTION}" >&2
-            exit 1
-        fi
-    """)
-    + "\n"
-    + _write_file(MOUNT_OPTIONS_CONF, _MOUNT_OPTIONS),
+    snippets=(_MOUNT_OPTIONS,),
 )
 
 _RESTART_UDISKS = SetupStep(
@@ -230,8 +267,4 @@ _RESTART_UDISKS = SetupStep(
             "sudo systemctl restart udisks2.service",
         ),
     ),
-    body=_in_function("""
-        systemctl enable udisks2.service
-        systemctl restart udisks2.service
-    """),
 )

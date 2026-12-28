@@ -57,6 +57,8 @@ class PlanReasonKind(enum.StrEnum):
     """The disk image does not hold the configured UUID, so mounting would fail."""
     VOLUME_UUID_MISSING = enum.auto()
     """The disk image holds several volumes, and the config does not say which."""
+    DRIVE_NOT_SET_UP = enum.auto()
+    """Its config has no UUID to find it by yet."""
     PASSPHRASE_ID_MISSING = enum.auto()
     """It is encrypted, but its config names no passphrase, so mounting would fail."""
     ALREADY_MOUNTED = enum.auto()
@@ -138,6 +140,8 @@ def _mount_actions(
     earlier: _Earlier,
 ) -> tuple[tuple[MountAction, ...], PlanReason | None]:
     match (caps.device_present, caps.mounted):
+        case _ if caps.mount_failure_reason is MountFailureKind.DRIVE_NOT_SET_UP:
+            return (), PlanReason(PlanReasonKind.DRIVE_NOT_SET_UP)
         case (False, _):
             return (), PlanReason(
                 PlanReasonKind.DEVICE_NOT_PRESENT

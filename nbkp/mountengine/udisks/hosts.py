@@ -1,5 +1,5 @@
 """
-The hosts udisks mounts volumes on, and what each has to allow.
+The Linux hosts of the config, and what udisks has to allow on each.
 
 Several SSH endpoints can lead to one host, such as one for home and one for away.
 A host has a single polkit rules file, so they are put together here.
@@ -12,6 +12,7 @@ from functools import reduce
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     Config,
+    DriveConfig,
     RemoteVolume,
     SshEndpoint,
     UdisksMountConfig,
@@ -29,25 +30,31 @@ from nbkp.mountengine.udisks.auth import (
 
 
 @dataclass(frozen=True)
-class UdisksHost:
-    """A host with volumes that udisks mounts."""
+class LinuxHost:
+    """A Linux host with volumes, whether udisks mounts any of them or not."""
 
     endpoints: tuple[str, ...]
     """The SSH endpoints that lead to it, none for the machine nbkp runs on."""
     reached_by: Volume
     """One of its volumes, to run commands on the host with."""
     grants: Mapping[str, frozenset[UdisksFeature]]
-    """The users nbkp is there, each with the features its volumes use."""
+    """The users nbkp is there, each with the features its volumes use. None when udisks
+    mounts nothing there."""
     volumes: Mapping[UdisksFeature, tuple[str, ...]]
     """The volumes that use each feature."""
     opened: frozenset[str] = frozenset()
     """The :func:`~nbkp.mountengine.udisks.auth.opened_ids` of the volumes."""
     uses_veracrypt: bool = False
     uses_btrfs: bool = False
-    """Whether a volume keeps btrfs snapshots: the config names no filesystem."""
+    """Whether a volume keeps btrfs snapshots, or its drive is described as btrfs."""
     discovers_btrfs: bool = False
     """Whether one of those has no fixed path, so that no fstab entry can give it its
     mount options."""
+
+    @property
+    def uses_udisks(self) -> bool:
+        """Whether udisks mounts any of its volumes."""
+        return bool(self.grants)
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -59,7 +66,7 @@ class UdisksHost:
         """Its main name: the slug of an endpoint, or ``localhost``."""
         return self.names[0]
 
-    def with_user(self, user: str) -> UdisksHost:
+    def with_user(self, user: str) -> LinuxHost:
         """Return this host with *user* in the place of all its users."""
         return replace(
             self,
@@ -75,13 +82,19 @@ class UdisksHost:
         )
 
 
-def udisks_hosts(
+def linux_hosts(
     config: Config,
     endpoints: Mapping[str, SshEndpoint],
     local_user: str,
-) -> list[UdisksHost]:
+    *,
+    local_is_linux: bool,
+) -> list[LinuxHost]:
     """
-    Return the hosts that udisks mounts volumes on, in the order of the config.
+    Return the Linux hosts that have volumes, in the order of the config.
+
+    Every remote one is taken for Linux: preflight fails for any other.
+    *local_is_linux* says it for the machine nbkp runs on, which also is when udisks
+    mounts a volume there.
 
     *endpoints* are those of the config, as ssh connects to them
     (:func:`~nbkp.remote.resolution.dialed_endpoints`).
@@ -89,14 +102,9 @@ def udisks_hosts(
     The user is that of the SSH endpoint, or *local_user* for a local volume and for
     an endpoint without one.
     """
-    used = [
-        (volume, features)
-        for volume in config.volumes.values()
-        if (features := features_of(volume)) is not None
-    ]
     groups = reduce(
         _add_to_groups,
-        (_same_host(endpoints, _slugs(volume)) for volume, _ in used),
+        (_same_host(endpoints, _slugs(volume)) for volume in config.volumes.values()),
         list[tuple[str, ...]](),
     )
 
@@ -106,16 +114,27 @@ def udisks_hosts(
         if endpoint.snapshot_mode == "btrfs"
     }
 
-    def host(group: tuple[str, ...]) -> UdisksHost:
-        there = [
-            (volume, features)
-            for volume, features in used
-            # A local volume names no endpoint.
+    def volumes_of(group: tuple[str, ...]) -> list[Volume]:
+        # The endpoints of a volume all lead to one host. A local one has none.
+        return [
+            volume
+            for volume in config.volumes.values()
             if set(_slugs(volume)) <= set(group) and bool(_slugs(volume)) == bool(group)
         ]
-        return UdisksHost(
+
+    def is_linux(host: LinuxHost) -> bool:
+        return bool(host.endpoints) or host.uses_udisks or local_is_linux
+
+    def host(group: tuple[str, ...]) -> LinuxHost:
+        volumes = volumes_of(group)
+        there = [
+            (volume, features)
+            for volume in volumes
+            if (features := features_of(volume)) is not None
+        ]
+        return LinuxHost(
             endpoints=group,
-            reached_by=there[0][0],
+            reached_by=volumes[0],
             grants=_grants(
                 (_user_of(endpoints, slug) or local_user, features)
                 for volume, features in there
@@ -127,13 +146,34 @@ def udisks_hosts(
             },
             opened=frozenset(i for volume, _ in there for i in opened_ids(volume)),
             uses_veracrypt=any(_is_veracrypt(volume) for volume, _ in there),
-            uses_btrfs=any(volume.slug in btrfs for volume, _ in there),
+            uses_btrfs=any(
+                volume.slug in btrfs or _is_btrfs(volume) for volume, _ in there
+            ),
             discovers_btrfs=any(
                 volume.slug in btrfs and volume.path is None for volume, _ in there
             ),
         )
 
-    return [host(group) for group in groups]
+    return [h for h in map(host, groups) if is_linux(h)]
+
+
+def _is_btrfs(volume: Volume) -> bool:
+    match volume.mount:
+        case UdisksMountConfig(drive=DriveConfig(filesystem="btrfs")):
+            return True
+        case _:
+            return False
+
+
+def volumes_on(host: LinuxHost, config: Config) -> list[str]:
+    """Return every volume on *host*, those that udisks does not mount included."""
+    return [
+        volume.slug
+        for volume in config.volumes.values()
+        # The endpoints of a volume all lead to one host. A local one has none.
+        if set(_slugs(volume)) & set(host.endpoints)
+        or not (_slugs(volume) or host.endpoints)
+    ]
 
 
 def _is_veracrypt(volume: Volume) -> bool:

@@ -89,7 +89,7 @@ def _login_config(tmp_path: Path) -> Path:
 
 
 _DONE = subprocess.CompletedProcess(args=[], returncode=0, stdout="done", stderr="")
-_HINT = "nbkp preflight troubleshoot -c conf/nbkp.yaml -N private"
+_HINT = "nbkp preflight troubleshoot -c conf -N private"
 
 
 def _ok(slug: str, *, dry_run: bool = False) -> SyncResult:
@@ -253,14 +253,14 @@ class TestAbortMessage:
 @pytest.fixture
 def nas_config_file(tmp_path: Path, chdir: Callable[[Path], None]) -> str:
     """
-    Write ``conf/nbkp.yaml`` (two syncs on the fake NAS).
+    Write the config to ``conf`` (two syncs on the fake NAS).
 
     Relative to the working directory, so that suggested commands show it as given.
     """
     chdir(tmp_path)
     (tmp_path / "conf").mkdir()
-    write_config(tmp_path / "conf", nas_config(syncs=("photos", "music")), "nbkp.yaml")
-    return "conf/nbkp.yaml"
+    write_config(tmp_path / "conf", nas_config(syncs=("photos", "music")))
+    return "conf"
 
 
 def _invoke(
@@ -536,7 +536,7 @@ class TestPreflightAbort:
         assert exit_code == 1
         assert "found errors in 1 sync:" in output
         assert "photos: source endpoint inactive" in output
-        assert "nbkp preflight troubleshoot -S ignore-none -c conf/nbkp.yaml" in output
+        assert "nbkp preflight troubleshoot -S ignore-none -c conf" in output
         assert rsync.calls == []
 
     def test_json_hint_carries_config_and_network_flags(
@@ -560,7 +560,7 @@ class TestPreflightAbort:
         # Location flags are covered by TestTroubleshootCommand: this config
         # defines no locations, so the CLI rejects them here.
         assert data["hint"] == (
-            "nbkp preflight troubleshoot -S ignore-none -c conf/nbkp.yaml -N private"
+            "nbkp preflight troubleshoot -S ignore-none -c conf -N private"
         )
 
     def test_json_hint_leaves_the_drives_alone_when_the_run_did(
@@ -579,7 +579,7 @@ class TestPreflightAbort:
 
         assert exit_code == 1
         assert json.loads(output)["hint"] == (
-            "nbkp preflight troubleshoot -S ignore-none --no-mount -c conf/nbkp.yaml"
+            "nbkp preflight troubleshoot -S ignore-none --no-mount -c conf"
         )
 
 

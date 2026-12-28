@@ -108,7 +108,7 @@ At home with the drive plugged in, all of it runs. Without the drive, nothing
 here can, and nbkp says so and tries again next time. With the drive but away
 from home, the drive and the cloud are up to date, and the NAS catches up later.
 The whole config:
-[backup-graph.yaml](https://github.com/iglootools/nbkp/blob/main/docs/config-examples/backup-graph.yaml).
+[backup-graph](https://github.com/iglootools/nbkp/tree/main/docs/config-examples/backup-graph).
 
 It replaces the shell scripts you'd normally maintain, adding:
 
@@ -172,11 +172,9 @@ If you need server-to-server replication:
 - Windows only through WSL2, and experimental -- the maintainer does not use
   Windows, so nbkp is tested there in CI only, never in real life. See
   [Windows, in WSL2](docs/installation.md#windows-in-wsl2).
-- Snapshot destinations on a remote macOS host are not supported -- nbkp expects
-  a remote host to run GNU coreutils, and BSD `stat` cannot name the filesystem
-  type, so preflight rejects snapshot destinations of any kind there
-  (`vol-fs-type-unknown`). Syncs without snapshots, and snapshots on a local
-  macOS volume, are unaffected.
+- A remote host has to run Linux -- preflight asks it, and fails for any other
+  system, such as macOS or FreeBSD. nbkp itself runs on macOS too, so the files
+  of a Mac are backed up from that Mac. A bastion host can run anything.
 - Snapshots are for volumes only -- a copy in cloud storage is the latest one,
   unless the provider keeps versions itself.
 - Generated scripts (`nbkp sh`) handle rsync syncs only.
@@ -235,7 +233,7 @@ together:
 | Sets up temporary camp | Unlocks and mounts a drive, then unmounts and locks it |
 | Follows a route, stage by stage | Follows the backup graph: GitHub, then the drive, then the NAS |
 | Trades with the towns on the way | Copies from and to GitHub, databases and cloud storage |
-| Carries only the essentials | Uses existing tools, plain files and one config file |
+| Carries only the essentials | Uses existing tools, plain files and two config files |
 
 ## Contribute
 

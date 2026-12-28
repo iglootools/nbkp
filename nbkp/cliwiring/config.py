@@ -6,7 +6,14 @@ from pathlib import Path
 from nbkp.cliwiring.errors import UnknownNamesError, exit_on_error
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, ConfigError, ConfigErrorKind, SshEndpoint
+from nbkp.config import (
+    Config,
+    ConfigError,
+    ConfigErrorKind,
+    SshEndpoint,
+    SyncsFile,
+)
+from nbkp.disks import unknown_volume_names
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
 from nbkp.remote.output import format_ssh_config_problem
 from nbkp.remote.resolution import (
@@ -18,20 +25,23 @@ from nbkp.remote.resolution import (
 
 def load_config_or_exit(
     runtime: Runtime,
-    config_path: str | Path | None,
+    config_dir: str | Path | None,
     output_format: OutputFormat = OutputFormat.HUMAN,
+    *,
+    syncs: SyncsFile = SyncsFile.REQUIRED,
 ) -> Config:
     """
     Load the config, or exit with code 2 on error.
 
-    When no path is given, the config is searched for in *runtime*'s environment.
+    When no directory is given, the config is searched for in *runtime*'s environment.
+    A command that is about the drives alone gives ``SyncsFile.IGNORED``.
 
     The error is rendered in the command's output format: a Rich panel on
     stderr, or a JSON ``{"error": ...}`` object on stdout for ``-o json`` so
     scripted callers can still parse the output.
     """
     try:
-        return runtime.load_config(config_path)
+        return runtime.load_config(config_dir, syncs)
     except ConfigError as e:
         exit_on_error(e, output_format)
 
@@ -63,6 +73,16 @@ def require_known_syncs(
     """Exit 2 when a ``--sync`` value names no sync."""
     unknown = [name for name in names or [] if name not in cfg.syncs]
     require_known("sync", unknown, cfg.syncs, output_format)
+
+
+def require_known_volumes(
+    cfg: Config,
+    names: list[str] | None,
+    output_format: OutputFormat,
+) -> None:
+    """Exit 2 when a ``--volume`` value matches no volume."""
+    unknown = unknown_volume_names(cfg, names)
+    require_known("volume", unknown, cfg.volumes, output_format)
 
 
 def build_endpoint_filter(

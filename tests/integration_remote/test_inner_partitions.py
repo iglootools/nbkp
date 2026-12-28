@@ -1,10 +1,13 @@
 """
 Integration tests: partitions inside an encrypted volume.
 
-The images are made with the storage host, as only root can partition what is encrypted.
+They are made with ``disks create-script``, and used as disk images. The one with
+sectors of 4096 bytes is used as a disk, as an image is attached with sectors of 512.
 """
 
+import uuid
 from collections.abc import Generator
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 import pytest
@@ -29,7 +32,17 @@ from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.commands import UDISKS, UDISKS_PATH, object_name
 from nbkp.remote.resolution import resolve_all_endpoints
 from tests._runtimes import Capability
-from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures.drives import assert_all_match
+from tests._storage_fixtures.layouts import (
+    LUKS,
+    PASSPHRASE,
+    VERACRYPT,
+    Mounts,
+    created_disk,
+    created_image,
+    image_path,
+)
 
 pytestmark = pytest.mark.needs(Capability.REMOTE_INNER_PARTITIONS)
 
@@ -38,21 +51,66 @@ _UUID = "70617274-0000-4000-8000-0000000000"
 
 @dataclass(frozen=True)
 class _Kind:
-    """One of the images of set-up-partitions.sh."""
+    """A disk whose encrypted partition has two partitions inside."""
 
     name: str
     number: str
     encryption: LuksEncryptionConfig | VeraCryptEncryptionConfig
     device_uuid: str | None = None
+    partition_uuid: str | None = None
+    encryption_label: str | None = None
+    is_image: bool = True
 
     @property
-    def image(self) -> str:
-        return f"/srv/partitions-{self.name}.img"
+    def disk(self) -> str:
+        return f"partitions-{self.name}"
+
+    def image(self, endpoint: SshEndpoint) -> str | None:
+        """Return where the image is, when the disk is used as one."""
+        return image_path(endpoint, self.disk) if self.is_image else None
+
+    def volume_uuid(self, partition: str) -> str:
+        return f"{_UUID}{self.number}{partition}"
 
 
-_LUKS = _Kind("luks", "1", LuksEncryptionConfig(passphrase_id="p"), f"{_UUID}10")
-_LUKS_4K = _Kind("luks-4k", "2", LuksEncryptionConfig(passphrase_id="p"), f"{_UUID}20")
-_VERACRYPT = _Kind("veracrypt", "3", VeraCryptEncryptionConfig(passphrase_id="p"))
+# The unlocked device is named after the label, not after the UUID that the polkit rule
+# has.
+_LUKS = _Kind("luks", "1", LUKS, f"{_UUID}10", encryption_label="nbkp-labelled")
+_LUKS_4K = _Kind("luks-4k", "2", LUKS, f"{_UUID}20", is_image=False)
+_VERACRYPT = _Kind("veracrypt", "3", VERACRYPT, partition_uuid=str(uuid.uuid4()))
+
+
+def _mounts(kind: _Kind) -> Mounts:
+    """Return what to create on the disk of *kind*."""
+    return {
+        f"part-{partition}": {
+            "device_uuid": kind.device_uuid,
+            "partition_uuid": kind.partition_uuid,
+            "encryption": kind.encryption,
+            "volume_uuid": kind.volume_uuid(partition),
+            "drive": {
+                "filesystem": "ext4",
+                "encryption_label": kind.encryption_label,
+                **size,
+            },
+        }
+        for partition, size in (("1", {"size": "40MiB"}), ("2", {}))
+    }
+
+
+def _created(endpoint: SshEndpoint, kind: _Kind) -> AbstractContextManager[str]:
+    return (
+        created_image(endpoint, kind.disk, _mounts(kind))
+        if kind.is_image
+        else created_disk(endpoint, kind.disk, _mounts(kind), sector_size=4096)
+    )
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _luks_image(storage_endpoint: SshEndpoint) -> Generator[None]:
+    with _created(storage_endpoint, _LUKS):
+        yield
+
 
 type _State = tuple[bool | None, bool | None, bool | None]
 
@@ -61,7 +119,7 @@ _MOUNTED: _State = (True, True, True)
 
 
 def _passphrase(_id: str) -> str:
-    return LUKS_PASSPHRASE
+    return PASSPHRASE
 
 
 def _config(
@@ -70,6 +128,7 @@ def _config(
     partitions: tuple[str, ...] = ("1", "2"),
     umount: UmountPolicy = UmountPolicy.RESTORE,
 ) -> Config:
+    image = kind.image(endpoint)
     return Config(
         ssh_endpoints={endpoint.slug: endpoint},
         volumes={
@@ -78,9 +137,10 @@ def _config(
                 ssh_endpoint=endpoint.slug,
                 mount=UdisksMountConfig(
                     device_uuid=kind.device_uuid,
-                    image=kind.image,
+                    partition_uuid=kind.partition_uuid,
+                    image=image,
                     encryption=kind.encryption,
-                    volume_uuid=f"{_UUID}{kind.number}{partition}",
+                    volume_uuid=kind.volume_uuid(partition),
                     umount=umount,
                 ),
             )
@@ -109,11 +169,14 @@ def _back_up(endpoint: SshEndpoint, config: Config) -> list[UmountResult]:
         _passphrase,
         on_umount_end=lambda _, result: ends.append(result),
     ) as (mounted, _):
-        assert set(_state(config).values()) == {_MOUNTED}
+        # A disk is not attached by nbkp, as an image is.
+        states = {state[1:] for state in _state(config).values()}
+        assert states == {_MOUNTED[1:]}
         paths = {volume.path for volume in mounted.volumes.values()}
         assert len(paths) == len(config.volumes)
         for path in paths:
             ssh_exec(endpoint, f"echo kept > '{path}/file' && cat '{path}/file'")
+        assert_all_match(endpoint, config)
     for end in ends:
         assert end.success, umount_failure_detail(end)
     return ends
@@ -126,10 +189,9 @@ def _backing_files(endpoint: SshEndpoint) -> str:
 @pytest.fixture(autouse=True)
 def _all_closed(storage_endpoint: SshEndpoint) -> Generator[None]:
     yield
-    for kind in (_LUKS, _LUKS_4K):
-        config = _config(storage_endpoint, kind)
-        umount_volumes(config, resolve_all_endpoints(config))
-        assert set(_state(config).values()) == {_CLOSED}
+    config = _config(storage_endpoint)
+    umount_volumes(config, resolve_all_endpoints(config))
+    assert set(_state(config).values()) == {_CLOSED}
 
 
 @pytest.mark.parametrize(
@@ -149,13 +211,16 @@ def test_both_partitions_are_mounted_and_all_is_left_closed(
     kind: _Kind,
 ) -> None:
     config = _config(storage_endpoint, kind)
+    # The other tests use this one too.
+    with nullcontext() if kind is _LUKS else _created(storage_endpoint, kind):
+        kept, last = _back_up(storage_endpoint, config)
 
-    kept, last = _back_up(storage_endpoint, config)
-
-    assert kept.kept in {KeepReason.CONTAINER_IN_USE, KeepReason.IMAGE_IN_USE}
-    assert last.kept is None
-    assert set(_state(config).values()) == {_CLOSED}
-    assert kind.image not in _backing_files(storage_endpoint)
+        assert kept.kept in {KeepReason.CONTAINER_IN_USE, KeepReason.IMAGE_IN_USE}
+        assert last.kept is None
+        closed = _CLOSED if kind.is_image else (None, False, False)
+        assert set(_state(config).values()) == {closed}
+        if (image := kind.image(storage_endpoint)) is not None:
+            assert image not in _backing_files(storage_endpoint)
 
 
 def test_unmounting_one_leaves_the_other(storage_endpoint: SshEndpoint) -> None:
@@ -182,11 +247,17 @@ def test_a_container_found_unlocked_stays_so(storage_endpoint: SshEndpoint) -> N
     config = _config(storage_endpoint)
     ssh_run(
         storage_endpoint,
-        ["udisksctl", "loop-setup", "--file", _LUKS.image, "--no-user-interaction"],
+        [
+            "udisksctl",
+            "loop-setup",
+            "--file",
+            str(_LUKS.image(storage_endpoint)),
+            "--no-user-interaction",
+        ],
     )
     ssh_exec(
         storage_endpoint,
-        f"udevadm settle && printf {LUKS_PASSPHRASE} | udisksctl unlock"
+        f"udevadm settle && printf '{PASSPHRASE}' | udisksctl unlock"
         f" -b /dev/disk/by-uuid/{_LUKS.device_uuid} --key-file /dev/stdin"
         " --no-user-interaction",
     )
@@ -206,18 +277,6 @@ def test_a_uuid_that_no_partition_has(storage_endpoint: SshEndpoint) -> None:
     [end] = umount_volumes(config, resolve_all_endpoints(config))
     assert end.success, umount_failure_detail(end)
     assert set(_state(config).values()) == {_CLOSED}
-
-
-def test_a_container_that_a_label_names_is_opened(
-    storage_endpoint: SshEndpoint,
-) -> None:
-    """The unlocked device is then not named after its UUID, which the rule has."""
-    label = ["/usr/sbin/cryptsetup", "config", _LUKS.image, "--label"]
-    ssh_run(storage_endpoint, [*label, "nbkp-labelled"])
-    try:
-        _back_up(storage_endpoint, _config(storage_endpoint))
-    finally:
-        ssh_run(storage_endpoint, [*label, ""])
 
 
 def test_the_polkit_rule_does_not_allow_opening_another_disk(

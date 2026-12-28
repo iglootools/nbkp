@@ -8,7 +8,7 @@ from nbkp.config import (
     VeraCryptEncryptionConfig,
 )
 from nbkp.mountengine.udisks.host_setup import Distro, setup_steps
-from nbkp.mountengine.udisks.hosts import UdisksHost
+from nbkp.mountengine.udisks.hosts import LinuxHost
 from tests.fixtures.udisks_hosts import udisks_host
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
@@ -50,7 +50,7 @@ _INNER = UdisksMountConfig(
     ],
 )
 def test_a_host_gets_only_what_its_volumes_need(
-    host: UdisksHost,
+    host: LinuxHost,
     packages: str,
     files: list[str],
 ) -> None:

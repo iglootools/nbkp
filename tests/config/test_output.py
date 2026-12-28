@@ -40,23 +40,23 @@ class TestFormatConfigError:
         """YAML parser messages quote the offending text, brackets included."""
         e = ConfigError(
             ConfigErrorKind.INVALID_YAML,
-            path="/etc/nbkp.yaml",
+            path="/etc/nbkp/disks.yaml",
             detail="found unexpected ']' at line 3",
         )
         assert "unexpected ']'" in _render(e)
 
     def test_not_a_mapping_names_config_file(self) -> None:
-        e = ConfigError(ConfigErrorKind.NOT_A_MAPPING, path="/etc/nbkp/config.yaml")
-        assert "Config file /etc/nbkp/config.yaml must be a YAML mapping" in _render(e)
+        e = ConfigError(ConfigErrorKind.NOT_A_MAPPING, path="/etc/nbkp/disks.yaml")
+        assert "Config file /etc/nbkp/disks.yaml must be a YAML mapping" in _render(e)
 
     def test_no_config_found_says_where_to_create_one(self) -> None:
         """The message lists the paths searched and points at the examples."""
         e = ConfigError(
             ConfigErrorKind.NO_CONFIG_FOUND,
-            searched=(Path("/home/me/.config/nbkp/config.yaml"),),
+            searched=(Path("/home/me/.config/nbkp"),),
         )
         message = config_error_json(e)["error"]["message"]
-        assert "Create one at /home/me/.config/nbkp/config.yaml" in message
+        assert "Create disks.yaml and syncs.yaml in /home/me/.config/nbkp" in message
         assert "docs/config-examples" in message
 
     def test_validation_error_details_rendered(self) -> None:
@@ -66,7 +66,7 @@ class TestFormatConfigError:
 
     def test_validation_error_names_config_file(self) -> None:
         """The search covers several locations: the panel says which file failed."""
-        assert "Invalid config /etc/nbkp/config.yaml:" in _render(_validation_error())
+        assert "Invalid config /etc/nbkp/disks.yaml:" in _render(_validation_error())
 
     def test_validation_error_details_in_json(self) -> None:
         [error] = config_error_json(_validation_error())["error"]["errors"]
@@ -82,7 +82,7 @@ def _validation_error() -> ConfigError:
         M.model_validate({"retention_count": "x"})
     e = ConfigError(
         ConfigErrorKind.VALIDATION,
-        path="/etc/nbkp/config.yaml",
+        path="/etc/nbkp/disks.yaml",
         detail="bad config",
     )
     e.__cause__ = exc.value

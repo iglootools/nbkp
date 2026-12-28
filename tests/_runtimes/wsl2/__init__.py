@@ -45,7 +45,6 @@ def _provide_distribution(_demand: SuiteDemand) -> int:
             "NBKP_ZFS=no",
             "NBKP_VERACRYPT=no",
             "NBKP_LVM=no",
-            "NBKP_INNER_PARTITIONS=no",
         )
         _mount_drive_without_permissions()
     return 1
@@ -65,6 +64,7 @@ RUNTIME = Runtime(
     provides=frozenset(
         {
             Capability.STORAGE_HOST,
+            Capability.THROWAWAY_DISKS,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
             Capability.LOCAL_WINDOWS_DRIVE,

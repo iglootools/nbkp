@@ -12,13 +12,14 @@ or an option anywhere. The Typer layout and names are
 
 - [Options](#options)
   - [Give every command JSON output](#give-every-command-json-output)
+  - [End the name of a command that writes a script in `-script`](#end-the-name-of-a-command-that-writes-a-script-in--script)
   - [Accept a config file on every command](#accept-a-config-file-on-every-command)
   - [Label a dry run through `nbkp/theme/dryrun.py`](#label-a-dry-run-through-nbkpthemedryrunpy)
   - [Keep a shared option in the options module of the widest app that shares it](#keep-a-shared-option-in-the-options-module-of-the-widest-app-that-shares-it)
 - [Output](#output)
   - [Wrap text nbkp did not author in `rich.text.Text`](#wrap-text-nbkp-did-not-author-in-richtexttext)
 - [Commands that are exceptions](#commands-that-are-exceptions)
-  - [Exception — `demo` takes neither `--output` nor `--config`](#exception--demo-takes-neither---output-nor---config)
+  - [Exception — `demo` and `chaos` take neither `--output` nor `--config`](#exception--demo-and-chaos-take-neither---output-nor---config)
 <!-- tocstop -->
 
 ## Options
@@ -44,6 +45,24 @@ break existing invocations and cron entries.
 **Retires when:** nbkp's next major release moves the script path to
 `-f/--file`, leaving `-o/--output` to select a format if `sh` gains a structured
 report (such as the list of generated syncs).
+
+### End the name of a command that writes a script in `-script`
+
+A command whose result is a script that nbkp does not run, mostly as it takes
+root, has a name that ends in `-script`. It prints the script, and its options
+say where else to put it: `--copy`, `--clipboard`, or for a host that nbkp may
+not reach, `--upload`. `emit_scripts` in `nbkp/cliwiring/scripts.py` does this.
+
+The script is safe to run again, also after it was stopped, and the help of the
+command says so.
+
+`sh` keeps its name: its script does what `run` does, and is no part of a setup.
+
+**Why:** the name says that running the command changes nothing yet. A script
+can be stopped by a full disk or a lost connection, and running it again is what
+anybody then tries first.
+
+**Not checked:** not written yet.
 
 ### Accept a config file on every command
 
@@ -123,17 +142,19 @@ markup-free, and `str(text)` yields the plain content for it.
 
 ## Commands that are exceptions
 
-### Exception — `demo` takes neither `--output` nor `--config`
+### Exception — `demo` and `chaos` take neither `--output` nor `--config`
 
 Overrides [Give every command JSON output](#give-every-command-json-output) and
 [Accept a config file on every command](#accept-a-config-file-on-every-command):
-`demo seed` and `demo output` take neither option.
+`demo seed`, `demo output` and every `chaos` command take neither option.
 
 **Why:** they are manual-QA helpers, not backup commands. `seed` *writes* a
-config (to `<base-dir>/config.yaml`) rather than reading one, and `output`
-renders the human formatters with built-in fake data. `seed`'s report is for the
-person running the demo: the one scripted caller, `demo/demo.sh`, already knows
-where the config lands, because it passes `--base-dir`.
+config (to `<base-dir>`) rather than reading one, and `output` renders the human
+formatters with built-in fake data. `seed`'s report is for the person running
+the demo: the one scripted caller, `demo/demo.sh`, already knows where the
+config lands, because it passes `--base-dir`. `chaos` makes its own drives and
+config, always in the same place, so that it can never reach a real one, and its
+tests call the faults themselves.
 
 **Retires when:** a script or workflow has to read what `seed` created, by
 giving `seed` `--output json` (the base directory, config path and container

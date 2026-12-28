@@ -44,13 +44,16 @@ class TestDryRun:
         assert steps.index("mount the encrypted volume") < steps.index(
             "create sentinels and seed test data",
         )
-        assert steps[-2:] == ["umount the encrypted volume", "write config.yaml"]
+        assert steps[-2:] == [
+            "umount the encrypted volume",
+            "write disks.yaml and syncs.yaml",
+        ]
 
     def test_local_plan_has_no_docker_step(self) -> None:
         assert seed_plan(None, docker=False, luks=True) == [
             "create seed directory a new temp dir (nbkp-demo-*)",
             "create sentinels and seed test data",
-            "write config.yaml",
+            "write disks.yaml and syncs.yaml",
         ]
 
     def test_cli_dry_run_creates_nothing(self, tmp_path: Path) -> None:
@@ -269,7 +272,7 @@ class TestStepFailure:
         )
 
         assert result.exit_code == 0, result.output
-        assert str(tmp_path / "config.yaml") in result.stdout
+        assert str(tmp_path) in result.stdout
         assert "CFG=" in result.stdout
 
     def test_cli_reports_a_file_error_without_a_traceback(
@@ -341,7 +344,7 @@ class TestCommandsScript:
         base = Path("/tmp/my demo")  # noqa: S108 -- data only, never written
         result = SeedResult(
             base_dir=base,
-            config_path=base / "config.yaml",
+            config_dir=base,
             config=Config(volumes={"v": LocalVolume(slug="v", path="/v")}),
         )
         script = commands_script(
@@ -350,7 +353,7 @@ class TestCommandsScript:
             has_luks=False,
             credential_provider=CredentialProvider.KEYRING,
         )
-        assert f"CFG={shlex.quote('/tmp/my demo/config.yaml')}" in script  # noqa: S108 -- data only, never written
+        assert f"CFG={shlex.quote('/tmp/my demo')}" in script  # noqa: S108 -- data only, never written
         assert 'nbkp run --config "$CFG"' in script
         assert " $CFG" not in script
         # No stray indentation from splicing into a dedent template.

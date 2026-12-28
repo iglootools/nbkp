@@ -6,6 +6,11 @@ Separated from ``docker.py`` so that modules without the optional
 heavy dependencies.
 """
 
+from pathlib import Path
+
+DOCKER_DIR = Path(__file__).resolve().parent / "dockerbuild"
+"""What sets up a storage host: the Docker image, and the scripts for any machine."""
+
 REMOTE_BACKUP_PATH = "/srv/backups"
 REMOTE_BTRFS_PATH = "/srv/btrfs-backups"
 REMOTE_BTRFS_ENCRYPTED_PATH = "/srv/btrfs-encrypted-backups"

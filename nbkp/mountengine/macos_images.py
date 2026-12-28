@@ -8,7 +8,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from nbkp.mountengine.macos import RunFn, VolumeProblem, read_plist
+from nbkp.mountengine.comparison import DriveField, FieldCheck, same
+from nbkp.mountengine.macos import RunFn, VolumeProblem, is_encrypted, read_plist
 from nbkp.mountengine.results import ImageVolume, LifecycleFailure, MountFailureKind
 
 
@@ -21,6 +22,7 @@ class AttachedImage:
     """The disk of the image, then its partitions and what they hold."""
     mountpoints: Mapping[str, str]
     """Where what it holds is mounted, by device."""
+    encrypted: bool = False
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,8 @@ class AttachedVolume:
     name: str
     locked: bool
     mountpoint: str | None = None
+    encrypted: bool = False
+    """Whether it is by itself, whatever its image is."""
 
 
 def read_attached_images(run: RunFn) -> list[AttachedImage]:
@@ -47,11 +51,14 @@ def read_attached_images(run: RunFn) -> list[AttachedImage]:
     # An entity has no device while its image is being attached or detached, which
     # another program may be doing at any time.
     entities_by_path = {
-        image["image-path"]: [
-            entity
-            for entity in image.get("system-entities", [])
-            if entity.get("dev-entry")
-        ]
+        image["image-path"]: (
+            image.get("image-encrypted") is True,
+            [
+                entity
+                for entity in image.get("system-entities", [])
+                if entity.get("dev-entry")
+            ],
+        )
         for image in listed.get("images", [])
         if image.get("image-path")
     }
@@ -64,8 +71,9 @@ def read_attached_images(run: RunFn) -> list[AttachedImage]:
                 for e in entities
                 if e.get("mount-point")
             },
+            encrypted=encrypted,
         )
-        for path, entities in entities_by_path.items()
+        for path, (encrypted, entities) in entities_by_path.items()
         if entities
     ]
 
@@ -107,6 +115,18 @@ def find_volume(
             )
 
 
+def compare_uuid(found: AttachedVolume | VolumeProblem, uuid: str) -> FieldCheck:
+    """Compare the volume *found* in an image with the *uuid* of the config."""
+    match found:
+        case AttachedVolume():
+            return same(DriveField.VOLUME_UUID, uuid, uuid)
+        case VolumeProblem(failure=failure):
+            held = ", ".join(
+                f"{v.name} ({v.uuid})" for v in failure.image_volumes or ()
+            )
+            return same(DriveField.VOLUME_UUID, uuid, held or None)
+
+
 def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
     infos = [(device, _read_info(device, run)) for device in image.devices]
     # The disk, its partition table, an EFI partition and an APFS container have
@@ -119,6 +139,7 @@ def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
             name=str(info.get("VolumeName") or ""),
             locked=info.get("Locked") is True,
             mountpoint=image.mountpoints.get(device),
+            encrypted=is_encrypted(info),
         )
         for device, info in infos
         if info.get("VolumeUUID")

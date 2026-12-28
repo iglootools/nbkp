@@ -11,7 +11,7 @@ test drives a whole command against fake hosts by passing its own::
 
 Only the boundaries a command cannot avoid live here: commands on the hosts
 holding the volumes, tools on the orchestrator's ``PATH``, rsync, the clock
-and platform that name snapshots, where the config file is searched for, and
+and platform that name snapshots, where the config files are searched for, and
 where credentials and the local user name come from (the ``prompt``
 provider's terminal prompt among them), and the lock that
 keeps two commands touching the drives and destinations apart.
@@ -29,8 +29,15 @@ from pathlib import Path
 import typer
 from platformdirs import site_config_dir, user_config_dir
 
+from nbkp.clipboard import ClipboardFn, copy_to_clipboard
 from nbkp.cliwiring.credentials import prompt_credential
-from nbkp.config import Config, ConfigDirFn, load_config
+from nbkp.config import (
+    Config,
+    ConfigDirFn,
+    SyncsFile,
+    find_config_dir,
+    load_config,
+)
 from nbkp.credentials import CommandFn, PromptFn, run_captured
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
@@ -81,7 +88,9 @@ class Runtime:
     is_terminal: Callable[[], bool] = stdout_is_terminal
     """Whether the output is shown to somebody, and not saved to a file."""
     upload: UploadFn = upload_text
-    """Makes a text public, for ``disks setup-auth --upload``."""
+    """Makes a text public, for ``hosts setup-script --upload``."""
+    copy_to_clipboard: ClipboardFn = copy_to_clipboard
+    """Replaces the user's clipboard, for ``--clipboard``."""
     run_lock: RunLockFn = hold_run_lock
     """Holds the lock that keeps two commands touching the drives and
     destinations apart (``run``, ``disks mount``, …), at the path
@@ -95,15 +104,30 @@ class Runtime:
         """Return the OpenSSH client config under this runtime's home."""
         return self.home() / ".ssh" / "config"
 
-    def load_config(self, config_path: str | Path | None) -> Config:
+    def find_config_dir(self, config_dir: str | Path | None) -> Path:
+        """Return the directory that :meth:`load_config` reads."""
+        return find_config_dir(
+            config_dir,
+            self.environ,
+            home=self.home(),
+            user_dir=self.user_config_dir,
+            site_dir=self.site_config_dir,
+        )
+
+    def load_config(
+        self,
+        config_dir: str | Path | None,
+        syncs: SyncsFile = SyncsFile.REQUIRED,
+    ) -> Config:
         """
-        Load *config_path*, or search for the config.
+        Load the config in *config_dir*, or search for it.
 
         The search covers this runtime's environment, home and platform directories.
         """
         return load_config(
-            config_path,
+            config_dir,
             self.environ,
+            syncs=syncs,
             home=self.home(),
             user_dir=self.user_config_dir,
             site_dir=self.site_config_dir,

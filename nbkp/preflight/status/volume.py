@@ -11,7 +11,13 @@ from nbkp.config import (
     Volume,
     image_of,
 )
-from nbkp.disks import MountCapabilities, MountFailureKind
+from nbkp.disks import (
+    DriveCheck,
+    DriveCheckKind,
+    MountCapabilities,
+    MountFailureKind,
+    check_failed,
+)
 from nbkp.preflight.status.ssh import SshEndpointStatus
 
 
@@ -33,6 +39,12 @@ class VolumeErrorKind(enum.StrEnum):
     SENTINEL_UNREADABLE = enum.auto()
 
     DEVICE_NOT_PRESENT = enum.auto()
+    # Its config has no UUID to find the drive by yet
+    DRIVE_NOT_SET_UP = enum.auto()
+    # Its drive, or the disk that the config names, is not what the config says
+    DRIVE_MISMATCH = enum.auto()
+    # What is on the host's drives could not be read, so nothing was compared
+    DRIVE_UNREADABLE = enum.auto()
     # Its disk image does not exist
     IMAGE_NOT_FOUND = enum.auto()
     ATTACH_FAILED = enum.auto()
@@ -64,6 +76,7 @@ INACTIVE_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(
     {
         VolumeErrorKind.SENTINEL_NOT_FOUND,
         VolumeErrorKind.DEVICE_NOT_PRESENT,
+        VolumeErrorKind.DRIVE_NOT_SET_UP,
         VolumeErrorKind.IMAGE_NOT_FOUND,
         VolumeErrorKind.VOLUME_NOT_MOUNTED,
         VolumeErrorKind.SSH_ENDPOINT_INACTIVE,
@@ -111,6 +124,8 @@ class VolumeDiagnostics(BaseModel):
     sentinel_unreadable: str | None = None
     """Why the probe could not tell whether the volume sentinel exists (a
     directory on its path is not searchable), or ``None`` when it could."""
+    drive: DriveCheck | None = None
+    """How the drive compares with the config, for the drives of a Linux host."""
 
 
 class VolumeStatus(BaseModel):
@@ -163,6 +178,25 @@ class VolumeStatus(BaseModel):
 
 
 def _volume_errors(
+    diag: VolumeDiagnostics,
+    volume: Volume,
+) -> list[VolumeErrorKind]:
+    others = _usability_errors(diag, volume)
+    match diag.drive:
+        case DriveCheck(kind=DriveCheckKind.PROBE_FAILED):
+            return [VolumeErrorKind.DRIVE_UNREADABLE, *others]
+        case DriveCheck() as drive if check_failed([drive]):
+            # The disk is there, and holds something else.
+            absent = VolumeErrorKind.DEVICE_NOT_PRESENT
+            return [
+                VolumeErrorKind.DRIVE_MISMATCH,
+                *(error for error in others if error is not absent),
+            ]
+        case _:
+            return others
+
+
+def _usability_errors(
     diag: VolumeDiagnostics,
     volume: Volume,
 ) -> list[VolumeErrorKind]:
@@ -222,6 +256,8 @@ def _mount_lifecycle_failure_error(
     VOLUME_NOT_MOUNTED / SENTINEL_NOT_FOUND.
     """
     match mount_caps.mount_failure_reason:
+        case MountFailureKind.DRIVE_NOT_SET_UP:
+            return VolumeErrorKind.DRIVE_NOT_SET_UP
         case MountFailureKind.NOT_AUTHORIZED:
             return VolumeErrorKind.POLKIT_RULES_MISSING
         case MountFailureKind.PASSPHRASE_ID_MISSING:

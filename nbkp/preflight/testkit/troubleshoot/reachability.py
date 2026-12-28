@@ -55,6 +55,43 @@ _AUTH_FAILED_SSH = SshEndpointStatus.from_diagnostics(
 )
 
 
+def _not_linux_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
+    mac_data = VolumeStatus(
+        slug="mac-data",
+        config=config.volumes["mac-data"],
+        ssh_endpoint_status=SshEndpointStatus.from_diagnostics(
+            slug="mac",
+            diagnostics=SshEndpointDiagnostics(ssh_reachable=True, remote_os="Darwin"),
+        ),
+        diagnostics=None,
+        errors=[VolumeErrorKind.SSH_ENDPOINT_INACTIVE],
+    )
+    return ScenarioStatuses(
+        volumes=(mac_data,),
+        syncs=(
+            SyncStatus(
+                slug="not-linux",
+                config=config.syncs["not-linux"],
+                source_endpoint_status=shared.laptop_src_inactive,
+                destination_endpoint_status=inactive_dst_ep_status(
+                    "dst-not-linux",
+                    mac_data,
+                ),
+                errors=list(BOTH_ENDPOINTS_INACTIVE),
+            ),
+        ),
+    )
+
+
+NOT_LINUX = Scenario(
+    statuses=_not_linux_statuses,
+    ssh_endpoints=(SshEndpoint(slug="mac", host="192.168.1.60"),),
+    volumes=(RemoteVolume(slug="mac-data", ssh_endpoint="mac", path="/Volumes/data"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-not-linux", volume="mac-data"),),
+    syncs=(sync_from_laptop("not-linux", "dst-not-linux"),),
+)
+
+
 def _standalone_statuses(_config: Config, _shared: SharedStatuses) -> ScenarioStatuses:
     # bastion reachable, bastion2 unreachable, auth-fail refuses our key
     return ScenarioStatuses(

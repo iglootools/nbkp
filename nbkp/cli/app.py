@@ -7,15 +7,18 @@ import typer
 
 from nbkp.backup.cli.run_cmd import run_cmd
 from nbkp.backup.cli.snapshots import app as snapshots_app
+from nbkp.chaos.cli import app as chaos_app
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config.cli import app as config_app
 from nbkp.credentials.cli import app as credentials_app
 from nbkp.demo.cli import app as demo_app
 from nbkp.disks.cli import app as disks_app
+from nbkp.hosts.cli import app as hosts_app
 from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
 from nbkp.sh.cli.sh_cmd import sh_cmd
+from nbkp.syncsetup.cli import app as syncs_app
 
 
 def _version_callback(*, value: bool) -> None:
@@ -55,12 +58,15 @@ def app_callback(
     ctx.with_resource(connection_scope())
 
 
+app.add_typer(chaos_app)
 app.add_typer(config_app)
 app.add_typer(credentials_app)
 app.add_typer(disks_app)
+app.add_typer(hosts_app)
 app.add_typer(ordering_app)
 app.add_typer(preflight_app)
 app.add_typer(snapshots_app)
+app.add_typer(syncs_app)
 app.add_typer(
     demo_app,
     name="demo",

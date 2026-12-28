@@ -79,6 +79,8 @@ class TroubleshootContext:
     """Probed and generated facts, gathered beforehand by
     :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact
     missing here is rendered as unknown."""
+    local_is_linux: bool = False
+    """Whether nbkp can write a setup script for the machine it runs on."""
 
 
 def format_line(level: int, *parts: Part) -> Padding:
@@ -204,7 +206,12 @@ def sentinel_fix(
 ) -> Lines:
     """Return the commands that create the sentinel *sentinel_name* in *path*."""
     return [
-        format_line(FIX, "Ensure the volume is mounted, then:"),
+        format_line(FIX, "Have nbkp prepare the volume:"),
+        format_command(
+            ctx.invocation.command("syncs", "init", "-v", vol.slug, "--apply"),
+            STEP,
+        ),
+        format_line(FIX, "Or, once it is mounted, by hand:"),
         format_command(wrap_cmd(["mkdir", "-p", path], vol, ctx.resolved_endpoints)),
         format_command(
             wrap_cmd(["touch", f"{path}/{sentinel_name}"], vol, ctx.resolved_endpoints),

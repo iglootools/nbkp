@@ -165,9 +165,7 @@ nbkp runs as a normal user, who cannot take most of them safely:
 - **Hard-link snapshots**: rsync with `--link-dest` for space-efficient
   incremental snapshots on any filesystem supporting hard links (ext4, xfs,
   btrfs, etc.). How the filesystem type is read:
-  - On a remote host, with GNU `stat -f`. A remote macOS host's BSD `stat`
-    cannot answer, so snapshot destinations there are reported as
-    `vol-fs-type-unknown`.
+  - On a remote host, with GNU `stat -f`.
   - On a local macOS volume, with `df` and `mount` instead.
 - **Not every sync can write straight into hard-link snapshots**: rclone and
   command syncs cannot, because an older snapshot could change with the new one.
@@ -297,19 +295,49 @@ unlocked by hand. What this protects against, and what it doesn't:
     only what it unlocked is locked. `umount: always` or `never` changes that
     for a volume, and `--umount` for one command.
   - `--no-mount` leaves mounting out.
+- **Drive checks**: `disks check` compares each drive, disk image and Mac volume
+  with what the config says of it (disk, partition, encryption, filesystem,
+  labels, size), without sudo and without changing anything
+  - `disks check-script` prints a shell script that makes the same checks
+    without nbkp.
+  - `preflight` makes the same checks before each run, and a drive that is not
+    the one described is an error.
+- **Setup of the drives**, with a script to read and run, as it takes root:
+  - `disks create-script` partitions, encrypts and formats a new drive as the
+    config describes it: one or several volumes, with LUKS, VeraCrypt or
+    neither, and with LVM or partitions inside the encryption. It refuses a disk
+    that is not blank unless told otherwise.
+  - `disks fix-script` corrects the labels.
+- **Drives described for you**, on Linux hosts:
+  - `disks list` shows the disks that are plugged into each host, what they hold
+    and which volume uses them.
+  - `disks add` turns one into a volume of the config: as it is, or with a new
+    UUID and labels for a drive to create.
+  - `disks detect` adds what the config leaves out of a drive.
+- **Setup of the volumes**: `syncs init` creates the sentinels, the folders and
+  the snapshot layout, only on the right drive
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
-- **Setup of each Linux host**: `disks setup-auth` works out what each host
-  needs from the config, and shows the steps.
-  - `--script` prints a shell script that does them, with a function for each.
-  - `--copy` copies that script to each host over SSH.
-  - `--upload` makes it public for a day, and prints a command that downloads,
-    checks and runs it. With `--encrypt`, only that command can read it.
+- **Setup of each Linux host**: `hosts setup` works out what each host needs
+  from the config, and shows the steps: the packages to install, for the volumes
+  and for the syncs, and the configuration.
+  - `--no-install-apps` or `--no-write-conf` leaves out one of these two parts.
+  - `hosts setup-script` writes a shell script that does them, with a function
+    for each. It is safe to run again on a host that is partly set up.
+    - `--copy` copies it to each host over SSH, and `--clipboard` to the
+      clipboard.
+    - `--upload` makes it public for a day, and prints a command that downloads,
+      checks and runs it. With `--encrypt`, only that command can read it.
+    - Ubuntu Server for Raspberry Pi runs it at its first start, from the boot
+      partition of its card.
+  - `--with-drive-tools` and `--with-console-helpers` add the tools to prepare a
+    drive, and `tmux`, `htop` and `ncdu`.
 - **Polkit-only authorization on Linux**: one of these steps is a polkit rule
   (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the udisks
   actions that the volumes of that host need for passwordless mount/umount. This
   is required because nbkp runs over SSH / in inactive sessions.
-- **Pre-flight validation**, with actionable troubleshoot output. It checks:
+- **Pre-flight validation**, with troubleshoot output that starts with the
+  commands that fix the most, then explains each problem. It checks:
   - on Linux, `udisksctl` availability and a running `udisksd`, the polkit rule,
     the fstab mapping of declared paths and, for btrfs volumes, the
     `udisks2-btrfs` module, or for VeraCrypt volumes, that udisks unlocks them
@@ -352,14 +380,13 @@ filesystem capabilities match the configured snapshot mode.
 
 ## Configuration
 
-Backup configuration is expressed in a single YAML file that defines SSH
-endpoints, volumes, sync endpoints, and syncs. The config is validated at load
-time with detailed error messages.
+Backup configuration is two YAML files: `disks.yaml` for the SSH endpoints and
+volumes, `syncs.yaml` for the sync endpoints and syncs. The config is validated
+at load time with detailed error messages.
 
-- **YAML config** with standard search order: explicit path,
-  `$XDG_CONFIG_HOME/nbkp/config.yaml`, then the platform user and site config
-  directories (see
-  [Config File Location](./config-reference.md#config-file-location))
+- **YAML config** with standard search order: explicit directory,
+  `$XDG_CONFIG_HOME/nbkp`, then the platform user and site config directories
+  (see [Config File Location](./config-reference.md#config-file-location))
 - **Reusable sync endpoints**: define (volume, subdir, snapshot config) once,
   reference by slug from syncs — prevents duplication and conflicting
   configurations
@@ -537,6 +564,12 @@ preview all output formats without a real backup config.
 - **Demo/Docker environment setup**: Easily create a reproducible test
   environment with volumes, syncs, optional Docker containers (bastion + storage
   with btrfs), and test data
+- **Chaos testing**: `chaos start` makes a throwaway drive, in a container or a
+  VM, and gives you a config to run nbkp on. `chaos unplug`, `pull-out`, `fill`,
+  `relabel`, `clone` and `change-passphrase` each break it in one way,
+  `chaos verify` checks that nbkp says so and never backs up to the wrong place,
+  and `chaos repair` puts it right. `chaos run` does it all in one go. The drive
+  can be encrypted with LUKS or VeraCrypt, with LVM or partitions inside
 - **Output rendering demo**: Render all formatting functions with sample data
   for visual QA and documentation examples
 

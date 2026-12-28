@@ -11,8 +11,8 @@ class TestRelativePath:
         assert relative_path(Path("/w/conf/c.yaml"), Path("/w")) == Path("conf/c.yaml")
 
     def test_outside_cwd_stays_absolute(self) -> None:
-        assert relative_path(Path("/etc/nbkp/config.yaml"), Path("/home/u")) == Path(
-            "/etc/nbkp/config.yaml",
+        assert relative_path(Path("/etc/nbkp"), Path("/home/u")) == Path(
+            "/etc/nbkp",
         )
 
 
@@ -40,8 +40,8 @@ class TestCommand:
             locations=("home",),
             cwd=Path("/w"),
         )
-        assert inv.command("disks", "setup-auth", endpoint_flags=False) == (
-            "nbkp disks setup-auth -c c.yaml"
+        assert inv.command("hosts", "setup", endpoint_flags=False) == (
+            "nbkp hosts setup -c c.yaml"
         )
 
 

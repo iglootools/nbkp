@@ -1,7 +1,7 @@
 """
 Wiring the ``disks`` commands ``mount``, ``umount`` and ``status`` share.
 
-Shared: the status table, the dry-run plan and the ``--volume`` check.
+Shared: the status table and the dry-run plan.
 """
 
 from collections.abc import Mapping, Sequence
@@ -22,8 +22,8 @@ from nbkp.disks import (
     managed_volumes,
     plan_incomplete,
     probe_volume_statuses,
-    unknown_volume_names,
 )
+from nbkp.disks.attached import hosts_to_list
 from nbkp.disks.output import (
     build_volume_status_table,
     format_plan_line,
@@ -36,6 +36,20 @@ from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import dry_run_labeled
+
+
+def choose_hosts(
+    cfg: Config,
+    names: list[str] | None,
+    output_format: OutputFormat,
+    *,
+    platform: str,
+) -> list[str]:
+    """Return *names*, or every host nbkp can list, or exit 2 for an unknown one."""
+    known = hosts_to_list(cfg, local_is_linux=platform == "linux")
+    unknown = [name for name in names or [] if name not in known]
+    require_known("host", unknown, known, output_format)
+    return names or known
 
 
 def print_volume_statuses(
@@ -138,20 +152,6 @@ def probe_and_show_status(
         _probe_with_progress(cfg, resolved, names, output_format, run),
         output_format,
         {r.volume_slug: umount_result_json(r) for r in umount_results},
-    )
-
-
-def require_known_names(
-    cfg: Config,
-    names: list[str] | None,
-    output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--volume`` matches no volume."""
-    require_known(
-        "volume",
-        unknown_volume_names(cfg, names),
-        cfg.volumes,
-        output_format,
     )
 
 

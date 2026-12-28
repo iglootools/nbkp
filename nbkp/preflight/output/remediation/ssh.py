@@ -225,6 +225,8 @@ def format_ssh_endpoint_error_fix(
             return _ssh_auth_failed(status, ctx)
         case SshEndpointErrorKind.LOCATION_EXCLUDED:
             return _location_excluded(ctx)
+        case SshEndpointErrorKind.NOT_LINUX:
+            return _not_linux(status)
         case SshEndpointErrorKind.RSYNC_NOT_FOUND:
             return install_lines("rsync", slug, RSYNC_INSTALL)
         case SshEndpointErrorKind.RSYNC_TOO_OLD:
@@ -327,6 +329,26 @@ def format_ssh_endpoint_error_fix(
             ]
         case SshEndpointErrorKind.VERACRYPT_TOO_OLD:
             return _veracrypt_too_old(status)
+
+
+def _not_linux(status: SshEndpointStatus) -> Lines:
+    found = status.diagnostics.remote_os
+    return [
+        format_line(
+            FIX,
+            "nbkp supports only Linux on a remote host. ",
+            *(
+                [status.slug, " has no 'uname', which every Linux has."]
+                if found is None or found == ""
+                else ["'uname -s' says that ", status.slug, " runs ", found, "."]
+            ),
+        ),
+        format_line(
+            FIX,
+            "For the files of a Mac, run nbkp on that Mac. For those of Windows, run"
+            " it there in WSL2.",
+        ),
+    ]
 
 
 def _macos_too_old(status: SshEndpointStatus) -> Lines:

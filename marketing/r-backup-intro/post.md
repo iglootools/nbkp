@@ -89,7 +89,7 @@ does the rest:
 ### My setup
 
 To illustrate with a concrete example, here is my personal
-[config.yaml](https://github.com/iglootools/nbkp/blob/main/marketing/r-backup-intro/config.yaml).
+[config](https://github.com/iglootools/nbkp/tree/main/marketing/r-backup-intro/config).
 
 `nbkp ordering graph` outputs a visualization of the sync topology, which looks
 like this:

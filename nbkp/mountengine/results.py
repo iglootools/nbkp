@@ -24,6 +24,8 @@ class MountFailureKind(enum.StrEnum):
     """
 
     DEVICE_NOT_PRESENT = enum.auto()
+    DRIVE_NOT_SET_UP = enum.auto()
+    """The config has no UUID to find the drive by yet."""
     ATTACH_FAILED = enum.auto()
     """The disk image could not be given a device."""
     IMAGE_MISMATCH = enum.auto()
@@ -232,7 +234,7 @@ def refused_by_polkit(results: Sequence[MountResult | UmountResult]) -> bool:
     """
     Return whether udisks refused a lifecycle step for want of a polkit rule.
 
-    That is the failure ``disks setup-auth`` fixes, for an unlock or mount as for
+    That is the failure ``hosts setup`` fixes, for an unlock or mount as for
     an unmount or lock.
     """
     return any(

@@ -1,0 +1,23 @@
+ssh-endpoints:
+  nas:
+    # The container shares the network of this machine, which can have an sshd of its own.
+    host: 127.0.0.1
+    port: 2222
+    user: ann
+    # Made for the test by ubuntu-raspberry-pi.sh.
+    key: ~/.cache/nbkp-raspberry-pi/id_ed25519
+    connection-options:
+      known-hosts-file: ~/.cache/nbkp-raspberry-pi/known_hosts
+volumes:
+  laptop:
+    type: local
+    path: /var/tmp/nbkp-raspberry-pi/laptop
+  drive:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+      encryption:
+        type: luks
+        passphrase-id: drive

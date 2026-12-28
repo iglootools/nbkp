@@ -6,11 +6,18 @@ from dataclasses import dataclass
 from nbkp.config import UdisksMountConfig, Volume
 from nbkp.credentials import CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.comparison import FieldCheck
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.restore import FoundState, UmountGoal
-from nbkp.mountengine.results import MountResult, UmountResult
+from nbkp.mountengine.results import (
+    LifecycleFailure,
+    MountFailureKind,
+    MountResult,
+    UmountResult,
+)
 from nbkp.mountengine.udisks.checks import check_mount_capabilities
 from nbkp.mountengine.udisks.detection import resolve_effective_path
+from nbkp.mountengine.udisks.drive import check_drive
 from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -37,6 +44,14 @@ class UdisksEngine:
         run: VolumeCommandRunner,
     ) -> MountResult:
         """Unlock and mount the drive (see :func:`mount_volume`)."""
+        if not self.config.is_set_up:
+            return MountResult(
+                volume.slug,
+                success=False,
+                failure_reason=MountFailureKind.DRIVE_NOT_SET_UP,
+                failure=LifecycleFailure(),
+                device_present=False,
+            )
         return mount_volume(
             volume,
             self.config,
@@ -55,6 +70,8 @@ class UdisksEngine:
         run: VolumeCommandRunner,
     ) -> UmountResult:
         """Unmount and lock the drive (see :func:`umount_volume`)."""
+        if not self.config.is_set_up:
+            return UmountResult(volume.slug, success=True, kept=goal.kept)
         return umount_volume(
             volume,
             self.config,
@@ -73,6 +90,11 @@ class UdisksEngine:
         run: VolumeCommandRunner,
     ) -> MountCapabilities:
         """Read the drive's state and its fstab entry."""
+        if not self.config.is_set_up:
+            return MountCapabilities(
+                device_present=False,
+                mount_failure_reason=MountFailureKind.DRIVE_NOT_SET_UP,
+            )
         return check_mount_capabilities(
             volume,
             self.config,
@@ -80,6 +102,20 @@ class UdisksEngine:
             resolved_endpoints,
             observation,
             run=run,
+        )
+
+    def compare(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+    ) -> tuple[FieldCheck, ...] | None:
+        """Compare the drive with the config (see :func:`check_drive`)."""
+        return (
+            check_drive(volume, self.config, resolved_endpoints, run=run)
+            if self.config.is_set_up
+            else None
         )
 
     def effective_path(

@@ -6,7 +6,11 @@ from typing import Annotated
 import typer
 from rich.console import Console
 
-from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
+from nbkp.cliwiring.config import (
+    load_config_or_exit,
+    require_known_volumes,
+    resolve_endpoints,
+)
 from nbkp.cliwiring.invocation import Invocation, format_troubleshoot_hint
 from nbkp.cliwiring.lock import run_lock_or_exit
 from nbkp.cliwiring.mount import lifecycle_session
@@ -17,13 +21,13 @@ from nbkp.cliwiring.options import (
     LOCATION_OPTION,
     NETWORK_OPTION,
     OUTPUT_OPTION,
+    VOLUME_OPTION,
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config
-from nbkp.disks.cli.common import print_plan, print_volume_statuses, require_known_names
+from nbkp.config import Config, SyncsFile
+from nbkp.disks.cli.common import print_plan, print_volume_statuses
 from nbkp.disks.cli.hints import print_auth_hint
-from nbkp.disks.cli.options import VOLUME_OPTION
 from nbkp.disks.output import mount_result_json
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.disks.session import mount_phase
@@ -63,8 +67,8 @@ def mount_cmd(
     Mounts all volumes with mount config, or specific ones via --volume.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
-    require_known_names(cfg, volume, output)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
+    require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,

@@ -9,6 +9,7 @@ depend on.
 - [Workflows](#workflows)
   - [The macOS tests](#the-macos-tests)
   - [The WSL2 tests](#the-wsl2-tests)
+  - [The first start of a Raspberry Pi](#the-first-start-of-a-raspberry-pi)
 - [GitHub Config](#github-config)
 <!-- tocstop -->
 
@@ -25,6 +26,7 @@ a `ci-*` task or a shared workflow from
 | `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md), split between three jobs where [one would take too long](test-runtimes.md#how-many-workers); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
 | `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `mise run ci-test-integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
 | `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `mise run ci-test-wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
+| `test-raspberry-pi-cloudinit.yml` | weekly, Thursday 06:00 UTC, and pull requests that change the setup of a host | job `raspberry-pi-cloudinit`: `mise run ci-raspberry-pi-cloudinit`, the first start of a Raspberry Pi with Ubuntu, which [no merge waits on](#the-first-start-of-a-raspberry-pi) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
@@ -70,6 +72,23 @@ These runs are **the only test of nbkp in WSL2**: the maintainer does not use
 it. Run them on a branch that touches
 [the `wsl2` runtime](../tests/_runtimes/wsl2/) or what it shares with `machine`:
 `gh workflow run test-wsl2.yml --ref <branch>`.
+
+### The first start of a Raspberry Pi
+
+`test-raspberry-pi-cloudinit.yml` starts the image of Ubuntu Server that
+Raspberry Pi Imager writes to a card, with the script of
+`nbkp hosts setup-script` on its boot partition. It then runs
+`nbkp preflight check` against that host, over SSH, which must miss nothing but
+the drive. It also checks that the backup user may do no more than mount a
+drive, and that the script can be run again.
+
+**Why:** Ubuntu, its cloud-init and its packages change without a change to
+nbkp. The unit tests only know what the script says, not whether it works there.
+
+- **It starts in a container of systemd,** as the kernel of a Raspberry Pi
+  starts on nothing else. So neither that kernel nor a real drive is tested.
+- **It runs on Linux with an arm64 processor.** On a Mac, run
+  `tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh` in a VM.
 
 ## GitHub Config
 

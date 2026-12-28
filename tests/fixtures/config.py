@@ -1,9 +1,14 @@
 """Configs the tests share: one sync between two volumes."""
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import TypedDict, Unpack
 
+import yaml
+
 from nbkp.config import (
+    DISKS_FILE,
+    SYNCS_FILE,
     Config,
     LocalVolume,
     RsyncOptions,
@@ -13,6 +18,7 @@ from nbkp.config import (
     SyncEndpoint,
     Volume,
 )
+from nbkp.config.testkit import write_sections
 
 
 class SyncFields(TypedDict, total=False):
@@ -79,3 +85,20 @@ def rsync_sync(config: Config, slug: str) -> RsyncSyncConfig:
     sync = config.syncs[slug]
     assert isinstance(sync, RsyncSyncConfig)
     return sync
+
+
+def write_raw_config(directory: Path, text: str) -> Path:
+    """
+    Write the YAML *text* to the files its sections belong in, and return *directory*.
+
+    Text that is not a YAML mapping goes to ``disks.yaml`` as it is.
+    """
+    try:
+        sections = yaml.safe_load(text)
+    except yaml.YAMLError:
+        sections = None
+    if isinstance(sections, dict):
+        return write_sections(directory, sections)
+    (directory / DISKS_FILE).write_text(text, encoding="utf-8")
+    (directory / SYNCS_FILE).write_text("{}\n", encoding="utf-8")
+    return directory

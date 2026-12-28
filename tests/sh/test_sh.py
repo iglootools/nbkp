@@ -33,7 +33,7 @@ from nbkp.snapshotengine.zfs.bounded import LIMIT_SECONDS
 from tests.fixtures.config import rsync_sync, two_volume_config
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
-_OPTIONS = ScriptOptions(platform="linux", config_path="/etc/nbkp/config.yaml")
+_OPTIONS = ScriptOptions(platform="linux", config_path="/etc/nbkp")
 
 
 def _bash_n(script: str) -> None:
@@ -281,7 +281,7 @@ class TestHeader:
     def test_config_path_in_header(self) -> None:
         config = _local_to_local_config()
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
-        assert "# Config: /etc/nbkp/config.yaml" in script
+        assert "# Config: /etc/nbkp" in script
 
     def test_timestamp_in_header(self) -> None:
         config = _local_to_local_config()
@@ -1320,7 +1320,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
@@ -1333,7 +1333,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/src/backup.sh",
             relative_src=True,
         )
@@ -1345,7 +1345,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/backup.sh",
             relative_src=True,
             relative_dst=True,
@@ -1360,7 +1360,7 @@ class TestRelativePaths:
         resolved = resolve_all_endpoints(config)
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/data/backup.sh",
             relative_src=True,
         )
@@ -1374,7 +1374,7 @@ class TestRelativePaths:
         resolved = resolve_all_endpoints(config)
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/backup/backup.sh",
             relative_dst=True,
         )
@@ -1387,7 +1387,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
@@ -1404,7 +1404,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
@@ -1415,7 +1415,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/backup.sh",
             relative_src=True,
             relative_dst=True,
@@ -1427,7 +1427,7 @@ class TestRelativePaths:
         config = _btrfs_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
@@ -1444,7 +1444,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
@@ -1456,7 +1456,7 @@ class TestRelativePaths:
         config = _local_to_local_config()
         options = ScriptOptions(
             platform="linux",
-            config_path="/etc/nbkp/config.yaml",
+            config_path="/etc/nbkp",
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )

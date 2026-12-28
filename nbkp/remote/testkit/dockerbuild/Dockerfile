@@ -13,7 +13,8 @@ LABEL io.github.iglootools.project=nbkp
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    btrfs-progs cryptsetup dbus e2fsprogs fdisk git mariadb-server openssh-server \
+    btrfs-progs cryptsetup dbus e2fsprogs exfatprogs fdisk gdisk git mariadb-server \
+    openssh-server \
     polkitd postgresql rclone rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
     udisks2-btrfs xfsprogs \
     && rm -rf /var/lib/apt/lists/*
@@ -30,9 +31,9 @@ RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
 RUN systemctl mask getty@tty1.service && \
     systemctl disable mariadb postgresql
 
-COPY provision-storage-host.sh bastion.sh detach-drives.sh own-device.sh /
+COPY provision-storage-host.sh bastion.sh detach-drives.sh own-device.sh throwaway-disk.sh /
 COPY 56-own-devices.rules /etc/udev/rules.d/
-RUN chmod 755 /own-device.sh
+RUN chmod 755 /own-device.sh /throwaway-disk.sh
 
 EXPOSE 22
 # What systemd takes as a request to shut down.

@@ -22,6 +22,7 @@ from nbkp.config import (
     VeraCryptMountConfig,
     resolve_endpoint_path,
 )
+from nbkp.config.output import format_validation_problem
 
 
 def _error_types(error: ValidationError) -> set[str]:
@@ -505,3 +506,49 @@ class TestSameImage:
         assert _error_types(excinfo.value) == {
             ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
         }
+
+
+@pytest.mark.parametrize(
+    ("mount", "kind"),
+    [
+        ({"drive": {"disk": "sdb"}}, ConfigValidationErrorKind.RELATIVE_DISK),
+        (
+            {"image": "/srv/a.img", "drive": {"disk": "/dev/disk/by-id/a"}},
+            ConfigValidationErrorKind.DRIVE_OF_IMAGE,
+        ),
+        (
+            {"drive": {"encryption-label": "x"}},
+            ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED,
+        ),
+    ],
+)
+def test_a_drive_description_that_makes_no_sense_is_refused(
+    mount: dict[str, object],
+    kind: ConfigValidationErrorKind,
+) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        UdisksMountConfig.model_validate({"device-uuid": _UUID, **mount})
+
+    [error] = excinfo.value.errors()
+    assert error["type"] == kind
+    assert format_validation_problem(kind, error.get("ctx", {}))
+
+
+class TestDriveThatIsNotSetUp:
+    """A drive that the config describes before it has a UUID."""
+
+    def test_can_be_described_by_its_disk_or_a_label(self) -> None:
+        for drive in ({"disk": "/dev/sdb"}, {"filesystem-label": "data"}):
+            mount = UdisksMountConfig.model_validate({"drive": drive})
+            assert not mount.is_set_up
+
+    @pytest.mark.parametrize("mount", [{}, {"drive": {"filesystem": "ext4"}}])
+    def test_must_say_enough_to_find_it(self, mount: dict[str, object]) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            UdisksMountConfig.model_validate(mount)
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
+        }
+
+    def test_a_partition_uuid_names_a_filesystem_without_one(self) -> None:
+        assert UdisksMountConfig(partition_uuid=_UUID).is_set_up

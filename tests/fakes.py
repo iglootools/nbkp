@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from nbkp.clipboard import ClipboardFn
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
@@ -66,7 +67,8 @@ class FakeCommandRunner:
     Each rule maps a command prefix (``("ls",)``, ``("btrfs", "subvolume")``),
     optionally restricted to one volume slug, to a response, or to a list of
     responses consumed in order (the last one repeats).  The first matching
-    rule wins; unmatched commands succeed with empty output.  An ``Exception``
+    rule wins; unmatched commands succeed with empty output, ``uname -s`` with
+    Linux, and ``lsblk --json`` with no drives.  An ``Exception``
     response is raised, like a transport failure.
     """
 
@@ -110,6 +112,10 @@ class FakeCommandRunner:
     def _response_for(self, cmd: list[str], volume: Volume) -> Response:
         rule = next((r for r in self.rules if r.matches(cmd, volume)), None)
         match rule:
+            case None if cmd[:2] == ["lsblk", "--json"]:
+                return completed(stdout='{"blockdevices": []}')
+            case None if cmd == ["uname", "-s"]:
+                return completed(stdout="Linux\n")
             case None:
                 return completed()
             case _Rule(responses=[only]):
@@ -220,6 +226,11 @@ def _no_prompt(passphrase_id: str) -> str:
     raise UnexpectedPromptError(passphrase_id)
 
 
+def _no_clipboard(content: str) -> None:
+    message = f"unexpected copy of {len(content)} characters to the clipboard"
+    raise AssertionError(message)
+
+
 def _no_upload(content: str) -> str:
     message = f"unexpected upload of {len(content)} characters"
     raise AssertionError(message)
@@ -256,7 +267,9 @@ def fake_runtime(
     home: Path = _NOWHERE / "home",
     run_lock: RunLockFn | None = None,
     upload: UploadFn | None = None,
+    copy_to_clipboard: ClipboardFn | None = None,
     is_terminal: bool = False,
+    platform: str = "linux",
 ) -> Runtime:
     """
     Return a :class:`~nbkp.cliwiring.runtime.Runtime` touching nothing real.
@@ -275,7 +288,7 @@ def fake_runtime(
         which=which if which is not None else (lambda tool: f"/usr/bin/{tool}"),
         rsync=rsync if rsync is not None else FakeRsync(),
         clock=lambda: FIXED_NOW,
-        platform="linux",
+        platform=platform,
         environ=environ if environ is not None else {},
         home=lambda: home,
         user_config_dir=lambda app: str(_NOWHERE / "user-config" / app),
@@ -284,6 +297,7 @@ def fake_runtime(
         prompt_credential=prompt_credential or _no_prompt,
         local_user=lambda: local_user,
         upload=upload or _no_upload,
+        copy_to_clipboard=copy_to_clipboard or _no_clipboard,
         is_terminal=lambda: is_terminal,
         run_lock=run_lock if run_lock is not None else FakeRunLock(),
     )

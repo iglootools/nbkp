@@ -51,6 +51,7 @@ from nbkp.config.protocol.sync_endpoint import (
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
+    DriveConfig,
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
@@ -123,12 +124,14 @@ def splice_section(file_content: str, name: str, body: str) -> str:
 
 _TOP_LEVEL_STRUCTURE = """\
 ```yaml
+# disks.yaml
 ssh-endpoints:
   <slug>: <SshEndpoint>
 
 volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
+# syncs.yaml
 services:
   <slug>: <GithubService | RcloneService | DatabaseService>
 
@@ -825,6 +828,7 @@ def _volumes_section() -> str:
             UdisksMountConfig,
             _UDISKS_NOTES,
         ),
+        _table_section("`drive` — Drive Description", DriveConfig),
         _table_section("`mount` with `engine: apfs`", ApfsMountConfig),
         _table_section("`mount` with `engine: disk-image`", DiskImageMountConfig),
         _table_section("`mount` with `engine: veracrypt`", VeraCryptMountConfig),

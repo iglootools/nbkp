@@ -1,0 +1,183 @@
+"""The ``nbkp disks add`` command."""
+
+from collections.abc import Collection, Mapping
+from pathlib import Path
+from typing import Annotated, Literal, NoReturn
+from uuid import uuid4
+
+import typer
+import yaml
+from pydantic import TypeAdapter, ValidationError
+
+from nbkp.cliwiring.config import (
+    load_config_or_exit,
+    resolve_endpoints,
+)
+from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
+from nbkp.cliwiring.output_format import OutputFormat, echo_json
+from nbkp.cliwiring.runtime import runtime_of
+from nbkp.config import DISKS_FILE, Slug, SyncsFile
+from nbkp.disks.add import (
+    NewDrive,
+    describe_disk,
+    volume_entry,
+    write_volume,
+)
+from nbkp.disks.attached import attached_disks, with_hosts_as_volumes
+from nbkp.disks.cli.common import choose_hosts
+from nbkp.disks.configfile import DisksFileError
+from nbkp.disks.output import (
+    addition_json,
+    describe_next,
+    describe_problem,
+    describe_refusal,
+)
+
+type Filesystem = Literal["btrfs", "ext4", "xfs", "exfat"]
+"""What a new drive can be formatted with."""
+
+
+def add_cmd(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="What to call the volume")],
+    disk: Annotated[
+        str,
+        typer.Option("--disk", help="The disk, by a name that `disks list` shows"),
+    ],
+    host: Annotated[
+        str | None,
+        typer.Option(
+            "--host",
+            help=(
+                "SSH endpoint of the host, or localhost. Default: the only one there is"
+            ),
+        ),
+    ] = None,
+    *,
+    config: CONFIG_OPTION = None,
+    output: OUTPUT_OPTION = OutputFormat.HUMAN,
+    new: Annotated[
+        bool,
+        typer.Option(
+            "--new",
+            help=(
+                "Describe the drive that `disks create-script` is to make of the disk,"
+                " and not what the disk holds. A blank one is always new"
+            ),
+        ),
+    ] = False,
+    filesystem: Annotated[
+        Filesystem,
+        typer.Option("--filesystem", help="For a new drive"),
+    ] = "btrfs",
+    encryption: Annotated[
+        bool,
+        typer.Option(
+            "--encryption/--no-encryption",
+            help="Whether a new drive is encrypted, with LUKS",
+        ),
+    ] = True,
+    write: Annotated[
+        bool,
+        typer.Option(
+            "--write",
+            help=f"Add the volume to {DISKS_FILE}. The rest of it stays as it is",
+        ),
+    ] = False,
+) -> None:
+    """
+    Describe a disk that is plugged in as a volume of disks.yaml.
+
+    It reads what the disk holds: its UUID, its labels and its filesystem. For a new
+    drive, it chooses them. It prints the volume for you to check, never changes a disk,
+    and changes disks.yaml only with --write.
+
+    Exits with code 1 when the disk cannot be described.
+    """
+    runtime = runtime_of(ctx)
+    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
+    _require_free_name(name, cfg.volumes)
+    chosen = choose_hosts(
+        cfg,
+        [host] if host is not None else None,
+        output,
+        platform=runtime.platform,
+    )
+    if len(chosen) != 1:
+        message = f"choose one of {', '.join(chosen) or 'no host'} with --host"
+        raise typer.BadParameter(message)
+    hosts = with_hosts_as_volumes(cfg, chosen)
+    resolved = resolve_endpoints(
+        hosts,
+        None,
+        None,
+        None,
+        output,
+        ssh_config_path=runtime.ssh_config_path(),
+    )
+    [found] = attached_disks(hosts, resolved, run=runtime.run)
+    if found.problem is not None:
+        _fail("not-read", describe_problem(found.problem), output)
+    addition = describe_disk(
+        name,
+        disk,
+        found.disks,
+        cfg,
+        new=NewDrive(filesystem, encrypted=encryption),
+        erase=new,
+        new_uuid=lambda: str(uuid4()),
+    )
+    entry = (
+        volume_entry(chosen[0], addition.mount) if addition.mount is not None else None
+    )
+    written = (
+        _write_or_exit(runtime.find_config_dir(config), name, entry, output)
+        if write and entry is not None
+        else None
+    )
+    match output:
+        case OutputFormat.JSON:
+            echo_json(addition_json(name, addition, entry, written))
+        case OutputFormat.HUMAN if entry is not None:
+            typer.echo(yaml.safe_dump({name: entry}, sort_keys=False, width=1000))
+            for line in describe_next(name, addition, written, DISKS_FILE):
+                typer.echo(line)
+        case OutputFormat.HUMAN:
+            typer.echo(f"Error: {disk}: {describe_refusal(addition)}.", err=True)
+    if entry is None:
+        raise typer.Exit(1)
+
+
+def _require_free_name(name: str, taken: Collection[str]) -> None:
+    try:
+        TypeAdapter(Slug).validate_python(name)
+    except ValidationError as e:
+        message = f"{name}: use lowercase letters, digits and hyphens, 50 at most"
+        raise typer.BadParameter(message) from e
+    if name in taken:
+        message = (
+            f"{DISKS_FILE} has a volume {name} already. `nbkp disks detect --write`"
+            " adds what it leaves out of the drive"
+        )
+        raise typer.BadParameter(message)
+
+
+def _write_or_exit(
+    directory: Path,
+    name: str,
+    entry: Mapping[str, object],
+    output: OutputFormat,
+) -> str:
+    try:
+        return str(write_volume(directory, name, entry))
+    except DisksFileError as e:
+        _fail("write-failed", f"nothing was written. {e}", output)
+
+
+def _fail(reason: str, message: str, output: OutputFormat) -> NoReturn:
+    match output:
+        case OutputFormat.JSON:
+            echo_json({"error": {"reason": reason, "message": message}})
+        case OutputFormat.HUMAN:
+            typer.echo(f"Error: {message}", err=True)
+    raise typer.Exit(1)

@@ -1,5 +1,5 @@
 """
-``write_config`` must hand the loader a file it reads back unchanged.
+``write_config`` must hand the loader files it reads back unchanged.
 
 CLI tests rely on it to run the real loader instead of injecting a
 ``Config``: a field the round trip lost or altered would silently change
@@ -87,12 +87,5 @@ def test_write_config_round_trips(build: Callable[[], Config], tmp_path: Path) -
 
     path = write_config(tmp_path, config)
 
-    assert path == tmp_path / "config.yaml"
+    assert path == tmp_path
     assert load_config(str(path)) == config
-
-
-def test_write_config_takes_a_file_name(tmp_path: Path) -> None:
-    path = write_config(tmp_path, sample_config(), name="other.yaml")
-
-    assert path == tmp_path / "other.yaml"
-    assert load_config(str(path)) == sample_config()

@@ -17,7 +17,7 @@ from nbkp.backup.output.snapshots import format_human_prune_results
 from nbkp.backup.pipeline import PipelineResult
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import ConfigError, load_config
+from nbkp.config import DISKS_FILE, ConfigError, SyncsFile, load_config
 from nbkp.config.output import format_config_error, format_human_config
 from nbkp.ordering.output import (
     build_mermaid_graph,
@@ -205,18 +205,19 @@ class _DemoConfigLoadsError(AssertionError):
 
 def _load_error(name: str, text: str | None) -> ConfigError:
     """
-    Return the ConfigError ``load_config`` raises for a config file holding *text*.
+    Return the ConfigError ``load_config`` raises for a ``disks.yaml`` holding *text*.
 
     A missing file when *text* is ``None``.
 
     Raises when the file unexpectedly loads: the panel would otherwise
     render empty and the demo would silently stop showing that error.
     """
-    path = Path(f"{name}.yaml")
+    directory = Path(name)
     if text is not None:
-        path.write_text(text, encoding="utf-8")
+        directory.mkdir()
+        (directory / DISKS_FILE).write_text(text, encoding="utf-8")
     try:
-        load_config(path)
+        load_config(directory, syncs=SyncsFile.IGNORED)
     except ConfigError as e:
         return e
     raise _DemoConfigLoadsError(text)
@@ -242,13 +243,12 @@ def _print_config_errors() -> None:
                             "path": "/x",
                         },
                     },
-                    "syncs": {},
                 },
             ),
         ),
         (
             "missing required field",
-            yaml.safe_dump({"volumes": {"v": {"type": "local"}}, "syncs": {}}),
+            yaml.safe_dump({"volumes": {"v": {"type": "local"}}}),
         ),
     ]
     # Relative paths, from a scratch directory, keep the messages short.

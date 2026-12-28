@@ -1,0 +1,24 @@
+#cloud-config
+# What Raspberry Pi Imager writes for Ubuntu Server, for a user named ann.
+hostname: nas
+manage_etc_hosts: true
+packages:
+- avahi-daemon
+apt:
+  preserve_sources_list: true
+  conf: |
+    Acquire {
+      Check-Date "false";
+    };
+users:
+- name: ann
+  groups: users,adm,dialout,audio,netdev,video,plugdev,cdrom,games,input,render,sudo
+  shell: /bin/bash
+  lock_passwd: true
+  sudo: ALL=(ALL) NOPASSWD:ALL
+  ssh_authorized_keys:
+  - SSH_KEY
+ssh_pwauth: false
+timezone: Europe/Paris
+runcmd:
+- [touch, /run/imager-ran]

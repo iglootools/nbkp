@@ -25,7 +25,7 @@ from nbkp.preflight.checks import (
     check_step_count,
 )
 from nbkp.preflight.issues import Layer
-from nbkp.preflight.severity import severity_for_error
+from nbkp.preflight.severity import severity_for_error, severity_for_errors
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
     check_btrfs_subvolume,
@@ -453,7 +453,7 @@ class TestCheckRemoteVolume:
 
     def test_ssh_unreachable(self) -> None:
         """SSH connection fails entirely."""
-        run = FakeCommandRunner().on("sh", "-c", returns=TimeoutError("timed out"))
+        run = FakeCommandRunner().on("uname", returns=TimeoutError("timed out"))
         vol, config = _remote_config()
         resolved = _make_resolved(config)
         status = check_volume(vol, resolved, run=run, platform="linux")
@@ -462,7 +462,29 @@ class TestCheckRemoteVolume:
         assert status.ssh_endpoint_status.diagnostics.ssh_reachable is False
         assert status.diagnostics is None
         # The first failed probe settles it: nothing else is tried.
-        assert run.commands == [build_tool_lookup_args("rsync")]
+        assert run.commands == [["uname", "-s"]]
+
+    @pytest.mark.parametrize(
+        ("answer", "remote_os"),
+        [(completed(stdout="Darwin\n"), "Darwin"), (completed(returncode=127), "")],
+    )
+    def test_a_host_without_linux(
+        self,
+        answer: subprocess.CompletedProcess[str],
+        remote_os: str,
+    ) -> None:
+        """It is a hard error, and nothing else is asked of the host."""
+        run = FakeCommandRunner().on("uname", returns=answer)
+        vol, config = _remote_config()
+        status = check_volume(vol, _make_resolved(config), run=run, platform="linux")
+        ssh = status.ssh_endpoint_status
+        assert ssh.errors == [SshEndpointErrorKind.NOT_LINUX]
+        assert ssh.diagnostics.remote_os == remote_os
+        assert severity_for_errors(ssh.errors, Strictness.IGNORE_INACTIVE) is (
+            Severity.ERROR
+        )
+        assert status.active is False
+        assert run.commands == [["uname", "-s"]]
 
 
 class TestCheckRemoteVolumeLocationExcluded:

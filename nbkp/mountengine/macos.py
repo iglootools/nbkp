@@ -18,7 +18,7 @@ import plistlib
 import shutil
 import subprocess
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import PurePath
@@ -30,6 +30,7 @@ from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_fixed
 from nbkp.config import Volume
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.readings import read_until
@@ -97,6 +98,9 @@ _STILL_OPEN = "macOS still shows it as open"
 # it, and an encrypted one refuses it, where macOS would ask for one in a dialog.
 _NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
 _REFUSED = "incorrect passphrase"
+
+ENCRYPTED = "encrypted"
+"""What the check of an encryption says of one, however it is done."""
 
 # macOS creates and removes the directories of this one itself. A user cannot.
 _MANAGED_MOUNTPOINTS = PurePath("/Volumes")
@@ -190,6 +194,14 @@ class MacosTarget(Protocol):
         """
         ...
 
+    def compare(self, run: RunFn) -> tuple[FieldCheck, ...] | None:
+        """
+        Compare it with what the config says, ``None`` when it is not attached.
+
+        Raises :class:`DeviceProbeError` when it cannot be read.
+        """
+        ...
+
 
 def limited_command(cmd: list[str], timeout_s: int) -> list[str]:
     """Return the argument list that runs *cmd*, stopping it after *timeout_s*."""
@@ -237,6 +249,17 @@ def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
             result.stderr.strip(),
         ) from e
     return parsed
+
+
+def is_encrypted(info: Mapping[str, Any]) -> bool:
+    """Return whether ``diskutil info`` describes an encrypted APFS volume."""
+    # Not `Encryption`, which is also true of what the Mac itself encrypts.
+    return info.get("FileVault") is True or info.get("Locked") is True
+
+
+def compare_encryption(field: DriveField, *, found: bool) -> FieldCheck:
+    """Compare what the config has a passphrase for with whether it is encrypted."""
+    return same(field, ENCRYPTED, ENCRYPTED if found else None)
 
 
 def build_mount_command(device: str, path: str | None) -> list[str]:
@@ -853,6 +876,16 @@ class MacosEngine:
             and state.opening.passphrase_id is None
             else None,
         )
+
+    def compare(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+    ) -> tuple[FieldCheck, ...] | None:
+        """Compare the volume with the config, without opening it."""
+        return self.target.compare(bind_run(volume, resolved_endpoints, run))
 
     def effective_path(
         self,

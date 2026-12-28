@@ -6,37 +6,29 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from nbkp.disks import UdisksFeature, generate_polkit_rules
-from nbkp.remote.testkit.docker import DOCKER_DIR
+from nbkp.remote.testkit.machine import RootShell, machine_scripts, provision_machine
 from tests._runtimes.shared.machines.state import PROJECT_ROOT, MachineState
 
-_PROVISION = DOCKER_DIR / "provision-storage-host.sh"
 _BREAKABLE_VOLUME = PROJECT_ROOT / "tests/_runtimes/shared/breakable-volume.sh"
-_INSTALL_VERACRYPT = Path(__file__).resolve().parent / "install-veracrypt.sh"
 _SET_UP_LVM = Path(__file__).resolve().parent / "set-up-lvm.sh"
-_SET_UP_PARTITIONS = Path(__file__).resolve().parent / "set-up-partitions.sh"
 
 
 def provisioning_fingerprint() -> str:
     """Return what changes when a machine set up before must be set up again."""
-    parts = [*_scripts(), _polkit_rules()]
-    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
-
-
-def _scripts() -> tuple[str, str, str, str, str]:
-    return (
-        _PROVISION.read_text(encoding="utf-8"),
+    parts = [
+        *machine_scripts().values(),
         _BREAKABLE_VOLUME.read_text(encoding="utf-8"),
-        _INSTALL_VERACRYPT.read_text(encoding="utf-8"),
         _SET_UP_LVM.read_text(encoding="utf-8"),
-        _SET_UP_PARTITIONS.read_text(encoding="utf-8"),
-    )
+        _polkit_rules(),
+    ]
+    return hashlib.sha256("\0".join(parts).encode()).hexdigest()
 
 
 def _polkit_rules() -> str:
     """Return the rule nbkp tells users to install, to check that it is enough."""
     return generate_polkit_rules(
         {"testuser": list(UdisksFeature)},
-        # Those that set-up-partitions.sh makes.
+        # Those of the tests that make partitions inside an encrypted volume.
         [
             "CRYPT-TCRYPT-",
             "CRYPT-LUKS2-70617274000040008000000000000010-",
@@ -51,13 +43,6 @@ def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
 
     *as_root* is the command that runs another one as root there.
     """
-    (
-        provision_storage_host,
-        breakable_volume,
-        install_veracrypt,
-        set_up_lvm,
-        set_up_partitions,
-    ) = _scripts()
     private, public = machine.key_pair
     machine.directory.mkdir(parents=True, exist_ok=True)
     if not private.exists():
@@ -69,22 +54,10 @@ def provision(machine: MachineState, port: int, as_root: Sequence[str]) -> None:
             check=True,
         )
 
-    def run_as_root(*command: str, stdin: str) -> None:
-        subprocess.run([*as_root, *command], input=stdin, text=True, check=True)
-
-    run_as_root(
-        *("bash", "-s", "--", public.read_text(encoding="utf-8").strip()),
-        stdin=provision_storage_host,
-    )
-    run_as_root("bash", "-s", stdin=install_veracrypt)
-    run_as_root("bash", "-s", stdin=set_up_lvm)
-    run_as_root("bash", "-s", stdin=set_up_partitions)
-    run_as_root(
-        *("bash", "-c", "cat >/breakable-volume.sh && chmod 755 /breakable-volume.sh"),
-        stdin=breakable_volume,
-    )
-    run_as_root(
-        *("bash", "-c", "cat >/etc/polkit-1/rules.d/50-nbkp.rules"),
-        stdin=_polkit_rules(),
-    )
+    authorized_key = public.read_text(encoding="utf-8").strip()
+    root = RootShell(tuple(as_root))
+    provision_machine(root, authorized_key, _polkit_rules())
+    root.run(_SET_UP_LVM.read_text(encoding="utf-8"))
+    breakable_volume = _BREAKABLE_VOLUME.read_text(encoding="utf-8")
+    root.write("/breakable-volume.sh", breakable_volume, "755")
     machine.record(port, provisioning_fingerprint())
