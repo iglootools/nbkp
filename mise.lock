@@ -417,10 +417,10 @@ checksum = "sha256:879421a4c4fc4c77a55c8e12ac1e1dadb3c4d4a52292d89d86a853468ba97
 url = "https://nodejs.org/dist/v26.15.0/node-v26.15.0-win-x64.zip"
 
 [[tools."npm:renovate"]]
-version = "45.32.5"
-aube = { path = ".mise/locks/npm-renovate/45.32.5~026f02c4", digest = "sha256:52375442171c8d4766e8a54f212253f59cc0452bf562cbccca454ca56b4084fd" }
+version = "45.34.0"
+aube = { path = ".mise/locks/npm-renovate/45.34.0~026f02c4", digest = "sha256:d6f3c3c66bc5251badd049c1f39211a2e3e186fad0b07e8190491f22043e4b41" }
 backend = "npm:renovate"
-specifiers = ["45.32.5"]
+specifiers = ["45.34.0"]
 
 [tools."npm:renovate".options]
 allow_builds = '["re2"]'
