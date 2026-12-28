@@ -19,6 +19,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncEndpointSlug,
 )
 from nbkp.config.protocol import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
@@ -304,13 +305,16 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
         src_ep_status=SourceEndpointStatus.from_diagnostics(
             src_ep,
             src_vs,
-            SourceEndpointDiagnostics(endpoint_slug="ep-src", sentinel_exists=True),
+            SourceEndpointDiagnostics(
+                endpoint_slug=SyncEndpointSlug("ep-src"),
+                sentinel_exists=True,
+            ),
         ),
         dst_ep_status=DestinationEndpointStatus.from_diagnostics(
             dst_ep,
             dst_vs,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep-dst",
+                endpoint_slug=SyncEndpointSlug("ep-dst"),
                 sentinel_exists=True,
                 endpoint_writable=True,
             ),
@@ -635,7 +639,7 @@ class TestLatestSnapshotReadOnly:
             SyncEndpoint(slug="ep", volume="dst"),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
                 latest_snapshot_readonly=readonly,
@@ -713,7 +717,7 @@ class TestPermissionsNotKept:
             SyncEndpoint(slug="ep", volume="dst"),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
                 sentinel_executable=executable,
@@ -747,7 +751,7 @@ class TestFsTypeUnknown:
             ),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
             ),
@@ -807,7 +811,7 @@ class TestReflinkDestination:
             errors=[],
         )
         diagnostics = DestinationEndpointDiagnostics(
-            endpoint_slug="ep",
+            endpoint_slug=SyncEndpointSlug("ep"),
             sentinel_exists=True,
             endpoint_writable=True,
             staging=staging,

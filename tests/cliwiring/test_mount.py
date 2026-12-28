@@ -11,7 +11,7 @@ import typer
 from nbkp.cliwiring.mount import lifecycle_session, managed_mount_or_exit
 from nbkp.cliwiring.mount_progress import LifecycleProgress
 from nbkp.cliwiring.output_format import OutputFormat
-from nbkp.config import Config, CredentialProvider
+from nbkp.config import Config, CredentialProvider, VolumeSlug
 from nbkp.policy import Strictness
 from tests.fakes import BodyError, FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.disks import BUSY, encrypted_volume, mounted_drive_host
@@ -151,7 +151,7 @@ class TestPassphrasePrompt:
             sessions.append(progress)
             assert progress.mount_bar is not None
             # Unlocking happens with the mount bar on screen.
-            progress.on_mount_start("enc")
+            progress.on_mount_start(VolumeSlug("enc"))
 
             assert passphrase_fn("enc") == "typed-secret"
 

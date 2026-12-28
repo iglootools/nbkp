@@ -8,6 +8,9 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
@@ -315,8 +318,8 @@ def sample_vol_statuses(
     local_ssh = localhost_ssh_status()
     nas_ssh = remote_ssh_status("nas-server", active=False)
     return {
-        "local-data": vol_status("local-data", config, local_ssh),
-        "nas": vol_status("nas", config, nas_ssh),
+        "local-data": vol_status(VolumeSlug("local-data"), config, local_ssh),
+        "nas": vol_status(VolumeSlug("nas"), config, nas_ssh),
     }
 
 
@@ -326,13 +329,16 @@ def sample_error_sync_statuses(
 ) -> dict[str, SyncStatus]:
     """NAS refuses the SSH key -- a real error, not expected-inactive."""
     nas_ssh = remote_ssh_status("nas-server", auth_failed=True)
-    nas_vol = vol_status("nas", config, nas_ssh)
-    src_ep = src_ep_status("ep-src", vol_statuses["local-data"])
-    dst_ep = dst_ep_status("ep-dst", nas_vol)
+    nas_vol = vol_status(VolumeSlug("nas"), config, nas_ssh)
+    src_ep = src_ep_status(
+        SyncEndpointSlug("ep-src"),
+        vol_statuses[VolumeSlug("local-data")],
+    )
+    dst_ep = dst_ep_status(SyncEndpointSlug("ep-dst"), nas_vol)
     return {
         "photos-to-nas": SyncStatus(
             slug="photos-to-nas",
-            config=config.syncs["photos-to-nas"],
+            config=config.syncs[SyncSlug("photos-to-nas")],
             source_endpoint_status=src_ep,
             destination_endpoint_status=dst_ep,
             errors=[SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
@@ -345,12 +351,20 @@ def sample_sentinel_only_sync_statuses(
     vol_statuses: dict[str, VolumeStatus],
 ) -> dict[str, SyncStatus]:
     """Both endpoint sentinels missing -- expected-inactive."""
-    src = src_ep_status("ep-src", vol_statuses["local-data"], sentinel_exists=False)
-    dst = dst_ep_status("ep-dst", vol_statuses["nas"], sentinel_exists=False)
+    src = src_ep_status(
+        SyncEndpointSlug("ep-src"),
+        vol_statuses[VolumeSlug("local-data")],
+        sentinel_exists=False,
+    )
+    dst = dst_ep_status(
+        SyncEndpointSlug("ep-dst"),
+        vol_statuses[VolumeSlug("nas")],
+        sentinel_exists=False,
+    )
     return {
         "photos-to-nas": SyncStatus(
             slug="photos-to-nas",
-            config=config.syncs["photos-to-nas"],
+            config=config.syncs[SyncSlug("photos-to-nas")],
             source_endpoint_status=src,
             destination_endpoint_status=dst,
             errors=[
@@ -367,8 +381,8 @@ def sample_all_active_vol_statuses(
     local_ssh = localhost_ssh_status()
     nas_ssh = remote_ssh_status("nas-server")
     return {
-        "local-data": vol_status("local-data", config, local_ssh),
-        "nas": vol_status("nas", config, nas_ssh),
+        "local-data": vol_status(VolumeSlug("local-data"), config, local_ssh),
+        "nas": vol_status(VolumeSlug("nas"), config, nas_ssh),
     }
 
 
@@ -376,12 +390,15 @@ def sample_all_active_sync_statuses(
     config: Config,
     vol_statuses: dict[str, VolumeStatus],
 ) -> dict[str, SyncStatus]:
-    src_ep = src_ep_status("ep-src", vol_statuses["local-data"])
-    dst_ep = dst_ep_status("ep-dst", vol_statuses["nas"])
+    src_ep = src_ep_status(
+        SyncEndpointSlug("ep-src"),
+        vol_statuses[VolumeSlug("local-data")],
+    )
+    dst_ep = dst_ep_status(SyncEndpointSlug("ep-dst"), vol_statuses[VolumeSlug("nas")])
     return {
         "photos-to-nas": SyncStatus(
             slug="photos-to-nas",
-            config=config.syncs["photos-to-nas"],
+            config=config.syncs[SyncSlug("photos-to-nas")],
             source_endpoint_status=src_ep,
             destination_endpoint_status=dst_ep,
             errors=[],
@@ -402,12 +419,19 @@ def sample_sync_statuses_with_snapshots(
     JSON output look serializable when it is not.
     """
     name = "2026-03-06T14:30:00.000Z"
-    src_ep = src_ep_status("ep-src", vol_statuses["local-data"])
-    dst_ep = dst_ep_status("ep-dst", vol_statuses["nas"], latest_snapshot=name)
+    src_ep = src_ep_status(
+        SyncEndpointSlug("ep-src"),
+        vol_statuses[VolumeSlug("local-data")],
+    )
+    dst_ep = dst_ep_status(
+        SyncEndpointSlug("ep-dst"),
+        vol_statuses[VolumeSlug("nas")],
+        latest_snapshot=name,
+    )
     return {
         "photos-to-nas": SyncStatus(
             slug="photos-to-nas",
-            config=config.syncs["photos-to-nas"],
+            config=config.syncs[SyncSlug("photos-to-nas")],
             source_endpoint_status=src_ep,
             destination_endpoint_status=dst_ep,
             errors=[],

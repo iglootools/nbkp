@@ -10,6 +10,8 @@ from nbkp.config import (
     RemoteVolume,
     SshConnectionOptions,
     SshEndpoint,
+    SshEndpointSlug,
+    VolumeSlug,
 )
 from nbkp.remote.endpoints import EndpointFilter, NetworkType
 from nbkp.remote.resolution import (
@@ -244,7 +246,7 @@ class TestResolveAllEndpoints:
             lookup=_fixed_lookup({"192.168.1.100": {"192.168.1.100"}}),
         )
         assert set(resolved) == {"nas"}
-        assert resolved["nas"].server.port == 5022
+        assert resolved[VolumeSlug("nas")].server.port == 5022
 
     def test_network_filter_uses_given_lookup(self) -> None:
         lookup = _fixed_lookup(
@@ -256,7 +258,7 @@ class TestResolveAllEndpoints:
             ssh_config=_NAS_SSH_CONFIG,
             lookup=lookup,
         )
-        assert resolved["nas"].server.slug == "nas-wan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-wan"
 
     def test_unresolvable_first_candidate_skipped_without_filter(self) -> None:
         """On the road, ``mynas`` does not resolve: ``nas-wan`` is used."""
@@ -265,7 +267,7 @@ class TestResolveAllEndpoints:
             ssh_config=_NO_SSH_CONFIG,
             lookup=_fixed_lookup({"nas.example.com": {"8.8.8.8"}}),
         )
-        assert resolved["nas"].server.slug == "nas-wan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-wan"
 
     def test_unresolvable_first_candidate_skipped_with_filter(self) -> None:
         resolved = resolve_all_endpoints(
@@ -274,7 +276,7 @@ class TestResolveAllEndpoints:
             ssh_config=_NO_SSH_CONFIG,
             lookup=_fixed_lookup({"nas.example.com": {"8.8.8.8"}}),
         )
-        assert resolved["nas"].server.slug == "nas-wan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-wan"
 
     def test_first_resolvable_candidate_kept(self) -> None:
         resolved = resolve_all_endpoints(
@@ -284,7 +286,7 @@ class TestResolveAllEndpoints:
                 {"mynas": {"192.168.1.100"}, "nas.example.com": {"8.8.8.8"}},
             ),
         )
-        assert resolved["nas"].server.slug == "nas-lan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-lan"
 
     def test_no_candidate_resolves_falls_back_to_first(self) -> None:
         resolved = resolve_all_endpoints(
@@ -292,7 +294,7 @@ class TestResolveAllEndpoints:
             ssh_config=_NO_SSH_CONFIG,
             lookup=_unresolvable,
         )
-        assert resolved["nas"].server.slug == "nas-lan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-lan"
 
     def test_single_candidate_not_looked_up(self) -> None:
         looked_up: list[str] = []
@@ -312,7 +314,7 @@ class TestResolveAllEndpoints:
             ssh_config=_NO_SSH_CONFIG,
             lookup=lookup,
         )
-        assert resolved["nas"].server.slug == "nas-lan"
+        assert resolved[VolumeSlug("nas")].server.slug == "nas-lan"
         assert looked_up == []
 
     def test_resolves_each_hostname_once(self) -> None:
@@ -369,11 +371,17 @@ def _nested_proxy_config() -> Config:
 class TestResolveProxyChain:
     def test_no_proxy(self) -> None:
         config = Config(ssh_endpoints={"s": SshEndpoint(slug="s", host="s.lan")})
-        assert resolve_proxy_chain(config, config.ssh_endpoints["s"]) == []
+        assert (
+            resolve_proxy_chain(config, config.ssh_endpoints[SshEndpointSlug("s")])
+            == []
+        )
 
     def test_bastion_chain_comes_before_bastion(self) -> None:
         config = _nested_proxy_config()
-        chain = resolve_proxy_chain(config, config.ssh_endpoints["target"])
+        chain = resolve_proxy_chain(
+            config,
+            config.ssh_endpoints[SshEndpointSlug("target")],
+        )
         assert [ep.slug for ep in chain] == ["b2", "b1"]
 
     def test_expands_every_level(self) -> None:
@@ -385,7 +393,10 @@ class TestResolveProxyChain:
                 "target": SshEndpoint(slug="target", host="t", proxy_jump="b1"),
             },
         )
-        chain = resolve_proxy_chain(config, config.ssh_endpoints["target"])
+        chain = resolve_proxy_chain(
+            config,
+            config.ssh_endpoints[SshEndpointSlug("target")],
+        )
         assert [ep.slug for ep in chain] == ["b3", "b2", "b1"]
 
     def test_shared_bastion_jumped_through_once(self) -> None:
@@ -401,7 +412,10 @@ class TestResolveProxyChain:
                 ),
             },
         )
-        chain = resolve_proxy_chain(config, config.ssh_endpoints["target"])
+        chain = resolve_proxy_chain(
+            config,
+            config.ssh_endpoints[SshEndpointSlug("target")],
+        )
         assert [ep.slug for ep in chain] == ["b2", "b1"]
 
     def test_resolved_endpoint_carries_nested_hops(self) -> None:
@@ -410,4 +424,7 @@ class TestResolveProxyChain:
             ssh_config=_NO_SSH_CONFIG,
             lookup=_unresolvable,
         )
-        assert [ep.slug for ep in resolved["nas"].proxy_chain] == ["b2", "b1"]
+        assert [ep.slug for ep in resolved[VolumeSlug("nas")].proxy_chain] == [
+            "b2",
+            "b1",
+        ]

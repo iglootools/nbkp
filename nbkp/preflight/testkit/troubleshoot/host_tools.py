@@ -9,6 +9,9 @@ from nbkp.config import (
     LocalVolume,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -56,15 +59,20 @@ _NAS_RSYNC_MISSING_SSH = nas_status(
 
 def _rsync_missing_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
     # SshEndpointErrorKind.RSYNC_NOT_FOUND (Layer 1 on NAS)
-    nas = volume_status(config, "nas-backup", _NAS_RSYNC_MISSING_SSH, healthy_caps())
+    nas = volume_status(
+        config,
+        VolumeSlug("nas-backup"),
+        _NAS_RSYNC_MISSING_SSH,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             SyncStatus(
                 slug="rsync-missing",
-                config=config.syncs["rsync-missing"],
+                config=config.syncs[SyncSlug("rsync-missing")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-rsync-missing",
+                    SyncEndpointSlug("dst-rsync-missing"),
                     nas,
                 ),
                 errors=[
@@ -98,16 +106,21 @@ def _btrfs_not_detected_statuses(
     # SshEndpointErrorKind.BTRFS_NOT_FOUND (Layer 1)
     # + DestinationEndpointErrorKind.VOL_NOT_BTRFS (Layer 3)
     # + DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME (Layer 3)
-    usb3 = volume_status(config, "usb-3", _LOCALHOST_BTRFS_MISSING_SSH, healthy_caps())
+    usb3 = volume_status(
+        config,
+        VolumeSlug("usb-3"),
+        _LOCALHOST_BTRFS_MISSING_SSH,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             broken_destination(
                 config,
                 shared,
-                "btrfs-not-detected",
+                SyncSlug("btrfs-not-detected"),
                 usb3,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-btrfs-detect",
+                    endpoint_slug=SyncEndpointSlug("dst-btrfs-detect"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=StagingDiagnostics(
@@ -149,7 +162,7 @@ def _tools_missing_statuses(config: Config, shared: SharedStatuses) -> ScenarioS
     # SshEndpointErrorKind.STAT_NOT_FOUND + FINDMNT_NOT_FOUND (Layer 1)
     usb4 = volume_status(
         config,
-        "usb-4",
+        VolumeSlug("usb-4"),
         _LOCALHOST_TOOLS_MISSING_SSH,
         healthy_caps(hardlinks=False),
     )
@@ -157,9 +170,12 @@ def _tools_missing_statuses(config: Config, shared: SharedStatuses) -> ScenarioS
         syncs=(
             SyncStatus(
                 slug="tools-missing",
-                config=config.syncs["tools-missing"],
+                config=config.syncs[SyncSlug("tools-missing")],
                 source_endpoint_status=shared.laptop_src_inactive,
-                destination_endpoint_status=inactive_dst_ep_status("dst-tools", usb4),
+                destination_endpoint_status=inactive_dst_ep_status(
+                    SyncEndpointSlug("dst-tools"),
+                    usb4,
+                ),
                 errors=[SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
             ),
         ),
@@ -186,15 +202,20 @@ _NAS_RSYNC_OLD_SSH = nas_status(
 
 def _rsync_too_old_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
     # SshEndpointErrorKind.RSYNC_TOO_OLD (Layer 1 on NAS)
-    nas = volume_status(config, "nas-backup", _NAS_RSYNC_OLD_SSH, healthy_caps())
+    nas = volume_status(
+        config,
+        VolumeSlug("nas-backup"),
+        _NAS_RSYNC_OLD_SSH,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             SyncStatus(
                 slug="rsync-too-old",
-                config=config.syncs["rsync-too-old"],
+                config=config.syncs[SyncSlug("rsync-too-old")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-rsync-old",
+                    SyncEndpointSlug("dst-rsync-old"),
                     nas,
                 ),
                 errors=[
@@ -232,7 +253,7 @@ def _host_tool_errors_statuses(
     # endpoint layer)
     usb14 = volume_status(
         config,
-        "usb-14",
+        VolumeSlug("usb-14"),
         _LOCALHOST_UDISKS_TOOLS_MISSING_SSH,
         healthy_caps(),
     )
@@ -241,13 +262,13 @@ def _host_tool_errors_statuses(
         syncs=(
             SyncStatus(
                 slug="host-tool-errors",
-                config=config.syncs["host-tool-errors"],
+                config=config.syncs[SyncSlug("host-tool-errors")],
                 source_endpoint_status=active_src_ep_status(
                     LAPTOP_SRC,
                     shared.laptop_active,
                 ),
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-host-errors",
+                    SyncEndpointSlug("dst-host-errors"),
                     usb14,
                 ),
                 errors=[SyncErrorKind.ENDPOINT_HOST_ERRORS],
@@ -276,7 +297,7 @@ def _program_missing_statuses(
     # itself has no error. The sync has no source, so no source status either.
     usb17 = volume_status(
         config,
-        "usb-17",
+        VolumeSlug("usb-17"),
         _LOCALHOST_PROGRAM_MISSING_SSH,
         healthy_caps(),
     )
@@ -285,10 +306,10 @@ def _program_missing_statuses(
         syncs=(
             SyncStatus(
                 slug="program-missing",
-                config=config.syncs["program-missing"],
+                config=config.syncs[SyncSlug("program-missing")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-program-missing",
+                    SyncEndpointSlug("dst-program-missing"),
                     usb17,
                 ),
                 errors=[SyncErrorKind.ENGINE_TOOL_UNAVAILABLE],
@@ -324,7 +345,7 @@ def _program_too_old_statuses(
     # SyncErrorKind.ENGINE_TOOL_UNAVAILABLE (Layer 4): git is there, but too old.
     usb22 = volume_status(
         config,
-        "usb-22",
+        VolumeSlug("usb-22"),
         _LOCALHOST_PROGRAM_TOO_OLD_SSH,
         healthy_caps(),
     )
@@ -333,10 +354,10 @@ def _program_too_old_statuses(
         syncs=(
             SyncStatus(
                 slug="program-too-old",
-                config=config.syncs["program-too-old"],
+                config=config.syncs[SyncSlug("program-too-old")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-program-too-old",
+                    SyncEndpointSlug("dst-program-too-old"),
                     usb22,
                 ),
                 errors=[SyncErrorKind.ENGINE_TOOL_UNAVAILABLE],
@@ -371,16 +392,21 @@ def _service_unavailable_statuses(
     shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
 ) -> ScenarioStatuses:
     # SyncErrorKind.SERVICE_UNAVAILABLE (Layer 4): everything nbkp manages is there.
-    usb18 = volume_status(config, "usb-18", localhost_status(), healthy_caps())
+    usb18 = volume_status(
+        config,
+        VolumeSlug("usb-18"),
+        localhost_status(),
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb18,),
         syncs=(
             SyncStatus(
                 slug="service-unavailable",
-                config=config.syncs["service-unavailable"],
+                config=config.syncs[SyncSlug("service-unavailable")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-service-unavailable",
+                    SyncEndpointSlug("dst-service-unavailable"),
                     usb18,
                 ),
                 errors=[SyncErrorKind.SERVICE_UNAVAILABLE],
@@ -409,16 +435,21 @@ def _credential_missing_statuses(
     shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
 ) -> ScenarioStatuses:
     # SyncErrorKind.CREDENTIAL_UNAVAILABLE (Layer 4): the other syncs still run.
-    usb19 = volume_status(config, "usb-19", localhost_status(), healthy_caps())
+    usb19 = volume_status(
+        config,
+        VolumeSlug("usb-19"),
+        localhost_status(),
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb19,),
         syncs=(
             SyncStatus(
                 slug="credential-missing",
-                config=config.syncs["credential-missing"],
+                config=config.syncs[SyncSlug("credential-missing")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-credential-missing",
+                    SyncEndpointSlug("dst-credential-missing"),
                     usb19,
                 ),
                 errors=[SyncErrorKind.CREDENTIAL_UNAVAILABLE],
@@ -448,16 +479,21 @@ def _service_refused_statuses(
     shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
 ) -> ScenarioStatuses:
     # SyncErrorKind.SERVICE_REFUSED (Layer 4): the other syncs still run.
-    usb20 = volume_status(config, "usb-20", localhost_status(), healthy_caps())
+    usb20 = volume_status(
+        config,
+        VolumeSlug("usb-20"),
+        localhost_status(),
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb20,),
         syncs=(
             SyncStatus(
                 slug="service-refused",
-                config=config.syncs["service-refused"],
+                config=config.syncs[SyncSlug("service-refused")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-service-refused",
+                    SyncEndpointSlug("dst-service-refused"),
                     usb20,
                 ),
                 errors=[SyncErrorKind.SERVICE_REFUSED],
@@ -489,16 +525,21 @@ def _engine_extra_missing_statuses(
     shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
 ) -> ScenarioStatuses:
     # SyncErrorKind.ENGINE_EXTRA_MISSING (Layer 4): the other syncs still run.
-    usb21 = volume_status(config, "usb-21", localhost_status(), healthy_caps())
+    usb21 = volume_status(
+        config,
+        VolumeSlug("usb-21"),
+        localhost_status(),
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb21,),
         syncs=(
             SyncStatus(
                 slug="engine-extra-missing",
-                config=config.syncs["engine-extra-missing"],
+                config=config.syncs[SyncSlug("engine-extra-missing")],
                 source_endpoint_status=None,
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-engine-extra-missing",
+                    SyncEndpointSlug("dst-engine-extra-missing"),
                     usb21,
                 ),
                 errors=[SyncErrorKind.ENGINE_EXTRA_MISSING],

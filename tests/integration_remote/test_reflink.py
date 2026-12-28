@@ -16,6 +16,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
     resolve_endpoint_path,
 )
 from nbkp.preflight import DestinationEndpointErrorKind
@@ -112,7 +113,7 @@ def test_an_xfs_formatted_without_reflinks_is_refused(
     )
 
     status = check_sync(
-        config.syncs["s"],
+        config.syncs[SyncSlug("s")],
         config,
         resolved_endpoints=resolved,
         platform=sys.platform,

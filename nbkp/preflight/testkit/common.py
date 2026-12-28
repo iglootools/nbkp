@@ -1,5 +1,6 @@
 """Statuses shared by the check and troubleshoot demo data."""
 
+from nbkp.config import SshEndpointSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -109,7 +110,7 @@ def assemble_preflight_result(
 
 
 LOCALHOST_SSH_STATUS = SshEndpointStatus.from_diagnostics(
-    slug="localhost",
+    slug=SshEndpointSlug("localhost"),
     diagnostics=SshEndpointDiagnostics(
         host_tools=HostToolCapabilities(
             has_rsync=True,
@@ -122,7 +123,7 @@ LOCALHOST_SSH_STATUS = SshEndpointStatus.from_diagnostics(
 )
 
 LOCALHOST_SSH_STATUS_BTRFS = SshEndpointStatus.from_diagnostics(
-    slug="localhost",
+    slug=SshEndpointSlug("localhost"),
     diagnostics=SshEndpointDiagnostics(
         host_tools=HostToolCapabilities(
             has_rsync=True,

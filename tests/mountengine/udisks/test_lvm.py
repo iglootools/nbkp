@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
+from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig, VolumeSlug
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -211,7 +211,10 @@ class TestUmount:
             container=_THIN,
             mountpoint=completed(0, f"{_DOCS.path} /mnt/docs\n"),
         )
-        assert _umount(run) == UmountResult(volume_slug="docs", success=True)
+        assert _umount(run) == UmountResult(
+            volume_slug=VolumeSlug("docs"),
+            success=True,
+        )
         assert _actions(run) == [
             *("unmount", "EnableModule"),
             *("Deactivate", "Deactivate", "Deactivate", "lock"),

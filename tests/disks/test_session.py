@@ -21,6 +21,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     UmountPolicy,
+    VolumeSlug,
 )
 from nbkp.credentials import (
     CredentialError,
@@ -133,8 +134,8 @@ class TestPhases:
         runtime = fake_runtime(run=mounted_drive_host(completed()), environ=_ENVIRON)
 
         with managed_session(_CONFIG, {}, runtime, writes=False) as session:
-            assert session.observations["enc"].mounted is True
-            assert session.config.volumes["enc"].path == "/mnt/enc"
+            assert session.observations[VolumeSlug("enc")].mounted is True
+            assert session.config.volumes[VolumeSlug("enc")].path == "/mnt/enc"
 
     def test_umounts_when_the_block_raises(self) -> None:
         runtime = fake_runtime(run=mounted_drive_host(BUSY), environ=_ENVIRON)
@@ -162,7 +163,7 @@ class TestPhases:
             pass
 
         assert session.umount_results == [
-            UmountResult("enc", success=True, kept=KeepReason.UMOUNT_NEVER),
+            UmountResult(VolumeSlug("enc"), success=True, kept=KeepReason.UMOUNT_NEVER),
         ]
 
 
@@ -192,14 +193,18 @@ class TestUmountPolicy:
     def test_a_drive_nbkp_unlocked_and_mounted_is_unmounted_and_locked(self) -> None:
         run = locked_drive_host()
 
-        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _session(run) == [UmountResult(VolumeSlug("enc"), success=True)]
         assert _udisks_steps(run) == ["unlock", "mount", "unmount", "lock"]
 
     def test_a_drive_found_mounted_is_left_alone(self) -> None:
         run = mounted_drive_host(completed())
 
         assert _session(run) == [
-            UmountResult("enc", success=True, kept=KeepReason.FOUND_MOUNTED),
+            UmountResult(
+                VolumeSlug("enc"),
+                success=True,
+                kept=KeepReason.FOUND_MOUNTED,
+            ),
         ]
         assert _udisks_steps(run) == []
 
@@ -212,7 +217,11 @@ class TestUmountPolicy:
         )
 
         assert _session(run) == [
-            UmountResult("enc", success=True, kept=KeepReason.FOUND_UNLOCKED),
+            UmountResult(
+                VolumeSlug("enc"),
+                success=True,
+                kept=KeepReason.FOUND_UNLOCKED,
+            ),
         ]
         assert _udisks_steps(run) == ["mount", "unmount"]
 
@@ -233,20 +242,22 @@ class TestUmountPolicy:
         ) as session:
             pass
 
-        assert session.umount_results == [UmountResult("plain", success=True)]
+        assert session.umount_results == [
+            UmountResult(VolumeSlug("plain"), success=True),
+        ]
         assert _udisks_steps(run) == ["mount", "unmount"]
 
     def test_a_drive_that_is_absent_needs_nothing(self) -> None:
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))
 
         assert _session(run) == [
-            UmountResult("enc", success=True, kept=KeepReason.NOT_TOUCHED),
+            UmountResult(VolumeSlug("enc"), success=True, kept=KeepReason.NOT_TOUCHED),
         ]
 
     def test_a_drive_whose_mount_failed_is_locked_again(self) -> None:
         run = locked_drive_host().on("udisksctl", "mount", returns=BUSY)
 
-        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _session(run) == [UmountResult(VolumeSlug("enc"), success=True)]
         assert _udisks_steps(run)[0] == "unlock"
         assert _udisks_steps(run)[-1] == "lock"
 
@@ -261,14 +272,14 @@ class TestUmountPolicy:
             ),
         )
 
-        assert _session(run) == [UmountResult("enc", success=True)]
+        assert _session(run) == [UmountResult(VolumeSlug("enc"), success=True)]
         assert _udisks_steps(run) == ["unlock", "mount", "unmount", "lock"]
 
     def test_the_option_overrides_the_config(self) -> None:
         run = mounted_drive_host(completed())
 
         assert _session(run, override=UmountPolicy.ALWAYS) == [
-            UmountResult("enc", success=True),
+            UmountResult(VolumeSlug("enc"), success=True),
         ]
         assert _udisks_steps(run) == ["unmount", "lock"]
 
@@ -418,7 +429,7 @@ class TestPassphrasePrefetch:
             _config(),
             {},
             _recording_passphrase_fn(calls),
-            names=["online"],
+            names=[VolumeSlug("online")],
             umount=UmountPolicy.NEVER,
             run=run,
         ):
@@ -472,7 +483,7 @@ class TestMountPhase:
             _config(),
             {},
             passphrase_fn=_recording_passphrase_fn(calls),
-            names=["online"],
+            names=[VolumeSlug("online")],
             run=run,
         )
 

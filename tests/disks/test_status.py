@@ -1,6 +1,6 @@
 """Tests for nbkp.disks.status: whether each volume was probed, and why not."""
 
-from nbkp.config import Config, LocalVolume, UdisksMountConfig
+from nbkp.config import Config, LocalVolume, UdisksMountConfig, VolumeSlug
 from nbkp.disks.status import (
     VolumeStatus,
     VolumeStatusKind,
@@ -22,7 +22,7 @@ class TestProbeVolumeStatus:
         run = FakeCommandRunner().on("test", returns=OSError("timed out"))
 
         assert probe_volume_status(_DRIVE, _DRIVE_MOUNT, {}, run=run) == VolumeStatus(
-            "drive",
+            VolumeSlug("drive"),
             VolumeStatusKind.UNREACHABLE,
             error_message="timed out",
         )
@@ -34,7 +34,7 @@ class TestProbeVolumeStatus:
         )
 
         assert probe_volume_status(_DRIVE, _DRIVE_MOUNT, {}, run=run) == VolumeStatus(
-            "drive",
+            VolumeSlug("drive"),
             VolumeStatusKind.TOOL_NOT_INSTALLED,
             missing_tool="test",
         )
@@ -58,14 +58,14 @@ class TestUnprobedVolumeStatuses:
         config = Config(volumes={"drive": _DRIVE, "home": plain})
 
         assert unprobed_volume_statuses(config, {}) == [
-            VolumeStatus("home", VolumeStatusKind.NOT_MANAGED),
+            VolumeStatus(VolumeSlug("home"), VolumeStatusKind.NOT_MANAGED),
         ]
 
 
 class TestMountResultStatuses:
     def test_unreachable_result_keeps_its_error(self) -> None:
         result = MountResult(
-            "drive",
+            VolumeSlug("drive"),
             success=False,
             failure_reason=MountFailureKind.UNREACHABLE,
             failure=LifecycleFailure(message="No route to host"),
@@ -73,14 +73,19 @@ class TestMountResultStatuses:
 
         assert mount_result_statuses([result]) == [
             VolumeStatus(
-                "drive",
+                VolumeSlug("drive"),
                 VolumeStatusKind.UNREACHABLE,
                 error_message="No route to host",
             ),
         ]
 
     def test_observed_result_is_probed(self) -> None:
-        result = MountResult("drive", success=True, device_present=True, mounted=True)
+        result = MountResult(
+            VolumeSlug("drive"),
+            success=True,
+            device_present=True,
+            mounted=True,
+        )
 
         [status] = mount_result_statuses([result])
 

@@ -27,6 +27,7 @@ from nbkp.config import (
     DiskImageMountConfig,
     LocalVolume,
     VeraCryptMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks.check import check_drives
 from nbkp.disks.mounting import mount_volumes, umount_volumes
@@ -328,7 +329,7 @@ def test_attaches_mounts_and_detaches_an_unencrypted_image(
     assert plain_image.status().attached is False
 
     with managed_mount(config, {}, _no_passphrase) as (mounted, _):
-        path = mounted.volumes["secret"].path
+        path = mounted.volumes[VolumeSlug("secret")].path
         assert path == f"/Volumes/{plain_image.name}"
         (Path(path) / "file").write_text("content")
         assert _state(plain_image.status()) == (True, None, True)
@@ -743,7 +744,7 @@ def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> 
         volume = ClosedVolume(name, mount)
 
         with managed_mount(volume.config(), {}, lambda _: _PASSPHRASE) as (mounted, _):
-            assert mounted.volumes["secret"].path == f"/Volumes/{name}"
+            assert mounted.volumes[VolumeSlug("secret")].path == f"/Volumes/{name}"
             assert _state(volume.status()) == (True, True, True)
 
         assert _state(volume.status()) == (True, False, False)

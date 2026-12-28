@@ -16,6 +16,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SyncConfig,
     SyncEndpoint,
+    VolumeSlug,
 )
 from nbkp.preflight import backup_tools_on
 
@@ -62,7 +63,7 @@ def test_each_engine_brings_its_tools() -> None:
             RcloneSyncConfig(slug="rclone", service="cloud", source="a", path="x"),
             snapshots="btrfs",
         ),
-        ["v"],
+        [VolumeSlug("v")],
     )
     assert tools.apt == ("rsync", "btrfs-progs", "git", "openssh-client", "rclone")
     assert tools.dnf == ("rsync", "btrfs-progs", "git", "openssh-clients", "rclone")
@@ -76,12 +77,14 @@ def test_a_disabled_sync_needs_nothing() -> None:
         repositories=["https://git.example.com/notes.git"],
         enabled=False,
     )
-    assert backup_tools_on(_config(_RSYNC, disabled), ["v"]).apt == ("rsync",)
+    assert backup_tools_on(_config(_RSYNC, disabled), [VolumeSlug("v")]).apt == (
+        "rsync",
+    )
 
 
 def test_the_syncs_of_another_host_do_not_count() -> None:
     config = _config(CommandSyncConfig(slug="c", source="a", command=["restic"]))
-    assert backup_tools_on(config, ["w"]).unpackaged == ()
+    assert backup_tools_on(config, [VolumeSlug("w")]).unpackaged == ()
 
 
 def test_a_program_without_a_known_package_is_told() -> None:
@@ -90,7 +93,7 @@ def test_a_program_without_a_known_package_is_told() -> None:
         CommandSyncConfig(slug="c", source="a", command=["restic"]),
         snapshots="zfs",
     )
-    tools = backup_tools_on(config, ["v"])
+    tools = backup_tools_on(config, [VolumeSlug("v")])
     assert tools.unpackaged == ("zfs", "restic")
     assert tools.apt == ("rsync",)
 
@@ -98,5 +101,5 @@ def test_a_program_without_a_known_package_is_told() -> None:
 @pytest.mark.parametrize("services", [["mysql"], ["mariadb"], ["mysql", "mariadb"]])
 def test_mysql_is_dumped_with_the_client_of_mariadb(services: list[str]) -> None:
     """MySQL's own conflicts with it, on a host that needs both."""
-    tools = backup_tools_on(_config(*map(_database, services)), ["v"])
+    tools = backup_tools_on(_config(*map(_database, services)), [VolumeSlug("v")])
     assert (tools.apt, tools.dnf) == (("mariadb-client",), ("mariadb",))

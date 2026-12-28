@@ -17,6 +17,7 @@ from nbkp.config import (
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
     UdisksMountConfig,
     sync_predecessors,
 )
@@ -394,7 +395,7 @@ class TestRemoteMergeFilters:
 
         config = Config.model_validate(_remote_to_remote_with(sync).model_dump())
 
-        assert rsync_sync(config, "x").filters == [rule]
+        assert rsync_sync(config, SyncSlug("x")).filters == [rule]
 
     def test_a_filter_file_is_allowed_when_rsync_runs_here(self) -> None:
         config = _remote_to_remote_config(["lan"], ["lan"])
@@ -415,7 +416,9 @@ class TestRemoteMergeFilters:
             ).model_dump(),
         )
 
-        assert rsync_sync(config, "x").filter_file == "/etc/nbkp/filters.rules"
+        assert (
+            rsync_sync(config, SyncSlug("x")).filter_file == "/etc/nbkp/filters.rules"
+        )
 
 
 def _encrypted_volumes_config(
@@ -515,6 +518,6 @@ class TestSyncPredecessors:
             "c": _sync_between("c", "ep-v2", "ep-v3"),
         }
         preds = sync_predecessors(syncs)
-        assert preds["a"] == set()
-        assert preds["b"] == {"a"}
-        assert preds["c"] == {"b"}
+        assert preds[SyncSlug("a")] == set()
+        assert preds[SyncSlug("b")] == {"a"}
+        assert preds[SyncSlug("c")] == {"b"}

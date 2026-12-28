@@ -1,6 +1,6 @@
 """Fake sync result builders for manual testing."""
 
-from nbkp.config import Config
+from nbkp.config import Config, SyncEndpointSlug, SyncSlug
 from nbkp.snapshotengine.common import snapshots_dir
 from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.results import (
@@ -20,21 +20,21 @@ def snapshots_path(config: Config, sync_slug: str) -> str:
 
 def run_results(config: Config) -> list[SyncResult]:
     """Sync results: success, success+snapshot (local & remote), failure."""
-    local_snap_base = snapshots_path(config, "photos-to-usb")
+    local_snap_base = snapshots_path(config, SyncSlug("photos-to-usb"))
     local_snap = f"{local_snap_base}/2026-02-19T10-30-00.000Z"
-    _docs_src = config.sync_endpoints["laptop-docs"]
+    _docs_src = config.sync_endpoints[SyncEndpointSlug("laptop-docs")]
     src_vol = config.volumes[_docs_src.volume]
     src_subdir = _docs_src.subdir
     return [
         SyncResult(
-            sync_slug="music-to-usb",
+            sync_slug=SyncSlug("music-to-usb"),
             outcome=SyncOutcome.SUCCESS,
             dry_run=False,
             exit_code=0,
             output="",
         ),
         SyncResult(
-            sync_slug="photos-to-usb",
+            sync_slug=SyncSlug("photos-to-usb"),
             outcome=SyncOutcome.SUCCESS,
             dry_run=False,
             exit_code=0,
@@ -54,7 +54,7 @@ def run_results(config: Config) -> list[SyncResult]:
             ),
         ),
         SyncResult(
-            sync_slug="docs-to-nas",
+            sync_slug=SyncSlug("docs-to-nas"),
             outcome=SyncOutcome.FAILED,
             dry_run=False,
             exit_code=23,

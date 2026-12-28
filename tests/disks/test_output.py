@@ -4,6 +4,7 @@ from io import StringIO
 import pytest
 from rich.console import Console, RenderableType
 
+from nbkp.config import VolumeSlug
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.disks import MountCapabilities
 from nbkp.disks.output import (
@@ -189,7 +190,7 @@ class TestBuildMountStatusTable:
 class TestVolumeStatusJson:
     def test_probed_volume_carries_its_state(self) -> None:
         obs = MountObservation(device_present=True, unlocked=True, mounted=True)
-        status = VolumeStatus("my-vol", VolumeStatusKind.PROBED, obs)
+        status = VolumeStatus(VolumeSlug("my-vol"), VolumeStatusKind.PROBED, obs)
         assert volume_status_json(status) == {
             "volume": "my-vol",
             "status": "probed",
@@ -201,7 +202,7 @@ class TestVolumeStatusJson:
 
     def test_unreachable_volume_keeps_slug_and_error_apart(self) -> None:
         status = VolumeStatus(
-            "my-vol",
+            VolumeSlug("my-vol"),
             VolumeStatusKind.UNREACHABLE,
             error_message="timed out [x]",
         )
@@ -217,7 +218,9 @@ class TestVolumeStatusJson:
 
     def test_json_serializable(self) -> None:
         caps = MountCapabilities(device_present=True, mounted=False)
-        entry = volume_status_json(VolumeStatus("v", VolumeStatusKind.PROBED, caps))
+        entry = volume_status_json(
+            VolumeStatus(VolumeSlug("v"), VolumeStatusKind.PROBED, caps),
+        )
         assert json.loads(json.dumps(entry)) == entry
 
 
@@ -225,19 +228,26 @@ class TestFormatVolumeStatusLabel:
     @pytest.mark.parametrize(
         ("status", "expected"),
         [
-            (VolumeStatus("v", VolumeStatusKind.PROBED), "nas:v"),
-            (VolumeStatus("v", VolumeStatusKind.NOT_MANAGED), "nas:v (not managed)"),
+            (VolumeStatus(VolumeSlug("v"), VolumeStatusKind.PROBED), "nas:v"),
             (
-                VolumeStatus("v", VolumeStatusKind.LOCATION_EXCLUDED),
+                VolumeStatus(VolumeSlug("v"), VolumeStatusKind.NOT_MANAGED),
+                "nas:v (not managed)",
+            ),
+            (
+                VolumeStatus(VolumeSlug("v"), VolumeStatusKind.LOCATION_EXCLUDED),
                 "nas:v (location excluded)",
             ),
             (
-                VolumeStatus("v", VolumeStatusKind.UNREACHABLE, error_message="down"),
+                VolumeStatus(
+                    VolumeSlug("v"),
+                    VolumeStatusKind.UNREACHABLE,
+                    error_message="down",
+                ),
                 "nas:v ✗ unreachable: down",
             ),
             (
                 VolumeStatus(
-                    "v",
+                    VolumeSlug("v"),
                     VolumeStatusKind.TOOL_NOT_INSTALLED,
                     missing_tool="lsblk",
                 ),
@@ -348,11 +358,16 @@ class TestMountFailureDetail:
         failure: LifecycleFailure,
         expected: str,
     ) -> None:
-        result = MountResult("v", success=False, failure_reason=reason, failure=failure)
+        result = MountResult(
+            VolumeSlug("v"),
+            success=False,
+            failure_reason=reason,
+            failure=failure,
+        )
         assert mount_failure_detail(result) == expected
 
     def test_success_has_no_detail(self) -> None:
-        assert mount_failure_detail(MountResult("v", success=True)) is None
+        assert mount_failure_detail(MountResult(VolumeSlug("v"), success=True)) is None
 
     def test_credential_error_json_keeps_message_and_adds_kind(self) -> None:
         """The JSON names the credential error's kind next to its first line."""
@@ -366,7 +381,7 @@ class TestMountFailureDetail:
             ),
         )
         result = MountResult(
-            "v",
+            VolumeSlug("v"),
             success=False,
             failure_reason=MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
             failure=failure,
@@ -397,12 +412,12 @@ class TestUmountDetail:
         ],
     )
     def test_says_why_a_volume_was_kept(self, kept: KeepReason, detail: str) -> None:
-        result = UmountResult("v", success=True, kept=kept)
+        result = UmountResult(VolumeSlug("v"), success=True, kept=kept)
         assert umount_detail(result) == detail
         assert umount_result_json(result) == {"kept": kept, "detail": detail}
 
     def test_a_plain_umount_has_nothing_to_say(self) -> None:
-        result = UmountResult("v", success=True)
+        result = UmountResult(VolumeSlug("v"), success=True)
         assert umount_detail(result) is None
         assert umount_result_json(result) == {}
 
@@ -455,7 +470,7 @@ class TestUmountFailureDetail:
         warning: str,
     ) -> None:
         result = UmountResult(
-            "v",
+            VolumeSlug("v"),
             success=False,
             failure_reason=reason,
             failure=failure,
@@ -464,6 +479,6 @@ class TestUmountFailureDetail:
         assert umount_failure_warning(result) == warning
 
     def test_success_has_no_detail(self) -> None:
-        result = UmountResult("v", success=True)
+        result = UmountResult(VolumeSlug("v"), success=True)
         assert umount_failure_detail(result) is None
         assert umount_failure_warning(result) is None

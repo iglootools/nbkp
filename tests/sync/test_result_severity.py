@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from nbkp.config import SyncSlug
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight import SyncErrorKind
 from nbkp.sync.results import (
@@ -17,12 +18,12 @@ _OK_PROC = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr=
 
 
 def _success() -> SyncResult:
-    return SyncResult.succeeded("s", dry_run=False, proc=_OK_PROC)
+    return SyncResult.succeeded(SyncSlug("s"), dry_run=False, proc=_OK_PROC)
 
 
 def _failed() -> SyncResult:
     return SyncResult.failed(
-        "s",
+        SyncSlug("s"),
         dry_run=False,
         failure=SyncFailureKind.RSYNC,
         transport_error="boom",
@@ -31,7 +32,7 @@ def _failed() -> SyncResult:
 
 def _skipped(kind: SyncFailureKind) -> SyncResult:
     return SyncResult.skipped(
-        "s",
+        SyncSlug("s"),
         dry_run=False,
         failure=kind,
         preflight_errors=(SyncErrorKind.DISABLED,),
@@ -39,7 +40,12 @@ def _skipped(kind: SyncFailureKind) -> SyncResult:
 
 
 def _cancelled(kind: SyncFailureKind) -> SyncResult:
-    return SyncResult.cancelled("s", dry_run=False, failure=kind, upstream="up")
+    return SyncResult.cancelled(
+        SyncSlug("s"),
+        dry_run=False,
+        failure=kind,
+        upstream=SyncSlug("up"),
+    )
 
 
 ALL_STRICTNESS = list(Strictness)
@@ -144,7 +150,7 @@ class TestSyncResultModel:
     def test_inconsistent_outcome_rejected(self) -> None:
         with pytest.raises(ValueError, match="contradicts"):
             SyncResult(
-                sync_slug="s",
+                sync_slug=SyncSlug("s"),
                 outcome=SyncOutcome.SUCCESS,
                 dry_run=False,
                 failure=SyncFailureKind.RSYNC,
@@ -153,7 +159,7 @@ class TestSyncResultModel:
     def test_cancelled_by_required_for_cancellation(self) -> None:
         with pytest.raises(ValueError, match="cancelled_by"):
             SyncResult(
-                sync_slug="s",
+                sync_slug=SyncSlug("s"),
                 outcome=SyncOutcome.CANCELLED,
                 dry_run=False,
                 failure=SyncFailureKind.UPSTREAM_FAILED,

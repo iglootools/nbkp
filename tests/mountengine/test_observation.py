@@ -5,6 +5,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.mountengine.observation import (
     MountObservation,
@@ -48,7 +49,7 @@ class TestBuildMountObservations:
     def test_success_encrypted(self) -> None:
         results = [
             MountResult(
-                volume_slug="enc",
+                volume_slug=VolumeSlug("enc"),
                 success=True,
                 device_present=True,
                 unlocked=True,
@@ -58,7 +59,7 @@ class TestBuildMountObservations:
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["enc"] == MountObservation(
+        assert obs[VolumeSlug("enc")] == MountObservation(
             device_present=True,
             unlocked=True,
             mounted=True,
@@ -69,7 +70,7 @@ class TestBuildMountObservations:
     def test_success_plain(self) -> None:
         results = [
             MountResult(
-                volume_slug="plain",
+                volume_slug=VolumeSlug("plain"),
                 success=True,
                 device_present=True,
                 unlocked=None,
@@ -78,29 +79,32 @@ class TestBuildMountObservations:
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["plain"].device_present is True
-        assert obs["plain"].unlocked is None
-        assert obs["plain"].mounted is True
+        assert obs[VolumeSlug("plain")].device_present is True
+        assert obs[VolumeSlug("plain")].unlocked is None
+        assert obs[VolumeSlug("plain")].mounted is True
 
     def test_device_not_present(self) -> None:
         results = [
             MountResult(
-                volume_slug="enc",
+                volume_slug=VolumeSlug("enc"),
                 success=False,
                 failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
                 device_present=False,
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["enc"].device_present is False
-        assert obs["enc"].unlocked is None
-        assert obs["enc"].mounted is None
-        assert obs["enc"].mount_failure_reason == MountFailureKind.DEVICE_NOT_PRESENT
+        assert obs[VolumeSlug("enc")].device_present is False
+        assert obs[VolumeSlug("enc")].unlocked is None
+        assert obs[VolumeSlug("enc")].mounted is None
+        assert (
+            obs[VolumeSlug("enc")].mount_failure_reason
+            == MountFailureKind.DEVICE_NOT_PRESENT
+        )
 
     def test_unlock_failed_propagates_failure_reason(self) -> None:
         results = [
             MountResult(
-                volume_slug="enc",
+                volume_slug=VolumeSlug("enc"),
                 success=False,
                 failure_reason=MountFailureKind.UNLOCK_FAILED,
                 device_present=True,
@@ -108,14 +112,17 @@ class TestBuildMountObservations:
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["enc"].device_present is True
-        assert obs["enc"].unlocked is False
-        assert obs["enc"].mount_failure_reason == MountFailureKind.UNLOCK_FAILED
+        assert obs[VolumeSlug("enc")].device_present is True
+        assert obs[VolumeSlug("enc")].unlocked is False
+        assert (
+            obs[VolumeSlug("enc")].mount_failure_reason
+            == MountFailureKind.UNLOCK_FAILED
+        )
 
     def test_not_authorized_propagated(self) -> None:
         results = [
             MountResult(
-                volume_slug="enc",
+                volume_slug=VolumeSlug("enc"),
                 success=False,
                 failure_reason=MountFailureKind.NOT_AUTHORIZED,
                 device_present=True,
@@ -123,12 +130,15 @@ class TestBuildMountObservations:
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["enc"].mount_failure_reason == MountFailureKind.NOT_AUTHORIZED
+        assert (
+            obs[VolumeSlug("enc")].mount_failure_reason
+            == MountFailureKind.NOT_AUTHORIZED
+        )
 
     def test_mount_failed(self) -> None:
         results = [
             MountResult(
-                volume_slug="plain",
+                volume_slug=VolumeSlug("plain"),
                 success=False,
                 failure_reason=MountFailureKind.MOUNT_FAILED,
                 device_present=True,
@@ -136,14 +146,17 @@ class TestBuildMountObservations:
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["plain"].device_present is True
-        assert obs["plain"].mounted is False
-        assert obs["plain"].mount_failure_reason == MountFailureKind.MOUNT_FAILED
+        assert obs[VolumeSlug("plain")].device_present is True
+        assert obs[VolumeSlug("plain")].mounted is False
+        assert (
+            obs[VolumeSlug("plain")].mount_failure_reason
+            == MountFailureKind.MOUNT_FAILED
+        )
 
     def test_unreachable_skipped(self) -> None:
         results = [
             MountResult(
-                volume_slug="enc",
+                volume_slug=VolumeSlug("enc"),
                 success=False,
                 failure_reason=MountFailureKind.UNREACHABLE,
             ),
@@ -156,17 +169,17 @@ class TestBuildMountObservations:
 
     def test_multiple_volumes(self) -> None:
         results = [
-            MountResult(volume_slug="enc", success=True, mounted=True),
+            MountResult(volume_slug=VolumeSlug("enc"), success=True, mounted=True),
             MountResult(
-                volume_slug="plain",
+                volume_slug=VolumeSlug("plain"),
                 success=False,
                 failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
                 device_present=False,
             ),
         ]
         obs = build_mount_observations(results)
-        assert obs["enc"].mounted is True
-        assert obs["plain"].device_present is False
+        assert obs[VolumeSlug("enc")].mounted is True
+        assert obs[VolumeSlug("plain")].device_present is False
 
 
 class TestApplyEffectivePaths:
@@ -180,7 +193,7 @@ class TestApplyEffectivePaths:
             ),
         }
         updated = apply_effective_paths(cfg, observations)
-        assert updated.volumes["usb"].path == "/run/media/backup/label"
+        assert updated.volumes[VolumeSlug("usb")].path == "/run/media/backup/label"
 
     def test_declared_path_left_untouched(self) -> None:
         cfg = _config_with_volumes(_PLAIN_VOLUME)
@@ -193,7 +206,7 @@ class TestApplyEffectivePaths:
         }
         updated = apply_effective_paths(cfg, observations)
         # Declared path wins; not overwritten by the observation.
-        assert updated.volumes["plain"].path == "/mnt/plain"
+        assert updated.volumes[VolumeSlug("plain")].path == "/mnt/plain"
 
     def test_no_effective_path_returns_same_config(self) -> None:
         cfg = _config_with_volumes(_DISCOVERED_VOLUME)

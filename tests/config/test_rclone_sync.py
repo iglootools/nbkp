@@ -5,7 +5,7 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind
+from nbkp.config import Config, ConfigValidationErrorKind, SyncSlug
 from nbkp.config.output import format_validation_problem
 
 
@@ -49,7 +49,7 @@ def _problem(raw: dict[str, Any]) -> tuple[str, str]:
 @pytest.mark.parametrize("sync", [{"source": "in"}, {"destination": "out"}])
 def test_it_exports_or_imports(sync: dict[str, Any]) -> None:
     config = Config.model_validate(_raw(sync))
-    assert config.credential_ids_of(config.syncs["s0"]) == ("rclone",)
+    assert config.credential_ids_of(config.syncs[SyncSlug("s0")]) == ("rclone",)
 
 
 @pytest.mark.parametrize("sync", [{}, {"source": "in", "destination": "out"}])

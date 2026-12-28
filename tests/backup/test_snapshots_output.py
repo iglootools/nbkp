@@ -19,6 +19,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
+from nbkp.config import SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import SyncErrorKind
 from nbkp.snapshotengine.errors import SnapshotOp
@@ -55,14 +56,14 @@ class TestShowOutput:
             format_human_show_results,
             [
                 ShowResult(
-                    sync_slug="ok-sync",
+                    sync_slug=SyncSlug("ok-sync"),
                     snapshot_mode="hard-link",
                     snapshots=(_SNAP,),
                     latest=_SNAP,
                     max_snapshots=3,
                 ),
                 ShowResult(
-                    sync_slug="off-sync",
+                    sync_slug=SyncSlug("off-sync"),
                     snapshot_mode="none",
                     snapshots=(),
                     latest=None,
@@ -70,7 +71,7 @@ class TestShowOutput:
                     skip_reason=SnapshotSkipReason.NO_SNAPSHOTS,
                 ),
                 ShowResult(
-                    sync_slug="bad-sync",
+                    sync_slug=SyncSlug("bad-sync"),
                     snapshot_mode="btrfs",
                     snapshots=(),
                     latest=None,
@@ -97,20 +98,20 @@ class TestPruneOutput:
             format_human_prune_results,
             [
                 PruneResult(
-                    sync_slug="ok-sync",
+                    sync_slug=SyncSlug("ok-sync"),
                     deleted=("/dst/snapshots/a", "/dst/snapshots/b"),
                     kept=3,
                     dry_run=True,
                 ),
                 PruneResult(
-                    sync_slug="off-sync",
+                    sync_slug=SyncSlug("off-sync"),
                     deleted=(),
                     kept=0,
                     dry_run=True,
                     skip_reason=SnapshotSkipReason.INACTIVE,
                 ),
                 PruneResult(
-                    sync_slug="bad-sync",
+                    sync_slug=SyncSlug("bad-sync"),
                     deleted=(),
                     kept=0,
                     dry_run=True,
@@ -133,7 +134,7 @@ class TestPruneOutput:
             format_human_prune_results,
             [
                 PruneResult(
-                    sync_slug="bad-sync",
+                    sync_slug=SyncSlug("bad-sync"),
                     deleted=("/dst/snapshots/a",),
                     kept=None,
                     dry_run=False,

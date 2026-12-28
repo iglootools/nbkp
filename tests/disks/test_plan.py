@@ -8,6 +8,7 @@ from nbkp.config import (
     MountConfig,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.plan import (
     MountAction,
@@ -91,22 +92,22 @@ _ABSENT = MountCapabilities(device_present=False)
 class TestMountPlan:
     def test_locked_drive_is_unlocked_then_mounted(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _LOCKED}, mounting=True)
-        assert plan == VolumePlan("enc", (_UNLOCK, _MOUNT))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_UNLOCK, _MOUNT))
 
     def test_unlocked_but_not_mounted_is_only_mounted(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _UNLOCKED_ONLY}, mounting=True)
-        assert plan == VolumePlan("enc", (_MOUNT,))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_MOUNT,))
 
     def test_unencrypted_drive_is_only_mounted(self) -> None:
         state = MountCapabilities(device_present=True, mounted=False)
         config = _config(_volume("plain", encrypted=False))
         [plan] = _plan(config, {"plain": state}, mounting=True)
-        assert plan == VolumePlan("plain", (_MOUNT,))
+        assert plan == VolumePlan(VolumeSlug("plain"), (_MOUNT,))
 
     def test_already_mounted_needs_nothing(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _MOUNTED}, mounting=True)
         assert plan == VolumePlan(
-            "enc",
+            VolumeSlug("enc"),
             (),
             PlanReason(PlanReasonKind.ALREADY_MOUNTED, mounted_at="/mnt/enc"),
         )
@@ -114,7 +115,7 @@ class TestMountPlan:
     def test_absent_drive_needs_nothing(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _ABSENT}, mounting=True)
         assert plan == VolumePlan(
-            "enc",
+            VolumeSlug("enc"),
             (),
             PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT),
         )
@@ -124,7 +125,7 @@ class TestMountPlan:
         config = _config(LocalVolume(slug="docs", mount=mount))
         [plan] = _plan(config, {"docs": _ABSENT}, mounting=True)
         assert plan == VolumePlan(
-            "docs",
+            VolumeSlug("docs"),
             (),
             PlanReason(PlanReasonKind.IMAGE_NOT_FOUND),
         )
@@ -132,7 +133,7 @@ class TestMountPlan:
     def test_detached_image_is_attached_first(self) -> None:
         state = _LOCKED.model_copy(update={"attached": False})
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
-        assert plan == VolumePlan("enc", (_ATTACH, _UNLOCK, _MOUNT))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_ATTACH, _UNLOCK, _MOUNT))
 
     def test_image_without_the_configured_uuid_cannot_be_mounted(self) -> None:
         state = _LOCKED.model_copy(
@@ -142,7 +143,11 @@ class TestMountPlan:
             },
         )
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
-        assert plan == VolumePlan("enc", (), PlanReason(PlanReasonKind.IMAGE_MISMATCH))
+        assert plan == VolumePlan(
+            VolumeSlug("enc"),
+            (),
+            PlanReason(PlanReasonKind.IMAGE_MISMATCH),
+        )
 
     def test_encrypted_volume_without_a_passphrase_id_cannot_be_mounted(self) -> None:
         state = _LOCKED.model_copy(
@@ -151,33 +156,37 @@ class TestMountPlan:
         config = _config(_volume("enc", encrypted=False))
         [plan] = _plan(config, {"enc": state}, mounting=True)
         reason = PlanReason(PlanReasonKind.PASSPHRASE_ID_MISSING)
-        assert plan == VolumePlan("enc", (), reason)
+        assert plan == VolumePlan(VolumeSlug("enc"), (), reason)
 
 
 class TestUmountPlan:
     def test_attached_image_is_detached_last(self) -> None:
         state = _MOUNTED.model_copy(update={"attached": True})
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=False)
-        assert plan == VolumePlan("enc", (_UNMOUNT, _LOCK, _DETACH))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_UNMOUNT, _LOCK, _DETACH))
 
     def test_mounted_drive_is_unmounted_then_locked(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _MOUNTED}, mounting=False)
-        assert plan == VolumePlan("enc", (_UNMOUNT, _LOCK))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_UNMOUNT, _LOCK))
 
     def test_unlocked_but_not_mounted_is_only_locked(self) -> None:
         config = _config(_volume("enc"))
         [plan] = _plan(config, {"enc": _UNLOCKED_ONLY}, mounting=False)
-        assert plan == VolumePlan("enc", (_LOCK,))
+        assert plan == VolumePlan(VolumeSlug("enc"), (_LOCK,))
 
     def test_unencrypted_mounted_drive_is_only_unmounted(self) -> None:
         state = MountCapabilities(device_present=True, mounted=True)
         config = _config(_volume("plain", encrypted=False))
         [plan] = _plan(config, {"plain": state}, mounting=False)
-        assert plan == VolumePlan("plain", (_UNMOUNT,))
+        assert plan == VolumePlan(VolumeSlug("plain"), (_UNMOUNT,))
 
     def test_locked_drive_needs_nothing(self) -> None:
         [plan] = _plan(_config(_volume("enc")), {"enc": _LOCKED}, mounting=False)
-        assert plan == VolumePlan("enc", (), PlanReason(PlanReasonKind.NOT_MOUNTED))
+        assert plan == VolumePlan(
+            VolumeSlug("enc"),
+            (),
+            PlanReason(PlanReasonKind.NOT_MOUNTED),
+        )
 
 
 class TestPlanLifecycle:
@@ -201,7 +210,7 @@ class TestPlanLifecycle:
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=False)
 
         assert plan == VolumePlan(
-            "enc",
+            VolumeSlug("enc"),
             (),
             PlanReason(PlanReasonKind.STATE_UNKNOWN),
         )
@@ -212,7 +221,7 @@ class TestPlanLifecycle:
         [plan] = _plan(_config(_volume("enc")), {"enc": state}, mounting=True)
 
         assert plan == VolumePlan(
-            "enc",
+            VolumeSlug("enc"),
             (),
             PlanReason(PlanReasonKind.STATE_UNKNOWN),
         )
@@ -225,7 +234,7 @@ class TestPlanLifecycle:
         [plan] = _plan(_config(_volume("enc")), states, mounting=False)
 
         assert plan == VolumePlan(
-            "enc",
+            VolumeSlug("enc"),
             (),
             PlanReason(PlanReasonKind.TOOL_NOT_INSTALLED, tool="lsblk"),
         )
@@ -248,7 +257,7 @@ class TestPlanLifecycle:
         # Probing an unselected volume would raise KeyError.
         states: dict[str, MountCapabilities | Exception] = {"second": _LOCKED}
 
-        plans = _plan(config, states, mounting=True, names=["second"])
+        plans = _plan(config, states, mounting=True, names=[VolumeSlug("second")])
 
         assert [p.volume_slug for p in plans] == ["second"]
 
@@ -325,7 +334,12 @@ class TestSharedImage:
 
     def test_stays_attached_for_a_volume_left_mounted(self) -> None:
         states = {s: self._mounted(s, attached=True) for s in ("one", "two")}
-        [plan] = _plan(self._config(), dict(states), mounting=False, names=["one"])
+        [plan] = _plan(
+            self._config(),
+            dict(states),
+            mounting=False,
+            names=[VolumeSlug("one")],
+        )
         assert plan.actions == (_UNMOUNT,)
 
 
@@ -366,5 +380,10 @@ class TestSharedContainer:
 
     def test_stays_unlocked_for_a_volume_left_mounted(self) -> None:
         states = {slug: self._mounted(slug) for slug in ("one", "two")}
-        [plan] = _plan(self._config(), dict(states), mounting=False, names=["one"])
+        [plan] = _plan(
+            self._config(),
+            dict(states),
+            mounting=False,
+            names=[VolumeSlug("one")],
+        )
         assert plan.actions == (_UNMOUNT,)

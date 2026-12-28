@@ -14,6 +14,9 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
@@ -91,7 +94,7 @@ def _btrfs_mount_issues_statuses(
     # + missing snapshots dir (Layer 3)
     nas = volume_status(
         config,
-        "nas-backup",
+        VolumeSlug("nas-backup"),
         _NAS_BTRFS_MOUNT_SSH,
         healthy_caps(btrfs=True),
     )
@@ -100,10 +103,10 @@ def _btrfs_mount_issues_statuses(
             broken_destination(
                 config,
                 shared,
-                "btrfs-mount-issues",
+                SyncSlug("btrfs-mount-issues"),
                 nas,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-btrfs-mount",
+                    endpoint_slug=SyncEndpointSlug("dst-btrfs-mount"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=StagingDiagnostics(
@@ -145,7 +148,7 @@ def _hardlink_issues_statuses(
     # (Layer 3)
     usb5 = volume_status(
         config,
-        "usb-5",
+        VolumeSlug("usb-5"),
         LOCALHOST_SSH_STATUS,
         healthy_caps(hardlinks=False),
     )
@@ -154,10 +157,10 @@ def _hardlink_issues_statuses(
             broken_destination(
                 config,
                 shared,
-                "hardlink-issues",
+                SyncSlug("hardlink-issues"),
                 usb5,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-hardlink",
+                    endpoint_slug=SyncEndpointSlug("dst-hardlink"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     snapshot_dirs=SnapshotDirsDiagnostics(exists=False),
@@ -194,13 +197,13 @@ def _reflink_issues_statuses(
     # staging/ on another that supports reflinks (Layer 3)
     ext4 = volume_status(
         config,
-        "usb-ext4",
+        VolumeSlug("usb-ext4"),
         LOCALHOST_SSH_STATUS,
         healthy_caps(),
     )
     xfs = volume_status(
         config,
-        "usb-xfs",
+        VolumeSlug("usb-xfs"),
         LOCALHOST_SSH_STATUS,
         healthy_caps(reflinks=True),
     )
@@ -209,10 +212,10 @@ def _reflink_issues_statuses(
             broken_destination(
                 config,
                 shared,
-                "reflink-unsupported",
+                SyncSlug("reflink-unsupported"),
                 ext4,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-reflink-ext4",
+                    endpoint_slug=SyncEndpointSlug("dst-reflink-ext4"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
@@ -223,10 +226,10 @@ def _reflink_issues_statuses(
             broken_destination(
                 config,
                 shared,
-                "reflink-staging-missing",
+                SyncSlug("reflink-staging-missing"),
                 xfs,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-reflink-xfs",
+                    endpoint_slug=SyncEndpointSlug("dst-reflink-xfs"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=StagingDiagnostics(exists=False),
@@ -278,13 +281,13 @@ def _zfs_issues_statuses(
     # snapshots/ that are ordinary directories, and a dataset with wrong settings
     nas = volume_status(
         config,
-        "nas-tank",
+        VolumeSlug("nas-tank"),
         nas_status(BTRFS_HOST_TOOLS, engines=("zfs",)),
         healthy_caps(),
     )
     tank = volume_status(
         config,
-        "tank",
+        VolumeSlug("tank"),
         localhost_status(host_tools=ZFS_HOST_TOOLS, needs=_ZFS_NEEDS),
         healthy_caps(),
     )
@@ -292,18 +295,21 @@ def _zfs_issues_statuses(
         syncs=(
             SyncStatus(
                 slug="zfs-missing",
-                config=config.syncs["zfs-missing"],
+                config=config.syncs[SyncSlug("zfs-missing")],
                 source_endpoint_status=shared.laptop_src_inactive,
-                destination_endpoint_status=inactive_dst_ep_status("dst-zfs-nas", nas),
+                destination_endpoint_status=inactive_dst_ep_status(
+                    SyncEndpointSlug("dst-zfs-nas"),
+                    nas,
+                ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),
             ),
             broken_destination(
                 config,
                 shared,
-                "zfs-not-a-dataset",
+                SyncSlug("zfs-not-a-dataset"),
                 tank,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-zfs-plain",
+                    endpoint_slug=SyncEndpointSlug("dst-zfs-plain"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=_ZFS_STAGING,
@@ -322,10 +328,10 @@ def _zfs_issues_statuses(
             broken_destination(
                 config,
                 shared,
-                "zfs-dataset-settings",
+                SyncSlug("zfs-dataset-settings"),
                 tank,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-zfs-settings",
+                    endpoint_slug=SyncEndpointSlug("dst-zfs-settings"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=_ZFS_STAGING,
@@ -389,12 +395,12 @@ def _source_latest_missing_statuses(
         syncs=(
             SyncStatus(
                 slug="source-latest-missing",
-                config=config.syncs["source-latest-missing"],
+                config=config.syncs[SyncSlug("source-latest-missing")],
                 source_endpoint_status=SourceEndpointStatus(
-                    endpoint_slug="usb-btrfs-src",
+                    endpoint_slug=SyncEndpointSlug("usb-btrfs-src"),
                     volume_status=shared.usb_drive,
                     diagnostics=SourceEndpointDiagnostics(
-                        endpoint_slug="usb-btrfs-src",
+                        endpoint_slug=SyncEndpointSlug("usb-btrfs-src"),
                         sentinel_exists=True,
                         snapshot_dirs=SnapshotDirsDiagnostics(exists=False),
                         latest=LatestSymlinkState(exists=False),
@@ -405,7 +411,7 @@ def _source_latest_missing_statuses(
                     ],
                 ),
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-src-latest",
+                    SyncEndpointSlug("dst-src-latest"),
                     shared.nas_unreachable,
                 ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),
@@ -443,13 +449,13 @@ def _dry_run_pending_statuses(
 ) -> ScenarioStatuses:
     upstream = SyncStatus(
         slug="dry-run-upstream",
-        config=config.syncs["dry-run-upstream"],
+        config=config.syncs[SyncSlug("dry-run-upstream")],
         source_endpoint_status=shared.laptop_src_inactive,
         destination_endpoint_status=active_dst_ep_status(
-            "hl-stage",
+            SyncEndpointSlug("hl-stage"),
             shared.usb_drive,
             diagnostics=DestinationEndpointDiagnostics(
-                endpoint_slug="hl-stage",
+                endpoint_slug=SyncEndpointSlug("hl-stage"),
                 sentinel_exists=True,
                 endpoint_writable=True,
                 snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
@@ -462,12 +468,12 @@ def _dry_run_pending_statuses(
     # upstream sync takes no snapshot, so hl-stage's latest stays /dev/null.
     pending = SyncStatus(
         slug="dry-run-pending",
-        config=config.syncs["dry-run-pending"],
+        config=config.syncs[SyncSlug("dry-run-pending")],
         source_endpoint_status=SourceEndpointStatus(
-            endpoint_slug="hl-stage",
+            endpoint_slug=SyncEndpointSlug("hl-stage"),
             volume_status=shared.usb_drive,
             diagnostics=SourceEndpointDiagnostics(
-                endpoint_slug="hl-stage",
+                endpoint_slug=SyncEndpointSlug("hl-stage"),
                 sentinel_exists=True,
                 snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
                 latest=_LATEST_DEVNULL,
@@ -475,7 +481,7 @@ def _dry_run_pending_statuses(
             errors=[],
         ),
         destination_endpoint_status=active_dst_ep_status(
-            "dst-dry-run-pending",
+            SyncEndpointSlug("dst-dry-run-pending"),
             shared.nas_reachable,
         ),
         errors=[SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING],
@@ -508,16 +514,21 @@ def _dst_latest_missing_statuses(
     config: Config,
     shared: SharedStatuses,
 ) -> ScenarioStatuses:
-    usb10 = volume_status(config, "usb-10", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb10 = volume_status(
+        config,
+        VolumeSlug("usb-10"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             broken_destination(
                 config,
                 shared,
-                "dst-latest-missing",
+                SyncSlug("dst-latest-missing"),
                 usb10,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-latest-missing",
+                    endpoint_slug=SyncEndpointSlug("dst-latest-missing"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
@@ -541,16 +552,21 @@ def _dst_latest_invalid_statuses(
     config: Config,
     shared: SharedStatuses,
 ) -> ScenarioStatuses:
-    usb11 = volume_status(config, "usb-11", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb11 = volume_status(
+        config,
+        VolumeSlug("usb-11"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             broken_destination(
                 config,
                 shared,
-                "dst-latest-invalid",
+                SyncSlug("dst-latest-invalid"),
                 usb11,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-latest-invalid",
+                    endpoint_slug=SyncEndpointSlug("dst-latest-invalid"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
@@ -578,7 +594,7 @@ def _latest_unreadable_statuses(
     # target could not be read.
     usb_latest = volume_status(
         config,
-        "usb-latest-unreadable",
+        VolumeSlug("usb-latest-unreadable"),
         LOCALHOST_SSH_STATUS,
         healthy_caps(),
     )
@@ -587,18 +603,18 @@ def _latest_unreadable_statuses(
         syncs=(
             SyncStatus(
                 slug="latest-unreadable",
-                config=config.syncs["latest-unreadable"],
+                config=config.syncs[SyncSlug("latest-unreadable")],
                 source_endpoint_status=_snapshot_source_status(
                     shared,
-                    "src-latest-unreadable",
+                    SyncEndpointSlug("src-latest-unreadable"),
                     _LATEST_UNREADABLE,
                     [SourceEndpointErrorKind.LATEST_SYMLINK_UNREADABLE],
                 ),
                 destination_endpoint_status=DestinationEndpointStatus(
-                    endpoint_slug="dst-latest-unreadable",
+                    endpoint_slug=SyncEndpointSlug("dst-latest-unreadable"),
                     volume_status=usb_latest,
                     diagnostics=DestinationEndpointDiagnostics(
-                        endpoint_slug="dst-latest-unreadable",
+                        endpoint_slug=SyncEndpointSlug("dst-latest-unreadable"),
                         sentinel_exists=True,
                         endpoint_writable=True,
                         snapshot_dirs=_HEALTHY_SNAPSHOT_DIRS,
@@ -636,20 +652,25 @@ def _src_latest_invalid_statuses(
     shared: SharedStatuses,
 ) -> ScenarioStatuses:
     # SourceEndpointErrorKind.LATEST_SYMLINK_INVALID on a source with no upstream
-    usb13 = volume_status(config, "usb-13", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb13 = volume_status(
+        config,
+        VolumeSlug("usb-13"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             SyncStatus(
                 slug="src-latest-invalid",
-                config=config.syncs["src-latest-invalid"],
+                config=config.syncs[SyncSlug("src-latest-invalid")],
                 source_endpoint_status=_snapshot_source_status(
                     shared,
-                    "src-latest-invalid",
+                    SyncEndpointSlug("src-latest-invalid"),
                     _LATEST_DANGLING,
                     [SourceEndpointErrorKind.LATEST_SYMLINK_INVALID],
                 ),
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-src-latest-invalid",
+                    SyncEndpointSlug("dst-src-latest-invalid"),
                     usb13,
                 ),
                 errors=[SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
@@ -681,20 +702,25 @@ def _src_devnull_no_upstream_statuses(
 ) -> ScenarioStatuses:
     # SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM (Layer 4): the source's
     # latest → /dev/null, and no upstream sync will ever replace it.
-    usb12 = volume_status(config, "usb-12", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb12 = volume_status(
+        config,
+        VolumeSlug("usb-12"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             SyncStatus(
                 slug="src-devnull-no-upstream",
-                config=config.syncs["src-devnull-no-upstream"],
+                config=config.syncs[SyncSlug("src-devnull-no-upstream")],
                 source_endpoint_status=_snapshot_source_status(
                     shared,
-                    "src-devnull-no-upstream",
+                    SyncEndpointSlug("src-devnull-no-upstream"),
                     _LATEST_DEVNULL,
                     [],
                 ),
                 destination_endpoint_status=active_dst_ep_status(
-                    "dst-devnull-no-upstream",
+                    SyncEndpointSlug("dst-devnull-no-upstream"),
                     usb12,
                 ),
                 errors=[SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM],
@@ -727,7 +753,7 @@ def _fs_type_unknown_statuses(
     # `stat -f` failed: DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN (Layer 3)
     usb15 = volume_status(
         config,
-        "usb-15",
+        VolumeSlug("usb-15"),
         LOCALHOST_SSH_STATUS_BTRFS,
         healthy_caps(btrfs=None),
     )
@@ -736,16 +762,16 @@ def _fs_type_unknown_statuses(
         syncs=(
             SyncStatus(
                 slug="fs-type-unknown",
-                config=config.syncs["fs-type-unknown"],
+                config=config.syncs[SyncSlug("fs-type-unknown")],
                 source_endpoint_status=active_src_ep_status(
                     LAPTOP_SRC,
                     shared.laptop_active,
                 ),
                 destination_endpoint_status=DestinationEndpointStatus(
-                    endpoint_slug="dst-fs-unknown",
+                    endpoint_slug=SyncEndpointSlug("dst-fs-unknown"),
                     volume_status=usb15,
                     diagnostics=DestinationEndpointDiagnostics(
-                        endpoint_slug="dst-fs-unknown",
+                        endpoint_slug=SyncEndpointSlug("dst-fs-unknown"),
                         sentinel_exists=True,
                         endpoint_writable=True,
                     ),
@@ -782,7 +808,7 @@ def _latest_snapshot_writable_statuses(
     # active endpoint, so the sync stays active.
     usb16 = volume_status(
         config,
-        "usb-16",
+        VolumeSlug("usb-16"),
         LOCALHOST_SSH_STATUS_BTRFS,
         healthy_caps(btrfs=True),
     )
@@ -791,16 +817,16 @@ def _latest_snapshot_writable_statuses(
         syncs=(
             SyncStatus(
                 slug="latest-snapshot-writable",
-                config=config.syncs["latest-snapshot-writable"],
+                config=config.syncs[SyncSlug("latest-snapshot-writable")],
                 source_endpoint_status=active_src_ep_status(
                     LAPTOP_SRC,
                     shared.laptop_active,
                 ),
                 destination_endpoint_status=DestinationEndpointStatus(
-                    endpoint_slug="dst-latest-writable",
+                    endpoint_slug=SyncEndpointSlug("dst-latest-writable"),
                     volume_status=usb16,
                     diagnostics=DestinationEndpointDiagnostics(
-                        endpoint_slug="dst-latest-writable",
+                        endpoint_slug=SyncEndpointSlug("dst-latest-writable"),
                         sentinel_exists=True,
                         endpoint_writable=True,
                         staging=StagingDiagnostics(

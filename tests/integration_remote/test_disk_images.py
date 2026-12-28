@@ -19,6 +19,7 @@ from nbkp.config import (
     SshEndpoint,
     UdisksMountConfig,
     UmountPolicy,
+    VolumeSlug,
 )
 from nbkp.disks.check import DriveCheckKind
 from nbkp.disks.mounting import mount_volumes, umount_volumes
@@ -234,7 +235,7 @@ class TestFailures:
             encrypted.resolved,
             lambda _: "wrong",
         ) as (_, observations):
-            reason = observations["docs"].mount_failure_reason
+            reason = observations[VolumeSlug("docs")].mount_failure_reason
             assert reason is MountFailureKind.UNLOCK_FAILED
         assert encrypted.state() == (False, False, False)
 
@@ -254,7 +255,7 @@ class TestFailures:
         wrong = _volume(image, str(uuid.uuid4()), encrypted=True)
         host = _Host(storage_endpoint, wrong)
         with managed_mount(host.config, host.resolved, _passphrase) as (_, seen):
-            reason = seen["docs"].mount_failure_reason
+            reason = seen[VolumeSlug("docs")].mount_failure_reason
             assert reason is MountFailureKind.IMAGE_MISMATCH
             assert host.state()[0] is True
         assert host.state()[0] is False

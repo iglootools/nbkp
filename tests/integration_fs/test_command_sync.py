@@ -17,6 +17,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.credentials import PromptFn
 from nbkp.policy import Strictness
@@ -136,10 +137,10 @@ def test_a_command_that_fails_fails_the_sync_and_cancels_those_after(
 
     results = _results(_run(config, tmp_path))
 
-    assert results["first"].failure is SyncFailureKind.COMMAND
-    assert results["first"].exit_code == 3
-    assert results["first"].output == "broken\n"
-    assert results["second"].outcome is SyncOutcome.CANCELLED
+    assert results[SyncSlug("first")].failure is SyncFailureKind.COMMAND
+    assert results[SyncSlug("first")].exit_code == 3
+    assert results[SyncSlug("first")].output == "broken\n"
+    assert results[SyncSlug("second")].outcome is SyncOutcome.CANCELLED
 
 
 @pytest.mark.parametrize(
@@ -204,12 +205,12 @@ def test_a_missing_program_blocks_only_the_sync_that_needs_it(
 
     outcome = _run(config, tmp_path)
 
-    status = outcome.pipeline.preflight.sync_statuses["s"]
+    status = outcome.pipeline.preflight.sync_statuses[SyncSlug("s")]
     assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
     assert status.missing_programs == ("nbkp-no-such-tool",)
     results = _results(outcome)
-    assert results["s"].outcome is SyncOutcome.SKIPPED
-    assert results["other"].success
+    assert results[SyncSlug("s")].outcome is SyncOutcome.SKIPPED
+    assert results[SyncSlug("other")].success
 
 
 def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
@@ -224,8 +225,8 @@ def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
     outcome = _run(config, tmp_path)
 
     results = _results(outcome)
-    assert results["fetch"].failure is SyncFailureKind.INACTIVE
-    assert results["copy"].outcome is SyncOutcome.CANCELLED
+    assert results[SyncSlug("fetch")].failure is SyncFailureKind.INACTIVE
+    assert results[SyncSlug("copy")].outcome is SyncOutcome.CANCELLED
     assert not outcome.failed
     assert _run(config, tmp_path, strictness=Strictness.IGNORE_NONE).failed
 
@@ -259,11 +260,11 @@ def test_a_missing_credential_fails_the_run_after_the_other_syncs(
 ) -> None:
     outcome = _run(_login_config(tmp_path, CredentialProvider.ENV), tmp_path)
 
-    status = outcome.pipeline.preflight.sync_statuses["s"]
+    status = outcome.pipeline.preflight.sync_statuses[SyncSlug("s")]
     assert status.errors == [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
     results = _results(outcome)
-    assert results["s"].outcome is SyncOutcome.SKIPPED
-    assert results["other"].success
+    assert results[SyncSlug("s")].outcome is SyncOutcome.SKIPPED
+    assert results[SyncSlug("other")].success
     assert outcome.failed
 
 

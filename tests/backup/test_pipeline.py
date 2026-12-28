@@ -30,7 +30,9 @@ from nbkp.config import (
     LocalVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
@@ -126,8 +128,10 @@ def _infra_broken(status: SyncStatus) -> SyncStatus:
 def _independent_config() -> Config:
     """Build ``a`` (v0 → v1) and ``b`` (v0 → v2), which do not depend on each other."""
     chain = _chain_config()
-    b = rsync_sync(chain, "b").model_copy(update={"source": "ep-v0"})
-    return chain.model_copy(update={"syncs": {"a": rsync_sync(chain, "a"), "b": b}})
+    b = rsync_sync(chain, SyncSlug("b")).model_copy(update={"source": "ep-v0"})
+    return chain.model_copy(
+        update={"syncs": {"a": rsync_sync(chain, SyncSlug("a")), "b": b}},
+    )
 
 
 def _without_tool(status: SyncStatus) -> SyncStatus:
@@ -332,7 +336,7 @@ class TestRunFailed:
         )
 
     def test_a_clean_run_succeeds(self) -> None:
-        ok = UmountResult("enc", success=True)
+        ok = UmountResult(VolumeSlug("enc"), success=True)
         assert not run_failed(self._pipeline(), [ok], Strictness.IGNORE_NONE)
 
     @pytest.mark.parametrize(("aborted", "failed"), [(True, True), (False, True)])
@@ -341,7 +345,7 @@ class TestRunFailed:
         assert run_failed(pipeline, [], Strictness.IGNORE_INACTIVE)
 
     def test_a_volume_left_mounted_fails_a_successful_run(self) -> None:
-        stuck = UmountResult("enc", success=False)
+        stuck = UmountResult(VolumeSlug("enc"), success=False)
         assert run_failed(self._pipeline(), [stuck], Strictness.IGNORE_INACTIVE)
 
 

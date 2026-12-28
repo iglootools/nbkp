@@ -22,6 +22,8 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
 from nbkp.policy import Strictness
@@ -118,7 +120,7 @@ def _seeded_chain(
         max_snapshots=max_snapshots,
     )
     create_seed_sentinels(config)
-    seed_volume(config.volumes["src"])
+    seed_volume(config.volumes[VolumeSlug("src")])
     return config
 
 
@@ -542,7 +544,7 @@ class TestGeneratedScriptExecution:
             update={
                 "syncs": {
                     **chain.syncs,
-                    "step-1": chain.syncs["step-1"].model_copy(
+                    "step-1": chain.syncs[SyncSlug("step-1")].model_copy(
                         update={"enabled": False},
                     ),
                 },

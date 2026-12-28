@@ -36,6 +36,7 @@ from pathlib import Path
 from nbkp.backup.pipeline import check_and_run, fatal_sync_errors
 from nbkp.config import (
     SshEndpoint,
+    SyncSlug,
 )
 from nbkp.disks.session import managed_mount
 from nbkp.policy import Strictness
@@ -159,23 +160,25 @@ class TestChainSync:
             results_by_slug = {r.sync_slug: r for r in pipeline.results}
 
             # step-1 (local->local) has no dependency on step-2
-            assert results_by_slug["step-1"].success is True
+            assert results_by_slug[SyncSlug("step-1")].success is True
 
             # step-2 is skipped because its destination sentinel is missing
-            assert results_by_slug["step-2"].outcome == SyncOutcome.SKIPPED
+            assert results_by_slug[SyncSlug("step-2")].outcome == SyncOutcome.SKIPPED
 
             # step-3 through step-6 are cancelled because they depend
             # transitively on step-2 through the chain
-            assert results_by_slug["step-3"].outcome == SyncOutcome.CANCELLED
-            assert results_by_slug["step-4"].outcome == SyncOutcome.CANCELLED
-            assert results_by_slug["step-5"].outcome == SyncOutcome.CANCELLED
-            assert results_by_slug["step-6"].outcome == SyncOutcome.CANCELLED
+            assert results_by_slug[SyncSlug("step-3")].outcome == SyncOutcome.CANCELLED
+            assert results_by_slug[SyncSlug("step-4")].outcome == SyncOutcome.CANCELLED
+            assert results_by_slug[SyncSlug("step-5")].outcome == SyncOutcome.CANCELLED
+            assert results_by_slug[SyncSlug("step-6")].outcome == SyncOutcome.CANCELLED
 
             # The cancellations stem from an expected-inactive upstream, so
             # under ignore-inactive they do not fail the run.
-            assert results_by_slug["step-2"].failure == SyncFailureKind.INACTIVE
-            assert results_by_slug["step-3"].failure == (
+            assert (
+                results_by_slug[SyncSlug("step-2")].failure == SyncFailureKind.INACTIVE
+            )
+            assert results_by_slug[SyncSlug("step-3")].failure == (
                 SyncFailureKind.UPSTREAM_SKIPPED
             )
-            assert results_by_slug["step-3"].cancelled_by == "step-2"
+            assert results_by_slug[SyncSlug("step-3")].cancelled_by == "step-2"
             assert not pipeline.has_sync_failures

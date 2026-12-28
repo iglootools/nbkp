@@ -23,8 +23,11 @@ from nbkp.config import (
     SnapshotsConfig,
     SshConnectionOptions,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
     SyncsFile,
+    SyncSlug,
+    VolumeSlug,
     find_config_dir,
     load_config,
 )
@@ -332,7 +335,7 @@ class TestLoadConfig:
             """),
         )
         cfg = load_config(str(p))
-        assert cfg.volumes["b"].path == "/b"
+        assert cfg.volumes[VolumeSlug("b")].path == "/b"
 
     def test_not_a_mapping(self, tmp_path: Path) -> None:
         p = write_raw_config(tmp_path, "- item1\n- item2\n")
@@ -504,7 +507,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         assert sync.filters == ["+ *.jpg", "- *.tmp", "H .git"]
 
     def test_filter_merge_normalization(self, tmp_path: Path) -> None:
@@ -533,7 +536,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         assert sync.filters == [
             "merge /etc/nbkp/rules.txt",
             "dir-merge .rsync-filter",
@@ -566,7 +569,7 @@ class TestLoadConfig:
         """),
         )
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         assert sync.filters == [
             "dir-merge .rsync-filter",
             "- .rsync-filter",
@@ -622,7 +625,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         assert sync.rsync_options.default_options_override == [
             "-a",
             "--delete",
@@ -654,7 +657,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         assert sync.rsync_options.default_options_override is None
         assert sync.rsync_options.extra_options == [
             "--bwlimit=1000",
@@ -677,7 +680,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        opts = cfg.ssh_endpoints["slow"].connection_options
+        opts = cfg.ssh_endpoints[SshEndpointSlug("slow")].connection_options
         assert opts.connect_timeout == 30
         assert opts.strict_host_key_checking is False
         assert opts.known_hosts_file == "/dev/null"
@@ -696,7 +699,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        opts = cfg.ssh_endpoints["keepalive"].connection_options
+        opts = cfg.ssh_endpoints[SshEndpointSlug("keepalive")].connection_options
         assert opts.server_alive_interval == 60
 
     def test_connection_options_channel_timeout(self, tmp_path: Path) -> None:
@@ -713,7 +716,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        opts = cfg.ssh_endpoints["ch-timeout"].connection_options
+        opts = cfg.ssh_endpoints[SshEndpointSlug("ch-timeout")].connection_options
         assert opts.channel_timeout == 30.0
 
     def test_connection_options_disabled_algorithms(self, tmp_path: Path) -> None:
@@ -732,7 +735,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        opts = cfg.ssh_endpoints["restricted"].connection_options
+        opts = cfg.ssh_endpoints[SshEndpointSlug("restricted")].connection_options
         assert opts.disabled_algorithms == {
             "ciphers": ["aes128-cbc"],
         }
@@ -753,8 +756,8 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        assert cfg.ssh_endpoints["target"].proxy_jump == "bastion"
-        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
+        assert cfg.ssh_endpoints[SshEndpointSlug("target")].proxy_jump == "bastion"
+        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints[SshEndpointSlug("target")])
         assert len(chain) == 1
         assert chain[0].host == "bastion.example.com"
 
@@ -816,7 +819,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
+        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints[SshEndpointSlug("target")])
         assert len(chain) == 2
         assert chain[0].host == "bastion1.example.com"
         assert chain[1].host == "bastion2.example.com"
@@ -837,7 +840,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["target"])
+        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints[SshEndpointSlug("target")])
         assert len(chain) == 1
         assert chain[0].host == "bastion.example.com"
 
@@ -939,7 +942,7 @@ class TestLoadConfig:
             ),
         )
         cfg = load_config(str(p))
-        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["child"])
+        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints[SshEndpointSlug("child")])
         assert len(chain) == 2
         assert chain[0].host == "bastion2.example.com"
         assert chain[1].host == "bastion3.example.com"
@@ -966,7 +969,7 @@ class TestLoadConfig:
                 },
             },
         )
-        child = cfg.ssh_endpoints["child"]
+        child = cfg.ssh_endpoints[SshEndpointSlug("child")]
         assert [ep.host for ep in resolve_proxy_chain(cfg, child)] == [
             "jump2.example.com",
         ]
@@ -1000,7 +1003,9 @@ class TestLoadConfig:
                 },
             ),
         )
-        options = load_config(p).ssh_endpoints["nas-wan"].connection_options
+        options = (
+            load_config(p).ssh_endpoints[SshEndpointSlug("nas-wan")].connection_options
+        )
         assert options == SshConnectionOptions(
             known_hosts_file="/etc/nbkp/kh",
             strict_host_key_checking=False,
@@ -1043,7 +1048,7 @@ class TestLoadConfig:
             ),
         )
         cfg = load_config(str(p))
-        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints["child"])
+        chain = resolve_proxy_chain(cfg, cfg.ssh_endpoints[SshEndpointSlug("child")])
         assert len(chain) == 1
         assert chain[0].host == "bastion3.example.com"
 
@@ -1122,7 +1127,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.snapshot_mode == "hard-link"
         assert dst_ep.max_snapshots == 10
@@ -1151,7 +1156,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.snapshot_mode == "hard-link"
         assert dst_ep.max_snapshots is None
@@ -1255,7 +1260,7 @@ class TestLoadConfig:
             ),
         )
         cfg = load_config(str(p))
-        assert cfg.ssh_endpoints["child"].location_list == [
+        assert cfg.ssh_endpoints[SshEndpointSlug("child")].location_list == [
             "home",
             "travel",
         ]
@@ -1283,7 +1288,7 @@ class TestLoadConfig:
             ),
         )
         cfg = load_config(str(p))
-        assert cfg.ssh_endpoints["child"].location_list == [
+        assert cfg.ssh_endpoints[SshEndpointSlug("child")].location_list == [
             "office",
         ]
 
@@ -1311,7 +1316,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         src_ep = cfg.source_endpoint(sync)
         dst_ep = cfg.destination_endpoint(sync)
         assert src_ep.snapshot_mode == "btrfs"
@@ -1341,7 +1346,7 @@ class TestLoadConfig:
         )
         p = write_config(tmp_path, config)
         cfg = load_config(str(p))
-        sync = rsync_sync(cfg, "s")
+        sync = rsync_sync(cfg, SyncSlug("s"))
         src_ep = cfg.source_endpoint(sync)
         assert src_ep.snapshot_mode == "hard-link"
 
@@ -1600,7 +1605,9 @@ class TestLoadConfig:
             },
         )
         p = write_config(tmp_path, config)
-        assert load_config(str(p)).ssh_endpoints["target"].proxy_jump_chain == [
+        assert load_config(str(p)).ssh_endpoints[
+            SshEndpointSlug("target")
+        ].proxy_jump_chain == [
             "b1",
             "b2",
         ]
@@ -1633,7 +1640,7 @@ class TestLoadConfig:
                 },
             ),
         )
-        endpoint = load_config(str(p)).ssh_endpoints["a"]
+        endpoint = load_config(str(p)).ssh_endpoints[SshEndpointSlug("a")]
         assert (endpoint.slug, endpoint.host) == ("a", "h.example.com")
 
     @pytest.mark.parametrize("extends", [["base"], {"x": 1}])
@@ -2015,7 +2022,7 @@ class TestSlugs:
                 path: /mnt/a
         """),
         )
-        assert load_config(p).volumes["a"].slug == "a"
+        assert load_config(p).volumes[VolumeSlug("a")].slug == "a"
 
 
 class TestShippedExamples:

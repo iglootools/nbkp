@@ -19,6 +19,7 @@ from nbkp.config import (
     UdisksMountConfig,
     UmountPolicy,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
@@ -127,7 +128,7 @@ def _back_up(drive: _Drive, config: Config) -> list[UmountResult]:
         on_umount_end=lambda _, result: ends.append(result),
     ) as (mounted, _):
         paths = {slug: volume.path for slug, volume in mounted.volumes.items()}
-        volume = config.volumes["secret"]
+        volume = config.volumes[VolumeSlug("secret")]
         assert isinstance(volume, RemoteVolume)
         assert None not in paths.values(), udisks_diagnostics(drive.endpoint, volume)
         assert len(set(paths.values())) == len(paths)
@@ -178,25 +179,30 @@ class TestImage:
             assert result.success, mount_failure_detail(result)
         assert _state(config) == _OPEN
 
-        [end] = umount_volumes(config, resolved, names=["plain"])
+        [end] = umount_volumes(config, resolved, names=[VolumeSlug("plain")])
 
         assert end.kept is KeepReason.IMAGE_IN_USE, umount_failure_detail(end)
         assert _state(config) == {**_OPEN, "plain": (True, None, False)}
-        [end] = umount_volumes(config, resolved, names=["secret"])
+        [end] = umount_volumes(config, resolved, names=[VolumeSlug("secret")])
         assert end.kept is None, umount_failure_detail(end)
         assert _state(config) == _CLOSED
 
     def test_a_uuid_that_no_partition_has(self, drive: _Drive) -> None:
         wrong = replace(drive, plain_uuid=str(uuid.uuid4())).config()
         resolved = resolve_all_endpoints(wrong)
-        with managed_mount(wrong, resolved, _passphrase, names=["plain"]) as (_, seen):
-            reason = seen["plain"].mount_failure_reason
+        with managed_mount(
+            wrong,
+            resolved,
+            _passphrase,
+            names=[VolumeSlug("plain")],
+        ) as (_, seen):
+            reason = seen[VolumeSlug("plain")].mount_failure_reason
         assert reason is MountFailureKind.IMAGE_MISMATCH
         assert _state(drive.config()) == _CLOSED
 
 
 def test_both_volumes_of_a_drive_are_left_locked(drive: _Drive) -> None:
-    volume = drive.config().volumes["plain"]
+    volume = drive.config().volumes[VolumeSlug("plain")]
     attached = attach_image(
         volume,
         drive.path,

@@ -12,7 +12,9 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
+    SshEndpointSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks import MountCapabilities
 from nbkp.mountengine.results import MountFailureKind
@@ -79,7 +81,7 @@ def _encrypted_vol() -> LocalVolume:
 
 def _active_ssh_endpoint_status() -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
-        slug="localhost",
+        slug=SshEndpointSlug("localhost"),
         diagnostics=SshEndpointDiagnostics(),
     )
 
@@ -91,7 +93,7 @@ def _volume_errors(
     """Return the errors of the encrypted-path local volume, mounted by *mount*."""
     vol = LocalVolume(slug="v", path="/mnt/encrypted", mount=mount)
     return VolumeStatus.from_diagnostics(
-        "v",
+        VolumeSlug("v"),
         vol,
         _active_ssh_endpoint_status(),
         diag,
@@ -224,7 +226,7 @@ class TestVolumeErrorsMountUpgrades:
         path = "/run/media/backup/usb"
         volume = LocalVolume(slug="usb", path=path, mount=_encrypted_mount())
         status = VolumeStatus.from_diagnostics(
-            "usb",
+            VolumeSlug("usb"),
             volume,
             _active_ssh_endpoint_status(),
             self._diag(has_fstab_entry=False, mounted=True, effective_path=path),
@@ -259,7 +261,7 @@ class TestVolumeStatusFromDiagnostics:
     def test_all_checks_pass_active(self) -> None:
         diag = VolumeDiagnostics(capabilities=_base_caps())
         status = VolumeStatus.from_diagnostics(
-            "encrypted",
+            VolumeSlug("encrypted"),
             _encrypted_vol(),
             _active_ssh_endpoint_status(),
             diag,
@@ -276,7 +278,7 @@ class TestVolumeStatusFromDiagnostics:
         )
         diag = VolumeDiagnostics(capabilities=caps)
         status = VolumeStatus.from_diagnostics(
-            "encrypted",
+            VolumeSlug("encrypted"),
             _encrypted_vol(),
             _active_ssh_endpoint_status(),
             diag,
@@ -289,7 +291,7 @@ class TestVolumeStatusFromDiagnostics:
         vol = LocalVolume(slug="plain", path="/mnt/plain")
         diag = VolumeDiagnostics(capabilities=caps)
         status = VolumeStatus.from_diagnostics(
-            "plain",
+            VolumeSlug("plain"),
             vol,
             _active_ssh_endpoint_status(),
             diag,
@@ -300,7 +302,7 @@ class TestVolumeStatusFromDiagnostics:
         caps = _base_caps(sentinel_exists=False, device_present=False, mounted=None)
         diag = VolumeDiagnostics(capabilities=caps)
         status = VolumeStatus.from_diagnostics(
-            "encrypted",
+            VolumeSlug("encrypted"),
             _encrypted_vol(),
             _active_ssh_endpoint_status(),
             diag,

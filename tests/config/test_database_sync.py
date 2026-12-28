@@ -5,7 +5,7 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind
+from nbkp.config import Config, ConfigValidationErrorKind, SyncSlug
 from nbkp.config.output import format_validation_problem
 
 
@@ -51,7 +51,7 @@ def test_it_dumps_a_server_or_files(
     credential_ids: tuple[str, ...],
 ) -> None:
     config = Config.model_validate(_raw(sync))
-    assert config.credential_ids_of(config.syncs["s"]) == credential_ids
+    assert config.credential_ids_of(config.syncs[SyncSlug("s")]) == credential_ids
 
 
 @pytest.mark.parametrize(
@@ -94,4 +94,4 @@ def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
 def test_hard_link_snapshots_are_accepted() -> None:
     """Each dump is a new file, renamed into place: nothing is edited."""
     raw = _raw({"service": "db"}, snapshots={"engine": "hard-link"})
-    assert Config.model_validate(raw).syncs["s"].destination == "dumps"
+    assert Config.model_validate(raw).syncs[SyncSlug("s")].destination == "dumps"

@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from nbkp.config import Config, RsyncSyncConfig
+from nbkp.config import Config, RsyncSyncConfig, VolumeSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.btrfs.engine import (
@@ -96,7 +96,7 @@ def run_test_deletes_subvolume(env: BtrfsEnv) -> None:
     )
     assert env.check_exists(snapshot_path)
 
-    dst_vol = env.config.volumes["dst"]
+    dst_vol = env.config.volumes[VolumeSlug("dst")]
     delete_snapshot(snapshot_path, dst_vol, env.resolved)
 
     assert not env.check_exists(snapshot_path)

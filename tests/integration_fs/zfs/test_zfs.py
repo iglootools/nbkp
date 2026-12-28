@@ -11,7 +11,7 @@ import pytest
 
 from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config
+from nbkp.config import Config, SyncSlug
 from nbkp.fsprotocol import SNAPSHOTS_DIR
 from nbkp.policy import Strictness
 from nbkp.preflight import DestinationEndpointErrorKind
@@ -136,7 +136,7 @@ def test_a_wrong_setup_is_refused(
     break_it(zfs_pool, zfs_destination)
 
     status = check_sync(
-        config.syncs["backup"],
+        config.syncs[SyncSlug("backup")],
         config,
         resolved_endpoints={},
         platform=sys.platform,

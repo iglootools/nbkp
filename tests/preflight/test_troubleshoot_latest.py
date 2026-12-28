@@ -12,6 +12,7 @@ snapshot is listed while *gathering* facts (on a fake host here).
 import paramiko
 
 from nbkp.cliwiring.invocation import Invocation
+from nbkp.config import SyncEndpointSlug, SyncSlug
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     RemediationFacts,
@@ -38,7 +39,7 @@ def _issues(
     status = sync_status(
         config,
         local_vol_statuses(config),
-        "btrfs-sync",
+        SyncSlug("btrfs-sync"),
         dst_ep_errors=dst_ep_errors,
         src_ep_errors=src_ep_errors,
     )
@@ -69,13 +70,13 @@ def _remediation(
 
 class TestLatestFixRendering:
     def test_points_latest_at_the_newest_snapshot(self) -> None:
-        facts = RemediationFacts(newest_snapshots={"ep-dst": _NEW})
+        facts = RemediationFacts(newest_snapshots={SyncEndpointSlug("ep-dst"): _NEW})
         out = _remediation(_INVALID_DST, facts)
         assert f"ln -sfn snapshots/{_NEW} /mnt/dst/latest" in out
         assert "/dev/null" not in out
 
     def test_keeps_dev_null_when_there_is_no_snapshot(self) -> None:
-        facts = RemediationFacts(newest_snapshots={"ep-dst": None})
+        facts = RemediationFacts(newest_snapshots={SyncEndpointSlug("ep-dst"): None})
         out = _remediation(_INVALID_DST, facts)
         assert "ln -sfn /dev/null /mnt/dst/latest" in out
 
@@ -88,7 +89,7 @@ class TestLatestFixRendering:
         issues = _issues(
             src_ep_errors=[SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND],
         )
-        facts = RemediationFacts(newest_snapshots={"ep-src": _NEW})
+        facts = RemediationFacts(newest_snapshots={SyncEndpointSlug("ep-src"): _NEW})
         out = _remediation(issues, facts)
         assert f"ln -sfn snapshots/{_NEW} /mnt/src/latest" in out
 

@@ -11,8 +11,10 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     RsyncSyncConfig,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.credentials import CredentialError, CredentialErrorKind, CredentialFn
 from nbkp.policy import Strictness
@@ -71,18 +73,18 @@ def _check(
 def test_rsync_is_not_needed_where_only_commands_run(tmp_path: Path) -> None:
     result = _check(tmp_path, _COMMAND, missing={"rsync"})
 
-    assert result.sync_statuses["command"].active
-    assert result.ssh_endpoint_statuses["localhost"].errors == []
+    assert result.sync_statuses[SyncSlug("command")].active
+    assert result.ssh_endpoint_statuses[SshEndpointSlug("localhost")].errors == []
 
 
 def test_a_missing_rsync_blocks_the_rsync_sync_alone(tmp_path: Path) -> None:
     result = _check(tmp_path, _COMMAND, _RSYNC, missing={"rsync"})
 
-    assert result.sync_statuses["command"].active
-    assert result.sync_statuses["rsync"].errors == [
+    assert result.sync_statuses[SyncSlug("command")].active
+    assert result.sync_statuses[SyncSlug("rsync")].errors == [
         SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
     ]
-    assert result.ssh_endpoint_statuses["localhost"].errors == [
+    assert result.ssh_endpoint_statuses[SshEndpointSlug("localhost")].errors == [
         SshEndpointErrorKind.RSYNC_NOT_FOUND,
     ]
 
@@ -90,17 +92,17 @@ def test_a_missing_rsync_blocks_the_rsync_sync_alone(tmp_path: Path) -> None:
 def test_a_missing_program_blocks_the_command_sync_alone(tmp_path: Path) -> None:
     result = _check(tmp_path, _COMMAND, _RSYNC, missing={"helper"})
 
-    status = result.sync_statuses["command"]
+    status = result.sync_statuses[SyncSlug("command")]
     assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
     assert status.missing_programs == ("helper",)
-    assert result.sync_statuses["rsync"].active
+    assert result.sync_statuses[SyncSlug("rsync")].active
 
 
 def test_a_disabled_command_sync_needs_nothing(tmp_path: Path) -> None:
     disabled = _COMMAND.model_copy(update={"enabled": False})
     result = _check(tmp_path, disabled, _RSYNC, missing={"tool", "helper"})
 
-    assert result.sync_statuses["command"].errors == [SyncErrorKind.DISABLED]
+    assert result.sync_statuses[SyncSlug("command")].errors == [SyncErrorKind.DISABLED]
 
 
 def _availability_checks(run: FakeCommandRunner) -> list[list[str]]:
@@ -111,16 +113,16 @@ def test_a_sync_whose_service_does_not_answer_is_inactive(tmp_path: Path) -> Non
     run = FakeCommandRunner().on("sh", "-c", returns=FAILS)
     result = _check(tmp_path, _CHECKED, _RSYNC, run=run)
 
-    status = result.sync_statuses["command"]
+    status = result.sync_statuses[SyncSlug("command")]
     assert status.errors == [SyncErrorKind.SERVICE_UNAVAILABLE]
     assert status.is_expected_inactive()
-    assert result.sync_statuses["rsync"].active
+    assert result.sync_statuses[SyncSlug("rsync")].active
     [check] = _availability_checks(run)
     assert check[-2:] == ["probe", f"{tmp_path}/a"]
 
 
 def test_a_sync_whose_service_answers_is_active(tmp_path: Path) -> None:
-    assert _check(tmp_path, _CHECKED).sync_statuses["command"].active
+    assert _check(tmp_path, _CHECKED).sync_statuses[SyncSlug("command")].active
 
 
 @pytest.mark.parametrize(
@@ -140,7 +142,7 @@ def test_a_sync_that_cannot_run_anyway_is_not_checked(
     result = _check(tmp_path, sync, missing=missing, run=run)
 
     assert _availability_checks(run) == []
-    errors = result.sync_statuses["command"].errors
+    errors = result.sync_statuses[SyncSlug("command")].errors
     assert SyncErrorKind.SERVICE_UNAVAILABLE not in errors
 
 
@@ -158,7 +160,7 @@ def test_a_sync_with_an_absent_endpoint_is_not_checked(tmp_path: Path) -> None:
     )
 
     assert _availability_checks(run) == []
-    assert result.sync_statuses["command"].errors == [
+    assert result.sync_statuses[SyncSlug("command")].errors == [
         SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
     ]
 
@@ -217,7 +219,7 @@ def _check_credentials(config: Config, credential_fn: CredentialFn) -> SyncStatu
         which=local_tools(),
         platform="linux",
     )
-    return result.sync_statuses["command"]
+    return result.sync_statuses[SyncSlug("command")]
 
 
 def test_a_missing_credential_blocks_the_sync_alone(tmp_path: Path) -> None:

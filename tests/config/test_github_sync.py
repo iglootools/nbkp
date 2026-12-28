@@ -5,7 +5,7 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind
+from nbkp.config import Config, ConfigValidationErrorKind, SyncSlug
 from nbkp.config.output import format_validation_problem
 
 
@@ -47,7 +47,7 @@ def _problem(raw: dict[str, Any]) -> tuple[str, str]:
 
 def test_the_credential_is_the_services() -> None:
     config = Config.model_validate(_raw())
-    assert config.credential_ids_of(config.syncs["s"]) == ("t",)
+    assert config.credential_ids_of(config.syncs[SyncSlug("s")]) == ("t",)
 
 
 def test_an_unknown_service_is_refused() -> None:
@@ -80,8 +80,8 @@ def test_the_token_reaches_a_remote_host_only_when_allowed() -> None:
 
 def test_over_ssh_the_token_stays_here() -> None:
     config = Config.model_validate(_raw(volume="there"))
-    assert config.credential_ids_of(config.syncs["s"]) == ("t",)
-    assert config.host_credential_ids_of(config.syncs["s"]) == ()
+    assert config.credential_ids_of(config.syncs[SyncSlug("s")]) == ("t",)
+    assert config.host_credential_ids_of(config.syncs[SyncSlug("s")]) == ()
 
 
 @pytest.mark.parametrize(

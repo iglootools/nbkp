@@ -21,6 +21,7 @@ from nbkp.config import (
     UmountPolicy,
     VeraCryptEncryptionConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
@@ -234,11 +235,11 @@ def test_unmounting_one_leaves_the_other(storage_endpoint: SshEndpoint) -> None:
         (MountAction.UNMOUNT, MountAction.LOCK, MountAction.DETACH),
     ]
 
-    [end] = umount_volumes(config, resolved, names=["part-1"])
+    [end] = umount_volumes(config, resolved, names=[VolumeSlug("part-1")])
 
     assert end.kept is KeepReason.CONTAINER_IN_USE, umount_failure_detail(end)
     assert _state(config) == {"part-1": (True, True, False), "part-2": _MOUNTED}
-    [end] = umount_volumes(config, resolved, names=["part-2"])
+    [end] = umount_volumes(config, resolved, names=[VolumeSlug("part-2")])
     assert end.kept is None, umount_failure_detail(end)
     assert set(_state(config).values()) == {_CLOSED}
 

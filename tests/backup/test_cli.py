@@ -28,6 +28,7 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     SyncEndpoint,
+    VolumeSlug,
 )
 from nbkp.config.testkit import write_config
 from nbkp.disks import UmountResult
@@ -191,7 +192,7 @@ class TestRunJson:
             sample_all_active_sync_statuses(config, vol_s),
             [_ok("photos-to-nas")],
         )
-        umounts = [UmountResult("plain", success=True), LOCK_FAILED]
+        umounts = [UmountResult(VolumeSlug("plain"), success=True), LOCK_FAILED]
 
         data = _as_json(run_json(pipeline, None, umounts, dry_run=False), capsys)
 

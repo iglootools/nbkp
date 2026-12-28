@@ -17,6 +17,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoint
@@ -144,7 +145,7 @@ class TestListSnapshotsRemoteSpaces:
             "2024-01-15T12:00:00.000Z",
         ]
         assert runner.commands == [["ls", "/my backup/my data/snapshots"]]
-        assert runner.calls[0].volume == config.volumes["dst"]
+        assert runner.calls[0].volume == config.volumes[VolumeSlug("dst")]
 
 
 class TestListSnapshotsLocal:

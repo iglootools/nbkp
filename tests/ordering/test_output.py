@@ -15,6 +15,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.config.testkit import write_config
 from nbkp.ordering.output import (
@@ -102,7 +103,9 @@ class TestBuildRichTreeSectionsSeverity:
         # Slug validation forbids brackets; model_copy skips it, as a future
         # looser slug rule would.
         config = _two_sync_chain_config()
-        sync = config.syncs["sync-ab"].model_copy(update={"slug": "[red]ab[/red]"})
+        sync = config.syncs[SyncSlug("sync-ab")].model_copy(
+            update={"slug": "[red]ab[/red]"},
+        )
         config = config.model_copy(
             update={"syncs": {**config.syncs, "sync-ab": sync}},
         )

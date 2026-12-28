@@ -13,6 +13,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -79,7 +80,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -105,7 +106,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -128,7 +129,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -147,7 +148,9 @@ class TestTroubleshootBtrfsStagingNotFound:
     def test_no_issues_message(self) -> None:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
-        sync_statuses = {"btrfs-sync": sync_status(config, vol_statuses, "btrfs-sync")}
+        sync_statuses = {
+            "btrfs-sync": sync_status(config, vol_statuses, SyncSlug("btrfs-sync")),
+        }
         console, buf = _make_console()
         console.print(
             _format_troubleshoot(
@@ -201,7 +204,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -234,7 +237,7 @@ class TestTroubleshootStagingNotBtrfsSubvolume:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[
                     DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME,
                 ],
@@ -264,7 +267,7 @@ class TestTroubleshootDryRunPendingSnapshot:
             "btrfs-sync": sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 sync_errors=[SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING],
             ),
         }
@@ -380,7 +383,7 @@ class TestCheckLatestColumn:
         strictness: Strictness = Strictness.IGNORE_INACTIVE,
     ) -> str:
         config = btrfs_config()
-        sync = sync_status(config, local_vol_statuses(config), "btrfs-sync")
+        sync = sync_status(config, local_vol_statuses(config), SyncSlug("btrfs-sync"))
         return _check_output(
             _with_destination_diagnostics(
                 sync,
@@ -422,7 +425,9 @@ class TestCheckLatestColumn:
 class TestCheckLatestSnapshotWritable:
     def test_shown_as_a_warning_with_the_troubleshoot_hint(self) -> None:
         config = troubleshoot_config()
-        sync = troubleshoot_data(config).sync_statuses["latest-snapshot-writable"]
+        sync = troubleshoot_data(config).sync_statuses[
+            SyncSlug("latest-snapshot-writable")
+        ]
         buf = StringIO()
         Console(file=buf, highlight=False, markup=False, width=400).print(
             format_human_check(
@@ -443,7 +448,7 @@ class TestCheckLatestSnapshotWritable:
 class TestCheckDestinationColumn:
     def _output(self, *, sentinel_exists: bool) -> str:
         config = btrfs_config()
-        sync = sync_status(config, local_vol_statuses(config), "btrfs-sync")
+        sync = sync_status(config, local_vol_statuses(config), SyncSlug("btrfs-sync"))
         return _check_output(
             _with_destination_diagnostics(
                 sync,

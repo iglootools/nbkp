@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import Config, RsyncOptions, RsyncSyncConfig
+from nbkp.config import Config, RsyncOptions, RsyncSyncConfig, SyncSlug
 from nbkp.fsprotocol import SNAPSHOTS_DIR
 from nbkp.preflight import DestinationEndpointWarningKind, check_all_syncs
 from tests._runtimes import Capability
@@ -127,7 +127,7 @@ def _back_up_twice(
     extra_options: list[str],
 ) -> Config:
     config = local_config("hard-link", tmp_path, destination)
-    sync = config.syncs["backup"]
+    sync = config.syncs[SyncSlug("backup")]
     assert isinstance(sync, RsyncSyncConfig)
     options = RsyncOptions(extra_options=extra_options)
     syncs = {"backup": sync.model_copy(update={"rsync_options": options})}
@@ -148,6 +148,6 @@ def _warnings(config: Config) -> list[DestinationEndpointWarningKind]:
         config,
         resolved_endpoints={},
         platform=sys.platform,
-    ).sync_statuses["backup"]
+    ).sync_statuses[SyncSlug("backup")]
     assert status.destination_endpoint_status is not None
     return status.destination_endpoint_status.warnings

@@ -19,7 +19,10 @@ from nbkp.config import (
     RemoteVolume,
     SshConnectionOptions,
     SshEndpoint,
+    SshEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks import MountToolCapabilities
 from nbkp.preflight import (
@@ -157,7 +160,9 @@ class TestSuggestedCommands:
             invocation=Invocation(),
             config=config,
             resolved_endpoints={
-                "usb": ResolvedEndpoint(server=config.ssh_endpoints["nas"]),
+                VolumeSlug("usb"): ResolvedEndpoint(
+                    server=config.ssh_endpoints[SshEndpointSlug("nas")],
+                ),
             },
         )
         out = _render(statuses, config, ctx)
@@ -167,7 +172,7 @@ class TestSuggestedCommands:
 
 def _warning_ssh_status() -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
-        slug="localhost",
+        slug=SshEndpointSlug("localhost"),
         diagnostics=SshEndpointDiagnostics(
             host_tools=HostToolCapabilities(
                 has_rsync=True,
@@ -220,7 +225,9 @@ def _json_issues(data: dict[str, object]) -> list[dict[str, Any]]:
 class TestLatestSnapshotWritable:
     def _issues_and_ctx(self) -> tuple[list[TroubleshootIssue], TroubleshootContext]:
         config = troubleshoot_config()
-        sync = troubleshoot_data(config).sync_statuses["latest-snapshot-writable"]
+        sync = troubleshoot_data(config).sync_statuses[
+            SyncSlug("latest-snapshot-writable")
+        ]
         return (
             collect_issues({}, {}, {sync.slug: sync}),
             TroubleshootContext(

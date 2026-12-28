@@ -17,6 +17,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.preflight import SyncErrorKind
 from nbkp.preflight.checks import check_all_syncs
@@ -98,7 +99,7 @@ def test_too_old_a_program_blocks_its_sync_alone(
     assert status.outdated_programs == (
         OutdatedProgram(name=program, version=too_old, minimum_version=minimum),
     )
-    assert result.sync_statuses["rsync"].active
+    assert result.sync_statuses[SyncSlug("rsync")].active
 
 
 def test_a_command_may_use_any_version(tmp_path: Path) -> None:
@@ -109,8 +110,8 @@ def test_a_command_may_use_any_version(tmp_path: Path) -> None:
     )
     result = _check(tmp_path, run, _GIT, _COMMAND)
 
-    assert not result.sync_statuses["git"].active
-    assert result.sync_statuses["command"].active
+    assert not result.sync_statuses[SyncSlug("git")].active
+    assert result.sync_statuses[SyncSlug("command")].active
 
 
 @pytest.mark.parametrize("answer", [FAILS, completed(stdout="git, of some kind\n")])
@@ -119,7 +120,7 @@ def test_a_version_that_cannot_be_read_blocks_nothing(
     answer: subprocess.CompletedProcess[str],
 ) -> None:
     run = FakeCommandRunner().on("git", "--version", returns=answer)
-    assert _check(tmp_path, run, _GIT).sync_statuses["git"].active
+    assert _check(tmp_path, run, _GIT).sync_statuses[SyncSlug("git")].active
 
 
 @pytest.mark.parametrize(("version", "asked"), [("2.8.6", False), ("2.9.0", True)])

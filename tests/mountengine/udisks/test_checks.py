@@ -5,6 +5,7 @@ import pytest
 from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
+    SshEndpointSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
 )
@@ -67,7 +68,7 @@ def _fstab_line(source: str, target: str) -> FakeCommandRunner:
 
 def _active_ssh_endpoint_status() -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
-        slug="localhost",
+        slug=SshEndpointSlug("localhost"),
         diagnostics=SshEndpointDiagnostics(),
     )
 

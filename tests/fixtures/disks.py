@@ -8,6 +8,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     UmountPolicy,
+    VolumeSlug,
 )
 from nbkp.disks import UmountResult
 from nbkp.mountengine.results import LifecycleFailure, LifecycleStep, UmountFailureKind
@@ -16,7 +17,7 @@ from tests.fakes import FakeCommandRunner, completed
 UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
 
 LOCK_FAILED = UmountResult(
-    "enc",
+    VolumeSlug("enc"),
     success=False,
     failure_reason=UmountFailureKind.LOCK_FAILED,
     failure=LifecycleFailure(step=LifecycleStep.LOCK, exit_code=1, message="busy"),

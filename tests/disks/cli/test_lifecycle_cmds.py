@@ -26,6 +26,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.config.testkit import write_config
 from nbkp.credentials import PromptFn
@@ -106,7 +107,7 @@ def _failed_mount(
     message: str,
 ) -> MountResult:
     return MountResult(
-        volume_slug="enc",
+        volume_slug=VolumeSlug("enc"),
         success=False,
         failure_reason=reason,
         failure=LifecycleFailure(step=step, exit_code=1, message=message),
@@ -117,9 +118,9 @@ def _failed_mount(
 
 class TestOutcomeDecisions:
     def test_any_failed(self) -> None:
-        ok = UmountResult("enc", success=True)
+        ok = UmountResult(VolumeSlug("enc"), success=True)
         assert not any_failed([ok])
-        assert any_failed([ok, UmountResult("usb", success=False)])
+        assert any_failed([ok, UmountResult(VolumeSlug("usb"), success=False)])
 
     def test_polkit_refusal_is_told_apart(self) -> None:
         refused = _failed_mount(
@@ -146,13 +147,15 @@ def _line(plan: VolumePlan) -> str:
 class TestPlanDecisions:
     def test_line_words_each_kind_of_plan(self) -> None:
         assert (
-            _line(VolumePlan("enc", (MountAction.UNMOUNT, MountAction.LOCK)))
+            _line(
+                VolumePlan(VolumeSlug("enc"), (MountAction.UNMOUNT, MountAction.LOCK)),
+            )
             == "[dry-run] ✓ Would unmount, lock enc"
         )
         assert (
             _line(
                 VolumePlan(
-                    "enc",
+                    VolumeSlug("enc"),
                     (),
                     PlanReason(PlanReasonKind.DEVICE_NOT_PRESENT),
                 ),
@@ -162,7 +165,7 @@ class TestPlanDecisions:
         assert (
             _line(
                 VolumePlan(
-                    "enc",
+                    VolumeSlug("enc"),
                     (),
                     PlanReason(PlanReasonKind.UNREACHABLE, error="timed out"),
                 ),
@@ -173,13 +176,13 @@ class TestPlanDecisions:
     def test_a_volume_that_could_not_be_probed_makes_the_plan_incomplete(
         self,
     ) -> None:
-        planned = VolumePlan("usb", (MountAction.MOUNT,))
+        planned = VolumePlan(VolumeSlug("usb"), (MountAction.MOUNT,))
         assert not plan_incomplete([planned])
         assert plan_incomplete(
             [
                 planned,
                 VolumePlan(
-                    "enc",
+                    VolumeSlug("enc"),
                     (),
                     PlanReason(PlanReasonKind.UNREACHABLE, error="x"),
                 ),
@@ -436,8 +439,8 @@ class TestPromptProvider:
             run,
             prompt,
             volumes={
-                "one": _shared_passphrase_drive("one", UUID),
-                "two": _shared_passphrase_drive("two", _OTHER_UUID),
+                VolumeSlug("one"): _shared_passphrase_drive("one", UUID),
+                VolumeSlug("two"): _shared_passphrase_drive("two", _OTHER_UUID),
             },
         )
 

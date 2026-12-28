@@ -18,7 +18,7 @@ from nbkp.backup.snapshots_models import (
 )
 from nbkp.backup.snapshots_prune import prune_all_syncs
 from nbkp.backup.snapshots_show import show_all_syncs
-from nbkp.config import Config
+from nbkp.config import Config, SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
@@ -148,7 +148,7 @@ class TestPrune:
         [result] = _prune(run)
 
         assert result == PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(f"{SNAPSHOTS}/{OLD}",),
             kept=2,
             dry_run=False,
@@ -299,7 +299,7 @@ class TestPrune:
         [result] = _prune(_nas_with((OLD, MID, NEW)), config=config)
 
         assert result == PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(),
             kept=3,
             dry_run=False,
@@ -326,7 +326,7 @@ class TestPrune:
         config = nas_config(snapshots="btrfs", max_snapshots=2, syncs=("a", "b"))
         run = FakeCommandRunner()
 
-        results = _prune(run, config=config, only_syncs=["b"])
+        results = _prune(run, config=config, only_syncs=[SyncSlug("b")])
 
         assert [r.sync_slug for r in results] == ["b"]
         assert all("/backup/a" not in " ".join(cmd) for cmd in run.commands)
@@ -417,7 +417,7 @@ class TestOutcome:
     def test_no_errors(self) -> None:
         results = [
             ShowResult(
-                sync_slug="photos",
+                sync_slug=SyncSlug("photos"),
                 snapshot_mode="btrfs",
                 snapshots=(),
                 latest=None,
@@ -437,7 +437,7 @@ class TestOutcome:
     def test_failed_operation_is_not_a_preflight_failure(self) -> None:
         """Troubleshoot explains preflight findings, not a failed delete."""
         failed = PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(),
             kept=0,
             dry_run=False,
