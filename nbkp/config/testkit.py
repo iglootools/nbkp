@@ -17,6 +17,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
     VolumeSlug,
 )
 
@@ -96,7 +97,7 @@ def base_ssh_endpoints() -> dict[SshEndpointSlug, SshEndpoint]:
     }
 
 
-def base_sync_endpoints() -> dict[str, SyncEndpoint]:
+def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
     """
     Return sync endpoints on :func:`base_volumes`, keyed by slug.
 
@@ -104,40 +105,40 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
     whole-volume endpoint.
     """
     return {
-        "laptop-photos": SyncEndpoint(
+        SyncEndpointSlug("laptop-photos"): SyncEndpoint(
             slug="laptop-photos",
             volume="laptop",
             subdir="photos",
         ),
-        "usb-photos": SyncEndpoint(
+        SyncEndpointSlug("usb-photos"): SyncEndpoint(
             slug="usb-photos",
             volume="usb-drive",
             subdir="photos",
             snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
         ),
-        "laptop-docs": SyncEndpoint(
+        SyncEndpointSlug("laptop-docs"): SyncEndpoint(
             slug="laptop-docs",
             volume="laptop",
             subdir="documents",
         ),
-        "nas-docs": SyncEndpoint(
+        SyncEndpointSlug("nas-docs"): SyncEndpoint(
             slug="nas-docs",
             volume="nas-backup",
             subdir="docs",
             snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         ),
-        "laptop-music": SyncEndpoint(
+        SyncEndpointSlug("laptop-music"): SyncEndpoint(
             slug="laptop-music",
             volume="laptop",
             subdir="music",
         ),
-        "usb-music": SyncEndpoint(
+        SyncEndpointSlug("usb-music"): SyncEndpoint(
             slug="usb-music",
             volume="usb-drive",
             subdir="music",
             snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
         ),
-        "laptop-root": SyncEndpoint(
+        SyncEndpointSlug("laptop-root"): SyncEndpoint(
             slug="laptop-root",
             volume="laptop-system",
         ),

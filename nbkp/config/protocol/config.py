@@ -29,7 +29,12 @@ from nbkp.config.protocol.service import (
     SecretFallback,
     Service,
 )
-from nbkp.config.protocol.slugs import SshEndpointSlug, VolumeSlug
+from nbkp.config.protocol.slugs import (
+    ServiceSlug,
+    SshEndpointSlug,
+    SyncEndpointSlug,
+    VolumeSlug,
+)
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -245,9 +250,9 @@ def _is_nested(path_a: str, path_b: str) -> bool:
 
 
 def _location_error(
-    slug_a: str,
+    slug_a: SyncEndpointSlug,
     ep_a: SyncEndpoint,
-    slug_b: str,
+    slug_b: SyncEndpointSlug,
     ep_b: SyncEndpoint,
 ) -> ValueError | None:
     path_a, path_b = ep_a.subdir or "", ep_b.subdir or ""
@@ -301,8 +306,8 @@ class Config(ConfigModel):
 
     ssh_endpoints: dict[SshEndpointSlug, SshEndpoint] = Field(default_factory=dict)
     volumes: dict[VolumeSlug, Volume] = Field(default_factory=dict)
-    services: dict[str, Service] = Field(default_factory=dict)
-    sync_endpoints: dict[str, SyncEndpoint] = Field(default_factory=dict)
+    services: dict[ServiceSlug, Service] = Field(default_factory=dict)
+    sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = Field(default_factory=dict)
     syncs: dict[str, SyncConfig] = Field(default_factory=dict)
 
     @model_validator(mode="before")
@@ -479,7 +484,7 @@ class Config(ConfigModel):
         used = {ep.volume for ep in self.sync_endpoints.values()}
         return sorted(set(self.volumes) - used)
 
-    def orphan_services(self) -> list[str]:
+    def orphan_services(self) -> list[ServiceSlug]:
         """Return the slugs of services no sync uses, sorted."""
         used = {
             sync.service
@@ -488,7 +493,7 @@ class Config(ConfigModel):
         }
         return sorted(set(self.services) - used)
 
-    def orphan_sync_endpoints(self) -> list[str]:
+    def orphan_sync_endpoints(self) -> list[SyncEndpointSlug]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
         used = {ref for sync in self.syncs.values() for ref in sync.endpoint_slugs}
         return sorted(set(self.sync_endpoints) - used)

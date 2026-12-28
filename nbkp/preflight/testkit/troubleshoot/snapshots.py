@@ -630,7 +630,7 @@ def _latest_unreadable_statuses(
 
 def _snapshot_source_status(
     shared: SharedStatuses,
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     latest: LatestSymlinkState,
     errors: list[SourceEndpointErrorKind],
 ) -> SourceEndpointStatus:
@@ -876,7 +876,7 @@ def _permissions_status(
 ) -> ScenarioStatuses:
     """Return a warning on an active endpoint, so the sync stays active."""
     status = volume_status(config, volume, LOCALHOST_SSH_STATUS_BTRFS, healthy_caps())
-    slug = f"dst-{volume}"
+    slug = SyncEndpointSlug(f"dst-{volume}")
     return ScenarioStatuses(
         volumes=(status,),
         syncs=(

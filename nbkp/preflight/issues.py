@@ -10,7 +10,7 @@ import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from nbkp.config import SyncConfig, VolumeSlug
+from nbkp.config import SyncConfig, SyncEndpointSlug, VolumeSlug
 from nbkp.policy import Severity
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.endpoint import DestinationEndpointStatus
@@ -66,8 +66,8 @@ class RemediationFacts:
     ``/dev/mapper/<label>``).  A volume is absent when its container is locked
     or discovery failed; the fix then shows udisks's default name with a
     caveat."""
-    newest_snapshots: Mapping[str, str | None] = field(
-        default_factory=dict[str, str | None],
+    newest_snapshots: Mapping[SyncEndpointSlug, str | None] = field(
+        default_factory=dict[SyncEndpointSlug, str | None],
     )
     """Sync endpoint slug → name of its newest snapshot, ``None`` when it has
     none.  An endpoint is absent when its snapshots could not be listed; the

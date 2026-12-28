@@ -11,6 +11,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
     Volume,
     VolumeSlug,
 )
@@ -38,7 +39,7 @@ from nbkp.preflight.testkit.common import (
 from nbkp.preflight.testkit.troubleshoot.ssh import HOST_TOOLS, nas_status
 
 #: Source endpoint most scenarios read from, on the shared ``laptop`` volume.
-LAPTOP_SRC = "laptop-src"
+LAPTOP_SRC = SyncEndpointSlug("laptop-src")
 
 BOTH_ENDPOINTS_INACTIVE = (
     SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,

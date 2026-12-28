@@ -40,6 +40,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
     Volume,
     VolumeSlug,
 )
@@ -582,7 +583,7 @@ def _disconnected_volume_status(
 def _source_endpoints(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-) -> dict[str, SyncEndpoint]:
+) -> dict[SyncEndpointSlug, SyncEndpoint]:
     """Return the source endpoints of *syncs* by slug, each once."""
     endpoints = [config.source_endpoint(s) for s in syncs.values()]
     return {ep.slug: ep for ep in endpoints if ep is not None}
@@ -591,7 +592,7 @@ def _source_endpoints(
 def _destination_endpoints(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-) -> dict[str, SyncEndpoint]:
+) -> dict[SyncEndpointSlug, SyncEndpoint]:
     """Return the destination endpoints of *syncs* by slug, each once."""
     endpoints = [config.destination_endpoint(s) for s in syncs.values()]
     return {ep.slug: ep for ep in endpoints if ep is not None}
@@ -605,7 +606,10 @@ def _check_sync_endpoints(
     progress: _Progress,
     *,
     run: VolumeCommandRunner,
-) -> tuple[dict[str, SourceEndpointStatus], dict[str, DestinationEndpointStatus]]:
+) -> tuple[
+    dict[SyncEndpointSlug, SourceEndpointStatus],
+    dict[SyncEndpointSlug, DestinationEndpointStatus],
+]:
     src = {
         slug: progress.track(
             f"src:{slug}",
@@ -771,8 +775,8 @@ def _syncs_with_a_check(
 def _check_services(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-    src_ep_statuses: dict[str, SourceEndpointStatus],
-    dst_ep_statuses: dict[str, DestinationEndpointStatus],
+    src_ep_statuses: dict[SyncEndpointSlug, SourceEndpointStatus],
+    dst_ep_statuses: dict[SyncEndpointSlug, DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     *,
     progress: _Progress,
@@ -867,8 +871,8 @@ def _is_retrievable(credential_id: str, credential_fn: CredentialFn) -> bool:
 def _sync_statuses(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-    src_ep_statuses: dict[str, SourceEndpointStatus],
-    dst_ep_statuses: dict[str, DestinationEndpointStatus],
+    src_ep_statuses: dict[SyncEndpointSlug, SourceEndpointStatus],
+    dst_ep_statuses: dict[SyncEndpointSlug, DestinationEndpointStatus],
     services: Mapping[str, ServiceDiagnostics],
     *,
     dry_run: bool,
@@ -898,7 +902,7 @@ def _sync_statuses(
 
 def _as_run(
     sync: SyncConfig,
-    dst_ep_statuses: Mapping[str, DestinationEndpointStatus],
+    dst_ep_statuses: Mapping[SyncEndpointSlug, DestinationEndpointStatus],
 ) -> SyncConfig:
     """Return *sync* as a run takes it: without permissions where they are ignored."""
     if not isinstance(sync, RsyncSyncConfig):

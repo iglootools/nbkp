@@ -99,7 +99,7 @@ def _unmounted_volume_scenario(
     drive: DriveCheck | None = None,
 ) -> Scenario:
     """Build a sync from the inactive laptop to a volume that is not usable."""
-    endpoint = f"{volume.slug}-dst"
+    endpoint = SyncEndpointSlug(f"{volume.slug}-dst")
 
     def statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
         vs = volume_status(

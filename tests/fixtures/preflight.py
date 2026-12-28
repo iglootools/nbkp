@@ -135,7 +135,7 @@ def vol_status(
 
 
 def src_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     vol_s: VolumeStatus,
     *,
     sentinel_exists: bool = True,
@@ -161,7 +161,7 @@ def src_ep_status(
 
 
 def dst_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     vol_s: VolumeStatus,
     *,
     sentinel_exists: bool = True,

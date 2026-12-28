@@ -27,6 +27,7 @@ from nbkp.config import (
     RemoteVolume,
     SecretFallback,
     SshEndpoint,
+    SyncEndpointSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
@@ -280,7 +281,7 @@ _NEWEST_SNAPSHOT_PLACEHOLDER = "<newest-snapshot>"
 def reset_latest(
     vol: LocalVolume | RemoteVolume,
     path: str,
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     ctx: TroubleshootContext,
 ) -> Lines:
     """

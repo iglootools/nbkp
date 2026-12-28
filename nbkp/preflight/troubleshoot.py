@@ -19,6 +19,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
     UdisksMountConfig,
     VolumeSlug,
     resolve_endpoint_path,
@@ -334,7 +335,7 @@ def _find_newest_snapshots(
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> dict[str, str | None]:
+) -> dict[SyncEndpointSlug, str | None]:
     """
     Map each endpoint slug to its newest snapshot name.
 

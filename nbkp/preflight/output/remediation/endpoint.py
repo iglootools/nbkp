@@ -11,6 +11,7 @@ from nbkp.config import (
     RemoteVolume,
     SnapshotMode,
     SyncEndpoint,
+    SyncEndpointSlug,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
@@ -252,7 +253,7 @@ def _destination_layout_fix(
     error: DestinationEndpointErrorKind,
     vol: LocalVolume | RemoteVolume,
     path: str,
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     ctx: TroubleshootContext,
 ) -> Lines:
     """Return the fixes for the directory layout shared by every destination."""

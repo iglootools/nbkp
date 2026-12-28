@@ -1,6 +1,6 @@
 """Statuses shared by the check and troubleshoot demo data."""
 
-from nbkp.config import SshEndpointSlug, VolumeSlug
+from nbkp.config import SshEndpointSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -160,7 +160,7 @@ SENTINEL_MISSING_CAPS = VolumeCapabilities(
 
 
 def active_src_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
     *,
     snapshot_mode: bool = False,
@@ -197,7 +197,7 @@ def active_src_ep_status(
 
 
 def active_dst_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
     diagnostics: DestinationEndpointDiagnostics | None = None,
 ) -> DestinationEndpointStatus:
@@ -220,7 +220,7 @@ def active_dst_ep_status(
 
 
 def inactive_dst_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
 ) -> DestinationEndpointStatus:
     """
@@ -241,7 +241,7 @@ def inactive_dst_ep_status(
 
 
 def inactive_src_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
 ) -> SourceEndpointStatus:
     """

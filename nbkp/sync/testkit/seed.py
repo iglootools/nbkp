@@ -22,6 +22,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
     UdisksMountConfig,
     VolumeSlug,
     resolve_endpoint_path,
@@ -437,35 +438,35 @@ def build_chain_config(
     hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
     btrfs = SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots)
 
-    sync_endpoints: dict[str, SyncEndpoint] = {
-        "ep-src-local-bare": SyncEndpoint(
+    sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = {
+        SyncEndpointSlug("ep-src-local-bare"): SyncEndpoint(
             slug="ep-src-local-bare",
             volume="src-local-bare",
         ),
-        "ep-stage-local-hl": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-local-hl"): SyncEndpoint(
             slug="ep-stage-local-hl",
             volume="stage-local-hl-snapshots",
             snapshots=hl,
         ),
-        "ep-stage-remote-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-bare"): SyncEndpoint(
             slug="ep-stage-remote-bare",
             volume="stage-remote-bare",
         ),
-        "ep-stage-remote-btrfs": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-btrfs"): SyncEndpoint(
             slug="ep-stage-remote-btrfs",
             volume="stage-remote-btrfs-snapshots",
             snapshots=btrfs,
         ),
-        "ep-stage-remote-btrfs-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-btrfs-bare"): SyncEndpoint(
             slug="ep-stage-remote-btrfs-bare",
             volume="stage-remote-btrfs-bare",
         ),
-        "ep-stage-remote-hl": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-hl"): SyncEndpoint(
             slug="ep-stage-remote-hl",
             volume="stage-remote-hl-snapshots",
             snapshots=hl,
         ),
-        "ep-dst-local-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-dst-local-bare"): SyncEndpoint(
             slug="ep-dst-local-bare",
             volume="dst-local-bare",
         ),
