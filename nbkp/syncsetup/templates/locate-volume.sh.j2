@@ -1,0 +1,8 @@
+<% include "where.sh.j2" %>
+
+cd -- "$1" 2>/dev/null || exit 3
+pwd -P
+echo "$(where .)"
+echo "$(where /)"
+echo "$(where "$HOME")"
+if [ -e ${{ volume_marker }} ]; then echo yes; else echo no; fi

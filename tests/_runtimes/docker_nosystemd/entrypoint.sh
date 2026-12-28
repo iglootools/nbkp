@@ -74,6 +74,9 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     dbus-daemon --system --fork
     udevadm settle
     /usr/lib/polkit-1/polkitd --no-debug &
+    # What `nbkp hosts setup` writes, for a btrfs drive without an fstab entry.
+    printf '%s\n' '[defaults]' btrfs_allow=user_subvol_rm_allowed \
+        btrfs_defaults=user_subvol_rm_allowed >/etc/udisks2/mount_options.conf
     /usr/libexec/udisks2/udisksd &
 fi
 

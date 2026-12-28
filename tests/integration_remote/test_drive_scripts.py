@@ -4,18 +4,27 @@ Integration tests: the scripts of ``disks create-script`` and ``fix-script``, on
 What a script made is checked by nbkp, and by the script of ``disks check-script``.
 """
 
+import sys
 import uuid
 from collections.abc import Generator
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from nbkp.backup.pipeline import run_backup
+from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
+    CredentialProvider,
     DriveConfig,
+    LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
+    RsyncSyncConfig,
+    SnapshotsConfig,
     SshEndpoint,
+    SyncEndpoint,
     UdisksMountConfig,
 )
 from nbkp.disks.check import DriveCheckKind, check_drives
@@ -24,8 +33,12 @@ from nbkp.disks.detect import DetectionKind, detect_drives
 from nbkp.disks.fix import fix_scripts
 from nbkp.disks.session import managed_mount
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
+from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root, throwaway_disk
+from nbkp.sync import RunOptions, SyncOutcome
+from nbkp.syncsetup.init import VolumeInit, VolumeInitKind, init_volumes
+from nbkp.syncsetup.script import StepOutcome
 from tests._runtimes import Capability
 from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_run
 from tests._storage_fixtures.drives import (
@@ -290,3 +303,91 @@ def test_wrong_labels_are_fixed(
         field for field, o in outcomes(before).items() if o is CheckOutcome.MISMATCH
     } == wrong
     assert set(outcomes(after).values()) == {CheckOutcome.OK}, after
+
+
+def _with_a_sync(config: Config, source: Path) -> Config:
+    """Return *config* with a sync of *source* to the new drive."""
+    return Config(
+        credential_provider=CredentialProvider.ENV,
+        ssh_endpoints=config.ssh_endpoints,
+        volumes={
+            **config.volumes,
+            "laptop": LocalVolume(slug="laptop", path=str(source)),
+        },
+        sync_endpoints={
+            "from": SyncEndpoint(slug="from", volume="laptop"),
+            "to": SyncEndpoint(
+                slug="to",
+                volume=_NAME,
+                subdir="backups/photos",
+                snapshots=SnapshotsConfig(engine="btrfs"),
+            ),
+        },
+        syncs={"s": RsyncSyncConfig(slug="s", source="from", destination="to")},
+    )
+
+
+@pytest.mark.parametrize("described", [True, False], ids=["described", "uuid-only"])
+def test_a_blank_disk_becomes_a_backup(
+    disk: str,
+    storage_endpoint: SshEndpoint,
+    tmp_path: Path,
+    *,
+    described: bool,
+) -> None:
+    mount = _encrypted(disk)
+    drive = _config(storage_endpoint, mount)
+    # Only the script that creates the drive needs to be told more than its UUID.
+    used = mount if described else mount.model_copy(update={"drive": None})
+    source = tmp_path / "photos"
+    source.mkdir()
+    (source / "a.jpg").write_text("a picture")
+    config = _with_a_sync(_config(storage_endpoint, used), source)
+    resolved = resolve_all_endpoints(config)
+
+    def init(*, mount: bool) -> VolumeInit:
+        with managed_mount(
+            config,
+            resolved,
+            lambda _: LUKS_PASSPHRASE,
+            mount=mount,
+        ) as (mounted, _):
+            [_laptop, there] = init_volumes(
+                mounted,
+                resolved,
+                ["laptop", _NAME],
+                apply=True,
+                system_disk=["laptop"],
+            )
+            return there
+
+    # Neither before the drive exists nor while it is locked. Only its disk tells a
+    # blank drive from one that is away.
+    absent = VolumeInitKind.WRONG_DRIVE if described else VolumeInitKind.NOT_MOUNTED
+    assert init(mount=True).kind is absent
+    code, said = _create(storage_endpoint, drive, _ANSWERS)
+    assert code == 0, said
+    assert init(mount=False).kind is VolumeInitKind.NOT_MOUNTED
+
+    first, second = init(mount=True), init(mount=True)
+
+    assert {s.outcome for s in first.steps} == {StepOutcome.CREATED}, first
+    assert {s.outcome for s in second.steps} == {StepOutcome.THERE}, second
+    outcome = run_backup(
+        config,
+        RunOptions(
+            clock=lambda: datetime(2026, 3, 6, 14, 30, tzinfo=UTC),
+            platform=sys.platform,
+            resolved_endpoints=resolved,
+            strictness=Strictness.IGNORE_NONE,
+        ),
+        Runtime(
+            environ={
+                "XDG_STATE_HOME": str(tmp_path / "state"),
+                "NBKP_PASSPHRASE_NEW": LUKS_PASSPHRASE,
+            },
+        ),
+    )
+    assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight
+    [result] = outcome.pipeline.results
+    assert result.outcome is SyncOutcome.SUCCESS, result

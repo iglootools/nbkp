@@ -314,6 +314,8 @@ unlocked by hand. What this protects against, and what it doesn't:
   - `disks add` turns one into a volume of the config: as it is, or with a new
     UUID and labels for a drive to create.
   - `disks detect` adds what the config leaves out of a drive.
+- **Setup of the volumes**: `syncs init` creates the sentinels, the folders and
+  the snapshot layout, only on the right drive
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Setup of each Linux host**: `hosts setup` works out what each host needs

@@ -26,6 +26,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
 * `snapshots`: Snapshot management commands
+* `syncs`: Prepare the volumes for the syncs, once...
 * `demo`: Demo CLI: sample output rendering and seed...
 
 ## `nbkp run`
@@ -688,6 +689,55 @@ $ nbkp snapshots show [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
+* `--help`: Show this message and exit.
+
+## `nbkp syncs`
+
+Prepare the volumes for the syncs, once the drives are ready
+
+**Usage**:
+
+```console
+$ nbkp syncs [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `init`: Prepare each volume for its syncs: marker...
+
+### `nbkp syncs init`
+
+Prepare each volume for its syncs: marker files, folders and the snapshot layout.
+
+By itself, it mounts the drives and shows what is missing. With --apply, it creates
+it. It never changes nor deletes what is there, never creates a folder to back up,
+and writes nothing where a drive should be mounted and is not. It is safe to run
+again, also after it was stopped.
+
+Exits with code 1 when something is left that it cannot do. A drive that is not
+there is skipped.
+
+**Usage**:
+
+```console
+$ nbkp syncs init [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
+* `--apply`: Create what is missing, not only show it
+* `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

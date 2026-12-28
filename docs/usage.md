@@ -43,6 +43,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Check the drives](#check-the-drives)
   - [Create the drives](#create-the-drives)
   - [Fix the labels of a drive](#fix-the-labels-of-a-drive)
+  - [Prepare the volumes for their syncs](#prepare-the-volumes-for-their-syncs)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
@@ -67,7 +68,8 @@ See [Installation instructions](./installation.md)
 1. Create `disks.yaml` and `syncs.yaml` in `~/.config/nbkp` (see
    [Example 1](#example-1-home-nas-backup) and the examples after it below, or
    start from a directory in [config-examples/](config-examples/))
-2. Create sentinel files on each volume:
+2. Create sentinel files on each volume
+   ([`nbkp syncs init`](#prepare-the-volumes-for-their-syncs) can do it):
 
 For regular destinations (without snapshots):
 
@@ -193,6 +195,7 @@ you do once, with a script that nbkp writes and you read, then run:
 | The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
 | The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
 | [`disks list`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
+| [`syncs init`](#prepare-the-volumes-for-their-syncs) | No | But only root creates a ZFS dataset, so it leaves that to you |
 | `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
 
 Each script that needs root stops at once without it, before it changes
@@ -1054,8 +1057,10 @@ volumes:
         filesystem-label: seagate8tb
 ```
 
-Every field of `drive` is optional. nbkp checks all that you give, and always
-checks the UUID and whether the drive is encrypted:
+Every field of `drive` is optional, and each one is an extra safety. Before each
+backup, and before `syncs init` writes anything, nbkp checks all that you give,
+and always the UUID and whether the drive is encrypted. It writes nothing to a
+drive that differs. To check them yourself:
 
 ```bash
 nbkp disks check                 # every drive and disk image
@@ -1188,6 +1193,28 @@ Run it as root, with `sudo`: it writes to the partition table and to the
 headers. Mount an encrypted drive first, as the label of its filesystem is
 inside. Anything else that differs is not a label: either the config or the
 drive is the wrong one, and only you can tell which.
+
+### Prepare the volumes for their syncs
+
+`syncs init` creates the [sentinels](#quick-start), the folders and the snapshot
+layout that the syncs of `syncs.yaml` need:
+
+```bash
+nbkp syncs init                     # mounts the drives, and shows what is missing
+nbkp syncs init --apply             # creates it
+nbkp syncs init -v usb --apply      # for one volume
+```
+
+- **It writes only on the right drive.** The volume has to be the drive that the
+  config describes, or a mounted one. It checks again right before it writes, so
+  a drive that is pulled out meanwhile does not fill the disk below it.
+- **A volume on the disk of the system has to be declared,** with
+  `--allow-system-disk <volume>`. nbkp cannot tell it from a drive that is not
+  mounted.
+- **It never creates a folder to back up,** nor marks an empty one, except where
+  another sync is about to fill it.
+- **It never changes nor deletes what is there,** so run it again after adding a
+  sync.
 
 ### Mount-point models: fstab × crypttab
 

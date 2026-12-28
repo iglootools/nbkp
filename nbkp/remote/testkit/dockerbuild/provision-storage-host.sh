@@ -65,8 +65,11 @@ echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh, /throwaway-disk.sh" \
     >/etc/sudoers.d/nbkp-breakable-volume
 grep -q backup-server /etc/hosts || echo "127.0.0.1 backup-server" >>/etc/hosts
 
-# udisks reads whether this file exists when it starts, to unlock VeraCrypt volumes.
-if [ ! -e /etc/udisks2/tcrypt.conf ]; then
+# As `nbkp hosts setup` does. udisks reads them when it starts: the first one's options,
+# for a btrfs drive without an fstab entry, and whether the second one exists.
+if [ ! -e /etc/udisks2/tcrypt.conf ] || [ ! -e /etc/udisks2/mount_options.conf ]; then
+    printf '%s\n' '[defaults]' btrfs_allow=user_subvol_rm_allowed \
+        btrfs_defaults=user_subvol_rm_allowed >/etc/udisks2/mount_options.conf
     touch /etc/udisks2/tcrypt.conf
     systemctl try-restart udisks2
 fi

@@ -1,0 +1,75 @@
+set -u
+apply=${{ "yes" if apply else "no" }}
+<% include "where.sh.j2" %>
+
+# Create something unless it is there. Its path, then the command that makes it.
+make() {
+    path=$1
+    shift
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        say there
+    elif [ "$apply" = no ]; then
+        say missing
+    elif error=$("$@" 2>&1 >/dev/null); then
+        say created
+    else
+        say failed "$error"
+    fi
+}
+
+# What a folder can hold and be empty all the same.
+not_content='^(\.nbkp-.*|lost\+found|\.DS_Store)?$'
+
+# The number of the step, what became of it, and the error, on one line.
+say() { printf '%s %s %s\n' "$step" "$1" "$(echo "${2-}" | tr '\n' ' ')"; }
+
+# Unlike touch, never through a link that somebody left there.
+empty_file() { (set -C; : >"$1"); }
+
+file() { make "$1" empty_file "$1"; }
+link() { make "$1" ln -s "$2" "$1"; }
+subvolume() { make "$1" btrfs subvolume create "$1"; }
+dataset() { if [ -d "$1" ]; then say there; else say needs_root; fi; }
+
+# The next sync deletes every snapshot that is newer than the latest one, as what is
+# left of a failed run. So never say that there is none next to some.
+latest() {
+    if [ -e "$1" ] || [ -L "$1" ] || [ ! -d "$3" ]; then
+        link "$1" "$2"
+    elif ! held=$(ls -A "$3/" 2>&1); then
+        say failed "$held"
+    elif echo "$held" | grep -qvE "$not_content"; then
+        say has_snapshots
+    else
+        link "$1" "$2"
+    fi
+}
+
+folder() {
+    if [ -e "$1" ] && [ ! -d "$1" ]; then
+        say failed "it is not a folder"
+    else
+        make "$1" mkdir -p "$1"
+    fi
+}
+
+source_file() {
+    if [ -e "$2" ]; then
+        say there
+    elif [ ! -d "$1" ]; then
+        say no_folder
+    elif ! held=$(ls -A "$1" 2>&1); then
+        say failed "$held"
+    elif ! echo "$held" | grep -qvE "$not_content"; then
+        say empty
+    else
+        file "$2"
+    fi
+}
+
+cd -- ${{ path | quote }} || exit ${{ wrong_place }}
+[ "$(where .)" = ${{ location | quote }} ] || exit ${{ wrong_place }}
+<% for step in steps %>
+step=${{ loop.index0 }}
+${{ step.command | map("quote") | join(" ") }}
+<% endfor %>

@@ -1,0 +1,2 @@
+# The device and the mountpoint of a directory, without the sizes between them.
+where() { df -P "$1" 2>/dev/null | sed -n '2,$s/ .*% */ /p'; }

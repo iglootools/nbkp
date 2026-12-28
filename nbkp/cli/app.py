@@ -17,6 +17,7 @@ from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
 from nbkp.sh.cli.sh_cmd import sh_cmd
+from nbkp.syncsetup.cli import app as syncs_app
 
 
 def _version_callback(*, value: bool) -> None:
@@ -63,6 +64,7 @@ app.add_typer(hosts_app)
 app.add_typer(ordering_app)
 app.add_typer(preflight_app)
 app.add_typer(snapshots_app)
+app.add_typer(syncs_app)
 app.add_typer(
     demo_app,
     name="demo",
