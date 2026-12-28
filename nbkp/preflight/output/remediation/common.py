@@ -79,6 +79,8 @@ class TroubleshootContext:
     """Probed and generated facts, gathered beforehand by
     :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact
     missing here is rendered as unknown."""
+    local_is_linux: bool = False
+    """Whether nbkp can write a setup script for the machine it runs on."""
 
 
 def format_line(level: int, *parts: Part) -> Padding:

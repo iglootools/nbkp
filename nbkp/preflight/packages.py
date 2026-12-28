@@ -40,6 +40,11 @@ _PACKAGES: Mapping[str, _Package] = {
 }
 
 
+def has_package(program: str) -> bool:
+    """Return whether nbkp knows a package that brings *program*."""
+    return program in _PACKAGES
+
+
 def backup_tools_on(config: Config, volumes: list[str]) -> BackupTools:
     """Return what the enabled syncs need on the host that has *volumes*."""
     needs = tool_needs_on(config, volumes, config.syncs)

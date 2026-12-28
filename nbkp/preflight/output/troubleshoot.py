@@ -9,6 +9,7 @@ header per subject, or as JSON with the same remediation text in plain form.
 Rendering does no I/O.
 """
 
+from dataclasses import asdict
 from io import StringIO
 
 from rich.console import Console, Group, RenderableType
@@ -24,6 +25,7 @@ from nbkp.preflight.output.remediation import (
     HEADER,
     Lines,
     TroubleshootContext,
+    format_command,
     format_destination_endpoint_error_fix,
     format_destination_endpoint_warning_fix,
     format_line,
@@ -33,6 +35,7 @@ from nbkp.preflight.output.remediation import (
     format_sync_error_fix,
     format_volume_error_fix,
 )
+from nbkp.preflight.output.shortcuts import shortcuts_for
 from nbkp.preflight.severity import (
     PreflightWarningKind,
 )
@@ -147,15 +150,42 @@ def _format_group(
     ]
 
 
+def _format_shortcuts(
+    issues: list[TroubleshootIssue],
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the commands that fix several issues at once, none when there are none."""
+    shortcuts = shortcuts_for(issues, ctx)
+    if not shortcuts:
+        return []
+    return [
+        Text(""),
+        format_line(HEADER, ("Start here:", "bold")),
+        *(
+            line
+            for shortcut in shortcuts
+            for line in (
+                format_line(ERROR, f"{shortcut.purpose}:"),
+                format_command(shortcut.command),
+            )
+        ),
+        format_line(
+            ERROR,
+            "Then run this again. Each problem follows, with its own fix.",
+        ),
+    ]
+
+
 def format_issues(issues: list[TroubleshootIssue], ctx: TroubleshootContext) -> Group:
     """
-    Format the issues, as pure rendering.
+    Format the issues, after the commands that fix several of them, as pure rendering.
 
     Facts missing from ``ctx.facts`` are rendered as unknown (default mapper name, no
     polkit rule body).
     """
     groups = list(dict.fromkeys((i.layer, i.subject) for i in issues))
     return Group(
+        *_format_shortcuts(issues, ctx),
         *(
             line
             for layer, subject in groups
@@ -206,10 +236,11 @@ def troubleshoot_json(
 
     ``code`` is the stable enum member name (``RSYNC_NOT_FOUND``) and the identifier to
     branch on; ``remediation`` is the human fix as plain text, rendered with the facts
-    in *ctx*.
+    in *ctx*. ``start_with`` has the commands that fix several issues at once.
     """
     return {
         "has_fatal_errors": has_fatal_errors,
+        "start_with": [asdict(shortcut) for shortcut in shortcuts_for(issues, ctx)],
         "issues": [
             {
                 "layer": issue.layer,

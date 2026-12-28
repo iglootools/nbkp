@@ -96,6 +96,7 @@ def troubleshoot_cmd(
                 resolved,
                 run=runtime.run,
             ),
+            local_is_linux=runtime.platform == "linux",
         )
         fatal = has_fatal_errors(preflight.sync_statuses, strictness=strictness)
         _report(issues, context, output, fatal=fatal)

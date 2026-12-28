@@ -336,7 +336,8 @@ unlocked by hand. What this protects against, and what it doesn't:
   (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the udisks
   actions that the volumes of that host need for passwordless mount/umount. This
   is required because nbkp runs over SSH / in inactive sessions.
-- **Pre-flight validation**, with actionable troubleshoot output. It checks:
+- **Pre-flight validation**, with troubleshoot output that starts with the
+  commands that fix the most, then explains each problem. It checks:
   - on Linux, `udisksctl` availability and a running `udisksd`, the polkit rule,
     the fstab mapping of declared paths and, for btrfs volumes, the
     `udisks2-btrfs` module, or for VeraCrypt volumes, that udisks unlocks them

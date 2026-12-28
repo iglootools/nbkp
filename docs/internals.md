@@ -1318,10 +1318,13 @@ Checks include:
 - **Strictness mode** — See below
 
 The `preflight troubleshoot` command runs the same checks, and shows
-step-by-step remediation for each failure. It takes `--strictness`, and exits 1
-under the same conditions as `check`. Its `-o json` output gives each issue with
-its layer, subject, stable `code` (the enum member name), severity, and the
-remediation as plain text.
+step-by-step remediation for each failure. First come the commands that fix
+several at once: `hosts setup-script` for each host that lacks packages or
+configuration, and `syncs init` for the volumes that lack sentinels or folders.
+It takes `--strictness`, and exits 1 under the same conditions as `check`. Its
+`-o json` output gives each issue with its layer, subject, stable `code` (the
+enum member name), severity, and the remediation as plain text, and the commands
+to start with in `start_with`.
 
 #### Strictness
 
