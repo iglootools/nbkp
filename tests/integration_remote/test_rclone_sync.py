@@ -8,6 +8,7 @@ other tests use.
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -89,7 +90,7 @@ def test_it_exports_then_imports_there(
             sync,
             config,
             resolved_endpoints=resolve_all_endpoints(config),
-            credential_fn=lambda _: PASSWORD,
+            credential_fn=lambda _: SecretStr(PASSWORD),
         )
         assert result.returncode == 0, result.stdout
 
@@ -127,6 +128,6 @@ def test_the_hosts_own_configuration_is_checked(
         sync,
         config,
         resolve_all_endpoints(config),
-        credential_fn=lambda _: password,
+        credential_fn=lambda _: SecretStr(password),
     )
     assert answer.state is state, answer.detail

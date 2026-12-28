@@ -5,6 +5,8 @@ Each drive is checked twice: by nbkp, and by the script of ``--script``, which u
 the standard tools. They must agree.
 """
 
+from pydantic import SecretStr
+
 from nbkp.config import Config, DriveConfig, RemoteVolume, SshEndpoint
 from nbkp.disks.attached import attached_disks, with_hosts_as_volumes
 from nbkp.disks.detect import detect_drives
@@ -37,7 +39,7 @@ def test_the_inside_of_a_locked_drive_is_checked_once_unlocked(
     with managed_mount(
         config,
         resolve_all_endpoints(config),
-        lambda _: LUKS_PASSPHRASE,
+        lambda _: SecretStr(LUKS_PASSPHRASE),
     ):
         unlocked = check_both_ways(storage_endpoint, config)
 
@@ -101,7 +103,7 @@ def test_what_a_drive_says_of_itself_passes_its_check(
     resolved = resolve_all_endpoints(config)
 
     [locked] = detect_drives(config, resolved)
-    with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+    with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
         [unlocked] = detect_drives(config, resolved)
         drive = DriveConfig.model_validate(unlocked.described)
         described = _config(storage_endpoint, remote_encrypted_volume, drive)

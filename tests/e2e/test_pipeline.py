@@ -33,6 +33,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from pydantic import SecretStr
+
 from nbkp.backup.pipeline import check_and_run, fatal_sync_errors
 from nbkp.config import (
     SshEndpoint,
@@ -74,7 +76,7 @@ class TestChainSync:
         )
         resolved = resolve_all_endpoints(config)
 
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
             _resolved_config,
             mount_observations,
         ):
@@ -127,7 +129,7 @@ class TestChainSync:
         )
         resolved = resolve_all_endpoints(config)
 
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
             _resolved_config,
             mount_observations,
         ):

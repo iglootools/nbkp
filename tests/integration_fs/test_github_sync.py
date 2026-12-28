@@ -12,6 +12,7 @@ from typing import Literal, override
 from urllib.parse import urlsplit
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -197,7 +198,7 @@ def _preview(config: Config) -> list[str]:
         config,
         dry_run=True,
         resolved_endpoints={},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
     )
     assert result.returncode == 0, result.stdout
     prefix = "would clone "
@@ -253,7 +254,7 @@ def test_the_layout_decides_where_a_mirror_goes(
         sync,
         _config(tmp_path, github, sync),
         resolved_endpoints={},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
     )
 
     assert result.returncode == 0, result.stdout
@@ -288,11 +289,15 @@ def test_a_service_without_a_credential_uses_the_token_of_gh(
 
 @pytest.mark.parametrize(
     ("protocol", "allow_remote", "expected"),
-    [("https", False, None), ("https", True, _TOKEN), ("ssh", False, _TOKEN)],
+    [
+        ("https", False, None),
+        ("https", True, SecretStr(_TOKEN)),
+        ("ssh", False, SecretStr(_TOKEN)),
+    ],
 )
 def test_the_token_of_gh_reaches_a_remote_host_only_when_allowed(
     protocol: Literal["ssh", "https"],
-    expected: str | None,
+    expected: SecretStr | None,
     *,
     allow_remote: bool,
 ) -> None:
@@ -323,7 +328,7 @@ def test_private_repositories_are_mirrored_with_the_token(
         sync,
         config,
         resolved_endpoints={},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
     )
 
     assert result.returncode == 0, result.stdout
@@ -374,7 +379,7 @@ def test_over_ssh_git_gets_no_token(tmp_path: Path, github: _Github) -> None:
         sync,
         config,
         resolved_endpoints={},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
         run_process=run_process,
     )
 
@@ -434,7 +439,7 @@ def test_preflight_tries_the_ssh_key(
         sync,
         _config(tmp_path, github, sync),
         {},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
         run=run,
     )
     assert answer == expected
@@ -474,7 +479,7 @@ def test_preflight_tells_a_refusal_from_no_answer(
             sync,
             _config(tmp_path, github, sync),
             {},
-            credential_fn=(lambda _: token) if token is not None else None,
+            credential_fn=(lambda _: SecretStr(token)) if token is not None else None,
         )
         == expected
     )
@@ -495,6 +500,6 @@ def test_being_offline_or_out_of_order_is_no_answer(
         sync,
         _config(tmp_path, github, sync),
         {},
-        credential_fn=lambda _: _TOKEN,
+        credential_fn=lambda _: SecretStr(_TOKEN),
     )
     assert answer.state is ServiceState.NO_ANSWER

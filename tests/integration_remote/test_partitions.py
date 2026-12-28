@@ -10,6 +10,7 @@ from collections.abc import Generator
 from dataclasses import dataclass, replace
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -103,8 +104,8 @@ class _Drive:
         )
 
 
-def _passphrase(_id: str) -> str:
-    return LUKS_PASSPHRASE
+def _passphrase(_id: str) -> SecretStr:
+    return SecretStr(LUKS_PASSPHRASE)
 
 
 def _state(config: Config) -> dict[str, _State]:

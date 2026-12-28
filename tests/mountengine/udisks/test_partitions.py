@@ -7,6 +7,7 @@ import tempfile
 import pytest
 from jeepney import FileDescriptor, Message, MessageType, new_error, new_method_return
 from jeepney.low_level import Parser
+from pydantic import SecretStr
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
 from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
@@ -93,7 +94,7 @@ def _mount(
         _VOLUME,
         _MOUNT,
         {},
-        lambda _: "secret",
+        lambda _: SecretStr("secret"),
         on_found=(found if found is not None else []).append,
         run=run,
         sleep=lambda _: None,

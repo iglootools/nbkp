@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Generator
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -80,8 +81,8 @@ class _Host:
         return result
 
 
-def _passphrase(_id: str) -> str:
-    return LUKS_PASSPHRASE
+def _passphrase(_id: str) -> SecretStr:
+    return SecretStr(LUKS_PASSPHRASE)
 
 
 def _volume(image: str, device_uuid: str, *, encrypted: bool) -> RemoteVolume:
@@ -233,7 +234,7 @@ class TestFailures:
         with managed_mount(
             encrypted.config,
             encrypted.resolved,
-            lambda _: "wrong",
+            lambda _: SecretStr("wrong"),
         ) as (_, observations):
             reason = observations[VolumeSlug("docs")].mount_failure_reason
             assert reason is MountFailureKind.UNLOCK_FAILED

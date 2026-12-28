@@ -3,8 +3,6 @@
 import subprocess
 from collections.abc import Callable
 
-from pydantic import SecretStr
-
 from nbkp.config import Config, GitSyncConfig
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -101,7 +99,7 @@ def mirror(
             SignIn(
                 server=sync.urls[0].origin,
                 username=sync.username,
-                password=SecretStr(credential_fn(credential_id)),
+                password=credential_fn(credential_id),
             )
             if credential_id is not None
             else None

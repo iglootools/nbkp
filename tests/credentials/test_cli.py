@@ -16,6 +16,7 @@ from typer.testing import Result
 from nbkp.cli import app
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     GithubService,
     GithubSyncConfig,
@@ -78,12 +79,12 @@ def _invoke(
 class TestKeyringStatusJson:
     def test_reports_availability_and_reason(self) -> None:
         missing = CredentialPrefetch(
-            "disk[1]",
+            CredentialId("disk[1]"),
             CredentialUses(volumes=(VolumeSlug("usb"),)),
             success=False,
             error=CredentialError(
                 CredentialErrorKind.NOT_FOUND,
-                credential_id="disk[1]",
+                credential_id=CredentialId("disk[1]"),
             ),
         )
 
@@ -119,7 +120,11 @@ def _github_config() -> Config:
         credential_provider=CredentialProvider.ENV,
         volumes={"usb": LocalVolume(slug="usb", path="/mnt/usb")},
         services={
-            "hub": GithubService(slug="hub", type="github", credential_id="gh"),
+            "hub": GithubService(
+                slug="hub",
+                type="github",
+                credential_id="gh",
+            ),
         },
         sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="usb")},
         syncs={

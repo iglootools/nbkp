@@ -15,7 +15,7 @@ from enum import StrEnum, auto
 from importlib.util import find_spec
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, SecretStr
 
 from nbkp.config import (
     Config,
@@ -568,7 +568,7 @@ def encrypted_volume_mounted(
     config: Config,
     resolved: ResolvedEndpoints,
     *,
-    passphrase_fn: CredentialFn = lambda _: LUKS_PASSPHRASE,
+    passphrase_fn: CredentialFn = lambda _: SecretStr(LUKS_PASSPHRASE),
     run: VolumeCommandRunner = run_on_volume,
     on_step_start: Callable[[str], None] | None = None,
     on_step_end: Callable[[str, Severity, str | None], None] | None = None,

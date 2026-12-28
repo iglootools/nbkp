@@ -33,6 +33,7 @@ lazy import paramiko
 
 from nbkp.config import (
     Config,
+    CredentialId,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
@@ -849,9 +850,9 @@ def _check_service(
 
 
 def _missing_credentials(
-    credential_ids: Sequence[str],
+    credential_ids: Sequence[CredentialId],
     credential_fn: CredentialFn,
-) -> tuple[str, ...]:
+) -> tuple[CredentialId, ...]:
     """Return those of *credential_ids* that cannot be retrieved."""
     return tuple(
         credential_id
@@ -860,7 +861,7 @@ def _missing_credentials(
     )
 
 
-def _is_retrievable(credential_id: str, credential_fn: CredentialFn) -> bool:
+def _is_retrievable(credential_id: CredentialId, credential_fn: CredentialFn) -> bool:
     try:
         credential_fn(credential_id)
     except CredentialError:

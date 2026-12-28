@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
@@ -229,6 +230,7 @@ DESTINATION_PLACEHOLDER = "{destination}"
 
 
 _EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
+_GivenCredentialId = Annotated[CredentialId, Field(min_length=1)]
 
 
 class CommandSyncConfig(HostSyncConfig):
@@ -280,7 +282,7 @@ class CommandSyncConfig(HostSyncConfig):
             " takes over 30 seconds, the sync is inactive, as when a drive is absent"
         ),
     )
-    credentials: dict[_EnvVarName, Annotated[str, Field(min_length=1)]] = Field(
+    credentials: dict[_EnvVarName, _GivenCredentialId] = Field(
         default_factory=dict,
         description=(
             "Secrets `command` gets as environment variables: the name of each"
@@ -299,7 +301,7 @@ class CommandSyncConfig(HostSyncConfig):
 
     @property
     @override
-    def credential_ids(self) -> tuple[str, ...]:
+    def credential_ids(self) -> tuple[CredentialId, ...]:
         return tuple(dict.fromkeys(self.credentials.values()))
 
     @model_validator(mode="after")

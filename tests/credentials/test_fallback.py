@@ -3,9 +3,11 @@
 import subprocess
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
+    CredentialId,
     CredentialProvider,
     GithubService,
     LocalVolume,
@@ -50,16 +52,16 @@ def _github(slug: str, url: str = "https://github.com") -> GithubService:
     return GithubService(slug=slug, type="github", url=url, credential_id="token")
 
 
-def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> str:
+def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> SecretStr:
     retrieve, _ = build_credential_fn(
         CredentialProvider.ENV,
         None,
-        prompt=lambda _: "",
+        prompt=lambda _: SecretStr(""),
         environ=environ,
         run=run,
-        fallbacks={"token": _FALLBACK},
+        fallbacks={CredentialId("token"): _FALLBACK},
     )
-    return retrieve("token")
+    return retrieve(CredentialId("token"))
 
 
 @pytest.mark.parametrize(
@@ -75,7 +77,7 @@ def test_the_provider_comes_first_and_the_account_of_gh_last(
     environ: dict[str, str],
     expected: str,
 ) -> None:
-    assert _retrieve(environ) == expected
+    assert _retrieve(environ) == SecretStr(expected)
 
 
 @pytest.mark.parametrize("run", [_signed_out, _prints_nothing, _not_installed])
@@ -101,7 +103,7 @@ def test_the_fallback_depends_on_the_server(
     host: str,
 ) -> None:
     config = Config(services={"hub": _github("hub", url)})
-    fallback = config.secret_fallbacks()["token"]
+    fallback = config.secret_fallbacks()[CredentialId("token")]
     assert fallback.variables == variables
     assert fallback.command == ("gh", "auth", "token", "--hostname", host)
 

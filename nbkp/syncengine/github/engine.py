@@ -70,7 +70,7 @@ def find_token(
     credential_fn: CredentialFn | None,
     environ: Mapping[str, str],
     run_command: CommandFn,
-) -> str | None:
+) -> SecretStr | None:
     """
     Return the token to sign in with, ``None`` to see public repositories only.
 
@@ -87,7 +87,7 @@ def find_token(
     if not (stays_here or sync.allow_remote):
         return None
     found = find_fallback(service.secret_fallback, environ, run_command)
-    return found.secret.get_secret_value() if found is not None else None
+    return found.secret if found is not None else None
 
 
 def required_programs(sync: GithubSyncConfig) -> tuple[str, ...]:
@@ -209,7 +209,7 @@ def mirror_accounts(
         dry_run=dry_run,
         link_dest=link_dest,
         sign_in=(
-            SignIn(server=service.url, username=_USERNAME, password=SecretStr(token))
+            SignIn(server=service.url, username=_USERNAME, password=token)
             # A preview signs in to nothing.
             if token is not None and not dry_run and sync.protocol == "https"
             else None

@@ -4,7 +4,7 @@ from io import StringIO
 import pytest
 from rich.console import Console, RenderableType
 
-from nbkp.config import VolumeSlug
+from nbkp.config import CredentialId, VolumeSlug
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.disks import MountCapabilities
 from nbkp.disks.output import (
@@ -298,7 +298,7 @@ class TestMountFailureDetail:
             (
                 MountFailureKind.PASSPHRASE_NOT_AVAILABLE,
                 LifecycleFailure(
-                    passphrase_id="usb",
+                    passphrase_id=CredentialId("usb"),
                     credential_error=CredentialError(
                         CredentialErrorKind.ENV_UNSET,
                         env_var="NBKP_PASSPHRASE_USB",
@@ -372,7 +372,7 @@ class TestMountFailureDetail:
     def test_credential_error_json_keeps_message_and_adds_kind(self) -> None:
         """The JSON names the credential error's kind next to its first line."""
         failure = LifecycleFailure(
-            passphrase_id="usb",
+            passphrase_id=CredentialId("usb"),
             credential_error=CredentialError(
                 CredentialErrorKind.COMMAND_FAILED,
                 command=["pass", "show", "usb"],

@@ -5,6 +5,7 @@ from typing import Annotated
 from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.slugs import (
     SLUG_RULE,
     ServiceSlug,
@@ -39,7 +40,7 @@ class BaseSyncConfig(ConfigModel):
         return tuple(s for s in (self.source, self.destination) if s is not None)
 
     @property
-    def credential_ids(self) -> tuple[str, ...]:
+    def credential_ids(self) -> tuple[CredentialId, ...]:
         """Return the ids of the credentials the engine needs, each once."""
         return ()
 

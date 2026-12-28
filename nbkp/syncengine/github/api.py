@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import requests
 from github import Auth, Github, GithubException, GithubRetry, UnknownObjectException
 from github.Repository import Repository
+from pydantic import SecretStr
 
 from nbkp.syncengine.service import ServiceState
 
@@ -41,7 +42,7 @@ class GithubRepository:
     fork: bool
 
 
-def check_access(url: str, token: str | None) -> None:
+def check_access(url: str, token: SecretStr | None) -> None:
     """
     Ask GitHub who *token* belongs to, or without one, what its rate limits are.
 
@@ -58,7 +59,7 @@ def check_access(url: str, token: str | None) -> None:
 
 def list_repositories(
     url: str,
-    token: str | None,
+    token: SecretStr | None,
     owners: Sequence[str],
 ) -> list[GithubRepository]:
     """
@@ -99,9 +100,9 @@ def _repositories(
 
 
 @contextmanager
-def _client(url: str, token: str | None, *, retries: int) -> Generator[Github]:
+def _client(url: str, token: SecretStr | None, *, retries: int) -> Generator[Github]:
     client = Github(
-        auth=Auth.Token(token) if token is not None else None,
+        auth=Auth.Token(token.get_secret_value()) if token is not None else None,
         base_url=(
             "https://api.github.com" if url == "https://github.com" else f"{url}/api/v3"
         ),

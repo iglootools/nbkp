@@ -6,6 +6,7 @@ import subprocess
 import pytest
 from jeepney import HeaderFields, Message, new_error, new_method_return
 from jeepney.low_level import Parser
+from pydantic import SecretStr
 
 from nbkp.config import LocalVolume, UdisksMountConfig, VeraCryptEncryptionConfig
 from nbkp.mountengine.restore import UMOUNT_AND_LOCK
@@ -45,7 +46,7 @@ def _reply(message: Message) -> subprocess.CompletedProcess[str]:
 
 
 def _unlock_call() -> Message:
-    _, unlock = _messages(build_unlock_call("/dev/sdb1", _PASSWORD, None))
+    _, unlock = _messages(build_unlock_call("/dev/sdb1", SecretStr(_PASSWORD), None))
     return unlock
 
 
@@ -84,7 +85,7 @@ def _mount(volume: LocalVolume, run: FakeCommandRunner) -> MountResult:
         volume,
         volume.mount,
         {},
-        lambda _: _PASSWORD,
+        lambda _: SecretStr(_PASSWORD),
         run=run,
         sleep=lambda _: None,
     )
@@ -103,7 +104,9 @@ def _drive(*unlock: subprocess.CompletedProcess[str]) -> FakeCommandRunner:
 
 class TestUnlockCall:
     def test_asks_udisks_to_unlock_the_device(self) -> None:
-        hello, unlock = _messages(build_unlock_call("/dev/dm-0", _PASSWORD, 600))
+        hello, unlock = _messages(
+            build_unlock_call("/dev/dm-0", SecretStr(_PASSWORD), 600),
+        )
         assert hello.header.fields[HeaderFields.member] == "Hello"
         assert unlock.header.fields[HeaderFields.path] == (
             "/org/freedesktop/UDisks2/block_devices/dm_2d0"

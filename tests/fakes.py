@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from pydantic import SecretStr
+
 from nbkp.clipboard import ClipboardFn
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
@@ -222,7 +224,7 @@ class UnexpectedPromptError(AssertionError):
         super().__init__(f"unexpected passphrase prompt: {passphrase_id}")
 
 
-def _no_prompt(passphrase_id: str) -> str:
+def _no_prompt(passphrase_id: str) -> SecretStr:
     raise UnexpectedPromptError(passphrase_id)
 
 

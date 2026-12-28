@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
@@ -141,7 +142,10 @@ def test_a_drive_is_created_as_the_config_says(
 
     assert code == 0, said
     assert _plan(config) is CreationKind.EXISTS
-    with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (mounted, _):
+    with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
+        mounted,
+        _,
+    ):
         path = mounted.volumes[_NAME].path
         assert path is not None
         # As the user of nbkp, who is not root.
@@ -153,7 +157,10 @@ def test_a_drive_is_created_as_the_config_says(
     code, said = _run_script(storage_endpoint, script, "")
     assert code == 0, said
     assert "already there" in said
-    with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (mounted, _):
+    with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
+        mounted,
+        _,
+    ):
         ssh_run(storage_endpoint, ["test", "-e", str(Path(path) / "file")])
 
     without = mount.model_copy(update={"device_uuid": None, "partition_uuid": None})
@@ -200,7 +207,7 @@ def test_a_script_that_was_stopped_can_be_run_again(
     assert "Starting it over" in said
     assert _plan(config) is CreationKind.EXISTS
     resolved = resolve_all_endpoints(config)
-    with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+    with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
         checked = check_both_ways(storage_endpoint, config)
     assert set(outcomes(checked).values()) == {CheckOutcome.OK}, checked
 
@@ -290,7 +297,7 @@ def test_wrong_labels_are_fixed(
 
     # Only an encrypted drive has to be open for its label to be read.
     if layout == "encrypted":
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
             before = check_both_ways(storage_endpoint, config)
             fix()
             after = check_both_ways(storage_endpoint, config)
@@ -350,7 +357,7 @@ def test_a_blank_disk_becomes_a_backup(
         with managed_mount(
             config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
             mount=mount,
         ) as (mounted, _):
             [_laptop, there] = init_volumes(

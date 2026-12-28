@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -540,7 +541,7 @@ class TestMountCapabilities:
             remote_encrypted_volume,
             mount_config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert result.success, result.failure
 

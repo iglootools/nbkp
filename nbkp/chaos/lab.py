@@ -9,6 +9,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Self
 
+from pydantic import SecretStr
+
 from nbkp.backup.pipeline import BackupPorts, run_backup
 from nbkp.chaos.layouts import DRIVE, PASSPHRASE, PASSPHRASE_ID, Layout, mount_of
 from nbkp.config import (
@@ -94,7 +96,7 @@ class Lab:
         with managed_mount(
             self.config,
             resolved,
-            lambda _: PASSPHRASE,
+            lambda _: SecretStr(PASSPHRASE),
             on_mount_end=lambda _, result: (
                 None if result.success else failures.append(result)
             ),

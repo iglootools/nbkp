@@ -2,7 +2,7 @@
 
 import pytest
 
-from nbkp.config import CredentialProvider
+from nbkp.config import CredentialId, CredentialProvider
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.credentials.output import credential_error_message
 
@@ -12,7 +12,10 @@ class TestCredentialErrorMessage:
         ("error", "message"),
         [
             (
-                CredentialError(CredentialErrorKind.NOT_FOUND, credential_id="disk1"),
+                CredentialError(
+                    CredentialErrorKind.NOT_FOUND,
+                    credential_id=CredentialId("disk1"),
+                ),
                 (
                     "No secret found in keyring for id 'disk1'."
                     " Store it with: keyring set nbkp disk1"
@@ -23,7 +26,7 @@ class TestCredentialErrorMessage:
             (
                 CredentialError(
                     CredentialErrorKind.NOT_FOUND,
-                    credential_id="my drive",
+                    credential_id=CredentialId("my drive"),
                 ),
                 (
                     "No secret found in keyring for id 'my drive'."
@@ -46,7 +49,7 @@ class TestCredentialErrorMessage:
                 CredentialError(
                     CredentialErrorKind.EMPTY,
                     provider=CredentialProvider.ENV,
-                    credential_id="disk1",
+                    credential_id=CredentialId("disk1"),
                 ),
                 ("Credential provider 'env' returned an empty secret for id 'disk1'."),
             ),

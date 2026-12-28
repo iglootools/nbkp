@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
@@ -219,6 +220,6 @@ def _run(config: Config) -> list[SyncOutcome]:
             platform=sys.platform,
             resolved_endpoints=resolve_all_endpoints(config),
         ),
-        Runtime(prompt_credential=lambda _: LUKS_PASSPHRASE),
+        Runtime(prompt_credential=lambda _: SecretStr(LUKS_PASSPHRASE)),
     )
     return [result.outcome for result in outcome.pipeline.results]

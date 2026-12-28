@@ -28,6 +28,7 @@ from typing import Protocol
 
 from nbkp.config import (
     Config,
+    CredentialId,
     UmountPolicy,
     VolumeSlug,
     container_location,
@@ -105,10 +106,14 @@ class MountObserver:
     Subclass it and override the hooks you need.
     """
 
-    def on_prefetch_start(self, passphrase_id: str) -> None:
+    def on_prefetch_start(self, passphrase_id: CredentialId) -> None:
         """Note that the passphrase *passphrase_id* is about to be retrieved."""
 
-    def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
+    def on_prefetch_end(
+        self,
+        passphrase_id: CredentialId,
+        result: CredentialPrefetch,
+    ) -> None:
         """Note how retrieving *passphrase_id* went."""
 
     def on_mount_start(self, slug: VolumeSlug) -> None:
@@ -237,8 +242,8 @@ def managed_mount(
     mount: bool = True,
     umount: UmountPolicy | None = None,
     names: list[VolumeSlug] | None = None,
-    on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
+    on_prefetch_start: Callable[[CredentialId], None] | None = None,
+    on_prefetch_end: Callable[[CredentialId, CredentialPrefetch], None] | None = None,
     on_mount_start: Callable[[VolumeSlug], None] | None = None,
     on_mount_end: Callable[[VolumeSlug, MountResult], None] | None = None,
     on_umount_start: Callable[[VolumeSlug], None] | None = None,
@@ -394,8 +399,8 @@ def _mount_phase(
     passphrase_fn: CredentialFn,
     *,
     names: list[VolumeSlug] | None,
-    on_prefetch_start: Callable[[str], None] | None,
-    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
+    on_prefetch_start: Callable[[CredentialId], None] | None,
+    on_prefetch_end: Callable[[CredentialId, CredentialPrefetch], None] | None,
     on_found: Callable[[VolumeSlug, FoundState], None],
     on_mount_start: Callable[[VolumeSlug], None] | None,
     on_mount_end: Callable[[VolumeSlug, MountResult], None] | None,
@@ -424,8 +429,8 @@ def mount_phase(
     passphrase_fn: CredentialFn,
     run: VolumeCommandRunner = run_on_volume,
     names: list[VolumeSlug] | None = None,
-    on_prefetch_start: Callable[[str], None] | None = None,
-    on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
+    on_prefetch_start: Callable[[CredentialId], None] | None = None,
+    on_prefetch_end: Callable[[CredentialId, CredentialPrefetch], None] | None = None,
     on_found: Callable[[VolumeSlug, FoundState], None] | None = None,
     on_mount_start: Callable[[VolumeSlug], None] | None = None,
     on_mount_end: Callable[[VolumeSlug, MountResult], None] | None = None,

@@ -17,6 +17,7 @@ from pathlib import PurePath
 from jeepney import DBusAddress, HeaderFields, Message, MessageType, new_method_call
 from jeepney.bus_messages import message_bus
 from jeepney.low_level import Parser
+from pydantic import SecretStr
 
 from nbkp.config import Volume
 from nbkp.mountengine.errors import DeviceProbeError
@@ -69,7 +70,7 @@ class _Reply:
 
 def unlock_veracrypt(
     device: VolumeDevice,
-    passphrase: str,
+    passphrase: SecretStr,
     pim: int | None,
     volume: Volume,
     resolved_endpoints: ResolvedEndpoints,
@@ -121,7 +122,7 @@ def unlock_veracrypt(
     )
 
 
-def build_unlock_call(device: str, passphrase: str, pim: int | None) -> bytes:
+def build_unlock_call(device: str, passphrase: SecretStr, pim: int | None) -> bytes:
     """
     Return what a D-Bus client sends to have udisks unlock *device*.
 
@@ -136,7 +137,7 @@ def build_unlock_call(device: str, passphrase: str, pim: int | None) -> bytes:
         DBusAddress(_object_path(device), _UDISKS, f"{_UDISKS}.Encrypted"),
         "Unlock",
         "sa{sv}",
-        (passphrase, options),
+        (passphrase.get_secret_value(), options),
     )
     return b"".join(
         [

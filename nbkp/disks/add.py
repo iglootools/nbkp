@@ -8,6 +8,7 @@ from pathlib import Path
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     Config,
+    CredentialId,
     DriveConfig,
     LuksEncryptionConfig,
     SshEndpointSlug,
@@ -128,7 +129,9 @@ def _describe_existing(
     key, uuid = identify(device, encrypted=is_luks)
     if uuid is None:
         return Addition(AdditionKind.NO_UUID, contents=(device,))
-    encryption = LuksEncryptionConfig(passphrase_id=name) if is_luks else None
+    encryption = (
+        LuksEncryptionConfig(passphrase_id=CredentialId(name)) if is_luks else None
+    )
     found_by = UdisksMountConfig.model_validate({key: uuid, "encryption": encryption})
     lineage = next(d for d in disk.devices if d[-1] == device)
     links = [link] if link in disk.links else disk.links
@@ -151,10 +154,11 @@ def _new_mount(
     has_uuid = new.encrypted or format_.uuid is not None
     # Each layer has a name of its own, as links to all of them share a directory.
     labels = [f"{name}-{new.filesystem}", name]
+    encryption = LuksEncryptionConfig(passphrase_id=CredentialId(name))
     return UdisksMountConfig(
         device_uuid=uuid if has_uuid else None,
         partition_uuid=None if has_uuid else uuid,
-        encryption=LuksEncryptionConfig(passphrase_id=name) if new.encrypted else None,
+        encryption=encryption if new.encrypted else None,
         drive=DriveConfig(
             disk=disk,
             partition_label=_first_fitting([f"{name}-part", name], 36),

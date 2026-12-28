@@ -16,6 +16,7 @@ from enum import StrEnum, auto
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    CredentialId,
     DatabaseService,
     DatabaseSyncConfig,
     GithubSyncConfig,
@@ -144,7 +145,9 @@ class SyncPlan:
     steps: tuple[SyncStep, ...]
     max_snapshots: int | None
     latest: Snapshot | None = None
-    credentials: Mapping[str, str] = field(default_factory=dict[str, str])
+    credentials: Mapping[str, CredentialId] = field(
+        default_factory=dict[str, CredentialId],
+    )
 
     @property
     def transfer_args(self) -> tuple[str, ...]:
@@ -337,7 +340,10 @@ def _transfer_summary(
             return ()
 
 
-def _planned_credentials(sync: SyncConfig, config: Config) -> Mapping[str, str]:
+def _planned_credentials(
+    sync: SyncConfig,
+    config: Config,
+) -> Mapping[str, CredentialId]:
     """Return the name of each secret the engine gets, with its id."""
     match sync:
         case CommandSyncConfig():
@@ -346,23 +352,23 @@ def _planned_credentials(sync: SyncConfig, config: Config) -> Mapping[str, str]:
             return {"the password": credential_id}
         case GithubSyncConfig(service=service):
             token_id = config.services[service].credential_id
-            return dict[str, str](
+            return dict[str, CredentialId](
                 [("the token", token_id)] if token_id is not None else [],
             )
         case RcloneSyncConfig():
             password_id = config.service_of(sync, RcloneService).credential_id
-            return dict[str, str](
+            return dict[str, CredentialId](
                 [("the password of rclone's configuration", password_id)]
                 if password_id is not None
                 else [],
             )
         case DatabaseSyncConfig(service=str()):
             password_id = config.service_of(sync, DatabaseService).credential_id
-            return dict[str, str](
+            return dict[str, CredentialId](
                 [("the password", password_id)] if password_id is not None else [],
             )
         case _:
-            return dict[str, str]()
+            return dict[str, CredentialId]()
 
 
 def _transfer_args(

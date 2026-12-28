@@ -16,6 +16,7 @@ from typing import Any, overload
 from pydantic import Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
+from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.errors import (
     ConfigValidationErrorKind,
     ReferenceKind,
@@ -67,7 +68,7 @@ class CredentialProvider(enum.StrEnum):
 PASSPHRASE_ENV_PREFIX = "NBKP_PASSPHRASE_"  # noqa: S105 -- a variable name
 
 
-def passphrase_env_var(passphrase_id: str) -> str:
+def passphrase_env_var(passphrase_id: CredentialId) -> str:
     """
     Environment variable the ``env`` provider reads for ``passphrase_id``.
 
@@ -371,7 +372,7 @@ class Config(ConfigModel):
             else None
         )
 
-    def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
+    def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[CredentialId, ...]:
         """Return the ids of the credentials *sync* needs, its service's included."""
         service = (
             self.services[sync.service]
@@ -391,7 +392,7 @@ class Config(ConfigModel):
             ),
         )
 
-    def host_credential_ids_of(self, sync: BaseSyncConfig) -> tuple[str, ...]:
+    def host_credential_ids_of(self, sync: BaseSyncConfig) -> tuple[CredentialId, ...]:
         """Return those of :meth:`credential_ids_of` that the host of *sync* gets."""
         # Over SSH, the token only lists the repositories, which is done from here.
         return (
@@ -400,7 +401,7 @@ class Config(ConfigModel):
             else self.credential_ids_of(sync)
         )
 
-    def secret_fallbacks(self) -> dict[str, SecretFallback]:
+    def secret_fallbacks(self) -> dict[CredentialId, SecretFallback]:
         """
         Map credential ids to where else their secret may be.
 

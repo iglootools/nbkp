@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     CommandSyncConfig,
@@ -163,7 +164,7 @@ def test_its_secret_reaches_the_host_without_showing(
         ),
         config,
         resolved_endpoints=resolve_all_endpoints(config),
-        credential_fn=lambda _: "nbkp's secret\nin two lines",
+        credential_fn=lambda _: SecretStr("nbkp's secret\nin two lines"),
     )
 
     assert result.returncode == 0, result.stdout

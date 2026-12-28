@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import cast
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -126,8 +127,8 @@ def _states(config: Config) -> tuple[_State, _State]:
     )
 
 
-def _passphrase(_id: str) -> str:
-    return PASSPHRASE
+def _passphrase(_id: str) -> SecretStr:
+    return SecretStr(PASSPHRASE)
 
 
 def _config(

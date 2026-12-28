@@ -4,13 +4,14 @@ import typer
 from typer.testing import CliRunner
 
 from nbkp.cliwiring.credentials import prompt_credential
+from nbkp.config import CredentialId
 
 _app = typer.Typer()
 
 
 @_app.command()
 def ask_passphrase() -> None:
-    typer.echo(f"got {prompt_credential('disk1')}")
+    typer.echo(f"got {prompt_credential(CredentialId('disk1')).get_secret_value()}")
 
 
 class TestPromptPassphrase:

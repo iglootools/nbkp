@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.backup.pipeline import RunOutcome, run_backup
 from nbkp.cliwiring.runtime import Runtime
@@ -68,7 +69,7 @@ def _command(
     )
 
 
-def _no_prompt(credential_id: str) -> str:
+def _no_prompt(credential_id: str) -> SecretStr:
     pytest.fail(f"asked for {credential_id}")
 
 
@@ -279,9 +280,9 @@ def test_the_prompt_provider_asks_when_the_command_is_about_to_run(
 ) -> None:
     asked: list[str] = []
 
-    def prompt(credential_id: str) -> str:
+    def prompt(credential_id: str) -> SecretStr:
         asked.append(credential_id)
-        return typed
+        return SecretStr(typed)
 
     config = _login_config(tmp_path, CredentialProvider.PROMPT)
     result = _results(_run(config, tmp_path, prompt=prompt))[SyncSlug("s")]

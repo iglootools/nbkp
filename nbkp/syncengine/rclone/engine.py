@@ -4,8 +4,6 @@ import re
 import subprocess
 from collections.abc import Callable
 
-from pydantic import SecretStr
-
 from nbkp.config import Config, RcloneService, RcloneSyncConfig
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -138,7 +136,7 @@ def transfer(
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,
         secrets=(
-            {_PASSWORD_VARIABLE: SecretStr(credential_fn(credential_id))}
+            {_PASSWORD_VARIABLE: credential_fn(credential_id)}
             if credential_id is not None
             else {}
         ),
@@ -178,7 +176,9 @@ def check_service(
             ),
             host_volume(sync, config),
             resolved_endpoints,
-            stdin=f"{password}\n" if password is not None else None,
+            stdin=(
+                f"{password.get_secret_value()}\n" if password is not None else None
+            ),
             idempotent=True,
         )
     except ssh_connection_errors():
