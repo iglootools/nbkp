@@ -97,7 +97,7 @@ def _run(
     )
 
 
-def _results(outcome: RunOutcome) -> dict[str, SyncResult]:
+def _results(outcome: RunOutcome) -> dict[SyncSlug, SyncResult]:
     return {r.sync_slug: r for r in outcome.pipeline.results}
 
 
@@ -156,7 +156,7 @@ def test_a_command_that_deletes_a_sentinel_fails_the_sync(
     lost: str,
 ) -> None:
     """The next runs would skip the sync as absent, without failing."""
-    result = _results(_run(_config(tmp_path, sync), tmp_path))["s"]
+    result = _results(_run(_config(tmp_path, sync), tmp_path))[SyncSlug("s")]
 
     assert result.failure is SyncFailureKind.SENTINEL_LOST
     assert result.lost_sentinel == lost
@@ -167,7 +167,7 @@ def test_a_dry_run_does_not_run_a_command_without_dry_run_args(tmp_path: Path) -
 
     outcome = _run(config, tmp_path, dry_run=True)
 
-    result = _results(outcome)["s"]
+    result = _results(outcome)[SyncSlug("s")]
     assert result.success
     assert result.exit_code is None
     assert [w.kind for w in result.warnings] == [SyncWarningKind.NOT_PREVIEWED]
@@ -180,7 +180,7 @@ def test_a_dry_run_runs_the_command_with_its_dry_run_args(tmp_path: Path) -> Non
     sync = _command("echo", "run", source="a", dry_run_args=("--dry-run",))
     config = _config(tmp_path, sync)
 
-    result = _results(_run(config, tmp_path, dry_run=True))["s"]
+    result = _results(_run(config, tmp_path, dry_run=True))[SyncSlug("s")]
 
     assert result.output == "run --dry-run\n"
     assert result.warnings == ()
@@ -248,7 +248,7 @@ def test_a_command_gets_its_credentials_and_cannot_show_them(tmp_path: Path) -> 
 
     outcome = _run(config, tmp_path, environ={"NBKP_PASSPHRASE_A_TOKEN": "s3cret"})
 
-    result = _results(outcome)["s"]
+    result = _results(outcome)[SyncSlug("s")]
     assert result.success
     assert (tmp_path / "v" / "b" / "length").read_text() == "6"
     assert result.output == "token: ***\n"
@@ -284,7 +284,7 @@ def test_the_prompt_provider_asks_when_the_command_is_about_to_run(
         return typed
 
     config = _login_config(tmp_path, CredentialProvider.PROMPT)
-    result = _results(_run(config, tmp_path, prompt=prompt))["s"]
+    result = _results(_run(config, tmp_path, prompt=prompt))[SyncSlug("s")]
 
     assert asked == ["a-token"]
     assert result.failure is failure

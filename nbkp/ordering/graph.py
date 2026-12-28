@@ -3,10 +3,10 @@
 from collections.abc import Mapping
 from graphlib import TopologicalSorter
 
-from nbkp.config import SyncConfig, sync_predecessors
+from nbkp.config import SyncConfig, SyncSlug, sync_predecessors
 
 
-def sort_syncs(syncs: Mapping[str, SyncConfig]) -> list[str]:
+def sort_syncs(syncs: Mapping[SyncSlug, SyncConfig]) -> list[SyncSlug]:
     """
     Slugs in dependency order, upstream first.
 
@@ -34,7 +34,7 @@ def destination_node(sync: SyncConfig) -> str:
 
 
 def build_adjacency(
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> tuple[dict[str, list[SyncConfig]], set[str]]:
     """
     Return the children of each node of the graph, and its roots.

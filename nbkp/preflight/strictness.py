@@ -6,6 +6,7 @@ The :class:`~nbkp.policy.Strictness` enum is generic run policy and lives in
 :func:`is_fatal` and :func:`aborts_run` predicates and :func:`has_fatal_errors`.
 """
 
+from nbkp.config import SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight.status.sync import SyncErrorKind, SyncStatus
 
@@ -47,7 +48,7 @@ def aborts_run(status: SyncStatus, strictness: Strictness) -> bool:
 
 
 def has_fatal_errors(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     *,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> bool:

@@ -20,7 +20,7 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config, VolumeSlug
+from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
@@ -113,7 +113,7 @@ def _check_and_display(
     cfg: Config,
     output_format: OutputFormat,
     strictness: Strictness,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
     *,
     resolved_endpoints: ResolvedEndpoints,
     dry_run: bool = False,

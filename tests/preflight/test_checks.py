@@ -1596,7 +1596,7 @@ class TestCheckAllSyncs:
     @pytest.mark.parametrize("only_syncs", [None, ["s1"]])
     def test_step_count_matches_reported_steps(
         self,
-        only_syncs: list[str] | None,
+        only_syncs: list[SyncSlug] | None,
         tmp_path: Path,
     ) -> None:
         config = Config(

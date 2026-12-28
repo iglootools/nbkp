@@ -301,7 +301,7 @@ def check_data(
     )
 
     sync_statuses = {
-        "photos-to-usb": SyncStatus(
+        SyncSlug("photos-to-usb"): SyncStatus(
             slug="photos-to-usb",
             config=config.syncs[SyncSlug("photos-to-usb")],
             source_endpoint_status=photos_src_ep,
@@ -309,7 +309,7 @@ def check_data(
             destination_latest_snapshot=Snapshot.from_name("2026-03-06T14:30:00.000Z"),
             errors=[],
         ),
-        "docs-to-nas": SyncStatus(
+        SyncSlug("docs-to-nas"): SyncStatus(
             slug="docs-to-nas",
             config=config.syncs[SyncSlug("docs-to-nas")],
             source_endpoint_status=inactive_src_ep_status(
@@ -322,14 +322,14 @@ def check_data(
             ),
             errors=[SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
         ),
-        "music-to-usb": SyncStatus(
+        SyncSlug("music-to-usb"): SyncStatus(
             slug="music-to-usb",
             config=config.syncs[SyncSlug("music-to-usb")],
             source_endpoint_status=music_src_ep,
             destination_endpoint_status=music_dst_ep,
             errors=[],
         ),
-        "disabled-backup": SyncStatus(
+        SyncSlug("disabled-backup"): SyncStatus(
             slug="disabled-backup",
             config=config.syncs[SyncSlug("disabled-backup")],
             source_endpoint_status=inactive_src_ep_status(
@@ -342,7 +342,7 @@ def check_data(
             ),
             errors=[SyncErrorKind.DISABLED],
         ),
-        "backup-to-encrypted": SyncStatus(
+        SyncSlug("backup-to-encrypted"): SyncStatus(
             slug="backup-to-encrypted",
             config=config.syncs[SyncSlug("backup-to-encrypted")],
             source_endpoint_status=inactive_src_ep_status(
@@ -355,7 +355,7 @@ def check_data(
             ),
             errors=[SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
         ),
-        "backup-to-unencrypted": SyncStatus(
+        SyncSlug("backup-to-unencrypted"): SyncStatus(
             slug="backup-to-unencrypted",
             config=config.syncs[SyncSlug("backup-to-unencrypted")],
             source_endpoint_status=laptop_root_src_ep,

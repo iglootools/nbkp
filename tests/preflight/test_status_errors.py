@@ -22,6 +22,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncEndpoint,
     SyncEndpointSlug,
+    SyncSlug,
     VolumeSlug,
 )
 from nbkp.config.protocol import SnapshotEngine
@@ -322,7 +323,7 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
                 endpoint_writable=True,
             ),
         ),
-        selected_syncs={"s": sync},
+        selected_syncs={SyncSlug("s"): sync},
         programs=(),
         minimum_versions={},
         dry_run=False,
@@ -343,8 +344,11 @@ class TestEndpointHostErrors:
         assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
         assert status.active is False
         assert status.is_expected_inactive() is False
-        assert has_fatal_errors({"s": status}) is True
-        assert has_fatal_errors({"s": status}, strictness=Strictness.IGNORE_NONE)
+        assert has_fatal_errors({SyncSlug("s"): status}) is True
+        assert has_fatal_errors(
+            {SyncSlug("s"): status},
+            strictness=Strictness.IGNORE_NONE,
+        )
 
     def test_warning_alone_keeps_sync_active(self) -> None:
         ssh = _ssh(
@@ -766,7 +770,7 @@ class TestFsTypeUnknown:
 class TestDisabledSyncNeverFatal:
     """Regression: a disabled sync aborted `nbkp run` under the default mode."""
 
-    def _disabled(self) -> dict[str, SyncStatus]:
+    def _disabled(self) -> dict[SyncSlug, SyncStatus]:
         status = _sync_status(_ssh(SshEndpointDiagnostics(host_tools=_TOOLS)))
         disabled = status.model_copy(
             update={
@@ -774,14 +778,14 @@ class TestDisabledSyncNeverFatal:
                 "errors": [SyncErrorKind.DISABLED],
             },
         )
-        return {"s": disabled}
+        return {SyncSlug("s"): disabled}
 
     @pytest.mark.parametrize("strictness", list(Strictness))
     def test_not_fatal_under_any_strictness(self, strictness: Strictness) -> None:
         assert has_fatal_errors(self._disabled(), strictness=strictness) is False
 
     def test_expected_inactive(self) -> None:
-        assert self._disabled()["s"].is_expected_inactive() is True
+        assert self._disabled()[SyncSlug("s")].is_expected_inactive() is True
 
 
 class TestReflinkDestination:

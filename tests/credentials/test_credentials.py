@@ -17,6 +17,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     SyncEndpoint,
+    SyncSlug,
     UdisksMountConfig,
     Volume,
     VolumeSlug,
@@ -420,8 +421,11 @@ class TestCollectCredentialUses:
         )
 
         assert collect_credential_uses(cfg) == {
-            "shared": CredentialUses(volumes=(VolumeSlug("a"),), syncs=("on",)),
-            "own": CredentialUses(syncs=("on",)),
+            "shared": CredentialUses(
+                volumes=(VolumeSlug("a"),),
+                syncs=(SyncSlug("on"),),
+            ),
+            "own": CredentialUses(syncs=(SyncSlug("on"),)),
         }
 
     def test_empty_without_encrypted_volumes(self) -> None:

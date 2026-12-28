@@ -4,6 +4,7 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_serializer
 
+from nbkp.config import SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import SyncErrorKind
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
@@ -78,7 +79,7 @@ class PruneResult(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    sync_slug: str
+    sync_slug: SyncSlug
     deleted: tuple[str, ...]
     kept: int | None
     dry_run: bool
@@ -97,7 +98,7 @@ class ShowResult(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    sync_slug: str
+    sync_slug: SyncSlug
     snapshot_mode: str
     snapshots: tuple[Snapshot, ...]
     latest: Snapshot | None

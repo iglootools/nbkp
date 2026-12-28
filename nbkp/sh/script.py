@@ -23,6 +23,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotEngine,
     SyncConfig,
+    SyncSlug,
     VolumeSlug,
     sync_predecessors,
 )
@@ -51,7 +52,7 @@ class UnsupportedEngineError(ValueError):
     so, so none is generated.
     """
 
-    def __init__(self, sync_slug: str, sync_type: str) -> None:
+    def __init__(self, sync_slug: SyncSlug, sync_type: str) -> None:
         """Build the error for the sync named *sync_slug*, of type *sync_type*."""
         self.sync_slug = sync_slug
         self.sync_type = sync_type
@@ -139,7 +140,7 @@ def _stub_reason(kind: _StubKind, volumes: list[VolumeSlug]) -> str:
 
 @dataclass(frozen=True)
 class _SyncContext:
-    slug: str
+    slug: SyncSlug
     fn_name: str  # noqa: DC06 -- read by templates/backup.sh.j2
     enabled: bool
     preflight: str
@@ -203,18 +204,18 @@ def _resolve_vol_path(
                 return path
 
 
-def _slug_to_fn(slug: str) -> str:
+def _slug_to_fn(slug: SyncSlug) -> str:
     return f"sync_{slug.replace('-', '_')}"
 
 
 def _build_sync_context(
-    slug: str,
+    slug: SyncSlug,
     config: Config,
     vol_paths: dict[VolumeSlug, str],
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
     *,
-    predecessors: set[str],
+    predecessors: set[SyncSlug],
 ) -> _SyncContext:
     """
     Disabled syncs are rendered too: the template emits them commented out.
@@ -263,9 +264,9 @@ def _build_sync_context(
 
 
 def _stub_context(
-    slug: str,
+    slug: SyncSlug,
     sync: SyncConfig,
-    predecessors: set[str],
+    predecessors: set[SyncSlug],
     reason: str,
     *,
     preflight: str,

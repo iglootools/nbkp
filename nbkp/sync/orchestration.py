@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from nbkp.config import Config, sync_predecessors
+from nbkp.config import Config, SyncSlug, sync_predecessors
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.ordering.graph import sort_syncs
 from nbkp.policy import Strictness
@@ -47,9 +47,9 @@ def _blocks_downstream(result: SyncResult) -> bool:
 
 
 def _cancellation(
-    slug: str,
-    upstreams: set[str],
-    results: dict[str, SyncResult],
+    slug: SyncSlug,
+    upstreams: set[SyncSlug],
+    results: dict[SyncSlug, SyncResult],
     *,
     dry_run: bool,
 ) -> SyncResult | None:
@@ -97,9 +97,9 @@ def _cancellation(
 
 def _execute_or_skip(
     status: SyncStatus,
-    plans: Mapping[str, SyncPlan],
-    upstreams: set[str],
-    results: dict[str, SyncResult],
+    plans: Mapping[SyncSlug, SyncPlan],
+    upstreams: set[SyncSlug],
+    results: dict[SyncSlug, SyncResult],
     ctx: RunContext,
     *,
     dry_run: bool,
@@ -155,7 +155,7 @@ class RunOptions:
     resolved_endpoints: ResolvedEndpoints
     strictness: Strictness = Strictness.IGNORE_INACTIVE
     dry_run: bool = False
-    only_syncs: list[str] | None = None
+    only_syncs: list[SyncSlug] | None = None
     progress: ProgressMode | None = None
     prune: bool = True
     rsync: RsyncRunner = run_rsync
@@ -165,9 +165,9 @@ class RunOptions:
 
 
 def select_syncs(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     options: RunOptions,
-) -> dict[str, SyncStatus]:
+) -> dict[SyncSlug, SyncStatus]:
     """Return the statuses of the syncs *options* selects (all when none is named)."""
     only_syncs = options.only_syncs
     return {
@@ -179,9 +179,9 @@ def select_syncs(
 
 def plan_syncs(
     config: Config,
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     options: RunOptions,
-) -> dict[str, SyncPlan]:
+) -> dict[SyncSlug, SyncPlan]:
     """Return the plan of each sync *options* selects and preflight found active."""
     return {
         slug: plan_sync(
@@ -198,13 +198,13 @@ def plan_syncs(
 
 def run_all_syncs(
     config: Config,
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     options: RunOptions,
-    plans: Mapping[str, SyncPlan],
+    plans: Mapping[SyncSlug, SyncPlan],
     *,
     on_sync_output: Callable[[str], None] | None = None,
-    on_sync_start: Callable[[str], None] | None = None,
-    on_sync_end: Callable[[str, SyncResult], None] | None = None,
+    on_sync_start: Callable[[SyncSlug], None] | None = None,
+    on_sync_end: Callable[[SyncSlug, SyncResult], None] | None = None,
 ) -> list[SyncResult]:
     """
     Run all (or selected) syncs in dependency order.
@@ -232,7 +232,7 @@ def run_all_syncs(
     # An explicit loop rather than a comprehension: each sync's
     # cancellation depends on the results of the syncs before it in
     # topological order, and the callbacks must fire in that order.
-    results: dict[str, SyncResult] = {}
+    results: dict[SyncSlug, SyncResult] = {}
     for slug in sort_syncs(selected_syncs):
         if on_sync_start:
             on_sync_start(slug)

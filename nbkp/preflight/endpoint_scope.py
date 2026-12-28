@@ -23,6 +23,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SshEndpointSlug,
+    SyncSlug,
     Volume,
     VolumeSlug,
 )
@@ -35,7 +36,7 @@ from nbkp.remote.resolution import (
 def standalone_candidates(
     config: Config,
     needed_volumes: set[VolumeSlug],
-    only_syncs: list[str] | None,
+    only_syncs: list[SyncSlug] | None,
     exclude_locations: Collection[str],
 ) -> set[SshEndpointSlug]:
     """

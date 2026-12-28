@@ -20,6 +20,7 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     SecretFallback,
+    SyncSlug,
     VolumeSlug,
     passphrase_env_var,
 )
@@ -367,7 +368,7 @@ class CredentialUses:
 
     volumes: tuple[VolumeSlug, ...] = ()
     """The volumes it unlocks."""
-    syncs: tuple[str, ...] = ()
+    syncs: tuple[SyncSlug, ...] = ()
     """The syncs whose command gets it."""
 
 

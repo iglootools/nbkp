@@ -33,6 +33,7 @@ from nbkp.config.protocol.slugs import (
     ServiceSlug,
     SshEndpointSlug,
     SyncEndpointSlug,
+    SyncSlug,
     VolumeSlug,
 )
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
@@ -308,7 +309,7 @@ class Config(ConfigModel):
     volumes: dict[VolumeSlug, Volume] = Field(default_factory=dict)
     services: dict[ServiceSlug, Service] = Field(default_factory=dict)
     sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = Field(default_factory=dict)
-    syncs: dict[str, SyncConfig] = Field(default_factory=dict)
+    syncs: dict[SyncSlug, SyncConfig] = Field(default_factory=dict)
 
     @model_validator(mode="before")
     @classmethod

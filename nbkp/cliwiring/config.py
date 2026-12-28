@@ -13,6 +13,7 @@ from nbkp.config import (
     SshEndpoint,
     SshEndpointSlug,
     SyncsFile,
+    SyncSlug,
     VolumeSlug,
 )
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
@@ -70,10 +71,9 @@ def require_known_syncs(
     cfg: Config,
     names: list[str] | None,
     output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--sync`` value names no sync."""
-    unknown = [name for name in names or [] if name not in cfg.syncs]
-    require_known("sync", unknown, cfg.syncs, output_format)
+) -> list[SyncSlug] | None:
+    """Return the syncs ``--sync`` names, or exit 2 when one is unknown."""
+    return _require_slugs("sync", names, cfg.syncs, output_format)
 
 
 def require_known_volumes(
@@ -81,7 +81,7 @@ def require_known_volumes(
     names: list[str] | None,
     output_format: OutputFormat,
 ) -> list[VolumeSlug] | None:
-    """Return the volumes ``--volume`` names, or exit 2 when it matches none."""
+    """Return the volumes ``--volume`` names, or exit 2 when one is unknown."""
     return _require_slugs("volume", names, cfg.volumes, output_format)
 
 
@@ -92,9 +92,9 @@ def _require_slugs[S: str](
     output_format: OutputFormat,
 ) -> list[S] | None:
     """
-    Return the slugs that *names* are, ``None`` for none given, or exit 2.
+    Return *names* as slugs, or exit 2 when one of them is not in *known*.
 
-    A typo so fails loudly, rather than match nothing and report success.
+    ``None``, for an option that was not given, stays ``None``.
     """
     unknown = [name for name in names or [] if name not in known]
     require_known(kind, unknown, known, output_format)

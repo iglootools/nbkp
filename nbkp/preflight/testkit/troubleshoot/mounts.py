@@ -90,7 +90,7 @@ def _mount_caps(
 
 
 def _unmounted_volume_scenario(
-    sync_slug: str,
+    sync_slug: SyncSlug,
     volume: LocalVolume,
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
@@ -292,7 +292,7 @@ MOUNT_DEVICE_MISSING = _unmounted_volume_scenario(
     VolumeErrorKind.DEVICE_NOT_PRESENT,
 )
 
-_NOT_SET_UP = "mount-not-set-up"
+_NOT_SET_UP = SyncSlug("mount-not-set-up")
 
 # Described, but neither created nor detected yet (DRIVE_NOT_SET_UP).
 MOUNT_NOT_SET_UP = _unmounted_volume_scenario(

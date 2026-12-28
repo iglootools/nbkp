@@ -46,7 +46,7 @@ from tests.fixtures.preflight import (
 def _format_troubleshoot(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[VolumeSlug, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     config: Config,
 ) -> RenderableType:
     return format_human_troubleshoot(
@@ -79,7 +79,7 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),
@@ -105,7 +105,7 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),
@@ -128,7 +128,7 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),
@@ -151,7 +151,11 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(config, vol_statuses, SyncSlug("btrfs-sync")),
+            SyncSlug("btrfs-sync"): sync_status(
+                config,
+                vol_statuses,
+                SyncSlug("btrfs-sync"),
+            ),
         }
         console, buf = _make_console()
         console.print(
@@ -203,7 +207,7 @@ class TestTroubleshootBtrfsStagingNotFound:
             ),
         }
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),
@@ -236,7 +240,7 @@ class TestTroubleshootStagingNotBtrfsSubvolume:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),
@@ -266,7 +270,7 @@ class TestTroubleshootDryRunPendingSnapshot:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
                 SyncSlug("btrfs-sync"),

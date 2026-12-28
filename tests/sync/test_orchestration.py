@@ -363,7 +363,7 @@ class TestCancellationCause:
         config = _three_chain_config()
         _, statuses = active_statuses(config)
         _, inactive = inactive_statuses(config)
-        statuses = {**statuses, "a": inactive["a"]}
+        statuses = {**statuses, SyncSlug("a"): inactive[SyncSlug("a")]}
         rsync = FakeRsync()
 
         results = {r.sync_slug: r for r in run_syncs(config, statuses, rsync=rsync)}
@@ -380,8 +380,10 @@ class TestCancellationCause:
         config = _three_chain_config()
         _, statuses = active_statuses(config)
         _, inactive = inactive_statuses(config)
-        disabled = inactive["a"].model_copy(update={"errors": [SyncErrorKind.DISABLED]})
-        statuses = {**statuses, "a": disabled}
+        disabled = inactive[SyncSlug("a")].model_copy(
+            update={"errors": [SyncErrorKind.DISABLED]},
+        )
+        statuses = {**statuses, SyncSlug("a"): disabled}
         rsync = FakeRsync()
 
         results = {r.sync_slug: r for r in run_syncs(config, statuses, rsync=rsync)}
@@ -410,7 +412,7 @@ def _infra_broken_statuses(
     config: Config,
     *,
     presence_proven: bool,
-) -> dict[str, SyncStatus]:
+) -> dict[SyncSlug, SyncStatus]:
     """Destination snapshots/ missing (infrastructure), sentinels observed."""
     _, statuses = active_statuses(config)
 
@@ -450,7 +452,7 @@ class TestBrokenSync:
         assert rsync.calls == []
 
 
-def _pending_middle_statuses(config: Config) -> dict[str, SyncStatus]:
+def _pending_middle_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """
     Return statuses for ``a → b → c`` where ``b`` is pending in a dry run.
 
@@ -458,10 +460,10 @@ def _pending_middle_statuses(config: Config) -> dict[str, SyncStatus]:
     flags ``b`` pending.
     """
     _, statuses = active_statuses(config)
-    pending = statuses["b"].model_copy(
+    pending = statuses[SyncSlug("b")].model_copy(
         update={"errors": [SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING]},
     )
-    return {**statuses, "b": pending}
+    return {**statuses, SyncSlug("b"): pending}
 
 
 class TestDryRunPending:

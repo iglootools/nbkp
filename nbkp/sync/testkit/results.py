@@ -12,7 +12,7 @@ from nbkp.sync.results import (
 )
 
 
-def snapshots_path(config: Config, sync_slug: str) -> str:
+def snapshots_path(config: Config, sync_slug: SyncSlug) -> str:
     """Return the ``snapshots/`` directory of *sync_slug*'s destination."""
     sync = config.syncs[sync_slug]
     return snapshots_dir(sync, config)

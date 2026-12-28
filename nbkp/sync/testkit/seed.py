@@ -23,6 +23,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
     VolumeSlug,
     resolve_endpoint_path,
@@ -474,9 +475,9 @@ def build_chain_config(
 
     rsync_opts = rsync_options if rsync_options is not None else RsyncOptions()
 
-    syncs: dict[str, SyncConfig] = {
+    syncs: dict[SyncSlug, SyncConfig] = {
         # local->local, HL destination
-        "step-1": RsyncSyncConfig(
+        SyncSlug("step-1"): RsyncSyncConfig(
             slug="step-1",
             source="ep-src-local-bare",
             destination="ep-stage-local-hl",
@@ -484,7 +485,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # local->remote (bastion), bare destination
-        "step-2": RsyncSyncConfig(
+        SyncSlug("step-2"): RsyncSyncConfig(
             slug="step-2",
             source="ep-stage-local-hl",
             destination="ep-stage-remote-bare",
@@ -492,7 +493,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), btrfs destination
-        "step-3": RsyncSyncConfig(
+        SyncSlug("step-3"): RsyncSyncConfig(
             slug="step-3",
             source="ep-stage-remote-bare",
             destination="ep-stage-remote-btrfs",
@@ -500,7 +501,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), bare dest on btrfs
-        "step-4": RsyncSyncConfig(
+        SyncSlug("step-4"): RsyncSyncConfig(
             slug="step-4",
             source="ep-stage-remote-btrfs",
             destination="ep-stage-remote-btrfs-bare",
@@ -508,7 +509,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), HL destination
-        "step-5": RsyncSyncConfig(
+        SyncSlug("step-5"): RsyncSyncConfig(
             slug="step-5",
             source="ep-stage-remote-btrfs-bare",
             destination="ep-stage-remote-hl",
@@ -516,7 +517,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote (bastion)->local, bare destination
-        "step-6": RsyncSyncConfig(
+        SyncSlug("step-6"): RsyncSyncConfig(
             slug="step-6",
             source="ep-stage-remote-hl",
             destination="ep-dst-local-bare",

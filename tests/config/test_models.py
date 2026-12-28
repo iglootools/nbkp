@@ -505,17 +505,17 @@ def _sync_between(slug: str, source: str, destination: str) -> RsyncSyncConfig:
 class TestSyncPredecessors:
     def test_no_dependencies(self) -> None:
         syncs = {
-            "a": _sync_between("a", "ep-v1", "ep-v2"),
-            "b": _sync_between("b", "ep-v3", "ep-v4"),
+            SyncSlug("a"): _sync_between("a", "ep-v1", "ep-v2"),
+            SyncSlug("b"): _sync_between("b", "ep-v3", "ep-v4"),
         }
         preds = sync_predecessors(syncs)
         assert preds == {"a": set(), "b": set()}
 
     def test_chain_dependency(self) -> None:
         syncs = {
-            "a": _sync_between("a", "ep-v0", "ep-v1"),
-            "b": _sync_between("b", "ep-v1", "ep-v2"),
-            "c": _sync_between("c", "ep-v2", "ep-v3"),
+            SyncSlug("a"): _sync_between("a", "ep-v0", "ep-v1"),
+            SyncSlug("b"): _sync_between("b", "ep-v1", "ep-v2"),
+            SyncSlug("c"): _sync_between("c", "ep-v2", "ep-v3"),
         }
         preds = sync_predecessors(syncs)
         assert preds[SyncSlug("a")] == set()

@@ -6,7 +6,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.config import Config, SyncConfig, SyncEndpoint
+from nbkp.config import Config, SyncConfig, SyncEndpoint, SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -47,7 +47,7 @@ def _count_snapshots(
 
 
 def _skipped(
-    slug: str,
+    slug: SyncSlug,
     status: SyncStatus,
     config: Config,
     resolved: ResolvedEndpoints,
@@ -87,7 +87,7 @@ def _skipped(
 
 
 def _execute_prune(
-    slug: str,
+    slug: SyncSlug,
     sync: SyncConfig,
     delete_fn: DeleteSnapshotFn,
     limit: int,
@@ -147,7 +147,7 @@ def _execute_prune(
 
 
 def _process_candidate(
-    slug: str,
+    slug: SyncSlug,
     status: SyncStatus,
     config: Config,
     resolved: ResolvedEndpoints,
@@ -192,10 +192,10 @@ def _process_candidate(
 
 def prune_all_syncs(
     config: Config,
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     *,
     dry_run: bool = False,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
     resolved_endpoints: ResolvedEndpoints,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     run: VolumeCommandRunner = run_on_volume,

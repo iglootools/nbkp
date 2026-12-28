@@ -42,7 +42,7 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import end_check_step, start_check_step
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import Config, VolumeSlug
+from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -107,7 +107,7 @@ def run_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output)
-    require_known_syncs(cfg, sync, output)
+    only_syncs = require_known_syncs(cfg, sync, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -132,7 +132,7 @@ def run_cmd(
         LifecycleProgress.create(cfg, resolved, enabled=human, strictness=strictness),
         resolved,
         exclude_location or [],
-        sync,
+        only_syncs,
         progress,
         human=human,
         strictness=strictness,
@@ -143,7 +143,7 @@ def run_cmd(
         platform=runtime.platform,
         strictness=strictness,
         dry_run=dry_run,
-        only_syncs=sync,
+        only_syncs=only_syncs,
         progress=progress,
         prune=prune,
         resolved_endpoints=resolved,
@@ -194,7 +194,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         lifecycle: LifecycleProgress,
         resolved: ResolvedEndpoints,
         exclude_locations: list[str],
-        only_syncs: list[str] | None,
+        only_syncs: list[SyncSlug] | None,
         progress: ProgressMode | None,
         *,
         human: bool,
@@ -305,7 +305,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
             typer.echo(chunk, nl=False)
 
     @override
-    def on_sync_start(self, slug: str) -> None:
+    def on_sync_start(self, slug: SyncSlug) -> None:
         if not self._human:
             return
         if self._use_spinner:
@@ -315,7 +315,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
             self._console.print(Text(f"Syncing {slug}..."))
 
     @override
-    def on_sync_end(self, slug: str, result: SyncResult) -> None:
+    def on_sync_end(self, slug: SyncSlug, result: SyncResult) -> None:
         self._stop_spinner()
         if not self._human:
             return

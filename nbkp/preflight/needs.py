@@ -12,6 +12,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VolumeSlug,
@@ -23,7 +24,7 @@ from nbkp.syncengine.engines import minimum_versions, required_programs
 def _endpoints_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> list[SyncEndpoint]:
     """
     Endpoints of the enabled syncs on *vol_slugs*.
@@ -43,7 +44,7 @@ def _endpoints_on(
 def _syncs_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> list[SyncConfig]:
     """Return the enabled syncs with an endpoint on *vol_slugs*."""
     return [
@@ -57,7 +58,7 @@ def _syncs_on(
 def programs_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> tuple[str, ...]:
     """Return the programs that syncs need on the host of *vol_slugs*."""
     return tuple(
@@ -72,7 +73,7 @@ def programs_on(
 def versioned_programs_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> tuple[str, ...]:
     """Return those of the programs above whose version matters to some sync."""
     return tuple(
@@ -99,7 +100,7 @@ def mount_engines_on(
 def tool_needs_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
-    syncs: Mapping[str, SyncConfig],
+    syncs: Mapping[SyncSlug, SyncConfig],
 ) -> SshEndpointToolNeeds:
     """Return which of nbkp's own tools the host of *vol_slugs* needs."""
     endpoints = _endpoints_on(config, vol_slugs, syncs)

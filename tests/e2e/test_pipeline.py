@@ -100,7 +100,9 @@ class TestChainSync:
 
             slugs = [r.sync_slug for r in pipeline.results]
             for i in range(1, 6):
-                assert slugs.index(f"step-{i}") < slugs.index(f"step-{i + 1}")
+                assert slugs.index(SyncSlug(f"step-{i}")) < slugs.index(
+                    SyncSlug(f"step-{i + 1}"),
+                )
 
             assert_chain_results(src, tmp_path, config, storage_endpoint, resolved)
 

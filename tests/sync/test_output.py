@@ -41,7 +41,7 @@ from tests.fixtures.preflight import btrfs_config, local_vol_statuses, sync_stat
 from tests.sync.runner_helpers import make_local_config, make_snapshot_config
 
 
-def _plans(statuses: dict[str, SyncStatus], config: Config) -> list[SyncPlan]:
+def _plans(statuses: dict[SyncSlug, SyncStatus], config: Config) -> list[SyncPlan]:
     return [
         plan_sync(status, config, {}, prune=True, platform="linux")
         for status in statuses.values()
@@ -60,7 +60,9 @@ class TestRunPreviewRsyncCommandDisplay:
     def test_btrfs_shows_staging_suffix(self) -> None:
         config = btrfs_config()
         vol_s = local_vol_statuses(config)
-        sync_s = {"btrfs-sync": sync_status(config, vol_s, SyncSlug("btrfs-sync"))}
+        sync_s = {
+            SyncSlug("btrfs-sync"): sync_status(config, vol_s, SyncSlug("btrfs-sync")),
+        }
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/staging/" in output
@@ -71,7 +73,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, SyncSlug("s1"))}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/snapshots/<timestamp>/" in output
@@ -83,7 +85,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, SyncSlug("s1"))}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         # As create_snapshot_dir runs it: an existing snapshot fails the run.
@@ -97,7 +99,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, SyncSlug("s1"))}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert (
@@ -112,7 +114,7 @@ class TestRunPreviewRsyncCommandDisplay:
         )
         vol_s = local_vol_statuses(config)
         sync_s = {
-            "s1": sync_status(
+            SyncSlug("s1"): sync_status(
                 config,
                 vol_s,
                 SyncSlug("s1"),
@@ -137,7 +139,7 @@ class TestRunPreviewRsyncCommandDisplay:
     def test_plain_sync_shows_bare_destination(self) -> None:
         _, config = two_volume_config()
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, SyncSlug("s1"))}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/" in output

@@ -53,10 +53,10 @@ def show_cmd(
     run_snapshot_operation_or_exit(
         ctx,
         options,
-        lambda cfg, statuses, resolved, run: show_all_syncs(
+        lambda cfg, statuses, only_syncs, resolved, run: show_all_syncs(
             cfg,
             statuses,
-            only_syncs=sync,
+            only_syncs=only_syncs,
             resolved_endpoints=resolved,
             strictness=strictness,
             run=run,

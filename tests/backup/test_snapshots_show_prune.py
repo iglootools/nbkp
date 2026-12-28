@@ -48,7 +48,7 @@ def _listing(*names: str) -> subprocess.CompletedProcess[str]:
     return completed(stdout="".join(f"{name}\n" for name in names))
 
 
-def active_statuses(config: Config) -> dict[str, SyncStatus]:
+def active_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     vols = local_vol_statuses(config)
     return {name: sync_status(config, vols, name) for name in config.syncs}
 
@@ -60,7 +60,7 @@ def _with_errors(
     return status.model_copy(update={"errors": errors})
 
 
-def infra_error_statuses(config: Config) -> dict[str, SyncStatus]:
+def infra_error_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """Destination snapshots/ missing: an infrastructure error, not inactivity."""
     return {
         name: ss.model_copy(
@@ -76,7 +76,7 @@ def infra_error_statuses(config: Config) -> dict[str, SyncStatus]:
     }
 
 
-def inactive_statuses(config: Config) -> dict[str, SyncStatus]:
+def inactive_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """Source sentinel missing: expected inactivity."""
     return {
         name: ss.model_copy(
@@ -107,7 +107,7 @@ def _nas_with(*listings: tuple[str, ...], latest: str = NEW) -> FakeCommandRunne
 
 def _show(
     run: FakeCommandRunner,
-    statuses: dict[str, SyncStatus] | None = None,
+    statuses: dict[SyncSlug, SyncStatus] | None = None,
     *,
     config: Config = _BTRFS,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
@@ -123,12 +123,12 @@ def _show(
 
 def _prune(
     run: FakeCommandRunner,
-    statuses: dict[str, SyncStatus] | None = None,
+    statuses: dict[SyncSlug, SyncStatus] | None = None,
     *,
     config: Config = _BTRFS,
     dry_run: bool = False,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
 ) -> list[PruneResult]:
     return prune_all_syncs(
         config,
@@ -411,7 +411,7 @@ class TestShow:
 
 
 class TestOutcome:
-    def _active(self) -> dict[str, SyncStatus]:
+    def _active(self) -> dict[SyncSlug, SyncStatus]:
         return active_statuses(_BTRFS)
 
     def test_no_errors(self) -> None:

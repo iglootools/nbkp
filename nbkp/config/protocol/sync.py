@@ -14,7 +14,7 @@ from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
-from nbkp.config.protocol.slugs import SyncEndpointSlug
+from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
@@ -338,8 +338,8 @@ SyncConfig = Annotated[
 
 
 def sync_predecessors(
-    syncs: Mapping[str, SyncConfig],
-) -> dict[str, set[str]]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> dict[SyncSlug, set[SyncSlug]]:
     """
     Direct upstream syncs for each sync slug.
 

@@ -869,7 +869,7 @@ LATEST_SNAPSHOT_WRITABLE = Scenario(
 def _permissions_status(
     config: Config,
     shared: SharedStatuses,
-    sync: str,
+    sync: SyncSlug,
     volume: VolumeSlug,
     *,
     ignored: bool,
@@ -913,7 +913,7 @@ def _permissions_status(
 
 
 def _permissions_scenario(
-    sync: str,
+    sync: SyncSlug,
     volume: VolumeSlug,
     path: str,
     *,
@@ -933,14 +933,14 @@ def _permissions_scenario(
 
 
 PERMISSIONS_NOT_KEPT = _permissions_scenario(
-    "permissions-not-kept",
+    SyncSlug("permissions-not-kept"),
     VolumeSlug("ntfs-drive"),
     "/mnt/ntfs-drive",
     ignored=False,
 )
 
 PERMISSIONS_IGNORED = _permissions_scenario(
-    "permissions-ignored",
+    SyncSlug("permissions-ignored"),
     VolumeSlug("windows-drive"),
     "/mnt/c/Backups",
     ignored=True,

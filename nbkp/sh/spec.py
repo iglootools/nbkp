@@ -8,6 +8,7 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    SyncSlug,
     VolumeSlug,
     join_subdir,
 )
@@ -24,7 +25,7 @@ class SyncSpec:
     relative to ``NBKP_SCRIPT_DIR`` placeholders for local volumes).
     """
 
-    slug: str
+    slug: SyncSlug
     sync: RsyncSyncConfig
     config: Config
     src_ep: SyncEndpoint

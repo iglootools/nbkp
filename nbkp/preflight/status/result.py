@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from nbkp.config import SshEndpointSlug, SyncEndpointSlug, VolumeSlug
+from nbkp.config import SshEndpointSlug, SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointStatus,
     SourceEndpointStatus,
@@ -20,4 +20,4 @@ class PreflightResult:
     volume_statuses: dict[VolumeSlug, VolumeStatus]
     source_endpoint_statuses: dict[SyncEndpointSlug, SourceEndpointStatus]
     destination_endpoint_statuses: dict[SyncEndpointSlug, DestinationEndpointStatus]
-    sync_statuses: dict[str, SyncStatus]
+    sync_statuses: dict[SyncSlug, SyncStatus]

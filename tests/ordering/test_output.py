@@ -82,8 +82,8 @@ class TestBuildRichTreeSectionsSeverity:
         """Provided severities show up as icons before each sync's label."""
         config = _two_sync_chain_config()
         severities = {
-            "sync-ab": Severity.OK,
-            "sync-bc": Severity.WARNING,
+            SyncSlug("sync-ab"): Severity.OK,
+            SyncSlug("sync-bc"): Severity.WARNING,
         }
         trees = build_rich_tree_sections(config, severities)
         rendered = "\n".join(_render(t) for t in trees)
@@ -93,7 +93,7 @@ class TestBuildRichTreeSectionsSeverity:
     def test_missing_severity_renders_without_icon(self) -> None:
         """Syncs not in the severities dict appear without an icon (defensive)."""
         config = _two_sync_chain_config()
-        severities = {"sync-ab": Severity.OK}
+        severities = {SyncSlug("sync-ab"): Severity.OK}
         trees = build_rich_tree_sections(config, severities)
         rendered = "\n".join(_render(t) for t in trees)
         assert "✓" in rendered  # from sync-ab
@@ -116,7 +116,10 @@ class TestBuildRichTreeSectionsSeverity:
 
     def test_error_severity_renders_cross(self) -> None:
         config = _two_sync_chain_config()
-        severities = {"sync-ab": Severity.ERROR, "sync-bc": Severity.OK}
+        severities = {
+            SyncSlug("sync-ab"): Severity.ERROR,
+            SyncSlug("sync-bc"): Severity.OK,
+        }
         trees = build_rich_tree_sections(config, severities)
         rendered = "\n".join(_render(t) for t in trees)
         assert "✗" in rendered

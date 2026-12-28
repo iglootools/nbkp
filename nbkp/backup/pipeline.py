@@ -27,7 +27,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from nbkp.config import Config, UmountPolicy, VolumeSlug
+from nbkp.config import Config, SyncSlug, UmountPolicy, VolumeSlug
 from nbkp.disks import (
     MountObservation,
     MountObserver,
@@ -100,13 +100,13 @@ class RunObserver(MountObserver):
         *config* is the run's, with the discovered mountpoints filled in.
         """
 
-    def on_sync_start(self, slug: str) -> None:
+    def on_sync_start(self, slug: SyncSlug) -> None:
         """Note that the sync *slug* is about to run."""
 
     def on_sync_output(self, chunk: str) -> None:
         """Receive the engine's output as it arrives, in chunks."""
 
-    def on_sync_end(self, slug: str, result: SyncResult) -> None:
+    def on_sync_end(self, slug: SyncSlug, result: SyncResult) -> None:
         """Note how the sync *slug* went."""
 
 
@@ -238,8 +238,8 @@ class SyncCallbacks:
     """
 
     on_sync_output: Callable[[str], None] | None = None
-    on_sync_start: Callable[[str], None] | None = None
-    on_sync_end: Callable[[str, SyncResult], None] | None = None
+    on_sync_start: Callable[[SyncSlug], None] | None = None
+    on_sync_end: Callable[[SyncSlug, SyncResult], None] | None = None
 
 
 def sync_failed(result: SyncResult, strictness: Strictness) -> bool:
@@ -356,9 +356,9 @@ def run_checked(
 
 
 def fatal_sync_errors(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness,
-) -> dict[str, list[SyncErrorKind]]:
+) -> dict[SyncSlug, list[SyncErrorKind]]:
     """Errors of the syncs that made preflight abort under *strictness*."""
     return {
         slug: sorted(s.errors)

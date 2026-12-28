@@ -12,6 +12,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
+    SyncSlug,
     Volume,
     VolumeSlug,
 )
@@ -138,7 +139,7 @@ def volume_status(
 def broken_destination(
     config: Config,
     shared: SharedStatuses,
-    sync_slug: str,
+    sync_slug: SyncSlug,
     volume: VolumeStatus,
     diagnostics: DestinationEndpointDiagnostics,
     *,

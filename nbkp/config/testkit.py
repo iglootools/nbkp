@@ -18,6 +18,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
+    SyncSlug,
     VolumeSlug,
 )
 
@@ -145,21 +146,21 @@ def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
     }
 
 
-def base_syncs() -> dict[str, SyncConfig]:
+def base_syncs() -> dict[SyncSlug, SyncConfig]:
     """Return three syncs between :func:`base_sync_endpoints`, keyed by slug."""
     return {
-        "photos-to-usb": RsyncSyncConfig(
+        SyncSlug("photos-to-usb"): RsyncSyncConfig(
             slug="photos-to-usb",
             source="laptop-photos",
             destination="usb-photos",
             filters=["+ *.jpg", "- *.tmp"],
         ),
-        "docs-to-nas": RsyncSyncConfig(
+        SyncSlug("docs-to-nas"): RsyncSyncConfig(
             slug="docs-to-nas",
             source="laptop-docs",
             destination="nas-docs",
         ),
-        "music-to-usb": RsyncSyncConfig(
+        SyncSlug("music-to-usb"): RsyncSyncConfig(
             slug="music-to-usb",
             source="laptop-music",
             destination="usb-music",

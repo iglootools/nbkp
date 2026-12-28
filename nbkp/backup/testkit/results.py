@@ -5,14 +5,15 @@ from nbkp.backup.snapshots_models import (
     SnapshotErrorKind,
     SnapshotResultError,
 )
-from nbkp.config import Config
+from nbkp.config import Config, SyncSlug
 from nbkp.snapshotengine.errors import SnapshotOp
 from nbkp.sync.testkit.results import snapshots_path
 
 
 def prune_results(config: Config) -> list[PruneResult]:
     """Prune results: success, noop, error."""
-    snap_base = snapshots_path(config, "photos-to-usb")
+    snap_base = snapshots_path(config, SyncSlug("photos-to-usb"))
+    docs_base = snapshots_path(config, SyncSlug("docs-to-nas"))
     return [
         PruneResult(
             sync_slug="photos-to-usb",
@@ -38,9 +39,7 @@ def prune_results(config: Config) -> list[PruneResult]:
             error=SnapshotResultError(
                 kind=SnapshotErrorKind.OPERATION_FAILED,
                 operation=SnapshotOp.DELETE,
-                path=(
-                    f"{snapshots_path(config, 'docs-to-nas')}/2026-01-01T00:00:00.000Z"
-                ),
+                path=f"{docs_base}/2026-01-01T00:00:00.000Z",
                 message="Permission denied",
             ),
         ),
@@ -51,7 +50,7 @@ def prune_dry_run_results(
     config: Config,
 ) -> list[PruneResult]:
     """Return a dry-run prune result that would delete two snapshots."""
-    snap_base = snapshots_path(config, "photos-to-usb")
+    snap_base = snapshots_path(config, SyncSlug("photos-to-usb"))
     return [
         PruneResult(
             sync_slug="photos-to-usb",

@@ -25,6 +25,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotMode,
     SyncConfig,
+    SyncSlug,
 )
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
@@ -138,7 +139,7 @@ class SyncPlan:
     never the secret, so that a plan can be shown.
     """
 
-    sync_slug: str
+    sync_slug: SyncSlug
     snapshot_mode: SnapshotMode
     steps: tuple[SyncStep, ...]
     max_snapshots: int | None

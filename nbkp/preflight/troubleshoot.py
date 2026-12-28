@@ -20,6 +20,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
     VolumeSlug,
     resolve_endpoint_path,
@@ -148,7 +149,7 @@ def _endpoint_issues(
 
 
 def _destination_warning_issues(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
 ) -> list[TroubleshootIssue]:
     """Warnings of destination endpoints, reported once per endpoint."""
     candidates = [
@@ -173,7 +174,7 @@ def _destination_warning_issues(
 
 
 def _sync_issues(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -197,7 +198,7 @@ def _sync_issues(
 def collect_issues(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[VolumeSlug, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> list[TroubleshootIssue]:
     """Every actionable issue, layer by layer, in display order."""
