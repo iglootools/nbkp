@@ -767,8 +767,8 @@ nbkp hosts setup
 - **`-o json` prints the polkit rules,** for scripting.
 
 nbkp does not connect to the host for any of this. It takes every remote host
-for Linux. Leave out a Mac or a NAS with its own system: install what it needs
-in its own way.
+for Linux, as [it supports no other](../README.md#known-limitations). On a NAS
+with its own kind of Linux, install what it needs in its own way.
 
 A host where udisks mounts nothing only needs the packages of its syncs, so it
 gets only a part of the first step.

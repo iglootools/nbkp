@@ -23,6 +23,8 @@ class SshEndpointErrorKind(enum.StrEnum):
     UNREACHABLE = enum.auto()
     LOCATION_EXCLUDED = enum.auto()
     AUTH_FAILED = enum.auto()
+    # nbkp supports no other system on a remote host
+    NOT_LINUX = enum.auto()
 
     # Needed by the syncs that run rsync, and only those (see ENGINE_TOOL_ERRORS)
     RSYNC_NOT_FOUND = enum.auto()
@@ -64,6 +66,9 @@ class SshEndpointErrorKind(enum.StrEnum):
     VERACRYPT_WITHOUT_FUSE_T = enum.auto()
     VERACRYPT_TOO_OLD = enum.auto()
 
+
+LINUX = "Linux"
+"""What ``uname -s`` prints on Linux, in WSL2 too."""
 
 INACTIVE_SSH_ERRORS: frozenset[SshEndpointErrorKind] = frozenset(
     {
@@ -166,8 +171,11 @@ class SshEndpointDiagnostics(BaseModel):
     verification.  Only meaningful when ``ssh_reachable`` is ``False``."""
     ssh_error: str | None = None
     """First line of the connection error, when the connection failed."""
+    remote_os: str | None = None
+    """What ``uname -s`` prints on a remote host, empty when it has no ``uname``.
+    ``None`` when it was not asked: this machine, or a host that only forwards."""
     host_tools: HostToolCapabilities | None = None
-    """``None`` when the host is unreachable or excluded."""
+    """``None`` when the host is unreachable or excluded, or does not run Linux."""
     mount_tools: MountToolCapabilities | None = None
     """``None`` when no volumes on this host have mount config,
     or when the host is unreachable."""
@@ -237,6 +245,8 @@ def _ssh_endpoint_errors(
             return [SshEndpointErrorKind.AUTH_FAILED]
         case SshEndpointDiagnostics(ssh_reachable=False):
             return [SshEndpointErrorKind.UNREACHABLE]
+        case SshEndpointDiagnostics(remote_os=str() as remote_os) if remote_os != LINUX:
+            return [SshEndpointErrorKind.NOT_LINUX]
         case SshEndpointDiagnostics(host_tools=HostToolCapabilities() as tools):
             # Several engines need stat, and both btrfs and mount management need
             # findmnt: report each once.

@@ -38,7 +38,11 @@ from nbkp.preflight.snapshot_checks import (
     probe_reflink_support,
     supports_hard_links,
 )
-from nbkp.preflight.status.ssh import HostToolCapabilities, SshEndpointDiagnostics
+from nbkp.preflight.status.ssh import (
+    LINUX,
+    HostToolCapabilities,
+    SshEndpointDiagnostics,
+)
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeDiagnostics
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
@@ -148,16 +152,23 @@ def _observe_ssh_endpoint_remote(
     """
     Observe a remote volume's SSH endpoint.
 
-    SSH reachability is tested implicitly via the first host tool probe (``which
-    rsync``). A connection failure (then, or during a later probe if the host drops
-    after the first one) marks the host unreachable (or auth-failed) and records the
-    cause; any other exception is a bug and propagates.
+    The first probe asks which system the host runs, and tests the connection too. On
+    another one than Linux, nothing else is probed: its tools would have the same names
+    and take other options.
+
+    A connection failure (then, or during a later probe if the host drops after the
+    first one) marks the host unreachable (or auth-failed) and records the cause; any
+    other exception is a bug and propagates.
     """
     if volume.slug not in resolved_endpoints:
         return SshEndpointDiagnostics(location_excluded=True)
     try:
+        remote_os = _probe_os(volume, resolved_endpoints, run)
+        if remote_os != LINUX:
+            return SshEndpointDiagnostics(ssh_reachable=True, remote_os=remote_os)
         return SshEndpointDiagnostics(
             ssh_reachable=True,
+            remote_os=remote_os,
             host_tools=_probe_host_tools(
                 volume,
                 resolved_endpoints,
@@ -180,6 +191,16 @@ def _observe_ssh_endpoint_remote(
         )
     except ssh_connection_errors() as e:
         return unreachable_diagnostics(e)
+
+
+def _probe_os(
+    volume: RemoteVolume,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner,
+) -> str:
+    """Return the name of the system the host runs, empty when it has no ``uname``."""
+    result = run(["uname", "-s"], volume, resolved_endpoints, idempotent=True)
+    return result.stdout.strip() if result.returncode == 0 else ""
 
 
 def unreachable_diagnostics(error: BaseException) -> SshEndpointDiagnostics:
@@ -208,8 +229,7 @@ def _probe_host_tools(
     """
     Probe the host tools, and the *programs* that syncs need.
 
-    For remote volumes, any of these ``which`` probes implicitly tests SSH reachability:
-    if the connection fails, the caller catches the exception.
+    On a remote host, the connection can still fail: the caller catches the exception.
     """
 
     def available(command: str) -> bool:

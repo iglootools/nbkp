@@ -165,9 +165,7 @@ nbkp runs as a normal user, who cannot take most of them safely:
 - **Hard-link snapshots**: rsync with `--link-dest` for space-efficient
   incremental snapshots on any filesystem supporting hard links (ext4, xfs,
   btrfs, etc.). How the filesystem type is read:
-  - On a remote host, with GNU `stat -f`. A remote macOS host's BSD `stat`
-    cannot answer, so snapshot destinations there are reported as
-    `vol-fs-type-unknown`.
+  - On a remote host, with GNU `stat -f`.
   - On a local macOS volume, with `df` and `mount` instead.
 - **Not every sync can write straight into hard-link snapshots**: rclone and
   command syncs cannot, because an older snapshot could change with the new one.

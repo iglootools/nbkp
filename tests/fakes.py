@@ -67,7 +67,8 @@ class FakeCommandRunner:
     Each rule maps a command prefix (``("ls",)``, ``("btrfs", "subvolume")``),
     optionally restricted to one volume slug, to a response, or to a list of
     responses consumed in order (the last one repeats).  The first matching
-    rule wins; unmatched commands succeed with empty output.  An ``Exception``
+    rule wins; unmatched commands succeed with empty output, and
+    ``uname -s`` with Linux.  An ``Exception``
     response is raised, like a transport failure.
     """
 
@@ -111,6 +112,8 @@ class FakeCommandRunner:
     def _response_for(self, cmd: list[str], volume: Volume) -> Response:
         rule = next((r for r in self.rules if r.matches(cmd, volume)), None)
         match rule:
+            case None if cmd == ["uname", "-s"]:
+                return completed(stdout="Linux\n")
             case None:
                 return completed()
             case _Rule(responses=[only]):

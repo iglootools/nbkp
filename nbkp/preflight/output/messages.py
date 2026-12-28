@@ -68,6 +68,7 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
     SshEndpointErrorKind.AUTH_FAILED: (
         "ssh authentication or host key verification failed"
     ),
+    SshEndpointErrorKind.NOT_LINUX: "not a Linux host, the only kind supported",
     SshEndpointErrorKind.RSYNC_NOT_FOUND: "rsync not found",
     SshEndpointErrorKind.RSYNC_TOO_OLD: "rsync too old (3.1+ required)",
     SshEndpointErrorKind.BTRFS_NOT_FOUND: "btrfs not found",
