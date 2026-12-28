@@ -8,6 +8,10 @@ if [ -n "$NBKP_AUTHORIZED_KEY" ]; then
 fi
 
 if [ -z "$NBKP_BASTION_ONLY" ]; then
+    # udev must run before the first disk is attached, to name it, and before udisksd,
+    # which learns from it about the disks.
+    /usr/lib/systemd/systemd-udevd --daemon
+
     # Constants — passed via environment from Python test fixtures to avoid hardcoding
     # values here.
     BACKUP_PATH="${NBKP_BACKUP_PATH:-/srv/backups}"
@@ -32,7 +36,8 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
         [ -e "/dev/loop$n" ] || mknod "/dev/loop$n" b 7 "$n" 2>/dev/null || true
     done
 
-    BTRFS_IMG="${BTRFS_PATH}.img"
+    # The container knows its own disks by its hostname: see own-device.sh.
+    BTRFS_IMG="${BTRFS_PATH}-$(hostname).img"
     truncate -s 256M "$BTRFS_IMG"
     mkfs.btrfs -f "$BTRFS_IMG"
     mkdir -p "$BTRFS_PATH"
@@ -45,10 +50,12 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
 
     # mkfs.xfs refuses anything smaller than 300M. The files are sparse.
     make_xfs() {
-        truncate -s 320M "$1.img"
-        mkfs.xfs -q -f -m "reflink=$2" "$1.img"
+        local image
+        image="$1-$(hostname).img"
+        truncate -s 320M "$image"
+        mkfs.xfs -q -f -m "reflink=$2" "$image"
         mkdir -p "$1"
-        mount -o loop "$1.img" "$1"
+        mount -o loop "$image" "$1"
         chown testuser:testuser "$1"
     }
     make_xfs "${NBKP_XFS_PATH:-/srv/xfs-backups}" 1
@@ -60,37 +67,15 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
 
     # Until setup-luks.sh says otherwise, which the runtime runs over SSH.
     echo "0" > /srv/luks-available
-fi
 
-# nbkp drives mount management through udisksctl, which talks to udisksd
-# over the system D-Bus and is authorized by polkitd.  This image has no
-# systemd, so start the three daemons directly.  Best-effort: guarded with
-# `|| true` so a container without /dev/disk access still boots for the
-# non-mount tests.
-mkdir -p /run/dbus
-dbus-daemon --system --fork 2>/dev/null || true
-# udev must run *before* udisksd so udisks can enumerate block devices over
-# netlink (udisks's D-Bus object tree is otherwise empty and unlock/mount
-# fail with "object not found").
-for ud in /lib/systemd/systemd-udevd /usr/lib/systemd/systemd-udevd; do
-    [ -x "$ud" ] && { "$ud" --daemon 2>/dev/null && break; }
-done
-# Trigger only this container's own loop device, which it attached before its
-# udevd started; a global trigger made other containers' by-uuid links vanish.
-# See "Parallel test execution" in docs/guidelines/testing.md.
-if [ -n "${BTRFS_IMG:-}" ]; then
-    for dev in $(losetup -j "$BTRFS_IMG" -O NAME -n 2>/dev/null); do
-        udevadm trigger "$dev" 2>/dev/null || true
-    done
+    # nbkp mounts drives with udisksctl, which talks to udisksd over the system D-Bus and
+    # is authorized by polkitd. This image has no systemd to start them.
+    mkdir -p /run/dbus
+    dbus-daemon --system --fork
+    udevadm settle
+    /usr/lib/polkit-1/polkitd --no-debug &
+    /usr/libexec/udisks2/udisksd &
 fi
-udevadm settle 2>/dev/null || true
-# polkitd / udisksd live under /usr/lib or /usr/libexec depending on distro.
-for p in /usr/lib/polkit-1/polkitd /usr/libexec/polkit-1/polkitd; do
-    [ -x "$p" ] && { "$p" --no-debug & break; }
-done
-for u in /usr/libexec/udisks2/udisksd /usr/lib/udisks2/udisksd; do
-    [ -x "$u" ] && { "$u" & break; }
-done
 
 ssh-keygen -A
 

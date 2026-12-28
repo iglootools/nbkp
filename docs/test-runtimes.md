@@ -216,14 +216,11 @@ is about devices, and what it does not is about the missing systemd.
 | Workaround | Where | On `docker-systemd` | On `machine` |
 |---|---|---|---|
 | Run privileged, with the host's `/dev` | `docker_nosystemd/` | **needed**: without it, an unlocked device has no node | not needed |
+| Have udev ignore the devices of the other containers | `56-own-devices.rules` | **needed** | not needed |
 | Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed | not needed |
 | Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the local volumes container](guidelines/testing.md#the-local-volumes-container) beside it does | not needed |
 | Detach the loops of removed containers at startup | `entrypoint.sh` | not needed | not needed |
 | Detach the container's own loops at the end | `docker_nosystemd/`, `detach-drives.sh` | **needed** | not needed |
-| Format the unlocked device through a node of its own | `setup-luks.sh`, `provision-storage-host.sh` | **needed** | not needed, but the script is shared |
-| Trigger udev for the container's own loops | `entrypoint.sh`, `setup-luks.sh` | not needed | not needed |
-| Create the `by-uuid` links by hand | `setup-luks.sh` | not needed | not needed |
-| `DM_DISABLE_UDEV=1` | `setup-luks.sh` | not needed | not needed |
 | Wait for udisks to know a device | `wait-for-udisks.sh` | not needed | not needed |
 | A LUKS mapper name per worker | `docker_nosystemd/` | **needed** | not needed: a kernel per worker |
 | Add `users` to the fstab entries | `setup-luks.sh` | not needed so far, though its Debian 13 has [the bug](guidelines/testing.md#udisks-first-mount-attempt). nbkp retries when it strikes | not needed so far |

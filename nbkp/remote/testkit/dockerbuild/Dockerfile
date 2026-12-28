@@ -20,8 +20,8 @@ RUN apt-get update && \
 
 # Units that change the kernel, which is the host's. At every boot, systemd-binfmt erases
 # the binary formats Docker Desktop runs other architectures with, systemd-sysctl and
-# systemd-modules-load set the host's, and a global udev trigger makes other containers'
-# by-uuid links vanish.
+# systemd-modules-load set the host's, and a global udev trigger has the udev of every
+# container process every device again.
 RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
     proc-sys-fs-binfmt_misc.mount systemd-sysctl.service systemd-modules-load.service \
     systemd-udev-trigger.service
@@ -30,7 +30,9 @@ RUN systemctl mask systemd-binfmt.service proc-sys-fs-binfmt_misc.automount \
 RUN systemctl mask getty@tty1.service && \
     systemctl disable mariadb postgresql
 
-COPY provision-storage-host.sh bastion.sh detach-drives.sh /
+COPY provision-storage-host.sh bastion.sh detach-drives.sh own-device.sh /
+COPY 56-own-devices.rules /etc/udev/rules.d/
+RUN chmod 755 /own-device.sh
 
 EXPOSE 22
 # What systemd takes as a request to shut down.

@@ -9,7 +9,8 @@
 set -euo pipefail
 
 authorized_key="$1"
-images=/var/lib/nbkp-test
+# In a container, its hostname is in the path: see own-device.sh.
+images="${NBKP_IMAGES:-/var/lib/nbkp-test}"
 mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
@@ -114,24 +115,16 @@ owned_by_testuser() {
     umount "$2"
 }
 
-# Not /dev/mapper/$mapper: containers share /dev, and another's udev can remove the name
-# between two of these commands. No udev knows this node.
-cleartext=/srv/luks-cleartext
+cleartext=/dev/mapper/$mapper
 
 # open_new_luks <device>: encrypt it, and open it as $cleartext
 open_new_luks() {
-    local numbers
     echo -n "$passphrase" | cryptsetup luksFormat --batch-mode \
         --pbkdf pbkdf2 --pbkdf-force-iterations 1000 "$1" -
     echo -n "$passphrase" | cryptsetup open "$1" "$mapper" -
-    numbers=$(dmsetup info --columns --noheadings --options major,minor "$mapper")
-    mknod "$cleartext" b "${numbers%%:*}" "${numbers##*:}"
 }
 
-close_luks() {
-    rm "$cleartext"
-    cryptsetup close "$mapper"
-}
+close_luks() { cryptsetup close "$mapper"; }
 
 encrypted=$(plug_in btrfs-encrypted-backups 128M)
 if ! cryptsetup isLuks "$encrypted"; then
@@ -170,12 +163,13 @@ fi
 
 # An encrypted disk image that is left detached, for nbkp to attach.
 if [ ! -e /srv/encrypted-image-uuid ]; then
-    image=/srv/encrypted-image.img
+    image=$images/encrypted-image.img
     truncate -s 32M "$image"
     device=$(losetup --find --show "$image")
     open_new_luks "$device"
     mkfs.ext4 -q -E "root_owner=$(id -u testuser):$(id -g testuser)" "$cleartext"
     close_luks
     losetup --detach "$device"
-    cryptsetup luksUUID "$image" >/srv/encrypted-image-uuid
+    mv "$image" /srv/encrypted-image.img
+    cryptsetup luksUUID /srv/encrypted-image.img >/srv/encrypted-image-uuid
 fi

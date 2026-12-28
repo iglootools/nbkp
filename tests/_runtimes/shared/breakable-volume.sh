@@ -7,14 +7,11 @@
 # Called by the test fixtures, through sudo.
 set -e
 
-# As in setup-luks.sh: no udev sync, and a node of our own that no udev removes.
-export DM_DISABLE_UDEV=1
-
 path=/srv/breakable
-image=$path.img
-node=$path.node
-# The device-mapper names are shared with the other test containers.
+# The hostname tells whose they are: the test containers share the devices and their names.
+image=$path-$(hostname).img
 mapper="breakable-$(hostname)"
+device=/dev/mapper/$mapper
 pool=nbkp-breakable
 
 loop_device() { losetup --noheadings --output NAME --associated "$image"; }
@@ -25,23 +22,21 @@ create)
     truncate -s 400M "$image"
     loop=$(losetup --find --show "$image")
     dmsetup create "$mapper" --table "$(whole_loop "$loop")"
-    numbers=$(dmsetup info --columns --noheadings --options major,minor "$mapper")
-    mknod "$node" b "${numbers%%:*}" "${numbers##*:}"
     mkdir -p "$path"
     case "$2" in
     btrfs)
-        mkfs.btrfs -q "$node"
-        mount -o user_subvol_rm_allowed "$node" "$path"
+        mkfs.btrfs -q "$device"
+        mount -o user_subvol_rm_allowed "$device" "$path"
         ;;
     zfs)
-        zpool create -m "$path" "$pool" "$node"
+        zpool create -m "$path" "$pool" "$device"
         zfs create "$pool/staging"
         zfs allow testuser snapshot,destroy,mount "$pool/staging"
         chown testuser:testuser "$path/staging"
         ;;
     *)
-        "mkfs.$2" -q "$node"
-        mount "$node" "$path"
+        "mkfs.$2" -q "$device"
+        mount "$device" "$path"
         ;;
     esac
     # ext4's, which testuser cannot read, so rsync would fail to look into it.
@@ -73,9 +68,9 @@ remove)
         zpool destroy -f "$pool"
     fi
     umount "$path" 2>/dev/null || true
-    # Containers share the devices, and the udev of another can have this one open.
+    # The udev of the computer that runs Docker sees it too, and can have it open.
     dmsetup remove --retry "$mapper"
     losetup --detach "$(loop_device)"
-    rm -f "$image" "$node"
+    rm -f "$image"
     ;;
 esac

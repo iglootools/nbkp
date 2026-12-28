@@ -36,6 +36,15 @@ IMAGE_TAG = "nbkp-demo-server:latest"
 
 _TMPFS = ("/run", "/tmp", "/dev/shm")  # noqa: S108 -- the container's own
 
+DEVICE_LINKS_TMPFS = {"/dev/disk": "dev", "/dev/mapper": "dev"}
+"""
+The folders of ``/dev`` that each container has to itself, though it shares the rest.
+
+They hold the names that udev gives to devices. A container ignores the devices of the
+others, so in a shared folder, nobody would remove the names of one that stopped. They
+would then lead to whatever device next gets the same number.
+"""
+
 _WAIT_FOR_BOOT = """
 timeout 30 sh -c 'until [ -S /run/systemd/private ]; do sleep 0.1; done'
 timeout 60 systemctl is-system-running --wait || { systemctl --failed; exit 1; }
@@ -199,7 +208,7 @@ def _run_storage_container(image: str, name: str | None = None) -> Container:
         # What systemd expects to find mounted, and a /dev/shm apart from the host's.
         # When testuser logs out, logind deletes its shared memory there, which would
         # be that of the other containers' PostgreSQL too.
-        tmpfs=dict.fromkeys(_TMPFS, ""),
+        tmpfs={**dict.fromkeys(_TMPFS, ""), **DEVICE_LINKS_TMPFS},
         # In a /dev of its own, an unlocked device has no node.
         volumes={"/dev": {"bind": "/dev", "mode": "rw"}},
         ports={SSH_PORT: SSH_PORT_ON_LOOPBACK},
@@ -231,6 +240,8 @@ def _provision_storage_container(
         environment={
             "NBKP_PACKAGES": "installed",
             "NBKP_DRIVES": "yes" if drives else "no",
+            # By its hostname, the container knows its own: see own-device.sh.
+            "NBKP_IMAGES": f"/var/lib/nbkp-test/{container.short_id}",
             # Containers share the kernel's device-mapper names.
             "NBKP_MAPPER": f"nbkp-{uuid.uuid4().hex[:12]}",
         },

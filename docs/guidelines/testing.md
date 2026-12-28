@@ -109,10 +109,24 @@ In CI, the images the Docker runtimes build are cached. `NBKP_TEST_IMAGES` names
 the directory [the tests](../../tests/_runtimes/shared/docker_images.py) load
 them from.
 
-In the integration suite, each worker starts its own privileged container. The
-containers share the host kernel's loop devices, device-mapper names, `/dev` and
-udev, so a change to [the runtimes](../../tests/_runtimes/) or its fixtures must
-keep them from disturbing each other:
+In the integration suite, each worker starts its own privileged container. They
+share the kernel, so each sees the disks of all the others.
+
+**Each container ignores the devices that are not its own.** Its udev does not
+read, name or watch them, nor show them in udisks:
+[the udev rule](../../nbkp/remote/testkit/dockerbuild/56-own-devices.rules) asks
+[own-device.sh](../../nbkp/remote/testkit/dockerbuild/own-device.sh) whose a
+device is. The container's own are those of the disk images with its hostname in
+their path, so put it there for every image that is attached. Without it, udev
+gives the disk no name, and the test fails right away.
+
+A test does the same: it asks about its own image or device, and never lists
+those of the host, which come and go with other tests.
+
+When a test fails because of another container, extend the rule rather than work
+around it in the test. What the rule cannot separate is what the kernel has one
+of. So a change to [the runtimes](../../tests/_runtimes/) or its fixtures must
+follow these too:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
   name goes through a file, because `sudo` and SSH drop the environment.
@@ -127,21 +141,14 @@ keep them from disturbing each other:
   removed containers. With containerd's image store, the default of new
   installs, they are not shown as deleted, and stay until
   [`mise run clean --computer`](../building-and-testing.md#clean-up-after-development).
-- **Trigger udev only for the container's own devices.** A global
-  `udevadm trigger` makes other containers' `/dev/disk/by-uuid` links vanish,
-  and the LUKS tests then fail now and then with `DEVICE_NOT_PRESENT`.
 - **Bind-mount the host's `/dev`, and nothing else of its state.** With a
   private `/dev`, udisks sometimes refuses to mount an unlocked device
   (`is not a mountable filesystem`). With a shared `/run/udev`, the containers'
   udev daemons write to one database, and a new partition sometimes gets no
   link. With a shared network or `/run/dbus`, the bastion tests' containers
   conflict.
-- **Keep `DM_DISABLE_UDEV=1` in `setup-luks.sh`.** Waiting for the shared udev
-  can hang `cryptsetup close`.
 - **Build the image under the file lock.** Concurrent builds of one tag fail in
   the Docker daemon.
-- **Keep xdist's default `load` scheduling.** `--dist worksteal` makes
-  `TestLuksLifecycle` fail with `device not plugged in`.
 
 Device links can still vanish for a moment, as they do when a real drive is
 plugged in. nbkp waits for them itself (`settle_udev`, `run_udisks`), so a test

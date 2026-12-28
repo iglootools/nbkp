@@ -534,7 +534,7 @@ class TestManagedMount:
         """Mount/umount callbacks are called with correct arguments."""
         config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         mount_starts: list[str] = []
-        mount_ends: list[tuple[str, bool]] = []
+        mount_ends: list[tuple[str, str | None]] = []
         umount_starts: list[str] = []
         umount_ends: list[tuple[str, bool]] = []
 
@@ -543,7 +543,9 @@ class TestManagedMount:
             resolved,
             lambda _: LUKS_PASSPHRASE,
             on_mount_start=mount_starts.append,
-            on_mount_end=lambda slug, r: mount_ends.append((slug, r.success)),
+            on_mount_end=lambda slug, r: mount_ends.append(
+                (slug, None if r.success else mount_failure_detail(r)),
+            ),
             on_umount_start=umount_starts.append,
             on_umount_end=lambda slug, r: umount_ends.append((slug, r.success)),
         ):
@@ -551,7 +553,7 @@ class TestManagedMount:
 
         slug = remote_encrypted_volume.slug
         assert mount_starts == [slug]
-        assert mount_ends == [(slug, True)]
+        assert mount_ends == [(slug, None)]
         assert umount_starts == [slug]
         assert umount_ends == [(slug, True)]
 

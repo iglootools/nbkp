@@ -1,4 +1,4 @@
-# Built from tests/_runtimes, for shared/breakable-volume.sh.
+# Built from the root of the repository, for what it shares with the demo's image.
 #
 # Pinned to a point release and its digest, not `latest`: udisks2, polkitd, rsync,
 # cryptsetup and openssh all come from this release, so a new Debian major would change the
@@ -44,11 +44,14 @@ RUN useradd -m -s /bin/bash testuser && \
 
 RUN mkdir -p /run/sshd
 
-COPY docker_nosystemd/entrypoint.sh /entrypoint.sh
-COPY docker_nosystemd/setup-luks.sh /setup-luks.sh
-COPY docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
-COPY shared/breakable-volume.sh /breakable-volume.sh
-RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh && \
+COPY tests/_runtimes/docker_nosystemd/entrypoint.sh /entrypoint.sh
+COPY tests/_runtimes/docker_nosystemd/setup-luks.sh /setup-luks.sh
+COPY tests/_runtimes/docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
+COPY tests/_runtimes/shared/breakable-volume.sh /breakable-volume.sh
+COPY nbkp/remote/testkit/dockerbuild/own-device.sh /own-device.sh
+COPY nbkp/remote/testkit/dockerbuild/56-own-devices.rules /etc/udev/rules.d/
+RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh \
+      /own-device.sh && \
     printf '%s\n' \
       'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh' \
       > /etc/sudoers.d/nbkp-setup && \

@@ -36,6 +36,7 @@ from nbkp.remote.testkit.constants import (
     REMOTE_XFS_PATH,
 )
 from nbkp.remote.testkit.docker import (
+    DEVICE_LINKS_TMPFS,
     SSH_PORT,
     SSH_PORT_ON_LOOPBACK,
     check_docker,
@@ -67,9 +68,14 @@ def open_docker_nosystemd_hosts(
     """
     check_docker()
     _set_docker_socket_for_cleanup()
-    # The context holds what the image takes from shared/ too.
-    build = ("--file", _DOCKERFILE, _DOCKERFILE.parents[1])
-    provide_image_once(shared_dir, worker_id, _IMAGE_TAG, *build)
+    provide_image_once(
+        shared_dir,
+        worker_id,
+        _IMAGE_TAG,
+        "--file",
+        _DOCKERFILE,
+        _DOCKERFILE.parents[3],
+    )
     with _open_network() as network:
         yield DockerNosystemdHosts(network)
 
@@ -173,6 +179,9 @@ class DockerNosystemdHosts:
         # with_bind_ports takes a port, not an address: set the binding Docker's SDK
         # receives as is, so sshd is on loopback, as the demo publishes it.
         container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
+        if spec.privileged:
+            for path, options in DEVICE_LINKS_TMPFS.items():
+                container = container.with_tmpfs_mount(path, options)
         for host, (path, mode) in spec.binds.items():
             container = container.with_volume_mapping(host, path, mode)
         for key, value in spec.environment.items():

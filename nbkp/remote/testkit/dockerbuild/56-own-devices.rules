@@ -1,0 +1,15 @@
+# Containers share the kernel's devices, and each runs its own udev. It ignores those of the
+# other containers: does not read, name or watch them, nor show them in udisks.
+# After 55-dm.rules, which sets some of this, and before what reads the device.
+ACTION=="remove", GOTO="own_devices_end"
+SUBSYSTEM!="block", GOTO="own_devices_end"
+PROGRAM=="/own-device.sh %k", GOTO="own_devices_end"
+
+SYMLINK:="", OPTIONS:="nowatch", ENV{UDISKS_IGNORE}="1"
+ENV{UDEV_DISABLE_PERSISTENT_STORAGE_RULES_FLAG}="1"
+# Not for the others: udisks skips an event with it, and would take an image of ours that
+# was detached for still attached.
+KERNEL=="dm-*", ENV{DM_UDEV_DISABLE_DISK_RULES_FLAG}="1", \
+    ENV{DM_UDEV_DISABLE_OTHER_RULES_FLAG}="1"
+
+LABEL="own_devices_end"
