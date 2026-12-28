@@ -295,8 +295,13 @@ unlocked by hand. What this protects against, and what it doesn't:
     only what it unlocked is locked. `umount: always` or `never` changes that
     for a volume, and `--umount` for one command.
   - `--no-mount` leaves mounting out.
-- **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
-  management
+- **Drive checks**: `disks check` compares each drive, disk image and Mac volume
+  with what the config says of it (disk, partition, encryption, filesystem,
+  labels, size), without sudo and without changing anything
+  - `disks check-script` prints a shell script that makes the same checks
+    without nbkp.
+  - `preflight` makes the same checks before each run, and a drive that is not
+    the one described is an error.
 - **Setup of each Linux host**: `hosts setup` works out what each host needs
   from the config, and shows the steps: the packages to install, for the volumes
   and for the syncs, and the configuration.

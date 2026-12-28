@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from nbkp.config import DiskImageMountConfig
+from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.macos import (
     CloseStep,
     MacosEngine,
@@ -10,12 +11,15 @@ from nbkp.mountengine.macos import (
     RunFn,
     TargetState,
     VolumeProblem,
+    compare_encryption,
     lock_apfs_step,
     same_place,
     unlock_apfs_step,
 )
 from nbkp.mountengine.macos_images import (
     AttachedImage,
+    AttachedVolume,
+    compare_uuid,
     find_volume,
     read_attached_images,
 )
@@ -48,18 +52,54 @@ class DiskImage:
         """Return its state, from the list of attached images."""
         if run(["test", "-e", self.config.image]).returncode != 0:
             return TargetState(present=False)
-        attached = next(
+        attached = self._find_attached(run)
+        return (
+            self._read_attached(attached, run)
+            if attached is not None
+            else self._detached()
+        )
+
+    def compare(self, run: RunFn) -> tuple[FieldCheck, ...] | None:
+        """Compare the image, and the volume in it, with the config."""
+        image = self._find_attached(run)
+        if image is None:
+            return None
+        config = self.config
+        volume = find_volume(image, config.image, config.volume_uuid, run)
+        # Without a passphrase, the config says nothing of an encryption.
+        return (
+            same(DriveField.IMAGE, config.image, config.image),
+            *(
+                (compare_encryption(DriveField.ENCRYPTION, found=image.encrypted),)
+                if config.passphrase_id is not None
+                else ()
+            ),
+            *(
+                (compare_uuid(volume, config.volume_uuid),)
+                if config.volume_uuid is not None
+                else ()
+            ),
+            *(
+                (
+                    compare_encryption(
+                        DriveField.VOLUME_ENCRYPTION,
+                        found=volume.encrypted,
+                    ),
+                )
+                if config.volume_passphrase_id is not None
+                and isinstance(volume, AttachedVolume)
+                else ()
+            ),
+        )
+
+    def _find_attached(self, run: RunFn) -> AttachedImage | None:
+        return next(
             (
                 image
                 for image in read_attached_images(run)
                 if same_place(image.path, self.config.image)
             ),
             None,
-        )
-        return (
-            self._read_attached(attached, run)
-            if attached is not None
-            else self._detached()
         )
 
     @property

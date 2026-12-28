@@ -22,6 +22,7 @@ from nbkp.config import (
     VeraCryptMountConfig,
     resolve_endpoint_path,
 )
+from nbkp.config.output import format_validation_problem
 
 
 def _error_types(error: ValidationError) -> set[str]:
@@ -505,3 +506,33 @@ class TestSameImage:
         assert _error_types(excinfo.value) == {
             ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
         }
+
+
+@pytest.mark.parametrize(
+    ("mount", "kind"),
+    [
+        ({"drive": {"disk": "sdb"}}, ConfigValidationErrorKind.RELATIVE_DISK),
+        (
+            {"image": "/srv/a.img", "drive": {"disk": "/dev/disk/by-id/a"}},
+            ConfigValidationErrorKind.DRIVE_OF_IMAGE,
+        ),
+        (
+            {"drive": {"encryption-label": "x"}},
+            ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED,
+        ),
+    ],
+)
+def test_a_drive_description_that_makes_no_sense_is_refused(
+    mount: dict[str, object],
+    kind: ConfigValidationErrorKind,
+) -> None:
+    with pytest.raises(ValidationError) as excinfo:
+        UdisksMountConfig.model_validate({"device-uuid": _UUID, **mount})
+
+    [error] = excinfo.value.errors()
+    assert error["type"] == kind
+    assert format_validation_problem(kind, error.get("ctx", {}))
+
+
+def test_a_partition_uuid_names_a_filesystem_without_one() -> None:
+    assert UdisksMountConfig(partition_uuid=_UUID).device_uuid is None

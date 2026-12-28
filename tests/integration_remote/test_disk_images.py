@@ -13,16 +13,19 @@ import pytest
 
 from nbkp.config import (
     Config,
+    DriveConfig,
     LuksEncryptionConfig,
     RemoteVolume,
     SshEndpoint,
     UdisksMountConfig,
     UmountPolicy,
 )
+from nbkp.disks.check import DriveCheckKind
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
+from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.image import attach_image
@@ -34,6 +37,7 @@ from tests._storage_fixtures import (
     ssh_run,
     udisks_diagnostics,
 )
+from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
 
 _HOME = "/home/testuser"
 _BLKID = "/usr/sbin/blkid -s UUID -o value"
@@ -132,6 +136,26 @@ def _write_and_read(host: _Host, config: Config) -> None:
     assert path is not None, udisks_diagnostics(host.endpoint, host.volume)
     ssh_exec(host.endpoint, f"echo kept > '{path}/file'")
     assert ssh_run(host.endpoint, ["cat", f"{path}/file"]).stdout == "kept\n"
+    assert_all_match(host.endpoint, config)
+
+
+def test_an_image_that_is_not_what_the_config_says(unencrypted: _Host) -> None:
+    said = {"filesystem": "btrfs", "size": "16MiB"}
+    mount = unencrypted.mount.model_copy(
+        update={"drive": DriveConfig.model_validate(said)},
+    )
+    volume = unencrypted.volume.model_copy(update={"mount": mount})
+    host = _Host(unencrypted.endpoint, volume)
+    assert check_both_ways(host.endpoint, host.config).kind is (
+        DriveCheckKind.NOT_ATTACHED
+    )
+
+    with managed_mount(host.config, host.resolved, _passphrase):
+        check = check_both_ways(host.endpoint, host.config)
+
+    found = outcomes(check)
+    assert found.pop(DriveField.FILESYSTEM) is CheckOutcome.MISMATCH
+    assert set(found.values()) == {CheckOutcome.OK}
 
 
 class TestLifecycle:

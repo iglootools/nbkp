@@ -228,6 +228,7 @@ graph TD
     preflight --> fsprotocol
     preflight --> hostengine
     preflight --> hosts
+    preflight --> mountengine
     preflight --> policy
     preflight --> remote
     preflight --> syncengine

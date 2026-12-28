@@ -561,6 +561,9 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
     ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
     ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
+    ConfigValidationErrorKind.RELATIVE_DISK,
+    ConfigValidationErrorKind.DRIVE_OF_IMAGE,
+    ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
@@ -581,8 +584,9 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
             return "device-uuid is required, unless the volume is a VeraCrypt one"
         case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
             return (
-                "partition-uuid is for VeraCrypt volumes, and for LVM in a disk image"
-                " without encryption: remove it"
+                "partition-uuid is for VeraCrypt volumes, for LVM in a disk image"
+                " without encryption, and for a partition whose filesystem has no full"
+                " UUID, in the place of device-uuid: remove one of them"
             )
         case ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION:
             return (
@@ -596,6 +600,15 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 " encryption, device-uuid is the UUID of what the partition holds. In"
                 " LVM, logical-volume is enough"
             )
+        case ConfigValidationErrorKind.RELATIVE_DISK:
+            return (
+                "disk must be an absolute path, such as one in /dev/disk/by-id, got"
+                f" {ctx['disk']!r}"
+            )
+        case ConfigValidationErrorKind.DRIVE_OF_IMAGE:
+            return "disk is for a drive: leave it out when the volume has an image"
+        case ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED:
+            return "encryption-label is for LUKS volumes: remove it"
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
             return (
                 "a VeraCrypt volume has no UUID of its own: set image, partition-uuid"
@@ -743,6 +756,9 @@ def format_validation_problem(
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
             | ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION
             | ConfigValidationErrorKind.INNER_VOLUME_LOCATION
+            | ConfigValidationErrorKind.RELATIVE_DISK
+            | ConfigValidationErrorKind.DRIVE_OF_IMAGE
+            | ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE

@@ -490,8 +490,9 @@ The same model drives the other commands, each acting on part of it:
 - `config show`: the model
 - `ordering graph`: the backup graph
 - `preflight`: availability
-- `disks mount` / `umount`: the mount lifecycle
 - `hosts setup` / `setup-script`: what each host needs before nbkp can use it
+- `disks check` / `check-script`: whether each drive is what the config says
+- `disks mount` / `umount`: the mount lifecycle
 - `snapshots show` / `prune`: snapshot history
 - `sh`: compiles a config of rsync syncs into a standalone bash script
   performing the same syncs, ordering, snapshots and failure propagation without

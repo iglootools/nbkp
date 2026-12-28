@@ -2089,6 +2089,10 @@ does on their system.
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
 | `lsblk -lno NAME,TYPE,MOUNTPOINT <dev>` | The same for a container that holds LVM, with its active logical volumes and what is mounted |
+| `lsblk --json --output NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,PARTLABEL,PARTUUID` | What each drive holds, for `disks check` |
+| `cat /sys/block/loop*/loop/backing_file` | Which loop device a disk image is attached to, for `disks check` |
+| `readlink -m <disk>` | The device that the `disk` of a drive's description is, for `disks check` |
+| `udevadm info --query=symlink --name=<dev>` | The lasting links to a disk that is not the expected one, for `disks check` |
 | `findmnt --source <dev> -n --nofsroot -o SOURCE,TARGET` | Check if a device is mounted, and discover its mountpoint and the device node the kernel mounted |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted volume the query above did not find, which may be a btrfs filesystem on several devices |
 | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | fstab entry for a declared mountpoint, and the device it names |

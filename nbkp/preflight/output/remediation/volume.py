@@ -24,14 +24,17 @@ from nbkp.disks import (
     POLKIT_RULES_PATH,
     TCRYPT_CONF,
     VERACRYPT,
+    DriveCheck,
     LoopDevice,
     build_attach_command,
     build_detach_command,
     build_open_options,
 )
+from nbkp.disks.output import format_field_check
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
+from nbkp.mountengine.comparison import CheckOutcome
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -81,6 +84,10 @@ def format_volume_error_fix(
             return _mounted_elsewhere_fix(vol_status, ctx)
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
             return _device_not_present_fix(vol.mount)
+        case VolumeErrorKind.DRIVE_MISMATCH:
+            return _drive_mismatch_fix(vol_status)
+        case VolumeErrorKind.DRIVE_UNREADABLE:
+            return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
             return _image_not_found_fix(vol.mount)
         case VolumeErrorKind.ATTACH_FAILED:
@@ -107,6 +114,45 @@ def format_volume_error_fix(
             return _mount_failed_fix(vol, vol.mount, ctx)
         case VolumeErrorKind.SSH_ENDPOINT_INACTIVE:
             return [format_line(FIX, "Fix the SSH endpoint errors reported above.")]
+
+
+def _drive_mismatch_fix(vol_status: VolumeStatus) -> Lines:
+    check = _drive_of(vol_status)
+    if check is None:
+        return []
+    return [
+        *(
+            format_field_check(field)
+            for field in check.fields
+            if field.outcome is CheckOutcome.MISMATCH
+        ),
+        format_line(
+            FIX,
+            "If the drive is the right one, correct its section of disks.yaml."
+            " Otherwise, attach the one that the config describes.",
+        ),
+    ]
+
+
+def _drive_unreadable_fix(
+    vol_status: VolumeStatus,
+    ctx: TroubleshootContext,
+) -> Lines:
+    check = _drive_of(vol_status)
+    detail = check.detail if check is not None else None
+    return [
+        *([format_line(FIX, detail)] if detail is not None else []),
+        format_line(FIX, "Once that works, compare the drive again:"),
+        format_command(
+            ctx.invocation.command("disks", "check", "-v", vol_status.slug),
+            STEP,
+        ),
+    ]
+
+
+def _drive_of(vol_status: VolumeStatus) -> DriveCheck | None:
+    diagnostics = vol_status.diagnostics
+    return diagnostics.drive if diagnostics is not None else None
 
 
 def _device_not_present_fix(mount: MountConfig | None) -> Lines:

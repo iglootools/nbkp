@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from nbkp.config import UdisksMountConfig, Volume
 from nbkp.credentials import CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.comparison import FieldCheck
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.restore import FoundState, UmountGoal
 from nbkp.mountengine.results import MountResult, UmountResult
 from nbkp.mountengine.udisks.checks import check_mount_capabilities
 from nbkp.mountengine.udisks.detection import resolve_effective_path
+from nbkp.mountengine.udisks.drive import check_drive
 from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -81,6 +83,16 @@ class UdisksEngine:
             observation,
             run=run,
         )
+
+    def compare(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+    ) -> tuple[FieldCheck, ...] | None:
+        """Compare the drive with the config (see :func:`check_drive`)."""
+        return check_drive(volume, self.config, resolved_endpoints, run=run)
 
     def effective_path(
         self,

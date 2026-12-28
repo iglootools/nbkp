@@ -38,6 +38,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [What is not supported](#what-is-not-supported)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
+  - [Check the drives](#check-the-drives)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
@@ -961,6 +962,74 @@ What is left is what is particular to the drives, such as
   another file, `user-data`. cloud-init reads both.
 - **It has no effect on a Pi that already started once,** as cloud-init does
   this only the first time. Use `nbkp hosts setup-script --copy` there.
+
+### Check the drives
+
+Describe a drive in `disks.yaml`, and nbkp tells you when the drive is something
+else: a wrong label, a drive that was swapped or formatted again, or a clone
+that is attached together with its original.
+
+```yaml
+volumes:
+  seagate8tb:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+      encryption:
+        type: luks
+        passphrase-id: seagate8tb
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        partition-label: seagate8tb
+        encryption-label: seagate8tb-luks
+        filesystem: btrfs
+        filesystem-label: seagate8tb
+```
+
+Every field of `drive` is optional. nbkp checks all that you give, and always
+checks the UUID and whether the drive is encrypted:
+
+```bash
+nbkp disks check                 # every drive and disk image
+nbkp disks check -v seagate8tb   # one of them
+```
+
+```text
+nas:seagate8tb
+  ✓ device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+  ✓ disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+  ✗ partition-label: expected seagate8tb, found backup
+  ✓ encryption: luks
+  ✓ encryption-label: seagate8tb-luks
+  — filesystem: btrfs (not checked: the volume is locked)
+  — filesystem-label: seagate8tb (not checked: the volume is locked)
+```
+
+- **It changes nothing and needs no sudo.** It never unlocks a drive either. To
+  check the filesystem of an encrypted one, run `nbkp disks mount` first.
+
+- **A mismatch exits with code 1.** A drive or a host that is not there does
+  not: nothing says that the config is wrong.
+
+- **A disk image is checked while it is attached,** and takes a `drive` too,
+  with everything but `disk`.
+
+- **On a Mac,** nbkp checks the UUID of the volume and, when the config names a
+  passphrase, that the image or the volume really is encrypted. macOS attaches
+  one that isn't without a word.
+
+For a second opinion on the Linux hosts, `nbkp disks check-script` prints a
+shell script that makes the same checks with `lsblk` and `blkid`, without nbkp.
+It does not look at the drives itself, and takes `--copy` and `--clipboard` too:
+
+```bash
+nbkp disks check-script | ssh nas sh
+```
+
+With sudo, the script reads the drives themselves rather than what the system
+remembers of them.
 
 ### Mount-point models: fstab × crypttab
 

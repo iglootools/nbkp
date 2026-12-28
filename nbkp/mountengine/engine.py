@@ -6,6 +6,7 @@ from typing import Protocol
 from nbkp.config import Volume
 from nbkp.credentials import CredentialFn
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
+from nbkp.mountengine.comparison import FieldCheck
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.restore import FoundState, UmountGoal
 from nbkp.mountengine.results import MountResult, UmountResult
@@ -74,6 +75,21 @@ class MountEngine(Protocol):
 
         *tools* are the ones known to be on the host, ``None`` when not probed. The
         state is taken from *observation* when there is one, rather than probed again.
+        """
+        ...
+
+    def compare(
+        self,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        run: VolumeCommandRunner,
+    ) -> tuple[FieldCheck, ...] | None:
+        """
+        Compare *volume* with what the config says of it, changing nothing.
+
+        ``None`` when its drive or its disk image is not attached. Raises
+        :class:`~nbkp.mountengine.errors.DeviceProbeError` when it cannot be read.
         """
         ...
 

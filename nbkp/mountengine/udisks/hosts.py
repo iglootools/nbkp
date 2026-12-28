@@ -12,6 +12,7 @@ from functools import reduce
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     Config,
+    DriveConfig,
     RemoteVolume,
     SshEndpoint,
     UdisksMountConfig,
@@ -45,7 +46,7 @@ class LinuxHost:
     """The :func:`~nbkp.mountengine.udisks.auth.opened_ids` of the volumes."""
     uses_veracrypt: bool = False
     uses_btrfs: bool = False
-    """Whether a volume keeps btrfs snapshots."""
+    """Whether a volume keeps btrfs snapshots, or its drive is described as btrfs."""
     discovers_btrfs: bool = False
     """Whether one of those has no fixed path, so that no fstab entry can give it its
     mount options."""
@@ -145,13 +146,23 @@ def linux_hosts(
             },
             opened=frozenset(i for volume, _ in there for i in opened_ids(volume)),
             uses_veracrypt=any(_is_veracrypt(volume) for volume, _ in there),
-            uses_btrfs=any(volume.slug in btrfs for volume, _ in there),
+            uses_btrfs=any(
+                volume.slug in btrfs or _is_btrfs(volume) for volume, _ in there
+            ),
             discovers_btrfs=any(
                 volume.slug in btrfs and volume.path is None for volume, _ in there
             ),
         )
 
     return [h for h in map(host, groups) if is_linux(h)]
+
+
+def _is_btrfs(volume: Volume) -> bool:
+    match volume.mount:
+        case UdisksMountConfig(drive=DriveConfig(filesystem="btrfs")):
+            return True
+        case _:
+            return False
 
 
 def volumes_on(host: LinuxHost, config: Config) -> list[str]:

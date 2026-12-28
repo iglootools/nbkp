@@ -1,13 +1,17 @@
 """Finding, unlocking and locking an APFS volume."""
 
 from dataclasses import dataclass
+from typing import Any
 
 from nbkp.config import ApfsMountConfig
+from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.macos import (
     MacosEngine,
     RunFn,
     TargetState,
+    compare_encryption,
+    is_encrypted,
     lock_apfs_step,
     read_plist,
     unlock_apfs_step,
@@ -38,12 +42,9 @@ class ApfsVolume:
 
     def read(self, run: RunFn) -> TargetState:
         """Return its state, from ``diskutil info``."""
-        info = read_plist(["diskutil", "info", "-plist", self.config.volume_uuid], run)
-        if info.get("Error"):
-            message = str(info.get("ErrorMessage", ""))
-            if _NOT_FOUND in message.lower():
-                return TargetState(present=False)
-            raise DeviceProbeError(command=_INFO, returncode=1, stderr=message)
+        info = self._read_info(run)
+        if info is None:
+            return TargetState(present=False)
         locked = info.get("Locked") is True
         device = None if locked else str(info["DeviceIdentifier"])
         return TargetState(
@@ -60,6 +61,32 @@ class ApfsVolume:
             if self.encrypted and device is not None
             else (),
         )
+
+    def compare(self, run: RunFn) -> tuple[FieldCheck, ...] | None:
+        """Compare what ``diskutil info`` says with the config."""
+        info = self._read_info(run)
+        if info is None:
+            return None
+        uuid = self.config.volume_uuid
+        return (
+            same(DriveField.VOLUME_UUID, uuid, uuid),
+            # Without a passphrase, the config says nothing of an encryption.
+            *(
+                (compare_encryption(DriveField.ENCRYPTION, found=is_encrypted(info)),)
+                if self.encrypted
+                else ()
+            ),
+        )
+
+    def _read_info(self, run: RunFn) -> dict[str, Any] | None:
+        """Return what ``diskutil`` says of it, ``None`` when no drive has it."""
+        info = read_plist(["diskutil", "info", "-plist", self.config.volume_uuid], run)
+        if not info.get("Error"):
+            return info
+        message = str(info.get("ErrorMessage", ""))
+        if _NOT_FOUND in message.lower():
+            return None
+        raise DeviceProbeError(command=_INFO, returncode=1, stderr=message)
 
 
 def apfs_engine(config: ApfsMountConfig) -> MacosEngine:

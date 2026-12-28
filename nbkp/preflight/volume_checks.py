@@ -22,6 +22,7 @@ fakes.
 
 import shutil
 from collections.abc import Collection
+from typing import assert_never
 
 from nbkp.config import LocalVolume, MountEngineName, RemoteVolume, Volume
 from nbkp.disks import (
@@ -29,6 +30,7 @@ from nbkp.disks import (
     MountToolCapabilities,
     engine_of,
     probe_mount_tools,
+    read_drive,
 )
 from nbkp.fsprotocol import VOLUME_SENTINEL
 from nbkp.preflight.snapshot_checks import (
@@ -323,7 +325,30 @@ def observe_volume(
             run=run,
         )
     )
-    return VolumeDiagnostics(capabilities=caps, sentinel_unreadable=sentinel_unreadable)
+    return VolumeDiagnostics(
+        capabilities=caps,
+        sentinel_unreadable=sentinel_unreadable,
+        # Without its tools, the errors of the host say what is missing.
+        drive=read_drive(volume, resolved, run=run)
+        if _has_drive_tools(volume, mount_tools)
+        else None,
+    )
+
+
+def _has_drive_tools(volume: Volume, tools: MountToolCapabilities | None) -> bool:
+    """Return whether what compares the volume with the config is not missing."""
+    if volume.mount is None or tools is None:
+        return True
+    match volume.mount.engine:
+        case "udisks":
+            needed = (tools.has_lsblk, tools.has_udevadm)
+        case "apfs" | "disk-image":
+            needed = (tools.has_diskutil,)
+        case "veracrypt":
+            needed = (tools.has_diskutil, tools.has_veracrypt)
+        case _:
+            assert_never(volume.mount)
+    return False not in needed
 
 
 def _probe_volume_sentinel(

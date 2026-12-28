@@ -9,6 +9,7 @@ here, so importing ``nbkp.disks`` never loads Rich: display code imports
 ``nbkp.disks.output`` explicitly.
 """
 
+from nbkp.disks.check import DriveCheck, DriveCheckKind, check_failed, read_drive
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.plan import (
     PlanReason,
@@ -88,6 +89,8 @@ __all__ = [
     "VERACRYPT",
     "AuthRuleBlock",
     "DeviceProbeError",
+    "DriveCheck",
+    "DriveCheckKind",
     "InnerPartition",
     "KeepReason",
     "LifecycleFailure",
@@ -117,6 +120,7 @@ __all__ = [
     "build_detach_command",
     "build_mount_observations",
     "build_open_options",
+    "check_failed",
     "cleartext_mapper_name",
     "container_device",
     "device_fail_severity",
@@ -134,6 +138,7 @@ __all__ = [
     "plan_incomplete",
     "probe_mount_tools",
     "probe_volume_statuses",
+    "read_drive",
     "refused_by_polkit",
     "resolve_target_device",
     "umount_result_severity",

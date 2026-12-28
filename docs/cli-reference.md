@@ -21,7 +21,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `sh`: Compile the config into a self-contained...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
-* `disks`: Disk mount management commands
+* `disks`: Check, mount and unmount the drives
 * `hosts`: Set up the machines, before their drives...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
@@ -162,7 +162,7 @@ $ nbkp credentials keyring-status [OPTIONS]
 
 ## `nbkp disks`
 
-Disk mount management commands
+Check, mount and unmount the drives
 
 **Usage**:
 
@@ -176,9 +176,60 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `check`: Check that each drive is what the config...
+* `check-script`: Write a script that makes the checks of...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
+
+### `nbkp disks check`
+
+Check that each drive is what the config says. Changes nothing, and needs no sudo.
+
+Exits with code 1 when one is not. A drive or a host that is not there, and what
+is inside a locked drive, are reported as not checked.
+
+**Usage**:
+
+```console
+$ nbkp disks check [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--help`: Show this message and exit.
+
+### `nbkp disks check-script`
+
+Write a script that makes the checks of &#x27;nbkp disks check&#x27;, without nbkp.
+
+It is a second opinion. nbkp checks nothing here: you run the script, on the host of
+the drives. It takes only standard tools, and works without root, but only as root
+does it read the drives themselves. It changes nothing, so it is safe to run again.
+
+**Usage**:
+
+```console
+$ nbkp disks check-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
 
 ### `nbkp disks mount`
 

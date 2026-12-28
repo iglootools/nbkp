@@ -402,6 +402,7 @@ layers = [
   "macos_images",
   "macos",
   "engine",
+  "comparison",
   "observation",
   "readings",
   "capabilities",
@@ -458,6 +459,7 @@ ignore_imports = [
   "nbkp.disks.** -> nbkp.disks.**", # its own modules import each other
   # Its rendering of mount and disk results, which the command wiring and demo seed print.
   "** -> nbkp.disks.output",
+  "** -> nbkp.disks.output.**",
   # The root app mounts the disks sub-app.
   "nbkp.cli.app -> nbkp.disks.cli",
 ]

@@ -137,6 +137,21 @@ def script_failed(
     raise typer.Exit(1) from error
 
 
+def scripts_json(
+    scripts: Sequence[HostScript],
+    commands: dict[str, str],
+) -> list[dict[str, object]]:
+    """Return the ``-o json`` entries of *scripts*, and the *commands* that run them."""
+    return [
+        {
+            "host": script.host,
+            "script": script.content,
+            "command": commands.get(script.host),
+        }
+        for script in scripts
+    ]
+
+
 def _require_one(scripts: Sequence[HostScript], choose_with: str) -> None:
     # Run as one, two scripts would give a host what the other one needs.
     if len(scripts) > 1:

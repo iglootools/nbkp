@@ -116,6 +116,68 @@ class BaseMountConfig(ConfigModel):
     )
 
 
+def _require_absolute_disk(v: str) -> str:
+    if not v.startswith("/"):
+        raise config_error(ConfigValidationErrorKind.RELATIVE_DISK, disk=v)
+    return v
+
+
+class DriveConfig(ConfigModel):
+    """
+    What a drive is expected to be, for ``disks check`` to compare it with.
+
+    Every field is optional, and every one that is given is checked.
+    """
+
+    disk: Annotated[str, AfterValidator(_require_absolute_disk)] | None = Field(
+        default=None,
+        description=(
+            "The whole disk that holds the volume, by a link that stays the same,"
+            " such as ``/dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0``."
+        ),
+    )
+    partition_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Name of the partition, in the GPT of the disk.",
+    )
+    encryption_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Label of the LUKS container. For LUKS volumes only.",
+    )
+    filesystem: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Type of the filesystem, as ``lsblk`` names it: ``btrfs``, ``ext4``,"
+            " ``xfs``, ``exfat``."
+        ),
+    )
+    filesystem_label: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Label of the filesystem.",
+    )
+
+    size: str | None = Field(
+        default=None,
+        pattern=r"^[1-9][0-9]*(MiB|GiB|TiB)$",
+        description=(
+            "Size of what holds this volume alone, such as ``500GiB``: its partition,"
+            " its logical volume, or its partition in the encrypted volume."
+        ),
+    )
+
+    @property
+    def size_mib(self) -> int | None:
+        """Return the size in MiB."""
+        if self.size is None:
+            return None
+        factors = {"MiB": 1, "GiB": 1024, "TiB": 1024 * 1024}
+        return int(self.size[:-3]) * factors[self.size[-3:]]
+
+
 class UdisksMountConfig(BaseMountConfig):
     """A drive or a disk image of a Linux host, mounted through udisks2."""
 
@@ -134,7 +196,7 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
-            " Required, except for VeraCrypt volumes and for LVM in a disk image"
+            " Required, except for VeraCrypt volumes, exFAT, and LVM in a disk image"
             " without encryption, which have none."
         ),
     )
@@ -144,8 +206,9 @@ class UdisksMountConfig(BaseMountConfig):
         description=(
             "UUID of the partition that is a VeraCrypt volume (from"
             " ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`."
-            " Also of the one that holds LVM in an image without encryption."
-            " For these only."
+            " Also of the one that holds LVM in an image without encryption, and of a"
+            " partition of a drive without encryption whose filesystem has no full"
+            " UUID, such as exFAT. For these only."
         ),
     )
     image: str | None = Field(
@@ -183,6 +246,14 @@ class UdisksMountConfig(BaseMountConfig):
         ),
     )
 
+    drive: DriveConfig | None = Field(
+        default=None,
+        description=(
+            "What the drive or the disk image is expected to be. ``nbkp disks check``"
+            " compares it with what is there. An image has no ``disk``."
+        ),
+    )
+
     @field_validator("encryption", mode="before")
     @classmethod
     def _require_encryption_type(cls, v: object) -> object:
@@ -213,6 +284,13 @@ class UdisksMountConfig(BaseMountConfig):
                     raise config_error(
                         ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
                     )
+            case UdisksMountConfig(
+                device_uuid=None,
+                partition_uuid=str(),
+                encryption=None,
+                image=None,
+            ):
+                pass
             case UdisksMountConfig(device_uuid=None):
                 raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(partition_uuid=str()):
@@ -227,6 +305,22 @@ class UdisksMountConfig(BaseMountConfig):
             self.encryption is None or self.logical_volume is not None
         ):
             raise config_error(ConfigValidationErrorKind.INNER_VOLUME_LOCATION)
+        return self
+
+    @model_validator(mode="after")
+    def _require_a_drive_to_describe(self) -> Self:
+        if (
+            self.drive is not None
+            and self.drive.disk is not None
+            and self.image is not None
+        ):
+            raise config_error(ConfigValidationErrorKind.DRIVE_OF_IMAGE)
+        if (
+            self.drive is not None
+            and self.drive.encryption_label is not None
+            and not isinstance(self.encryption, LuksEncryptionConfig)
+        ):
+            raise config_error(ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED)
         return self
 
     @property
