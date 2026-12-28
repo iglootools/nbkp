@@ -7,6 +7,7 @@ storage container reached over SSH, optionally with a LUKS-encrypted volume.
 
 import shlex
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager, nullcontext
@@ -20,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, SecretStr
 from nbkp.config import (
     Config,
     CredentialProvider,
+    LocalVolume,
     RsyncOptions,
     SshEndpoint,
     VolumeSlug,
@@ -36,6 +38,7 @@ from nbkp.disks import (
 )
 from nbkp.kebab import kebab
 from nbkp.policy import Severity
+from nbkp.preflight import probe_filesystem_type, probe_reflink_support
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, ssh_connection_errors
@@ -140,7 +143,7 @@ class SeedError(Exception):
 
 class SeedResult(BaseModel):
     """
-    What a seed produced: its directory, that of its config files, and the config.
+    What a seed produced: its directory, that of its config files, and what they hold.
 
     The container SSH ports are set only when the demo started containers.
     """
@@ -342,6 +345,7 @@ def seed_demo(
     on_step_start: Callable[[str], None] | None = None,
     on_step_end: Callable[[str, Severity, str | None], None] | None = None,
     has_docker: bool = _HAS_DOCKER,
+    platform: str = sys.platform,
 ) -> SeedResult:
     """
     Seed *base_dir*, or a new temp dir when it is ``None``.
@@ -349,6 +353,9 @@ def seed_demo(
     *on_step_start* and *on_step_end* receive each step of :func:`seed_steps`:
     its in-progress label (e.g. ``"Building Docker image..."``), then its
     result line. *has_docker* says whether the 'docker' extra is installed.
+
+    The first source gets in-place snapshots where the filesystem of *base_dir* can
+    clone files. *platform* (``sys.platform``) decides how its type is read.
 
     Every failure is a :class:`SeedError`; the containers it may have
     started are left running (:attr:`SeedError.may_leave_containers`).
@@ -370,6 +377,7 @@ def seed_demo(
             rsync_opts=rsync_opts,
             credential_provider=credential_provider,
             steps=steps,
+            platform=platform,
         )
 
 
@@ -422,12 +430,14 @@ def _seed(
     rsync_opts: RsyncOptions,
     credential_provider: CredentialProvider,
     steps: _Steps,
+    platform: str,
 ) -> SeedResult:
     containers = _start_containers(base_dir, luks=luks, steps=steps) if docker else None
     luks_uuid = (
         _read_luks_uuid(containers, steps) if containers is not None and luks else None
     )
-    config = (
+    snapshot_source = supports_reflinks(base_dir, platform=platform)
+    file_config = (
         docker_demo_config(
             base_dir,
             bastion=containers.bastion,
@@ -435,14 +445,17 @@ def _seed(
             luks_uuid=luks_uuid,
             rsync_options=rsync_opts,
             credential_provider=credential_provider,
+            snapshot_source=snapshot_source,
         )
         if containers is not None
         else build_local_chain_config(
             base_dir,
             rsync_options=rsync_opts,
             max_snapshots=5,
+            snapshot_source=snapshot_source,
         )
     )
+    config = file_config.with_in_place_snapshots()
     resolved = resolve_all_endpoints(config)
     mounted: AbstractContextManager[None] = (
         encrypted_volume_mounted(
@@ -456,14 +469,26 @@ def _seed(
     )
     with mounted:
         _seed_data(config, containers, big_file_size, steps)
-    config_dir = write_config(base_dir, config)
+    config_dir = write_config(base_dir, file_config)
     return SeedResult(
         base_dir=base_dir,
         config_dir=config_dir,
-        config=config,
+        config=file_config,
         bastion_port=containers.bastion_port if containers else None,
         storage_port=containers.storage_port if containers else None,
     )
+
+
+def supports_reflinks(
+    directory: Path,
+    *,
+    platform: str,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool:
+    """Return whether files in *directory* are known to be cloneable."""
+    volume = LocalVolume(slug="demo", path=str(directory))
+    fs_type = probe_filesystem_type(volume, {}, platform=platform, run=run)
+    return probe_reflink_support(volume, fs_type, {}, run=run) is True
 
 
 def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containers:
@@ -531,13 +556,15 @@ def docker_demo_config(
     luks_uuid: str | None,
     rsync_options: RsyncOptions,
     credential_provider: CredentialProvider,
+    snapshot_source: bool,
 ) -> Config:
     """
     Chain layout matching the integration test, through *bastion*.
 
     The storage container is reached as ``backup-server`` behind the bastion,
     with *private_key*. Without *luks_uuid* there is no encrypted volume, and
-    the config keeps the default credential provider.
+    the config keeps the default credential provider. *snapshot_source* asks for
+    in-place snapshots of the first source.
     """
     provider = (
         credential_provider if luks_uuid is not None else CredentialProvider.KEYRING
@@ -556,6 +583,7 @@ def docker_demo_config(
         luks_uuid=luks_uuid,
         rsync_options=rsync_options,
         max_snapshots=5,
+        snapshot_source=snapshot_source,
         credential_provider=provider,
         credential_command=(
             DEMO_CREDENTIAL_COMMAND if provider == CredentialProvider.COMMAND else None

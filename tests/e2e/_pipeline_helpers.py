@@ -3,6 +3,7 @@
 from pathlib import Path
 
 from nbkp.config import (
+    DEFAULT_IN_PLACE_SNAPSHOTS_DIR,
     Config,
     RemoteVolume,
     SshEndpoint,
@@ -41,6 +42,21 @@ def _is_btrfs_readonly(
     return result.returncode == 0 and "ro=true" in result.stdout
 
 
+def _same_data(
+    volume: Volume,
+    path_a: str,
+    path_b: str,
+    resolved_endpoints: ResolvedEndpoints,
+) -> bool:
+    """Return whether two directories of *volume* hold the same, nbkp's own aside."""
+    result = run_on_volume(
+        ["diff", "-r", "-x", ".nbkp-*", path_a, path_b],
+        volume,
+        resolved_endpoints,
+    )
+    return result.returncode == 0
+
+
 def setup_chain(
     config: Config,
     tmp_path: Path,
@@ -51,7 +67,8 @@ def setup_chain(
 
     Btrfs snapshot infrastructure (``staging/`` subvolume,
     ``snapshots/`` directory, ``latest`` symlink) is created
-    by ``create_seed_sentinels``.
+    by ``create_seed_sentinels``, and so is the subvolume that
+    btrfs takes in-place snapshots of.
 
     Remote sentinels are created over each volume's *own* resolved endpoint
     (via ``run_on_volume``, which follows any bastion proxy) rather than a
@@ -115,6 +132,20 @@ def assert_trees_equal(
         )
 
 
+def _assert_in_place_snapshot(config: Config, resolved: ResolvedEndpoints) -> None:
+    """Assert that ``latest`` is a read-only snapshot of what step-4 wrote."""
+    volume = config.volumes[VolumeSlug("stage-remote-btrfs-bare")]
+    directory = f"{volume.path}/{DEFAULT_IN_PLACE_SNAPSHOTS_DIR}"
+    target = read_symlink(volume, f"{directory}/latest", resolved)
+    assert target is not None, "in-place latest symlink missing"
+    assert "snapshots/" in target
+    latest = f"{directory}/{target}"
+    assert _is_btrfs_readonly(volume, latest, resolved), (
+        f"in-place snapshot is not read-only: {latest}"
+    )
+    assert _same_data(volume, str(volume.path), latest, resolved)
+
+
 def assert_chain_results(
     src: Path,
     tmp_path: Path,
@@ -127,7 +158,7 @@ def assert_chain_results(
 
     Verifies:
     - Final destination matches source (minus excluded/)
-    - Snapshot artifacts on intermediate volumes
+    - Snapshot artifacts on intermediate volumes, in-place ones included
     - Sentinel handling on final destination
     """
     btrfs_vol = config.volumes[VolumeSlug("stage-remote-btrfs-snapshots")]
@@ -170,6 +201,8 @@ def assert_chain_results(
     assert _is_btrfs_readonly(btrfs_vol, btrfs_latest_abs, resolved), (
         f"btrfs snapshot is not read-only: {btrfs_latest_abs}"
     )
+
+    _assert_in_place_snapshot(config, resolved)
 
     # HL dest (step-5): latest symlink on remote-hl
     hl_link_target = read_symlink(

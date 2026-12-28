@@ -25,6 +25,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from tests._runtimes import Capability
 from tests._storage_fixtures import (
+    DELETE_BTRFS_TREE_SCRIPT,
     REMOTE_BTRFS_PATH,
     REMOTE_XFS_PATH,
     ssh_exec,
@@ -41,15 +42,6 @@ type _OpenSource = Callable[
 ]
 """Makes a volume and the source in it, given the subdir of the source, ``None`` for the
 whole volume. Returns the path of the volume."""
-
-# A snapshot is read-only, and a subvolume is deleted after those in it.
-_DELETE_SUBVOLUMES = """\
-find "$1" -depth -inum 256 -type d | while IFS= read -r subvolume; do
-    btrfs property set "$subvolume" ro false
-    btrfs subvolume delete "$subvolume"
-done
-rm -rf "$1"
-"""
 
 
 @contextmanager
@@ -89,7 +81,7 @@ def _btrfs_directory(endpoint: SshEndpoint) -> Generator[str]:
     try:
         yield directory
     finally:
-        ssh_run(endpoint, ["sh", "-c", _DELETE_SUBVOLUMES, "sh", directory])
+        ssh_run(endpoint, ["sh", "-c", DELETE_BTRFS_TREE_SCRIPT, "sh", directory])
 
 
 def _create_subvolume(endpoint: SshEndpoint, path: str) -> None:
@@ -226,6 +218,8 @@ def test_preflight_refuses_what_btrfs_cannot_capture(
         if nested:
             _create_subvolume(storage_endpoint, f"{volume}/photos")
             _create_subvolume(storage_endpoint, f"{volume}/photos/phone")
+        else:
+            ssh_run(storage_endpoint, ["mkdir", f"{volume}/photos"])
         config = _config(
             "btrfs",
             storage_endpoint,

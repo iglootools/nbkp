@@ -79,7 +79,11 @@ def _command_credentials_config() -> Config:
         _chain_config,
         _discovered_mount_config,
         _command_credentials_config,
-        lambda: build_local_chain_config(Path("/seed"), max_snapshots=2),
+        lambda: build_local_chain_config(
+            Path("/seed"),
+            max_snapshots=2,
+            snapshot_source=True,
+        ),
     ],
 )
 def test_write_config_round_trips(build: Callable[[], Config], tmp_path: Path) -> None:

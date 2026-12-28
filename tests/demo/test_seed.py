@@ -16,6 +16,7 @@ from nbkp.config import (
     LocalVolume,
     RsyncOptions,
     SshEndpoint,
+    load_config,
 )
 from nbkp.credentials import retrieve_credential
 from nbkp.demo.cli import app
@@ -30,6 +31,7 @@ from nbkp.demo.seed import (
     seed_demo,
     seed_plan,
     seed_steps,
+    supports_reflinks,
 )
 from nbkp.disks import MountResult, UmountFailureKind, UmountResult
 from nbkp.remote.resolution import SshConfigError, SshConfigErrorKind
@@ -81,6 +83,28 @@ class TestSteps:
         assert ends == [s.done for s in seed_steps(docker=False, luks=False)]
 
 
+class TestInPlaceSnapshots:
+    @pytest.mark.parametrize(
+        ("fs_type", "snapshotted"),
+        [("btrfs", True), ("ext2/ext3", False)],
+    )
+    def test_the_first_source_has_them_where_files_can_be_cloned(
+        self,
+        fs_type: str,
+        *,
+        snapshotted: bool,
+        tmp_path: Path,
+    ) -> None:
+        run = FakeCommandRunner().on("stat", returns=completed(stdout=fs_type))
+        assert supports_reflinks(tmp_path, platform="linux", run=run) is snapshotted
+
+    def test_a_seeded_config_loads(self, tmp_path: Path) -> None:
+        result = seed_demo(tmp_path, docker=False, big_file_size=0)
+
+        loaded = load_config(str(result.config_dir))
+        assert loaded == result.config.with_in_place_snapshots()
+
+
 class TestCredentialProvider:
     def test_command_provider_config_retrieves_the_demo_passphrase(
         self,
@@ -98,6 +122,7 @@ class TestCredentialProvider:
             luks_uuid=UUID,
             rsync_options=RsyncOptions(),
             credential_provider=CredentialProvider.COMMAND,
+            snapshot_source=False,
         )
         assert config.credential_provider == CredentialProvider.COMMAND
         passphrase = retrieve_credential(

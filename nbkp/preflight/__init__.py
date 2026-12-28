@@ -21,6 +21,10 @@ from nbkp.preflight.severity import (
     severity_for_error,
     severity_for_errors,
 )
+from nbkp.preflight.snapshot_checks import (
+    probe_filesystem_type,
+    probe_reflink_support,
+)
 from nbkp.preflight.status import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
@@ -116,6 +120,8 @@ __all__ = [
     "observe_source_endpoint",
     "observe_ssh_endpoint",
     "observe_volume",
+    "probe_filesystem_type",
+    "probe_reflink_support",
     "severity_for_error",
     "severity_for_errors",
     "suggest_in_place_snapshots",

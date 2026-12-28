@@ -260,6 +260,8 @@ def test_preflight_refuses_what_btrfs_cannot_capture(
         if nested:
             _create_subvolume(volume / "photos")
             _create_subvolume(volume / "photos/phone")
+        else:
+            (volume / "photos").mkdir()
         config = _config("btrfs", volume, "photos", tmp_path / "backup")
 
         result = check_all_syncs(config, resolved_endpoints={}, platform=sys.platform)
