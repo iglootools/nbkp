@@ -30,6 +30,7 @@ graph, see [Architecture](./architecture.md).
   - [Rsync Defaults](#rsync-defaults)
   - [How the SSH key is chosen](#how-the-ssh-key-is-chosen)
   - [Retries](#retries)
+  - [How nbkp names a drive](#how-nbkp-names-a-drive)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
@@ -2055,6 +2056,46 @@ reports the host unreachable; a mount step that keeps dropping waits 4 s more
 between its attempts. A host that was never reachable costs what it did before:
 one `connect-timeout`.
 
+### How nbkp names a drive
+
+`disks list` and `disks add` find out what a person would with these commands:
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,UUID,LABEL,PARTLABEL,MODEL,MOUNTPOINT
+udevadm info --query=symlink --name=/dev/sda   # the names of a disk
+```
+
+- **Never `/dev/sda`.** That name goes to whichever drive is found first, and
+  `disks create-script` erases the disk that the config names.
+
+- **A disk usually has several names in `/dev/disk/by-id`,** and nbkp prefers
+  them in this order:
+  1. `usb-<vendor>_<model>_<serial>` is the name of the enclosure of a USB
+     drive.
+  2. `nvme-` and `ata-` are the name of the drive itself. Behind USB, it is that
+     of the drive inside, and no longer means the same thing once you put that
+     drive in another enclosure.
+  3. `scsi-` and `wwn-` come last. A USB enclosure often makes them up, such as
+     `wwn-0x5000000000000001`, and another of the same make can have the same.
+
+- **Each label is on another layer:**
+
+  | Field | Layer | `lsblk` column | Visible when |
+  |---|---|---|---|
+  | `partition-label` | GPT partition | `PARTLABEL` | always |
+  | `encryption-label` | LUKS2 container | `LABEL` | always |
+  | `filesystem-label` | filesystem | `LABEL` | only once unlocked |
+
+- **`disks add` gives the container and the filesystem different labels.** Both
+  are a `LABEL=`. With the same one, they compete for one link in
+  `/dev/disk/by-label/`, and a `LABEL=` line in `/etc/fstab` can mean either.
+
+- **The small `EFI` partition** that macOS adds to a disk is not taken for a
+  volume.
+
+- **Two SSH endpoints with the same disks are shown as one host,** as the names
+  hold serial numbers.
+
 ## External Commands Reference
 
 This section documents every external command nbkp invokes on local or remote
@@ -2089,10 +2130,10 @@ does on their system.
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
 | `lsblk -lno NAME,TYPE,MOUNTPOINT <dev>` | The same for a container that holds LVM, with its active logical volumes and what is mounted |
-| `lsblk --json --output NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,PARTLABEL,PARTUUID` | What each drive holds, for `disks check` |
+| `lsblk --json --output NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,PARTLABEL,PARTUUID` | What each drive holds, for `disks check`, `disks detect` and `disks create-script`. Also `MODEL,MOUNTPOINT`, for `disks list` and `disks add` |
 | `cat /sys/block/loop*/loop/backing_file` | Which loop device a disk image is attached to, for `disks check` |
 | `readlink -m <disk>` | The device that the `disk` of a drive's description is, for `disks check` |
-| `udevadm info --query=symlink --name=<dev>` | The lasting links to a disk that is not the expected one, for `disks check` |
+| `udevadm info --query=symlink --name=<dev>` | The lasting links to a disk: that of the drive when it is not the expected one, for `disks check`, and those of each disk, for `disks list`, `disks add` and `disks detect` |
 | `findmnt --source <dev> -n --nofsroot -o SOURCE,TARGET` | Check if a device is mounted, and discover its mountpoint and the device node the kernel mounted |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted volume the query above did not find, which may be a btrfs filesystem on several devices |
 | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | fstab entry for a declared mountpoint, and the device it names |

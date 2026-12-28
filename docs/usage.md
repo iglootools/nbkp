@@ -39,9 +39,9 @@ Some features are still experimental: before choosing one, look up its level in
   - [What is not supported](#what-is-not-supported)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
+  - [Describe a drive that is plugged in](#describe-a-drive-that-is-plugged-in)
   - [Check the drives](#check-the-drives)
   - [Create the drives](#create-the-drives)
-  - [Find the UUID of a drive](#find-the-uuid-of-a-drive)
   - [Fix the labels of a drive](#fix-the-labels-of-a-drive)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
@@ -192,6 +192,7 @@ you do once, with a script that nbkp writes and you read, then run:
 | The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks |
 | The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
 | The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
+| [`disks list`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
 | `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
 
 Each script that needs root stops at once without it, before it changes
@@ -983,6 +984,51 @@ What is left is what is particular to the drives, such as
 - **It has no effect on a Pi that already started once,** as cloud-init does
   this only the first time. Use `nbkp hosts setup-script --copy` there.
 
+### Describe a drive that is plugged in
+
+nbkp reads what is plugged into each Linux host, so that you do not have to look
+for UUIDs and labels. It only takes the SSH endpoint of the host in
+`disks.yaml`:
+
+```bash
+nbkp disks list                                    # the disks, and what they hold
+nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
+nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
+```
+
+`disks add` prints the volume for you to check. With `--write`, it adds it to
+`disks.yaml`, and leaves the rest of the file as it is. When there are several
+hosts, choose one with `--host`.
+
+- **It describes the drive as it is:** its UUID, whether it is encrypted, its
+  filesystem and its labels.
+- **For a blank disk, or with `--new`, it describes a drive to create:** it
+  chooses a UUID and labels, with LUKS and btrfs unless `--no-encryption` or
+  `--filesystem` say otherwise. It erases nothing: that is up to
+  [`disks create-script`](#create-the-drives).
+- **It does not guess.** It says so when a disk holds several volumes, or
+  something it does not know, such as a VeraCrypt volume.
+
+For a volume that is in `disks.yaml` already, `disks detect` reads what is left
+out there: the disk and the labels of a drive with a `device-uuid`, or the UUID
+of one that you described by its disk or its labels.
+
+```bash
+nbkp disks detect          # shows what it found
+nbkp disks detect --write  # adds it to disks.yaml
+```
+
+- **The filesystem of an encrypted drive** only shows while it is unlocked: run
+  `nbkp disks mount` first.
+- **All of `drive` is optional** for a drive that exists. nbkp finds it by its
+  UUID, and `disks check` compares what you give.
+- **Until a volume has its UUID,** it counts as not set up, and its syncs are
+  skipped.
+
+Neither ever changes a drive.
+[How nbkp names a drive](./internals.md#how-nbkp-names-a-drive) says what they
+run.
+
 ### Check the drives
 
 Describe a drive in `disks.yaml`, and nbkp tells you when the drive is something
@@ -1064,9 +1110,11 @@ nbkp disks create-script --copy       # copies it to each host, and prints how t
 nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
 ```
 
-It takes the `disk` and the `filesystem` under `drive`, and a UUID that you
-choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the `partition-uuid`
-for an exFAT drive without encryption, as exFAT has no full UUID.
+[`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to
+create. By hand, it takes the `disk` and the `filesystem` under `drive`, and a
+UUID that you choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the
+`partition-uuid` for an exFAT drive without encryption, as exFAT has no full
+UUID.
 
 - **It makes the drive that `disks.yaml` describes,** on the `disk` that it
   names, with its UUID, its labels and its filesystem. These are what nbkp
@@ -1122,19 +1170,6 @@ volumes:
 The script makes all the volumes of a disk at once. It does not add one to a
 disk that holds others already: create that one yourself, and let `disks check`
 check it.
-
-### Find the UUID of a drive
-
-For a drive that exists already, leave its UUID out and describe how to
-recognize it, with its `disk` or its labels. `disks detect` then finds it:
-
-```bash
-nbkp disks detect          # shows the UUIDs that it found
-nbkp disks detect --write  # adds them to disks.yaml
-```
-
-It never changes a drive, and keeps the rest of the file, comments included, as
-it is. Until then, the volume counts as not set up, and its syncs are skipped.
 
 ### Fix the labels of a drive
 

@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 import typer
 from rich.console import Console
 
+from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.config import Config, Volume
@@ -22,6 +23,7 @@ from nbkp.disks import (
     plan_incomplete,
     probe_volume_statuses,
 )
+from nbkp.disks.attached import hosts_to_list
 from nbkp.disks.output import (
     build_volume_status_table,
     format_plan_line,
@@ -34,6 +36,20 @@ from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import dry_run_labeled
+
+
+def choose_hosts(
+    cfg: Config,
+    names: list[str] | None,
+    output_format: OutputFormat,
+    *,
+    platform: str,
+) -> list[str]:
+    """Return *names*, or every host nbkp can list, or exit 2 for an unknown one."""
+    known = hosts_to_list(cfg, local_is_linux=platform == "linux")
+    unknown = [name for name in names or [] if name not in known]
+    require_known("host", unknown, known, output_format)
+    return names or known
 
 
 def print_volume_statuses(

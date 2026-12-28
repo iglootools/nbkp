@@ -12,14 +12,39 @@ from nbkp.theme import severity_style, severity_symbol
 
 def format_detection(detection: Detection, name: str) -> Text:
     """Return the lines for one volume: its *name*, then its UUID or why it has none."""
-    found = detection.kind is DetectionKind.FOUND
-    severity = Severity.OK if found else Severity.ERROR
+    ok, error = Severity.OK, Severity.ERROR
+    if detection.lacks_uuid:
+        lines = [(severity_symbol(error), severity_style(error), _detail(detection))]
+    else:
+        found = [
+            *([_detail(detection)] if detection.kind is DetectionKind.FOUND else []),
+            *(f"{key}: {value}" for key, value in detection.described.items()),
+        ]
+        notes = _notes(detection)
+        lines = [
+            *((severity_symbol(ok), severity_style(ok), line) for line in found),
+            *(("—", "dim", note) for note in notes),
+        ]
     return Text.assemble(
         (name, "bold"),
-        "\n  ",
-        (severity_symbol(severity), severity_style(severity)),
-        f" {_detail(detection)}",
+        *(
+            part
+            for symbol, style, line in lines
+            for part in ("\n  ", (symbol, style), f" {line}")
+        ),
     )
+
+
+def _notes(detection: Detection) -> list[str]:
+    """Return why there is not more to add to the config."""
+    if detection.kind is DetectionKind.AWAY:
+        return [_detail(detection)]
+    if detection.is_locked:
+        locked = "its filesystem does not show, as it is locked"
+        return [f"{locked}. `nbkp disks mount` unlocks it"]
+    if not detection.is_news:
+        return ["the drive says nothing more than its config"]
+    return []
 
 
 def detection_json(detection: Detection) -> dict[str, object]:
@@ -29,6 +54,8 @@ def detection_json(detection: Detection) -> dict[str, object]:
         "status": detection.kind,
         "key": detection.key,
         "uuid": detection.uuid,
+        "drive": detection.described,
+        "is_locked": detection.is_locked,
         "devices": [asdict(device) for device in detection.devices],
         "contents": [asdict(device) for device in detection.contents],
         "problem": asdict(detection.problem) if detection.problem is not None else None,
@@ -40,6 +67,14 @@ def _detail(detection: Detection) -> str:
         case DetectionKind.FOUND:
             [device] = detection.devices
             return f"{detection.key}: {detection.uuid} ({device.path})"
+        case DetectionKind.KNOWN:
+            return ""
+        case DetectionKind.AWAY:
+            return (
+                describe_problem(detection.problem)
+                if detection.problem is not None
+                else "it is not attached, so it could not be read"
+            )
         case DetectionKind.SEVERAL:
             return (
                 f"several fit: {describe_contents(detection.devices)}. Say more of it"

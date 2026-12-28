@@ -144,7 +144,7 @@ class TestCheck:
         assert result.stdout.splitlines()[2:] == [
             (
                 "  ✗ disk: expected /dev/disk/by-id/usb-A, found /dev/sdb"
-                " (/dev/disk/by-id/ata-B, /dev/disk/by-id/usb-B)"
+                " (/dev/disk/by-id/usb-B, /dev/disk/by-id/ata-B)"
             ),
             "  ✗ partition-label: expected other, found none",
             "  ✓ encryption: luks",

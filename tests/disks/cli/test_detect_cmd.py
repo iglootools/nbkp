@@ -8,7 +8,15 @@ from typer.testing import Result
 
 from nbkp.cli import app
 from nbkp.config import DISKS_FILE, DriveConfig
-from tests.disks.cli.drives import LOCKED, PLAIN, VERACRYPT, device, host, luks
+from tests.disks.cli.drives import (
+    LOCKED,
+    PLAIN,
+    UNLOCKED,
+    VERACRYPT,
+    device,
+    host,
+    luks,
+)
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
 
@@ -69,6 +77,12 @@ def test_finds_a_drive_by_its_disk_and_writes_its_uuid(tmp_path: Path) -> None:
     assert shown.stdout.splitlines() == [
         "drive",
         f"  ✓ device-uuid: {LOCKED} (/dev/sda1)",
+        "  ✓ partition-label: my drive",
+        "  ✓ encryption-label: crypt-a",
+        (
+            "  — its filesystem does not show, as it is locked. `nbkp disks mount`"
+            " unlocks it"
+        ),
         "",
         "To add them to disks.yaml, add --write.",
     ]
@@ -82,6 +96,11 @@ def test_finds_a_drive_by_its_disk_and_writes_its_uuid(tmp_path: Path) -> None:
     assert after == before.replace(
         "engine: udisks\n",
         f"engine: udisks\n      device-uuid: {LOCKED}\n",
+    ).replace(
+        "      drive:\n",
+        "      drive:\n"
+        "        partition-label: my drive\n"
+        "        encryption-label: crypt-a\n",
     )
     assert [p.name for p in tmp_path.iterdir()] == [DISKS_FILE]
 
@@ -178,11 +197,65 @@ def test_says_why_a_drive_was_not_found(
     assert "uuid" not in (tmp_path / DISKS_FILE).read_text()
 
 
-def test_a_drive_with_its_uuid_is_left_alone(tmp_path: Path) -> None:
-    result = _run(tmp_path, f"filesystem: ext4\n      device-uuid: {PLAIN}")
+_UNLOCKED = f"""\
+volumes:
+  # My drive.
+  drive:
+    type: local
+    mount:
+      engine: udisks
+      device-uuid: {UNLOCKED}
+      encryption:
+        type: luks
+        passphrase-id: p
+
+  # Another one.
+  other:
+    type: local
+    path: /srv
+"""
+
+
+def test_what_the_config_leaves_out_is_read_from_the_drive(tmp_path: Path) -> None:
+    (tmp_path / DISKS_FILE).write_text(_UNLOCKED)
+
+    result = runner.invoke(
+        app,
+        ["disks", "detect", "-c", str(tmp_path), "--write"],
+        obj=fake_runtime(run=host()),
+    )
 
     assert result.exit_code == 0, result.output
-    assert "Every drive has its UUID" in result.stdout
+    assert (tmp_path / DISKS_FILE).read_text() == _UNLOCKED.replace(
+        "      encryption:",
+        "      drive:\n"
+        "        disk: /dev/disk/by-id/usb-B\n"
+        "        filesystem: btrfs\n"
+        "        filesystem-label: b\n"
+        "      encryption:",
+    )
+
+
+def test_a_drive_that_is_described_as_a_whole_is_left_alone(tmp_path: Path) -> None:
+    drive = f"""\
+disk: /dev/disk/by-id/usb-A
+        partition-label: a
+        filesystem: ext4
+        filesystem-label: a
+      device-uuid: {PLAIN}"""
+    result = _run(tmp_path, drive)
+
+    assert result.exit_code == 0, result.output
+    assert "describes every drive already" in result.stdout
+
+
+def test_a_drive_that_is_away_is_no_error_when_its_uuid_is_known(
+    tmp_path: Path,
+) -> None:
+    result = _run(tmp_path, f"filesystem: ext4\n      device-uuid: {VERACRYPT}")
+
+    assert result.exit_code == 0, result.output
+    assert "— it is not attached" in result.stdout
 
 
 def test_a_config_it_cannot_write_is_reported(tmp_path: Path) -> None:

@@ -23,7 +23,10 @@ def device(
     **fields: str,
 ) -> dict[str, Any]:
     """Return a device as lsblk prints it, with what is on it."""
-    columns = ("fstype", "uuid", "label", "partlabel", "partuuid")
+    columns = (
+        *("fstype", "uuid", "label", "partlabel", "partuuid"),
+        *("model", "mountpoint"),
+    )
     return {
         "name": path.rsplit("/", 1)[-1],
         "path": path,

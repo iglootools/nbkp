@@ -23,10 +23,9 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import DISKS_FILE, SyncsFile
+from nbkp.disks.configfile import DisksFileError
 from nbkp.disks.detect import (
     Detection,
-    DetectionKind,
-    DetectionWriteError,
     detect_drives,
     write_detections,
 )
@@ -47,17 +46,17 @@ def detect_cmd(
         bool,
         typer.Option(
             "--write",
-            help=f"Add the UUIDs to {DISKS_FILE}. The rest of it stays as it is",
+            help=f"Add them to {DISKS_FILE}. The rest of it stays as it is",
         ),
     ] = False,
 ) -> None:
     """
-    Find the UUID of each drive that has none in disks.yaml.
+    Read from each drive what disks.yaml leaves out: its UUID, its disk, its labels.
 
-    It looks for the disk or the labels that the volume has under `drive`. It never
-    changes a drive, and changes disks.yaml only with --write.
+    A drive without a UUID there is looked for by the disk or the labels that it has
+    under `drive`. It never changes a drive, and changes disks.yaml only with --write.
 
-    Exits with code 1 when a drive was not found.
+    Exits with code 1 when the UUID of a drive was not found.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
@@ -71,7 +70,7 @@ def detect_cmd(
         ssh_config_path=runtime.ssh_config_path(),
     )
     detections = detect_drives(cfg, resolved, volume, run=runtime.run)
-    found = [d for d in detections if d.kind is DetectionKind.FOUND]
+    found = [d for d in detections if d.is_news]
     written = (
         _write_or_exit(runtime.find_config_dir(config), found, output)
         if write and found
@@ -91,12 +90,12 @@ def detect_cmd(
                 name = format_volume_name(cfg.volumes[detection.volume_slug])
                 console.print(format_detection(detection, name), soft_wrap=True)
             if not detections:
-                console.print("Every drive has its UUID in the config already.")
+                console.print(f"{DISKS_FILE} describes every drive already.")
             elif written is not None:
                 typer.echo(f"\nWritten to {written}.")
             elif found:
                 console.print(f"\nTo add them to {DISKS_FILE}, add --write.")
-    if len(found) < len(detections):
+    if any(d.lacks_uuid for d in detections):
         raise typer.Exit(1)
 
 
@@ -107,7 +106,7 @@ def _write_or_exit(
 ) -> Path:
     try:
         return write_detections(directory, found)
-    except DetectionWriteError as e:
+    except DisksFileError as e:
         match output:
             case OutputFormat.JSON:
                 echo_json({"error": {"reason": "write-failed", "message": str(e)}})

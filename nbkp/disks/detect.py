@@ -1,8 +1,7 @@
-"""Finding the UUIDs that the config does not have yet, and writing them to it."""
+"""Finding what the config leaves out of its drives, and writing it there."""
 
-import shutil
 from collections.abc import Mapping, MutableMapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import cast
@@ -10,16 +9,21 @@ from typing import cast
 from ruamel.yaml.comments import CommentedMap
 
 from nbkp.config import (
-    DISKS_FILE,
     Config,
+    DriveConfig,
+    LuksEncryptionConfig,
     UdisksMountConfig,
     Volume,
-    is_full_uuid,
-    is_partition_uuid,
 )
+from nbkp.disks.configfile import rewrite_disks_file
 from nbkp.disks.probing import ProbeProblem, linux_drives, probe_drive
 from nbkp.mountengine.comparison import BlockDevice
-from nbkp.mountengine.udisks.drive import find_drive
+from nbkp.mountengine.udisks.drive import (
+    DriveDescription,
+    describe_drive,
+    find_drive,
+    identify,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.yamledit import YamlEditError, edit_yaml
@@ -29,6 +33,10 @@ class DetectionKind(StrEnum):
     """Whether the UUID of a drive was found and, if not, why."""
 
     FOUND = auto()
+    KNOWN = auto()
+    """The config has it."""
+    AWAY = auto()
+    """The config has it, and the drive could not be read to say more of it."""
     SEVERAL = auto()
     """Several fit what the config says."""
     NOTHING_FITS = auto()
@@ -53,10 +61,24 @@ class Detection:
     contents: tuple[BlockDevice, ...] = ()
     """What the disk holds, when nothing fits."""
     problem: ProbeProblem | None = None
+    described: Mapping[str, str] = field(default_factory=dict[str, str])
+    """What the drive says, for the keys that `drive` leaves out."""
+    is_locked: bool = False
+    """Whether some of them do not show, as the volume is locked."""
 
+    @property
+    def lacks_uuid(self) -> bool:
+        """Return whether the config has no UUID, and none was found."""
+        return self.kind not in {
+            DetectionKind.FOUND,
+            DetectionKind.KNOWN,
+            DetectionKind.AWAY,
+        }
 
-class DetectionWriteError(Exception):
-    """The UUIDs cannot be written to the config."""
+    @property
+    def is_news(self) -> bool:
+        """Return whether there is anything to add to the config."""
+        return self.uuid is not None or bool(self.described)
 
 
 def detect_drives(
@@ -66,12 +88,62 @@ def detect_drives(
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[Detection]:
-    """Look for the drives whose UUID the config does not have."""
+    """
+    Look for what the config leaves out: the UUID of a drive, and what `drive` can say.
+
+    There is none for a drive that the config describes as a whole.
+    """
     return [
-        _detect(volume, mount, resolved, run)
+        _describe(volume, mount, resolved, run)
+        if mount.is_set_up
+        else _detect(volume, mount, resolved, run)
         for volume, mount in linux_drives(config, resolved, names)
-        if not mount.is_set_up
+        if not mount.is_set_up or _missing(mount)
     ]
+
+
+def _missing(mount: UdisksMountConfig) -> list[str]:
+    """Return the keys of `drive` that say what the drive is, and are not there."""
+    drive = mount.drive or DriveConfig()
+    fields = {
+        "disk": drive.disk,
+        "partition-label": drive.partition_label,
+        **(
+            {"encryption-label": drive.encryption_label}
+            if isinstance(mount.encryption, LuksEncryptionConfig)
+            else {}
+        ),
+        "filesystem": drive.filesystem,
+        "filesystem-label": drive.filesystem_label,
+    }
+    return [key for key, value in fields.items() if value is None]
+
+
+def _describe(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved: ResolvedEndpoints,
+    run: VolumeCommandRunner,
+) -> Detection:
+    """Return what to add under `drive`, for a drive that the config can find."""
+    found = probe_drive(
+        volume,
+        lambda: describe_drive(volume, mount, resolved, run=run),
+    )
+    match found:
+        case ProbeProblem():
+            return Detection(volume.slug, DetectionKind.AWAY, problem=found)
+        case None:
+            return Detection(volume.slug, DetectionKind.AWAY)
+        case DriveDescription(drive=drive, is_locked=is_locked):
+            says = drive.model_dump(by_alias=True, exclude_none=True)
+            described = {key: says[key] for key in _missing(mount) if key in says}
+            return Detection(
+                volume.slug,
+                DetectionKind.KNOWN,
+                described=described,
+                is_locked=is_locked,
+            )
 
 
 def _detect(
@@ -86,11 +158,14 @@ def _detect(
         return Detection(slug, DetectionKind.NOT_READ, problem=found)
     match found.devices:
         case [device]:
-            key, uuid = _identify(device, encrypted=mount.encryption is not None)
-            return Detection(
-                slug,
-                DetectionKind.FOUND if uuid is not None else DetectionKind.NO_UUID,
-                key=key if uuid is not None else None,
+            key, uuid = identify(device, encrypted=mount.encryption is not None)
+            if uuid is None:
+                return Detection(slug, DetectionKind.NO_UUID, devices=(device,))
+            named = mount.model_copy(update={key.replace("-", "_"): uuid})
+            return replace(
+                _describe(volume, named, resolved, run),
+                kind=DetectionKind.FOUND,
+                key=key,
                 uuid=uuid,
                 devices=(device,),
             )
@@ -106,42 +181,25 @@ def _detect(
             return Detection(slug, DetectionKind.SEVERAL, devices=several)
 
 
-def _identify(device: BlockDevice, *, encrypted: bool) -> tuple[str, str | None]:
-    """Return the config key to find *device* by, and its value if it has one."""
-    if device.uuid is not None and is_full_uuid(device.uuid):
-        return "device-uuid", device.uuid
-    # exFAT and FAT only have a short id.
-    usable = not encrypted and is_partition_uuid(device.partition_uuid or "")
-    return "partition-uuid", device.partition_uuid if usable else None
-
-
 def write_detections(directory: Path, detections: Sequence[Detection]) -> Path:
     """
-    Add the UUIDs that were found to ``disks.yaml`` in *directory*, and return its path.
+    Add what was found to ``disks.yaml`` in *directory*, and return its path.
 
     The rest of the file keeps its values and comments. Raises
-    :class:`DetectionWriteError`, with the file as it was.
+    :class:`~nbkp.disks.configfile.DisksFileError`, with the file as it was.
     """
-    found = {d.volume_slug: (d.key, d.uuid) for d in detections if d.uuid is not None}
+    news = [d for d in detections if d.is_news]
 
     def edit(document: MutableMapping[str, object]) -> bool:
         volumes = document["volumes"]
-        for slug, (key, uuid) in found.items():
-            _add_first(_mount_of(volumes, slug), str(key), str(uuid))
-        return bool(found)
+        for detection in news:
+            mount = _mount_of(volumes, detection.volume_slug)
+            _add_described(mount, detection.described)
+            if detection.uuid is not None:
+                _add_first(mount, str(detection.key), detection.uuid)
+        return bool(news)
 
-    # Resolved, as the config is often a link into a repository of dotfiles.
-    path = (directory / DISKS_FILE).resolve()
-    try:
-        after = edit_yaml(path.read_bytes().decode(), edit)
-        written = path.with_name(f"{path.name}.nbkp")
-        written.write_bytes(after.encode())
-        shutil.copymode(path, written)
-        written.replace(path)
-    except (OSError, UnicodeDecodeError, YamlEditError) as e:
-        message = f"{path}: {e}"
-        raise DetectionWriteError(message) from e
-    return path
+    return rewrite_disks_file(directory, lambda text: edit_yaml(text, edit))
 
 
 def _mount_of(volumes: object, slug: str) -> MutableMapping[str, object]:
@@ -157,8 +215,35 @@ def _mount_of(volumes: object, slug: str) -> MutableMapping[str, object]:
 
 def _add_first(mount: MutableMapping[str, object], key: str, value: str) -> None:
     """Add *key* after the engine, where the examples have it."""
-    match mount:
-        case CommentedMap():
-            mount.insert(1 if "engine" in mount else 0, key, value)
+    _insert(mount, 1 if "engine" in mount else 0, key, value)
+
+
+def _add_described(
+    mount: MutableMapping[str, object],
+    described: Mapping[str, str],
+) -> None:
+    """Add *described* to the `drive` section, and the section if there is none."""
+    if not described:
+        return
+    match mount.get("drive"):
+        case MutableMapping() as section:
+            drive = cast("MutableMapping[str, object]", section)
+            # Before the others: a comment that follows the section goes with the last.
+            for key, value in reversed(list(described.items())):
+                _insert(drive, 0, key, value)
         case _:
-            mount[key] = value
+            mount.pop("drive", None)
+            _insert(mount, len(mount) - 1, "drive", dict(described))
+
+
+def _insert(
+    mapping: MutableMapping[str, object],
+    position: int,
+    key: str,
+    value: object,
+) -> None:
+    match mapping:
+        case CommentedMap():
+            mapping.insert(max(position, 0), key, value)
+        case _:
+            mapping[key] = value

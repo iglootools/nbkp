@@ -308,8 +308,12 @@ unlocked by hand. What this protects against, and what it doesn't:
     neither, and with LVM or partitions inside the encryption. It refuses a disk
     that is not blank unless told otherwise.
   - `disks fix-script` corrects the labels.
-  - `disks detect` finds the UUID of an existing drive, and can add it to the
-    config.
+- **Drives described for you**, on Linux hosts:
+  - `disks list` shows the disks that are plugged into each host, what they hold
+    and which volume uses them.
+  - `disks add` turns one into a volume of the config: as it is, or with a new
+    UUID and labels for a drive to create.
+  - `disks detect` adds what the config leaves out of a drive.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Setup of each Linux host**: `hosts setup` works out what each host needs

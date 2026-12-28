@@ -1,0 +1,197 @@
+"""Describing a drive that is plugged in, as a new volume of ``disks.yaml``."""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from enum import StrEnum, auto
+from pathlib import Path
+
+from nbkp.config import (
+    LOCAL_HOST_SLUG,
+    Config,
+    DriveConfig,
+    LuksEncryptionConfig,
+    UdisksMountConfig,
+)
+from nbkp.disks.attached import volumes_with
+from nbkp.disks.configfile import rewrite_disks_file
+from nbkp.mountengine.comparison import BlockDevice
+from nbkp.mountengine.udisks.drive import LUKS, AttachedDisk, describe, identify
+from nbkp.mountengine.udisks.drive_layout import FORMATS
+from nbkp.yamledit import add_entry
+
+BY_ID = "/dev/disk/by-id/"
+
+
+class AdditionKind(StrEnum):
+    """Whether a drive can be described and, if not, why."""
+
+    EXISTING = auto()
+    """It holds a volume, which is described as it is."""
+    NEW = auto()
+    """It is still to be created."""
+    NOT_ATTACHED = auto()
+    HOLDS_SYSTEM = auto()
+    ALREADY_DESCRIBED = auto()
+    NO_LASTING_NAME = auto()
+    """Only a name like ``/dev/sda``, which another disk can have the next time."""
+    SEVERAL = auto()
+    """It holds several volumes."""
+    NOT_RECOGNIZED = auto()
+    """It holds something that is not known, such as a VeraCrypt volume."""
+    NO_UUID = auto()
+
+
+@dataclass(frozen=True)
+class NewDrive:
+    """What a drive that is still to be created is to be."""
+
+    filesystem: str = "btrfs"
+    encrypted: bool = True
+
+
+@dataclass(frozen=True)
+class Addition:
+    """What ``disks add`` makes of a disk."""
+
+    kind: AdditionKind
+    mount: UdisksMountConfig | None = None
+    """The one of the new volume, for ``EXISTING`` and ``NEW``."""
+    is_locked: bool = False
+    """Whether its filesystem could not be read."""
+    contents: tuple[BlockDevice, ...] = ()
+    volumes: tuple[str, ...] = ()
+    """Those that describe it already."""
+
+
+def describe_disk(
+    name: str,
+    disk_name: str,
+    disks: Sequence[AttachedDisk],
+    config: Config,
+    *,
+    new: NewDrive,
+    erase: bool = False,
+    new_uuid: Callable[[], str],
+) -> Addition:
+    """
+    Return the volume *name* on the disk *disk_name*, one of *disks*.
+
+    It is described as it is or, when *erase* says so or it is blank, as *new* is to be.
+    """
+    link = disk_name if disk_name.startswith("/") else f"{BY_ID}{disk_name}"
+    disk = next((d for d in disks if link in {*d.links, d.device.path}), None)
+    if disk is None:
+        return Addition(AdditionKind.NOT_ATTACHED)
+    contents = disk.contents
+    if disk.holds_system:
+        return Addition(AdditionKind.HOLDS_SYSTEM, contents=contents)
+    described = _described_by(disk, config)
+    if described:
+        return Addition(AdditionKind.ALREADY_DESCRIBED, volumes=described)
+    if erase or not contents:
+        if not disk.links:
+            return Addition(AdditionKind.NO_LASTING_NAME)
+        # The name that was given, as somebody chose it.
+        kept = link if link in disk.links else disk.links[0]
+        mount = _new_mount(name, kept, new, new_uuid())
+        return Addition(AdditionKind.NEW, mount, contents=contents)
+    match disk.volumes:
+        case [device]:
+            return _describe_existing(name, disk, device, link)
+        case []:
+            return Addition(AdditionKind.NOT_RECOGNIZED, contents=contents)
+        case _:
+            return Addition(AdditionKind.SEVERAL, contents=contents)
+
+
+def _described_by(disk: AttachedDisk, config: Config) -> tuple[str, ...]:
+    by_uuid = [s for d in disk.devices for s in volumes_with(d[-1], config)]
+    by_name = [
+        slug
+        for slug, volume in config.volumes.items()
+        if isinstance(volume.mount, UdisksMountConfig)
+        and volume.mount.drive is not None
+        and volume.mount.drive.disk in disk.links
+    ]
+    return tuple(dict.fromkeys([*by_uuid, *by_name]))
+
+
+def _describe_existing(
+    name: str,
+    disk: AttachedDisk,
+    device: BlockDevice,
+    link: str,
+) -> Addition:
+    is_luks = device.filesystem == LUKS
+    key, uuid = identify(device, encrypted=is_luks)
+    if uuid is None:
+        return Addition(AdditionKind.NO_UUID, contents=(device,))
+    encryption = LuksEncryptionConfig(passphrase_id=name) if is_luks else None
+    found_by = UdisksMountConfig.model_validate({key: uuid, "encryption": encryption})
+    lineage = next(d for d in disk.devices if d[-1] == device)
+    links = [link] if link in disk.links else disk.links
+    found = describe(found_by, lineage, disk.devices, links)
+    return Addition(
+        AdditionKind.EXISTING,
+        found_by.model_copy(update={"drive": found.drive}),
+        is_locked=found.is_locked,
+        contents=(device,),
+    )
+
+
+def _new_mount(name: str, disk: str, new: NewDrive, uuid: str) -> UdisksMountConfig:
+    format_ = FORMATS[new.filesystem]
+    has_uuid = new.encrypted or format_.uuid is not None
+    # Each layer has a name of its own, as links to all of them share a directory.
+    labels = [f"{name}-{new.filesystem}", name]
+    return UdisksMountConfig(
+        device_uuid=uuid if has_uuid else None,
+        partition_uuid=None if has_uuid else uuid,
+        encryption=LuksEncryptionConfig(passphrase_id=name) if new.encrypted else None,
+        drive=DriveConfig(
+            disk=disk,
+            partition_label=_first_fitting([f"{name}-part", name], 36),
+            encryption_label=(
+                _first_fitting([f"{name}-luks"], 47) if new.encrypted else None
+            ),
+            filesystem=new.filesystem,
+            filesystem_label=_first_fitting(labels, format_.max_label),
+        ),
+    )
+
+
+def _first_fitting(labels: Sequence[str], limit: int) -> str | None:
+    return next((label for label in labels if len(label) <= limit), None)
+
+
+def volume_entry(host: str, mount: UdisksMountConfig) -> dict[str, object]:
+    """Return what ``disks.yaml`` has for a volume on *host*."""
+    where = (
+        {"type": "local"}
+        if host == LOCAL_HOST_SLUG
+        else {"type": "remote", "ssh-endpoint": host}
+    )
+    described = mount.model_dump(mode="json", by_alias=True, exclude_defaults=True)
+    # It is the default, and yet what tells the reader which section this is.
+    ordered = {"engine": mount.engine, **described}
+    return {**where, "mount": _typed(ordered, mount)}
+
+
+def _typed(entry: dict[str, object], mount: UdisksMountConfig) -> dict[str, object]:
+    match entry, mount.encryption:
+        case {"encryption": dict() as encryption}, LuksEncryptionConfig(type=type_):
+            return {**entry, "encryption": {"type": type_, **encryption}}
+        case _:
+            return entry
+
+
+def write_volume(directory: Path, name: str, entry: Mapping[str, object]) -> Path:
+    """
+    Add the volume to ``disks.yaml`` in *directory*, and return the path of the file.
+
+    Raises :class:`~nbkp.disks.configfile.DisksFileError`, with the file as it was.
+    """
+    return rewrite_disks_file(
+        directory,
+        lambda text: add_entry(text, "volumes", name, entry),
+    )

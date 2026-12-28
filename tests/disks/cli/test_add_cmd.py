@@ -1,0 +1,239 @@
+"""Tests for `disks list` and `disks add`: from a disk to a volume of the config."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import Result
+
+from nbkp.cli import app
+from nbkp.config import DISKS_FILE, SyncsFile, load_config
+from nbkp.mountengine.udisks.drive_layout import creation_problem
+from tests.disks.cli.drives import LOCKED, PLAIN, VERACRYPT, device, luks
+from tests.fakes import FakeCommandRunner, completed, fake_runtime
+from tests.fixtures.cli import runner
+
+_CONFIG = """\
+# My hosts.
+ssh-endpoints:
+  pi:
+    host: 192.0.2.1
+    user: ann
+
+volumes:
+  # The one in the drawer.
+  drawer:
+    type: remote
+    ssh-endpoint: pi
+    mount:
+      device-uuid: 44444444-4444-4444-8444-444444444444 # plain
+
+# The end.
+"""
+_ESP = device("/dev/sda1", "part", fstype="vfat", label="EFI", partlabel="EFI System")
+
+
+def _host(*devices: object) -> FakeCommandRunner:
+    """Return a host with *devices*, each disk with a lasting name after its path."""
+    fake = FakeCommandRunner().on(
+        "lsblk",
+        returns=completed(stdout=json.dumps({"blockdevices": devices})),
+    )
+    for name in ("sda", "sdb", "sdc"):
+        links = f"disk/by-id/wwn-0x5 disk/by-id/usb-{name} disk/by-path/x"
+        fake.on(
+            *("udevadm", "info", "--query=symlink", f"--name=/dev/{name}"),
+            returns=completed(stdout=links),
+        )
+    return fake
+
+
+def _run(tmp_path: Path, run: FakeCommandRunner, *args: str) -> Result:
+    (tmp_path / DISKS_FILE).write_text(_CONFIG)
+    return runner.invoke(
+        app,
+        ["disks", *args, "-c", str(tmp_path)],
+        obj=fake_runtime(run=run, platform="darwin"),
+    )
+
+
+_LUKS_DISK = device(
+    "/dev/sda",
+    "disk",
+    _ESP,
+    luks("/dev/sda2", LOCKED, label="a-luks", partlabel="a-part"),
+    size=8_001_563_222_016,
+)
+_BLANK = device("/dev/sda", "disk", size=1)
+
+
+def test_lists_each_disk_with_what_it_holds_and_its_volume(tmp_path: Path) -> None:
+    system = device("/dev/sdc1", "part", fstype="ext4", mountpoint="/")
+    run = _host(
+        _LUKS_DISK,
+        device("/dev/sdb", "disk", fstype="ext4", uuid=PLAIN, label="b", size=500),
+        device("/dev/sdc", "disk", system, size=32_000_000_000),
+        device("/dev/loop0", "loop", size=5),
+    )
+
+    result = _run(tmp_path, run, "list")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        "pi",
+        "  usb-sda (/dev/sda, 8 TB)",
+        "    /dev/sda1: vfat, label EFI, partition EFI System",
+        "    /dev/sda2: crypto_LUKS, label a-luks, partition a-part",
+        "  usb-sdb (/dev/sdb, 500 B)",
+        "    /dev/sdb: ext4, label b → drawer",
+        "  usb-sdc (/dev/sdc, 32 GB)",
+        "    the system of this host",
+    ]
+
+
+def test_an_existing_drive_is_described_as_it_is(tmp_path: Path) -> None:
+    args = ("add", "archive", "--disk", "usb-sda")
+
+    result = _run(tmp_path, _host(_LUKS_DISK), *args)
+
+    assert result.exit_code == 0, result.output
+    entry, notes = result.stdout.split("\n\n", 1)
+    assert yaml.safe_load(entry) == {
+        "archive": {
+            "type": "remote",
+            "ssh-endpoint": "pi",
+            "mount": {
+                "engine": "udisks",
+                "device-uuid": LOCKED,
+                "encryption": {"type": "luks", "passphrase-id": "archive"},
+                "drive": {
+                    "disk": "/dev/disk/by-id/usb-sda",
+                    "partition-label": "a-part",
+                    "encryption-label": "a-luks",
+                },
+            },
+        },
+    }
+    assert "as it is locked" in notes
+    assert "add --write" in notes
+    assert (tmp_path / DISKS_FILE).read_text() == _CONFIG
+
+
+def test_writes_the_volume_and_leaves_the_rest_as_it_is(tmp_path: Path) -> None:
+    args = ("add", "archive", "--disk", "usb-sda", "--write")
+
+    result = _run(tmp_path, _host(_LUKS_DISK), *args)
+
+    assert result.exit_code == 0, result.output
+    after = (tmp_path / DISKS_FILE).read_text()
+    before, end = _CONFIG.split("\n# The end.")
+    assert after.startswith(f"{before}\n  archive:\n    type: remote\n")
+    assert after.endswith(f"\n# The end.{end}")
+    assert (
+        load_config(tmp_path, syncs=SyncsFile.IGNORED).volumes["archive"].mount
+        is not None
+    )
+
+
+@pytest.mark.parametrize("filesystem", ["btrfs", "ext4", "xfs", "exfat"])
+@pytest.mark.parametrize("encryption", ["--encryption", "--no-encryption"])
+def test_a_blank_disk_becomes_a_drive_that_can_be_created(
+    tmp_path: Path,
+    filesystem: str,
+    encryption: str,
+) -> None:
+    name = "a-rather-long-name-of-a-drive-to-archive"
+    args = ("add", name, "--disk", "/dev/sda", "--filesystem", filesystem, encryption)
+
+    result = _run(tmp_path, _host(_BLANK), *args, "--write", "-o", "json")
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["status"] == "new"
+    mount = load_config(tmp_path, syncs=SyncsFile.IGNORED).volumes[name].mount
+    assert mount is not None
+    assert mount.engine == "udisks"
+    assert mount.drive is not None
+    assert mount.drive.disk == "/dev/disk/by-id/usb-sda"
+    assert creation_problem(mount) is None
+
+
+def test_a_disk_that_holds_something_is_only_erased_when_told(tmp_path: Path) -> None:
+    args = ("add", "archive", "--disk", "usb-sda", "--new", "-o", "human")
+
+    result = _run(tmp_path, _host(_LUKS_DISK), *args)
+
+    assert result.exit_code == 0, result.output
+    assert LOCKED not in result.stdout.split("\n\n", 1)[0]
+    assert "create-script --destroy-data archive" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("disk", "devices", "said"),
+    [
+        ("usb-other", (_BLANK,), "no such disk"),
+        (
+            "usb-sda",
+            (device("/dev/sda", "disk", fstype="ext4", mountpoint="/"),),
+            "runs from this disk",
+        ),
+        (
+            "usb-sda",
+            (device("/dev/sda", "disk", fstype="ext4", uuid=PLAIN),),
+            "the drive of drawer already",
+        ),
+        ("/dev/sdz", (device("/dev/sdz", "disk"),), "no name in /dev/disk/by-id"),
+        (
+            "usb-sda",
+            (
+                device(
+                    "/dev/sda",
+                    "disk",
+                    luks("/dev/sda1", LOCKED),
+                    device("/dev/sda2", "part", fstype="ext4", uuid=VERACRYPT),
+                ),
+            ),
+            "several volumes",
+        ),
+        (
+            "usb-sda",
+            (device("/dev/sda", "disk", device("/dev/sda1", "part")),),
+            "VeraCrypt",
+        ),
+    ],
+)
+def test_says_why_a_disk_cannot_be_described(
+    tmp_path: Path,
+    disk: str,
+    devices: tuple[object, ...],
+    said: str,
+) -> None:
+    args = ("add", "archive", "--disk", disk, "--write")
+
+    result = _run(tmp_path, _host(*devices), *args)
+
+    assert result.exit_code == 1
+    assert said in result.stderr
+    assert (tmp_path / DISKS_FILE).read_text() == _CONFIG
+
+
+@pytest.mark.parametrize(
+    ("name", "said"),
+    [("drawer", "already"), ("My_Drive", "lowercase")],
+)
+def test_refuses_a_name_that_cannot_be(tmp_path: Path, name: str, said: str) -> None:
+    result = _run(tmp_path, _host(_BLANK), "add", name, "--disk", "usb-sda")
+
+    assert result.exit_code == 2
+    assert said in result.stderr
+
+
+def test_a_host_that_cannot_be_read_is_reported(tmp_path: Path) -> None:
+    run = FakeCommandRunner().on("lsblk", returns=completed(1, stderr="no"))
+
+    listed = _run(tmp_path, run, "list")
+    added = _run(tmp_path, run, "add", "archive", "--disk", "usb-sda")
+
+    assert (listed.exit_code, added.exit_code) == (1, 1)
+    assert "could not be read" in listed.stdout
+    assert "could not be read" in added.stderr

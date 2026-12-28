@@ -17,6 +17,8 @@ from nbkp.config import (
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     Volume,
+    is_full_uuid,
+    is_partition_uuid,
 )
 from nbkp.mountengine.comparison import (
     BlockDevice,
@@ -86,8 +88,58 @@ class DiskState:
     """Whether creating the drive was stopped halfway. It then has its UUID already."""
 
 
-type _Lineage = tuple[BlockDevice, ...]
+type Lineage = tuple[BlockDevice, ...]
 """A device, after those that hold it: the disk is first."""
+
+
+@dataclass(frozen=True)
+class AttachedDisk:
+    """A disk that is plugged into a host, with what it holds."""
+
+    links: tuple[str, ...]
+    """Its lasting names, the one to prefer first."""
+    devices: tuple[Lineage, ...]
+    """The disk itself, then all that is on it."""
+
+    @property
+    def device(self) -> BlockDevice:
+        """Return the disk itself."""
+        return self.devices[0][0]
+
+    @property
+    def contents(self) -> tuple[BlockDevice, ...]:
+        """Return what it holds that is recognized, and its partitions."""
+        return _contents(d[-1] for d in self.devices)
+
+    @property
+    def volumes(self) -> tuple[BlockDevice, ...]:
+        """Return the encrypted volumes, and the filesystems outside of them."""
+        return tuple(
+            d[-1]
+            for d in self.devices
+            if d[-1].filesystem is not None
+            and (d[-1].filesystem == LUKS or _is_plain(d))
+            and not _is_efi(d[-1])
+        )
+
+    @property
+    def holds_system(self) -> bool:
+        """Return whether the host runs from it."""
+        return any(
+            d[-1].mountpoint is not None
+            and (d[-1].mountpoint == "/" or d[-1].mountpoint.startswith("/boot"))
+            for d in self.devices
+        )
+
+
+@dataclass(frozen=True)
+class DriveDescription:
+    """What a drive says of itself, as the config has it."""
+
+    drive: DriveConfig
+    is_locked: bool = False
+    """Whether its filesystem does not show, as the volume is locked."""
+
 
 type _ProbeFn = Callable[..., str]
 """Runs a command that only reads, and returns what it prints."""
@@ -127,7 +179,7 @@ def check_drive(
 def _check_image(
     mount: UdisksMountConfig,
     image: str,
-    devices: list[_Lineage],
+    devices: list[Lineage],
     probe: _ProbeFn,
 ) -> tuple[FieldCheck, ...] | None:
     loops = probe("sh", "-c", _LOOPS_OF_IMAGE, "sh", image).split()
@@ -204,21 +256,150 @@ def read_disk(
     )
 
 
-def _could_hold(lineage: _Lineage, mount: UdisksMountConfig) -> bool:
+def list_disks(
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> list[AttachedDisk]:
+    """
+    Return the disks of the host of *volume*.
+
+    Raises :class:`DeviceProbeError` when a probe fails.
+    """
+    probe = _probe_of(volume, resolved_endpoints, run)
+    devices = _read_devices(
+        probe("lsblk", "--json", "--bytes", "--output", f"{_COLUMNS},MODEL,MOUNTPOINT"),
+    )
+    disks = [d[0] for d in devices if len(d) == 1 and d[0].type == "disk"]
+    return [
+        AttachedDisk(
+            _links_of(disk.path, probe),
+            tuple(d for d in devices if d[0].path == disk.path),
+        )
+        for disk in disks
+        # Compressed memory is a disk without a size, or used as swap.
+        if disk.size != 0 and not disk.name.startswith("zram")
+    ]
+
+
+def describe_drive(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> DriveDescription | None:
+    """
+    Return all that `drive` can say of the drive of *volume*, ``None`` when it is away.
+
+    Raises :class:`DeviceProbeError` when a probe fails.
+    """
+    probe = _probe_of(volume, resolved_endpoints, run)
+    devices = _read_devices(probe("lsblk", "--json", "--bytes", "--output", _COLUMNS))
+    lineage = next((d for d in devices if _is_holder(d[-1], mount)), None)
+    return (
+        describe(mount, lineage, devices, _links_of(lineage[0].path, probe))
+        if lineage is not None
+        else None
+    )
+
+
+def describe(
+    mount: UdisksMountConfig,
+    lineage: Lineage,
+    devices: Sequence[Lineage],
+    links: Sequence[str],
+) -> DriveDescription:
+    """Return what `drive` can say of the volume that the end of *lineage* holds."""
+    holder = lineage[-1]
+    mounted = _find_filesystem(mount, holder, devices)
+    inside = mounted if isinstance(mounted, BlockDevice) else None
+    return DriveDescription(
+        DriveConfig(
+            disk=next(iter(links), None),
+            partition_label=_partition_label(lineage),
+            encryption_label=(holder.label or None)
+            if _is_luks(mount, holder)
+            else None,
+            filesystem=inside.filesystem if inside is not None else None,
+            filesystem_label=(inside.label or None) if inside is not None else None,
+        ),
+        is_locked=mounted is NotCheckedReason.LOCKED,
+    )
+
+
+def identify(device: BlockDevice, *, encrypted: bool) -> tuple[str, str | None]:
+    """Return the config key to find *device* by, and its value if it has one."""
+    if device.uuid is not None and is_full_uuid(device.uuid):
+        return "device-uuid", device.uuid
+    # exFAT and FAT only have a short id.
+    usable = not encrypted and is_partition_uuid(device.partition_uuid or "")
+    return "partition-uuid", device.partition_uuid if usable else None
+
+
+def holds_volume(device: BlockDevice, mount: UdisksMountConfig) -> bool:
+    """Return whether *device* has the UUID that *mount* is found by."""
+    return _is_holder(device, mount)
+
+
+def _is_luks(mount: UdisksMountConfig, holder: BlockDevice) -> bool:
+    return holder.filesystem == LUKS and isinstance(
+        mount.encryption,
+        LuksEncryptionConfig,
+    )
+
+
+def _partition_label(lineage: Lineage) -> str | None:
+    label = next((d.partition_label for d in lineage if d.type == "part"), None)
+    return label if label != UNFINISHED else None
+
+
+# By what each is the name of: the enclosure, then the drive, then what an enclosure
+# often makes up, so that two of them can have the same one.
+_LINK_ORDER = ("usb-", "nvme-", "ata-", "mmc-", "scsi-", "wwn-", "nvme-eui.")
+
+
+def _links_of(path: str, probe: _ProbeFn) -> tuple[str, ...]:
+    """Return the lasting names of a disk, the one to prefer first."""
+    links = probe("udevadm", "info", "--query=symlink", f"--name={path}").split()
+
+    def rank(name: str) -> int:
+        ranks = [i for i, p in enumerate(_LINK_ORDER) if name.startswith(p)]
+        return max(ranks, default=len(_LINK_ORDER))
+
+    names = [link.removeprefix(_BY_ID) for link in links if link.startswith(_BY_ID)]
+    return tuple(
+        f"/dev/{_BY_ID}{name}" for name in sorted(names, key=lambda n: (rank(n), n))
+    )
+
+
+def _is_efi(device: BlockDevice) -> bool:
+    """Return whether it is the small partition that macOS adds to every disk."""
+    names = (device.label, device.partition_label)
+    return device.filesystem == "vfat" and any(
+        name is not None and name.upper().startswith("EFI") for name in names
+    )
+
+
+def _is_plain(lineage: Lineage) -> bool:
+    """Return whether a filesystem ends *lineage*, with no encryption around it."""
+    return lineage[-1].filesystem not in {None, LUKS, "LVM2_member", "swap"} and all(
+        held.filesystem != LUKS for held in lineage
+    )
+
+
+def _could_hold(lineage: Lineage, mount: UdisksMountConfig) -> bool:
     """Return whether the last device of *lineage* is of the kind to look for."""
     device = lineage[-1]
     if mount.encryption is not None:
         return device.filesystem == LUKS
     expected = mount.drive.filesystem if mount.drive is not None else None
-    return (
-        device.filesystem not in {None, LUKS, "LVM2_member", "swap"}
-        # What an encrypted volume holds is not to be found by itself.
-        and all(held.filesystem != LUKS for held in lineage)
-        and expected in {None, device.filesystem}
-    )
+    # What an encrypted volume holds is not to be found by itself.
+    return _is_plain(lineage) and expected in {None, device.filesystem}
 
 
-def _has_labels(lineage: _Lineage, drive: DriveConfig) -> bool:
+def _has_labels(lineage: Lineage, drive: DriveConfig) -> bool:
     """Return whether the drive has each label that shows, and the config gives one."""
     device = lineage[-1]
     partition = next((d.partition_label for d in lineage if d.type == "part"), None)
@@ -245,8 +426,23 @@ def _read_drives(
     drive: DriveConfig,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner,
-) -> tuple[list[_Lineage], str | None, _ProbeFn]:
+) -> tuple[list[Lineage], str | None, _ProbeFn]:
     """Return the devices of the host, the disk of *drive*, and what reads more."""
+    probe = _probe_of(volume, resolved_endpoints, run)
+    devices = _read_devices(probe("lsblk", "--json", "--bytes", "--output", _COLUMNS))
+    disk = (
+        # -m prints a missing path as it is: no device then has it.
+        probe("readlink", "-m", drive.disk).strip() if drive.disk is not None else None
+    )
+    return devices, disk, probe
+
+
+def _probe_of(
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner,
+) -> _ProbeFn:
+    """Return what reads the host of *volume*, once udev is done with its events."""
     settle_udev(volume, resolved_endpoints, run=run)
 
     def probe(*command: str) -> str:
@@ -255,12 +451,7 @@ def _read_drives(
             raise DeviceProbeError(command[0], result.returncode, result.stderr.strip())
         return result.stdout
 
-    devices = _read_devices(probe("lsblk", "--json", "--bytes", "--output", _COLUMNS))
-    disk = (
-        # -m prints a missing path as it is: no device then has it.
-        probe("readlink", "-m", drive.disk).strip() if drive.disk is not None else None
-    )
-    return devices, disk, probe
+    return probe
 
 
 def _uuid_of(mount: UdisksMountConfig) -> tuple[DriveField, CheckOutcome, str | None]:
@@ -272,8 +463,8 @@ def _uuid_of(mount: UdisksMountConfig) -> tuple[DriveField, CheckOutcome, str | 
     )
 
 
-def _read_devices(output: str) -> list[_Lineage]:
-    def lineages(raw: Mapping[str, Any], above: _Lineage) -> Iterator[_Lineage]:
+def _read_devices(output: str) -> list[Lineage]:
+    def lineages(raw: Mapping[str, Any], above: Lineage) -> Iterator[Lineage]:
         lineage = (*above, _read_device(raw))
         yield lineage
         for child in raw.get("children", []):
@@ -298,6 +489,8 @@ def _read_device(raw: Mapping[str, Any]) -> BlockDevice:
         partition_label=raw["partlabel"],
         partition_uuid=raw["partuuid"],
         size=int(raw["size"]) if raw["size"] is not None else None,
+        model=raw.get("model"),
+        mountpoint=raw.get("mountpoint"),
     )
 
 
@@ -318,8 +511,8 @@ def _same_uuid(found: str | None, expected: str | None) -> bool:
 
 def _compare(
     mount: UdisksMountConfig,
-    devices: list[_Lineage],
-    holders: list[_Lineage],
+    devices: list[Lineage],
+    holders: list[Lineage],
     disk: str | None,
     probe: _ProbeFn,
 ) -> Iterator[FieldCheck]:
@@ -358,7 +551,7 @@ def _compare(
         )
 
 
-def _check_uuid(mount: UdisksMountConfig, holders: list[_Lineage]) -> FieldCheck:
+def _check_uuid(mount: UdisksMountConfig, holders: list[Lineage]) -> FieldCheck:
     field, mismatch, expected = _uuid_of(mount)
     # What udev shows on several paths, such as a RAID, is still one device.
     found = {d[-1].path: d[-1] for d in holders}
@@ -392,21 +585,18 @@ def _check_disk(
 ) -> FieldCheck:
     if disk in found:
         return FieldCheck(DriveField.DISK, CheckOutcome.OK, expected, disk)
-    links = probe("udevadm", "info", "--query=symlink", f"--name={found[0]}").split()
     return FieldCheck(
         DriveField.DISK,
         CheckOutcome.MISMATCH,
         expected,
         found[0],
-        links=tuple(
-            sorted(f"/dev/{link}" for link in links if link.startswith(_BY_ID)),
-        ),
+        links=_links_of(found[0], probe),
     )
 
 
 def _sized(
     mount: UdisksMountConfig,
-    lineage: _Lineage,
+    lineage: Lineage,
     mounted: BlockDevice | NotCheckedReason,
 ) -> BlockDevice | NotCheckedReason:
     """Return the device whose size is the volume's own, or why it does not show."""
@@ -476,7 +666,7 @@ def _check_encryption(mount: UdisksMountConfig, holder: BlockDevice) -> FieldChe
 def _find_filesystem(
     mount: UdisksMountConfig,
     holder: BlockDevice,
-    devices: list[_Lineage],
+    devices: Sequence[Lineage],
 ) -> BlockDevice | NotCheckedReason:
     """Return the device with the filesystem to mount, or why it does not show."""
     unlocks = holder.filesystem == LUKS or isinstance(

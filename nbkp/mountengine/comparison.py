@@ -55,6 +55,10 @@ class BlockDevice:
     partition_uuid: str | None = None
     size: int | None = None
     """In bytes."""
+    model: str | None = None
+    """What a disk says it is. Only read to list the disks."""
+    mountpoint: str | None = None
+    """Only read to list the disks."""
 
 
 @dataclass(frozen=True)

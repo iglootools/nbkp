@@ -176,7 +176,9 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `detect`: Find the UUID of each drive that has none...
+* `list`: List the disks that are plugged into each...
+* `add`: Describe a disk that is plugged in as a...
+* `detect`: Read from each drive what disks.yaml...
 * `create-script`: Write a script that partitions, encrypts...
 * `check`: Check that each drive is what the config...
 * `check-script`: Write a script that makes the checks of...
@@ -185,14 +187,72 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
 
+### `nbkp disks list`
+
+List the disks that are plugged into each Linux host, and what they hold.
+
+Each is shown by the name that `disks add` takes, with the volume of disks.yaml that
+is on it. It needs no volume in disks.yaml, only the SSH endpoint. It changes
+nothing, and needs no root.
+
+Exits with code 1 when no host could be read.
+
+**Usage**:
+
+```console
+$ nbkp disks list [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of disks.yaml
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--help`: Show this message and exit.
+
+### `nbkp disks add`
+
+Describe a disk that is plugged in as a volume of disks.yaml.
+
+It reads what the disk holds: its UUID, its labels and its filesystem. For a new
+drive, it chooses them. It prints the volume for you to check, never changes a disk,
+and changes disks.yaml only with --write.
+
+Exits with code 1 when the disk cannot be described.
+
+**Usage**:
+
+```console
+$ nbkp disks add [OPTIONS] {name}
+```
+
+**Arguments**:
+
+* `name <str>`: What to call the volume  [required]
+
+**Options**:
+
+* `--disk <str>`: The disk, by a name that `disks list` shows  [required]
+* `--host <str>`: SSH endpoint of the host, or localhost. Default: the only one there is
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
+* `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
+* `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
+* `--write`: Add the volume to disks.yaml. The rest of it stays as it is
+* `--help`: Show this message and exit.
+
 ### `nbkp disks detect`
 
-Find the UUID of each drive that has none in disks.yaml.
+Read from each drive what disks.yaml leaves out: its UUID, its disk, its labels.
 
-It looks for the disk or the labels that the volume has under `drive`. It never
-changes a drive, and changes disks.yaml only with --write.
+A drive without a UUID there is looked for by the disk or the labels that it has
+under `drive`. It never changes a drive, and changes disks.yaml only with --write.
 
-Exits with code 1 when a drive was not found.
+Exits with code 1 when the UUID of a drive was not found.
 
 **Usage**:
 
@@ -208,7 +268,7 @@ $ nbkp disks detect [OPTIONS]
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
-* `--write`: Add the UUIDs to disks.yaml. The rest of it stays as it is
+* `--write`: Add them to disks.yaml. The rest of it stays as it is
 * `--help`: Show this message and exit.
 
 ### `nbkp disks create-script`
