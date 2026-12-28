@@ -119,6 +119,18 @@ run = [
   { task = "test", args = ["--test-runtime", "wsl2"] },
 ]
 
+[tasks.raspberry-pi-cloudinit]
+description = "Start Ubuntu Server for Raspberry Pi for the first time, with the script of `nbkp hosts setup-script` (Linux on arm64)"
+usage = 'arg "[release]" help="A release of Ubuntu, such as 26.04"'
+run = "tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh {{usage.release}}"
+
+[tasks.ci-raspberry-pi-cloudinit]
+description = "Install, then start Ubuntu Server for Raspberry Pi for the first time (the weekly run)"
+run = [
+  { task = "install" },
+  { task = "raspberry-pi-cloudinit" },
+]
+
 [tasks.ci-build]
 description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
 run = [

@@ -1,0 +1,14 @@
+sync-endpoints:
+  laptop-documents:
+    volume: laptop
+    subdir: documents
+  documents:
+    volume: drive
+    subdir: documents
+    snapshots:
+      engine: btrfs
+syncs:
+  documents:
+    type: rsync
+    source: laptop-documents
+    destination: documents
