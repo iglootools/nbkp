@@ -262,6 +262,26 @@ class TestRunResultsSkipped:
 
         assert "Sync not active: source endpoint inactive" in text
 
+    def test_says_why_the_service_refused(self) -> None:
+        result = SyncResult.skipped(
+            SyncSlug("s"),
+            dry_run=False,
+            failure=SyncFailureKind.PREFLIGHT,
+            preflight_errors=(SyncErrorKind.SERVICE_REFUSED,),
+            service_refusal="token expired",
+        )
+
+        text = _render_sections(
+            build_human_results_sections(
+                [result],
+                dry_run=False,
+                config=Config(),
+                resolved_endpoints={},
+            ),
+        )
+
+        assert "(token expired)" in text
+
 
 class TestRunResultsWarnings:
     def test_warnings_are_listed(self) -> None:
