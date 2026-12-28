@@ -1,6 +1,7 @@
 """Render what ``disks fix-script`` would change, as text and JSON."""
 
 from dataclasses import asdict
+from pathlib import Path
 
 from rich.text import Text
 
@@ -14,8 +15,12 @@ from nbkp.policy import Severity
 from nbkp.theme import severity_style, severity_symbol
 
 
-def format_fix(check: DriveCheck, name: str) -> Text:
-    """Return the lines for one volume: its *name*, then what would be changed."""
+def format_fix(check: DriveCheck, name: str, path: Path) -> Text:
+    """
+    Return the lines for one volume: its *name*, then what would be changed.
+
+    *path* is the config file that defines it.
+    """
     if check.kind is not DriveCheckKind.CHECKED:
         return format_drive_check(check, name)
     changes = [
@@ -29,7 +34,7 @@ def format_fix(check: DriveCheck, name: str) -> Text:
     ]
     # More than a name: the config is wrong, or the drive is not the one meant.
     others = [
-        Text.assemble(format_field_check(field), _what_to_do(field))
+        Text.assemble(format_field_check(field), _what_to_do(field, path))
         for field in not_fixable(check)
     ]
     nothing = Text.assemble("  ", _symbol(Severity.OK), " nothing to fix")
@@ -38,11 +43,11 @@ def format_fix(check: DriveCheck, name: str) -> Text:
     )
 
 
-def _what_to_do(field: FieldCheck) -> str:
+def _what_to_do(field: FieldCheck, path: Path) -> str:
     return (
         ". The drive is not finished: run the script of nbkp disks create-script again"
         if field.found == UNFINISHED
-        else ". Correct disks.yaml, or the drive"
+        else f". Correct {path}, or the drive"
     )
 
 

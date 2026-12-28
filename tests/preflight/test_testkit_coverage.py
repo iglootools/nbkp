@@ -13,11 +13,13 @@ in nbkp/preflight/guidelines.md.
 
 import enum
 from functools import cache
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
 
 from nbkp.cliwiring.invocation import Invocation
+from nbkp.config import VolumeSlug
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     DestinationEndpointWarningKind,
@@ -43,6 +45,10 @@ _CASCADE = {
 }
 
 
+def _volume_path(slug: VolumeSlug) -> Path:
+    return Path("/config/disks.d") / f"{slug}.yaml"
+
+
 @cache
 def _remediations() -> dict[enum.Enum, tuple[str, ...]]:
     """Each rendered error → the plain-text fix of each of its issues."""
@@ -59,6 +65,7 @@ def _remediations() -> dict[enum.Enum, tuple[str, ...]]:
         config=config,
         resolved_endpoints=resolve_all_endpoints(config),
         facts=RemediationFacts(),
+        volume_paths={slug: _volume_path(slug) for slug in config.volumes},
     )
     rendered = troubleshoot_json(issues, ctx, has_fatal_errors=True)["issues"]
     assert isinstance(rendered, list)
@@ -100,3 +107,10 @@ def test_troubleshoot_prints_a_fix(error: enum.Enum) -> None:
     fixes = _remediations().get(error, ())
     assert fixes, "not rendered: see test_troubleshoot_data_covers_error"
     assert all(fix.strip() for fix in fixes)
+
+
+def test_a_drive_that_differs_names_the_file_that_describes_it() -> None:
+    fixes = _remediations()[VolumeErrorKind.DRIVE_MISMATCH]
+    paths = {str(_volume_path(slug)) for slug in troubleshoot_config().volumes}
+
+    assert all(any(path in fix for path in paths) for fix in fixes)

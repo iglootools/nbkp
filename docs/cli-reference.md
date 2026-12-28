@@ -394,8 +394,8 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 List the disks that are plugged into each Linux host, and what they hold.
 
-Each is shown by the name that `disks add` takes, with the volume of disks.yaml that
-is on it. It needs no volume in disks.yaml, only the SSH endpoint. It changes
+Each is shown by the name that `disks add` takes, with the volume of the config that
+is on it. It needs no volume in the config, only the SSH endpoint. It changes
 nothing, and needs no root.
 
 Exits with code 1 when no host could be read.
@@ -410,7 +410,7 @@ $ nbkp disks list [OPTIONS]
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of disks.yaml
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of the config
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -476,7 +476,7 @@ $ nbkp disks detect [OPTIONS]
 
 ### `nbkp disks create-script`
 
-Write a script that partitions, encrypts and formats the new drives of disks.yaml.
+Write a script that partitions, encrypts and formats the new drives of the config.
 
 nbkp only reads the drives, and says what the script would do. You run it, as root.
 It ERASES each disk, after asking for the name of its drive, and refuses one that is
@@ -557,7 +557,7 @@ $ nbkp disks check-script [OPTIONS]
 
 ### `nbkp disks fix-script`
 
-Write a script that gives the drives the labels that disks.yaml says they have.
+Write a script that gives the drives the labels that the config says they have.
 
 nbkp only reads the drives, and says what the script would do. You run it, as root.
 It touches no data, and keeps a copy of each partition table and LUKS header that it

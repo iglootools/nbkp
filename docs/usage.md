@@ -1058,7 +1058,7 @@ run.
 
 ### Check the drives
 
-Describe a drive in `disks.yaml`, and nbkp tells you when the drive is something
+Describe a drive in the config, and nbkp tells you when the drive is something
 else: a wrong label, a drive that was swapped or formatted again, or a clone
 that is attached together with its original.
 
@@ -1128,10 +1128,9 @@ remembers of them.
 
 ### Create the drives
 
-`disks create-script` partitions, encrypts and formats the new drives that
-`disks.yaml` describes. It never does it itself: it
-[takes root](#what-needs-root), and **erases the disks**, so it writes a script
-for you to read and run.
+`disks create-script` partitions, encrypts and formats the new drives that the
+config describes. It never does it itself: it [takes root](#what-needs-root),
+and **erases the disks**, so it writes a script for you to read and run.
 
 ```bash
 nbkp disks create-script              # prints the script, and what it would do
@@ -1145,8 +1144,8 @@ UUID that you choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the
 `partition-uuid` for an exFAT drive without encryption, as exFAT has no full
 UUID.
 
-- **It makes the drive that `disks.yaml` describes,** on the `disk` that it
-  names, with its UUID, its labels and its filesystem. These are what nbkp
+- **It makes the drive that the config describes,** on the `disk` that it names,
+  with its UUID, its labels and its filesystem. These are what nbkp
   [checks](#check-the-drives) before each backup from then on.
 - **It makes one partition for each volume,** encrypted with LUKS, with
   VeraCrypt or not at all, with btrfs, ext4, xfs or exFAT. Volumes that name the
@@ -1154,7 +1153,7 @@ UUID.
   [logical volumes](#logical-volumes-lvm) or as
   [partitions inside it](#partitions-inside-an-encrypted-volume).
 - **The script is safe to run again.** It leaves alone a drive that is there
-  already, so you can add one to `disks.yaml` and run it again. A drive that it
+  already, so you can add one to the config and run it again. A drive that it
   was stopped in the middle of, by you or by a power cut, is started over.
 - **It refuses a disk that is not blank,** or in use. To erase one that holds
   something, name all its volumes: `--destroy-data seagate8tb`.
@@ -1202,9 +1201,9 @@ check it.
 
 ### Fix the labels of a drive
 
-`disks fix-script` gives a drive the labels that `disks.yaml` says it has, with
-a script as well. It touches no data, and keeps a copy of each partition table
-and LUKS header that it changes:
+`disks fix-script` gives a drive the labels that the config says it has, with a
+script as well. It touches no data, and keeps a copy of each partition table and
+LUKS header that it changes:
 
 ```bash
 nbkp disks fix-script         # prints the script, and what it would change
