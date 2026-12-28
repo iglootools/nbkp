@@ -17,7 +17,14 @@ from nbkp.backup.output.snapshots import format_human_prune_results
 from nbkp.backup.pipeline import PipelineResult
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import DISKS_FILE, ConfigError, SyncsFile, load_config
+from nbkp.config import (
+    DISKS_FILE,
+    ConfigError,
+    SyncEndpointSlug,
+    SyncsFile,
+    VolumeSlug,
+    load_config,
+)
 from nbkp.config.output import format_config_error, format_human_config
 from nbkp.ordering.output import (
     build_mermaid_graph,
@@ -25,7 +32,11 @@ from nbkp.ordering.output import (
     format_rich_tree_graph,
 )
 from nbkp.policy import Strictness
-from nbkp.preflight import collect_issues, gather_remediation_facts
+from nbkp.preflight import (
+    InPlaceSnapshotsSuggestion,
+    collect_issues,
+    gather_remediation_facts,
+)
 from nbkp.preflight.output import (
     TroubleshootContext,
     format_human_check,
@@ -113,6 +124,14 @@ def _print_check() -> None:
             resolved_endpoints=resolve_all_endpoints(config),
             wrap_in_panel=False,
             invocation=Invocation(),
+            suggestions=[
+                InPlaceSnapshotsSuggestion(
+                    volume=VolumeSlug("laptop"),
+                    filesystem="btrfs",
+                    engines=("btrfs", "reflink"),
+                    endpoints=(SyncEndpointSlug("laptop-photos"),),
+                ),
+            ],
         ),
     )
 

@@ -33,7 +33,7 @@ from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
     XFS_REFLINK_DISABLED_SCRIPT,
     ZFS_PERMISSIONS_MISSING_SCRIPT,
-    ZFS_SNAPSHOTS_TARGET,
+    ZFS_SNAPSHOTS_SUBDIR,
 )
 from nbkp.sh.commands import (
     BROKEN,
@@ -47,6 +47,7 @@ from nbkp.sh.commands import (
 )
 from nbkp.sh.quoting import quote, shell_var
 from nbkp.sh.spec import SyncSpec
+from nbkp.snapshotengine.common import zfs_snapshots_target
 from nbkp.snapshotengine.engines import engine_of
 
 
@@ -418,9 +419,9 @@ def _reflink_support_checks(spec: SyncSpec) -> list[str]:
 def _zfs_checks(spec: SyncSpec) -> list[str]:
     """Check the dataset at ``staging/`` and the link to its snapshots, as in run."""
     vol, resolved = spec.dst_vol, spec.resolved_endpoints
-    staging = spec.staging_dir
+    staging, target = spec.staging_dir, zfs_snapshots_target(spec.dst_ep)
     snapdir = output_of(vol, ["zfs", "list", "-H", "-o", "snapdir", staging], resolved)
-    is_root = _test(vol, ["-d", f"{spec.dst_path}/{ZFS_SNAPSHOTS_TARGET}"], spec)
+    is_root = _test(vol, ["-d", f"{staging}/{ZFS_SNAPSHOTS_SUBDIR}"], spec)
     permissions_missing = vol_cmd(
         vol,
         ["sh", "-c", ZFS_PERMISSIONS_MISSING_SCRIPT, "sh", staging],
@@ -445,8 +446,8 @@ def _zfs_checks(spec: SyncSpec) -> list[str]:
             BROKEN,
         ),
         guard(
-            f"[ {link} = {ZFS_SNAPSHOTS_TARGET} ]",
-            f"destination {SNAPSHOTS_DIR} is not a symlink to {ZFS_SNAPSHOTS_TARGET}"
+            f"[ {link} = {target} ]",
+            f"destination {SNAPSHOTS_DIR} is not a symlink to {target}"
             f" ({spec.snapshots_dir})",
             BROKEN,
         ),

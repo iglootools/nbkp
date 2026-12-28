@@ -26,6 +26,7 @@ from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.in_place_snapshots import (
     InPlaceSnapshots,
     InPlaceSnapshotSyncConfig,
+    VolumeInPlaceSnapshotsConfig,
     derive_in_place_snapshots,
     in_place_snapshot_errors,
     resolve_in_place_snapshots,
@@ -286,6 +287,15 @@ def _location_error(
         return None
 
 
+def _needs_snapshots_of(slug: SyncEndpointSlug, sync: BaseSyncConfig) -> bool:
+    """Return whether *sync* copies *slug* further, or fills it from a service."""
+    return (sync.source == slug and sync.reads_in_place_snapshots) or (
+        sync.destination == slug
+        and isinstance(sync, ServiceSyncConfig)
+        and sync.service is not None
+    )
+
+
 class Config(ConfigModel):
     """
     A whole nbkp config: credentials, SSH endpoints, volumes, services, syncs.
@@ -467,6 +477,29 @@ class Config(ConfigModel):
             self.sync_endpoints,
             self.syncs,
         )
+
+    def endpoints_without_snapshots(self) -> list[SyncEndpoint]:
+        """
+        Return the sync endpoints whose folder would be better off with snapshots.
+
+        That is what an enabled sync copies further, or fills from a service, which may
+        be the only copy there is.
+        """
+        anything = VolumeInPlaceSnapshotsConfig(engine="reflink")
+        have_some = {snapshots.source.slug for snapshots in self.in_place_snapshots()}
+        return [
+            snapshots.source
+            for snapshots in resolve_in_place_snapshots(
+                dict.fromkeys(self.volumes, anything),
+                self.sync_endpoints,
+                self.syncs,
+            )
+            if snapshots.source.slug not in have_some
+            and any(
+                sync.enabled and _needs_snapshots_of(snapshots.source.slug, sync)
+                for sync in self.syncs.values()
+            )
+        ]
 
     def with_in_place_snapshots(self) -> Config:
         """

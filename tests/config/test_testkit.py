@@ -22,7 +22,7 @@ from nbkp.config import (
 )
 from nbkp.config.testkit import config_show_config, write_config
 from nbkp.preflight.testkit.check import check_config
-from nbkp.preflight.testkit.troubleshoot import troubleshoot_config
+from nbkp.preflight.testkit.troubleshoot import troubleshoot_file_config
 from nbkp.sync.testkit.seed import build_chain_config, build_local_chain_config
 from tests.fixtures.preflight import config_with_locations, sample_config
 
@@ -75,7 +75,7 @@ def _command_credentials_config() -> Config:
         config_with_locations,
         config_show_config,
         check_config,
-        troubleshoot_config,
+        troubleshoot_file_config,
         _chain_config,
         _discovered_mount_config,
         _command_credentials_config,
@@ -88,4 +88,5 @@ def test_write_config_round_trips(build: Callable[[], Config], tmp_path: Path) -
     path = write_config(tmp_path, config)
 
     assert path == tmp_path
-    assert load_config(str(path)) == config
+    # Loading adds the syncs that take the in-place snapshots.
+    assert load_config(str(path)) == config.with_in_place_snapshots()

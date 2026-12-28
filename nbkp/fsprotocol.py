@@ -69,12 +69,26 @@ XFS_REFLINK_DISABLED_SCRIPT = (
 #: Where ZFS shows the snapshots of a dataset, below where it is mounted.
 ZFS_SNAPSHOTS_SUBDIR = ".zfs/snapshot"
 
-#: What ``snapshots/`` links to with ZFS snapshots of a backup: where ZFS shows those of
-#: the dataset mounted at ``staging/``.
-ZFS_SNAPSHOTS_TARGET = f"{STAGING_DIR}/{ZFS_SNAPSHOTS_SUBDIR}"
+#: Shell script run as ``sh -c OTHER_FILESYSTEMS_SCRIPT sh <path> <self> <subvolumes>``:
+#: prints what a snapshot of *path* would leave empty, one path per line. See "How nbkp
+#: finds other filesystems in a folder" in docs/internals.md.
+OTHER_FILESYSTEMS_SCRIPT = (
+    'cd "$1" || exit 1; here=$(pwd -P);'
+    " mount | sed -n -e 's/^.* on \\(\\/.*\\) type [^ ]* (.*)$/\\1/p' -e t"
+    " -e 's/^.* on \\(\\/.*\\) (.*)$/\\1/p'"
+    ' | while IFS= read -r at; do case "$at" in'
+    " */.zfs/snapshot/*) ;;"
+    ' "${here%/}"/?*) printf "%s\\n" "$at" ;;'
+    ' "$here") if [ "$2" = yes ]; then printf "%s\\n" "$at"; fi ;;'
+    " esac; done;"
+    ' if [ "$3" = yes ]; then'
+    ' find "$here" -mindepth 1 -xdev -type d'
+    " \\( -name '.nbkp-*' -prune -o -inum 256 -print \\) 2>/dev/null;"
+    " fi; exit 0"
+)
 
-#: Shell script run as ``sh -c ZFS_PERMISSIONS_MISSING_SCRIPT sh <staging>``: exit 0
-#: when the user is known to lack a permission nbkp needs on the dataset at *staging*,
+#: Shell script run as ``sh -c ZFS_PERMISSIONS_MISSING_SCRIPT sh <path>``: exit 0
+#: when the user is known to lack a permission nbkp needs on the dataset at *path*,
 #: which ``zfs allow`` grants. ``mount`` is one: ZFS destroys no snapshot without it.
 #: Any other exit means that the user has them or that it cannot tell, as with a
 #: permission set (``@name``) or a permission somebody else was granted.

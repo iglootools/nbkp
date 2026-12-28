@@ -30,6 +30,9 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     SERVICE_UNAVAILABLE,
     TOOLS_MISSING,
 )
+from nbkp.preflight.testkit.troubleshoot.in_place_snapshots import (
+    IN_PLACE_SNAPSHOTS_ISSUES,
+)
 from nbkp.preflight.testkit.troubleshoot.mounts import (
     APFS_MOUNT_FAILED,
     APFS_PASSPHRASE_ID_MISSING,
@@ -123,6 +126,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     HARDLINK_ISSUES,
     REFLINK_ISSUES,
     ZFS_ISSUES,
+    IN_PLACE_SNAPSHOTS_ISSUES,
     RSYNC_TOO_OLD,
     SOURCE_LATEST_MISSING,
     DRY_RUN_PENDING,
@@ -178,6 +182,11 @@ SCENARIOS: tuple[Scenario, ...] = (
 
 
 def troubleshoot_config() -> Config:
+    """Return the config of every scenario, as loading its files gives it."""
+    return troubleshoot_file_config().with_in_place_snapshots()
+
+
+def troubleshoot_file_config() -> Config:
     """
     Return the base config plus every scenario's entries.
 

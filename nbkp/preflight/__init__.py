@@ -37,6 +37,7 @@ from nbkp.preflight.status import (
     MountToolCapabilities,
     PreflightResult,
     SnapshotDirsDiagnostics,
+    SourceCaptureDiagnostics,
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
@@ -54,6 +55,10 @@ from nbkp.preflight.status import (
     ZfsDiagnostics,
 )
 from nbkp.preflight.strictness import aborts_run, has_fatal_errors, is_fatal
+from nbkp.preflight.suggestions import (
+    InPlaceSnapshotsSuggestion,
+    suggest_in_place_snapshots,
+)
 from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 from nbkp.preflight.volume_checks import (
     check_volume_capabilities,
@@ -72,6 +77,7 @@ __all__ = [
     "DestinationEndpointStatus",
     "DestinationEndpointWarningKind",
     "HostToolCapabilities",
+    "InPlaceSnapshotsSuggestion",
     "LatestSymlinkState",
     "Layer",
     "MountCapabilities",
@@ -80,6 +86,7 @@ __all__ = [
     "PreflightResult",
     "RemediationFacts",
     "SnapshotDirsDiagnostics",
+    "SourceCaptureDiagnostics",
     "SourceEndpointDiagnostics",
     "SourceEndpointErrorKind",
     "SourceEndpointStatus",
@@ -111,4 +118,5 @@ __all__ = [
     "observe_volume",
     "severity_for_error",
     "severity_for_errors",
+    "suggest_in_place_snapshots",
 ]

@@ -249,6 +249,7 @@ graph TD
     preflight --> mountengine
     preflight --> policy
     preflight --> remote
+    preflight --> snapshotengine
     preflight --> syncengine
     preflight --> theme
     remote --> config

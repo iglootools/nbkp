@@ -16,7 +16,6 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
     VOLUME_SENTINEL,
-    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status import (
@@ -150,6 +149,9 @@ _SOURCE_ENDPOINT: dict[SourceEndpointErrorKind, str] = {
     SourceEndpointErrorKind.LATEST_SYMLINK_UNREADABLE: (
         f"{LATEST_LINK} symlink exists but cannot be read"
     ),
+    SourceEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP: (
+        "in-place snapshots not set up"
+    ),
     SourceEndpointErrorKind.VOLUME_INACTIVE: "volume inactive",
 }
 
@@ -189,13 +191,28 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
         f"{STAGING_DIR}/ is not a mounted ZFS dataset"
     ),
     DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN: (
-        f"snapdir of the {STAGING_DIR}/ dataset is not hidden"
+        "snapdir of the ZFS dataset is not hidden"
     ),
     DestinationEndpointErrorKind.ZFS_PERMISSIONS_MISSING: (
-        f"ZFS permissions missing on the {STAGING_DIR}/ dataset"
+        "ZFS permissions missing on the dataset"
     ),
     DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK: (
-        f"{SNAPSHOTS_DIR} is not a symlink to {ZFS_SNAPSHOTS_TARGET}"
+        f"{SNAPSHOTS_DIR} is not a symlink to where ZFS shows the snapshots"
+    ),
+    DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP: (
+        "in-place snapshots not set up"
+    ),
+    DestinationEndpointErrorKind.FOLDER_NOT_BTRFS_SUBVOLUME: (
+        "the folder is not a btrfs subvolume"
+    ),
+    DestinationEndpointErrorKind.FOLDER_NOT_OWNED: (
+        "the folder belongs to another user, so btrfs refuses to snapshot it"
+    ),
+    DestinationEndpointErrorKind.FOLDER_NOT_ZFS_DATASET: (
+        "the folder is not a mounted ZFS dataset"
+    ),
+    DestinationEndpointErrorKind.FOLDER_HOLDS_FILESYSTEMS: (
+        "the folder holds other filesystems, which a snapshot leaves empty"
     ),
     DestinationEndpointErrorKind.VOL_NOT_BTRFS: "volume not on btrfs filesystem",
     DestinationEndpointErrorKind.VOL_FS_TYPE_UNKNOWN: (
