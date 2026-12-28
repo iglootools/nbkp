@@ -1,0 +1,54 @@
+"""Tests for what troubleshoot says about the service of an rclone sync."""
+
+from io import StringIO
+
+from rich.console import Console
+
+from nbkp.cliwiring.invocation import Invocation
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
+    SyncEndpoint,
+)
+from nbkp.preflight.output import TroubleshootContext
+from nbkp.preflight.output.remediation.sync import format_sync_error_fix
+from nbkp.preflight.status.sync import SyncErrorKind
+from nbkp.syncengine.service import RefusalKind
+
+
+def _fix(
+    error: SyncErrorKind,
+    refusal: RefusalKind = RefusalKind.OTHER,
+) -> str:
+    sync = RcloneSyncConfig(slug="s", service="cloud", source="data", path="")
+    config = Config(
+        volumes={"v": LocalVolume(slug="v", path="/v")},
+        services={"cloud": RcloneService(slug="cloud", type="rclone", remote="photos")},
+        sync_endpoints={"data": SyncEndpoint(slug="data", volume="v")},
+        syncs={"s": sync},
+    )
+    console = Console(file=(out := StringIO()), width=400)
+    for line in format_sync_error_fix(
+        sync,
+        error,
+        TroubleshootContext(
+            config=config,
+            resolved_endpoints={},
+            invocation=Invocation(),
+        ),
+        refusal_kind=refusal,
+    ):
+        console.print(line)
+    return out.getvalue()
+
+
+def test_a_missing_remote_is_named() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_REFUSED, RefusalKind.REMOTE_MISSING)
+    assert "no remote named photos" in fix
+    assert "rclone listremotes" in fix
+
+
+def test_another_refusal_is_left_to_rclone_to_explain() -> None:
+    assert "rclone lsf --max-depth 1 photos:" in _fix(SyncErrorKind.SERVICE_REFUSED)

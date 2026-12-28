@@ -16,12 +16,22 @@ class ServiceState(StrEnum):
     """nbkp lacks the optional package it talks to the service with."""
 
 
+class RefusalKind(StrEnum):
+    """Why a service refused, when nbkp can tell, to suggest the right fix."""
+
+    OTHER = auto()
+    """Only what the service said tells."""
+    REMOTE_MISSING = auto()
+    """rclone's configuration has no remote of that name."""
+
+
 @dataclass(frozen=True)
 class ServiceAnswer:
-    """The state of a service, and for a refusal what it said."""
+    """The state of a service, and for a refusal what it said and why."""
 
     state: ServiceState = ServiceState.READY
     detail: str = ""
+    refusal: RefusalKind = RefusalKind.OTHER
 
     @classmethod
     def reachable(cls, *, answers: bool) -> ServiceAnswer:

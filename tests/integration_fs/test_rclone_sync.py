@@ -28,7 +28,7 @@ from nbkp.syncengine.process import (
     run_local_process,
 )
 from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
-from nbkp.syncengine.service import ServiceAnswer, ServiceState
+from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, write_config
 
 _EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
@@ -400,7 +400,7 @@ def test_a_remote_that_is_not_set_up_is_a_refusal(tmp_path: Path) -> None:
     (tmp_path / "rclone.conf").touch()
     answer = _check(tmp_path, _EXPORT, None)
     assert answer.state is ServiceState.REFUSED
-    assert "didn't find section in config file" in answer.detail
+    assert answer.refusal is RefusalKind.REMOTE_MISSING
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:1", "http://nowhere.invalid"])
