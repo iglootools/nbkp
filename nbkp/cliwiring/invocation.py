@@ -1,8 +1,8 @@
 """
 The flags a command was invoked with, for building follow-up suggestions.
 
-Suggested commands (``Run nbkp preflight troubleshoot …``, ``nbkp disks
-setup-auth …``) must be copy-pasteable as-is: they carry the same config directory
+Suggested commands (``Run nbkp preflight troubleshoot …``, ``nbkp hosts
+setup …``) must be copy-pasteable as-is: they carry the same config directory
 — relative to the working directory — and the same endpoint-selection flags
 as the command that printed them, so the follow-up looks at the same setup.
 A suggested ``preflight troubleshoot`` also keeps the strictness and leaves the
@@ -85,7 +85,7 @@ class Invocation:
         Shell-quoted ``nbkp <args> -c <config> [endpoint flags]``.
 
         *endpoint_flags* is ``False`` for commands that take no endpoint
-        selection (e.g. ``disks setup-auth``, ``credentials keyring-status``).
+        selection (e.g. ``hosts setup``, ``credentials keyring-status``).
         """
         return shlex.join(
             [

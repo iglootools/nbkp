@@ -299,12 +299,20 @@ unlocked by hand. What this protects against, and what it doesn't:
   - `--no-mount` leaves mounting out.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
-- **Setup of each Linux host**: `disks setup-auth` works out what each host
-  needs from the config, and shows the steps.
-  - `--script` prints a shell script that does them, with a function for each.
-  - `--copy` copies that script to each host over SSH.
-  - `--upload` makes it public for a day, and prints a command that downloads,
-    checks and runs it. With `--encrypt`, only that command can read it.
+- **Setup of each Linux host**: `hosts setup` works out what each host needs
+  from the config, and shows the steps: the packages to install, for the volumes
+  and for the syncs, and the configuration.
+  - `--no-install-apps` or `--no-write-conf` leaves out one of these two parts.
+  - `hosts setup-script` writes a shell script that does them, with a function
+    for each. It is safe to run again on a host that is partly set up.
+    - `--copy` copies it to each host over SSH, and `--clipboard` to the
+      clipboard.
+    - `--upload` makes it public for a day, and prints a command that downloads,
+      checks and runs it. With `--encrypt`, only that command can read it.
+    - Ubuntu Server for Raspberry Pi runs it at its first start, from the boot
+      partition of its card.
+  - `--with-drive-tools` and `--with-console-helpers` add the tools to prepare a
+    drive, and `tmux`, `htop` and `ncdu`.
 - **Polkit-only authorization on Linux**: one of these steps is a polkit rule
   (`/etc/polkit-1/rules.d/50-nbkp.rules`). It grants the backup user the udisks
   actions that the volumes of that host need for passwordless mount/umount. This

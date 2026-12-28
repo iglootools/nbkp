@@ -245,7 +245,7 @@ def _classify_udisks_failure[K: (MountFailureKind, UmountFailureKind)](
     Classify a failed udisksctl step into a reason and its facts.
 
     A polkit refusal (``--no-user-interaction`` with no rule) maps to
-    ``NOT_AUTHORIZED`` so the operator is sent to ``disks setup-auth``; a
+    ``NOT_AUTHORIZED`` so the operator is sent to ``hosts setup``; a
     missing daemon/binary maps to ``TOOL_NOT_AVAILABLE``; anything else is
     the stage-specific ``failed`` reason. Mount and umount steps are classified
     alike: both kinds of failure enum hold those two members.

@@ -817,8 +817,8 @@ def _polkit_rules_missing_fix(
         format_line(FIX, "See how to set up that host:"),
         format_command(
             ctx.invocation.command(
-                "disks",
-                "setup-auth",
+                "hosts",
+                "setup",
                 "--host",
                 host,
                 endpoint_flags=False,

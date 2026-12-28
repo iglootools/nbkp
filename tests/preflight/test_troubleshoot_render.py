@@ -161,7 +161,7 @@ class TestSuggestedCommands:
             },
         )
         out = _render(statuses, config, ctx)
-        assert f"nbkp disks setup-auth --host {host}" in out
+        assert f"nbkp hosts setup --host {host}" in out
         assert "/etc/polkit-1/rules.d/50-nbkp.rules" in out
 
 

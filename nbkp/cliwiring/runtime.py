@@ -29,6 +29,7 @@ from pathlib import Path
 import typer
 from platformdirs import site_config_dir, user_config_dir
 
+from nbkp.clipboard import ClipboardFn, copy_to_clipboard
 from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.config import Config, ConfigDirFn, SyncsFile, load_config
 from nbkp.credentials import CommandFn, PromptFn, run_captured
@@ -81,7 +82,9 @@ class Runtime:
     is_terminal: Callable[[], bool] = stdout_is_terminal
     """Whether the output is shown to somebody, and not saved to a file."""
     upload: UploadFn = upload_text
-    """Makes a text public, for ``disks setup-auth --upload``."""
+    """Makes a text public, for ``hosts setup-script --upload``."""
+    copy_to_clipboard: ClipboardFn = copy_to_clipboard
+    """Replaces the user's clipboard, for ``--clipboard``."""
     run_lock: RunLockFn = hold_run_lock
     """Holds the lock that keeps two commands touching the drives and
     destinations apart (``run``, ``disks mount``, …), at the path

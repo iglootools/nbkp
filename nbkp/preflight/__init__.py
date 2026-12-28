@@ -15,6 +15,7 @@ from nbkp.preflight.endpoint_checks import (
     observe_source_endpoint,
 )
 from nbkp.preflight.issues import Layer, RemediationFacts, TroubleshootIssue
+from nbkp.preflight.packages import backup_tools_on
 from nbkp.preflight.severity import (
     PreflightErrorKind,
     severity_for_error,
@@ -96,6 +97,7 @@ __all__ = [
     "VolumeStatus",
     "ZfsDiagnostics",
     "aborts_run",
+    "backup_tools_on",
     "check_all_syncs",
     "check_step_count",
     "check_volume_capabilities",

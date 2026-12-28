@@ -12,6 +12,7 @@ from nbkp.config.cli import app as config_app
 from nbkp.credentials.cli import app as credentials_app
 from nbkp.demo.cli import app as demo_app
 from nbkp.disks.cli import app as disks_app
+from nbkp.hosts.cli import app as hosts_app
 from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
@@ -58,6 +59,7 @@ def app_callback(
 app.add_typer(config_app)
 app.add_typer(credentials_app)
 app.add_typer(disks_app)
+app.add_typer(hosts_app)
 app.add_typer(ordering_app)
 app.add_typer(preflight_app)
 app.add_typer(snapshots_app)

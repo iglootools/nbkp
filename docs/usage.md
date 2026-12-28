@@ -356,11 +356,12 @@ keyring set nbkp backup-drives
 # Volumes whose config omits `path` need no fstab entry — udisks mounts them
 # at /run/media/<user>/<label> and nbkp discovers the path at runtime.
 
-# 4. Set up the host: install udisks, and let the backup user mount.
+# 4. Set up the host: install udisks and what the syncs run, and let the backup
+#    user mount.
 #    This shows the steps, to review and do on the host:
-nbkp disks setup-auth
+nbkp hosts setup
 #    Or let a script do them. Read it first:
-nbkp disks setup-auth --script > nbkp-setup.sh
+nbkp hosts setup-script > nbkp-setup.sh
 less nbkp-setup.sh
 #    In this example, the drives are on the machine that runs nbkp:
 sudo sh nbkp-setup.sh
@@ -749,29 +750,46 @@ running. For a Mac, see [Mount management on macOS](#mount-management-on-macos).
 ### Prerequisites
 
 Each host needs some setup of its own, once. nbkp works out what from the
-config: which packages the volumes need, which user connects, and what that user
-must be allowed to do. This shows the steps for every host, to review and copy:
+config: which packages the volumes and the syncs need, which user connects, and
+what that user must be allowed to do. This shows the steps for every Linux host,
+to review and copy:
 
 ```bash
-nbkp disks setup-auth
+nbkp hosts setup
 ```
 
 - **`--host nas` shows one host.** It takes an SSH endpoint of the host, or
   `localhost` for this machine.
 - **`--distro debian`, `ubuntu` or `fedora` leaves out the commands of the
   others.** For a distribution that derives from one of these, name that one.
+- **`--no-install-apps` leaves out the packages,** for when you install them in
+  your own way, and `--no-write-conf` leaves out the configuration.
 - **`-o json` prints the polkit rules,** for scripting.
 
-nbkp does not connect to the host for any of this.
+nbkp does not connect to the host for any of this. It takes every remote host
+for Linux. Leave out a Mac or a NAS with its own system: install what it needs
+in its own way.
+
+A host where udisks mounts nothing only needs the packages of its syncs, so it
+gets only a part of the first step.
+
+> **Without a `syncs.yaml`, only rsync is installed to sync with.** Set the host
+> up again once it is written, if its syncs need another tool.
 
 What the steps do:
 
-1. **Install udisks2 and polkit,** and what some volumes need besides:
-   `udisks2-btrfs` for btrfs snapshots, `udisks2-lvm2` for
-   [logical volumes](#logical-volumes-lvm), and `python3` for
-   [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
-   For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
-   the config does not say what filesystem a volume has.
+1. **Install the packages:**
+   - udisks2 and polkit, and what some volumes need besides: `udisks2-btrfs` for
+     btrfs snapshots, `udisks2-lvm2` for
+     [logical volumes](#logical-volumes-lvm), and `python3` for
+     [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
+     For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
+     the config does not say what filesystem a volume has.
+   - The tools that the syncs of the host run: rsync, git, rclone, the clients
+     of the databases, or `btrfs-progs`.
+   - nbkp names the programs it knows no package for, for you to install: ZFS,
+     which each distribution installs in its own way, and those of
+     [your own commands](#commands-of-your-own).
 2. **Install the polkit rule.** nbkp runs over SSH or from a cron/timer in an
    *inactive* login session, where udisks would normally demand administrator
    authentication. The rule lets the backup user mount, unlock and lock without
@@ -797,49 +815,68 @@ What the steps do:
 5. **Start udisks,** now and with the host.
 
 Adding a drive like those the host has needs no new setup. Do it again when the
-user changes, or when you add the first volume of the host that is encrypted,
-that has a `path`, or that is a [disk image](#disk-images), a
-[logical volume](#logical-volumes-lvm) or a
+user changes, when a sync needs a tool that the host lacks, or when you add the
+first volume of the host that is encrypted, that has a `path`, or that is a
+[disk image](#disk-images), a [logical volume](#logical-volumes-lvm) or a
 [VeraCrypt volume](#veracrypt-volumes-on-linux). For
 [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume),
 do it again for each such encrypted volume.
 
 #### Set up a host with a script
 
-A script can do all the steps of a host at once. It has a function for each
-step, and `main`, at the end, calls them. Choose how it gets there:
+A script can do all the steps of a host at once, except those that
+`--no-install-apps` or `--no-write-conf` leaves out. A host that has not started
+yet [needs no script](#set-up-a-raspberry-pi-at-its-first-start).
 
-| Option | Who can read the script | The host needs |
+It has a function for each step, and `main`, at the end, calls them.
+**It is safe to run again,** also on a host that is partly set up, or after it
+was stopped: it only adds what is missing. Choose how it gets there:
+
+| `nbkp hosts setup-script` | Who can read the script | The host needs |
 |---|---|---|
 | `--copy` | you | that nbkp can connect to it |
-| `--script` | you | that you can copy a file to it |
+| no option | you | that you can copy a file to it |
+| `--clipboard` | you, and the programs on your machine | that you can paste in a terminal there |
 | `--upload --encrypt` | whoever has the printed command | `curl` and `openssl` |
 | `--upload` | anyone with the address | `curl` |
+
+It takes the options above too.
 
 - **`--copy` copies it over SSH,** and prints the command that runs it:
 
   ```bash
-  nbkp disks setup-auth --host nas --copy
+  nbkp hosts setup-script --host nas --copy
   # ssh -t nas 'sudo sh nbkp-setup.sh'
   ```
 
   It connects as nbkp does, so as the backup user. If that user may not use
   `sudo`, log in as one that may, and run the file with `sudo sh` from there.
 
-- **`--script` prints it,** for you to copy. Read it first:
+- **Without an option, it is printed,** for you to copy. Read it first:
 
   ```bash
-  nbkp disks setup-auth --host nas --script > nbkp-setup.sh
+  nbkp hosts setup-script --host nas > nbkp-setup.sh
   less nbkp-setup.sh
   scp nbkp-setup.sh nas:
   ssh -t nas sudo sh nbkp-setup.sh
   ```
 
+- **`--clipboard` copies it to the clipboard,** for a host that you have a
+  terminal on, but that nbkp cannot reach:
+
+  ```bash
+  nbkp hosts setup-script --host nas --clipboard
+  ```
+
+  Paste it into a file, as the command shows, and not into the shell, which it
+  would close. On Linux, this takes a desktop session, and `wl-clipboard`,
+  `xclip` or `xsel`.
+
 - **`--upload` prints a command that downloads it,** when copying a file there
   is a hassle:
 
   ```bash
-  nbkp disks setup-auth --host nas --upload
+  nbkp hosts setup-script --host nas --upload
   ```
 
   This uploads the script to [dpaste.com](https://dpaste.com), and prints the
@@ -856,14 +893,74 @@ step, and `main`, at the end, calls them. Choose how it gets there:
   printed command, so keep that command to yourself.
 
 - **Without `--host`,** the terminal shows the script of each host, and `--copy`
-  and `--upload` print a command for each. Only a file needs a choice, as it can
-  hold the script of one host.
+  and `--upload` print a command for each. A file and the clipboard need a
+  choice, as they can hold the script of one host.
 
 - **The script looks on the host for `apt-get`, then `dnf`,** to install the
   packages. `--distro` chooses for it.
 
-- **It can run any number of times,** and never replaces the mount options that
-  somebody else configured: it says what to add, and stops.
+- **It can install [optional tools](#optional-tools) too.**
+
+- **It never removes a package.** When one that it installs conflicts with
+  another, such as the MySQL of another vendor, it stops. Install the packages
+  yourself, then use `--no-install-apps`.
+
+- **It never replaces the mount options that somebody else configured:** it says
+  what to add, and stops.
+
+#### Optional tools
+
+nbkp needs none of these to back up. Both `hosts setup` and `hosts setup-script`
+take the options:
+
+| Option | Installs | For |
+|---|---|---|
+| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `exfatprogs` | [preparing a new drive](tutorial.md#a3-partitions-luks-containers-and-filesystems): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
+| `--with-console-helpers` | `tmux`, `htop`, `ncdu` | working on the host: keeping a long command alive when SSH disconnects, seeing what runs, finding what fills a drive |
+
+#### Set up a Raspberry Pi at its first start
+
+Ubuntu Server configures itself with [cloud-init](https://cloud-init.io) when a
+Raspberry Pi first starts. cloud-init also runs a script of yours, so the Pi can
+be ready for nbkp without logging in to it:
+
+1. **Write the card with
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/),** as usual, and
+   choose Ubuntu Server. In its settings, give the user of the SSH endpoint in
+   your config, allow SSH with your public key, and set up the Wi-Fi if the Pi
+   uses it.
+
+2. **Add the setup of nbkp,** before the first start. Put the card back in, and
+   write the script to its boot partition, as a file named `vendor-data`:
+
+   ```bash
+   nbkp hosts setup-script --host nas --with-drive-tools \
+     --with-console-helpers > /Volumes/system-boot/vendor-data
+   ```
+
+   The last two options are [optional tools](#optional-tools).
+
+3. **Start the Pi with that card.** It needs the network to install packages,
+   which takes a few minutes. This waits for the end, and says whether it
+   worked:
+
+   ```bash
+   ssh ubuntu@nas cloud-init status --wait --long
+   ```
+
+   `ubuntu` is the user of Ubuntu's image. Put in its place the one that you
+   gave in Raspberry Pi Imager, if you gave another.
+
+   If it did not, `/var/log/cloud-init-output.log` on the Pi says why. Once that
+   is fixed, `nbkp hosts setup-script --copy` does the setup again.
+
+What is left is what is particular to the drives, such as
+[encrypting and formatting them](tutorial.md#a3-partitions-luks-containers-and-filesystems).
+
+- **The settings from Raspberry Pi Imager stay as they are.** They are in
+  another file, `user-data`. cloud-init reads both.
+- **It has no effect on a Pi that already started once,** as cloud-init does
+  this only the first time. Use `nbkp hosts setup-script --copy` there.
 
 ### Mount-point models: fstab × crypttab
 

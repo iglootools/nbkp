@@ -77,14 +77,6 @@ from nbkp.mountengine.udisks.device import (
     LogicalVolumeDevice,
     LoopDevice,
 )
-from nbkp.mountengine.udisks.host_setup import (
-    Distro,
-    SetupStep,
-    Snippet,
-    generate_setup_script,
-    setup_steps,
-)
-from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
@@ -96,7 +88,6 @@ __all__ = [
     "VERACRYPT",
     "AuthRuleBlock",
     "DeviceProbeError",
-    "Distro",
     "InnerPartition",
     "KeepReason",
     "LifecycleFailure",
@@ -114,10 +105,7 @@ __all__ = [
     "PlanReasonKind",
     "ProbeEndFn",
     "SessionPorts",
-    "SetupStep",
-    "Snippet",
     "UdisksFeature",
-    "UdisksHost",
     "UmountFailureKind",
     "UmountResult",
     "VolumePlan",
@@ -135,7 +123,6 @@ __all__ = [
     "engine_of",
     "format_volume_name",
     "generate_polkit_rules",
-    "generate_setup_script",
     "managed_mount",
     "managed_session",
     "managed_volumes",
@@ -149,8 +136,6 @@ __all__ = [
     "probe_volume_statuses",
     "refused_by_polkit",
     "resolve_target_device",
-    "setup_steps",
-    "udisks_hosts",
     "umount_result_severity",
     "umount_volumes",
     "unknown_volume_names",

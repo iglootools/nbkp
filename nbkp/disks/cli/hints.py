@@ -13,7 +13,7 @@ def print_auth_hint(
     results: Sequence[MountResult | UmountResult],
     invocation: Invocation,
 ) -> None:
-    """Point at ``disks setup-auth`` when polkit refused a lifecycle step."""
+    """Point at ``hosts setup`` when polkit refused a lifecycle step."""
     if refused_by_polkit(results):
         console = Console()
         console.print(
@@ -23,7 +23,7 @@ def print_auth_hint(
         # soft_wrap: the command must stay on one line to copy-paste.
         console.print(
             Text(
-                invocation.command("disks", "setup-auth", endpoint_flags=False),
+                invocation.command("hosts", "setup", endpoint_flags=False),
                 style="bold",
             ),
             soft_wrap=True,

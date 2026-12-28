@@ -7,7 +7,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
 )
-from nbkp.mountengine.udisks.hosts import UdisksHost, udisks_hosts
+from nbkp.mountengine.udisks.hosts import LinuxHost, linux_hosts
 
 VOLUME = "secret-docs"
 
@@ -18,7 +18,7 @@ def udisks_host(
     path: str | None = None,
     btrfs: bool = False,
     user: str = "backup",
-) -> UdisksHost:
+) -> LinuxHost:
     snapshots = SnapshotsConfig(engine="btrfs") if btrfs else None
     config = Config(
         volumes={VOLUME: LocalVolume(slug=VOLUME, path=path, mount=mount)},
@@ -26,5 +26,5 @@ def udisks_host(
             "ep": SyncEndpoint(slug="ep", volume=VOLUME, snapshots=snapshots),
         },
     )
-    [host] = udisks_hosts(config, {}, user)
+    [host] = linux_hosts(config, {}, user, local_is_linux=True)
     return host

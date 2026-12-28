@@ -22,6 +22,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
 * `disks`: Disk mount management commands
+* `hosts`: Set up the machines, before their drives...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
 * `snapshots`: Snapshot management commands
@@ -178,7 +179,6 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
-* `setup-auth`: Show how to set up each host for udisks to...
 
 ### `nbkp disks mount`
 
@@ -246,26 +246,75 @@ $ nbkp disks status [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
-### `nbkp disks setup-auth`
+## `nbkp hosts`
 
-Show how to set up each host for udisks to mount its volumes.
+Set up the machines, before their drives and syncs
 
 **Usage**:
 
 ```console
-$ nbkp disks setup-auth [OPTIONS]
+$ nbkp hosts [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `setup`: Show how to set up each Linux host, step...
+* `setup-script`: Write a script that sets up each Linux host.
+
+### `nbkp hosts setup`
+
+Show how to set up each Linux host, step by step. Changes nothing there.
+
+**Usage**:
+
+```console
+$ nbkp hosts setup [OPTIONS]
 ```
 
 **Options**:
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required to save a script to a file when the volumes are on several hosts
+* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required where only one fits, as in a file, when the config has several
 * `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
-* `--script`: Print a shell script that sets up each host
-* `--upload`: Upload that script to dpaste.com, and print a command for each host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
-* `--encrypt`: With --upload, encrypt the script first. Only the printed command has the key. The host needs `openssl`
-* `--copy`: Copy that script to each host over SSH, and print the command that runs it there. No other service sees it
+* `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
+* `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
+* `-o, --output <human|json>`: Output format  [default: human]
+* `--help`: Show this message and exit.
+
+### `nbkp hosts setup-script`
+
+Write a script that sets up each Linux host.
+
+nbkp does not run it: you do, on the host, as root. It is safe to run again, also on
+a host that is partly set up: it only adds what is missing.
+
+**Usage**:
+
+```console
+$ nbkp hosts setup-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-H, --host <str>`: Host to set up: the slug of one of its SSH endpoints, or `localhost`. Default: all of them. Required where only one fits, as in a file, when the config has several
+* `-u, --user HOST=USER`: System user the polkit rule of a host authorizes, such as `nas=nbkp`. Repeat it for other hosts. Default: the user nbkp is on the host, which is that of the SSH endpoint, or the current user
+* `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
+* `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
+* `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--upload`: Upload the script to dpaste.com, and print a command for the host that downloads and runs it. Anyone with the address can read it, for 1 day. It holds the name of the backup user
+* `--encrypt`: Encrypt the script before the upload. Only the printed command has the key. The host needs `openssl`
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
 

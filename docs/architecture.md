@@ -121,6 +121,7 @@ Dependencies between top-level modules (auto-generated via `mise run depgraph`):
 graph TD
     backup["backup/"]
     cli["cli/"]
+    clipboard["clipboard"]
     cliwiring["cliwiring/"]
     config["config/"]
     credentials["credentials/"]
@@ -128,6 +129,7 @@ graph TD
     disks["disks/"]
     fsprotocol["fsprotocol"]
     hostengine["hostengine/"]
+    hosts["hosts/"]
     kebab["kebab"]
     mountengine["mountengine/"]
     ordering["ordering/"]
@@ -161,10 +163,12 @@ graph TD
     cli --> credentials
     cli --> demo
     cli --> disks
+    cli --> hosts
     cli --> ordering
     cli --> preflight
     cli --> remote
     cli --> sh
+    cliwiring --> clipboard
     cliwiring --> config
     cliwiring --> credentials
     cliwiring --> disks
@@ -200,14 +204,19 @@ graph TD
     disks --> credentials
     disks --> kebab
     disks --> mountengine
-    disks --> paste
     disks --> policy
     disks --> remote
     disks --> runlock
     disks --> theme
+    hosts --> cliwiring
+    hosts --> config
+    hosts --> mountengine
+    hosts --> paste
+    hosts --> preflight
     mountengine --> config
     mountengine --> credentials
     mountengine --> remote
+    mountengine --> shelltemplate
     ordering --> cliwiring
     ordering --> config
     ordering --> policy
@@ -218,6 +227,7 @@ graph TD
     preflight --> disks
     preflight --> fsprotocol
     preflight --> hostengine
+    preflight --> hosts
     preflight --> policy
     preflight --> remote
     preflight --> syncengine
@@ -338,7 +348,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
 - **Core packages are ordered.** From the top:
 
   ```text
-  demo → backup | sh → sync → preflight → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock | hostengine → config
+  chaos | demo → backup | sh → sync → preflight | syncsetup → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock | hostengine → config
   ```
 
   A package imports only the packages below it, and siblings (`|`) do not import
@@ -383,7 +393,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Base | `config/` | Config models (`config/protocol/`: one module per entity, plus `errors.py` for validation codes) and the YAML `loader.py` |
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py`, `hostengine/` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates. `hostengine`: what is particular to one kind of host that holds volumes, one engine each; only WSL2 has one (`wsl.py`). The host finds its own engine, so the rest never knows which it is |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `snapshotengine/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `hosts/`, `snapshotengine/`, `syncengine/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Presentation | `theme/` | Severity display, dry-run labels |
 | Root app | `cli/` | The top-level Typer app (`app.py`), which mounts every sub-app |
@@ -426,16 +436,22 @@ Domain cores:
   state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
   checks the host's setup (`checks.py`), attaches disk images (`image.py`),
   unlocks VeraCrypt volumes over D-Bus (`veracrypt.py`) and generates the polkit
-  rule (`auth.py`).
+  rule (`auth.py`). It also compares a drive with its description in the config
+  (`drive.py`), and generates a script that does the same without nbkp
+  (`drive_script.py`).
 
   `apfs/`, `diskimage/` and `veracrypt/` only say how to find, unlock and lock
   their kind of volume on macOS. `macos.py`, beside them, does the rest for all
   three. VeraCrypt volumes on Linux are the work of `udisks/`.
 
+- **`hosts/`** — setting up a host. `mountengine/udisks/` works out the steps
+  and the script.
+
 - **`disks/`** — mounting the volumes of a config, whichever engine each one
   uses:
   - which volumes a command acts on (`selection.py`), and mounting and
     unmounting them in order (`mounting.py`);
+  - whether each drive is what the config says (`check.py`);
   - their status (`status.py`), and how serious each problem is (`severity.py`);
   - dry-run planning (`plan.py`);
   - the mount session (`session.py`). It runs a command's whole mount session:
@@ -452,7 +468,8 @@ Domain cores:
     `snapshot_checks.py`), walked layer by layer by `checks.py`. Which SSH
     endpoints it probes, and through which volume, is decided in
     `endpoint_scope.py`, and what each host needs in `needs.py`. Neither
-    contacts a host;
+    contacts a host. `packages.py` names the packages that bring it, for
+    `hosts setup`;
   - interpretation (`status/`, one module per layer);
   - `troubleshoot.py` collects the issues `troubleshoot` explains. It probes
     hosts to gather the facts their fixes need (cleartext devices, newest

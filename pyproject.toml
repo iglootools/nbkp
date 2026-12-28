@@ -22,7 +22,7 @@ dependencies = [
   # Encodes the D-Bus call that unlocks a VeraCrypt volume, which no udisksctl option
   # makes. Pure Python, so it is there on every host nbkp runs on.
   "jeepney>=0.9.0,<1.0",
-  # Encrypts the setup script before `disks setup-auth --upload --encrypt` uploads it, and
+  # Encrypts the setup script before `hosts setup-script --upload` uploads it, and
   # generates the demo's SSH key. paramiko brings it in anyway, but it is imported
   # directly, so its major is bounded here.
   "cryptography>=51.0,<52.0",
@@ -34,6 +34,8 @@ dependencies = [
   "platformdirs>=4.11.0,<5.0",
   "mermaid-ascii-diagrams>=0.1.1,<0.2",
   "tenacity>=9.2.1,<10.0",
+  # Copies a script to the clipboard, for the --clipboard of each `-script` command.
+  "pyperclip>=1.11.0,<2.0",
 ]
 dynamic = ["version"]
 
@@ -342,11 +344,11 @@ layers = [
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight",
-  "nbkp.disks | nbkp.snapshotengine | nbkp.syncengine",
+  "nbkp.disks | nbkp.hosts | nbkp.snapshotengine | nbkp.syncengine",
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.shelltemplate",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.clipboard | nbkp.shelltemplate",
   "nbkp.config",
 ]
 ignore_imports = [

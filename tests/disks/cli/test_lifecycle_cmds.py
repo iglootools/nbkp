@@ -259,7 +259,7 @@ class TestMount:
             "failure": {"step": "unlock", "exit_code": 1, "message": "bad key"},
         }
 
-    def test_polkit_refusal_suggests_setup_auth(self) -> None:
+    def test_polkit_refusal_suggests_hosts_setup(self) -> None:
         run = locked_drive_host().on(
             "udisksctl",
             "unlock",
@@ -269,7 +269,7 @@ class TestMount:
         exit_code, output = _invoke(run, "mount")
 
         assert exit_code == 1
-        assert "nbkp disks setup-auth -c ." in output
+        assert "nbkp hosts setup -c ." in output
 
     def test_failure_suggests_troubleshoot(self) -> None:
         run = locked_drive_host().on(
@@ -305,7 +305,7 @@ class TestUmount:
         assert entry["detail"] == "lock failed (exit 1): busy"
         assert entry["warning"] == "volume still unlocked, manual lock needed"
 
-    def test_polkit_refusal_suggests_setup_auth(self) -> None:
+    def test_polkit_refusal_suggests_hosts_setup(self) -> None:
         run = _mounted_drive(
             unmount=completed(1, stderr="Not Authorized to perform operation"),
         )
@@ -313,7 +313,7 @@ class TestUmount:
         exit_code, output = _invoke(run, "umount")
 
         assert exit_code == 1
-        assert "nbkp disks setup-auth -c ." in output
+        assert "nbkp hosts setup -c ." in output
 
     def test_failure_suggests_troubleshoot(self) -> None:
         run = _mounted_drive(unmount=completed(1, stderr="target is busy"))

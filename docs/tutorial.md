@@ -592,13 +592,13 @@ artifact — no sudoers. More:
 them **on the Pi**:
 
 ```bash
-nbkp disks setup-auth
+nbkp hosts setup
 ```
 
 Or let a script do them. Read it first:
 
 ```bash
-nbkp disks setup-auth --script > nbkp-setup.sh
+nbkp hosts setup-script > nbkp-setup.sh
 less nbkp-setup.sh
 scp nbkp-setup.sh ubuntu@10.0.0.42:
 ssh -t ubuntu@10.0.0.42 sudo sh nbkp-setup.sh
