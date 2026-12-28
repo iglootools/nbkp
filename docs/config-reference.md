@@ -536,6 +536,7 @@ without one sees public repositories only, and may make 60 requests an hour.
 | `type` | `"rclone"` | **required** | Any storage that rclone supports |
 | `credential-id` | string | `null` | Id that the password of rclone's configuration has in the `credential-provider`. Without it, rclone must be able to open its configuration by itself |
 | `remote` | string | **required** | Name of the remote, as `rclone listremotes` shows it, without `:` |
+| `gateway` | `"megacmd"` | `null` | The program that rclone goes through to reach the storage, when there is one: `megacmd`, whose WebDAV server gives access to MEGA. Without it, rclone reaches the storage directly |
 
 ```yaml
 services:
@@ -550,6 +551,24 @@ services:
 
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
+
+**Set `gateway` when another program stands between rclone and the storage.** rclone
+then only sees that program, which can answer while the storage itself is out of
+reach. With `gateway: megacmd`, for a remote on the WebDAV server of
+[MEGAcmd](https://github.com/meganz/MEGAcmd):
+
+- When MEGAcmd does not answer, or MEGA cannot be reached, the sync is skipped, like one
+  whose drive is absent.
+- When the remote's folder does not exist or is not served, that is an error, found
+  before anything runs. Without `gateway`, nbkp takes a folder that does not exist for
+  one that the first sync will create.
+
+Set it too on a remote that is an alias of such a remote.
+
+**MEGAcmd can run anywhere that the host of the sync can reach:** on that host, in a
+container or on another machine. nbkp does not start it. When it is on another machine,
+nbkp cannot tell whether that one reaches MEGA: if not, the sync fails instead of being
+skipped.
 
 ---
 

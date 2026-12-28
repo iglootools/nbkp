@@ -3,11 +3,13 @@
 import socket
 import subprocess
 import time
-from collections.abc import Callable, Iterator
-from contextlib import suppress
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager, suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from threading import Thread
+from typing import override
+from urllib.parse import urlsplit
 
 import pytest
 from pydantic import SecretStr
@@ -64,6 +66,7 @@ def _config(
     *,
     password: bool = True,
     snapshots: bool = False,
+    gateway: bool = False,
 ) -> Config:
     return Config(
         volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
@@ -73,6 +76,7 @@ def _config(
                 type="rclone",
                 remote="cloud",
                 credential_id="p" if password else None,
+                gateway="megacmd" if gateway else None,
             ),
         },
         sync_endpoints={
@@ -330,6 +334,8 @@ def _check(
     sync: RcloneSyncConfig,
     password: str | None = PASSWORD,
     mega: MegaReachability | None = None,
+    *,
+    gateway: bool = False,
     **variables: str,
 ) -> ServiceAnswer:
     def run(
@@ -351,7 +357,7 @@ def _check(
 
     return check_service(
         sync,
-        _config(tmp_path, sync, password=password is not None),
+        _config(tmp_path, sync, password=password is not None, gateway=gateway),
         {},
         credential_fn=lambda _: SecretStr(password or ""),
         run=run,
@@ -439,15 +445,21 @@ def test_a_failed_mega_sign_in_is_no_answer_when_offline(tmp_path: Path) -> None
     assert answer.state is ServiceState.NO_ANSWER
 
 
+@contextmanager
+def _serving(handler: type[BaseHTTPRequestHandler]) -> Generator[str]:
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
+        thread.join()
+
+
 @pytest.fixture
 def mega_online() -> Iterator[MegaReachability]:
     """Return a stand-in for MEGA, which answers."""
-    with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
-        thread = Thread(target=server.serve_forever)
-        thread.start()
-        yield MegaReachability(f"http://127.0.0.1:{server.server_port}/cs")
-        server.shutdown()
-        thread.join()
+    with _serving(BaseHTTPRequestHandler) as address:
+        yield MegaReachability(f"{address}/cs")
 
 
 @pytest.mark.usefixtures("mega_remote")
@@ -458,3 +470,115 @@ def test_a_failed_mega_sign_in_is_a_refusal_when_online(
     answer = _check(tmp_path, _EXPORT, None, mega_online, HTTPS_PROXY=_NO_WAY_OUT)
     assert answer.state is ServiceState.REFUSED
     assert "couldn't login" in answer.detail
+
+
+class _FakeMegacmd(BaseHTTPRequestHandler):
+    """Answers as MEGAcmd's WebDAV server, which serves ``/handle/photos`` only."""
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Say nothing."""
+
+    def do_PROPFIND(self) -> None:  # noqa: DC04 -- called by its name
+        # Asked as a proxy, it gets the whole address.
+        match urlsplit(self.path).path.strip("/").split("/"):
+            case ["handle", "photos"]:
+                self._answer(207, _EMPTY_FOLDER)
+            case ["handle", *_]:
+                self._answer(404)
+            case _:
+                self._answer(403)
+
+    def _answer(self, status: int, body: str = "") -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/xml")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+_EMPTY_FOLDER = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:"><d:response><d:href>/handle/photos/</d:href><d:propstat>
+<d:status>HTTP/1.1 200 OK</d:status>
+<d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+</d:propstat></d:response></d:multistatus>"""
+
+
+@pytest.fixture
+def megacmd() -> Iterator[str]:
+    """Return the address of a stand-in for MEGAcmd's WebDAV server."""
+    with _serving(_FakeMegacmd) as address:
+        yield address
+
+
+_WHOLE_REMOTE = _EXPORT.model_copy(update={"path": ""})
+
+
+@pytest.mark.parametrize(
+    ("folder", "sync", "expected"),
+    [
+        ("handle/photos", _WHOLE_REMOTE, ServiceState.READY),
+        ("handle/photos", _EXPORT, ServiceState.READY),
+        ("handle/photos", _IMPORT, RefusalKind.OTHER),
+        ("handle/renamed", _WHOLE_REMOTE, RefusalKind.GATEWAY_FOLDER_MISSING),
+        ("handle/renamed", _EXPORT, RefusalKind.GATEWAY_FOLDER_MISSING),
+        ("handle/renamed", _IMPORT, RefusalKind.GATEWAY_FOLDER_MISSING),
+        ("unserved/photos", _WHOLE_REMOTE, RefusalKind.GATEWAY_FOLDER_NOT_SERVED),
+    ],
+)
+def test_a_gateway_tells_what_it_serves(
+    tmp_path: Path,
+    megacmd: str,
+    mega_online: MegaReachability,
+    *,
+    folder: str,
+    sync: RcloneSyncConfig,
+    expected: ServiceState | RefusalKind,
+) -> None:
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = webdav\nurl = {megacmd}/{folder}\nvendor = other\n",
+    )
+    answer = _check(tmp_path, sync, None, mega_online, gateway=True)
+    assert (
+        answer.refusal if answer.state is ServiceState.REFUSED else answer.state
+    ) is expected
+
+
+@pytest.mark.parametrize("gateway", [True, False])
+def test_a_gateway_that_answers_without_mega_is_no_answer(
+    tmp_path: Path,
+    megacmd: str,
+    *,
+    gateway: bool,
+) -> None:
+    """Offline, MEGAcmd still lists the folders, and only fails to read files."""
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = webdav\nurl = {megacmd}/handle/photos\nvendor = other\n",
+    )
+    answer = _check(
+        tmp_path,
+        _WHOLE_REMOTE,
+        None,
+        MegaReachability("http://127.0.0.1:1"),
+        gateway=gateway,
+    )
+    assert answer.state is (ServiceState.NO_ANSWER if gateway else ServiceState.READY)
+
+
+def test_a_gateway_on_another_host_may_reach_mega_when_this_one_does_not(
+    tmp_path: Path,
+    megacmd: str,
+) -> None:
+    (tmp_path / "rclone.conf").write_text(
+        "[cloud]\ntype = webdav\nvendor = other\n"
+        "url = http://nas.invalid/handle/photos\n",
+    )
+    answer = _check(
+        tmp_path,
+        _WHOLE_REMOTE,
+        None,
+        MegaReachability("http://127.0.0.1:1"),
+        gateway=True,
+        HTTP_PROXY=megacmd,
+    )
+    assert answer.state is ServiceState.READY

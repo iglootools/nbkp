@@ -335,7 +335,8 @@ def _service_address(service: GithubService | RcloneService | DatabaseService) -
         case GithubService():
             return service.url
         case RcloneService():
-            return f"{service.remote}:"
+            through = f" through {service.gateway}" if service.gateway else ""
+            return f"{service.remote}:{through}"
         case DatabaseService():
             return service.address
 

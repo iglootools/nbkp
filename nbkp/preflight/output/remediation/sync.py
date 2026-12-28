@@ -39,6 +39,7 @@ from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
@@ -284,9 +285,9 @@ def _rclone_refused_fix(
         volume = host_volume(sync, ctx.config)
         return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
 
+    remote = ctx.config.service_of(sync, RcloneService).remote
     match kind:
         case RefusalKind.REMOTE_MISSING:
-            remote = ctx.config.service_of(sync, RcloneService).remote
             return [
                 format_line(
                     FIX,
@@ -298,8 +299,44 @@ def _rclone_refused_fix(
                 on_host("rclone", "listremotes"),
                 on_host("rclone", "config"),
             ]
+        case RefusalKind.GATEWAY_FOLDER_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "MEGAcmd has no folder at the address of the remote ",
+                    remote,
+                    ": it was renamed, moved or deleted. See what MEGAcmd serves, on"
+                    " the machine where it runs:",
+                ),
+                format_command("mega-webdav"),
+                *_new_address_fix(remote, on_host),
+            ]
+        case RefusalKind.GATEWAY_FOLDER_NOT_SERVED:
+            return [
+                format_line(
+                    FIX,
+                    "MEGAcmd runs, but does not serve the folder of the remote ",
+                    remote,
+                    ". On the machine where it runs, see what it serves, and serve that"
+                    " folder again:",
+                ),
+                format_command("mega-webdav"),
+                format_command("mega-webdav <folder>"),
+                *_new_address_fix(remote, on_host),
+            ]
         case RefusalKind.OTHER:
             return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
+
+
+def _new_address_fix(remote: str, on_host: Callable[..., Padding]) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "Then give the address it prints to the remote, where the sync runs."
+            " If that is an alias, change the remote it stands for instead:",
+        ),
+        on_host("rclone", "config", "update", remote, "url=<address>"),
+    ]
 
 
 def _rclone_other_refusal_fix(
@@ -360,11 +397,22 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 else [on_host(sync, curl)]
             )
         case RcloneSyncConfig():
-            checks = [on_host(sync, _list_remote_command(sync, ctx))]
+            checks = [
+                on_host(sync, _list_remote_command(sync, ctx)),
+                *(
+                    [on_host(sync, reach_command())]
+                    if ctx.config.service_of(sync, RcloneService).gateway is not None
+                    else []
+                ),
+            ]
         case DatabaseSyncConfig():
             checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:
             return []
+    gateway = (
+        isinstance(sync, RcloneSyncConfig)
+        and ctx.config.service_of(sync, RcloneService).gateway is not None
+    )
     return [
         format_line(
             FIX,
@@ -372,4 +420,16 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             " once that answers. Otherwise, see why it does not:",
         ),
         *map(format_command, checks),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "On the machine where MEGAcmd runs, see what it serves. This also"
+                    " starts it if it is not running:",
+                ),
+                format_command("mega-webdav"),
+            ]
+            if gateway
+            else []
+        ),
     ]

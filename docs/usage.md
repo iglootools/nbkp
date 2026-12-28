@@ -686,6 +686,10 @@ password that opens it. On the host that holds the sync's endpoint:
 3. Store the same password for nbkp, on the machine that runs nbkp:
    `keyring set nbkp rclone-config`.
 
+If rclone reaches MEGA through MEGAcmd's WebDAV server, add `gateway: megacmd`
+to the service, so that nbkp notices when MEGA is out of reach
+([why](config-reference.md#servicesslug--rclone)).
+
 ### Databases
 
 Give nbkp a user of its own, which can read everything and change nothing.

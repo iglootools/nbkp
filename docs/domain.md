@@ -165,6 +165,10 @@ A service has no sentinel. Preflight asks it instead: a service that does not
 answer makes its syncs inactive, and one that refuses access is broken (see
 [Inactive vs Broken](#inactive-vs-broken)).
 
+A service may be reached through a **gateway**, a program that stands between
+the sync's tool and the storage, such as MEGAcmd. It can run on the host of the
+sync or on another one. A server that holds the data itself is not one.
+
 ### Sync
 
 *A one-way transfer* from a source sync endpoint to a destination sync endpoint,

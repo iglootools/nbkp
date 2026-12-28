@@ -23,6 +23,10 @@ class RefusalKind(StrEnum):
     """Only what the service said tells."""
     REMOTE_MISSING = auto()
     """rclone's configuration has no remote of that name."""
+    GATEWAY_FOLDER_MISSING = auto()
+    """The gateway has no folder at the address of the remote, such as a renamed one."""
+    GATEWAY_FOLDER_NOT_SERVED = auto()
+    """The gateway runs, but does not give access to that folder."""
 
 
 @dataclass(frozen=True)

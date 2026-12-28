@@ -1846,33 +1846,70 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   file in `RCLONE_CONFIG_PASS`, and rclone never prompts
   (`--ask-password=false`). rclone writes refreshed sign-ins back to that file,
   so nbkp could not hold them itself.
+
 - **An unencrypted file is refused** when there is a `credential-id`, as rclone
   ignores a password it does not need. `check.sh` looks for the marker in the
   file, since `rclone config encryption check` only exists from version 1.69.
+
 - **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
   keeps an import from deleting them. The options that could undo it, such as
   `--delete-excluded` or `--include`, are refused when the config is loaded.
+
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
+
 - **An export of a `source-subdir` fails when that is missing or empty.** The
   sentinel only proves that the endpoint is there. A part of it that was moved
   away would otherwise delete the copy.
+
 - **An import lists its folder first** and fails when that is empty. On most
   cloud storage a folder that does not exist looks like an empty one, and
   matching it would delete the whole copy.
+
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
+
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
   `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
   only an import needs it. The message also tells when the configuration has no
   such remote, which has a fix of its own (`RefusalKind`).
+
 - **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
   library drops the reason. So nbkp then asks for a page of MEGA, once a host
   and preflight. It does so with rclone, which is there anyway and goes through
   the same proxy as the sync.
+
+- **A gateway hides the storage behind it**, and nothing in rclone's
+  configuration says that a WebDAV address is MEGAcmd's. So the service says it
+  (`gateway: megacmd`), and `check_service` reads the answers accordingly:
+
+  | What MEGAcmd answers | Without `gateway` | With it |
+  |---|---|---|
+  | Nothing, as it is not running | skipped | skipped |
+  | The folder, while MEGA is out of reach: it lists what it remembers, and only fails to read files | ready | skipped, after asking MEGA as above, if MEGAcmd is on the same host |
+  | 404, as the folder was renamed | ready for an export, which would create it | refused (`GATEWAY_FOLDER_MISSING`) |
+  | 403, as the folder is not served | refused, without a specific fix | refused (`GATEWAY_FOLDER_NOT_SERVED`) |
+
+  - **Only the remote's own folder has to exist**, not the `path` of an export,
+    which rclone creates. So a 404 is followed by a second question, about the
+    remote alone.
+  - **What one host reaches says nothing of a gateway on another.** So when MEGA
+    does not answer, nbkp looks at the address that rclone asked
+    (`--dump=headers`, which sees through aliases). Unless it is a loopback one,
+    the sync goes ahead, and fails if MEGA is out of reach there too. The other
+    way around, a host without internet would never back up. A tunnel to another
+    machine looks like the host itself.
+  - **MEGAcmd has no harmless question that reaches MEGA.** It answers listings
+    from memory. While MEGA is out of reach, a request to create a folder gets
+    no answer, and MEGAcmd still creates the folder once MEGA is back, when nbkp
+    is no longer there to delete it.
+  - **A proxy set in MEGAcmd only** (`mega-proxy`) is unknown to rclone. On a
+    network without another way out, nbkp then finds MEGA out of reach. Set
+    `HTTPS_PROXY` for nbkp too.
+
 - **Generated scripts** do not support rclone syncs yet.
 
 ### Database Syncs

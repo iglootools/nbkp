@@ -49,6 +49,12 @@ _MEGA_SIGN_IN_FAILED = "couldn't login"
 
 _REMOTE_MISSING = "didn't find section in config file"
 
+# What MEGAcmd says of a folder it does not serve.
+_FORBIDDEN = "403 Forbidden"
+
+# Whom rclone asked, whatever aliases its configuration goes through to get there.
+_ASKED_THIS_HOST = re.compile(r"^Host: (127\.|localhost\b|\[::1\])", re.MULTILINE)
+
 # "2026/12/24 13:05:40 NOTICE: ", without the level before version 1.70 or so.
 _LOG_PREFIX = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ([A-Z]+ *: )?")
 
@@ -177,13 +183,15 @@ def check_service(
         else None
     )
     volume = host_volume(sync, config)
-    try:
-        result = run(
+
+    def list_folder(path: str, *options: str) -> subprocess.CompletedProcess[str]:
+        return run(
             script_command(
                 _PACKAGE,
                 "check.sh",
                 "yes" if password is not None else "no",
-                remote_path(sync, config),
+                path,
+                *options,
             ),
             volume,
             resolved_endpoints,
@@ -192,30 +200,62 @@ def check_service(
             ),
             idempotent=True,
         )
-        # An export creates its folder.
-        if result.returncode == 0 or (
-            result.returncode == _NOT_FOUND_EXIT_CODE and sync.source is not None
-        ):
-            return SERVICE_READY
-        elif NO_ANSWER.search(result.stdout) or (
-            _MEGA_SIGN_IN_FAILED in result.stdout
-            and not (mega or MegaReachability()).answers(
-                volume,
-                resolved_endpoints,
-                run,
-            )
-        ):
-            return ServiceAnswer(ServiceState.NO_ANSWER)
-        else:
-            return _refusal(result.stdout)
+
+    def mega_answers() -> bool:
+        return (mega or MegaReachability()).answers(volume, resolved_endpoints, run)
+
+    try:
+        return _ask(sync, _service(sync, config), list_folder, mega_answers)
     except ssh_connection_errors():
         return ServiceAnswer(ServiceState.NO_ANSWER)
 
 
-def _refusal(output: str) -> ServiceAnswer:
+def _ask(
+    sync: RcloneSyncConfig,
+    service: RcloneService,
+    list_folder: Callable[..., subprocess.CompletedProcess[str]],
+    mega_answers: Callable[[], bool],
+) -> ServiceAnswer:
+    listed = list_folder(f"{service.remote}:{sync.path}")
+    not_found = listed.returncode == _NOT_FOUND_EXIT_CODE
+    if service.gateway is not None and not_found:
+        # An export creates the folder of its path, but not the one the remote is.
+        root = list_folder(f"{service.remote}:") if sync.path else listed
+        if root.returncode == _NOT_FOUND_EXIT_CODE:
+            return _refusal(root.stdout, RefusalKind.GATEWAY_FOLDER_MISSING)
+    if listed.returncode == 0 or (not_found and sync.source is not None):
+        # Offline, the gateway still lists what it remembers. What this host reaches
+        # tells nothing of a gateway on another one.
+        offline = (
+            service.gateway is not None
+            and not mega_answers()
+            and _ASKED_THIS_HOST.search(
+                list_folder(f"{service.remote}:", "--dump=headers").stdout,
+            )
+            is not None
+        )
+        return ServiceAnswer(ServiceState.NO_ANSWER) if offline else SERVICE_READY
+    elif NO_ANSWER.search(listed.stdout) or (
+        _MEGA_SIGN_IN_FAILED in listed.stdout and not mega_answers()
+    ):
+        return ServiceAnswer(ServiceState.NO_ANSWER)
+    else:
+        return _refusal(listed.stdout, _refusal_kind(listed.stdout, service))
+
+
+def _refusal_kind(output: str, service: RcloneService) -> RefusalKind:
+    if _REMOTE_MISSING in output:
+        return RefusalKind.REMOTE_MISSING
+    elif service.gateway is not None and _FORBIDDEN in output:
+        return RefusalKind.GATEWAY_FOLDER_NOT_SERVED
+    else:
+        return RefusalKind.OTHER
+
+
+def _refusal(output: str, kind: RefusalKind) -> ServiceAnswer:
     lines = output.strip().splitlines()
     return ServiceAnswer(
         ServiceState.REFUSED,
         _LOG_PREFIX.sub("", lines[-1]) if lines else "",
-        RefusalKind.REMOTE_MISSING if _REMOTE_MISSING in output else RefusalKind.OTHER,
+        kind,
     )

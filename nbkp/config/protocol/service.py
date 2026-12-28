@@ -91,6 +91,14 @@ class RcloneService(BaseService):
         pattern=r"^[\w.+@]([\w.+@ -]*[\w.+@-])?$",
         description="Name of the remote, as `rclone listremotes` shows it, without `:`",
     )
+    gateway: Literal["megacmd"] | None = Field(
+        default=None,
+        description=(
+            "The program that rclone goes through to reach the storage, when there is"
+            " one: `megacmd`, whose WebDAV server gives access to MEGA. Without it,"
+            " rclone reaches the storage directly"
+        ),
+    )
     credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,

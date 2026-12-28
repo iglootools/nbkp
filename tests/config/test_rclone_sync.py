@@ -64,6 +64,14 @@ def test_it_does_not_do_both_or_neither(sync: dict[str, Any]) -> None:
     assert "'s0'" in message
 
 
+def test_a_gateway_is_one_that_nbkp_knows() -> None:
+    raw = _raw({"source": "in"})
+    raw["services"]["b2"]["gateway"] = "megacmd"
+    Config.model_validate(raw)
+    raw["services"]["b2"]["gateway"] = "other"
+    assert _problem(raw)[0] == "literal_error"
+
+
 def test_the_path_must_be_given() -> None:
     """An export deletes what is in its way: the root must be asked for."""
     raw = _raw({"source": "in"})
