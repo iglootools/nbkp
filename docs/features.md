@@ -453,7 +453,8 @@ filesystem capabilities match the configured snapshot mode.
   syncs that need it
 - **Services that syncs depend on**: checks that a git server, GitHub, cloud
   storage or a database server answers, or runs a command of yours for a command
-  sync (`available-when`), and skips the sync when it does not
+  sync (`available-when`), and skips the sync when it does not. It asks again
+  just before each sync, in case the connection is lost during a run
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **ZFS readiness**: a mounted dataset at `staging/`, the link to its snapshots,

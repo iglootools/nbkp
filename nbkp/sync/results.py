@@ -258,6 +258,8 @@ class SyncResult(BaseModel):
     """For a ``CREDENTIAL`` failure, the id of the credential."""
     preflight_errors: tuple[SyncErrorKind, ...] = ()
     """For a skipped sync, its preflight errors (cascade pointers included)."""
+    service_refusal: str = ""
+    """For a sync skipped because its service refused, what the service said."""
     snapshot_path: str | None = None
     pruned_paths: tuple[str, ...] | None = None
     warnings: tuple[SyncWarning, ...] = ()
@@ -357,14 +359,20 @@ class SyncResult(BaseModel):
         dry_run: bool,
         failure: SyncFailureKind,
         preflight_errors: tuple[SyncErrorKind, ...],
+        service_refusal: str = "",
     ) -> SyncResult:
-        """Return the result of a sync that *preflight_errors* kept from running."""
+        """
+        Return the result of a sync that *preflight_errors* kept from running.
+
+        *service_refusal* is what its service said, when that refused.
+        """
         return SyncResult(
             sync_slug=slug,
             outcome=SyncOutcome.SKIPPED,
             dry_run=dry_run,
             failure=failure,
             preflight_errors=preflight_errors,
+            service_refusal=service_refusal,
         )
 
     @staticmethod

@@ -152,6 +152,16 @@ class SyncStatus(BaseModel):
     refusal_kind: RefusalKind = RefusalKind.OTHER
     """Why it refused, when nbkp can tell."""
 
+    def with_answer(self, answer: ServiceAnswer) -> SyncStatus:
+        """Return a copy of an active sync's status with what its service says since."""
+        return self.model_copy(
+            update={
+                "errors": [*self.errors, *_ERRORS_OF_STATE[answer.state]],
+                "service_refusal": answer.detail,
+                "refusal_kind": answer.refusal,
+            },
+        )
+
     @property
     def destination_zfs_dataset(self) -> str | None:
         """Return the ZFS dataset the destination snapshots, if preflight read it."""

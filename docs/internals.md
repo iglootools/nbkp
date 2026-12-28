@@ -1711,6 +1711,21 @@ so these probes could theoretically always run. However, always-probing would
 add 2–5 extra SSH calls per non-snapshot endpoint, which adds up across configs
 with many endpoints.
 
+##### Asking a service again before its sync
+
+Preflight asks every service before the first sync. In a run of many syncs, the
+network can be gone hours later, and each sync left would then fail after its
+own timeouts. So the runner asks the service again just before the sync
+(`sync/orchestration.py`), with the same check:
+
+- **No answer** skips the sync, as in preflight. The sync that was running when
+  the connection dropped still fails.
+- **A refusal** skips it too, and fails the run at the end. The result carries
+  what the service said (`service_refusal`), as preflight did not show it.
+
+The answer about MEGA is not kept here, unlike in preflight: it would hide the
+change that this looks for.
+
 ##### Why not always-probe
 
 Consolidating all conditional logic in the error interpretation layer was
@@ -1875,7 +1890,8 @@ the user nbkp runs as there, without a shell.
   says nothing about the host's other syncs. rsync is not required on a host
   whose enabled syncs all run commands.
 - **Availability.** `available-when` runs last in preflight, and only for an
-  enabled sync whose endpoints are active and whose programs are there.
+  enabled sync whose endpoints are active and whose programs are there. It runs
+  [again just before the sync](#asking-a-service-again-before-its-sync).
   - A check that fails, takes over 30 seconds, or loses its connection gives the
     sync `SERVICE_UNAVAILABLE`, an inactive error. An exit code cannot tell
     “unreachable” from “refused”, which is why the documentation asks for a

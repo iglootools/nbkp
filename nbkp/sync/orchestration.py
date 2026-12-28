@@ -2,7 +2,8 @@
 Sync orchestration: run every selected sync in dependency order.
 
 Decides, per sync, whether to run it, skip it (inactive or broken at
-preflight) or cancel it (an upstream did not succeed), and delegates the run
+preflight, or its service is by now) or cancel it (an upstream did not succeed), and
+delegates the run
 itself to the sync's snapshot mode (:mod:`.modes`), which carries out the sync's
 plan: every step on a real run, only each step's read-only preview on a dry run.
 """
@@ -12,7 +13,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from nbkp.config import Config, SyncSlug, sync_predecessors
-from nbkp.credentials import CredentialFn, no_credential_fn
+from nbkp.credentials import (
+    CredentialError,
+    CredentialFn,
+    no_credential_fn,
+)
 from nbkp.ordering.graph import sort_syncs
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind, SyncStatus
@@ -26,6 +31,7 @@ from nbkp.sync.results import (
     SyncFailureKind,
     SyncResult,
 )
+from nbkp.syncengine.engines import check_service, has_service_check
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
 
@@ -107,17 +113,42 @@ def _execute_or_skip(
     cancellation = _cancellation(status.slug, upstreams, results, dry_run=dry_run)
     if cancellation is not None:
         return cancellation
-    elif status.active:
-        return _attempt(status, plans[status.slug], ctx, dry_run=dry_run)
+    current = _with_service_asked_again(status, ctx) if status.active else status
+    if current.active:
+        return _attempt(current, plans[current.slug], ctx, dry_run=dry_run)
     else:
-        # With cascade errors, status.errors is self-describing: sync-level
+        # With cascade errors, the errors are self-describing: sync-level
         # errors plus pointers to the inactive lower layers.
         return SyncResult.skipped(
-            status.slug,
+            current.slug,
             dry_run=dry_run,
-            failure=_skip_kind(status),
-            preflight_errors=tuple(status.errors),
+            failure=_skip_kind(current),
+            preflight_errors=tuple(current.errors),
+            service_refusal=current.service_refusal,
         )
+
+
+def _with_service_asked_again(status: SyncStatus, ctx: RunContext) -> SyncStatus:
+    """
+    Return *status* with what the sync's service answers now.
+
+    Preflight asked before the first sync, which may be hours ago (docs/internals.md,
+    "Asking a service again before its sync").
+    """
+    if not has_service_check(status.config):
+        return status
+    try:
+        answer = check_service(
+            status.config,
+            ctx.config,
+            ctx.resolved_endpoints,
+            credential_fn=ctx.credential_fn,
+            run=ctx.run_command,
+        )
+    except CredentialError:
+        # The sync needs it too, and reports it.
+        return status
+    return status.with_answer(answer)
 
 
 def _attempt(
