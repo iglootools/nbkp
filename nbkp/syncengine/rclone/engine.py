@@ -5,7 +5,13 @@ import re
 import subprocess
 from collections.abc import Callable
 
-from nbkp.config import Config, RcloneService, RcloneSyncConfig
+from nbkp.config import (
+    Config,
+    RcloneService,
+    RcloneSyncConfig,
+    system_files_anywhere,
+    system_files_at_root,
+)
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -66,12 +72,30 @@ def _directory(sync: RcloneSyncConfig, config: Config, dest_suffix: str | None) 
     return resolve_destination_path(sync.destination, config, dest_suffix)
 
 
-def _options(sync: RcloneSyncConfig, *, dry_run: bool) -> list[str]:
+def _exclude(name: str) -> str:
+    """Return the rule for *name*: rules match files, so a directory's has a ``**``."""
+    return f"- {name}**" if name.endswith("/") else f"- {name}"
+
+
+def _own_filters(sync: RcloneSyncConfig, config: Config) -> list[str]:
+    """Return the rules for what is not the user's: sentinels, and system files."""
+    is_whole_volume = sync.source_subdir is None and all(
+        endpoint.subdir is None for endpoint in config.endpoints_of(sync)
+    )
+    at_root = system_files_at_root(sync.system_filters) if is_whole_volume else []
+    return [
+        _KEEP_SENTINELS,
+        *(_exclude(f"/{name}") for name in at_root),
+        *(_exclude(name) for name in system_files_anywhere(sync.system_filters)),
+    ]
+
+
+def _options(sync: RcloneSyncConfig, config: Config, *, dry_run: bool) -> list[str]:
     return [
         *_PROGRESS_OPTIONS,
         *([] if _OTHER_SYMLINK_OPTIONS & {*sync.options} else [_KEEP_SYMLINKS]),
         # First, as the first rule that matches wins.
-        *(f"--filter={rule}" for rule in (_KEEP_SENTINELS, *sync.filters)),
+        *(f"--filter={rule}" for rule in (*_own_filters(sync, config), *sync.filters)),
         *sync.options,
         *(["--dry-run"] if dry_run else []),
     ]
@@ -134,7 +158,7 @@ def transfer(
             _directory(sync, config, dest_suffix),
             sync.source_subdir or "",
             remote_path(sync, config),
-            *_options(sync, dry_run=dry_run),
+            *_options(sync, config, dry_run=dry_run),
         ),
         host_volume(sync, config),
         on_output=on_output,

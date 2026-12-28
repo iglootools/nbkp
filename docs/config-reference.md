@@ -614,6 +614,7 @@ handles `vanished-files` and the other rsync exits the same way.
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `rsync-options` | object | see below | Rsync flag configuration |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | Rsync filter rules (see below) |
 | `filter-file` | string | `null` | Path to external rsync filter file |
 
@@ -627,7 +628,7 @@ Each destination endpoint can only be used by one sync (no two syncs may share t
 |---|---|---|---|
 | `compress` | boolean | `false` | Enable rsync `--compress` |
 | `checksum` | boolean | `false` | Enable rsync `--checksum` |
-| `default-options-override` | list of strings | `null` | Replace the default rsync flags; the sentinel filters (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`) are always kept |
+| `default-options-override` | list of strings | `null` | Replace the default rsync flags; the sentinel filters (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`), and those of `system-filters`, are always kept |
 | `extra-options` | list of strings | `[]` | Additional flags appended after defaults |
 | `vanished-files` | `"fail"` \| `"warn"` | `"fail"` | What the sync does when files vanish from the source between rsync's scan and their transfer (rsync exit code 24). `fail`: the sync fails, and a new hard-link snapshot is discarded. `warn`: the sync succeeds with a `vanished-files` warning, its snapshot is kept and `latest` moves to it. Choose `warn` for a source in use while it is backed up, such as a home directory, where files often disappear mid-run |
 
@@ -690,13 +691,46 @@ tilde-expanded (they are relative filenames resolved by rsync per-directory).
 Each structured rule is a mapping with exactly one key: `{include: "*.jpg", exclude:
 "*"}` is rejected rather than read as one of its rules. Write two list items instead.
 
-Filters are applied in order as `--filter=RULE` arguments. When `filter-file` is also
-set, inline filters are applied first.
+Filters are applied in order as `--filter=RULE` arguments, and the first rule that
+matches a file wins. nbkp's own come first: those for its sentinels, then those for
+[system files](#system-files). Yours are added to them, the inline ones before those of
+`filter-file`.
 
 A rule that clears the ones before it, `!` or `clear`, is rejected: it would also clear
 those that keep rsync from deleting the `.nbkp-*` files, and later syncs would be
 skipped. nbkp does not look inside the files that `filter-file` and `merge` name, so do
 not write one there. In a `dir-merge` file it does no harm.
+
+#### System files
+
+Rsync and rclone syncs leave out what macOS, Linux and Windows keep on a drive for
+themselves. Every preset applies by default, as a drive may have been in any computer.
+`system-filters` chooses which do:
+
+```yaml
+system-filters: [macos]   # only what macOS makes
+system-filters: []        # copy everything
+```
+
+A name that ends in `/` is a directory.
+
+| Preset | Left out everywhere | Left out at the root of a volume |
+|---|---|---|
+| `macos` | `.DS_Store`, `._.DS_Store` | `.CacheDeleteDiscardedCaches/`, `.DocumentRevisions-V100/`, `.PKInstallSandboxManager*/`, `.Spotlight-V100/`, `.TemporaryItems/`, `.Trashes/`, `._.Trashes`, `.apdisk`, `.fseventsd/`, `.hotfiles.btree`, `Network Trash Folder/`, `Temporary Items/` |
+| `linux` | `.@__thumb/`, `.directory`, `.fuse_hidden*`, `.nfs????????????????????????`, `@eaDir/` | `#recycle/`, `#snapshot/`, `.Trash/`, `.Trash-*/`, `.snapshots/`, `.zfs/`, `@Recycle/`, `aquota.group`, `aquota.user`, `lost+found/` |
+| `windows` | `Thumbs.db`, `[Dd]esktop.ini`, `ehthumbs*.db` | `$RECYCLE.BIN/`, `System Volume Information/`, `hiberfil.sys`, `pagefile.sys`, `swapfile.sys` |
+
+- **The root of a volume** is that of a sync endpoint without `subdir`. Deeper, a folder
+  with one of those names is yours, and is copied.
+- **At a destination**, rsync leaves alone what is at the root of the volume, and
+  deletes what is left out everywhere, so that an older backup is cleaned up. rclone
+  deletes neither.
+- **They come before `filters`**, and the first rule that matches wins. So a rule of
+  yours cannot bring back one of these: take its preset out of `system-filters`.
+- **Two kinds of files are copied**, although such lists often have them. The `._*`
+  files that macOS makes on some drives hold tags and other data of your files.
+  Temporary files of applications, such as `*.tmp` or `*~`, may hold work that is
+  nowhere else. Leave them out with `filters` if you do not need them.
 
 ---
 
@@ -843,6 +877,7 @@ syncs:
 | `service` | string | **required** | Slug of the `services` entry to write to or read from |
 | `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The service gets what is in it, without its path, and `filters` start from it |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
 

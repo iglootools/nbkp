@@ -18,6 +18,7 @@ from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
+from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 VanishedFiles = Literal["fail", "warn"]
 """What a sync does when files vanish from its source while rsync transfers it."""
@@ -70,7 +71,8 @@ class RsyncOptions(ConfigModel):
         default=None,
         description=(
             "Replace the default rsync flags; the sentinel filters"
-            " (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`) are always kept"
+            " (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`), and those of"
+            " `system-filters`, are always kept"
         ),
     )
     extra_options: Annotated[
@@ -190,6 +192,7 @@ class RsyncSyncConfig(BaseSyncConfig):
         default_factory=RsyncOptions,
         description="Rsync flag configuration",
     )
+    system_filters: SystemFilters = Field(default_factory=every_preset)
     filters: list[str] = Field(
         default_factory=list,
         description="Rsync filter rules (see below)",

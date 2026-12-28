@@ -21,6 +21,7 @@ from nbkp.config.protocol import (
     PASSPHRASE_ENV_PREFIX,
     SLUG_RULE,
     SOURCE_PLACEHOLDER,
+    SYSTEM_FILES,
     ApfsMountConfig,
     BaseMountConfig,
     BaseSyncConfig,
@@ -63,6 +64,7 @@ from nbkp.config.protocol import (
     SyncEndpoint,
     SyncEndpointSlug,
     SyncSlug,
+    SystemFilesPreset,
     UdisksMountConfig,
     UmountPolicy,
     VeraCryptEncryptionConfig,
@@ -70,6 +72,7 @@ from nbkp.config.protocol import (
     Volume,
     VolumeSlug,
     container_location,
+    every_preset,
     image_location,
     image_of,
     is_full_uuid,
@@ -78,6 +81,8 @@ from nbkp.config.protocol import (
     passphrase_env_var,
     resolve_endpoint_path,
     sync_predecessors,
+    system_files_anywhere,
+    system_files_at_root,
 )
 from nbkp.config.xdg import resolve_xdg_dir
 
@@ -91,6 +96,7 @@ __all__ = [
     "SLUG_RULE",
     "SOURCE_PLACEHOLDER",
     "SYNCS_FILE",
+    "SYSTEM_FILES",
     "ApfsMountConfig",
     "BaseMountConfig",
     "BaseSyncConfig",
@@ -139,6 +145,7 @@ __all__ = [
     "SyncEndpointSlug",
     "SyncSlug",
     "SyncsFile",
+    "SystemFilesPreset",
     "UdisksMountConfig",
     "UmountPolicy",
     "VeraCryptEncryptionConfig",
@@ -146,6 +153,7 @@ __all__ = [
     "Volume",
     "VolumeSlug",
     "container_location",
+    "every_preset",
     "find_config_dir",
     "image_location",
     "image_of",
@@ -158,4 +166,6 @@ __all__ = [
     "resolve_endpoint_path",
     "resolve_xdg_dir",
     "sync_predecessors",
+    "system_files_anywhere",
+    "system_files_at_root",
 ]

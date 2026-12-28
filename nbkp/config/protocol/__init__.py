@@ -50,6 +50,13 @@ from nbkp.config.protocol.sync_endpoint import (
     SnapshotsConfig,
     SyncEndpoint,
 )
+from nbkp.config.protocol.system_files import (
+    SYSTEM_FILES,
+    SystemFilesPreset,
+    every_preset,
+    system_files_anywhere,
+    system_files_at_root,
+)
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     BaseMountConfig,
@@ -84,6 +91,7 @@ __all__ = [
     "PASSPHRASE_ENV_PREFIX",
     "SLUG_RULE",
     "SOURCE_PLACEHOLDER",
+    "SYSTEM_FILES",
     "ApfsMountConfig",
     "BaseMountConfig",
     "BaseSyncConfig",
@@ -126,6 +134,7 @@ __all__ = [
     "SyncEndpoint",
     "SyncEndpointSlug",
     "SyncSlug",
+    "SystemFilesPreset",
     "UdisksMountConfig",
     "UmountPolicy",
     "VeraCryptEncryptionConfig",
@@ -133,6 +142,7 @@ __all__ = [
     "Volume",
     "VolumeSlug",
     "container_location",
+    "every_preset",
     "image_location",
     "image_of",
     "is_full_uuid",
@@ -141,4 +151,6 @@ __all__ = [
     "passphrase_env_var",
     "resolve_endpoint_path",
     "sync_predecessors",
+    "system_files_anywhere",
+    "system_files_at_root",
 ]

@@ -1,5 +1,6 @@
 """Integration tests: local-to-local sync (no Docker needed)."""
 
+import re
 from pathlib import Path
 
 from nbkp.config import (
@@ -8,6 +9,9 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    every_preset,
+    system_files_anywhere,
+    system_files_at_root,
 )
 from nbkp.syncengine.rsync.command import run_rsync
 
@@ -168,3 +172,47 @@ class TestLocalToLocal:
 
         assert result.returncode == 0
         assert (dst / "img.jpg").read_text() == "jpeg-data"
+
+    def test_system_files_stay_on_the_drive_they_are_on(self, tmp_path: Path) -> None:
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        patterns = system_files_at_root(every_preset())
+        for pattern in patterns:
+            _write(_path(src, pattern), "source")
+            _write(_path(dst, pattern), "destination")
+        # As on a Mac, where nobody can read it.
+        (src / ".Trashes").chmod(0o000)
+        (src / "photos" / ".Trashes").mkdir(parents=True)
+
+        sync, config = _make_local_config(str(src), str(dst))
+        result = run_rsync(sync, config, resolved_endpoints={})
+        (src / ".Trashes").chmod(0o700)
+
+        assert result.returncode == 0, result.stderr
+        for pattern in patterns:
+            assert _path(dst, pattern).read_text() == "destination"
+        assert (dst / "photos" / ".Trashes").is_dir()
+
+    def test_what_is_left_out_anywhere_keeps_no_directory(self, tmp_path: Path) -> None:
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        for pattern in system_files_anywhere(every_preset()):
+            _write(_path(src / "kept", pattern), "source")
+            _write(_path(dst / "gone", pattern), "destination")
+        (src / "kept" / "photo").touch()
+
+        sync, config = _make_local_config(str(src), str(dst))
+        result = run_rsync(sync, config, resolved_endpoints={})
+
+        assert result.returncode == 0, result.stderr
+        assert [p.name for p in (dst / "kept").iterdir()] == ["photo"]
+        assert not (dst / "gone").exists()
+
+
+def _path(directory: Path, pattern: str) -> Path:
+    """Return a file that *pattern* names, or one in the directory it names."""
+    name = re.sub(r"\[(.).*\]", r"\1", re.sub(r"[*?]", "0", pattern))
+    return directory / name / ("a file" if name.endswith("/") else "")
+
+
+def _write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")

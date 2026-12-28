@@ -89,6 +89,10 @@ rsync only.
   - **Rsync filters**: structured include/exclude rules, `merge`/`dir-merge`
     directives (per-directory filter files), raw rsync filter strings, and
     external filter files
+  - **System files left out by default**: `.DS_Store`, `Thumbs.db`, the Trash,
+    `lost+found` and the like, with a preset each for macOS, Linux and Windows
+    ([the whole list](config-reference.md#system-files)). Rclone syncs do the
+    same
 - **Git syncs**: mirror git repositories as bare ones (`type: git`), from a list
   of URLs or every repository below a directory, except in the folders you
   exclude

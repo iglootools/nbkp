@@ -1852,6 +1852,10 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
   keeps an import from deleting them. The options that could undo it, such as
   `--delete-excluded` or `--include`, are refused when the config is loaded.
+- **System files are left out** in the same way (`- .DS_Store`,
+  `- /.Trashes/**`, ...), the second kind when the endpoint is a whole volume.
+  Those already on the other side stay there, as rclone has no rule that only
+  hides a file.
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
@@ -2152,6 +2156,8 @@ does on their system.
 |---|---|
 | `rsync -a --delete --delete-excluded --partial-dir=.rsync-partial --safe-links ...` | Data sync with default flags |
 | `--filter=H .nbkp-*` / `--filter=P .nbkp-*` | Hide/protect sentinel files during transfer; always emitted, even with `default-options-override` |
+| `--filter=H /.Trashes/` / `--filter=P /.Trashes/`, ... | The same for the [system files](config-reference.md#system-files) at the root of a volume, when the source or the destination is a whole volume |
+| `--filter=H .DS_Store`, ... | Hide those that are anywhere. They are not protected: rsync could then not delete a directory that holds one |
 | `--compress`, `--checksum` | Optional per-sync flags |
 | `--link-dest=<prev-snapshot>` | Hard-link snapshots: reference previous snapshot for deduplication |
 | `-e ssh ...` | SSH transport for remote syncs |
