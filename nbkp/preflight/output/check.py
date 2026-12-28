@@ -11,6 +11,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SshEndpointSlug,
+    VolumeSlug,
 )
 from nbkp.config.output import (
     format_mount_summary,
@@ -364,7 +365,7 @@ def _build_ssh_endpoints_section(
 
 
 def _build_volumes_section(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     resolved_endpoints: ResolvedEndpoints,
     strictness: Strictness,
 ) -> list[RenderableType]:
@@ -463,7 +464,7 @@ def _build_orphan_warnings_section(
 
 def build_check_sections(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
@@ -486,7 +487,7 @@ def build_check_sections(
 
 def format_human_check(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
     *,

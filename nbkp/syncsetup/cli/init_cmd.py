@@ -67,8 +67,8 @@ def init_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output)
-    require_known_volumes(cfg, volume, output)
-    require_known_volumes(cfg, allow_system_disk, output)
+    names = require_known_volumes(cfg, volume, output)
+    on_system_disk = require_known_volumes(cfg, allow_system_disk, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -77,7 +77,7 @@ def init_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    slugs = volumes_to_init(cfg, volume)
+    slugs = volumes_to_init(cfg, names)
     with managed_mount_or_exit(
         # The drives of the others stay as they are.
         cfg.model_copy(update={"volumes": {s: cfg.volumes[s] for s in slugs}}),
@@ -93,7 +93,7 @@ def init_cmd(
             resolved,
             slugs,
             apply=apply,
-            system_disk=allow_system_disk or (),
+            system_disk=on_system_disk or (),
             run=runtime.run,
         )
         match output:

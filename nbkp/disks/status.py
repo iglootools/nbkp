@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from typing import Protocol
 
-from nbkp.config import Config, MountConfig, Volume
+from nbkp.config import Config, MountConfig, Volume, VolumeSlug
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.engines import engine_of
@@ -71,7 +71,7 @@ _UNKNOWN_STATE = MountObservation()
 class VolumeStatus:
     """The mount status of one volume, as ``disks status`` reports it."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     kind: VolumeStatusKind
     state: MountStatusData = _UNKNOWN_STATE
     """The observed state; all unknown unless ``kind`` is ``PROBED``."""
@@ -145,7 +145,7 @@ def probe_volume_status(
 def managed_volumes(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> list[Volume]:
     """Return the volumes ``probe_volume_statuses`` probes, in that order."""
     return [vol for _slug, vol, _mount in lifecycle_volumes(cfg, resolved, names)]
@@ -154,7 +154,7 @@ def managed_volumes(
 def probe_volume_statuses(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     *,
     run: VolumeCommandRunner,
     on_probe_start: ProbeStartFn | None = None,
@@ -210,7 +210,7 @@ def _unprobed_kind(
 def unprobed_volume_statuses(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> list[VolumeStatus]:
     """Volumes listed without a probe: unmanaged, or excluded by location."""
     kinds = {

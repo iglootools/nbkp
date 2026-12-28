@@ -10,6 +10,7 @@ from nbkp.config import (
     SshEndpointSlug,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.mountengine.errors import DeviceProbeError
@@ -52,7 +53,7 @@ def probe_drive[T](volume: Volume, probe: Callable[[], T]) -> T | ProbeProblem:
 def linux_drives(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> list[tuple[Volume, UdisksMountConfig]]:
     """Return the volumes that are a drive of a Linux host, not a disk image."""
     return [
@@ -65,7 +66,7 @@ def linux_drives(
 def linux_volumes(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> list[tuple[Volume, UdisksMountConfig]]:
     """Return the volumes that are a drive or a disk image of a Linux host."""
     return [

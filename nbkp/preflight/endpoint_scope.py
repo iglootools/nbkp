@@ -24,6 +24,7 @@ from nbkp.config import (
     RemoteVolume,
     SshEndpointSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.resolution import (
@@ -33,7 +34,7 @@ from nbkp.remote.resolution import (
 
 def standalone_candidates(
     config: Config,
-    needed_volumes: set[str],
+    needed_volumes: set[VolumeSlug],
     only_syncs: list[str] | None,
     exclude_locations: Collection[str],
 ) -> set[SshEndpointSlug]:
@@ -66,7 +67,7 @@ def standalone_endpoints(
 
 def _endpoints_of_volumes(
     config: Config,
-    volume_slugs: set[str],
+    volume_slugs: set[VolumeSlug],
 ) -> set[SshEndpointSlug]:
     candidates = {
         slug
@@ -90,9 +91,9 @@ def _with_proxy_hops(
 
 def volumes_by_ssh_endpoint(
     config: Config,
-    needed_volumes: set[str],
+    needed_volumes: set[VolumeSlug],
     resolved_endpoints: ResolvedEndpoints,
-) -> dict[SshEndpointSlug, list[str]]:
+) -> dict[SshEndpointSlug, list[VolumeSlug]]:
     """
     Group needed, reachable volume slugs by the SSH endpoint resolved for them.
 
@@ -111,7 +112,7 @@ def volumes_by_ssh_endpoint(
 
 def excluded_endpoints(
     config: Config,
-    needed_volumes: set[str],
+    needed_volumes: set[VolumeSlug],
     resolved_endpoints: ResolvedEndpoints,
 ) -> list[SshEndpointSlug]:
     """

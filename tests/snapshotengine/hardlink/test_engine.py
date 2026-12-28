@@ -9,6 +9,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    VolumeSlug,
 )
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.snapshotengine.common import (
@@ -37,7 +38,11 @@ def _local_config() -> tuple[RsyncSyncConfig, Config]:
     )
 
 
-def _remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndpoint]]:
+def _remote_config() -> tuple[
+    RsyncSyncConfig,
+    Config,
+    dict[VolumeSlug, ResolvedEndpoint],
+]:
     server = SshEndpoint(slug="nas", host="nas.local", user="backup")
     sync, config = two_volume_config(
         src=LocalVolume(slug="src", path="/src"),
@@ -48,7 +53,7 @@ def _remote_config() -> tuple[RsyncSyncConfig, Config, dict[str, ResolvedEndpoin
             max_snapshots=3,
         ),
     )
-    resolved = {"dst": ResolvedEndpoint(server=server)}
+    resolved = {VolumeSlug("dst"): ResolvedEndpoint(server=server)}
     return sync, config, resolved
 
 

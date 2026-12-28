@@ -10,7 +10,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 
-from nbkp.config import LocalVolume, RemoteVolume, SshEndpoint
+from nbkp.config import LocalVolume, RemoteVolume, SshEndpoint, VolumeSlug
 from nbkp.remote.dispatch import (
     build_tool_lookup_args,
     check_command_available,
@@ -22,7 +22,9 @@ from tests.fakes import FakeCommandRunner, completed
 _NAS = SshEndpoint(slug="nas", host="nas.local")
 _BASTION = SshEndpoint(slug="bastion", host="bastion.example.com")
 _REMOTE = RemoteVolume(slug="backup", ssh_endpoint="nas", path="/backup")
-_RESOLVED = {"backup": ResolvedEndpoint(server=_NAS, proxy_chain=[_BASTION])}
+_RESOLVED = {
+    VolumeSlug("backup"): ResolvedEndpoint(server=_NAS, proxy_chain=[_BASTION]),
+}
 
 
 @dataclass(frozen=True)
@@ -103,7 +105,7 @@ class TestRunOnVolume:
 def _remote_volume() -> tuple[RemoteVolume, ResolvedEndpoints]:
     server = SshEndpoint(slug="nas-server", host="nas.local")
     vol = RemoteVolume(slug="nas", ssh_endpoint="nas-server", path="/backup")
-    return vol, {"nas": ResolvedEndpoint(server=server)}
+    return vol, {VolumeSlug("nas"): ResolvedEndpoint(server=server)}
 
 
 class TestCheckCommandAvailableLocal:

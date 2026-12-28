@@ -12,7 +12,13 @@ from unittest.mock import MagicMock, patch  # noqa: TID251 -- (a) Fabric's Conne
 import paramiko
 import pytest
 
-from nbkp.config import LocalVolume, RemoteVolume, SshConnectionOptions, SshEndpoint
+from nbkp.config import (
+    LocalVolume,
+    RemoteVolume,
+    SshConnectionOptions,
+    SshEndpoint,
+    VolumeSlug,
+)
 from nbkp.remote.connection_lost import ConnectionLostError
 from nbkp.remote.endpoints import ResolvedEndpoint
 from nbkp.remote.fabricssh import run_remote_command
@@ -517,7 +523,7 @@ class TestWrapCmd:
     def test_remote_nests_quoted_command(self) -> None:
         vol = RemoteVolume(slug="v", ssh_endpoint="nas", path="/srv/my data")
         resolved = {
-            "v": ResolvedEndpoint(
+            VolumeSlug("v"): ResolvedEndpoint(
                 server=SshEndpoint(slug="nas", host="nas.lan", user="bk"),
             ),
         }
@@ -529,7 +535,9 @@ class TestWrapCmd:
 
     def test_remote_tilde_stays_expandable(self) -> None:
         vol = RemoteVolume(slug="v", ssh_endpoint="nas", path="~/backups")
-        resolved = {"v": ResolvedEndpoint(server=SshEndpoint(slug="nas", host="h"))}
+        resolved = {
+            VolumeSlug("v"): ResolvedEndpoint(server=SshEndpoint(slug="nas", host="h")),
+        }
         line = wrap_cmd(["mkdir", "-p", "~/backups/my dir"], vol, resolved)
         assert shlex.split(line)[2] == "mkdir -p ~/'backups/my dir'"
 

@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 
-from nbkp.config import UmountPolicy
+from nbkp.config import UmountPolicy, VolumeSlug
 
 
 @dataclass(frozen=True)
@@ -134,5 +134,5 @@ def plan_umount(policy: UmountPolicy, found: FoundState | None) -> UmountGoal:
             return UMOUNT_AND_LOCK
 
 
-type UmountGoals = Mapping[str, UmountGoal]
+type UmountGoals = Mapping[VolumeSlug, UmountGoal]
 """What to undo on each volume, by slug; :data:`UMOUNT_AND_LOCK` for the others."""

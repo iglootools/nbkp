@@ -14,7 +14,7 @@ from nbkp.preflight.testkit.common import (
 )
 
 
-def _volume_status(volume: str, ssh: SshEndpointStatus) -> VolumeStatus:
+def _volume_status(volume: VolumeSlug, ssh: SshEndpointStatus) -> VolumeStatus:
     return VolumeStatus(
         slug=volume,
         config=check_config().volumes[volume],
@@ -26,11 +26,11 @@ def _volume_status(volume: str, ssh: SshEndpointStatus) -> VolumeStatus:
 
 def test_endpoints_are_listed_in_order_of_first_appearance() -> None:
     vol_statuses = {
-        "laptop": _volume_status(
+        VolumeSlug("laptop"): _volume_status(
             VolumeSlug("laptop"),
             standalone_ssh_status(SshEndpointSlug("localhost")),
         ),
-        "nas-backup": _volume_status(
+        VolumeSlug("nas-backup"): _volume_status(
             VolumeSlug("nas-backup"),
             standalone_ssh_status(SshEndpointSlug("nas")),
         ),
@@ -48,8 +48,8 @@ def test_the_first_status_seen_for_an_endpoint_wins() -> None:
         diagnostics=SshEndpointDiagnostics(ssh_reachable=False),
     )
     vol_statuses = {
-        "laptop": _volume_status(VolumeSlug("laptop"), first),
-        "laptop-system": _volume_status(VolumeSlug("laptop-system"), later),
+        VolumeSlug("laptop"): _volume_status(VolumeSlug("laptop"), first),
+        VolumeSlug("laptop-system"): _volume_status(VolumeSlug("laptop-system"), later),
     }
 
     statuses = collect_ssh_endpoint_statuses(vol_statuses, {})

@@ -100,7 +100,7 @@ def remote_ssh_status(
 
 
 def vol_status(
-    slug: str,
+    slug: VolumeSlug,
     config: Config,
     ssh_status: SshEndpointStatus,
     *,
@@ -209,7 +209,7 @@ def dst_ep_status(
 
 
 def preflight(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
 ) -> PreflightResult:
     """Build a PreflightResult, collecting statuses from volumes and syncs."""
@@ -218,7 +218,7 @@ def preflight(
 
 def sync_status(
     config: Config,
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_slug: str,
     *,
     src_ep_errors: list[SourceEndpointErrorKind] | None = None,
@@ -255,7 +255,7 @@ def sync_status(
     )
 
 
-def local_vol_statuses(config: Config) -> dict[str, VolumeStatus]:
+def local_vol_statuses(config: Config) -> dict[VolumeSlug, VolumeStatus]:
     """Every volume of *config*, active on ``localhost``."""
     ssh = localhost_ssh_status()
     return {name: vol_status(name, config, ssh) for name in config.volumes}
@@ -313,19 +313,23 @@ def sample_config() -> Config:
 
 def sample_vol_statuses(
     config: Config,
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     """Source volume active, NAS unreachable."""
     local_ssh = localhost_ssh_status()
     nas_ssh = remote_ssh_status("nas-server", active=False)
     return {
-        "local-data": vol_status(VolumeSlug("local-data"), config, local_ssh),
-        "nas": vol_status(VolumeSlug("nas"), config, nas_ssh),
+        VolumeSlug("local-data"): vol_status(
+            VolumeSlug("local-data"),
+            config,
+            local_ssh,
+        ),
+        VolumeSlug("nas"): vol_status(VolumeSlug("nas"), config, nas_ssh),
     }
 
 
 def sample_error_sync_statuses(
     config: Config,
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> dict[str, SyncStatus]:
     """NAS refuses the SSH key -- a real error, not expected-inactive."""
     nas_ssh = remote_ssh_status("nas-server", auth_failed=True)
@@ -348,7 +352,7 @@ def sample_error_sync_statuses(
 
 def sample_sentinel_only_sync_statuses(
     config: Config,
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> dict[str, SyncStatus]:
     """Both endpoint sentinels missing -- expected-inactive."""
     src = src_ep_status(
@@ -377,18 +381,22 @@ def sample_sentinel_only_sync_statuses(
 
 def sample_all_active_vol_statuses(
     config: Config,
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     local_ssh = localhost_ssh_status()
     nas_ssh = remote_ssh_status("nas-server")
     return {
-        "local-data": vol_status(VolumeSlug("local-data"), config, local_ssh),
-        "nas": vol_status(VolumeSlug("nas"), config, nas_ssh),
+        VolumeSlug("local-data"): vol_status(
+            VolumeSlug("local-data"),
+            config,
+            local_ssh,
+        ),
+        VolumeSlug("nas"): vol_status(VolumeSlug("nas"), config, nas_ssh),
     }
 
 
 def sample_all_active_sync_statuses(
     config: Config,
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> dict[str, SyncStatus]:
     src_ep = src_ep_status(
         SyncEndpointSlug("ep-src"),
@@ -408,7 +416,7 @@ def sample_all_active_sync_statuses(
 
 def sample_sync_statuses_with_snapshots(
     config: Config,
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> dict[str, SyncStatus]:
     """
     All-active sync statuses whose destination has a populated ``latest``.

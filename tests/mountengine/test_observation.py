@@ -186,7 +186,7 @@ class TestApplyEffectivePaths:
     def test_fills_discovered_path_when_omitted(self) -> None:
         cfg = _config_with_volumes(_DISCOVERED_VOLUME)
         observations = {
-            "usb": MountObservation(
+            VolumeSlug("usb"): MountObservation(
                 device_present=True,
                 mounted=True,
                 effective_path="/run/media/backup/label",
@@ -198,7 +198,7 @@ class TestApplyEffectivePaths:
     def test_declared_path_left_untouched(self) -> None:
         cfg = _config_with_volumes(_PLAIN_VOLUME)
         observations = {
-            "plain": MountObservation(
+            VolumeSlug("plain"): MountObservation(
                 device_present=True,
                 mounted=True,
                 effective_path="/somewhere/else",
@@ -211,7 +211,10 @@ class TestApplyEffectivePaths:
     def test_no_effective_path_returns_same_config(self) -> None:
         cfg = _config_with_volumes(_DISCOVERED_VOLUME)
         observations = {
-            "usb": MountObservation(device_present=False, effective_path=None),
+            VolumeSlug("usb"): MountObservation(
+                device_present=False,
+                effective_path=None,
+            ),
         }
         updated = apply_effective_paths(cfg, observations)
         assert updated is cfg

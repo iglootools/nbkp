@@ -145,7 +145,7 @@ def test_a_blank_disk_becomes_a_drive_that_can_be_created(
     filesystem: str,
     encryption: str,
 ) -> None:
-    name = "a-rather-long-name-of-a-drive-to-archive"
+    name = VolumeSlug("a-rather-long-name-of-a-drive-to-archive")
     args = ("add", name, "--disk", "/dev/sda", "--filesystem", filesystem, encryption)
 
     result = _run(tmp_path, _host(_BLANK), *args, "--write", "-o", "json")

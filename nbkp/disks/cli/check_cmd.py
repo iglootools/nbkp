@@ -42,7 +42,7 @@ def check_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -51,7 +51,7 @@ def check_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    checks = check_drives(cfg, resolved, volume, run=runtime.run)
+    checks = check_drives(cfg, resolved, names, run=runtime.run)
     match output:
         case OutputFormat.JSON:
             echo_json([drive_check_json(check) for check in checks])

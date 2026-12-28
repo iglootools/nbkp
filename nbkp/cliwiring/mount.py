@@ -18,7 +18,7 @@ from nbkp.cliwiring.errors import exit_on_error
 from nbkp.cliwiring.mount_progress import LifecycleProgress, mount_display_names
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, UmountPolicy
+from nbkp.config import Config, UmountPolicy, VolumeSlug
 from nbkp.credentials import CredentialFn, CredentialPrefetch, build_credential_fn
 from nbkp.disks import (
     MountedSession,
@@ -43,7 +43,7 @@ from nbkp.theme import severity_style
 
 def _format_mount_status(
     progress: LifecycleProgress,
-    mount_observations: dict[str, MountObservation],
+    mount_observations: dict[VolumeSlug, MountObservation],
 ) -> RenderableType:
     """Format the post-mount status table (human output only)."""
     return build_mount_status_table(
@@ -62,7 +62,7 @@ def lifecycle_session(
     *,
     runtime: Runtime,
     enabled: bool,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     umounting: bool = True,
 ) -> Generator[tuple[CredentialFn, LifecycleProgress]]:
@@ -125,12 +125,12 @@ class MountProgressObserver(MountObserver):
         self.progress.on_prefetch_end(passphrase_id, result)
 
     @override
-    def on_mount_start(self, slug: str) -> None:
+    def on_mount_start(self, slug: VolumeSlug) -> None:
         """Show the volume being mounted."""
         self.progress.on_mount_start(slug)
 
     @override
-    def on_mount_end(self, slug: str, result: MountResult) -> None:
+    def on_mount_end(self, slug: VolumeSlug, result: MountResult) -> None:
         """Record the mount's outcome."""
         self.progress.on_mount_end(slug, result)
 
@@ -138,7 +138,7 @@ class MountProgressObserver(MountObserver):
     def on_mounted(
         self,
         config: Config,
-        observations: Mapping[str, MountObservation],
+        observations: Mapping[VolumeSlug, MountObservation],
     ) -> None:
         """Stop the mount bars, then print the mount status table."""
         self.progress.stop_mounting()
@@ -146,12 +146,12 @@ class MountProgressObserver(MountObserver):
             Console().print(_format_mount_status(self.progress, dict(observations)))
 
     @override
-    def on_umount_start(self, slug: str) -> None:
+    def on_umount_start(self, slug: VolumeSlug) -> None:
         """Show the volume being unmounted."""
         self.progress.on_umount_start(slug)
 
     @override
-    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+    def on_umount_end(self, slug: VolumeSlug, result: UmountResult) -> None:
         """Record the umount's outcome."""
         self.progress.on_umount_end(slug, result)
 
@@ -303,7 +303,7 @@ def managed_mount_or_exit(
 
 def print_umount_failures(
     results: list[UmountResult],
-    display_names: dict[str, str],
+    display_names: dict[VolumeSlug, str],
     strictness: Strictness,
 ) -> None:
     """
@@ -319,7 +319,7 @@ def print_umount_failures(
 
 def format_umount_failures(
     results: list[UmountResult],
-    display_names: dict[str, str],
+    display_names: dict[VolumeSlug, str],
     strictness: Strictness,
 ) -> Group:
     """
@@ -340,7 +340,7 @@ def format_umount_failures(
 
 def _umount_failure_line(
     result: UmountResult,
-    display_names: dict[str, str],
+    display_names: dict[VolumeSlug, str],
     severity: Severity,
 ) -> Text:
     warning = umount_failure_warning(result)

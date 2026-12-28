@@ -22,6 +22,7 @@ from nbkp.config import (
     SyncEndpoint,
     SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.remote.endpoints import EndpointFilter
@@ -1930,7 +1931,7 @@ class TestPreflightParity:
 
 def _btrfs_steps() -> tuple[Step, ...]:
     config = _btrfs_config()
-    vol_paths = {"src": "/mnt/src", "dst": "/mnt/dst"}
+    vol_paths = {VolumeSlug("src"): "/mnt/src", VolumeSlug("dst"): "/mnt/dst"}
     return build_steps(
         build_sync_spec(
             rsync_sync(config, SyncSlug("btrfs-sync")),

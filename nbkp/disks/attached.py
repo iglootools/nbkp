@@ -11,6 +11,7 @@ from nbkp.config import (
     SshEndpointSlug,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.probing import ProbeProblem, probe_drive
 from nbkp.mountengine.comparison import BlockDevice
@@ -41,15 +42,16 @@ def with_hosts_as_volumes(config: Config, hosts: Collection[SshEndpointSlug]) ->
 
     Commands run on the host of a volume, and a host can have none yet.
     """
-    volumes: dict[str, Volume] = {
-        host: (
-            LocalVolume(slug=host, path="/")
-            if host == LOCAL_HOST_SLUG
-            else RemoteVolume(slug=host, ssh_endpoint=host, path="/")
-        )
+    volumes: list[Volume] = [
+        LocalVolume(slug=host, path="/")
+        if host == LOCAL_HOST_SLUG
+        else RemoteVolume(slug=host, ssh_endpoint=host, path="/")
         for host in hosts
-    }
-    return Config(ssh_endpoints=config.ssh_endpoints, volumes=volumes)
+    ]
+    return Config(
+        ssh_endpoints=config.ssh_endpoints,
+        volumes={volume.slug: volume for volume in volumes},
+    )
 
 
 def attached_disks(
@@ -92,7 +94,7 @@ def _read(
     )
 
 
-def volumes_with(device: BlockDevice, config: Config) -> list[str]:
+def volumes_with(device: BlockDevice, config: Config) -> list[VolumeSlug]:
     """Return the volumes of *config* that are found by the UUID of *device*."""
     return [
         slug

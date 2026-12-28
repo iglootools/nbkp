@@ -10,7 +10,7 @@ import enum
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from nbkp.config import SyncConfig
+from nbkp.config import SyncConfig, VolumeSlug
 from nbkp.policy import Severity
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.endpoint import DestinationEndpointStatus
@@ -59,8 +59,10 @@ class TroubleshootIssue:
 class RemediationFacts:
     """Facts the fixes show that had to be probed or generated first."""
 
-    cleartext_devices: Mapping[str, str] = field(default_factory=dict[str, str])
-    """Volume slug → cleartext device udisks actually created (e.g.
+    cleartext_devices: Mapping[VolumeSlug, str] = field(
+        default_factory=dict[VolumeSlug, str],
+    )
+    """The cleartext device udisks actually created for each volume (e.g.
     ``/dev/mapper/<label>``).  A volume is absent when its container is locked
     or discovery failed; the fix then shows udisks's default name with a
     caveat."""

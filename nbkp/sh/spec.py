@@ -8,6 +8,7 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    VolumeSlug,
     join_subdir,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR
@@ -62,7 +63,7 @@ class SyncSpec:
 def build_sync_spec(
     sync: RsyncSyncConfig,
     config: Config,
-    vol_paths: dict[str, str],
+    vol_paths: dict[VolumeSlug, str],
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
 ) -> SyncSpec:

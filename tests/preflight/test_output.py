@@ -15,6 +15,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncEndpoint,
     SyncSlug,
+    VolumeSlug,
 )
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -44,7 +45,7 @@ from tests.fixtures.preflight import (
 
 def _format_troubleshoot(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
 ) -> RenderableType:
@@ -65,7 +66,7 @@ def _make_console() -> tuple[Console, StringIO]:
 
 
 def _ssh_statuses_from(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> dict[SshEndpointSlug, SshEndpointStatus]:
     return {
         vs.ssh_endpoint_status.slug: vs.ssh_endpoint_status
@@ -186,14 +187,14 @@ class TestTroubleshootBtrfsStagingNotFound:
         )
         ssh_status = localhost_ssh_status()
         vol_statuses = {
-            "src": VolumeStatus(
+            VolumeSlug("src"): VolumeStatus(
                 slug="src",
                 config=src,
                 ssh_endpoint_status=ssh_status,
                 diagnostics=VolumeDiagnostics(),
                 errors=[],
             ),
-            "dst": VolumeStatus(
+            VolumeSlug("dst"): VolumeStatus(
                 slug="dst",
                 config=dst,
                 ssh_endpoint_status=ssh_status,
@@ -314,7 +315,7 @@ class TestTroubleshootLocationExcluded:
             errors=[SshEndpointErrorKind.LOCATION_EXCLUDED],
         )
         vol_statuses = {
-            "remote": VolumeStatus(
+            VolumeSlug("remote"): VolumeStatus(
                 slug="remote",
                 config=vol,
                 ssh_endpoint_status=ssh_status,

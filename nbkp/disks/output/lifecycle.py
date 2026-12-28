@@ -6,6 +6,7 @@ from dataclasses import fields
 from rich.table import Table
 from rich.text import Text
 
+from nbkp.config import VolumeSlug
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks.plan import PlanReason, PlanReasonKind, VolumePlan
 from nbkp.disks.severity import (
@@ -148,7 +149,7 @@ def format_volume_status_label(name: str, status: VolumeStatus) -> Text:
 
 def build_volume_status_table(
     statuses: Sequence[VolumeStatus],
-    display_names: Mapping[str, str],
+    display_names: Mapping[VolumeSlug, str],
 ) -> Table:
     """
     Return the ``disks status`` table, one row per volume.

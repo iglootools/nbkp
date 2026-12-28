@@ -33,6 +33,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    VolumeSlug,
     join_subdir,
 )
 from nbkp.config.protocol.volume import (
@@ -59,7 +60,7 @@ class SelectedEndpoint(Protocol):
         ...
 
 
-type SelectedEndpoints = Mapping[str, SelectedEndpoint]
+type SelectedEndpoints = Mapping[VolumeSlug, SelectedEndpoint]
 """Selected endpoint per remote volume slug (``remote.endpoints.SelectedEndpoints``)."""
 
 _CONFIG_REFERENCE_URL = (

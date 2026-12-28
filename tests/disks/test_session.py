@@ -86,7 +86,7 @@ class _Recorder(MountObserver):
     def on_mounted(
         self,
         config: Config,
-        observations: Mapping[str, MountObservation],
+        observations: Mapping[VolumeSlug, MountObservation],
     ) -> None:
         self.events.append(f"mounted {','.join(observations)}")
 

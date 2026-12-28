@@ -12,6 +12,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     SshEndpointSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks.attached import volumes_with
 from nbkp.disks.configfile import rewrite_disks_file
@@ -60,12 +61,12 @@ class Addition:
     is_locked: bool = False
     """Whether its filesystem could not be read."""
     contents: tuple[BlockDevice, ...] = ()
-    volumes: tuple[str, ...] = ()
+    volumes: tuple[VolumeSlug, ...] = ()
     """Those that describe it already."""
 
 
 def describe_disk(
-    name: str,
+    name: VolumeSlug,
     disk_name: str,
     disks: Sequence[AttachedDisk],
     config: Config,
@@ -105,7 +106,7 @@ def describe_disk(
             return Addition(AdditionKind.SEVERAL, contents=contents)
 
 
-def _described_by(disk: AttachedDisk, config: Config) -> tuple[str, ...]:
+def _described_by(disk: AttachedDisk, config: Config) -> tuple[VolumeSlug, ...]:
     by_uuid = [s for d in disk.devices for s in volumes_with(d[-1], config)]
     by_name = [
         slug
@@ -118,7 +119,7 @@ def _described_by(disk: AttachedDisk, config: Config) -> tuple[str, ...]:
 
 
 def _describe_existing(
-    name: str,
+    name: VolumeSlug,
     disk: AttachedDisk,
     device: BlockDevice,
     link: str,
@@ -140,7 +141,12 @@ def _describe_existing(
     )
 
 
-def _new_mount(name: str, disk: str, new: NewDrive, uuid: str) -> UdisksMountConfig:
+def _new_mount(
+    name: VolumeSlug,
+    disk: str,
+    new: NewDrive,
+    uuid: str,
+) -> UdisksMountConfig:
     format_ = FORMATS[new.filesystem]
     has_uuid = new.encrypted or format_.uuid is not None
     # Each layer has a name of its own, as links to all of them share a directory.
@@ -186,7 +192,11 @@ def _typed(entry: dict[str, object], mount: UdisksMountConfig) -> dict[str, obje
             return entry
 
 
-def write_volume(directory: Path, name: str, entry: Mapping[str, object]) -> Path:
+def write_volume(
+    directory: Path,
+    name: VolumeSlug,
+    entry: Mapping[str, object],
+) -> Path:
     """
     Add the volume to ``disks.yaml`` in *directory*, and return the path of the file.
 

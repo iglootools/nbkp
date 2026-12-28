@@ -1,6 +1,6 @@
 """Statuses shared by the check and troubleshoot demo data."""
 
-from nbkp.config import SshEndpointSlug
+from nbkp.config import SshEndpointSlug, VolumeSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -22,7 +22,7 @@ from nbkp.preflight.status.result import PreflightResult
 
 
 def demo_ssh_statuses(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
 ) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
@@ -53,7 +53,7 @@ def demo_ssh_statuses(
 
 
 def collect_ssh_endpoint_statuses(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
 ) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
@@ -77,7 +77,7 @@ def collect_ssh_endpoint_statuses(
 
 
 def assemble_preflight_result(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     *,
     ssh_endpoint_statuses: dict[SshEndpointSlug, SshEndpointStatus] | None = None,

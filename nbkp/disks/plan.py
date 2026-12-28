@@ -17,6 +17,7 @@ from nbkp.config import (
     ImageLocation,
     MountConfig,
     Volume,
+    VolumeSlug,
     container_location,
     image_location,
     image_of,
@@ -101,7 +102,7 @@ class PlanReason:
 class VolumePlan:
     """The lifecycle steps a dry run would take on one volume, in order."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     actions: tuple[MountAction, ...]
     reason: PlanReason | None = None
     """Why nothing (more) would be done, or why the state is unknown."""
@@ -281,7 +282,7 @@ def plan_lifecycle(
     resolved: ResolvedEndpoints,
     *,
     mounting: bool,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     probe: MountProbeFn = check_mount_status,
 ) -> list[VolumePlan]:
     """Plan mount (``mounting=True``) or umount steps for mount-managed volumes."""

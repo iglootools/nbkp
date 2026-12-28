@@ -19,6 +19,7 @@ from nbkp.config import (
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.mountengine.udisks.auth import (
     POLKIT_RULES_PATH,
@@ -41,7 +42,7 @@ class LinuxHost:
     grants: Mapping[str, frozenset[UdisksFeature]]
     """The users nbkp is there, each with the features its volumes use. None when udisks
     mounts nothing there."""
-    volumes: Mapping[UdisksFeature, tuple[str, ...]]
+    volumes: Mapping[UdisksFeature, tuple[VolumeSlug, ...]]
     """The volumes that use each feature."""
     opened: frozenset[str] = frozenset()
     """The :func:`~nbkp.mountengine.udisks.auth.opened_ids` of the volumes."""
@@ -166,7 +167,7 @@ def _is_btrfs(volume: Volume) -> bool:
             return False
 
 
-def volumes_on(host: LinuxHost, config: Config) -> list[str]:
+def volumes_on(host: LinuxHost, config: Config) -> list[VolumeSlug]:
     """Return every volume on *host*, those that udisks does not mount included."""
     return [
         volume.slug

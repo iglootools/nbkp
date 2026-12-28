@@ -11,6 +11,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     Volume,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -223,7 +224,7 @@ def make_remote_same_server_btrfs_config() -> Config:
 
 def active_statuses(
     config: Config,
-) -> tuple[dict[str, VolumeStatus], dict[str, SyncStatus]]:
+) -> tuple[dict[VolumeSlug, VolumeStatus], dict[str, SyncStatus]]:
     sync_statuses = {
         name: SyncStatus(
             slug=name,
@@ -245,7 +246,7 @@ def active_statuses(
 
 def inactive_statuses(
     config: Config,
-) -> tuple[dict[str, VolumeStatus], dict[str, SyncStatus]]:
+) -> tuple[dict[VolumeSlug, VolumeStatus], dict[str, SyncStatus]]:
     sync_statuses = {
         name: SyncStatus(
             slug=name,

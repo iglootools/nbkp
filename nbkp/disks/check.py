@@ -10,6 +10,7 @@ from nbkp.config import (
     SshEndpointSlug,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.probing import ProbeProblem, by_host, linux_volumes, probe_drive
 from nbkp.disks.selection import lifecycle_volumes
@@ -37,7 +38,7 @@ class DriveCheckKind(StrEnum):
 class DriveCheck:
     """What ``disks check`` found of the drive of one volume."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     kind: DriveCheckKind
     fields: tuple[FieldCheck, ...] = ()
     detail: str | None = None
@@ -47,7 +48,7 @@ class DriveCheck:
 def check_drives(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[DriveCheck]:
@@ -82,7 +83,7 @@ def read_drive(
 def check_scripts(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> dict[SshEndpointSlug, str]:
     """
     Return, by host, a script that makes the same checks there without nbkp.

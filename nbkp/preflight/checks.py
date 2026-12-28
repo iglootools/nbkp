@@ -41,6 +41,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     Volume,
+    VolumeSlug,
 )
 from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
 from nbkp.disks import MountObservation
@@ -139,7 +140,7 @@ def check_all_syncs(
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
     dry_run: bool = False,
-    mount_observations: dict[str, MountObservation] | None = None,
+    mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
     credential_fn: CredentialFn | None = None,
@@ -245,9 +246,9 @@ def check_all_syncs(
 
 
 def _with_volumes_dropped_later(
-    volume_statuses: dict[str, VolumeStatus],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
     endpoint_statuses: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     """
     Return *volume_statuses* with the volumes whose host dropped later on.
 
@@ -342,7 +343,7 @@ def _needed_volumes(
     config: Config,
     syncs: Mapping[str, SyncConfig],
     only_syncs: list[str] | None,
-) -> set[str]:
+) -> set[VolumeSlug]:
     """Volumes referenced by the selected syncs (all volumes when unfiltered)."""
     return (
         {ep.volume for sc in syncs.values() for ep in config.endpoints_of(sc)}
@@ -362,7 +363,7 @@ class _Host:
 
 def _check_ssh_endpoints(
     config: Config,
-    needed_volumes: set[str],
+    needed_volumes: set[VolumeSlug],
     syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
     standalone_candidates: set[SshEndpointSlug],
@@ -444,7 +445,7 @@ def _volume_ssh_status(
 def _check_volume_ssh_endpoint(
     config: Config,
     ssh_slug: SshEndpointSlug,
-    vol_slugs: list[str],
+    vol_slugs: list[VolumeSlug],
     syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -482,15 +483,15 @@ def _check_standalone_endpoint(
 
 def _check_volumes(
     config: Config,
-    needed_volumes: set[str],
+    needed_volumes: set[VolumeSlug],
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
-    mount_observations: dict[str, MountObservation],
+    mount_observations: dict[VolumeSlug, MountObservation],
     *,
     progress: _Progress,
     platform: str,
     run: VolumeCommandRunner,
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     """Observe and interpret every needed volume (sorted for stable output)."""
     return {
         slug: progress.track(
@@ -599,7 +600,7 @@ def _destination_endpoints(
 def _check_sync_endpoints(
     config: Config,
     syncs: Mapping[str, SyncConfig],
-    volume_statuses: dict[str, VolumeStatus],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
     resolved_endpoints: ResolvedEndpoints,
     progress: _Progress,
     *,
@@ -731,7 +732,7 @@ class _EndpointProbe:
 def _endpoint_probe(
     config: Config,
     ep: SyncEndpoint,
-    volume_statuses: dict[str, VolumeStatus],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> _EndpointProbe | None:
     """Probe inputs for *ep*, or ``None`` when its volume is not active."""
     vol_status = volume_statuses[ep.volume]

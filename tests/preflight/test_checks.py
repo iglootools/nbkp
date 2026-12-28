@@ -1668,7 +1668,7 @@ class TestStandaloneEndpointProbing:
 
     def _through_bastion(self, config: Config) -> ResolvedEndpoints:
         return {
-            "remote": ResolvedEndpoint(
+            VolumeSlug("remote"): ResolvedEndpoint(
                 server=config.ssh_endpoints[SshEndpointSlug("target")],
                 proxy_chain=[config.ssh_endpoints[SshEndpointSlug("bastion")]],
             ),
@@ -1910,7 +1910,7 @@ class TestStandaloneEndpointProbing:
     def _resolved(self, config: Config) -> ResolvedEndpoints:
         return {
             **self._through_bastion(config),
-            "other": ResolvedEndpoint(
+            VolumeSlug("other"): ResolvedEndpoint(
                 server=config.ssh_endpoints[SshEndpointSlug("other-host")],
             ),
         }
@@ -1958,7 +1958,11 @@ class TestStandaloneEndpointProbing:
         }
 
 
-def _alternate_endpoint_config(laptop: Path, archive: str, photos: str) -> Config:
+def _alternate_endpoint_config(
+    laptop: Path,
+    archive: VolumeSlug,
+    photos: VolumeSlug,
+) -> Config:
     """
     Build ``archive``, reachable from home only, and ``photos``, reachable anywhere.
 
@@ -2004,12 +2008,15 @@ class TestAlternateEndpointUnderLocationExclusion:
 
     @pytest.mark.parametrize(
         ("archive", "photos"),
-        [("a-archive", "b-photos"), ("z-archive", "b-photos")],
+        [
+            (VolumeSlug("a-archive"), VolumeSlug("b-photos")),
+            (VolumeSlug("z-archive"), VolumeSlug("b-photos")),
+        ],
     )
     def test_each_volume_is_checked_through_its_resolved_endpoint(
         self,
-        archive: str,
-        photos: str,
+        archive: VolumeSlug,
+        photos: VolumeSlug,
         tmp_path: Path,
     ) -> None:
         config = _alternate_endpoint_config(tmp_path, archive, photos)

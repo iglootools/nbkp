@@ -42,7 +42,7 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import end_check_step, start_check_step
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import Config
+from nbkp.config import Config, VolumeSlug
 from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -253,7 +253,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
     def on_mounted(
         self,
         config: Config,
-        observations: Mapping[str, MountObservation],
+        observations: Mapping[VolumeSlug, MountObservation],
     ) -> None:
         super().on_mounted(config, observations)
         if not self._human:
@@ -267,7 +267,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         self._check_bar = StepProgressBar(total) if total > 0 else None
 
     @override
-    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+    def on_umount_end(self, slug: VolumeSlug, result: UmountResult) -> None:
         self.umount_results.append(result)
         super().on_umount_end(slug, result)
 

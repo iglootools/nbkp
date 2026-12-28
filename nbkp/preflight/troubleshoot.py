@@ -20,6 +20,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VolumeSlug,
     resolve_endpoint_path,
 )
 from nbkp.disks import (
@@ -95,7 +96,7 @@ def _ssh_issues(
 
 
 def _volume_issues(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -194,7 +195,7 @@ def _sync_issues(
 
 def collect_issues(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> list[TroubleshootIssue]:

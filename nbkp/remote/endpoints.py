@@ -10,7 +10,7 @@ from enum import StrEnum, auto
 
 from pydantic import Field
 
-from nbkp.config import ConfigModel, RemoteVolume, SshEndpoint, Volume
+from nbkp.config import ConfigModel, RemoteVolume, SshEndpoint, Volume, VolumeSlug
 
 
 class NetworkType(StrEnum):
@@ -39,7 +39,7 @@ class ResolvedEndpoint(ConfigModel):
     proxy_chain: list[SshEndpoint] = Field(default_factory=list[SshEndpoint])
 
 
-type ResolvedEndpoints = dict[str, ResolvedEndpoint]
+type ResolvedEndpoints = dict[VolumeSlug, ResolvedEndpoint]
 
 
 def location_excluded(volume: Volume, resolved: ResolvedEndpoints) -> bool:

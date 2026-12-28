@@ -20,7 +20,7 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config
+from nbkp.config import Config, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
@@ -117,7 +117,7 @@ def _check_and_display(
     *,
     resolved_endpoints: ResolvedEndpoints,
     dry_run: bool = False,
-    mount_observations: dict[str, MountObservation] | None = None,
+    mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     invocation: Invocation,
     exclude_locations: Collection[str] = (),
     credential_fn: CredentialFn,

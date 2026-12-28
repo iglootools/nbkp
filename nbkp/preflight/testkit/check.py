@@ -247,13 +247,13 @@ def check_data(
     )
 
     vol_statuses = {
-        "laptop": laptop_vs,
-        "laptop-system": laptop_system_vs,
-        "usb-drive": usb_vs,
-        "nas-backup": nas_vs,
-        "external-drive": external_vs,
-        "mount-encrypted": mount_encrypted_vs,
-        "mount-unencrypted": mount_unencrypted_vs,
+        VolumeSlug("laptop"): laptop_vs,
+        VolumeSlug("laptop-system"): laptop_system_vs,
+        VolumeSlug("usb-drive"): usb_vs,
+        VolumeSlug("nas-backup"): nas_vs,
+        VolumeSlug("external-drive"): external_vs,
+        VolumeSlug("mount-encrypted"): mount_encrypted_vs,
+        VolumeSlug("mount-unencrypted"): mount_unencrypted_vs,
     }
 
     photos_src_ep = active_src_ep_status(SyncEndpointSlug("laptop-photos"), laptop_vs)

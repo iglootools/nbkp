@@ -34,7 +34,7 @@ def status_cmd(
     """Show mount status for volumes with mount config."""
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -43,4 +43,4 @@ def status_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    probe_and_show_status(cfg, resolved, output, volume, run=runtime.run)
+    probe_and_show_status(cfg, resolved, output, names, run=runtime.run)

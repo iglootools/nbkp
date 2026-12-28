@@ -870,7 +870,7 @@ def _permissions_status(
     config: Config,
     shared: SharedStatuses,
     sync: str,
-    volume: str,
+    volume: VolumeSlug,
     *,
     ignored: bool,
 ) -> ScenarioStatuses:
@@ -914,7 +914,7 @@ def _permissions_status(
 
 def _permissions_scenario(
     sync: str,
-    volume: str,
+    volume: VolumeSlug,
     path: str,
     *,
     ignored: bool,
@@ -934,14 +934,14 @@ def _permissions_scenario(
 
 PERMISSIONS_NOT_KEPT = _permissions_scenario(
     "permissions-not-kept",
-    "ntfs-drive",
+    VolumeSlug("ntfs-drive"),
     "/mnt/ntfs-drive",
     ignored=False,
 )
 
 PERMISSIONS_IGNORED = _permissions_scenario(
     "permissions-ignored",
-    "windows-drive",
+    VolumeSlug("windows-drive"),
     "/mnt/c/Backups",
     ignored=True,
 )

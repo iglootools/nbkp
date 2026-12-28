@@ -9,7 +9,7 @@ from collections.abc import Callable, Collection
 from functools import partial
 from types import MappingProxyType
 
-from nbkp.config import Config, MountConfig, Volume
+from nbkp.config import Config, MountConfig, Volume, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.mountengine.engines import engine_of
@@ -33,10 +33,10 @@ def mount_volumes(
     resolved_endpoints: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
-    names: list[str] | None = None,
-    on_found: Callable[[str, FoundState], None] | None = None,
-    on_mount_start: Callable[[str], None] | None = None,
-    on_mount_end: Callable[[str, MountResult], None] | None = None,
+    names: list[VolumeSlug] | None = None,
+    on_found: Callable[[VolumeSlug, FoundState], None] | None = None,
+    on_mount_start: Callable[[VolumeSlug], None] | None = None,
+    on_mount_end: Callable[[VolumeSlug, MountResult], None] | None = None,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[MountResult]:
     """
@@ -45,7 +45,11 @@ def mount_volumes(
     *on_found* gets each volume's state as its engine reports it.
     """
 
-    def _mount_one(slug: str, vol: Volume, mount_cfg: MountConfig) -> MountResult:
+    def _mount_one(
+        slug: VolumeSlug,
+        vol: Volume,
+        mount_cfg: MountConfig,
+    ) -> MountResult:
         if on_mount_start is not None:
             on_mount_start(slug)
         result = engine_of(mount_cfg).mount(
@@ -71,11 +75,11 @@ def umount_volumes(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     goals: UmountGoals = MappingProxyType({}),
-    unreached: Collection[str] = (),
-    on_umount_start: Callable[[str], None] | None = None,
-    on_umount_end: Callable[[str, UmountResult], None] | None = None,
+    unreached: Collection[VolumeSlug] = (),
+    on_umount_start: Callable[[VolumeSlug], None] | None = None,
+    on_umount_end: Callable[[VolumeSlug, UmountResult], None] | None = None,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[UmountResult]:
     """
@@ -90,7 +94,11 @@ def umount_volumes(
     ``NOT_ATTEMPTED``.
     """
 
-    def _umount_one(slug: str, vol: Volume, mount_cfg: MountConfig) -> UmountResult:
+    def _umount_one(
+        slug: VolumeSlug,
+        vol: Volume,
+        mount_cfg: MountConfig,
+    ) -> UmountResult:
         if on_umount_start is not None:
             on_umount_start(slug)
         result = (

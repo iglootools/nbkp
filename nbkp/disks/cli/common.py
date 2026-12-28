@@ -12,7 +12,7 @@ from rich.console import Console
 from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import Config, SshEndpointSlug, Volume
+from nbkp.config import Config, SshEndpointSlug, Volume, VolumeSlug
 from nbkp.disks import (
     ProbeEndFn,
     UmountResult,
@@ -106,7 +106,7 @@ def _on_probe_end(bar: StepProgressBar) -> ProbeEndFn:
 def _probe_with_progress(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None,
+    names: list[VolumeSlug] | None,
     output_format: OutputFormat,
     run: VolumeCommandRunner,
 ) -> list[VolumeStatus]:
@@ -136,7 +136,7 @@ def probe_and_show_status(
     cfg: Config,
     resolved: ResolvedEndpoints,
     output_format: OutputFormat,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     umount_results: Sequence[UmountResult] = (),
     *,
     run: VolumeCommandRunner,
@@ -157,7 +157,7 @@ def probe_and_show_status(
 
 def print_plan(
     plans: list[VolumePlan],
-    display_names: dict[str, str],
+    display_names: dict[VolumeSlug, str],
     output_format: OutputFormat,
 ) -> None:
     """

@@ -17,6 +17,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    VolumeSlug,
 )
 
 
@@ -63,17 +64,20 @@ def nas_public_server() -> SshEndpoint:
     )
 
 
-def base_volumes() -> dict[str, LocalVolume | RemoteVolume]:
+def base_volumes() -> dict[VolumeSlug, LocalVolume | RemoteVolume]:
     """Return three local volumes and a remote NAS volume, keyed by slug."""
     return {
-        "laptop": LocalVolume(slug="laptop", path="/mnt/data"),
+        VolumeSlug("laptop"): LocalVolume(slug="laptop", path="/mnt/data"),
         # Dedicated volume for the whole-volume (no-subdir) `laptop-root`
         # endpoint.  It can't share the `laptop` volume with the photos/docs/
         # music subdir endpoints: a root endpoint overlaps every subdir
         # endpoint on the same volume, which config validation rejects.
-        "laptop-system": LocalVolume(slug="laptop-system", path="/mnt/system"),
-        "usb-drive": LocalVolume(slug="usb-drive", path="/mnt/usb-backup"),
-        "nas-backup": RemoteVolume(
+        VolumeSlug("laptop-system"): LocalVolume(
+            slug="laptop-system",
+            path="/mnt/system",
+        ),
+        VolumeSlug("usb-drive"): LocalVolume(slug="usb-drive", path="/mnt/usb-backup"),
+        VolumeSlug("nas-backup"): RemoteVolume(
             slug="nas-backup",
             ssh_endpoint="nas",
             ssh_endpoints=["nas", "nas-public"],

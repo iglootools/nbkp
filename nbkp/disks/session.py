@@ -26,7 +26,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-from nbkp.config import Config, UmountPolicy, container_location, image_location
+from nbkp.config import (
+    Config,
+    UmountPolicy,
+    VolumeSlug,
+    container_location,
+    image_location,
+)
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -105,16 +111,16 @@ class MountObserver:
     def on_prefetch_end(self, passphrase_id: str, result: CredentialPrefetch) -> None:
         """Note how retrieving *passphrase_id* went."""
 
-    def on_mount_start(self, slug: str) -> None:
+    def on_mount_start(self, slug: VolumeSlug) -> None:
         """Note that volume *slug* is about to be unlocked and mounted."""
 
-    def on_mount_end(self, slug: str, result: MountResult) -> None:
+    def on_mount_end(self, slug: VolumeSlug, result: MountResult) -> None:
         """Note how mounting volume *slug* went."""
 
     def on_mounted(
         self,
         config: Config,
-        observations: Mapping[str, MountObservation],
+        observations: Mapping[VolumeSlug, MountObservation],
     ) -> None:
         """
         Note that the mount phase is over.
@@ -123,10 +129,10 @@ class MountObserver:
         mounting observed per volume.
         """
 
-    def on_umount_start(self, slug: str) -> None:
+    def on_umount_start(self, slug: VolumeSlug) -> None:
         """Note that volume *slug* is about to be unmounted and locked."""
 
-    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+    def on_umount_end(self, slug: VolumeSlug, result: UmountResult) -> None:
         """Note how unmounting volume *slug* went."""
 
 
@@ -137,7 +143,7 @@ class MountedSession:
     config: Config
     """The config with the discovered mountpoints filled in (see
     :func:`mountengine.observation.apply_effective_paths`): use it, not the original."""
-    observations: Mapping[str, MountObservation]
+    observations: Mapping[VolumeSlug, MountObservation]
     """What mounting observed per volume, for preflight to reuse."""
     credential_fn: CredentialFn
     """Retrieves a credential, from the session's cache once it was retrieved."""
@@ -213,9 +219,9 @@ def managed_session(
 
 def _collecting(
     results: list[UmountResult],
-    then: Callable[[str, UmountResult], None],
-) -> Callable[[str, UmountResult], None]:
-    def on_umount_end(slug: str, result: UmountResult) -> None:
+    then: Callable[[VolumeSlug, UmountResult], None],
+) -> Callable[[VolumeSlug, UmountResult], None]:
+    def on_umount_end(slug: VolumeSlug, result: UmountResult) -> None:
         results.append(result)
         then(slug, result)
 
@@ -230,15 +236,15 @@ def managed_mount(
     *,
     mount: bool = True,
     umount: UmountPolicy | None = None,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
-    on_mount_start: Callable[[str], None] | None = None,
-    on_mount_end: Callable[[str, MountResult], None] | None = None,
-    on_umount_start: Callable[[str], None] | None = None,
-    on_umount_end: Callable[[str, UmountResult], None] | None = None,
+    on_mount_start: Callable[[VolumeSlug], None] | None = None,
+    on_mount_end: Callable[[VolumeSlug, MountResult], None] | None = None,
+    on_umount_start: Callable[[VolumeSlug], None] | None = None,
+    on_umount_end: Callable[[VolumeSlug, UmountResult], None] | None = None,
     run: VolumeCommandRunner = run_on_volume,
-) -> Generator[tuple[Config, dict[str, MountObservation]]]:
+) -> Generator[tuple[Config, dict[VolumeSlug, MountObservation]]]:
     """
     Context manager that mounts volumes on entry and umounts on exit.
 
@@ -288,14 +294,14 @@ def managed_mount(
 
     """
     do_mount = mount and any(v.mount is not None for v in config.volumes.values())
-    unreached: set[str] = set()
-    found: dict[str, FoundState] = {}
+    unreached: set[VolumeSlug] = set()
+    found: dict[VolumeSlug, FoundState] = {}
 
-    def note_found(slug: str, state: FoundState) -> None:
+    def note_found(slug: VolumeSlug, state: FoundState) -> None:
         # The first state only: a redone step finds what the first try left.
         found.setdefault(slug, state)
 
-    def note_mount_end(slug: str, result: MountResult) -> None:
+    def note_mount_end(slug: VolumeSlug, result: MountResult) -> None:
         if not result.host_answered:
             unreached.add(slug)
         if on_mount_end is not None:
@@ -339,7 +345,7 @@ def managed_mount(
 def _umount_goals(
     config: Config,
     override: UmountPolicy | None,
-    found: dict[str, FoundState],
+    found: dict[VolumeSlug, FoundState],
 ) -> UmountGoals:
     before = _states_before_nbkp(config, found)
     return {
@@ -351,8 +357,8 @@ def _umount_goals(
 
 def _states_before_nbkp(
     config: Config,
-    found: dict[str, FoundState],
-) -> dict[str, FoundState]:
+    found: dict[VolumeSlug, FoundState],
+) -> dict[VolumeSlug, FoundState]:
     """
     Return how each volume was before nbkp mounted any.
 
@@ -367,10 +373,10 @@ def _states_before_nbkp(
 
 
 def _as_the_first_was[L](
-    found: dict[str, FoundState],
-    shared: Mapping[str, L | None],
+    found: dict[VolumeSlug, FoundState],
+    shared: Mapping[VolumeSlug, L | None],
     combine: Callable[[FoundState, FoundState], FoundState],
-) -> dict[str, FoundState]:
+) -> dict[VolumeSlug, FoundState]:
     """Correct the state of each volume by that of the first one in the same place."""
     # In the order they were found, and the first one tells how the place was.
     first = {shared[slug]: found[slug] for slug in reversed(found)}
@@ -387,14 +393,14 @@ def _mount_phase(
     resolved: ResolvedEndpoints,
     passphrase_fn: CredentialFn,
     *,
-    names: list[str] | None,
+    names: list[VolumeSlug] | None,
     on_prefetch_start: Callable[[str], None] | None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None,
-    on_found: Callable[[str, FoundState], None],
-    on_mount_start: Callable[[str], None] | None,
-    on_mount_end: Callable[[str, MountResult], None] | None,
+    on_found: Callable[[VolumeSlug, FoundState], None],
+    on_mount_start: Callable[[VolumeSlug], None] | None,
+    on_mount_end: Callable[[VolumeSlug, MountResult], None] | None,
     run: VolumeCommandRunner,
-) -> tuple[Config, dict[str, MountObservation]]:
+) -> tuple[Config, dict[VolumeSlug, MountObservation]]:
     mount_results = mount_phase(
         config,
         resolved,
@@ -417,12 +423,12 @@ def mount_phase(
     *,
     passphrase_fn: CredentialFn,
     run: VolumeCommandRunner = run_on_volume,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     on_prefetch_start: Callable[[str], None] | None = None,
     on_prefetch_end: Callable[[str, CredentialPrefetch], None] | None = None,
-    on_found: Callable[[str, FoundState], None] | None = None,
-    on_mount_start: Callable[[str], None] | None = None,
-    on_mount_end: Callable[[str, MountResult], None] | None = None,
+    on_found: Callable[[VolumeSlug, FoundState], None] | None = None,
+    on_mount_start: Callable[[VolumeSlug], None] | None = None,
+    on_mount_end: Callable[[VolumeSlug, MountResult], None] | None = None,
 ) -> list[MountResult]:
     """
     Retrieve every passphrase, then unlock and mount the mount-managed volumes.

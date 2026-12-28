@@ -117,7 +117,7 @@ def healthy_caps(
 
 def volume_status(
     config: Config,
-    slug: str,
+    slug: VolumeSlug,
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
     errors: tuple[VolumeErrorKind, ...] = (),

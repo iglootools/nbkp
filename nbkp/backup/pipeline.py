@@ -27,7 +27,7 @@ from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from nbkp.config import Config, UmountPolicy
+from nbkp.config import Config, UmountPolicy, VolumeSlug
 from nbkp.disks import (
     MountObservation,
     MountObserver,
@@ -262,7 +262,7 @@ def check_and_run(
     on_check_end: Callable[[str, Sequence[PreflightErrorKind]], None] | None = None,
     on_checks_done: Callable[[PreflightResult], None] | None = None,
     callbacks: SyncCallbacks | None = None,
-    mount_observations: dict[str, MountObservation] | None = None,
+    mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
     which: WhichFn = shutil.which,
 ) -> PipelineResult:

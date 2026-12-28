@@ -5,7 +5,7 @@ Cascade errors only point at a lower layer, so they are skipped; an endpoint
 several syncs share is explained once, with the first sync as fix context.
 """
 
-from nbkp.config import LocalVolume, RsyncSyncConfig, SyncEndpointSlug
+from nbkp.config import LocalVolume, RsyncSyncConfig, SyncEndpointSlug, VolumeSlug
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     Layer,
@@ -124,6 +124,10 @@ class TestCollectIssues:
             ],
         )
 
-        issues = collect_issues({}, {"dst": inactive_volume}, {"s": sync})
+        issues = collect_issues(
+            {},
+            {VolumeSlug("dst"): inactive_volume},
+            {"s": sync},
+        )
 
         assert issues == []

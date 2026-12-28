@@ -25,7 +25,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config, SyncsFile
+from nbkp.config import Config, SyncsFile, VolumeSlug
 from nbkp.disks.cli.common import print_plan, print_volume_statuses
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.output import mount_result_json
@@ -68,7 +68,7 @@ def mount_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -84,7 +84,7 @@ def mount_cmd(
                 cfg,
                 resolved,
                 mounting=True,
-                names=volume,
+                names=names,
                 probe=partial(check_mount_status, run=runtime.run),
             ),
             mount_display_names(cfg),
@@ -92,8 +92,8 @@ def mount_cmd(
         )
         return
 
-    results = _mount_with_progress(cfg, resolved, volume, output, runtime)
-    _print_results(cfg, resolved, results, volume, output)
+    results = _mount_with_progress(cfg, resolved, names, output, runtime)
+    _print_results(cfg, resolved, results, names, output)
     invocation = Invocation.of(config, location, exclude_location, network)
     if output is OutputFormat.HUMAN:
         print_auth_hint(results, invocation)
@@ -109,7 +109,7 @@ def mount_cmd(
 def _mount_with_progress(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None,
+    names: list[VolumeSlug] | None,
     output: OutputFormat,
     runtime: Runtime,
 ) -> list[MountResult]:
@@ -141,7 +141,7 @@ def _print_results(
     cfg: Config,
     resolved: ResolvedEndpoints,
     results: list[MountResult],
-    names: list[str] | None,
+    names: list[VolumeSlug] | None,
     output: OutputFormat,
 ) -> None:
     """

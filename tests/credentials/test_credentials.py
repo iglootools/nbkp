@@ -19,6 +19,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
     passphrase_env_var,
 )
 from nbkp.credentials import (
@@ -390,13 +391,15 @@ class TestCollectCredentialUses:
     def test_groups_volumes_sharing_an_id(self) -> None:
         cfg = _cfg(encrypted={"a": "shared", "b": "shared", "c": "own"})
         assert collect_credential_uses(cfg) == {
-            "shared": CredentialUses(volumes=("a", "b")),
-            "own": CredentialUses(volumes=("c",)),
+            "shared": CredentialUses(volumes=(VolumeSlug("a"), VolumeSlug("b"))),
+            "own": CredentialUses(volumes=(VolumeSlug("c"),)),
         }
 
     def test_ignores_unencrypted_and_unmanaged_volumes(self) -> None:
         cfg = _cfg(encrypted={"a": "only"}, plain=["b"])
-        assert collect_credential_uses(cfg) == {"only": CredentialUses(volumes=("a",))}
+        assert collect_credential_uses(cfg) == {
+            "only": CredentialUses(volumes=(VolumeSlug("a"),)),
+        }
 
     def test_covers_the_enabled_syncs(self) -> None:
         cfg = _cfg(encrypted={"a": "shared"})
@@ -417,7 +420,7 @@ class TestCollectCredentialUses:
         )
 
         assert collect_credential_uses(cfg) == {
-            "shared": CredentialUses(volumes=("a",), syncs=("on",)),
+            "shared": CredentialUses(volumes=(VolumeSlug("a"),), syncs=("on",)),
             "own": CredentialUses(syncs=("on",)),
         }
 

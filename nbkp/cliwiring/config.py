@@ -13,8 +13,8 @@ from nbkp.config import (
     SshEndpoint,
     SshEndpointSlug,
     SyncsFile,
+    VolumeSlug,
 )
-from nbkp.disks import unknown_volume_names
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
 from nbkp.remote.output import format_ssh_config_problem
 from nbkp.remote.resolution import (
@@ -80,10 +80,29 @@ def require_known_volumes(
     cfg: Config,
     names: list[str] | None,
     output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--volume`` value matches no volume."""
-    unknown = unknown_volume_names(cfg, names)
-    require_known("volume", unknown, cfg.volumes, output_format)
+) -> list[VolumeSlug] | None:
+    """Return the volumes ``--volume`` names, or exit 2 when it matches none."""
+    return _require_slugs("volume", names, cfg.volumes, output_format)
+
+
+def _require_slugs[S: str](
+    kind: str,
+    names: list[str] | None,
+    known: Collection[S],
+    output_format: OutputFormat,
+) -> list[S] | None:
+    """
+    Return the slugs that *names* are, ``None`` for none given, or exit 2.
+
+    A typo so fails loudly, rather than match nothing and report success.
+    """
+    unknown = [name for name in names or [] if name not in known]
+    require_known(kind, unknown, known, output_format)
+    return (
+        [slug for name in names for slug in known if slug == name]
+        if names is not None
+        else None
+    )
 
 
 def build_endpoint_filter(

@@ -29,7 +29,7 @@ from nbkp.config.protocol.service import (
     SecretFallback,
     Service,
 )
-from nbkp.config.protocol.slugs import SshEndpointSlug
+from nbkp.config.protocol.slugs import SshEndpointSlug, VolumeSlug
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -300,7 +300,7 @@ class Config(ConfigModel):
     )
 
     ssh_endpoints: dict[SshEndpointSlug, SshEndpoint] = Field(default_factory=dict)
-    volumes: dict[str, Volume] = Field(default_factory=dict)
+    volumes: dict[VolumeSlug, Volume] = Field(default_factory=dict)
     services: dict[str, Service] = Field(default_factory=dict)
     sync_endpoints: dict[str, SyncEndpoint] = Field(default_factory=dict)
     syncs: dict[str, SyncConfig] = Field(default_factory=dict)
@@ -474,7 +474,7 @@ class Config(ConfigModel):
         }
         return sorted(set(self.ssh_endpoints) - used)
 
-    def orphan_volumes(self) -> list[str]:
+    def orphan_volumes(self) -> list[VolumeSlug]:
         """Return the slugs of volumes no sync endpoint is on, sorted."""
         used = {ep.volume for ep in self.sync_endpoints.values()}
         return sorted(set(self.volumes) - used)

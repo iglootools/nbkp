@@ -22,6 +22,7 @@ from nbkp.config import (
     SshEndpointSlug,
     SyncEndpoint,
     SyncEndpointSlug,
+    VolumeSlug,
 )
 from nbkp.config.protocol import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
@@ -370,10 +371,10 @@ class TestEndpointHostErrors:
         )
 
 
-def _remote_volume() -> tuple[RemoteVolume, dict[str, ResolvedEndpoint]]:
+def _remote_volume() -> tuple[RemoteVolume, dict[VolumeSlug, ResolvedEndpoint]]:
     server = SshEndpoint(slug="nas", host="nas.local")
     vol = RemoteVolume(slug="data", ssh_endpoint="nas", path="/data")
-    return vol, {"data": ResolvedEndpoint(server=server, proxy_chain=[])}
+    return vol, {VolumeSlug("data"): ResolvedEndpoint(server=server, proxy_chain=[])}
 
 
 def _host_raising(error: Exception) -> FakeCommandRunner:

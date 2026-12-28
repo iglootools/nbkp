@@ -53,7 +53,7 @@ from nbkp.remote.endpoints import ResolvedEndpoint
 
 
 def _render(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     config: Config,
     ctx: TroubleshootContext | None = None,
     ssh: dict[SshEndpointSlug, SshEndpointStatus] | None = None,
@@ -91,7 +91,7 @@ class TestMarkupSafety:
         vol = LocalVolume(slug="v", path="/mnt/[bold]disk")
         config = Config(volumes={"v": vol})
         out = _render(
-            {"v": _volume_status(vol, VolumeErrorKind.SENTINEL_NOT_FOUND)},
+            {VolumeSlug("v"): _volume_status(vol, VolumeErrorKind.SENTINEL_NOT_FOUND)},
             config,
         )
         assert "/mnt/[bold]disk" in out
@@ -107,7 +107,12 @@ class TestMarkupSafety:
         )
         config = Config(volumes={"v": vol})
         out = _render(
-            {"v": _volume_status(vol, VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE)},
+            {
+                VolumeSlug("v"): _volume_status(
+                    vol,
+                    VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE,
+                ),
+            },
             config,
         )
         assert "keyring set nbkp 'id[red]x'" in out
@@ -138,7 +143,12 @@ class TestSuggestedCommands:
             ),
         )
         out = _render(
-            {"usb": _volume_status(vol, VolumeErrorKind.VOLUME_NOT_MOUNTED)},
+            {
+                VolumeSlug("usb"): _volume_status(
+                    vol,
+                    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+                ),
+            },
             config,
             ctx,
         )
@@ -156,7 +166,12 @@ class TestSuggestedCommands:
             ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.lan")},
             volumes={"usb": vol},
         )
-        statuses = {"usb": _volume_status(vol, VolumeErrorKind.POLKIT_RULES_MISSING)}
+        statuses = {
+            VolumeSlug("usb"): _volume_status(
+                vol,
+                VolumeErrorKind.POLKIT_RULES_MISSING,
+            ),
+        }
         ctx = TroubleshootContext(
             invocation=Invocation(),
             config=config,

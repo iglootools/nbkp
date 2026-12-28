@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from nbkp.config import Config
+from nbkp.config import Config, VolumeSlug
 from nbkp.hosts import BackupTools
 from nbkp.preflight.needs import programs_on, tool_needs_on
 
@@ -45,7 +45,7 @@ def has_package(program: str) -> bool:
     return program in _PACKAGES
 
 
-def backup_tools_on(config: Config, volumes: list[str]) -> BackupTools:
+def backup_tools_on(config: Config, volumes: list[VolumeSlug]) -> BackupTools:
     """Return what the enabled syncs need on the host that has *volumes*."""
     needs = tool_needs_on(config, volumes, config.syncs)
     programs = dict.fromkeys(

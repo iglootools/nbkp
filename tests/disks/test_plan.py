@@ -63,7 +63,7 @@ def _plan(
     states: dict[str, MountCapabilities | Exception],
     *,
     mounting: bool,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> list[VolumePlan]:
     return plan_lifecycle(
         config,

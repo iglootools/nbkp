@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from nbkp.config import VolumeSlug
 from nbkp.sh.mountpoints import (
     DiscoveredMountpoints,
     MountpointErrorKind,
@@ -64,7 +65,7 @@ def format_volume_without_path(
     )
 
 
-def format_discovered_mountpoint(slug: str, path: str) -> str:
+def format_discovered_mountpoint(slug: VolumeSlug, path: str) -> str:
     """Return the note that a volume without a path uses its current mountpoint."""
     return (
         f"Volume '{slug}' has no 'path': using its current mountpoint {path}."

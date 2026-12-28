@@ -53,7 +53,7 @@ def check_script_cmd(
     require_one_way(copy=copy, clipboard=clipboard)
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -62,7 +62,7 @@ def check_script_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    scripts = host_scripts(check_scripts(cfg, resolved, volume), cfg, resolved)
+    scripts = host_scripts(check_scripts(cfg, resolved, names), cfg, resolved)
     commands = emit_scripts(
         scripts,
         FILE_NAME,

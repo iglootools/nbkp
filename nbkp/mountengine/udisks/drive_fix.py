@@ -8,7 +8,7 @@ such as a filesystem of another type, is not a matter of changing a name.
 import shlex
 from collections.abc import Iterable
 
-from nbkp.config import DriveConfig, UdisksMountConfig
+from nbkp.config import DriveConfig, UdisksMountConfig, VolumeSlug
 from nbkp.mountengine.comparison import DriveField
 from nbkp.mountengine.udisks.device import (
     InnerPartition,
@@ -31,7 +31,7 @@ FIXABLE = frozenset(
 """What the script can change."""
 
 
-def generate_fix_script(volumes: Iterable[tuple[str, UdisksMountConfig]]) -> str:
+def generate_fix_script(volumes: Iterable[tuple[VolumeSlug, UdisksMountConfig]]) -> str:
     """Return the script that labels the drives of *volumes*, all of one host."""
     return render(
         "nbkp.mountengine.udisks",

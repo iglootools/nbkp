@@ -8,7 +8,7 @@ its script takes root there.
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug
+from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug, VolumeSlug
 from nbkp.preflight.issues import TroubleshootIssue
 from nbkp.preflight.output.remediation import TroubleshootContext
 from nbkp.preflight.packages import has_package
@@ -120,7 +120,7 @@ def _hosts_to_set_up(
 def _volumes_to_prepare(
     issue: TroubleshootIssue,
     ctx: TroubleshootContext,
-) -> Iterator[str]:
+) -> Iterator[VolumeSlug]:
     if issue.error not in _VOLUME_SETUP:
         return
     if issue.vol_status is not None:

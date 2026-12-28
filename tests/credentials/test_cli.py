@@ -23,6 +23,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.config.testkit import write_config
 from nbkp.credentials import (
@@ -78,7 +79,7 @@ class TestKeyringStatusJson:
     def test_reports_availability_and_reason(self) -> None:
         missing = CredentialPrefetch(
             "disk[1]",
-            CredentialUses(volumes=("usb",)),
+            CredentialUses(volumes=(VolumeSlug("usb"),)),
             success=False,
             error=CredentialError(
                 CredentialErrorKind.NOT_FOUND,

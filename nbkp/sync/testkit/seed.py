@@ -23,6 +23,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     UdisksMountConfig,
+    VolumeSlug,
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import (
@@ -384,21 +385,21 @@ def build_chain_config(
     - *max_snapshots*: applied to both HL and btrfs snapshot configs.
     - *credential_command*: required by the ``command`` *credential_provider*.
     """
-    volumes: dict[str, LocalVolume | RemoteVolume] = {
-        "src-local-bare": LocalVolume(
+    volumes: dict[VolumeSlug, LocalVolume | RemoteVolume] = {
+        VolumeSlug("src-local-bare"): LocalVolume(
             slug="src-local-bare",
             path=str(local_dir / "src-local-bare"),
         ),
-        "stage-local-hl-snapshots": LocalVolume(
+        VolumeSlug("stage-local-hl-snapshots"): LocalVolume(
             slug="stage-local-hl-snapshots",
             path=str(local_dir / "stage-local-hl-snapshots"),
         ),
-        "stage-remote-bare": RemoteVolume(
+        VolumeSlug("stage-remote-bare"): RemoteVolume(
             slug="stage-remote-bare",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BACKUP_PATH}/bare",
         ),
-        "stage-remote-btrfs-snapshots": RemoteVolume(
+        VolumeSlug("stage-remote-btrfs-snapshots"): RemoteVolume(
             slug="stage-remote-btrfs-snapshots",
             ssh_endpoint="via-bastion",
             path=(
@@ -417,17 +418,17 @@ def build_chain_config(
                 else None
             ),
         ),
-        "stage-remote-btrfs-bare": RemoteVolume(
+        VolumeSlug("stage-remote-btrfs-bare"): RemoteVolume(
             slug="stage-remote-btrfs-bare",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BTRFS_PATH}/bare",
         ),
-        "stage-remote-hl-snapshots": RemoteVolume(
+        VolumeSlug("stage-remote-hl-snapshots"): RemoteVolume(
             slug="stage-remote-hl-snapshots",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BACKUP_PATH}/hl",
         ),
-        "dst-local-bare": LocalVolume(
+        VolumeSlug("dst-local-bare"): LocalVolume(
             slug="dst-local-bare",
             path=str(local_dir / "dst-local-bare"),
         ),
