@@ -8,11 +8,18 @@ import yaml
 from typer.testing import Result
 
 from nbkp.cli import app
-from nbkp.config import DISKS_FILE, SyncsFile, VolumeSlug, load_config
+from nbkp.config import (
+    DISKS_FILE,
+    FRAGMENT_DIRS,
+    SyncsFile,
+    VolumeSlug,
+    load_config,
+    load_config_files,
+)
 from nbkp.mountengine.udisks.drive_layout import creation_problem
 from tests.disks.cli.drives import LOCKED, PLAIN, VERACRYPT, device, luks
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
-from tests.fixtures.cli import runner
+from tests.fixtures.cli import runner, strip_panel
 
 _CONFIG = """\
 # My hosts.
@@ -120,22 +127,51 @@ def test_an_existing_drive_is_described_as_it_is(tmp_path: Path) -> None:
     assert (tmp_path / DISKS_FILE).read_text() == _CONFIG
 
 
-def test_writes_the_volume_and_leaves_the_rest_as_it_is(tmp_path: Path) -> None:
-    args = ("add", "archive", "--disk", "usb-sda", "--write")
+def _added(tmp_path: Path, name: str) -> Path:
+    return tmp_path.resolve() / FRAGMENT_DIRS[DISKS_FILE] / f"{name}.yaml"
 
+
+def test_writes_the_volume_to_a_file_of_its_own(tmp_path: Path) -> None:
+    args = ("add", "archive", "--disk", "usb-sda")
+
+    shown = _run(tmp_path, _host(_LUKS_DISK), *args)
+    result = _run(tmp_path, _host(_LUKS_DISK), *args, "--write")
+
+    path = _added(tmp_path, "archive")
+    assert f"To add it to {path}, a new file, add --write." in shown.stdout
+    assert result.exit_code == 0, result.output
+    assert f"Added archive to {path} (new file)." in result.stdout
+    assert (tmp_path / DISKS_FILE).read_text() == _CONFIG
+    assert [*yaml.safe_load(path.read_text())] == ["volumes"]
+    loaded = load_config_files(tmp_path, syncs=SyncsFile.IGNORED)
+    archive = VolumeSlug("archive")
+    assert loaded.config.volumes[archive].mount is not None
+    assert loaded.volume_paths[archive].resolve() == path
+
+
+def test_never_replaces_a_file(tmp_path: Path) -> None:
+    path = _added(tmp_path, "archive")
+    path.parent.mkdir()
+    path.write_text("# Mine.\n")
+
+    args = ("add", "archive", "--disk", "usb-sda", "--write", "-o", "json")
     result = _run(tmp_path, _host(_LUKS_DISK), *args)
 
-    assert result.exit_code == 0, result.output
-    after = (tmp_path / DISKS_FILE).read_text()
-    before, end = _CONFIG.split("\n# The end.")
-    assert after.startswith(f"{before}\n  archive:\n    type: remote\n")
-    assert after.endswith(f"\n# The end.{end}")
-    assert (
-        load_config(tmp_path, syncs=SyncsFile.IGNORED)
-        .volumes[VolumeSlug("archive")]
-        .mount
-        is not None
-    )
+    assert result.exit_code == 1
+    assert json.loads(result.stdout)["error"]["reason"] == "write-failed"
+    assert path.read_text() == "# Mine.\n"
+
+
+def test_a_name_that_is_taken_says_by_which_file(tmp_path: Path) -> None:
+    args = ("--disk", "usb-sda", "--write")
+    _run(tmp_path, _host(_LUKS_DISK), "add", "archive", *args)
+
+    result = _run(tmp_path, _host(_BLANK), "add", "archive", *args)
+
+    assert result.exit_code == 2
+    # The panel wraps the path.
+    said = strip_panel(result.stderr).replace(" ", "")
+    assert str(_added(tmp_path, "archive")) in said
 
 
 @pytest.mark.parametrize("filesystem", ["btrfs", "ext4", "xfs", "exfat"])
@@ -151,7 +187,10 @@ def test_a_blank_disk_becomes_a_drive_that_can_be_created(
     result = _run(tmp_path, _host(_BLANK), *args, "--write", "-o", "json")
 
     assert result.exit_code == 0, result.output
-    assert json.loads(result.stdout)["status"] == "new"
+    answer = json.loads(result.stdout)
+    assert answer["status"] == "new"
+    assert answer["file"] == str(_added(tmp_path, name))
+    assert answer["written"]
     mount = load_config(tmp_path, syncs=SyncsFile.IGNORED).volumes[name].mount
     assert mount is not None
     assert mount.engine == "udisks"
@@ -216,7 +255,7 @@ def test_says_why_a_disk_cannot_be_described(
 
     assert result.exit_code == 1
     assert said in result.stderr
-    assert (tmp_path / DISKS_FILE).read_text() == _CONFIG
+    assert [path.name for path in tmp_path.iterdir()] == [DISKS_FILE]
 
 
 @pytest.mark.parametrize(

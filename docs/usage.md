@@ -1018,8 +1018,9 @@ nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
 ```
 
 `disks add` prints the volume for you to check. With `--write`, it adds it to
-`disks.yaml`, and leaves the rest of the file as it is. When there are several
-hosts, choose one with `--host`.
+the config in a file of its own, `disks.d/archive.yaml`, and changes no other.
+To have it in `disks.yaml` instead, copy what it prints under `volumes` there.
+When there are several hosts, choose one with `--host`.
 
 - **It describes the drive as it is:** its UUID, whether it is encrypted, its
   filesystem and its labels.

@@ -4,7 +4,7 @@ from collections.abc import MutableMapping
 
 import pytest
 
-from nbkp.yamledit import YamlEditError, add_entry, edit_yaml
+from nbkp.yamledit import YamlEditError, edit_yaml
 
 
 def _add(document: MutableMapping[str, object]) -> bool:
@@ -47,38 +47,3 @@ def test_refuses_a_change_that_would_reach_elsewhere() -> None:
     text = "base: &b\n  x: 1\nfirst:\n  <<: *b\nsecond: *b\n"
 
     assert "added: 1" in edit_yaml(text, change)
-
-
-@pytest.mark.parametrize(
-    ("text", "expected"),
-    [
-        ("", "s:\n  new:\n    k: v\n"),
-        ("a: 1\n", "a: 1\n\ns:\n  new:\n    k: v\n"),
-        ("s:\n", "s:\n  new:\n    k: v\n"),
-        ("s: # none\na: 1", "s: # none\n  new:\n    k: v\na: 1\n"),
-        (
-            "s:\n    old:\n        a: [1,\n          2]  # y\n\n# Next.\nt: 1\n",
-            (
-                "s:\n    old:\n        a: [1,\n          2]  # y\n\n"
-                "    new:\n      k: v\n\n# Next.\nt: 1\n"
-            ),
-        ),
-    ],
-)
-def test_adds_an_entry_after_the_last_one(text: str, expected: str) -> None:
-    assert add_entry(text, "s", "new", {"k": "v"}) == expected
-
-
-@pytest.mark.parametrize(
-    ("text", "said"),
-    [
-        ("s: {}\n", "cannot|not written"),
-        ("s: {a: 1}\n", "not written"),
-        ("s:\n  new: 1\n", "already"),
-        ("- s\n", "not a mapping"),
-        ("s: [\n", "not valid YAML"),
-    ],
-)
-def test_refuses_to_add_where_it_cannot(text: str, said: str) -> None:
-    with pytest.raises(YamlEditError, match=said):
-        add_entry(text, "s", "new", {"k": "v"})

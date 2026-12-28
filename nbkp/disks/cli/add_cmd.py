@@ -1,6 +1,6 @@
 """The ``nbkp disks add`` command."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Annotated, Literal, NoReturn
 from uuid import uuid4
@@ -10,17 +10,24 @@ import yaml
 from pydantic import TypeAdapter, ValidationError
 
 from nbkp.cliwiring.config import (
-    load_config_or_exit,
+    load_config_files_or_exit,
     resolve_endpoints,
 )
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import DISKS_FILE, SLUG_RULE, SyncsFile, VolumeSlug
+from nbkp.config import (
+    DISKS_FILE,
+    FRAGMENT_DIRS,
+    SLUG_RULE,
+    SyncsFile,
+    VolumeSlug,
+)
 from nbkp.disks.add import (
     NewDrive,
     describe_disk,
     volume_entry,
+    volume_path,
     write_volume,
 )
 from nbkp.disks.attached import attached_disks, with_hosts_as_volumes
@@ -35,6 +42,8 @@ from nbkp.disks.output import (
 
 type Filesystem = Literal["btrfs", "ext4", "xfs", "exfat"]
 """What a new drive can be formatted with."""
+
+_ADDED_TO = f"{FRAGMENT_DIRS[DISKS_FILE]}/"
 
 
 def add_cmd(
@@ -81,22 +90,28 @@ def add_cmd(
         bool,
         typer.Option(
             "--write",
-            help=f"Add the volume to {DISKS_FILE}. The rest of it stays as it is",
+            help=f"Add the volume to the config, in a new file of {_ADDED_TO}",
         ),
     ] = False,
 ) -> None:
     """
-    Describe a disk that is plugged in as a volume of disks.yaml.
+    Describe a disk that is plugged in as a volume of the config.
 
     It reads what the disk holds: its UUID, its labels and its filesystem. For a new
     drive, it chooses them. It prints the volume for you to check, never changes a disk,
-    and changes disks.yaml only with --write.
+    and adds the volume to the config only with --write.
 
     Exits with code 1 when the disk cannot be described.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    slug = _parse_free_name(name, cfg.volumes)
+    loaded = load_config_files_or_exit(
+        runtime,
+        config,
+        output,
+        syncs=SyncsFile.IGNORED,
+    )
+    cfg = loaded.config
+    slug = _parse_free_name(name, loaded.volume_paths)
     chosen = choose_hosts(
         cfg,
         [host] if host is not None else None,
@@ -130,17 +145,16 @@ def add_cmd(
     entry = (
         volume_entry(chosen[0], addition.mount) if addition.mount is not None else None
     )
-    written = (
-        _write_or_exit(runtime.find_config_dir(config), slug, entry, output)
-        if write and entry is not None
-        else None
-    )
+    path = volume_path(runtime.find_config_dir(config), slug)
+    written = write and entry is not None
+    if write and entry is not None:
+        _write_or_exit(path, slug, entry, output)
     match output:
         case OutputFormat.JSON:
-            echo_json(addition_json(slug, addition, entry, written))
+            echo_json(addition_json(slug, addition, entry, path, written=written))
         case OutputFormat.HUMAN if entry is not None:
             typer.echo(yaml.safe_dump({slug: entry}, sort_keys=False, width=1000))
-            for line in describe_next(slug, addition, written, DISKS_FILE):
+            for line in describe_next(slug, addition, path, written=written):
                 typer.echo(line)
         case OutputFormat.HUMAN:
             typer.echo(f"Error: {disk}: {describe_refusal(addition)}.", err=True)
@@ -148,7 +162,7 @@ def add_cmd(
         raise typer.Exit(1)
 
 
-def _parse_free_name(name: str, taken: Collection[str]) -> VolumeSlug:
+def _parse_free_name(name: str, taken: Mapping[VolumeSlug, Path]) -> VolumeSlug:
     """Return *name* as the slug of a new volume, or refuse it."""
     try:
         slug = TypeAdapter[VolumeSlug](
@@ -159,7 +173,7 @@ def _parse_free_name(name: str, taken: Collection[str]) -> VolumeSlug:
         raise typer.BadParameter(message) from e
     if slug in taken:
         message = (
-            f"{DISKS_FILE} has a volume {slug} already. `nbkp disks detect --write`"
+            f"{taken[slug]} has a volume {slug} already. `nbkp disks detect --write`"
             " adds what it leaves out of the drive"
         )
         raise typer.BadParameter(message)
@@ -167,13 +181,13 @@ def _parse_free_name(name: str, taken: Collection[str]) -> VolumeSlug:
 
 
 def _write_or_exit(
-    directory: Path,
+    path: Path,
     slug: VolumeSlug,
     entry: Mapping[str, object],
     output: OutputFormat,
-) -> str:
+) -> None:
     try:
-        return str(write_volume(directory, slug, entry))
+        write_volume(path, slug, entry)
     except DisksFileError as e:
         _fail("write-failed", f"nothing was written. {e}", output)
 

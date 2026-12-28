@@ -44,6 +44,20 @@ def rewrite_files(edits: Mapping[Path, EditTextFn]) -> None:
             raise DisksFileError(path, e, written) from e
 
 
+def create_file(path: Path, text: str) -> None:
+    """
+    Create the file at *path*, and its directory if there is none.
+
+    Raises :class:`DisksFileError`, also when there is such a file.
+    """
+    try:
+        path.parent.mkdir(exist_ok=True)
+        with path.open("x", encoding="utf-8") as file:
+            file.write(text)
+    except OSError as e:
+        raise DisksFileError(path, e) from e
+
+
 def _edited(path: Path, edit: EditTextFn) -> str:
     try:
         return edit(path.read_bytes().decode())

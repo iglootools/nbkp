@@ -1,12 +1,15 @@
-"""Describing a drive that is plugged in, as a new volume of ``disks.yaml``."""
+"""Describing a drive that is plugged in, as a new volume of the config."""
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
 
+import yaml
+
 from nbkp.config import (
     DISKS_FILE,
+    FRAGMENT_DIRS,
     LOCAL_HOST_SLUG,
     Config,
     CredentialId,
@@ -17,11 +20,10 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks.attached import volumes_with
-from nbkp.disks.configfile import rewrite_files
+from nbkp.disks.configfile import create_file
 from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.udisks.drive import LUKS, AttachedDisk, describe, identify
 from nbkp.mountengine.udisks.drive_layout import FORMATS
-from nbkp.yamledit import add_entry
 
 BY_ID = "/dev/disk/by-id/"
 
@@ -177,7 +179,7 @@ def _first_fitting(labels: Sequence[str], limit: int) -> str | None:
 
 
 def volume_entry(host: SshEndpointSlug, mount: UdisksMountConfig) -> dict[str, object]:
-    """Return what ``disks.yaml`` has for a volume on *host*."""
+    """Return what the config has for a volume on *host*."""
     where = (
         {"type": "local"}
         if host == LOCAL_HOST_SLUG
@@ -197,16 +199,22 @@ def _typed(entry: dict[str, object], mount: UdisksMountConfig) -> dict[str, obje
             return entry
 
 
-def write_volume(
-    directory: Path,
-    name: VolumeSlug,
-    entry: Mapping[str, object],
-) -> Path:
-    """
-    Add the volume to ``disks.yaml`` in *directory*, and return the path of the file.
+def volume_path(directory: Path, name: VolumeSlug) -> Path:
+    """Return the file to add the volume *name* in, to the config in *directory*."""
+    # Resolved, as the config is often a link into a repository of dotfiles.
+    return (directory / FRAGMENT_DIRS[DISKS_FILE]).resolve() / f"{name}.yaml"
 
-    Raises :class:`~nbkp.disks.configfile.DisksFileError`, with the file as it was.
+
+def write_volume(path: Path, name: VolumeSlug, entry: Mapping[str, object]) -> None:
     """
-    path = (directory / DISKS_FILE).resolve()
-    rewrite_files({path: lambda text: add_entry(text, "volumes", name, entry)})
-    return path
+    Create the file at *path*, that adds the volume to the config.
+
+    Raises :class:`~nbkp.disks.configfile.DisksFileError`, also when there is one.
+    """
+    text = yaml.safe_dump(
+        {"volumes": {name: dict(entry)}},
+        sort_keys=False,
+        allow_unicode=True,
+        width=1000,
+    )
+    create_file(path, text)

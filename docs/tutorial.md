@@ -218,8 +218,8 @@ nbkp disks add seagate8tb --host raspberry-pi4-lan \
   --disk usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0 --new
 ```
 
-It prints the volume for you to check, and adds it to `disks.yaml` once you run
-it with `--write`:
+It prints the volume for you to check. Once you run it with `--write`, it adds
+the volume to the config, in `disks.d/seagate8tb.yaml`:
 
 ```yaml
 seagate8tb:

@@ -418,11 +418,11 @@ $ nbkp disks list [OPTIONS]
 
 ### `nbkp disks add`
 
-Describe a disk that is plugged in as a volume of disks.yaml.
+Describe a disk that is plugged in as a volume of the config.
 
 It reads what the disk holds: its UUID, its labels and its filesystem. For a new
 drive, it chooses them. It prints the volume for you to check, never changes a disk,
-and changes disks.yaml only with --write.
+and adds the volume to the config only with --write.
 
 Exits with code 1 when the disk cannot be described.
 
@@ -445,7 +445,7 @@ $ nbkp disks add [OPTIONS] {name}
 * `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
 * `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
 * `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
-* `--write`: Add the volume to disks.yaml. The rest of it stays as it is
+* `--write`: Add the volume to the config, in a new file of disks.d/
 * `--help`: Show this message and exit.
 
 ### `nbkp disks detect`
