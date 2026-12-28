@@ -90,6 +90,24 @@ class TestMount:
         assert opened[-2:] == ["--mount", _IMAGE]
         assert mounted == ["diskutil", "mount", "/dev/disk9"]
 
+    @pytest.mark.parametrize("stale", [_CLOSED, (_listed(), _NOT_ATTACHED)])
+    def test_waits_for_macos_to_list_the_open_volume(
+        self,
+        stale: tuple[
+            subprocess.CompletedProcess[str],
+            subprocess.CompletedProcess[str],
+        ],
+    ) -> None:
+        mac = _mac(_CLOSED, stale, _OPEN, _MOUNTED)
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.success, result
+        assert [c[-2:] for c in mac.changes()] == [
+            ["--mount", _IMAGE],
+            ["mount", "/dev/disk9"],
+        ]
+
     def test_is_asked_nothing_and_shows_the_password_to_nobody(self) -> None:
         mac = _mac(_CLOSED, _OPEN, _MOUNTED)
 

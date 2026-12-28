@@ -403,6 +403,21 @@ def _open_failure_kind(opening: OpenStep) -> MountFailureKind:
     )
 
 
+def _shows_opened(state: TargetState, opened: list[OpenStep]) -> bool:
+    """
+    Return whether *state* shows what the steps *opened* did.
+
+    It then says what comes next: another step, mounting a device, or a problem. One
+    that asks for a step already taken was read too early, as was one that is open but
+    has no device yet.
+    """
+    return state.problem is not None or (
+        state.opening not in opened
+        if state.opening is not None
+        else state.device is not None
+    )
+
+
 def _closed(volume: Volume, state: TargetState) -> MountResult:
     """Return the failure of a volume left in *state*, whose reason is still to add."""
     return MountResult(
@@ -560,24 +575,22 @@ class MacosEngine:
     ) -> TargetState | MountResult:
         """Attach the image of the volume and unlock it, as far as it needs."""
         state = found
-        opened: OpenStep | None = None
+        opened: list[OpenStep] = []
         # A loop: what comes next is only known once the step before is done.
-        while (opening := state.opening) is not None and opening != opened:
+        while (opening := state.opening) is not None and opening not in opened:
             refused = self._run_open_step(volume, state, opening, passphrase_fn, run)
             if refused is not None:
                 return refused
-            opened = opening
-            state = self.target.read(run)
+            opened.append(opening)
+            state = self._read_until(partial(_shows_opened, opened=opened), run)
         return (
             state
-            if opened is None
-            or state.problem is not None
-            or (state.opening is None and state.device is not None)
+            if not opened or _shows_opened(state, opened)
             else replace(
                 _closed(volume, state),
-                failure_reason=_open_failure_kind(opened),
-                # Open, but no device found: no command failed.
-                failure=LifecycleFailure(step=opened.step),
+                failure_reason=_open_failure_kind(opened[-1]),
+                # No command failed: macOS never showed what the last one did.
+                failure=LifecycleFailure(step=opened[-1].step),
             )
         )
 

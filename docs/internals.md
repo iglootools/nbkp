@@ -1996,6 +1996,7 @@ What is retried, and when:
 | An action of udisks | udisks has not caught up with udev yet ("looking up object", "Object does not exist at path", "no such interface", "is not a mountable filesystem"), or an unlock finds the mapping of a drive that was pulled out ("Failed to activate device: File exists") | Up to 20, 0.5 s apart, settling udev before each |
 | Looking for the device of an attached disk image on Linux | Its link is missing, though it was there when the state of the image was read | Up to 20, 0.5 s apart, settling udev before each |
 | Attaching a disk image on Linux | Another program took the loop device that udisks was about to use ("Device or resource busy"), so nothing was attached | Up to 20, 0.5 s apart |
+| Reading the state of a volume that macOS has just attached or unlocked | It still asks for a step already taken, or has no device yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just mounted | It has no mountpoint yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just unmounted, locked or detached | It still shows as open, or as closed fewer than 3 times in a row: macOS can leave out an image that is attached | 5 in all, 0.5 s apart, and up to 2 more to complete a row |
 | Unmounting a volume on macOS | It still shows as open after that | 2 in all, from the state |
