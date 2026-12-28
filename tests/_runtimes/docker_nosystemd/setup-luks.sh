@@ -30,9 +30,16 @@ cryptsetup close "$LUKS_MAPPER" 2>/dev/null || true
 # plug_in <image>: print its device
 plug_in() {
     losetup --find --show "$1"
-    # Formatted while udev still probes it, the device gets no by-uuid link: udev misses
-    # the change.
     udevadm settle
+}
+
+# show_to_udev <device>...: have udev read what they were formatted with, one by one
+#
+# udev misses a change made while it handles the device, and never makes the by-uuid link.
+# Settling before formatting is not enough: under load, an event can still come after it.
+show_to_udev() {
+    local device
+    for device in "$@"; do udevadm trigger --settle "$device"; done
 }
 
 # The container knows its own disks by its hostname: see own-device.sh.
@@ -56,6 +63,7 @@ mount -o user_subvol_rm_allowed "$FMT_DEV" "$BTRFS_ENCRYPTED_PATH"
 chown testuser:testuser "$BTRFS_ENCRYPTED_PATH"
 umount "$BTRFS_ENCRYPTED_PATH"
 cryptsetup close "$LUKS_MAPPER"
+show_to_udev "$LOOP_DEV"
 
 # Add an fstab entry so udisks mounts the volume at the fixed path. udisks
 # names the device it unlocks `luks-<uuid>` (lowercase, no crypttab), so the
@@ -115,6 +123,7 @@ mkdir -p "$UNENC_PATH"
 mount "$UNENC_LOOP" "$UNENC_PATH"
 chown testuser:testuser "$UNENC_PATH"
 umount "$UNENC_PATH"
+show_to_udev "$UNENC_LOOP"
 # `users`: see the encrypted volume's fstab entry above.
 echo "UUID=${UNENC_UUID} $UNENC_PATH ext4 noauto,nofail,x-udisks-auth,users 0 0" \
     >> /etc/fstab
@@ -138,9 +147,7 @@ umount "$MULTI_PATH"
 # `users`: see the encrypted volume's fstab entry above.
 echo "UUID=${MULTI_UUID} $MULTI_PATH btrfs noauto,nofail,x-udisks-auth,users 0 0" \
     >> /etc/fstab
-for dev in "$MULTI_1" "$MULTI_2"; do
-    udevadm trigger --settle "$dev"
-done
+show_to_udev "$MULTI_1" "$MULTI_2"
 /wait-for-udisks.sh "$MULTI_1"
 /wait-for-udisks.sh "$MULTI_2"
 echo "$MULTI_UUID" > /srv/multi-device-uuid

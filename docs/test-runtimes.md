@@ -252,8 +252,9 @@ or in
 - **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
   udisks2 started before polkitd could, and refused every request until it
   restarted.
-- **Wait for udev after attaching a disk image, before formatting it.**
-  Otherwise the new filesystem sometimes gets no `by-uuid` link.
+- **Have udev read a disk image again once it is formatted.** Otherwise the new
+  filesystem sometimes gets no `by-uuid` link, also when nothing was left for
+  udev to do before formatting it.
 - **Turn off the AppArmor profile of MariaDB.** Ubuntu 26.04 confines the server
   to its package's directories, and the tests start one of their own elsewhere.
 - **Reach the VMs over TCP, not vsock**, which Lima picks for Ubuntu 26.04.
