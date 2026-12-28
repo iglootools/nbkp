@@ -40,6 +40,7 @@ class ConfigValidationErrorKind(StrEnum):
     GITHUB_FLAT_OWNERS = auto()
     SERVICE_TYPE = auto()
     RCLONE_DIRECTION = auto()
+    RCLONE_SUBDIR_WITHOUT_SOURCE = auto()
     RCLONE_SHARED_PATH = auto()
     INVALID_RCLONE_PATH = auto()
     INVALID_RCLONE_OPTION = auto()

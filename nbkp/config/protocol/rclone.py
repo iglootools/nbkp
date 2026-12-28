@@ -7,6 +7,7 @@ from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
+from nbkp.config.protocol.subdir import Subdir
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 # One item for each option, so that no item can be taken for a path to copy.
@@ -64,6 +65,13 @@ class RcloneSyncConfig(ServiceSyncConfig):
             "Sync endpoint to copy to the service. Give this or `destination`"
         ),
     )
+    source_subdir: Subdir = Field(
+        default=None,
+        description=(
+            "Directory of `source` to copy, rather than all of it. The service gets"
+            " what is in it, without its path, and `filters` start from it"
+        ),
+    )
     destination: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
@@ -103,10 +111,15 @@ class RcloneSyncConfig(ServiceSyncConfig):
 
     @model_validator(mode="after")
     def validate_direction(self) -> RcloneSyncConfig:
-        """Check that the sync either exports or imports."""
+        """Check that the sync either exports or imports, and only an export a part."""
         if (self.source is None) == (self.destination is None):
             raise config_error(
                 ConfigValidationErrorKind.RCLONE_DIRECTION,
+                sync=self.slug,
+            )
+        if self.source_subdir is not None and self.source is None:
+            raise config_error(
+                ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
                 sync=self.slug,
             )
         return self

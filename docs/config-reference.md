@@ -819,6 +819,7 @@ syncs:
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | **required** | Slug of the `services` entry to write to or read from |
+| `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The service gets what is in it, without its path, and `filters` start from it |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
@@ -844,6 +845,10 @@ syncs:
 
 - **One side is made to match the other, deletions included**, with `rclone sync`. Give
   an export a folder of its own: whatever else is in there is deleted.
+- **An export can start from a part of its source**: with `source-subdir: photos/2024`,
+  the service gets `<album>/...` and not `photos/2024/<album>/...`. Several exports can
+  each copy a part of one endpoint this way. When that directory is missing or empty,
+  the sync fails and deletes nothing.
 - **An export keeps no older versions.** Turn on versioning at the provider, or keep
   what a run replaces or deletes with
   `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.

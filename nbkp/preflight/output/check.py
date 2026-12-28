@@ -19,6 +19,7 @@ from nbkp.config.output import (
     format_volume_display,
     sync_endpoint_display,
     sync_options_summary,
+    sync_source_display,
 )
 from nbkp.fsprotocol import DEVNULL_TARGET
 from nbkp.policy import Severity, Strictness
@@ -423,7 +424,7 @@ def _build_syncs_section(
     for ss in sync_statuses.values():
         table.add_row(
             ss.slug,
-            Text(sync_endpoint_display(config.source_endpoint(ss.config))),
+            Text(sync_source_display(ss.config, config)),
             Text(sync_endpoint_display(config.destination_endpoint(ss.config))),
             sync_options_summary(ss.config, config),
             _format_source_diagnostics(ss, strictness),
