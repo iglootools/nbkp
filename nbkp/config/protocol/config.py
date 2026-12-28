@@ -23,6 +23,13 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.in_place_snapshots import (
+    InPlaceSnapshots,
+    InPlaceSnapshotSyncConfig,
+    derive_in_place_snapshots,
+    in_place_snapshot_errors,
+    resolve_in_place_snapshots,
+)
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.service import (
     BaseService,
@@ -453,6 +460,49 @@ class Config(ConfigModel):
         """Return the sync endpoints *sync* uses, source first."""
         return tuple(self.sync_endpoints[slug] for slug in sync.endpoint_slugs)
 
+    def in_place_snapshots(self) -> list[InPlaceSnapshots]:
+        """Return the in-place snapshots that the config asks for."""
+        return resolve_in_place_snapshots(
+            {slug: volume.in_place_snapshots for slug, volume in self.volumes.items()},
+            self.sync_endpoints,
+            self.syncs,
+        )
+
+    def with_in_place_snapshots(self) -> Config:
+        """
+        Return the config with a sync for each folder that has in-place snapshots.
+
+        The syncs that read such a folder then read where its snapshots are. Loading a
+        config does this, so that every command sees the same syncs. The result is not
+        validated again, as only a derived config may hold such a sync.
+        """
+        derived = {
+            snapshots.source.slug: derive_in_place_snapshots(snapshots)
+            for snapshots in self.in_place_snapshots()
+            if snapshots.sync_slug not in self.syncs
+        }
+        return self.model_copy(
+            update={
+                "sync_endpoints": {
+                    **self.sync_endpoints,
+                    **{endpoint.slug: endpoint for endpoint, _ in derived.values()},
+                },
+                "syncs": {
+                    **{sync.slug: sync for _, sync in derived.values()},
+                    **{
+                        slug: sync.model_copy(
+                            update={"source": derived[sync.source][0].slug},
+                        )
+                        if sync.source is not None
+                        and sync.source in derived
+                        and sync.reads_in_place_snapshots
+                        else sync
+                        for slug, sync in self.syncs.items()
+                    },
+                },
+            },
+        )
+
     def known_locations(self) -> list[str]:
         """Return every location any SSH endpoint declares, sorted, without repeats."""
         return sorted(
@@ -518,6 +568,7 @@ class Config(ConfigModel):
                 self._same_image_volume_errors,
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
+                self._derived_sync_type_errors,
                 self._service_reference_errors,
                 self._service_type_errors,
                 self._github_owner_errors,
@@ -525,6 +576,7 @@ class Config(ConfigModel):
                 self._shared_destination_errors,
                 self._shared_rclone_path_errors,
                 self._cyclic_dependency_errors,
+                self._in_place_snapshot_errors,
                 self._cross_server_errors,
                 self._sync_across_hosts_errors,
                 self._hard_link_destination_errors,
@@ -616,6 +668,24 @@ class Config(ConfigModel):
                 (ReferenceKind.DESTINATION, sync.destination),
             )
             if ref is not None and ref not in self.sync_endpoints
+        )
+
+    def _derived_sync_type_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.DERIVED_SYNC_TYPE,
+                sync=sync_slug,
+                sync_type=sync.type,
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+        )
+
+    def _in_place_snapshot_errors(self) -> Iterator[ValueError]:
+        return in_place_snapshot_errors(
+            self.in_place_snapshots(),
+            self.sync_endpoints,
+            self.syncs,
         )
 
     def _service_reference_errors(self) -> Iterator[ValueError]:

@@ -140,6 +140,7 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | `type` | `"local"` | **required** | Volume type discriminator |
 | `path` | string | `null` | Absolute path to the volume. `~` is expanded to the user's home directory. Trailing slashes are stripped. Optional only for mount-managed volumes: when omitted, the mountpoint that udisks (``/run/media/<user>/<label>``) or macOS (``/Volumes/<name>``) chooses is discovered at runtime. Required when ``mount`` is not set. |
 | `mount` | object | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
+| `in-place-snapshots` | object | `null` | Snapshots to take of each folder of this volume that a sync endpoint names and that has no `snapshots`, kept on the volume itself |
 
 > **YAML caveat:** Bare `~` is interpreted as `null` by YAML. Always quote it: `path: "~"` or `path: "~/subdir"`.
 
@@ -152,6 +153,49 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | `ssh-endpoints` | list of strings | `null` | Candidate endpoints for auto-selection |
 | `path` | string | `null` | Absolute path on the remote host. Trailing slashes are stripped. `~` is not expanded (it refers to the remote user's home and is resolved by SSH/rsync). Optional only for mount-managed volumes: when omitted, the mountpoint udisks chooses (``/run/media/<user>/<label>``) is discovered at runtime. Required when ``mount`` is not set. |
 | `mount` | object | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
+| `in-place-snapshots` | object | `null` | Snapshots to take of each folder of this volume that a sync endpoint names and that has no `snapshots`, kept on the volume itself |
+
+---
+
+#### `volumes.<slug>.in-place-snapshots`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
+| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `directory` | string | `".nbkp-snapshots"` | Directory of the volume that holds them, each sync endpoint's below its own `subdir`. A sync endpoint that is the whole volume needs a name that starts with `.nbkp-`, which every sync leaves out |
+
+Before syncs read a folder of this volume, nbkp takes a snapshot of it, and they read
+the snapshot:
+
+```yaml
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+```
+
+- **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
+  sync writes it, reads it, or neither. After a sync that writes the folder, and before
+  those that read it, nbkp takes a snapshot.
+- **A `database` sync still reads the original**, as SQLite's own tool copies a database
+  that is in use safely, and a snapshot of its files may not. A folder that only such
+  syncs read gets snapshots only when its own endpoint asks for them.
+- **An endpoint can have [settings of its
+  own](#sync-endpointsslugin-place-snapshots)**, or none.
+- **The snapshots of an endpoint are in `<directory>/<subdir>`**, with the same
+  `snapshots/` and `latest` as a destination. No sync endpoint can be there, above it
+  or below it.
+- **The snapshots of a whole volume are in `directory` itself**, whose name must start
+  with `.nbkp-`. Every sync leaves out what does.
+- **Moving `directory` leaves the older snapshots where they are.** nbkp no longer
+  prunes them.
+- **Each folder adds two names to what nbkp shows**: the sync `snapshot-<endpoint>`,
+  which takes the snapshot, and the endpoint `<endpoint>-in-place-snapshots`, which
+  holds them. No entry of yours can have these.
 
 ---
 
@@ -431,7 +475,8 @@ Fields not explicitly set (`port`, `user`, `key`) are automatically filled from 
 |---|---|---|---|
 | `volume` | string | **required** | Volume slug |
 | `subdir` | string | `null` | Subdirectory within the volume. Empty and `.` segments are dropped (`/photos/./2024/` is `photos/2024`); a `..` segment is rejected. |
-| `snapshots` | object | `null` | Snapshot config. Without it, the endpoint keeps no snapshots |
+| `snapshots` | object | `null` | Snapshots of what syncs write here. The folder then holds `snapshots/` and `latest`, and no longer the files themselves. Without it, the files are in the folder itself |
+| `in-place-snapshots` | `false` \| object | `null` | Snapshots of the folder where it is, which stays a plain folder, in place of those its volume sets. `false`: none. Not together with `snapshots` |
 
 Each (volume, subdir) pair must be unique across all sync endpoints.
 
@@ -490,6 +535,28 @@ syncs:
     source: drive-files
     destination: drive-files-history
 ```
+
+---
+
+#### `sync-endpoints.<slug>.in-place-snapshots`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
+| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+
+Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
+except `directory`. `in-place-snapshots: false` takes none:
+
+```yaml
+sync-endpoints:
+  movies:
+    volume: photos-drive
+    subdir: movies
+    in-place-snapshots: false
+```
+
+It is refused on an endpoint that has `snapshots`.
 <!-- END CONFIGREF:SYNC_ENDPOINTS -->
 <!-- rumdl-enable -->
 
@@ -727,6 +794,8 @@ A name that ends in `/` is a directory.
   deletes neither.
 - **They come before `filters`**, and the first rule that matches wins. So a rule of
   yours cannot bring back one of these: take its preset out of `system-filters`.
+- **`reflink` in-place snapshots of a whole volume** have none of what is at its root,
+  whatever `system-filters` says.
 - **Two kinds of files are copied**, although such lists often have them. The `._*`
   files that macOS makes on some drives hold tags and other data of your files.
   Temporary files of applications, such as `*.tmp` or `*~`, may hold work that is

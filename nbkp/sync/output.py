@@ -26,13 +26,14 @@ from nbkp.theme import dry_run_table_title
 
 
 def _build_sync_commands_section(plans: Sequence[SyncPlan]) -> list[RenderableType]:
-    if not plans:
+    rows = [plan for plan in plans if plan.transfer_summary or plan.transfer_args]
+    if not rows:
         return []
     table = Table(title=dry_run_table_title("Sync commands:", dry_run=True))
     table.add_column("Sync", style="bold")
     table.add_column("Command")
 
-    for plan in plans:
+    for plan in rows:
         # Text, not str: rsync filter rules and paths may contain "[...]",
         # which Rich would parse as a style tag and drop from the preview.
         lines = [

@@ -15,6 +15,7 @@ from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.in_place_snapshots import InPlaceSnapshotSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
@@ -373,7 +374,8 @@ SyncConfig = Annotated[
     | GithubSyncConfig
     | RcloneSyncConfig
     | DatabaseSyncConfig
-    | CommandSyncConfig,
+    | CommandSyncConfig
+    | InPlaceSnapshotSyncConfig,
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""

@@ -1,4 +1,4 @@
-"""Snapshots taken of ``staging/`` once the sync filled it."""
+"""Snapshots taken of ``staging/`` once the sync filled it, or of a source."""
 
 from nbkp.config import SyncConfig
 from nbkp.fsprotocol import Snapshot
@@ -14,7 +14,7 @@ def take_snapshot(
     ctx: RunContext,
 ) -> str:
     """
-    Snapshot ``staging/`` with *create_snapshot*, and return the snapshot's path.
+    Snapshot what *sync* captures with *create_snapshot*, and return the path.
 
     The clock names it.
 

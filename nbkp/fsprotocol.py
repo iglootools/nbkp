@@ -66,9 +66,12 @@ XFS_REFLINK_DISABLED_SCRIPT = (
 )
 
 
-#: What ``snapshots/`` links to with ZFS snapshots: where ZFS shows those of the dataset
-#: mounted at ``staging/``.
-ZFS_SNAPSHOTS_TARGET = f"{STAGING_DIR}/.zfs/snapshot"
+#: Where ZFS shows the snapshots of a dataset, below where it is mounted.
+ZFS_SNAPSHOTS_SUBDIR = ".zfs/snapshot"
+
+#: What ``snapshots/`` links to with ZFS snapshots of a backup: where ZFS shows those of
+#: the dataset mounted at ``staging/``.
+ZFS_SNAPSHOTS_TARGET = f"{STAGING_DIR}/{ZFS_SNAPSHOTS_SUBDIR}"
 
 #: Shell script run as ``sh -c ZFS_PERMISSIONS_MISSING_SCRIPT sh <staging>``: exit 0
 #: when the user is known to lack a permission nbkp needs on the dataset at *staging*,

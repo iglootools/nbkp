@@ -21,6 +21,7 @@ from nbkp.config import (
     DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
+    InPlaceSnapshotSyncConfig,
     RcloneService,
     RcloneSyncConfig,
     RsyncSyncConfig,
@@ -40,8 +41,10 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.btrfs import engine as btrfs
 from nbkp.snapshotengine.common import (
     build_update_latest_args,
+    content_path,
     destination_volume,
     is_macos_local,
+    names_left_out,
     resolve_dest_path,
 )
 from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
@@ -83,7 +86,7 @@ class SyncStepKind(StrEnum):
     snapshot needs none, since taking one already writes everything to the disk.
     """
     CREATE_SNAPSHOT = auto()
-    """Snapshot ``staging/``."""
+    """Snapshot ``staging/``, or the source of a sync that only does that."""
     UPDATE_LATEST = auto()
     """Point ``latest`` at the new snapshot."""
     PRUNE = auto()
@@ -161,7 +164,11 @@ class SyncPlan:
 
     @property
     def _transfer(self) -> SyncStep:
-        return next(step for step in self.steps if step.kind is SyncStepKind.TRANSFER)
+        nothing = SyncStep(SyncStepKind.TRANSFER)
+        return next(
+            (step for step in self.steps if step.kind is SyncStepKind.TRANSFER),
+            nothing,
+        )
 
     @property
     def snapshot_steps(self) -> tuple[SyncStep, ...]:
@@ -238,28 +245,35 @@ def plan_sync(
         if prune and dst.max_snapshots is not None
         else ()
     )
+    captured = content_path(sync, config)
+    fill = (
+        ()
+        if isinstance(sync, InPlaceSnapshotSyncConfig)
+        else (transfer(TransferTarget.STAGING, STAGING_DIR),)
+    )
 
     match dst.snapshot_mode:
         case "btrfs":
             create = btrfs.build_create_snapshot_args(
-                f"{dest_path}/{STAGING_DIR}",
+                captured,
                 f"{dest_path}/{snapshot}",
             )
             steps = (
-                transfer(TransferTarget.STAGING, STAGING_DIR),
+                *fill,
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,
                 *prunes,
             )
         case "reflink":
             create = reflink.build_create_snapshot_args(
-                f"{dest_path}/{STAGING_DIR}",
+                captured,
                 f"{dest_path}/{snapshot}",
                 macos=is_macos_local(destination_volume(sync, config), platform),
+                leave_out=names_left_out(dst),
             )
             steps = (
                 SyncStep(SyncStepKind.CLEANUP_ORPHANS),
-                transfer(TransferTarget.STAGING, STAGING_DIR),
+                *fill,
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 flush,
                 update_latest,
@@ -271,7 +285,7 @@ def plan_sync(
                 PLANNED_SNAPSHOT_NAME,
             )
             steps = (
-                transfer(TransferTarget.STAGING, STAGING_DIR),
+                *fill,
                 SyncStep(SyncStepKind.CREATE_SNAPSHOT, tuple(create)),
                 update_latest,
                 *prunes,
@@ -395,6 +409,7 @@ def _transfer_args(
             | GithubSyncConfig()
             | RcloneSyncConfig()
             | DatabaseSyncConfig()
+            | InPlaceSnapshotSyncConfig()
         ):
             args = list[str]()
     return tuple(args)

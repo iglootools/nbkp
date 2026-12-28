@@ -81,11 +81,16 @@ class Transfer:
     """
     A sync's engine that ran and succeeded: its process, and its warnings.
 
-    *proc* is ``None`` when a dry run had nothing to run.
+    *proc* is ``None`` when there was nothing to run: see :data:`NOTHING_TO_TRANSFER`,
+    and a dry run of what cannot be previewed.
     """
 
     proc: subprocess.CompletedProcess[str] | None
     warnings: tuple[SyncWarning, ...] = ()
+
+
+NOTHING_TO_TRANSFER = Transfer(None)
+"""The transfer of a sync that only takes a snapshot of its source."""
 
 
 def rsync_step(

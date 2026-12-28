@@ -10,6 +10,7 @@ from nbkp.config import (
     DISKS_FILE,
     SYNCS_FILE,
     Config,
+    InPlaceSnapshotSyncConfig,
     LocalVolume,
     RsyncOptions,
     RsyncSyncConfig,
@@ -85,6 +86,16 @@ def rsync_sync(config: Config, slug: SyncSlug) -> RsyncSyncConfig:
     """Return the sync *slug* of *config*, which runs rsync."""
     sync = config.syncs[slug]
     assert isinstance(sync, RsyncSyncConfig)
+    return sync
+
+
+def two_sided_sync(
+    config: Config,
+    slug: SyncSlug,
+) -> RsyncSyncConfig | InPlaceSnapshotSyncConfig:
+    """Return the sync *slug* of *config*, one that has a source and a destination."""
+    sync = config.syncs[slug]
+    assert isinstance(sync, RsyncSyncConfig | InPlaceSnapshotSyncConfig)
     return sync
 
 

@@ -1,5 +1,5 @@
 """
-Reflink snapshots: copies of ``staging/`` whose files share their blocks with it.
+Reflink snapshots: copies of a directory whose files share their blocks with it.
 
 On a filesystem that supports it, ``cp`` can clone a file: the clone has its own inode
 but takes no space until either one changes. Unlike a btrfs snapshot, cloning a tree is
@@ -7,6 +7,8 @@ not one step, so an interrupted copy leaves a partial directory, as an interrupt
 hard-link sync does.
 """
 
+import shlex
+from collections.abc import Sequence
 from datetime import datetime
 
 from nbkp.config import Config, SyncConfig, Volume
@@ -15,8 +17,10 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import (
     content_path,
     create_snapshot_timestamp,
+    destination_of,
     destination_volume,
     is_macos_local,
+    names_left_out,
     snapshots_dir,
 )
 from nbkp.snapshotengine.description import EngineDescription
@@ -36,7 +40,7 @@ def create_snapshot(
     run: VolumeCommandRunner = run_on_volume,
 ) -> str:
     """
-    Clone ``staging/`` into a new directory of ``snapshots/``, and return its path.
+    Clone what *sync* captures into a new directory of ``snapshots/``: its path.
 
     *now* names the snapshot and *platform* (``sys.platform``) decides the macOS-safe
     name form and which ``cp`` runs; both come from the caller.
@@ -49,7 +53,7 @@ def create_snapshot(
     dst_vol = destination_volume(sync, config)
     snapshot = create_snapshot_timestamp(now, dst_vol, platform)
     snapshot_path = f"{snapshots_dir(sync, config)}/{snapshot.name}"
-    staging_path = content_path(sync, config)
+    content = content_path(sync, config)
     run_checked(
         SnapshotOp.MKDIR,
         snapshot_path,
@@ -63,9 +67,10 @@ def create_snapshot(
             SnapshotOp.CREATE,
             snapshot_path,
             build_create_snapshot_args(
-                staging_path,
+                content,
                 snapshot_path,
                 macos=is_macos_local(dst_vol, platform),
+                leave_out=names_left_out(destination_of(sync, config)),
             ),
             dst_vol,
             resolved_endpoints,
@@ -92,13 +97,17 @@ def create_snapshot(
 
 
 def build_create_snapshot_args(
-    staging_path: str,
+    content: str,
     snapshot_path: str,
     *,
     macos: bool,
+    leave_out: Sequence[str] = (),
 ) -> list[str]:
     """
-    Return the command cloning what *staging_path* holds into *snapshot_path*.
+    Return the command cloning what *content* holds into *snapshot_path*.
+
+    *leave_out* names what to skip at the top of it. ``cp`` has no such option, so the
+    rest is then given to it item by item.
 
     GNU ``cp --reflink=always`` fails rather than copy the data. macOS's ``cp -c``
     copies it when it cannot clone, so preflight refuses a volume that is not APFS. It
@@ -106,7 +115,25 @@ def build_create_snapshot_args(
     in the ``PATH`` of a Mac.
     """
     copy = ["/bin/cp", "-cpR"] if macos else ["cp", "-a", "--reflink=always"]
-    return [*copy, f"{staging_path}/.", f"{snapshot_path}/"]
+    if not leave_out:
+        return [*copy, f"{content}/.", f"{snapshot_path}/"]
+    return [
+        "find",
+        f"{content}/.",
+        "-mindepth",
+        "1",
+        "-maxdepth",
+        "1",
+        *(arg for name in leave_out for arg in ("!", "-name", name)),
+        "-exec",
+        "sh",
+        "-c",
+        f'into=$1; shift; exec {shlex.join(copy)} "$@" "$into/"',
+        "sh",
+        snapshot_path,
+        "{}",
+        "+",
+    ]
 
 
 def _first_lines(stderr: str) -> str:

@@ -25,6 +25,7 @@ from nbkp.config import (
     GithubService,
     GithubSyncConfig,
     GitSyncConfig,
+    InPlaceSnapshotSyncConfig,
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
@@ -228,6 +229,8 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
 
 def _engine_summary(sync: SyncConfig) -> str:
     match sync:
+        case InPlaceSnapshotSyncConfig():
+            return "in-place-snapshot"
         case CommandSyncConfig():
             return f"command:{sync.command[0]}"
         case GitSyncConfig():
@@ -593,6 +596,55 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             )
 
 
+type _InPlaceSnapshotsErrorKind = Literal[
+    ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS,
+    ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN,
+    ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN,
+    ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_OVERLAP,
+    ConfigValidationErrorKind.DERIVED_SYNC_TYPE,
+]
+
+
+def _in_place_snapshots_problem(
+    kind: _InPlaceSnapshotsErrorKind,
+    ctx: Mapping[str, Any],
+) -> str:
+    """Return the sentence for a rule on in-place snapshots."""
+    match kind:
+        case ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS:
+            return (
+                f"Sync endpoint '{ctx['endpoint']}' has both 'snapshots' and"
+                " 'in-place-snapshots': keep 'snapshots' to have the folder hold"
+                " nothing but its versions, or 'in-place-snapshots' to have it stay a"
+                " plain folder, with its versions elsewhere on the volume"
+            )
+        case ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN:
+            return (
+                f"'{ctx['slug']}' in '{ctx['section']}' has the name nbkp gives to the"
+                f" in-place snapshots of '{ctx['endpoint']}': rename it"
+            )
+        case ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN:
+            return (
+                f"Sync endpoint '{ctx['endpoint']}' is the whole volume"
+                f" '{ctx['volume']}', so its in-place snapshots in"
+                f" '{ctx['directory']}' would be backed up too: leave out 'directory',"
+                " or give it a name that starts with '.nbkp-'"
+            )
+        case ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_OVERLAP:
+            return (
+                f"The in-place snapshots of '{ctx['endpoint']}' would be in"
+                f" '{ctx['directory']}' on volume '{ctx['volume']}', which overlaps"
+                f" sync endpoint '{ctx['other']}' in '{ctx['other_subdir']}': set"
+                " another 'directory' in the 'in-place-snapshots' of the volume, or"
+                " leave it out"
+            )
+        case ConfigValidationErrorKind.DERIVED_SYNC_TYPE:
+            return (
+                f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', which nbkp only"
+                " uses itself: set 'in-place-snapshots' on the volume instead"
+            )
+
+
 def _duplicate_endpoint_location(ctx: Mapping[str, Any]) -> str:
     subdir = f" subdir '{ctx['subdir']}'" if ctx.get("subdir") else ""
     return (
@@ -759,6 +811,14 @@ def format_validation_problem(
                 f"subdir {ctx['subdir']!r} contains a '..' segment: a subdir must"
                 " name a directory inside the one it starts from"
             )
+        case (
+            ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS
+            | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN
+            | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN
+            | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_OVERLAP
+            | ConfigValidationErrorKind.DERIVED_SYNC_TYPE
+        ):
+            return _in_place_snapshots_problem(kind, ctx)
         case ConfigValidationErrorKind.SELF_SYNC:
             return (
                 f"Sync '{ctx['sync']}' has endpoint '{ctx['endpoint']}' as both its"

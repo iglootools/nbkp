@@ -34,7 +34,7 @@ from nbkp.preflight import (
     VolumeStatus,
 )
 from nbkp.preflight.testkit.common import assemble_preflight_result
-from tests.fixtures.config import rsync_sync
+from tests.fixtures.config import two_sided_sync
 
 
 def localhost_ssh_status(*, active: bool = True) -> SshEndpointStatus:
@@ -232,7 +232,7 @@ def sync_status(
     Its endpoints are built by :func:`src_ep_status` and :func:`dst_ep_status` with the
     given errors added.
     """
-    sync = rsync_sync(config, sync_slug)
+    sync = two_sided_sync(config, sync_slug)
     src = src_ep_status(
         sync.source,
         vol_statuses[config.sync_endpoints[sync.source].volume],

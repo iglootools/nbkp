@@ -15,6 +15,7 @@ from nbkp.config.loader import (
     load_config_files,
 )
 from nbkp.config.protocol import (
+    DEFAULT_IN_PLACE_SNAPSHOTS_DIR,
     DEFAULT_SSH_PORT,
     DESTINATION_PLACEHOLDER,
     LOCAL_HOST_SLUG,
@@ -42,6 +43,11 @@ from nbkp.config.protocol import (
     GitSyncConfig,
     HostSyncConfig,
     ImageLocation,
+    InPlaceSnapshotEngine,
+    InPlaceSnapshots,
+    InPlaceSnapshotsConfig,
+    InPlaceSnapshotsEndpoint,
+    InPlaceSnapshotSyncConfig,
     LocalVolume,
     LuksEncryptionConfig,
     MountConfig,
@@ -70,6 +76,7 @@ from nbkp.config.protocol import (
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
     Volume,
+    VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
     container_location,
     every_preset,
@@ -87,6 +94,7 @@ from nbkp.config.protocol import (
 from nbkp.config.xdg import resolve_xdg_dir
 
 __all__ = [
+    "DEFAULT_IN_PLACE_SNAPSHOTS_DIR",
     "DEFAULT_SSH_PORT",
     "DESTINATION_PLACEHOLDER",
     "DISKS_FILE",
@@ -121,6 +129,11 @@ __all__ = [
     "GithubSyncConfig",
     "HostSyncConfig",
     "ImageLocation",
+    "InPlaceSnapshotEngine",
+    "InPlaceSnapshotSyncConfig",
+    "InPlaceSnapshots",
+    "InPlaceSnapshotsConfig",
+    "InPlaceSnapshotsEndpoint",
     "LoadedConfig",
     "LocalVolume",
     "LuksEncryptionConfig",
@@ -151,6 +164,7 @@ __all__ = [
     "VeraCryptEncryptionConfig",
     "VeraCryptMountConfig",
     "Volume",
+    "VolumeInPlaceSnapshotsConfig",
     "VolumeSlug",
     "container_location",
     "every_preset",

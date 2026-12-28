@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from rich.console import Console
 
+from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
@@ -44,6 +45,7 @@ from nbkp.config.protocol.sync import (
     RsyncSyncConfig,
 )
 from nbkp.config.protocol.sync_endpoint import (
+    InPlaceSnapshotsConfig,
     SnapshotEngine,
     SnapshotsConfig,
     SyncEndpoint,
@@ -264,6 +266,53 @@ syncs:
     source: drive-files
     destination: drive-files-history
 ```"""
+
+_IN_PLACE_SNAPSHOTS_NOTES = """\
+Before syncs read a folder of this volume, nbkp takes a snapshot of it, and they read
+the snapshot:
+
+```yaml
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+```
+
+- **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
+  sync writes it, reads it, or neither. After a sync that writes the folder, and before
+  those that read it, nbkp takes a snapshot.
+- **A `database` sync still reads the original**, as SQLite's own tool copies a database
+  that is in use safely, and a snapshot of its files may not. A folder that only such
+  syncs read gets snapshots only when its own endpoint asks for them.
+- **An endpoint can have [settings of its
+  own](#sync-endpointsslugin-place-snapshots)**, or none.
+- **The snapshots of an endpoint are in `<directory>/<subdir>`**, with the same
+  `snapshots/` and `latest` as a destination. No sync endpoint can be there, above it
+  or below it.
+- **The snapshots of a whole volume are in `directory` itself**, whose name must start
+  with `.nbkp-`. Every sync leaves out what does.
+- **Moving `directory` leaves the older snapshots where they are.** nbkp no longer
+  prunes them.
+- **Each folder adds two names to what nbkp shows**: the sync `snapshot-<endpoint>`,
+  which takes the snapshot, and the endpoint `<endpoint>-in-place-snapshots`, which
+  holds them. No entry of yours can have these."""
+
+_ENDPOINT_IN_PLACE_SNAPSHOTS_NOTES = """\
+Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
+except `directory`. `in-place-snapshots: false` takes none:
+
+```yaml
+sync-endpoints:
+  movies:
+    volume: photos-drive
+    subdir: movies
+    in-place-snapshots: false
+```
+
+It is refused on an endpoint that has `snapshots`."""
 
 _SYNC_CONFIG_NOTES = (
     "Each destination endpoint can only be used by one sync (no two syncs may share"
@@ -613,6 +662,8 @@ _SYSTEM_FILES_NOTES = """\
   deletes neither.
 - **They come before `filters`**, and the first rule that matches wins. So a rule of
   yours cannot bring back one of these: take its preset out of `system-filters`.
+- **`reflink` in-place snapshots of a whole volume** have none of what is at its root,
+  whatever `system-filters` says.
 - **Two kinds of files are copied**, although such lists often have them. The `._*`
   files that macOS makes on some drives hold tags and other data of your files.
   Temporary files of applications, such as `*.tmp` or `*~`, may hold work that is
@@ -731,6 +782,10 @@ def _keeping_constraints(info: FieldInfo, annotation: type[Any] | None) -> Field
     return inner
 
 
+def _literal_str(value: object) -> str:
+    return f"`{str(value).lower()}`" if isinstance(value, bool) else f'`"{value}"`'
+
+
 def _type_str(info: FieldInfo) -> str:
     annotation = info.annotation
     args = get_args(annotation)
@@ -749,7 +804,11 @@ def _type_str(info: FieldInfo) -> str:
         case (typing.NewType(__supertype__=type() as base), _):
             return _type_str(_keeping_constraints(info, base))
         case (_, typing.Literal):
-            return " \\| ".join(f'`"{a}"`' for a in args)
+            return " \\| ".join(_literal_str(value) for value in args)
+        case (_, types.UnionType):
+            return " \\| ".join(
+                _type_str(_keeping_constraints(info, member)) for member in non_none
+            )
         case (_, builtins.list):
             return (
                 f"list of {_type_str(FieldInfo(annotation=args[0]))}s"
@@ -882,6 +941,12 @@ def _volumes_section() -> str:
         ),
         _table_section("`volumes.<slug>` — Remote Volume", RemoteVolume),
         "---",
+        _table_section(
+            "`volumes.<slug>.in-place-snapshots`",
+            VolumeInPlaceSnapshotsConfig,
+            _IN_PLACE_SNAPSHOTS_NOTES,
+        ),
+        "---",
         _blocks("#### `mount` — Mount Config", _MOUNT_CONFIG_NOTES),
         _table_section(
             "`mount` with `engine: udisks`",
@@ -918,6 +983,12 @@ def _sync_endpoints_section() -> str:
             "`sync-endpoints.<slug>.snapshots`",
             SnapshotsConfig,
             _SNAPSHOT_NOTES.replace("{staging}", _staging_engines()),
+        ),
+        "---",
+        _table_section(
+            "`sync-endpoints.<slug>.in-place-snapshots`",
+            InPlaceSnapshotsConfig,
+            _ENDPOINT_IN_PLACE_SNAPSHOTS_NOTES,
         ),
     )
 

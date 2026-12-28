@@ -12,6 +12,13 @@ from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.in_place_snapshots import (
+    DEFAULT_IN_PLACE_SNAPSHOTS_DIR,
+    InPlaceSnapshots,
+    InPlaceSnapshotsEndpoint,
+    InPlaceSnapshotSyncConfig,
+    VolumeInPlaceSnapshotsConfig,
+)
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.service import (
     DatabaseService,
@@ -45,6 +52,8 @@ from nbkp.config.protocol.sync import (
     sync_predecessors,
 )
 from nbkp.config.protocol.sync_endpoint import (
+    InPlaceSnapshotEngine,
+    InPlaceSnapshotsConfig,
     SnapshotEngine,
     SnapshotMode,
     SnapshotsConfig,
@@ -85,6 +94,7 @@ from nbkp.config.protocol.volume import (
 )
 
 __all__ = [
+    "DEFAULT_IN_PLACE_SNAPSHOTS_DIR",
     "DEFAULT_SSH_PORT",
     "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
@@ -112,6 +122,11 @@ __all__ = [
     "GithubSyncConfig",
     "HostSyncConfig",
     "ImageLocation",
+    "InPlaceSnapshotEngine",
+    "InPlaceSnapshotSyncConfig",
+    "InPlaceSnapshots",
+    "InPlaceSnapshotsConfig",
+    "InPlaceSnapshotsEndpoint",
     "LocalVolume",
     "LuksEncryptionConfig",
     "MountConfig",
@@ -140,6 +155,7 @@ __all__ = [
     "VeraCryptEncryptionConfig",
     "VeraCryptMountConfig",
     "Volume",
+    "VolumeInPlaceSnapshotsConfig",
     "VolumeSlug",
     "container_location",
     "every_preset",
