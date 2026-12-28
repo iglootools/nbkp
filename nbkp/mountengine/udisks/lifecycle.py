@@ -31,6 +31,7 @@ from nbkp.config import (
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.credentials import CredentialError, CredentialFn
 from nbkp.mountengine.errors import DeviceProbeError
@@ -688,7 +689,7 @@ def _resolve_device_to_mount(
 
 
 def _activation_failure(
-    slug: str,
+    slug: VolumeSlug,
     result: subprocess.CompletedProcess[str],
     *,
     unlocked: bool | None,
@@ -838,7 +839,7 @@ def _open_partition(
 
 
 def _unlock_failure(
-    slug: str,
+    slug: VolumeSlug,
     reason: MountFailureKind,
     failure: LifecycleFailure,
 ) -> MountResult:

@@ -9,6 +9,7 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     Volume,
+    VolumeSlug,
     image_of,
 )
 from nbkp.disks import (
@@ -133,7 +134,7 @@ class VolumeStatus(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    slug: str
+    slug: VolumeSlug
     config: Volume
     ssh_endpoint_status: SshEndpointStatus
     diagnostics: VolumeDiagnostics | None
@@ -149,7 +150,7 @@ class VolumeStatus(BaseModel):
 
     @staticmethod
     def from_diagnostics(
-        slug: str,
+        slug: VolumeSlug,
         config: Volume,
         ssh_endpoint_status: SshEndpointStatus,
         diagnostics: VolumeDiagnostics | None,

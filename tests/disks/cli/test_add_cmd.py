@@ -8,7 +8,7 @@ import yaml
 from typer.testing import Result
 
 from nbkp.cli import app
-from nbkp.config import DISKS_FILE, SyncsFile, load_config
+from nbkp.config import DISKS_FILE, SyncsFile, VolumeSlug, load_config
 from nbkp.mountengine.udisks.drive_layout import creation_problem
 from tests.disks.cli.drives import LOCKED, PLAIN, VERACRYPT, device, luks
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
@@ -131,7 +131,9 @@ def test_writes_the_volume_and_leaves_the_rest_as_it_is(tmp_path: Path) -> None:
     assert after.startswith(f"{before}\n  archive:\n    type: remote\n")
     assert after.endswith(f"\n# The end.{end}")
     assert (
-        load_config(tmp_path, syncs=SyncsFile.IGNORED).volumes["archive"].mount
+        load_config(tmp_path, syncs=SyncsFile.IGNORED)
+        .volumes[VolumeSlug("archive")]
+        .mount
         is not None
     )
 
@@ -143,7 +145,7 @@ def test_a_blank_disk_becomes_a_drive_that_can_be_created(
     filesystem: str,
     encryption: str,
 ) -> None:
-    name = "a-rather-long-name-of-a-drive-to-archive"
+    name = VolumeSlug("a-rather-long-name-of-a-drive-to-archive")
     args = ("add", name, "--disk", "/dev/sda", "--filesystem", filesystem, encryption)
 
     result = _run(tmp_path, _host(_BLANK), *args, "--write", "-o", "json")

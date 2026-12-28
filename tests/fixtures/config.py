@@ -16,6 +16,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
     Volume,
 )
 from nbkp.config.testkit import write_sections
@@ -80,7 +81,7 @@ def two_volume_config(
     return sync, config
 
 
-def rsync_sync(config: Config, slug: str) -> RsyncSyncConfig:
+def rsync_sync(config: Config, slug: SyncSlug) -> RsyncSyncConfig:
     """Return the sync *slug* of *config*, which runs rsync."""
     sync = config.syncs[slug]
     assert isinstance(sync, RsyncSyncConfig)

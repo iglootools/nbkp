@@ -9,6 +9,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    VolumeSlug,
 )
 from nbkp.snapshotengine.btrfs.engine import (
     create_snapshot,
@@ -95,7 +96,11 @@ class TestCreateSnapshot:
         config, sync = _local_config()
         runner = FakeCommandRunner()
 
-        expected_ts = create_snapshot_timestamp(_NOW, config.volumes["dst"], "linux")
+        expected_ts = create_snapshot_timestamp(
+            _NOW,
+            config.volumes[VolumeSlug("dst")],
+            "linux",
+        )
         path = create_snapshot(
             sync,
             config,
@@ -116,7 +121,7 @@ class TestCreateSnapshot:
                 f"/mnt/dst/backup/snapshots/{expected_ts.name}",
             ],
         ]
-        assert runner.calls[0].volume == config.volumes["dst"]
+        assert runner.calls[0].volume == config.volumes[VolumeSlug("dst")]
 
     def test_raises_create_error_when_btrfs_fails(self) -> None:
         config, sync = _local_config()
@@ -159,13 +164,17 @@ class TestCreateSnapshot:
                 "/backup/data/snapshots/2024-01-15T12:00:00.000Z",
             ],
         ]
-        assert runner.calls[0].volume == config.volumes["dst"]
+        assert runner.calls[0].volume == config.volumes[VolumeSlug("dst")]
 
     def test_local_paths_with_spaces(self) -> None:
         config, sync = _local_config_spaces()
         runner = FakeCommandRunner()
 
-        expected_ts = create_snapshot_timestamp(_NOW, config.volumes["dst"], "linux")
+        expected_ts = create_snapshot_timestamp(
+            _NOW,
+            config.volumes[VolumeSlug("dst")],
+            "linux",
+        )
         path = create_snapshot(
             sync,
             config,
@@ -220,7 +229,7 @@ class TestDeleteSnapshot:
         config, _ = _local_config()
         runner = FakeCommandRunner()
 
-        delete_snapshot(self._PATH, config.volumes["dst"], {}, run=runner)
+        delete_snapshot(self._PATH, config.volumes[VolumeSlug("dst")], {}, run=runner)
 
         assert runner.commands == [
             ["btrfs", "property", "set", self._PATH, "ro", "false"],
@@ -235,7 +244,12 @@ class TestDeleteSnapshot:
             SnapshotOperationError,
             check=lambda e: e.op is SnapshotOp.MAKE_WRITABLE,
         ):
-            delete_snapshot(self._PATH, config.volumes["dst"], {}, run=runner)
+            delete_snapshot(
+                self._PATH,
+                config.volumes[VolumeSlug("dst")],
+                {},
+                run=runner,
+            )
         assert runner.commands_starting_with("btrfs", "subvolume") == []
 
     def test_failed_delete_makes_the_snapshot_read_only_again(self) -> None:
@@ -250,7 +264,12 @@ class TestDeleteSnapshot:
                 == "permission denied; the snapshot was made read-only again"
             ),
         ):
-            delete_snapshot(self._PATH, config.volumes["dst"], {}, run=runner)
+            delete_snapshot(
+                self._PATH,
+                config.volumes[VolumeSlug("dst")],
+                {},
+                run=runner,
+            )
         assert runner.commands == [
             ["btrfs", "property", "set", self._PATH, "ro", "false"],
             ["btrfs", "subvolume", "delete", self._PATH],
@@ -276,7 +295,12 @@ class TestDeleteSnapshot:
                 and e.stderr.endswith("so it is left writable: read-only filesystem")
             ),
         ):
-            delete_snapshot(self._PATH, config.volumes["dst"], {}, run=runner)
+            delete_snapshot(
+                self._PATH,
+                config.volumes[VolumeSlug("dst")],
+                {},
+                run=runner,
+            )
 
     def test_connection_lost_while_restoring_keeps_the_delete_error(self) -> None:
         config, _ = _local_config()
@@ -298,7 +322,12 @@ class TestDeleteSnapshot:
                 and e.stderr.endswith("left writable: connection reset")
             ),
         ):
-            delete_snapshot(self._PATH, config.volumes["dst"], {}, run=runner)
+            delete_snapshot(
+                self._PATH,
+                config.volumes[VolumeSlug("dst")],
+                {},
+                run=runner,
+            )
 
 
 def _listing(stdout: str, latest: str | None = None) -> FakeCommandRunner:

@@ -1,6 +1,6 @@
 """Tests for nbkp.sync.modes.hardlink: snapshot dirs, --link-dest, cleanup."""
 
-from nbkp.config import Config, RsyncOptions, SnapshotsConfig
+from nbkp.config import Config, RsyncOptions, SnapshotsConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.results import SyncFailureKind, SyncOutcome, SyncWarningKind
 from tests.fakes import FakeCommandRunner, FakeRsync, completed
@@ -20,7 +20,7 @@ def _make_hard_link_config(max_snapshots: int | None = None) -> Config:
 
 
 def _with_vanished_files_warn(config: Config) -> Config:
-    sync = config.syncs["s1"]
+    sync = config.syncs[SyncSlug("s1")]
     options = RsyncOptions(vanished_files="warn")
     return config.model_copy(
         update={"syncs": {"s1": sync.model_copy(update={"rsync_options": options})}},

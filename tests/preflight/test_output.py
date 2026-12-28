@@ -12,7 +12,10 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.policy import Strictness
 from nbkp.preflight import (
@@ -41,9 +44,9 @@ from tests.fixtures.preflight import (
 
 
 def _format_troubleshoot(
-    ssh_statuses: dict[str, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     config: Config,
 ) -> RenderableType:
     return format_human_troubleshoot(
@@ -63,8 +66,8 @@ def _make_console() -> tuple[Console, StringIO]:
 
 
 def _ssh_statuses_from(
-    vol_statuses: dict[str, VolumeStatus],
-) -> dict[str, SshEndpointStatus]:
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     return {
         vs.ssh_endpoint_status.slug: vs.ssh_endpoint_status
         for vs in vol_statuses.values()
@@ -76,10 +79,10 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -102,10 +105,10 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -125,10 +128,10 @@ class TestTroubleshootBtrfsStagingNotFound:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -147,7 +150,13 @@ class TestTroubleshootBtrfsStagingNotFound:
     def test_no_issues_message(self) -> None:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
-        sync_statuses = {"btrfs-sync": sync_status(config, vol_statuses, "btrfs-sync")}
+        sync_statuses = {
+            SyncSlug("btrfs-sync"): sync_status(
+                config,
+                vol_statuses,
+                SyncSlug("btrfs-sync"),
+            ),
+        }
         console, buf = _make_console()
         console.print(
             _format_troubleshoot(
@@ -182,14 +191,14 @@ class TestTroubleshootBtrfsStagingNotFound:
         )
         ssh_status = localhost_ssh_status()
         vol_statuses = {
-            "src": VolumeStatus(
+            VolumeSlug("src"): VolumeStatus(
                 slug="src",
                 config=src,
                 ssh_endpoint_status=ssh_status,
                 diagnostics=VolumeDiagnostics(),
                 errors=[],
             ),
-            "dst": VolumeStatus(
+            VolumeSlug("dst"): VolumeStatus(
                 slug="dst",
                 config=dst,
                 ssh_endpoint_status=ssh_status,
@@ -198,10 +207,10 @@ class TestTroubleshootBtrfsStagingNotFound:
             ),
         }
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[DestinationEndpointErrorKind.STAGING_NOT_FOUND],
             ),
         }
@@ -231,10 +240,10 @@ class TestTroubleshootStagingNotBtrfsSubvolume:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 dst_ep_errors=[
                     DestinationEndpointErrorKind.STAGING_NOT_BTRFS_SUBVOLUME,
                 ],
@@ -261,10 +270,10 @@ class TestTroubleshootDryRunPendingSnapshot:
         config = btrfs_config()
         vol_statuses = local_vol_statuses(config)
         sync_statuses = {
-            "btrfs-sync": sync_status(
+            SyncSlug("btrfs-sync"): sync_status(
                 config,
                 vol_statuses,
-                "btrfs-sync",
+                SyncSlug("btrfs-sync"),
                 sync_errors=[SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING],
             ),
         }
@@ -310,7 +319,7 @@ class TestTroubleshootLocationExcluded:
             errors=[SshEndpointErrorKind.LOCATION_EXCLUDED],
         )
         vol_statuses = {
-            "remote": VolumeStatus(
+            VolumeSlug("remote"): VolumeStatus(
                 slug="remote",
                 config=vol,
                 ssh_endpoint_status=ssh_status,
@@ -380,7 +389,7 @@ class TestCheckLatestColumn:
         strictness: Strictness = Strictness.IGNORE_INACTIVE,
     ) -> str:
         config = btrfs_config()
-        sync = sync_status(config, local_vol_statuses(config), "btrfs-sync")
+        sync = sync_status(config, local_vol_statuses(config), SyncSlug("btrfs-sync"))
         return _check_output(
             _with_destination_diagnostics(
                 sync,
@@ -422,7 +431,9 @@ class TestCheckLatestColumn:
 class TestCheckLatestSnapshotWritable:
     def test_shown_as_a_warning_with_the_troubleshoot_hint(self) -> None:
         config = troubleshoot_config()
-        sync = troubleshoot_data(config).sync_statuses["latest-snapshot-writable"]
+        sync = troubleshoot_data(config).sync_statuses[
+            SyncSlug("latest-snapshot-writable")
+        ]
         buf = StringIO()
         Console(file=buf, highlight=False, markup=False, width=400).print(
             format_human_check(
@@ -443,7 +454,7 @@ class TestCheckLatestSnapshotWritable:
 class TestCheckDestinationColumn:
     def _output(self, *, sentinel_exists: bool) -> str:
         config = btrfs_config()
-        sync = sync_status(config, local_vol_statuses(config), "btrfs-sync")
+        sync = sync_status(config, local_vol_statuses(config), SyncSlug("btrfs-sync"))
         return _check_output(
             _with_destination_diagnostics(
                 sync,

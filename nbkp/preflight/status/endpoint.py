@@ -9,7 +9,7 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import SyncEndpoint
+from nbkp.config import SyncEndpoint, SyncEndpointSlug
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
 from nbkp.preflight.status.ssh import HostToolCapabilities
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
@@ -200,7 +200,7 @@ class SourceEndpointDiagnostics(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    endpoint_slug: str
+    endpoint_slug: SyncEndpointSlug
     sentinel_exists: bool
     sentinel_unreadable: str | None = None
     """Why the probe could not tell whether the sentinel exists (a directory on
@@ -221,7 +221,7 @@ class DestinationEndpointDiagnostics(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    endpoint_slug: str
+    endpoint_slug: SyncEndpointSlug
     sentinel_exists: bool
     sentinel_unreadable: str | None = None
     """Why the probe could not tell whether the sentinel exists (a directory on
@@ -250,7 +250,7 @@ class SourceEndpointStatus(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    endpoint_slug: str
+    endpoint_slug: SyncEndpointSlug
     volume_status: VolumeStatus
     diagnostics: SourceEndpointDiagnostics | None
     """``None`` when the volume is inactive."""
@@ -293,7 +293,7 @@ class DestinationEndpointStatus(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    endpoint_slug: str
+    endpoint_slug: SyncEndpointSlug
     volume_status: VolumeStatus
     diagnostics: DestinationEndpointDiagnostics | None
     """``None`` when the volume is inactive."""

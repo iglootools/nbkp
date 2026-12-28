@@ -14,6 +14,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.configfile import rewrite_disks_file
 from nbkp.disks.probing import ProbeProblem, linux_drives, probe_drive
@@ -51,7 +52,7 @@ class DetectionKind(StrEnum):
 class Detection:
     """What ``disks detect`` found of the drive of one volume."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     kind: DetectionKind
     key: str | None = None
     """The config key that the UUID goes to."""
@@ -84,7 +85,7 @@ class Detection:
 def detect_drives(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[Detection]:
@@ -202,7 +203,7 @@ def write_detections(directory: Path, detections: Sequence[Detection]) -> Path:
     return rewrite_disks_file(directory, lambda text: edit_yaml(text, edit))
 
 
-def _mount_of(volumes: object, slug: str) -> MutableMapping[str, object]:
+def _mount_of(volumes: object, slug: VolumeSlug) -> MutableMapping[str, object]:
     match volumes:
         case Mapping():
             volume = cast("Mapping[str, object]", volumes)[slug]

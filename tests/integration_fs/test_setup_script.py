@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from nbkp.config import LocalVolume
+from nbkp.config import LocalVolume, VolumeSlug
 from nbkp.mountengine.udisks.auth import UdisksFeature
 from nbkp.mountengine.udisks.host_setup import generate_setup_script
 from nbkp.mountengine.udisks.hosts import LinuxHost
@@ -14,7 +14,7 @@ _HOST = LinuxHost(
     endpoints=(),
     reached_by=LocalVolume(slug="docs", path="/mnt/docs"),
     grants={"o'brien $(id)": frozenset(UdisksFeature)},
-    volumes=dict.fromkeys(UdisksFeature, ("docs",)),
+    volumes=dict.fromkeys(UdisksFeature, (VolumeSlug("docs"),)),
     uses_veracrypt=True,
     uses_btrfs=True,
     discovers_btrfs=True,

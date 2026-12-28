@@ -1,8 +1,16 @@
 """What every sync has in common, whichever engine moves its data."""
 
+from typing import Annotated
+
 from pydantic import Field
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.slugs import (
+    SLUG_RULE,
+    ServiceSlug,
+    SyncEndpointSlug,
+    SyncSlug,
+)
 
 
 class BaseSyncConfig(ConfigModel):
@@ -12,13 +20,13 @@ class BaseSyncConfig(ConfigModel):
     A sync has a source, a destination or both; its engine says which.
     """
 
-    slug: Slug
-    source: str | None = Field(
+    slug: Annotated[SyncSlug, SLUG_RULE]
+    source: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description="Source sync endpoint slug",
     )
-    destination: str | None = Field(
+    destination: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description="Destination sync endpoint slug",
@@ -26,7 +34,7 @@ class BaseSyncConfig(ConfigModel):
     enabled: bool = Field(default=True, description="Whether this sync is active")
 
     @property
-    def endpoint_slugs(self) -> tuple[str, ...]:
+    def endpoint_slugs(self) -> tuple[SyncEndpointSlug, ...]:
         """Return the slugs of the sync endpoints this sync uses, source first."""
         return tuple(s for s in (self.source, self.destination) if s is not None)
 
@@ -56,7 +64,7 @@ class HostSyncConfig(BaseSyncConfig):
 class ServiceSyncConfig(HostSyncConfig):
     """What the syncs that can read or write a service have in common."""
 
-    service: str | None = Field(
+    service: ServiceSlug | None = Field(
         default=None,
         min_length=1,
         description="Slug of the `services` entry the sync reads from or writes to",

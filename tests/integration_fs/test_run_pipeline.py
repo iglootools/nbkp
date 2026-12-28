@@ -15,7 +15,9 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
 from nbkp.policy import Strictness
@@ -67,7 +69,7 @@ def _run(
     now: datetime = _NOW,
 ) -> list[SyncResult]:
     """Run the whole pipeline as ``nbkp run`` does, its lock under the test dir."""
-    state = Path(config.volumes["dst"].path or "").parent / "state"
+    state = Path(config.volumes[VolumeSlug("dst")].path or "").parent / "state"
     outcome = run_backup(
         config,
         RunOptions(
@@ -134,11 +136,11 @@ class TestRsyncFailure:
         config = config.model_copy(
             update={
                 "syncs": {
-                    "s1": rsync_sync(config, "s1").model_copy(
+                    "s1": rsync_sync(config, SyncSlug("s1")).model_copy(
                         update={
                             "rsync_options": rsync_sync(
                                 config,
-                                "s1",
+                                SyncSlug("s1"),
                             ).rsync_options.model_copy(
                                 update={"extra_options": ["--no-such-option"]},
                             ),

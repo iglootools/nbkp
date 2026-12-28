@@ -9,9 +9,12 @@ from nbkp.config import (
     LuksEncryptionConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks import (
     DriveCheck,
@@ -87,7 +90,7 @@ def _mount_caps(
 
 
 def _unmounted_volume_scenario(
-    sync_slug: str,
+    sync_slug: SyncSlug,
     volume: LocalVolume,
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
@@ -96,7 +99,7 @@ def _unmounted_volume_scenario(
     drive: DriveCheck | None = None,
 ) -> Scenario:
     """Build a sync from the inactive laptop to a volume that is not usable."""
-    endpoint = f"{volume.slug}-dst"
+    endpoint = SyncEndpointSlug(f"{volume.slug}-dst")
 
     def statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
         vs = volume_status(
@@ -136,7 +139,7 @@ def _unmounted_volume_scenario(
 # udisksctl missing: the volume probe shows the device present but not
 # unlocked/mounted (VOLUME_NOT_MOUNTED).
 MOUNT_ENCRYPTED = _unmounted_volume_scenario(
-    "mount-encrypted-errors",
+    SyncSlug("mount-encrypted-errors"),
     _encrypted_volume(
         "mount-encrypted",
         "/mnt/encrypted",
@@ -165,7 +168,7 @@ MOUNT_ENCRYPTED = _unmounted_volume_scenario(
 
 # Device present but not mounted (VOLUME_NOT_MOUNTED).
 MOUNT_UNENCRYPTED = _unmounted_volume_scenario(
-    "mount-unencrypted-errors",
+    SyncSlug("mount-unencrypted-errors"),
     LocalVolume(
         slug="mount-unencrypted",
         path="/mnt/usb-backup",
@@ -206,7 +209,7 @@ def _btrfs_subvolrm_statuses(
     # whose fix covers the udisks-managed branch (fstab + mount_options.conf).
     vs = volume_status(
         config,
-        "mount-btrfs-subvolrm",
+        VolumeSlug("mount-btrfs-subvolrm"),
         _LOCALHOST_BTRFS_SUBVOLRM_SSH,
         VolumeCapabilities(
             sentinel_exists=True,
@@ -229,10 +232,10 @@ def _btrfs_subvolrm_statuses(
             broken_destination(
                 config,
                 shared,
-                "mount-btrfs-subvolrm-missing",
+                SyncSlug("mount-btrfs-subvolrm-missing"),
                 vs,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="mount-btrfs-subvolrm-dst",
+                    endpoint_slug=SyncEndpointSlug("mount-btrfs-subvolrm-dst"),
                     sentinel_exists=True,
                     endpoint_writable=True,
                     staging=StagingDiagnostics(
@@ -272,7 +275,7 @@ MOUNT_BTRFS_SUBVOLRM = Scenario(
 
 # Device not plugged in (DEVICE_NOT_PRESENT), and udisksd not running.
 MOUNT_DEVICE_MISSING = _unmounted_volume_scenario(
-    "mount-device-missing",
+    SyncSlug("mount-device-missing"),
     _encrypted_volume(
         "mount-device-missing",
         "/mnt/device-missing",
@@ -289,7 +292,7 @@ MOUNT_DEVICE_MISSING = _unmounted_volume_scenario(
     VolumeErrorKind.DEVICE_NOT_PRESENT,
 )
 
-_NOT_SET_UP = "mount-not-set-up"
+_NOT_SET_UP = SyncSlug("mount-not-set-up")
 
 # Described, but neither created nor detected yet (DRIVE_NOT_SET_UP).
 MOUNT_NOT_SET_UP = _unmounted_volume_scenario(
@@ -316,7 +319,7 @@ _MISMATCH_UUID = "cccccccc-dddd-eeee-ffff-000000000000"
 
 # Mounted, with another label than in the config (DRIVE_MISMATCH).
 MOUNT_DRIVE_MISMATCH = _unmounted_volume_scenario(
-    "mount-drive-mismatch",
+    SyncSlug("mount-drive-mismatch"),
     LocalVolume(
         slug="mount-drive-mismatch",
         mount=UdisksMountConfig(
@@ -331,7 +334,7 @@ MOUNT_DRIVE_MISMATCH = _unmounted_volume_scenario(
     ),
     VolumeErrorKind.DRIVE_MISMATCH,
     drive=DriveCheck(
-        "mount-drive-mismatch",
+        VolumeSlug("mount-drive-mismatch"),
         DriveCheckKind.CHECKED,
         (
             FieldCheck(DriveField.DEVICE_UUID, CheckOutcome.OK, _MISMATCH_UUID),
@@ -348,7 +351,7 @@ MOUNT_DRIVE_MISMATCH = _unmounted_volume_scenario(
 
 # lsblk fails, so nothing says what the drive is (DRIVE_UNREADABLE).
 MOUNT_DRIVE_UNREADABLE = _unmounted_volume_scenario(
-    "mount-drive-unreadable",
+    SyncSlug("mount-drive-unreadable"),
     LocalVolume(
         slug="mount-drive-unreadable",
         mount=UdisksMountConfig(device_uuid=_MISMATCH_UUID),
@@ -360,7 +363,7 @@ MOUNT_DRIVE_UNREADABLE = _unmounted_volume_scenario(
     ),
     VolumeErrorKind.DRIVE_UNREADABLE,
     drive=DriveCheck(
-        "mount-drive-unreadable",
+        VolumeSlug("mount-drive-unreadable"),
         DriveCheckKind.PROBE_FAILED,
         detail="lsblk failed (exit 1): lsblk: failed to access sysfs directory",
     ),
@@ -369,7 +372,7 @@ MOUNT_DRIVE_UNREADABLE = _unmounted_volume_scenario(
 # Device present, but no fstab entry maps it to the configured path, so
 # udisks would mount it under /run/media instead (FSTAB_MOUNTPOINT_MISMATCH).
 MOUNT_FSTAB_MISMATCH = _unmounted_volume_scenario(
-    "mount-fstab-mismatch",
+    SyncSlug("mount-fstab-mismatch"),
     _encrypted_volume(
         "mount-fstab-mismatch",
         "/mnt/fstab-mismatch",
@@ -409,7 +412,7 @@ def _failed_mount_caps(path: str, reason: MountFailureKind) -> VolumeCapabilitie
 
 
 MOUNT_LUKS_FAILED = _unmounted_volume_scenario(
-    "mount-luks-failed",
+    SyncSlug("mount-luks-failed"),
     _encrypted_volume(
         "mount-luks-failed",
         "/mnt/luks-failed",
@@ -422,7 +425,7 @@ MOUNT_LUKS_FAILED = _unmounted_volume_scenario(
 
 # Unlocked, but the mount step failed.
 MOUNT_MOUNT_FAILED = _unmounted_volume_scenario(
-    "mount-mount-failed",
+    SyncSlug("mount-mount-failed"),
     _encrypted_volume(
         "mount-mount-failed",
         "/mnt/mount-failed",
@@ -437,7 +440,7 @@ MOUNT_MOUNT_FAILED = _unmounted_volume_scenario(
 # rule allows it.  The host also lacks the udisks btrfs module
 # (SshEndpointWarningKind.UDISKS_BTRFS_MODULE_MISSING — a warning, not an error).
 MOUNT_POLKIT_REFUSED = _unmounted_volume_scenario(
-    "mount-polkit-refused",
+    SyncSlug("mount-polkit-refused"),
     _encrypted_volume(
         "mount-polkit-refused",
         "/mnt/polkit-refused",
@@ -472,7 +475,7 @@ def _loop_image_volume(slug: str) -> LocalVolume:
 
 # udisks could not give the disk image a loop device.
 MOUNT_ATTACH_FAILED = _unmounted_volume_scenario(
-    "mount-attach-failed",
+    SyncSlug("mount-attach-failed"),
     _loop_image_volume("mount-attach-failed"),
     _LOCALHOST_UDISKS_SSH,
     _failed_mount_caps("/mnt/attach-failed", MountFailureKind.ATTACH_FAILED),
@@ -481,7 +484,7 @@ MOUNT_ATTACH_FAILED = _unmounted_volume_scenario(
 
 # The configured UUID is not the one of what the disk image holds.
 MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
-    "mount-image-mismatch",
+    SyncSlug("mount-image-mismatch"),
     _loop_image_volume("mount-image-mismatch"),
     _LOCALHOST_UDISKS_SSH,
     _failed_mount_caps("/mnt/image-mismatch", MountFailureKind.IMAGE_MISMATCH),
@@ -503,7 +506,7 @@ def _lvm_volume(slug: str) -> LocalVolume:
 
 # udisks lacks the module without which it could not lock the container again.
 LVM_MODULE_MISSING = _unmounted_volume_scenario(
-    "lvm-module-missing",
+    SyncSlug("lvm-module-missing"),
     _lvm_volume("lvm-module-missing"),
     localhost_status(
         mount_tools=UDISKS_TOOLS.model_copy(update={"has_lvm_module": False}),
@@ -521,7 +524,7 @@ LVM_MODULE_MISSING = _unmounted_volume_scenario(
 
 # The container was unlocked, but the logical volume is not in it.
 LVM_VOLUME_NOT_FOUND = _unmounted_volume_scenario(
-    "lvm-volume-not-found",
+    SyncSlug("lvm-volume-not-found"),
     _lvm_volume("lvm-volume-not-found"),
     _LOCALHOST_UDISKS_SSH,
     _failed_mount_caps(
@@ -546,7 +549,7 @@ def _inner_partition_volume(slug: str) -> LocalVolume:
 
 # Nothing on the host can hand the unlocked device back to udisks.
 INNER_PARTITION_NO_PYTHON = _unmounted_volume_scenario(
-    "inner-partition-no-python",
+    SyncSlug("inner-partition-no-python"),
     _inner_partition_volume("inner-partition-no-python"),
     localhost_status(
         mount_tools=UDISKS_TOOLS.model_copy(update={"has_python": False}),
@@ -564,7 +567,7 @@ INNER_PARTITION_NO_PYTHON = _unmounted_volume_scenario(
 
 # The container was unlocked, but no partition in it has the UUID.
 INNER_PARTITION_NOT_FOUND = _unmounted_volume_scenario(
-    "inner-partition-not-found",
+    SyncSlug("inner-partition-not-found"),
     _inner_partition_volume("inner-partition-not-found"),
     _LOCALHOST_UDISKS_SSH,
     _failed_mount_caps(
@@ -576,7 +579,7 @@ INNER_PARTITION_NOT_FOUND = _unmounted_volume_scenario(
 
 # Drive plugged in, but its passphrase cannot be retrieved.
 MOUNT_NO_PASSPHRASE = _unmounted_volume_scenario(
-    "mount-no-passphrase",
+    SyncSlug("mount-no-passphrase"),
     _encrypted_volume(
         "mount-no-passphrase",
         "/mnt/no-passphrase",
@@ -608,7 +611,7 @@ def _disk_image_volume(slug: str) -> LocalVolume:
 
 # The apfs or disk-image engine on a host that is no Mac (DISKUTIL_NOT_FOUND).
 IMAGE_NOT_MACOS = _unmounted_volume_scenario(
-    "image-not-macos",
+    SyncSlug("image-not-macos"),
     _disk_image_volume("image-not-macos"),
     localhost_status(
         mount_tools=MountToolCapabilities(has_diskutil=False),
@@ -620,7 +623,7 @@ IMAGE_NOT_MACOS = _unmounted_volume_scenario(
 
 # A macOS whose diskutil cannot attach images (MACOS_TOO_OLD), and no image.
 IMAGE_OLD_MACOS = _unmounted_volume_scenario(
-    "image-old-macos",
+    SyncSlug("image-old-macos"),
     _disk_image_volume("image-old-macos"),
     localhost_status(
         mount_tools=MountToolCapabilities(
@@ -639,7 +642,7 @@ IMAGE_OLD_MACOS = _unmounted_volume_scenario(
 
 # Another volume had the name first, so macOS mounted this one beside it.
 IMAGE_MOUNTED_ELSEWHERE = _unmounted_volume_scenario(
-    "image-elsewhere",
+    SyncSlug("image-elsewhere"),
     _disk_image_volume("image-elsewhere"),
     _LOCALHOST_MACOS_SSH,
     _mount_caps(
@@ -656,7 +659,7 @@ IMAGE_MOUNTED_ELSEWHERE = _unmounted_volume_scenario(
 )
 
 IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
-    "image-unlock-failed",
+    SyncSlug("image-unlock-failed"),
     _disk_image_volume("image-unlock-failed"),
     _LOCALHOST_MACOS_SSH,
     _failed_mount_caps("/Volumes/unlock-failed", MountFailureKind.UNLOCK_FAILED),
@@ -665,7 +668,7 @@ IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
 
 # An unencrypted image that is damaged: attached in a step of its own.
 IMAGE_ATTACH_FAILED = _unmounted_volume_scenario(
-    "image-attach-failed",
+    SyncSlug("image-attach-failed"),
     LocalVolume(
         slug="image-attach-failed",
         mount=DiskImageMountConfig(image="/Users/user/Images/plain.dmg"),
@@ -693,7 +696,7 @@ def _shared_image(
 
 # An image with several partitions, and a config that does not say which.
 IMAGE_VOLUME_UUID_MISSING = _unmounted_volume_scenario(
-    "image-no-volume-uuid",
+    SyncSlug("image-no-volume-uuid"),
     _shared_image("image-no-volume-uuid"),
     _LOCALHOST_MACOS_SSH,
     _failed_mount_caps("/Volumes/several", MountFailureKind.VOLUME_UUID_MISSING),
@@ -701,7 +704,7 @@ IMAGE_VOLUME_UUID_MISSING = _unmounted_volume_scenario(
 )
 
 IMAGE_VOLUME_MISMATCH = _unmounted_volume_scenario(
-    "image-volume-mismatch",
+    SyncSlug("image-volume-mismatch"),
     _shared_image(
         "image-volume-mismatch",
         volume_uuid="cccccccc-dddd-eeee-ffff-222222222222",
@@ -713,7 +716,7 @@ IMAGE_VOLUME_MISMATCH = _unmounted_volume_scenario(
 
 # The image was attached, but not the encrypted volume in it unlocked.
 IMAGE_VOLUME_UNLOCK_FAILED = _unmounted_volume_scenario(
-    "image-volume-unlock-failed",
+    SyncSlug("image-volume-unlock-failed"),
     _shared_image(
         "image-volume-unlock-failed",
         volume_passphrase_id="inner",  # noqa: S106 -- an id, not a passphrase
@@ -734,7 +737,7 @@ IMAGE_VOLUME_UNLOCK_FAILED = _unmounted_volume_scenario(
 
 # Encrypted, although its config names no passphrase.
 APFS_PASSPHRASE_ID_MISSING = _unmounted_volume_scenario(
-    "apfs-no-passphrase-id",
+    SyncSlug("apfs-no-passphrase-id"),
     LocalVolume(
         slug="apfs-no-passphrase-id",
         mount=ApfsMountConfig(volume_uuid="cccccccc-dddd-eeee-ffff-111111111111"),
@@ -745,7 +748,7 @@ APFS_PASSPHRASE_ID_MISSING = _unmounted_volume_scenario(
 )
 
 APFS_MOUNT_FAILED = _unmounted_volume_scenario(
-    "apfs-mount-failed",
+    SyncSlug("apfs-mount-failed"),
     LocalVolume(
         slug="apfs-mount-failed",
         mount=ApfsMountConfig(
@@ -774,7 +777,7 @@ def _veracrypt_drive(slug: str) -> LocalVolume:
 
 # udisks was not told to unlock VeraCrypt volumes, and nothing can ask it to.
 VERACRYPT_NOT_SET_UP = _unmounted_volume_scenario(
-    "veracrypt-not-set-up",
+    SyncSlug("veracrypt-not-set-up"),
     _veracrypt_drive("veracrypt-not-set-up"),
     localhost_status(
         mount_tools=UDISKS_TOOLS.model_copy(
@@ -793,7 +796,7 @@ VERACRYPT_NOT_SET_UP = _unmounted_volume_scenario(
 )
 
 VERACRYPT_UNLOCK_FAILED = _unmounted_volume_scenario(
-    "veracrypt-unlock-failed",
+    SyncSlug("veracrypt-unlock-failed"),
     _veracrypt_drive("veracrypt-unlock-failed"),
     _LOCALHOST_UDISKS_SSH,
     _mount_caps(
@@ -822,7 +825,7 @@ def _veracrypt_image(slug: str) -> LocalVolume:
 
 # A Mac without VeraCrypt (VERACRYPT_NOT_FOUND).
 VERACRYPT_MISSING = _unmounted_volume_scenario(
-    "veracrypt-missing",
+    SyncSlug("veracrypt-missing"),
     _veracrypt_image("veracrypt-missing"),
     localhost_status(
         mount_tools=MACOS_TOOLS.model_copy(update={"has_veracrypt": False}),
@@ -834,7 +837,7 @@ VERACRYPT_MISSING = _unmounted_volume_scenario(
 
 # The build for macFUSE, of an old version.
 VERACRYPT_UNSUPPORTED = _unmounted_volume_scenario(
-    "veracrypt-unsupported",
+    SyncSlug("veracrypt-unsupported"),
     _veracrypt_image("veracrypt-unsupported"),
     localhost_status(
         mount_tools=MACOS_TOOLS.model_copy(
@@ -852,7 +855,7 @@ VERACRYPT_UNSUPPORTED = _unmounted_volume_scenario(
 )
 
 VERACRYPT_IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
-    "veracrypt-image-unlock-failed",
+    SyncSlug("veracrypt-image-unlock-failed"),
     _veracrypt_image("veracrypt-image-unlock-failed"),
     localhost_status(mount_tools=MACOS_TOOLS, needs=VERACRYPT_NEEDS),
     _failed_mount_caps("/Volumes/photos", MountFailureKind.UNLOCK_FAILED),

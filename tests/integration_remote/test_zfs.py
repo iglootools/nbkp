@@ -14,6 +14,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.preflight import DestinationEndpointErrorKind
 from nbkp.preflight.testkit import check_sync
@@ -99,7 +100,7 @@ def test_missing_permissions_are_refused(
     zfs_pool.sudo("zfs", "unallow", "-u", user, "mount", zfs_destination.dataset)
 
     status = check_sync(
-        config.syncs["s"],
+        config.syncs[SyncSlug("s")],
         config,
         resolved_endpoints=resolved,
         platform=sys.platform,

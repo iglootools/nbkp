@@ -29,6 +29,13 @@ from nbkp.config.protocol.service import (
     SecretFallback,
     Service,
 )
+from nbkp.config.protocol.slugs import (
+    ServiceSlug,
+    SshEndpointSlug,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.config.protocol.ssh_endpoint import SshEndpoint
 from nbkp.config.protocol.sync import (
     BaseSyncConfig,
@@ -244,9 +251,9 @@ def _is_nested(path_a: str, path_b: str) -> bool:
 
 
 def _location_error(
-    slug_a: str,
+    slug_a: SyncEndpointSlug,
     ep_a: SyncEndpoint,
-    slug_b: str,
+    slug_b: SyncEndpointSlug,
     ep_b: SyncEndpoint,
 ) -> ValueError | None:
     path_a, path_b = ep_a.subdir or "", ep_b.subdir or ""
@@ -298,11 +305,11 @@ class Config(ConfigModel):
         ),
     )
 
-    ssh_endpoints: dict[str, SshEndpoint] = Field(default_factory=dict)
-    volumes: dict[str, Volume] = Field(default_factory=dict)
-    services: dict[str, Service] = Field(default_factory=dict)
-    sync_endpoints: dict[str, SyncEndpoint] = Field(default_factory=dict)
-    syncs: dict[str, SyncConfig] = Field(default_factory=dict)
+    ssh_endpoints: dict[SshEndpointSlug, SshEndpoint] = Field(default_factory=dict)
+    volumes: dict[VolumeSlug, Volume] = Field(default_factory=dict)
+    services: dict[ServiceSlug, Service] = Field(default_factory=dict)
+    sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = Field(default_factory=dict)
+    syncs: dict[SyncSlug, SyncConfig] = Field(default_factory=dict)
 
     @model_validator(mode="before")
     @classmethod
@@ -451,7 +458,7 @@ class Config(ConfigModel):
             {loc for ep in self.ssh_endpoints.values() for loc in ep.location_list},
         )
 
-    def orphan_ssh_endpoints(self) -> list[str]:
+    def orphan_ssh_endpoints(self) -> list[SshEndpointSlug]:
         """
         Return the slugs of SSH endpoints nothing uses, sorted.
 
@@ -473,12 +480,12 @@ class Config(ConfigModel):
         }
         return sorted(set(self.ssh_endpoints) - used)
 
-    def orphan_volumes(self) -> list[str]:
+    def orphan_volumes(self) -> list[VolumeSlug]:
         """Return the slugs of volumes no sync endpoint is on, sorted."""
         used = {ep.volume for ep in self.sync_endpoints.values()}
         return sorted(set(self.volumes) - used)
 
-    def orphan_services(self) -> list[str]:
+    def orphan_services(self) -> list[ServiceSlug]:
         """Return the slugs of services no sync uses, sorted."""
         used = {
             sync.service
@@ -487,7 +494,7 @@ class Config(ConfigModel):
         }
         return sorted(set(self.services) - used)
 
-    def orphan_sync_endpoints(self) -> list[str]:
+    def orphan_sync_endpoints(self) -> list[SyncEndpointSlug]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
         used = {ref for sync in self.syncs.values() for ref in sync.endpoint_slugs}
         return sorted(set(self.sync_endpoints) - used)
@@ -544,7 +551,11 @@ class Config(ConfigModel):
             if self._has_proxy_cycle(slug, frozenset())
         )
 
-    def _has_proxy_cycle(self, slug: str, visited: frozenset[str]) -> bool:
+    def _has_proxy_cycle(
+        self,
+        slug: SshEndpointSlug,
+        visited: frozenset[SshEndpointSlug],
+    ) -> bool:
         return slug in visited or any(
             self._has_proxy_cycle(hop, visited | {slug})
             for hop in self.ssh_endpoints[slug].proxy_jump_chain
@@ -739,7 +750,7 @@ class Config(ConfigModel):
             and len({self._host_key(ep) for ep in self.endpoints_of(sync)}) > 1
         )
 
-    def _host_key(self, endpoint: SyncEndpoint) -> tuple[str, ...]:
+    def _host_key(self, endpoint: SyncEndpoint) -> tuple[SshEndpointSlug, ...]:
         """Return what tells the host of *endpoint* apart; empty for this machine."""
         volume = self.volumes[endpoint.volume]
         return (

@@ -4,6 +4,7 @@ from nbkp.config import (
     Config,
     RemoteVolume,
     SshEndpoint,
+    VolumeSlug,
 )
 from nbkp.remote.endpoints import EndpointFilter
 from nbkp.remote.resolution import (
@@ -13,7 +14,7 @@ from nbkp.remote.resolution import (
 
 
 def _remote_volume(config: Config) -> RemoteVolume:
-    volume = config.volumes["remote"]
+    volume = config.volumes[VolumeSlug("remote")]
     assert isinstance(volume, RemoteVolume)
     return volume
 

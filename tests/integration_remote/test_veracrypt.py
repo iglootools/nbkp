@@ -16,6 +16,7 @@ from nbkp.config import (
     SshEndpoint,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VolumeSlug,
 )
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
@@ -73,7 +74,7 @@ class _Host:
             _password,
             on_umount_end=lambda _, result: ends.append(result),
         ) as (config, _):
-            path = config.volumes["vc"].path
+            path = config.volumes[VolumeSlug("vc")].path
             assert path is not None, udisks_diagnostics(self.endpoint, self.volume)
             ssh_exec(self.endpoint, f"echo kept > '{path}/file'")
             assert ssh_run(self.endpoint, ["cat", f"{path}/file"]).stdout == "kept\n"
@@ -157,7 +158,7 @@ class TestImage:
     ) -> None:
         host = _Host(storage_endpoint, _in_image(create(), _PIM))
         with managed_mount(host.config, host.resolved, _password) as (_, seen):
-            reason = seen["vc"].mount_failure_reason
+            reason = seen[VolumeSlug("vc")].mount_failure_reason
             assert reason is MountFailureKind.UNLOCK_FAILED
         assert host.state() == (False, False, False)
 

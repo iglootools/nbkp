@@ -12,7 +12,7 @@ from functools import partial
 
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config
+from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
@@ -49,10 +49,10 @@ def check_all_with_progress(
     cfg: Config,
     *,
     use_progress: bool,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
     resolved_endpoints: ResolvedEndpoints,
     dry_run: bool = False,
-    mount_observations: dict[str, MountObservation] | None = None,
+    mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,

@@ -5,6 +5,7 @@ from enum import StrEnum, auto
 
 from pydantic import BaseModel, ConfigDict, computed_field, model_validator
 
+from nbkp.config import SyncSlug
 from nbkp.policy import Severity, Strictness, classify_severity
 from nbkp.preflight import SyncErrorKind
 from nbkp.snapshotengine.errors import (
@@ -233,7 +234,7 @@ class SyncResult(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    sync_slug: str
+    sync_slug: SyncSlug
     outcome: SyncOutcome
     dry_run: bool
     exit_code: int | None = None
@@ -241,7 +242,7 @@ class SyncResult(BaseModel):
     output: str = ""
     """The engine's merged stdout and stderr; only their last 65,536 characters."""
     failure: SyncFailureKind | None = None
-    cancelled_by: str | None = None
+    cancelled_by: SyncSlug | None = None
     """For a cancelled sync, the upstream sync whose result caused it."""
     snapshot_failure: SnapshotFailure | None = None
     """For a sync failed in a snapshot step (``MKDIR``, ``SNAPSHOT``, ``SYMLINK``,
@@ -284,7 +285,7 @@ class SyncResult(BaseModel):
 
     @staticmethod
     def succeeded(
-        slug: str,
+        slug: SyncSlug,
         *,
         dry_run: bool = False,
         proc: subprocess.CompletedProcess[str] | None,
@@ -311,7 +312,7 @@ class SyncResult(BaseModel):
 
     @staticmethod
     def failed(
-        slug: str,
+        slug: SyncSlug,
         *,
         dry_run: bool = False,
         failure: SyncFailureKind,
@@ -351,7 +352,7 @@ class SyncResult(BaseModel):
 
     @staticmethod
     def skipped(
-        slug: str,
+        slug: SyncSlug,
         *,
         dry_run: bool,
         failure: SyncFailureKind,
@@ -368,11 +369,11 @@ class SyncResult(BaseModel):
 
     @staticmethod
     def cancelled(
-        slug: str,
+        slug: SyncSlug,
         *,
         dry_run: bool,
         failure: SyncFailureKind,
-        upstream: str,
+        upstream: SyncSlug,
     ) -> SyncResult:
         """
         Return the result of a sync cancelled because *upstream* did not succeed.

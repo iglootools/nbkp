@@ -10,7 +10,7 @@ from typing import cast
 
 lazy import paramiko
 
-from nbkp.config import Config, RemoteVolume, SshEndpoint
+from nbkp.config import Config, RemoteVolume, SshEndpoint, SshEndpointSlug
 from nbkp.kebab import kebab
 from nbkp.remote.endpoints import (
     EndpointFilter,
@@ -183,7 +183,7 @@ def dialed_endpoints(
     config: Config,
     *,
     ssh_config_path: Path | None = None,
-) -> dict[str, SshEndpoint]:
+) -> dict[SshEndpointSlug, SshEndpoint]:
     """
     Return the SSH endpoints of *config* as ``ssh`` connects to them, by slug.
 
@@ -202,7 +202,10 @@ def dialed_endpoints(
     }
 
 
-def _soft_filter(slugs: list[str], predicate: Callable[[str], bool]) -> list[str]:
+def _soft_filter(
+    slugs: list[SshEndpointSlug],
+    predicate: Callable[[SshEndpointSlug], bool],
+) -> list[SshEndpointSlug]:
     """Apply a filter, keeping the original list if it would leave no candidate."""
     filtered = [s for s in slugs if predicate(s)]
     return filtered or slugs
@@ -246,16 +249,16 @@ def resolve_endpoint_for_volume(
 
 
 def _apply_soft_filters(
-    candidates: list[str],
-    eps: dict[str, SshEndpoint],
+    candidates: list[SshEndpointSlug],
+    eps: dict[SshEndpointSlug, SshEndpoint],
     ef: EndpointFilter,
     is_private: Callable[[str], bool | None],
-) -> list[str]:
+) -> list[SshEndpointSlug]:
     excl = set(ef.exclude_locations)
     locs = set(ef.locations)
     want_private = ef.network == NetworkType.PRIVATE if ef.network is not None else None
 
-    filters: list[Callable[[str], bool]] = [
+    filters: list[Callable[[SshEndpointSlug], bool]] = [
         # DNS reachability
         lambda s: is_private(eps[s].host) is not None,
         *([lambda s: not (excl & set(eps[s].location_list))] if excl else []),
@@ -288,7 +291,10 @@ def resolve_proxy_chain(
     ]
 
 
-def _expand_proxy_hops(config: Config, hops: list[str]) -> list[str]:
+def _expand_proxy_hops(
+    config: Config,
+    hops: list[SshEndpointSlug],
+) -> list[SshEndpointSlug]:
     expanded = [
         slug
         for hop in hops

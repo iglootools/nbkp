@@ -13,12 +13,17 @@ import pydantic
 import pytest
 
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.config.protocol import SnapshotEngine
 from nbkp.disks import MountToolCapabilities
@@ -72,7 +77,7 @@ _TOOLS = HostToolCapabilities(
 def _ssh(
     diag: SshEndpointDiagnostics,
     needs: SshEndpointToolNeeds | None = None,
-    slug: str = "localhost",
+    slug: SshEndpointSlug = LOCAL_HOST_SLUG,
 ) -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
         slug=slug,
@@ -89,7 +94,7 @@ class TestSshEndpointErrors:
                 ssh_auth_failed=True,
                 ssh_error="Authentication failed.",
             ),
-            slug="nas",
+            slug=SshEndpointSlug("nas"),
         )
         assert status.errors == [SshEndpointErrorKind.AUTH_FAILED]
         assert SshEndpointErrorKind.AUTH_FAILED not in INACTIVE_SSH_ERRORS
@@ -97,7 +102,7 @@ class TestSshEndpointErrors:
     def test_unreachable_keeps_cause(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(ssh_reachable=False, ssh_error="timed out"),
-            slug="nas",
+            slug=SshEndpointSlug("nas"),
         )
         assert status.errors == [SshEndpointErrorKind.UNREACHABLE]
         assert status.diagnostics.ssh_error == "timed out"
@@ -304,18 +309,21 @@ def _sync_status(ssh_status: SshEndpointStatus) -> SyncStatus:
         src_ep_status=SourceEndpointStatus.from_diagnostics(
             src_ep,
             src_vs,
-            SourceEndpointDiagnostics(endpoint_slug="ep-src", sentinel_exists=True),
+            SourceEndpointDiagnostics(
+                endpoint_slug=SyncEndpointSlug("ep-src"),
+                sentinel_exists=True,
+            ),
         ),
         dst_ep_status=DestinationEndpointStatus.from_diagnostics(
             dst_ep,
             dst_vs,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep-dst",
+                endpoint_slug=SyncEndpointSlug("ep-dst"),
                 sentinel_exists=True,
                 endpoint_writable=True,
             ),
         ),
-        selected_syncs={"s": sync},
+        selected_syncs={SyncSlug("s"): sync},
         programs=(),
         minimum_versions={},
         dry_run=False,
@@ -336,8 +344,11 @@ class TestEndpointHostErrors:
         assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
         assert status.active is False
         assert status.is_expected_inactive() is False
-        assert has_fatal_errors({"s": status}) is True
-        assert has_fatal_errors({"s": status}, strictness=Strictness.IGNORE_NONE)
+        assert has_fatal_errors({SyncSlug("s"): status}) is True
+        assert has_fatal_errors(
+            {SyncSlug("s"): status},
+            strictness=Strictness.IGNORE_NONE,
+        )
 
     def test_warning_alone_keeps_sync_active(self) -> None:
         ssh = _ssh(
@@ -364,10 +375,10 @@ class TestEndpointHostErrors:
         )
 
 
-def _remote_volume() -> tuple[RemoteVolume, dict[str, ResolvedEndpoint]]:
+def _remote_volume() -> tuple[RemoteVolume, dict[VolumeSlug, ResolvedEndpoint]]:
     server = SshEndpoint(slug="nas", host="nas.local")
     vol = RemoteVolume(slug="data", ssh_endpoint="nas", path="/data")
-    return vol, {"data": ResolvedEndpoint(server=server, proxy_chain=[])}
+    return vol, {VolumeSlug("data"): ResolvedEndpoint(server=server, proxy_chain=[])}
 
 
 def _host_raising(error: Exception) -> FakeCommandRunner:
@@ -635,7 +646,7 @@ class TestLatestSnapshotReadOnly:
             SyncEndpoint(slug="ep", volume="dst"),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
                 latest_snapshot_readonly=readonly,
@@ -713,7 +724,7 @@ class TestPermissionsNotKept:
             SyncEndpoint(slug="ep", volume="dst"),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
                 sentinel_executable=executable,
@@ -747,7 +758,7 @@ class TestFsTypeUnknown:
             ),
             vol_status,
             DestinationEndpointDiagnostics(
-                endpoint_slug="ep",
+                endpoint_slug=SyncEndpointSlug("ep"),
                 sentinel_exists=True,
                 endpoint_writable=True,
             ),
@@ -759,7 +770,7 @@ class TestFsTypeUnknown:
 class TestDisabledSyncNeverFatal:
     """Regression: a disabled sync aborted `nbkp run` under the default mode."""
 
-    def _disabled(self) -> dict[str, SyncStatus]:
+    def _disabled(self) -> dict[SyncSlug, SyncStatus]:
         status = _sync_status(_ssh(SshEndpointDiagnostics(host_tools=_TOOLS)))
         disabled = status.model_copy(
             update={
@@ -767,14 +778,14 @@ class TestDisabledSyncNeverFatal:
                 "errors": [SyncErrorKind.DISABLED],
             },
         )
-        return {"s": disabled}
+        return {SyncSlug("s"): disabled}
 
     @pytest.mark.parametrize("strictness", list(Strictness))
     def test_not_fatal_under_any_strictness(self, strictness: Strictness) -> None:
         assert has_fatal_errors(self._disabled(), strictness=strictness) is False
 
     def test_expected_inactive(self) -> None:
-        assert self._disabled()["s"].is_expected_inactive() is True
+        assert self._disabled()[SyncSlug("s")].is_expected_inactive() is True
 
 
 class TestReflinkDestination:
@@ -807,7 +818,7 @@ class TestReflinkDestination:
             errors=[],
         )
         diagnostics = DestinationEndpointDiagnostics(
-            endpoint_slug="ep",
+            endpoint_slug=SyncEndpointSlug("ep"),
             sentinel_exists=True,
             endpoint_writable=True,
             staging=staging,

@@ -5,7 +5,9 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SshEndpoint,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.sh import MountpointErrorKind, UnresolvedMountpoint, discover_mountpoints
 from tests.fakes import FakeCommandRunner, completed
@@ -30,7 +32,7 @@ class TestDiscoverMountpoints:
         )
 
         assert result.discovered == {"dst": _MOUNTPOINT}
-        assert result.config.volumes["dst"].path == _MOUNTPOINT
+        assert result.config.volumes[VolumeSlug("dst")].path == _MOUNTPOINT
         assert result.unresolved == {}
 
     def test_a_volume_that_is_not_mounted_keeps_no_path(self) -> None:
@@ -39,7 +41,7 @@ class TestDiscoverMountpoints:
 
         result = discover_mountpoints(mount_managed_config(), {}, run=run)
 
-        assert result.config.volumes["dst"].path is None
+        assert result.config.volumes[VolumeSlug("dst")].path is None
         assert result.unresolved == {
             "dst": UnresolvedMountpoint(MountpointErrorKind.NOT_MOUNTED),
         }
@@ -91,7 +93,7 @@ class TestDiscoverMountpoints:
     def test_a_volume_with_a_path_is_not_probed(self) -> None:
         run = _mounted_at(_MOUNTPOINT)
         config = mount_managed_config()
-        dst = config.volumes["dst"].model_copy(update={"path": "/mnt/usb"})
+        dst = config.volumes[VolumeSlug("dst")].model_copy(update={"path": "/mnt/usb"})
         config = config.model_copy(update={"volumes": {**config.volumes, "dst": dst}})
 
         result = discover_mountpoints(config, {}, run=run)
@@ -102,7 +104,7 @@ class TestDiscoverMountpoints:
     def test_only_the_volumes_of_enabled_syncs_are_probed(self) -> None:
         run = _mounted_at(_MOUNTPOINT)
         config = mount_managed_config()
-        sync = config.syncs["my-sync"].model_copy(update={"enabled": False})
+        sync = config.syncs[SyncSlug("my-sync")].model_copy(update={"enabled": False})
         spare = LocalVolume(
             slug="spare",
             mount=UdisksMountConfig(device_uuid="0c1d2e3f-4a5b-4c6d-8e7f-001122334455"),

@@ -19,7 +19,7 @@ from nbkp.disks.plan import (
     VolumePlan,
     plan_incomplete,
 )
-from nbkp.disks.selection import format_volume_name, mount_count, unknown_volume_names
+from nbkp.disks.selection import format_volume_name, mount_count
 from nbkp.disks.session import (
     MountedSession,
     MountObserver,
@@ -149,6 +149,5 @@ __all__ = [
     "resolve_target_device",
     "umount_result_severity",
     "umount_volumes",
-    "unknown_volume_names",
     "unlocked_fail_severity",
 ]

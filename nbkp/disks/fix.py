@@ -2,7 +2,7 @@
 
 from collections.abc import Sequence
 
-from nbkp.config import Config
+from nbkp.config import Config, SshEndpointSlug
 from nbkp.disks.check import DriveCheck
 from nbkp.disks.probing import by_host, linux_drives
 from nbkp.mountengine.comparison import CheckOutcome, FieldCheck
@@ -34,7 +34,7 @@ def fix_scripts(
     config: Config,
     resolved: ResolvedEndpoints,
     checks: Sequence[DriveCheck],
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """Return, by host, the script that labels the drives with something to fix."""
     names = [check.volume_slug for check in checks if fixable(check)]
     drives = [

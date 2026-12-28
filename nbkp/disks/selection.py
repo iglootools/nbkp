@@ -11,6 +11,7 @@ from nbkp.config import (
     MountConfig,
     RemoteVolume,
     Volume,
+    VolumeSlug,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 
@@ -18,10 +19,10 @@ from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 def lifecycle_volumes(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     *,
     mounting: bool = True,
-) -> list[tuple[str, Volume, MountConfig]]:
+) -> list[tuple[VolumeSlug, Volume, MountConfig]]:
     """
     Return the mount-managed volumes a mount (or umount) acts on, in that order.
 
@@ -40,20 +41,10 @@ def lifecycle_volumes(
     return volumes if mounting else list(reversed(volumes))
 
 
-def unknown_volume_names(config: Config, names: list[str] | None) -> list[str]:
-    """
-    Names passed via ``--volume`` that match no volume in *config*.
-
-    Validated up front so that a typo fails loudly instead of silently
-    matching nothing and reporting success.
-    """
-    return [name for name in names or [] if name not in config.volumes]
-
-
 def mount_count(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
 ) -> int:
     """Return how many volumes a mount acts on, for progress display."""
     return len(lifecycle_volumes(config, resolved_endpoints, names))

@@ -21,6 +21,7 @@ from nbkp.config import (
     RemoteVolume,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.syncengine.github.engine import (
     GithubListingError,
@@ -189,7 +190,7 @@ def _sync(
 
 def _preview(config: Config) -> list[str]:
     """Return the repositories a dry run would mirror."""
-    sync = config.syncs["s"]
+    sync = config.syncs[SyncSlug("s")]
     assert isinstance(sync, GithubSyncConfig)
     result = mirror_accounts(
         sync,

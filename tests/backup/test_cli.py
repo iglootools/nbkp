@@ -28,6 +28,8 @@ from nbkp.config import (
     CredentialProvider,
     LocalVolume,
     SyncEndpoint,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.config.testkit import write_config
 from nbkp.disks import UmountResult
@@ -92,7 +94,7 @@ _DONE = subprocess.CompletedProcess(args=[], returncode=0, stdout="done", stderr
 _HINT = "nbkp preflight troubleshoot -c conf -N private"
 
 
-def _ok(slug: str, *, dry_run: bool = False) -> SyncResult:
+def _ok(slug: SyncSlug, *, dry_run: bool = False) -> SyncResult:
     return SyncResult.succeeded(slug, dry_run=dry_run, proc=_DONE)
 
 
@@ -104,7 +106,7 @@ def _as_json(data: object, capsys: pytest.CaptureFixture[str]) -> Any:  # noqa: 
 
 def _ran(
     config: Config,
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     results: list[SyncResult],
 ) -> PipelineResult:
     return PipelineResult(
@@ -132,7 +134,7 @@ class TestRunJson:
         pipeline = _ran(
             config,
             sample_all_active_sync_statuses(config, vol_s),
-            [_ok("photos-to-nas")],
+            [_ok(SyncSlug("photos-to-nas"))],
         )
 
         data = _as_json(run_json(pipeline, None, [], dry_run=False), capsys)
@@ -174,7 +176,7 @@ class TestRunJson:
         pipeline = _ran(
             config,
             sample_sync_statuses_with_snapshots(config, vol_s),
-            [_ok("photos-to-nas")],
+            [_ok(SyncSlug("photos-to-nas"))],
         )
 
         data = _as_json(run_json(pipeline, None, [], dry_run=False), capsys)
@@ -189,9 +191,9 @@ class TestRunJson:
         pipeline = _ran(
             config,
             sample_all_active_sync_statuses(config, vol_s),
-            [_ok("photos-to-nas")],
+            [_ok(SyncSlug("photos-to-nas"))],
         )
-        umounts = [UmountResult("plain", success=True), LOCK_FAILED]
+        umounts = [UmountResult(VolumeSlug("plain"), success=True), LOCK_FAILED]
 
         data = _as_json(run_json(pipeline, None, umounts, dry_run=False), capsys)
 
@@ -233,7 +235,7 @@ class TestAbortMessage:
         config = sample_config()
         vol_s = sample_all_active_vol_statuses(config)
         sync_s = sample_sentinel_only_sync_statuses(config, vol_s)
-        sync_s["off"] = sync_s["photos-to-nas"].model_copy(
+        sync_s[SyncSlug("off")] = sync_s[SyncSlug("photos-to-nas")].model_copy(
             update={"slug": "off", "errors": [SyncErrorKind.DISABLED]},
         )
         pipeline = PipelineResult(

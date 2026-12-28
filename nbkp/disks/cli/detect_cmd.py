@@ -60,7 +60,7 @@ def detect_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -69,7 +69,7 @@ def detect_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    detections = detect_drives(cfg, resolved, volume, run=runtime.run)
+    detections = detect_drives(cfg, resolved, names, run=runtime.run)
     found = [d for d in detections if d.is_news]
     written = (
         _write_or_exit(runtime.find_config_dir(config), found, output)

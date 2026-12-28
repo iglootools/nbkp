@@ -2,7 +2,7 @@
 
 import pytest
 
-from nbkp.config import SnapshotsConfig
+from nbkp.config import SnapshotsConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import ZfsDiagnostics
 from nbkp.sync.plan import SyncStepKind, TransferTarget, plan_sync
@@ -13,7 +13,7 @@ from tests.fixtures.preflight import local_vol_statuses, sync_status
 class TestPlanSync:
     def test_a_plain_sync_runs_rsync_then_flushes(self) -> None:
         _, config = two_volume_config()
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
@@ -29,7 +29,7 @@ class TestPlanSync:
         _, config = two_volume_config(
             dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
         )
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
@@ -55,7 +55,7 @@ class TestPlanSync:
         _, config = two_volume_config(
             dst_snapshots=SnapshotsConfig(engine="reflink", max_snapshots=3),
         )
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=True, platform=platform)
 
@@ -86,7 +86,7 @@ class TestPlanSync:
         _, config = two_volume_config(
             dst_snapshots=SnapshotsConfig(engine="zfs", max_snapshots=3),
         )
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
         destination = status.destination_endpoint_status
         assert destination is not None
         assert destination.diagnostics is not None
@@ -114,7 +114,7 @@ class TestPlanSync:
 
     def test_a_sync_without_max_snapshots_is_not_pruned(self) -> None:
         _, config = two_volume_config(dst_snapshots=SnapshotsConfig(engine="btrfs"))
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=True, platform="linux")
 
@@ -124,7 +124,7 @@ class TestPlanSync:
         _, config = two_volume_config(
             dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
         )
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=False, platform="linux")
 
@@ -138,7 +138,7 @@ class TestPlanSync:
         status = sync_status(
             config,
             local_vol_statuses(config),
-            "s1",
+            SyncSlug("s1"),
             destination_latest_snapshot=latest,
         )
 
@@ -161,7 +161,7 @@ class TestPlanSync:
         _, config = two_volume_config(
             dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=2),
         )
-        status = sync_status(config, local_vol_statuses(config), "s1")
+        status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
         plan = plan_sync(status, config, {}, prune=True, platform="linux")
 

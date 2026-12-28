@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
-from nbkp.config import Config, SyncEndpoint, Volume
+from nbkp.config import Config, SyncEndpoint, Volume, VolumeSlug
 from nbkp.disks import DeviceProbeError, check_failed, engine_of, read_drive
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -56,7 +56,7 @@ class StepResult:
 class VolumeInit:
     """What ``syncs init`` found, or did, on one volume."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     kind: VolumeInitKind
     path: str | None = None
     steps: tuple[StepResult, ...] = ()
@@ -73,7 +73,10 @@ def init_failed(results: Sequence[VolumeInit]) -> bool:
     )
 
 
-def volumes_to_init(config: Config, names: Collection[str] | None = None) -> list[str]:
+def volumes_to_init(
+    config: Config,
+    names: Collection[VolumeSlug] | None = None,
+) -> list[VolumeSlug]:
     """Return the volumes that an enabled sync uses, less those not in *names*."""
     used = dict.fromkeys(
         endpoint.volume
@@ -87,10 +90,10 @@ def volumes_to_init(config: Config, names: Collection[str] | None = None) -> lis
 def init_volumes(
     config: Config,
     resolved: ResolvedEndpoints,
-    volumes: Collection[str],
+    volumes: Collection[VolumeSlug],
     *,
     apply: bool,
-    system_disk: Collection[str] = (),
+    system_disk: Collection[VolumeSlug] = (),
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[VolumeInit]:
     """
@@ -112,7 +115,7 @@ def init_volumes(
     ]
 
 
-def _steps(config: Config, volume: str) -> list[Step]:
+def _steps(config: Config, volume: VolumeSlug) -> list[Step]:
     syncs = [sync for sync in config.syncs.values() if sync.enabled]
     sources = {sync.source for sync in syncs}
     destinations = {sync.destination for sync in syncs}

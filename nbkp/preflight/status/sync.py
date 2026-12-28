@@ -10,6 +10,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
 from nbkp.preflight.status.endpoint import (
@@ -121,7 +122,7 @@ class SyncStatus(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    slug: str
+    slug: SyncSlug
     config: SyncConfig
     source_endpoint_status: SourceEndpointStatus | None
     """``None`` for a sync without a source."""
@@ -217,7 +218,7 @@ class SyncStatus(BaseModel):
         src_endpoint: SyncEndpoint | None,
         src_ep_status: SourceEndpointStatus | None,
         dst_ep_status: DestinationEndpointStatus | None,
-        selected_syncs: Mapping[str, SyncConfig],
+        selected_syncs: Mapping[SyncSlug, SyncConfig],
         *,
         programs: Sequence[str],
         minimum_versions: Mapping[str, Version],
@@ -366,7 +367,7 @@ def _sync_errors(
     sync: SyncConfig,
     src_endpoint: SyncEndpoint | None,
     src_ep_status: SourceEndpointStatus | None,
-    selected_syncs: Mapping[str, SyncConfig],
+    selected_syncs: Mapping[SyncSlug, SyncConfig],
     *,
     dry_run: bool,
 ) -> list[SyncErrorKind]:
@@ -410,7 +411,7 @@ def _source_has_no_snapshot(
 
 def _has_upstream_sync(
     sync: SyncConfig,
-    selected_syncs: Mapping[str, SyncConfig],
+    selected_syncs: Mapping[SyncSlug, SyncConfig],
 ) -> bool:
     # Only an upstream sync that is part of this run will replace the
     # /dev/null marker before *sync* reads it; one left out by --sync never

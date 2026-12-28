@@ -24,7 +24,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config, SyncsFile
+from nbkp.config import Config, SyncsFile, VolumeSlug
 from nbkp.disks.cli.common import print_plan, probe_and_show_status
 from nbkp.disks.cli.hints import print_auth_hint
 from nbkp.disks.mounting import umount_volumes
@@ -63,7 +63,7 @@ def umount_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -79,7 +79,7 @@ def umount_cmd(
                 cfg,
                 resolved,
                 mounting=False,
-                names=volume,
+                names=names,
                 probe=partial(check_mount_status, run=runtime.run),
             ),
             mount_display_names(cfg),
@@ -87,12 +87,12 @@ def umount_cmd(
         )
         return
 
-    results = _umount_with_progress(cfg, resolved, volume, output, runtime)
+    results = _umount_with_progress(cfg, resolved, names, output, runtime)
     probe_and_show_status(
         cfg,
         resolved,
         output,
-        volume,
+        names,
         umount_results=results,
         run=runtime.run,
     )
@@ -111,7 +111,7 @@ def umount_cmd(
 def _umount_with_progress(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None,
+    names: list[VolumeSlug] | None,
     output: OutputFormat,
     runtime: Runtime,
 ) -> list[UmountResult]:

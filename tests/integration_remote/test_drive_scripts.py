@@ -26,6 +26,7 @@ from nbkp.config import (
     SshEndpoint,
     SyncEndpoint,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks.check import DriveCheckKind, check_drives
 from nbkp.disks.create import CreationKind, creation_scripts, plan_creation
@@ -48,7 +49,7 @@ from tests._storage_fixtures.drives import (
 
 pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS)
 
-_NAME = "new-drive"
+_NAME = VolumeSlug("new-drive")
 
 
 @pytest.fixture
@@ -355,9 +356,9 @@ def test_a_blank_disk_becomes_a_backup(
             [_laptop, there] = init_volumes(
                 mounted,
                 resolved,
-                ["laptop", _NAME],
+                [VolumeSlug("laptop"), _NAME],
                 apply=True,
-                system_disk=["laptop"],
+                system_disk=[VolumeSlug("laptop")],
             )
             return there
 

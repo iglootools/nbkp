@@ -16,7 +16,11 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
 from nbkp.policy import Severity, Strictness
@@ -127,13 +131,13 @@ class TestSyncStatus:
             errors=[],
         )
         src_ep_status = SourceEndpointStatus(
-            endpoint_slug="ep-src",
+            endpoint_slug=SyncEndpointSlug("ep-src"),
             volume_status=vs,
             diagnostics=None,
             errors=[],
         )
         dst_ep_status = DestinationEndpointStatus(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             volume_status=vs,
             diagnostics=None,
             errors=[],
@@ -162,13 +166,13 @@ class TestSyncStatus:
             errors=[],
         )
         src_ep_status = SourceEndpointStatus(
-            endpoint_slug="ep-src",
+            endpoint_slug=SyncEndpointSlug("ep-src"),
             volume_status=vs,
             diagnostics=None,
             errors=[],
         )
         dst_ep_status = DestinationEndpointStatus(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             volume_status=vs,
             diagnostics=None,
             errors=[],
@@ -394,7 +398,7 @@ class TestUnreadableSentinel:
         with _unsearchable(dst / "backup"):
             result = _check_all(config, healthy_host(), resolved_endpoints={})
 
-        dst_status = result.destination_endpoint_statuses["ep-dst"]
+        dst_status = result.destination_endpoint_statuses[SyncEndpointSlug("ep-dst")]
         assert dst_status.errors == [DestinationEndpointErrorKind.SENTINEL_UNREADABLE]
         assert dst_status.diagnostics is not None
         assert dst_status.diagnostics.sentinel_unreadable == "Permission denied"
@@ -590,7 +594,7 @@ class TestProbeFilesystemTypeRemote:
             probe_filesystem_type(vol, resolved, run=run, platform="linux") == "btrfs"
         )
         assert run.commands == [["stat", "-f", "-c", "%T", "/backup"]]
-        assert run.calls[0].endpoint == resolved["nas"]
+        assert run.calls[0].endpoint == resolved[VolumeSlug("nas")]
 
 
 class TestFilesystemTypeInterpretation:
@@ -687,7 +691,7 @@ class TestCheckBtrfsSubvolumeRemote:
         resolved = _make_resolved(config)
         assert check_btrfs_subvolume(vol, None, resolved, run=run) is True
         assert run.commands == [["stat", "-c", "%i", "/backup"]]
-        assert run.calls[0].endpoint == resolved["nas"]
+        assert run.calls[0].endpoint == resolved[VolumeSlug("nas")]
 
     def test_is_subvolume_with_subdir(self) -> None:
         run = FakeCommandRunner().on("stat", returns=completed(stdout="256\n"))
@@ -748,7 +752,7 @@ class TestCheckBtrfsMountOptionRemote:
             is True
         )
         assert run.commands == [["findmnt", "-T", "/backup", "-n", "-o", "OPTIONS"]]
-        assert run.calls[0].endpoint == resolved["nas"]
+        assert run.calls[0].endpoint == resolved[VolumeSlug("nas")]
 
     def test_option_missing(self) -> None:
         run = FakeCommandRunner().on(
@@ -997,8 +1001,8 @@ class TestCheckSync:
             which=local_tools(missing={"btrfs"}),
             platform="linux",
         )
-        assert result.ssh_endpoint_statuses["localhost"].errors == []
-        assert result.sync_statuses["plain"].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("localhost")].errors == []
+        assert result.sync_statuses[SyncSlug("plain")].active is True
 
     def test_stat_not_found_on_destination(self, src_dst: tuple[Path, Path]) -> None:
         _setup_active_sentinels(*src_dst)
@@ -1536,9 +1540,9 @@ class TestCheckAllSyncs:
         )
 
         result = _check_all(config)
-        assert result.volume_statuses["src"].active is True
-        assert result.volume_statuses["dst"].active is True
-        assert result.sync_statuses["s1"].active is True
+        assert result.volume_statuses[VolumeSlug("src")].active is True
+        assert result.volume_statuses[VolumeSlug("dst")].active is True
+        assert result.sync_statuses[SyncSlug("s1")].active is True
 
     def test_only_syncs_filters_syncs_and_volumes(self, tmp_path: Path) -> None:
         """With only_syncs, only those syncs and their volumes are checked."""
@@ -1582,17 +1586,17 @@ class TestCheckAllSyncs:
         )
 
         run = FakeCommandRunner()
-        result = _check_all(config, run, only_syncs=["s1"])
+        result = _check_all(config, run, only_syncs=[SyncSlug("s1")])
         assert set(result.sync_statuses.keys()) == {"s1"}
         assert set(result.volume_statuses.keys()) == {"src1", "dst1"}
-        assert result.sync_statuses["s1"].active is True
+        assert result.sync_statuses[SyncSlug("s1")].active is True
         # The other volumes are not probed at all.
         assert {c.volume.slug for c in run.calls} <= {"src1", "dst1"}
 
     @pytest.mark.parametrize("only_syncs", [None, ["s1"]])
     def test_step_count_matches_reported_steps(
         self,
-        only_syncs: list[str] | None,
+        only_syncs: list[SyncSlug] | None,
         tmp_path: Path,
     ) -> None:
         config = Config(
@@ -1664,9 +1668,9 @@ class TestStandaloneEndpointProbing:
 
     def _through_bastion(self, config: Config) -> ResolvedEndpoints:
         return {
-            "remote": ResolvedEndpoint(
-                server=config.ssh_endpoints["target"],
-                proxy_chain=[config.ssh_endpoints["bastion"]],
+            VolumeSlug("remote"): ResolvedEndpoint(
+                server=config.ssh_endpoints[SshEndpointSlug("target")],
+                proxy_chain=[config.ssh_endpoints[SshEndpointSlug("bastion")]],
             ),
         }
 
@@ -1680,11 +1684,16 @@ class TestStandaloneEndpointProbing:
             resolved_endpoints=self._through_bastion(config),
         )
         assert "bastion" in result.ssh_endpoint_statuses
-        assert result.ssh_endpoint_statuses["bastion"].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("bastion")].active is True
         # No tool errors — bastions have default (empty) tool needs
-        assert result.ssh_endpoint_statuses["bastion"].errors == []
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("bastion")].errors == []
         # host_tools is None — no tool probing on bastions
-        assert result.ssh_endpoint_statuses["bastion"].diagnostics.host_tools is None
+        assert (
+            result.ssh_endpoint_statuses[
+                SshEndpointSlug("bastion")
+            ].diagnostics.host_tools
+            is None
+        )
         assert [c.cmd for c in run.calls if c.volume.slug == "bastion"] == [["true"]]
 
     def test_unreachable_bastion(self, tmp_path: Path) -> None:
@@ -1701,7 +1710,7 @@ class TestStandaloneEndpointProbing:
             resolved_endpoints=self._through_bastion(config),
         )
         assert "bastion" in result.ssh_endpoint_statuses
-        bastion_status = result.ssh_endpoint_statuses["bastion"]
+        bastion_status = result.ssh_endpoint_statuses[SshEndpointSlug("bastion")]
         assert bastion_status.active is False
         assert SshEndpointErrorKind.UNREACHABLE in bastion_status.errors
 
@@ -1758,7 +1767,7 @@ class TestStandaloneEndpointProbing:
             config,
             run,
             resolved_endpoints={
-                "remote": ResolvedEndpoint(
+                VolumeSlug("remote"): ResolvedEndpoint(
                     server=target,
                     proxy_chain=[bastion1, bastion2],
                 ),
@@ -1766,8 +1775,8 @@ class TestStandaloneEndpointProbing:
         )
         assert "bastion1" in result.ssh_endpoint_statuses
         assert "bastion2" in result.ssh_endpoint_statuses
-        assert result.ssh_endpoint_statuses["bastion1"].active is True
-        assert result.ssh_endpoint_statuses["bastion2"].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("bastion1")].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("bastion2")].active is True
         # Each hop is reached through the hops before it.
         assert _standalone_probes(run) == {
             "bastion1": ResolvedEndpoint(server=bastion1, proxy_chain=[]),
@@ -1837,17 +1846,22 @@ class TestStandaloneEndpointProbing:
             config,
             run,
             resolved_endpoints={
-                "remote": ResolvedEndpoint(
+                VolumeSlug("remote"): ResolvedEndpoint(
                     server=target,
                     proxy_chain=[],
                 ),
             },
         )
         assert "orphan" in result.ssh_endpoint_statuses
-        assert result.ssh_endpoint_statuses["orphan"].active is True
-        assert result.ssh_endpoint_statuses["orphan"].errors == []
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("orphan")].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("orphan")].errors == []
         # No tool probing on standalone endpoints
-        assert result.ssh_endpoint_statuses["orphan"].diagnostics.host_tools is None
+        assert (
+            result.ssh_endpoint_statuses[
+                SshEndpointSlug("orphan")
+            ].diagnostics.host_tools
+            is None
+        )
         assert _standalone_probes(run) == {
             "orphan": ResolvedEndpoint(server=orphan, proxy_chain=[]),
         }
@@ -1896,7 +1910,9 @@ class TestStandaloneEndpointProbing:
     def _resolved(self, config: Config) -> ResolvedEndpoints:
         return {
             **self._through_bastion(config),
-            "other": ResolvedEndpoint(server=config.ssh_endpoints["other-host"]),
+            VolumeSlug("other"): ResolvedEndpoint(
+                server=config.ssh_endpoints[SshEndpointSlug("other-host")],
+            ),
         }
 
     def test_endpoint_at_excluded_location_not_probed(self, tmp_path: Path) -> None:
@@ -1931,7 +1947,7 @@ class TestStandaloneEndpointProbing:
         result = _check_all(
             config,
             run,
-            only_syncs=["s1"],
+            only_syncs=[SyncSlug("s1")],
             resolved_endpoints=self._resolved(config),
         )
         assert set(_standalone_probes(run)) == {"bastion"}
@@ -1942,7 +1958,11 @@ class TestStandaloneEndpointProbing:
         }
 
 
-def _alternate_endpoint_config(laptop: Path, archive: str, photos: str) -> Config:
+def _alternate_endpoint_config(
+    laptop: Path,
+    archive: VolumeSlug,
+    photos: VolumeSlug,
+) -> Config:
     """
     Build ``archive``, reachable from home only, and ``photos``, reachable anywhere.
 
@@ -1988,12 +2008,15 @@ class TestAlternateEndpointUnderLocationExclusion:
 
     @pytest.mark.parametrize(
         ("archive", "photos"),
-        [("a-archive", "b-photos"), ("z-archive", "b-photos")],
+        [
+            (VolumeSlug("a-archive"), VolumeSlug("b-photos")),
+            (VolumeSlug("z-archive"), VolumeSlug("b-photos")),
+        ],
     )
     def test_each_volume_is_checked_through_its_resolved_endpoint(
         self,
-        archive: str,
-        photos: str,
+        archive: VolumeSlug,
+        photos: VolumeSlug,
         tmp_path: Path,
     ) -> None:
         config = _alternate_endpoint_config(tmp_path, archive, photos)
@@ -2017,9 +2040,9 @@ class TestAlternateEndpointUnderLocationExclusion:
         assert routes == {"nas-wan"}
         assert result.volume_statuses[photos].active is True
         assert result.volume_statuses[photos].ssh_endpoint_status.slug == "nas-wan"
-        assert result.ssh_endpoint_statuses["nas-wan"].active is True
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("nas-wan")].active is True
         assert result.volume_statuses[archive].active is False
-        assert result.ssh_endpoint_statuses["nas-lan"].errors == [
+        assert result.ssh_endpoint_statuses[SshEndpointSlug("nas-lan")].errors == [
             SshEndpointErrorKind.LOCATION_EXCLUDED,
         ]
         assert check_step_count(config, resolved_endpoints=resolved) == (
@@ -2072,11 +2095,18 @@ class TestExcludedVolumeEndpoints:
         result = _check_all(config, run, resolved_endpoints=resolved)
 
         statuses = result.ssh_endpoint_statuses
-        assert statuses["a"].errors == [SshEndpointErrorKind.LOCATION_EXCLUDED]
-        assert statuses["b"].errors == [SshEndpointErrorKind.LOCATION_EXCLUDED]
-        assert SshEndpointErrorKind.LOCATION_EXCLUDED not in statuses["home"].errors
+        assert statuses[SshEndpointSlug("a")].errors == [
+            SshEndpointErrorKind.LOCATION_EXCLUDED,
+        ]
+        assert statuses[SshEndpointSlug("b")].errors == [
+            SshEndpointErrorKind.LOCATION_EXCLUDED,
+        ]
+        assert (
+            SshEndpointErrorKind.LOCATION_EXCLUDED
+            not in statuses[SshEndpointSlug("home")].errors
+        )
         assert set(_standalone_probes(run)) == {"home"}
-        assert result.volume_statuses["nas"].ssh_endpoint_status.slug == "a"
+        assert result.volume_statuses[VolumeSlug("nas")].ssh_endpoint_status.slug == "a"
         assert check_step_count(config, resolved_endpoints=resolved) == (
             len(statuses)
             + len(result.volume_statuses)
@@ -2742,7 +2772,7 @@ class TestCheckDevnullLatest:
     ) -> None:
         """Source latest → /dev/null is valid when an upstream sync writes it."""
         config = self._make_upstream_config(tmp_path)
-        status = _check_all(config).sync_statuses["s1"]
+        status = _check_all(config).sync_statuses[SyncSlug("s1")]
         assert (
             SourceEndpointErrorKind.LATEST_SYMLINK_INVALID
             not in source_status(status).errors
@@ -2763,7 +2793,9 @@ class TestCheckDevnullLatest:
         So the downstream sync would read /dev/null.
         """
         config = self._make_upstream_config(tmp_path)
-        status = _check_all(config, only_syncs=["s1"]).sync_statuses["s1"]
+        status = _check_all(config, only_syncs=[SyncSlug("s1")]).sync_statuses[
+            SyncSlug("s1")
+        ]
         assert SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM in status.errors
 
     def test_source_devnull_inactive_in_dry_run_with_upstream(
@@ -2776,7 +2808,7 @@ class TestCheckDevnullLatest:
         The upstream won't create a real snapshot.
         """
         config = self._make_upstream_config(tmp_path)
-        status = _check_all(config, dry_run=True).sync_statuses["s1"]
+        status = _check_all(config, dry_run=True).sync_statuses[SyncSlug("s1")]
         assert SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING in status.errors
         assert not status.active
 
@@ -2956,7 +2988,7 @@ def _nas_and_local_config(tmp_path: Path) -> Config:
     )
 
 
-def _assert_drop_reported(result: PreflightResult, host: str) -> None:
+def _assert_drop_reported(result: PreflightResult, host: SshEndpointSlug) -> None:
     """Assert *host* is unreachable where the SSH table and troubleshoot read."""
     assert result.ssh_endpoint_statuses[host].errors == [
         SshEndpointErrorKind.UNREACHABLE,
@@ -2990,15 +3022,15 @@ class TestConnectionLostDuringPreflight:
 
         result = _check_all(config, run, resolved_endpoints=_make_resolved(config))
 
-        nas = result.volume_statuses["nas"]
+        nas = result.volume_statuses[VolumeSlug("nas")]
         assert nas.errors == [VolumeErrorKind.SSH_ENDPOINT_INACTIVE]
         assert nas.ssh_endpoint_status.errors == [SshEndpointErrorKind.UNREACHABLE]
         assert nas.ssh_endpoint_status.diagnostics.ssh_error == (
             "connection closed by peer"
         )
-        assert result.sync_statuses["remote"].is_expected_inactive()
-        assert result.sync_statuses["local"].active
-        _assert_drop_reported(result, "nas")
+        assert result.sync_statuses[SyncSlug("remote")].is_expected_inactive()
+        assert result.sync_statuses[SyncSlug("local")].active
+        _assert_drop_reported(result, SshEndpointSlug("nas"))
 
     def test_during_endpoint_observation(self, tmp_path: Path) -> None:
         config = _nas_and_local_config(tmp_path)
@@ -3011,17 +3043,17 @@ class TestConnectionLostDuringPreflight:
 
         result = _check_all(config, run, resolved_endpoints=_make_resolved(config))
 
-        src = result.source_endpoint_statuses["ep-nas"]
+        src = result.source_endpoint_statuses[SyncEndpointSlug("ep-nas")]
         assert src.errors == [SourceEndpointErrorKind.VOLUME_INACTIVE]
         assert src.volume_status.ssh_endpoint_status.errors == [
             SshEndpointErrorKind.UNREACHABLE,
         ]
-        assert result.volume_statuses["nas"].errors == [
+        assert result.volume_statuses[VolumeSlug("nas")].errors == [
             VolumeErrorKind.SSH_ENDPOINT_INACTIVE,
         ]
-        assert result.sync_statuses["remote"].is_expected_inactive()
-        assert result.sync_statuses["local"].active
-        _assert_drop_reported(result, "nas")
+        assert result.sync_statuses[SyncSlug("remote")].is_expected_inactive()
+        assert result.sync_statuses[SyncSlug("local")].active
+        _assert_drop_reported(result, SshEndpointSlug("nas"))
 
     def test_during_destination_endpoint_observation(self, tmp_path: Path) -> None:
         base = _nas_and_local_config(tmp_path)
@@ -3046,7 +3078,7 @@ class TestConnectionLostDuringPreflight:
                     source="ep-b",
                     destination="ep-nas-dst",
                 ),
-                "local": base.syncs["local"],
+                "local": base.syncs[SyncSlug("local")],
             },
         )
         run = FakeCommandRunner().on(
@@ -3058,15 +3090,15 @@ class TestConnectionLostDuringPreflight:
 
         result = _check_all(config, run, resolved_endpoints=_make_resolved(config))
 
-        dst = result.destination_endpoint_statuses["ep-nas-dst"]
+        dst = result.destination_endpoint_statuses[SyncEndpointSlug("ep-nas-dst")]
         assert dst.errors == [DestinationEndpointErrorKind.VOLUME_INACTIVE]
         assert dst.volume_status.ssh_endpoint_status.errors == [
             SshEndpointErrorKind.UNREACHABLE,
         ]
-        assert not result.volume_statuses["nas"].active
-        assert result.sync_statuses["push"].is_expected_inactive()
-        assert result.sync_statuses["local"].active
-        _assert_drop_reported(result, "nas")
+        assert not result.volume_statuses[VolumeSlug("nas")].active
+        assert result.sync_statuses[SyncSlug("push")].is_expected_inactive()
+        assert result.sync_statuses[SyncSlug("local")].active
+        _assert_drop_reported(result, SshEndpointSlug("nas"))
 
     def test_local_errors_still_propagate(self, tmp_path: Path) -> None:
         config = _nas_and_local_config(tmp_path)
@@ -3090,7 +3122,7 @@ class TestConnectionLostDuringPreflight:
         )
 
         diag = observe_ssh_endpoint(
-            config.volumes["nas"],
+            config.volumes[VolumeSlug("nas")],
             _make_resolved(config),
             mount_engines={"udisks"},
             run=run,

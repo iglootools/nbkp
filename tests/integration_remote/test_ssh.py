@@ -30,6 +30,7 @@ from nbkp.config import (
     SshConnectionOptions,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.preflight import SshEndpointErrorKind
 from nbkp.preflight.testkit import check_volume
@@ -287,7 +288,7 @@ class TestHostKeyVerification:
                 ),
             },
         )
-        sync = rsync_sync(config, "test-sync")
+        sync = rsync_sync(config, SyncSlug("test-sync"))
 
         def _run_remote(_vol: object, command: list[str]) -> None:
             ssh_run(storage_endpoint, command)
@@ -381,7 +382,7 @@ class TestExplicitKeyOnly:
                 ),
             },
         )
-        sync = rsync_sync(config, "test-sync")
+        sync = rsync_sync(config, SyncSlug("test-sync"))
 
         def _run_remote(_vol: object, command: list[str]) -> None:
             ssh_run(storage_endpoint, command)

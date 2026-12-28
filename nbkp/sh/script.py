@@ -23,6 +23,8 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotEngine,
     SyncConfig,
+    SyncSlug,
+    VolumeSlug,
     sync_predecessors,
 )
 from nbkp.ordering.graph import sort_syncs
@@ -50,7 +52,7 @@ class UnsupportedEngineError(ValueError):
     so, so none is generated.
     """
 
-    def __init__(self, sync_slug: str, sync_type: str) -> None:
+    def __init__(self, sync_slug: SyncSlug, sync_type: str) -> None:
         """Build the error for the sync named *sync_slug*, of type *sync_type*."""
         self.sync_slug = sync_slug
         self.sync_type = sync_type
@@ -65,7 +67,7 @@ class VolumeWithoutPathError(ValueError):
     mountpoint at run time (mount management is left out of ``sh``).
     """
 
-    def __init__(self, volume_slug: str) -> None:
+    def __init__(self, volume_slug: VolumeSlug) -> None:
         """Build the error for the volume named *volume_slug*."""
         self.volume_slug = volume_slug
         super().__init__(
@@ -122,7 +124,7 @@ class _StubKind(StrEnum):
     """A disabled sync has an engine that scripts do not support."""
 
 
-def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
+def _stub_reason(kind: _StubKind, volumes: list[VolumeSlug]) -> str:
     """Word why the body of a sync using *volumes* is not rendered, for the script."""
     match kind:
         case _StubKind.LOCATION_EXCLUDED:
@@ -138,7 +140,7 @@ def _stub_reason(kind: _StubKind, volumes: list[str]) -> str:
 
 @dataclass(frozen=True)
 class _SyncContext:
-    slug: str
+    slug: SyncSlug
     fn_name: str  # noqa: DC06 -- read by templates/backup.sh.j2
     enabled: bool
     preflight: str
@@ -151,7 +153,7 @@ class _SyncContext:
     stub_reason: str | None = None  # noqa: DC06 -- read by templates/backup.sh.j2
 
 
-def _build_vol_paths(config: Config, options: ScriptOptions) -> dict[str, str]:
+def _build_vol_paths(config: Config, options: ScriptOptions) -> dict[VolumeSlug, str]:
     """
     Map each volume that has a ``path`` to the path baked into the script.
 
@@ -180,13 +182,13 @@ def _build_vol_paths(config: Config, options: ScriptOptions) -> dict[str, str]:
 
 
 def _resolve_vol_path(
-    slug: str,
+    slug: VolumeSlug,
     vol: LocalVolume | RemoteVolume,
     path: str,
     options: ScriptOptions,
     *,
-    src_slugs: set[str],
-    dst_slugs: set[str],
+    src_slugs: set[VolumeSlug],
+    dst_slugs: set[VolumeSlug],
 ) -> str:
     match vol:
         case RemoteVolume():
@@ -202,18 +204,18 @@ def _resolve_vol_path(
                 return path
 
 
-def _slug_to_fn(slug: str) -> str:
+def _slug_to_fn(slug: SyncSlug) -> str:
     return f"sync_{slug.replace('-', '_')}"
 
 
 def _build_sync_context(
-    slug: str,
+    slug: SyncSlug,
     config: Config,
-    vol_paths: dict[str, str],
+    vol_paths: dict[VolumeSlug, str],
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
     *,
-    predecessors: set[str],
+    predecessors: set[SyncSlug],
 ) -> _SyncContext:
     """
     Disabled syncs are rendered too: the template emits them commented out.
@@ -262,9 +264,9 @@ def _build_sync_context(
 
 
 def _stub_context(
-    slug: str,
+    slug: SyncSlug,
     sync: SyncConfig,
-    predecessors: set[str],
+    predecessors: set[SyncSlug],
     reason: str,
     *,
     preflight: str,
@@ -280,7 +282,7 @@ def _stub_context(
     )
 
 
-def _sync_volumes(sync: SyncConfig, config: Config) -> list[str]:
+def _sync_volumes(sync: SyncConfig, config: Config) -> list[VolumeSlug]:
     """Slugs of the volumes of the sync's endpoints, deduplicated."""
     return list(dict.fromkeys(ep.volume for ep in config.endpoints_of(sync)))
 
@@ -307,7 +309,7 @@ def _snapshot_engine_lines() -> list[str]:
 def _build_script_context(
     config: Config,
     options: ScriptOptions,
-    vol_paths: dict[str, str],
+    vol_paths: dict[VolumeSlug, str],
     now: datetime,
     resolved_endpoints: ResolvedEndpoints,
 ) -> dict[str, object]:

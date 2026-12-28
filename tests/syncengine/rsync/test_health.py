@@ -1,6 +1,6 @@
 """Tests for nbkp.syncengine.rsync.health: the check of a host's rsync version."""
 
-from nbkp.config import Config, LocalVolume, RemoteVolume, SshEndpoint
+from nbkp.config import Config, LocalVolume, RemoteVolume, SshEndpoint, VolumeSlug
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
 from nbkp.syncengine.rsync.health import check_rsync_version, parse_rsync_version
 from tests.fakes import FakeCommandRunner, completed
@@ -96,7 +96,7 @@ class TestCheckRsyncVersionRemote:
         vol, config = _remote_config()
         resolved = _make_resolved(config)
         assert check_rsync_version(vol, resolved, run=run) is True
-        assert run.calls[0].endpoint == resolved["nas"]
+        assert run.calls[0].endpoint == resolved[VolumeSlug("nas")]
 
     def test_too_old(self) -> None:
         run = _rsync_answers("rsync  version 2.6.9  protocol version 29\n")

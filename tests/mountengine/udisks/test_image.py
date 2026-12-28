@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig
+from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig, VolumeSlug
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -363,7 +363,7 @@ class TestUmount:
         in_use = completed(0, f"{_ATTACHED.stdout}holds loop\nholds {held}\n")
         run = _host(_ATTACHED, in_use)
         assert _umount(run) == UmountResult(
-            "docs",
+            VolumeSlug("docs"),
             success=True,
             kept=KeepReason.IMAGE_IN_USE,
         )

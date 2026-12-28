@@ -16,6 +16,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from tests._btrfs_helpers import (
     BtrfsEnv,
@@ -56,7 +57,7 @@ def _make_btrfs_config(
             ),
         },
     )
-    sync = rsync_sync(config, "test-sync")
+    sync = rsync_sync(config, SyncSlug("test-sync"))
     return sync, config
 
 

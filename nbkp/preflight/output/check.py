@@ -5,7 +5,15 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from nbkp.config import LOCAL_HOST_SLUG, Config, LocalVolume, RemoteVolume
+from nbkp.config import (
+    LOCAL_HOST_SLUG,
+    Config,
+    LocalVolume,
+    RemoteVolume,
+    SshEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.config.output import (
     format_mount_summary,
     format_volume_display,
@@ -322,7 +330,7 @@ def _localhost_row(
 
 def _build_ssh_endpoints_section(
     config: Config,
-    ssh_endpoint_statuses: dict[str, SshEndpointStatus],
+    ssh_endpoint_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     strictness: Strictness,
 ) -> list[RenderableType]:
     localhost = _localhost_row(ssh_endpoint_statuses.get(LOCAL_HOST_SLUG), strictness)
@@ -358,7 +366,7 @@ def _build_ssh_endpoints_section(
 
 
 def _build_volumes_section(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     resolved_endpoints: ResolvedEndpoints,
     strictness: Strictness,
 ) -> list[RenderableType]:
@@ -399,7 +407,7 @@ def _build_volumes_section(
 
 
 def _build_syncs_section(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     config: Config,
     strictness: Strictness,
 ) -> list[RenderableType]:
@@ -456,9 +464,9 @@ def _build_orphan_warnings_section(
 
 
 def build_check_sections(
-    ssh_statuses: dict[str, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
@@ -479,9 +487,9 @@ def build_check_sections(
 
 
 def format_human_check(
-    ssh_statuses: dict[str, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     config: Config,
     *,
     resolved_endpoints: ResolvedEndpoints,
@@ -519,8 +527,8 @@ def format_human_check(
 
 
 def _troubleshoot_hint(
-    ssh_statuses: dict[str, SshEndpointStatus],
-    sync_statuses: dict[str, SyncStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     invocation: SuggestedCommands,
 ) -> list[RenderableType]:
     needs_attention = (

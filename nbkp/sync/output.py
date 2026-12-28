@@ -7,7 +7,7 @@ from rich.console import RenderableType
 from rich.table import Table
 from rich.text import Text
 
-from nbkp.config import Config, LocalVolume, RemoteVolume
+from nbkp.config import Config, LocalVolume, RemoteVolume, SyncSlug
 from nbkp.kebab import kebab
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -93,7 +93,7 @@ def build_run_preview_sections(plans: Sequence[SyncPlan]) -> list[RenderableType
 
 def _format_snapshot_display(
     snapshot_path: str,
-    sync_slug: str,
+    sync_slug: SyncSlug,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
 ) -> str:

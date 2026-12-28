@@ -16,9 +16,13 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
     resolve_endpoint_path,
 )
 from nbkp.disks import (
@@ -64,7 +68,7 @@ _CASCADE_ERRORS: frozenset[PreflightErrorKind] = frozenset(
 
 
 def _ssh_issues(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -94,7 +98,7 @@ def _ssh_issues(
 
 
 def _volume_issues(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -145,7 +149,7 @@ def _endpoint_issues(
 
 
 def _destination_warning_issues(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
 ) -> list[TroubleshootIssue]:
     """Warnings of destination endpoints, reported once per endpoint."""
     candidates = [
@@ -170,7 +174,7 @@ def _destination_warning_issues(
 
 
 def _sync_issues(
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -192,9 +196,9 @@ def _sync_issues(
 
 
 def collect_issues(
-    ssh_statuses: dict[str, SshEndpointStatus],
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
 ) -> list[TroubleshootIssue]:
     """Every actionable issue, layer by layer, in display order."""
@@ -332,7 +336,7 @@ def _find_newest_snapshots(
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> dict[str, str | None]:
+) -> dict[SyncEndpointSlug, str | None]:
     """
     Map each endpoint slug to its newest snapshot name.
 

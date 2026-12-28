@@ -13,7 +13,7 @@ the sync with a failed result; nothing is raised.
 from dataclasses import dataclass, replace
 from typing import Protocol
 
-from nbkp.config import SyncConfig
+from nbkp.config import SyncConfig, SyncSlug
 from nbkp.fsprotocol import STAGING_DIR, Snapshot
 from nbkp.snapshotengine.common import (
     prune_oldest_snapshots,
@@ -50,7 +50,7 @@ from nbkp.syncengine.rsync.command import hard_link_dest_suffix
 class PlanStepOrderError(ValueError):
     """A plan whose steps come in an order the run cannot carry out: a bug."""
 
-    def __init__(self, sync_slug: str, step: SyncStepKind) -> None:
+    def __init__(self, sync_slug: SyncSlug, step: SyncStepKind) -> None:
         """Note that *step* of *sync_slug*'s plan lacks what an earlier step gives."""
         super().__init__(f"{sync_slug}: {step} lacks what an earlier step gives")
         self.sync_slug = sync_slug

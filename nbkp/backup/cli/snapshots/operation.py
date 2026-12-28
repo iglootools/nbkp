@@ -26,7 +26,7 @@ from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import Config, UmountPolicy
+from nbkp.config import Config, SyncSlug, UmountPolicy
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner
@@ -49,7 +49,13 @@ class SnapshotCommandOptions:
 
 
 type SnapshotOperationFn[R: ShowResult | PruneResult] = Callable[
-    [Config, dict[str, SyncStatus], ResolvedEndpoints, VolumeCommandRunner],
+    [
+        Config,
+        dict[SyncSlug, SyncStatus],
+        list[SyncSlug] | None,
+        ResolvedEndpoints,
+        VolumeCommandRunner,
+    ],
     list[R],
 ]
 
@@ -71,7 +77,7 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
     runtime = runtime_of(ctx)
     output = options.output
     cfg = load_config_or_exit(runtime, options.config, output)
-    require_known_syncs(cfg, options.sync, output)
+    only_syncs = require_known_syncs(cfg, options.sync, output)
     resolved = resolve_endpoints(
         cfg,
         options.location,
@@ -94,7 +100,7 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
         preflight = check_all_with_progress(
             cfg,
             use_progress=output is OutputFormat.HUMAN,
-            only_syncs=options.sync,
+            only_syncs=only_syncs,
             resolved_endpoints=resolved,
             mount_observations=dict(session.observations),
             strictness=options.strictness,
@@ -102,7 +108,13 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
             with_services=False,
             runtime=runtime,
         )
-        results = operation_fn(cfg, preflight.sync_statuses, resolved, runtime.run)
+        results = operation_fn(
+            cfg,
+            preflight.sync_statuses,
+            only_syncs,
+            resolved,
+            runtime.run,
+        )
         print_fn(results)
         if has_errors(results):
             if output is OutputFormat.HUMAN and failed_in_preflight(

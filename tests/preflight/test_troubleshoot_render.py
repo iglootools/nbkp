@@ -13,13 +13,17 @@ from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     Config,
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
     SshConnectionOptions,
     SshEndpoint,
+    SshEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks import MountToolCapabilities
 from nbkp.preflight import (
@@ -49,10 +53,10 @@ from nbkp.remote.endpoints import ResolvedEndpoint
 
 
 def _render(
-    vol_statuses: dict[str, VolumeStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
     config: Config,
     ctx: TroubleshootContext | None = None,
-    ssh: dict[str, SshEndpointStatus] | None = None,
+    ssh: dict[SshEndpointSlug, SshEndpointStatus] | None = None,
 ) -> str:
     buf = StringIO()
     Console(file=buf, width=200, color_system=None).print(
@@ -87,7 +91,7 @@ class TestMarkupSafety:
         vol = LocalVolume(slug="v", path="/mnt/[bold]disk")
         config = Config(volumes={"v": vol})
         out = _render(
-            {"v": _volume_status(vol, VolumeErrorKind.SENTINEL_NOT_FOUND)},
+            {VolumeSlug("v"): _volume_status(vol, VolumeErrorKind.SENTINEL_NOT_FOUND)},
             config,
         )
         assert "/mnt/[bold]disk" in out
@@ -103,7 +107,12 @@ class TestMarkupSafety:
         )
         config = Config(volumes={"v": vol})
         out = _render(
-            {"v": _volume_status(vol, VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE)},
+            {
+                VolumeSlug("v"): _volume_status(
+                    vol,
+                    VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE,
+                ),
+            },
             config,
         )
         assert "keyring set nbkp 'id[red]x'" in out
@@ -134,7 +143,12 @@ class TestSuggestedCommands:
             ),
         )
         out = _render(
-            {"usb": _volume_status(vol, VolumeErrorKind.VOLUME_NOT_MOUNTED)},
+            {
+                VolumeSlug("usb"): _volume_status(
+                    vol,
+                    VolumeErrorKind.VOLUME_NOT_MOUNTED,
+                ),
+            },
             config,
             ctx,
         )
@@ -152,12 +166,19 @@ class TestSuggestedCommands:
             ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.lan")},
             volumes={"usb": vol},
         )
-        statuses = {"usb": _volume_status(vol, VolumeErrorKind.POLKIT_RULES_MISSING)}
+        statuses = {
+            VolumeSlug("usb"): _volume_status(
+                vol,
+                VolumeErrorKind.POLKIT_RULES_MISSING,
+            ),
+        }
         ctx = TroubleshootContext(
             invocation=Invocation(),
             config=config,
             resolved_endpoints={
-                "usb": ResolvedEndpoint(server=config.ssh_endpoints["nas"]),
+                VolumeSlug("usb"): ResolvedEndpoint(
+                    server=config.ssh_endpoints[SshEndpointSlug("nas")],
+                ),
             },
         )
         out = _render(statuses, config, ctx)
@@ -167,7 +188,7 @@ class TestSuggestedCommands:
 
 def _warning_ssh_status() -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
-        slug="localhost",
+        slug=SshEndpointSlug("localhost"),
         diagnostics=SshEndpointDiagnostics(
             host_tools=HostToolCapabilities(
                 has_rsync=True,
@@ -193,13 +214,13 @@ def _warning_ssh_status() -> SshEndpointStatus:
 
 class TestWarnings:
     def test_warning_rendered_with_advice(self) -> None:
-        out = _render({}, Config(), ssh={"localhost": _warning_ssh_status()})
+        out = _render({}, Config(), ssh={LOCAL_HOST_SLUG: _warning_ssh_status()})
         assert "warning: udisks2 btrfs module not installed" in out
         assert "udisks2-btrfs" in out
         assert "No issues found" not in out
 
     def test_json_marks_warning_kind(self) -> None:
-        issues = collect_issues({"localhost": _warning_ssh_status()}, {}, {})
+        issues = collect_issues({LOCAL_HOST_SLUG: _warning_ssh_status()}, {}, {})
         data = troubleshoot_json(
             issues,
             TroubleshootContext(invocation=Invocation(), config=Config()),
@@ -220,7 +241,9 @@ def _json_issues(data: dict[str, object]) -> list[dict[str, Any]]:
 class TestLatestSnapshotWritable:
     def _issues_and_ctx(self) -> tuple[list[TroubleshootIssue], TroubleshootContext]:
         config = troubleshoot_config()
-        sync = troubleshoot_data(config).sync_statuses["latest-snapshot-writable"]
+        sync = troubleshoot_data(config).sync_statuses[
+            SyncSlug("latest-snapshot-writable")
+        ]
         return (
             collect_issues({}, {}, {sync.slug: sync}),
             TroubleshootContext(

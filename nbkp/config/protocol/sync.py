@@ -14,6 +14,7 @@ from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
@@ -137,8 +138,12 @@ class RsyncSyncConfig(BaseSyncConfig):
             " `database` or `command`"
         ),
     )
-    source: str = Field(..., min_length=1, description="Source sync endpoint slug")
-    destination: str = Field(
+    source: SyncEndpointSlug = Field(
+        ...,
+        min_length=1,
+        description="Source sync endpoint slug",
+    )
+    destination: SyncEndpointSlug = Field(
         ...,
         min_length=1,
         description="Destination sync endpoint slug",
@@ -238,7 +243,7 @@ class CommandSyncConfig(HostSyncConfig):
         default="command",
         description="What moves the data: a command of yours",
     )
-    source: str | None = Field(
+    source: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -246,7 +251,7 @@ class CommandSyncConfig(HostSyncConfig):
             " Optional, but the sync needs a source or a destination"
         ),
     )
-    destination: str | None = Field(
+    destination: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description="Sync endpoint the command writes. Optional, as `source` is",
@@ -333,8 +338,8 @@ SyncConfig = Annotated[
 
 
 def sync_predecessors(
-    syncs: Mapping[str, SyncConfig],
-) -> dict[str, set[str]]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> dict[SyncSlug, set[SyncSlug]]:
     """
     Direct upstream syncs for each sync slug.
 

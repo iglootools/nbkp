@@ -8,7 +8,7 @@ tools, and with sudo it reads the drives rather than what udev remembers of them
 import shlex
 from collections.abc import Iterable
 
-from nbkp.config import DriveConfig, UdisksMountConfig
+from nbkp.config import DriveConfig, UdisksMountConfig, VolumeSlug
 from nbkp.mountengine.udisks.device import (
     InnerPartition,
     LogicalVolumeDevice,
@@ -19,7 +19,9 @@ from nbkp.mountengine.udisks.drive import LUKS, MIB, SIZE_TOLERANCE
 from nbkp.shelltemplate import render
 
 
-def generate_check_script(volumes: Iterable[tuple[str, UdisksMountConfig]]) -> str:
+def generate_check_script(
+    volumes: Iterable[tuple[VolumeSlug, UdisksMountConfig]],
+) -> str:
     """Return the script that checks the drives of *volumes*, all of one host."""
     return render(
         "nbkp.mountengine.udisks",
@@ -31,7 +33,7 @@ def generate_check_script(volumes: Iterable[tuple[str, UdisksMountConfig]]) -> s
     )
 
 
-def _volume(name: str, mount: UdisksMountConfig) -> dict[str, object]:
+def _volume(name: VolumeSlug, mount: UdisksMountConfig) -> dict[str, object]:
     drive = mount.drive or DriveConfig()
     return {
         "name": name,

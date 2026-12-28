@@ -7,6 +7,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SyncEndpoint,
+    SyncEndpointSlug,
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import LATEST_LINK
@@ -32,7 +33,7 @@ def resolve_source_path(
 
 
 def resolve_destination_path(
-    slug: str,
+    slug: SyncEndpointSlug,
     config: Config,
     dest_suffix: str | None,
 ) -> str:

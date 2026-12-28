@@ -13,6 +13,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
+from nbkp.config import SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus, is_fatal
 
@@ -55,7 +56,7 @@ def has_errors(results: Sequence[ShowResult | PruneResult]) -> bool:
 
 def failed_in_preflight(
     results: Sequence[ShowResult | PruneResult],
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
 ) -> bool:
     """
     Whether a sync errored because preflight found it inactive or broken.

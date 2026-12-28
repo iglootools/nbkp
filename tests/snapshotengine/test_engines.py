@@ -12,7 +12,9 @@ from nbkp.config import (
     SnapshotEngine,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    VolumeSlug,
 )
 from nbkp.preflight.status.ssh import SshEndpointStatus, SshEndpointToolNeeds
 from nbkp.preflight.volume_checks import observe_ssh_endpoint
@@ -57,7 +59,7 @@ def test_preflight_refuses_a_host_without_a_program_the_engine_runs(
     def errors(*missing: str) -> list[str]:
         return [
             *SshEndpointStatus.from_diagnostics(
-                "localhost",
+                SshEndpointSlug("localhost"),
                 observe_ssh_endpoint(
                     LocalVolume(slug="usb", path="/mnt/usb"),
                     {},
@@ -98,7 +100,7 @@ def test_an_engine_names_every_program_it_runs(engine: SnapshotEngine) -> None:
         )
     description.delete_snapshot(
         "/srv/snapshots/2026-01-01T00:00:00.000Z",
-        config.volumes["dst"],
+        config.volumes[VolumeSlug("dst")],
         resolved,
         run=run,
     )

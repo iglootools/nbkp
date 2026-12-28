@@ -10,7 +10,11 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -46,7 +50,7 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
 
 # Standalone endpoint whose host refuses our key (AUTH_FAILED).
 _AUTH_FAILED_SSH = SshEndpointStatus.from_diagnostics(
-    slug="auth-fail",
+    slug=SshEndpointSlug("auth-fail"),
     diagnostics=SshEndpointDiagnostics(
         ssh_reachable=False,
         ssh_auth_failed=True,
@@ -58,9 +62,9 @@ _AUTH_FAILED_SSH = SshEndpointStatus.from_diagnostics(
 def _not_linux_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
     mac_data = VolumeStatus(
         slug="mac-data",
-        config=config.volumes["mac-data"],
+        config=config.volumes[VolumeSlug("mac-data")],
         ssh_endpoint_status=SshEndpointStatus.from_diagnostics(
-            slug="mac",
+            slug=SshEndpointSlug("mac"),
             diagnostics=SshEndpointDiagnostics(ssh_reachable=True, remote_os="Darwin"),
         ),
         diagnostics=None,
@@ -71,10 +75,10 @@ def _not_linux_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatu
         syncs=(
             SyncStatus(
                 slug="not-linux",
-                config=config.syncs["not-linux"],
+                config=config.syncs[SyncSlug("not-linux")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-not-linux",
+                    SyncEndpointSlug("dst-not-linux"),
                     mac_data,
                 ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),
@@ -96,9 +100,9 @@ def _standalone_statuses(_config: Config, _shared: SharedStatuses) -> ScenarioSt
     # bastion reachable, bastion2 unreachable, auth-fail refuses our key
     return ScenarioStatuses(
         standalone_ssh_endpoints=(
-            standalone_ssh_status("bastion"),
-            standalone_ssh_status("bastion2", reachable=False),
-            standalone_ssh_status("nas-public"),
+            standalone_ssh_status(SshEndpointSlug("bastion")),
+            standalone_ssh_status(SshEndpointSlug("bastion2"), reachable=False),
+            standalone_ssh_status(SshEndpointSlug("nas-public")),
             _AUTH_FAILED_SSH,
         ),
     )
@@ -115,10 +119,10 @@ def _disabled_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatus
         syncs=(
             SyncStatus(
                 slug="disabled-sync",
-                config=config.syncs["disabled-sync"],
+                config=config.syncs[SyncSlug("disabled-sync")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-disabled",
+                    SyncEndpointSlug("dst-disabled"),
                     shared.usb_drive,
                 ),
                 errors=[SyncErrorKind.DISABLED],
@@ -149,10 +153,10 @@ def _unavailable_statuses(config: Config, shared: SharedStatuses) -> ScenarioSta
         syncs=(
             SyncStatus(
                 slug="unavailable-volumes",
-                config=config.syncs["unavailable-volumes"],
+                config=config.syncs[SyncSlug("unavailable-volumes")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-unavail",
+                    SyncEndpointSlug("dst-unavail"),
                     shared.nas_unreachable,
                 ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),
@@ -177,12 +181,17 @@ def _missing_sentinels_statuses(
     shared: SharedStatuses,
 ) -> ScenarioStatuses:
     # Endpoint sentinels missing (Layer 3)
-    usb2 = volume_status(config, "usb-2", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb2 = volume_status(
+        config,
+        VolumeSlug("usb-2"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         syncs=(
             SyncStatus(
                 slug="missing-sentinels",
-                config=config.syncs["missing-sentinels"],
+                config=config.syncs[SyncSlug("missing-sentinels")],
                 source_endpoint_status=SourceEndpointStatus(
                     endpoint_slug=LAPTOP_SRC,
                     volume_status=shared.laptop_active,
@@ -193,10 +202,10 @@ def _missing_sentinels_statuses(
                     errors=[SourceEndpointErrorKind.SENTINEL_NOT_FOUND],
                 ),
                 destination_endpoint_status=DestinationEndpointStatus(
-                    endpoint_slug="dst-sentinels",
+                    endpoint_slug=SyncEndpointSlug("dst-sentinels"),
                     volume_status=usb2,
                     diagnostics=DestinationEndpointDiagnostics(
-                        endpoint_slug="dst-sentinels",
+                        endpoint_slug=SyncEndpointSlug("dst-sentinels"),
                         sentinel_exists=False,
                         endpoint_writable=True,
                     ),
@@ -224,13 +233,13 @@ def _unreadable_sentinels_statuses(
     # and a volume (Layer 2), fatal rather than expected-inactive.
     usb_unreadable = volume_status(
         config,
-        "usb-unreadable",
+        VolumeSlug("usb-unreadable"),
         LOCALHOST_SSH_STATUS,
         healthy_caps(),
     )
     usb_hidden = VolumeStatus(
         slug="usb-hidden",
-        config=config.volumes["usb-hidden"],
+        config=config.volumes[VolumeSlug("usb-hidden")],
         ssh_endpoint_status=LOCALHOST_SSH_STATUS,
         diagnostics=VolumeDiagnostics(
             capabilities=SENTINEL_MISSING_CAPS,
@@ -243,7 +252,7 @@ def _unreadable_sentinels_statuses(
         syncs=(
             SyncStatus(
                 slug="unreadable-sentinels",
-                config=config.syncs["unreadable-sentinels"],
+                config=config.syncs[SyncSlug("unreadable-sentinels")],
                 source_endpoint_status=SourceEndpointStatus(
                     endpoint_slug=LAPTOP_SRC,
                     volume_status=shared.laptop_active,
@@ -255,10 +264,10 @@ def _unreadable_sentinels_statuses(
                     errors=[SourceEndpointErrorKind.SENTINEL_UNREADABLE],
                 ),
                 destination_endpoint_status=DestinationEndpointStatus(
-                    endpoint_slug="dst-unreadable",
+                    endpoint_slug=SyncEndpointSlug("dst-unreadable"),
                     volume_status=usb_unreadable,
                     diagnostics=DestinationEndpointDiagnostics(
-                        endpoint_slug="dst-unreadable",
+                        endpoint_slug=SyncEndpointSlug("dst-unreadable"),
                         sentinel_exists=False,
                         sentinel_unreadable=(
                             "/mnt/usb-unreadable/backup is not searchable"
@@ -271,10 +280,10 @@ def _unreadable_sentinels_statuses(
             ),
             SyncStatus(
                 slug="unreadable-volume",
-                config=config.syncs["unreadable-volume"],
+                config=config.syncs[SyncSlug("unreadable-volume")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-hidden",
+                    SyncEndpointSlug("dst-hidden"),
                     usb_hidden,
                 ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),
@@ -301,7 +310,7 @@ UNREADABLE_SENTINELS = Scenario(
 
 # home-nas: location excluded
 _HOME_NAS_SSH = SshEndpointStatus.from_diagnostics(
-    slug="home-only",
+    slug=SshEndpointSlug("home-only"),
     diagnostics=SshEndpointDiagnostics(location_excluded=True),
 )
 
@@ -313,7 +322,7 @@ def _location_excluded_statuses(
     # SshEndpointErrorKind.LOCATION_EXCLUDED (Layer 1 error → cascade to Layer 2)
     home_nas = VolumeStatus(
         slug="home-nas",
-        config=config.volumes["home-nas"],
+        config=config.volumes[VolumeSlug("home-nas")],
         ssh_endpoint_status=_HOME_NAS_SSH,
         diagnostics=None,
         errors=[VolumeErrorKind.SSH_ENDPOINT_INACTIVE],
@@ -323,10 +332,10 @@ def _location_excluded_statuses(
         syncs=(
             SyncStatus(
                 slug="location-excluded",
-                config=config.syncs["location-excluded"],
+                config=config.syncs[SyncSlug("location-excluded")],
                 source_endpoint_status=shared.laptop_src_inactive,
                 destination_endpoint_status=inactive_dst_ep_status(
-                    "dst-loc-excluded",
+                    SyncEndpointSlug("dst-loc-excluded"),
                     home_nas,
                 ),
                 errors=list(BOTH_ENDPOINTS_INACTIVE),

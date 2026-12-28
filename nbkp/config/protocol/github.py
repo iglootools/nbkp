@@ -5,6 +5,7 @@ from typing import Annotated, Literal, Self, override
 from pydantic import Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
@@ -19,7 +20,7 @@ class GithubSyncConfig(ServiceSyncConfig):
         default=None,
         description="A GitHub sync has none: it reads from its `service`",
     )
-    service: str = Field(
+    service: ServiceSlug = Field(
         ...,
         min_length=1,
         description="Slug of the `services` entry to read from",
@@ -54,7 +55,7 @@ class GithubSyncConfig(ServiceSyncConfig):
             " one owner"
         ),
     )
-    destination: str = Field(
+    destination: SyncEndpointSlug = Field(
         ...,
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",

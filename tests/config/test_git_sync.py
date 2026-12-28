@@ -5,7 +5,7 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind, GitSyncConfig
+from nbkp.config import Config, ConfigValidationErrorKind, GitSyncConfig, SyncSlug
 from nbkp.config.output import format_validation_problem
 
 _NBKP = "https://github.com/iglootools/nbkp.git"
@@ -138,7 +138,7 @@ def test_a_credential_reaches_a_remote_host_only_when_allowed() -> None:
     assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
 
     config = Config.model_validate(_raw({**sync, "allow-remote": True}, volume="there"))
-    assert config.syncs["s"].credential_ids == ("token",)
+    assert config.syncs[SyncSlug("s")].credential_ids == ("token",)
 
 
 def test_a_source_must_be_on_the_host_of_the_mirrors() -> None:

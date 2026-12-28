@@ -9,6 +9,7 @@ import enum
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from nbkp.config import VolumeSlug
 lazy from nbkp.config import LocalVolume, Volume
 lazy from nbkp.credentials import CredentialError
 lazy from nbkp.mountengine.restore import KeepReason
@@ -194,7 +195,7 @@ class MountResult:
     effective mountpoint (declared or discovered) can be plumbed downstream.
     """
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     success: bool
     failure_reason: MountFailureKind | None = None
     failure: LifecycleFailure | None = None
@@ -212,7 +213,7 @@ class MountResult:
 class UmountResult:
     """Result of attempting to unmount (and lock) a single volume."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     success: bool
     failure_reason: UmountFailureKind | None = None
     failure: LifecycleFailure | None = None

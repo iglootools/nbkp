@@ -79,8 +79,8 @@ def create_script_cmd(
     require_one_way(copy=copy, clipboard=clipboard)
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
-    require_known_volumes(cfg, destroy_data, output)
+    names = require_known_volumes(cfg, volume, output)
+    erasable = require_known_volumes(cfg, destroy_data, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -89,7 +89,7 @@ def create_script_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    plan = plan_creation(cfg, resolved, volume, destroy_data or (), run=runtime.run)
+    plan = plan_creation(cfg, resolved, names, erasable or (), run=runtime.run)
     scripts = host_scripts(
         creation_scripts(cfg, resolved, plan, runtime.local_user()),
         cfg,

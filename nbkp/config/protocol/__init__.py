@@ -1,6 +1,6 @@
 """The pydantic schema of the nbkp config files."""
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.config import (
     PASSPHRASE_ENV_PREFIX,
     Config,
@@ -17,6 +17,14 @@ from nbkp.config.protocol.service import (
     GithubService,
     RcloneService,
     SecretFallback,
+)
+from nbkp.config.protocol.slugs import (
+    SLUG_RULE,
+    ServiceSlug,
+    SshEndpointSlug,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.config.protocol.ssh_endpoint import (
     DEFAULT_SSH_PORT,
@@ -73,6 +81,7 @@ __all__ = [
     "DESTINATION_PLACEHOLDER",
     "LOCAL_HOST_SLUG",
     "PASSPHRASE_ENV_PREFIX",
+    "SLUG_RULE",
     "SOURCE_PLACEHOLDER",
     "ApfsMountConfig",
     "BaseMountConfig",
@@ -104,19 +113,23 @@ __all__ = [
     "RsyncOptions",
     "RsyncSyncConfig",
     "SecretFallback",
-    "Slug",
+    "ServiceSlug",
     "SnapshotEngine",
     "SnapshotMode",
     "SnapshotsConfig",
     "SshConnectionOptions",
     "SshEndpoint",
+    "SshEndpointSlug",
     "SyncConfig",
     "SyncEndpoint",
+    "SyncEndpointSlug",
+    "SyncSlug",
     "UdisksMountConfig",
     "UmountPolicy",
     "VeraCryptEncryptionConfig",
     "VeraCryptMountConfig",
     "Volume",
+    "VolumeSlug",
     "container_location",
     "image_location",
     "image_of",

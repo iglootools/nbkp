@@ -11,7 +11,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import Config
+from nbkp.config import Config, VolumeSlug
 from nbkp.credentials import CredentialPrefetch, prefetch_count
 from nbkp.credentials.output import credential_error_message
 from nbkp.disks import (
@@ -31,7 +31,7 @@ from nbkp.policy import Severity, Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 
-def mount_display_names(cfg: Config) -> dict[str, str]:
+def mount_display_names(cfg: Config) -> dict[VolumeSlug, str]:
     """Return the display name of each mount-managed volume, keyed by slug."""
     return {
         slug: format_volume_name(vol)
@@ -49,7 +49,7 @@ class LifecycleProgress:
     stopped when the first mount starts (``stop`` is idempotent).
     """
 
-    display_names: dict[str, str]
+    display_names: dict[VolumeSlug, str]
     strictness: Strictness
     credential_bar: StepProgressBar | None
     mount_bar: StepProgressBar | None
@@ -61,7 +61,7 @@ class LifecycleProgress:
         resolved: ResolvedEndpoints,
         *,
         enabled: bool,
-        names: list[str] | None = None,
+        names: list[VolumeSlug] | None = None,
         strictness: Strictness = Strictness.IGNORE_INACTIVE,
         credentials: bool = True,
         mounting: bool = True,
@@ -82,7 +82,7 @@ class LifecycleProgress:
             umount_bar=(StepProgressBar(total) if enabled and umounting else None),
         )
 
-    def _name(self, slug: str) -> str:
+    def _name(self, slug: VolumeSlug) -> str:
         return self.display_names.get(slug, slug)
 
     def on_prefetch_start(self, passphrase_id: str) -> None:
@@ -107,13 +107,13 @@ class LifecycleProgress:
                 ),
             )
 
-    def on_mount_start(self, slug: str) -> None:
+    def on_mount_start(self, slug: VolumeSlug) -> None:
         """Stop the credential bar and show that volume *slug* is being mounted."""
         self.stop_credentials()
         if self.mount_bar is not None:
             self.mount_bar.on_start(f"Mounting {self._name(slug)}...")
 
-    def on_mount_end(self, slug: str, result: MountResult) -> None:
+    def on_mount_end(self, slug: VolumeSlug, result: MountResult) -> None:
         """Record a mount's outcome, its severity set by the strictness."""
         if self.mount_bar is not None:
             self.mount_bar.on_end(
@@ -122,12 +122,12 @@ class LifecycleProgress:
                 mount_failure_detail(result),
             )
 
-    def on_umount_start(self, slug: str) -> None:
+    def on_umount_start(self, slug: VolumeSlug) -> None:
         """Show that volume *slug* is being unmounted."""
         if self.umount_bar is not None:
             self.umount_bar.on_start(f"Umounting {self._name(slug)}...")
 
-    def on_umount_end(self, slug: str, result: UmountResult) -> None:
+    def on_umount_end(self, slug: VolumeSlug, result: UmountResult) -> None:
         """Record an umount's outcome, its severity set by the strictness."""
         if self.umount_bar is not None:
             self.umount_bar.on_end(

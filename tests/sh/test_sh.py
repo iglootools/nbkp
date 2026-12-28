@@ -18,8 +18,11 @@ from nbkp.config import (
     SnapshotsConfig,
     SshConnectionOptions,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.remote.endpoints import EndpointFilter
@@ -390,8 +393,12 @@ class TestRemoteToLocal:
 def _location_excluded_script(*, enabled: bool = True) -> str:
     """Script for a pull from a volume whose only endpoint is at excluded ``home``."""
     config = _remote_to_local_config()
-    server = config.ssh_endpoints["remote"].model_copy(update={"location": "home"})
-    sync = rsync_sync(config, "pull-data").model_copy(update={"enabled": enabled})
+    server = config.ssh_endpoints[SshEndpointSlug("remote")].model_copy(
+        update={"location": "home"},
+    )
+    sync = rsync_sync(config, SyncSlug("pull-data")).model_copy(
+        update={"enabled": enabled},
+    )
     config = config.model_copy(
         update={"ssh_endpoints": {"remote": server}, "syncs": {"pull-data": sync}},
     )
@@ -764,7 +771,9 @@ class TestProxyJump:
                 "ssh_endpoints": {
                     **base.ssh_endpoints,
                     "outer": SshEndpoint(slug="outer", host="outer.example.com"),
-                    "bastion": base.ssh_endpoints["bastion"].model_copy(
+                    "bastion": base.ssh_endpoints[
+                        SshEndpointSlug("bastion")
+                    ].model_copy(
                         update={"proxy_jump": "outer"},
                     ),
                 },
@@ -933,7 +942,9 @@ class TestEdgeCases:
 
     def test_disabled_sync_on_volume_without_path_is_not_rendered(self) -> None:
         config = mount_managed_config()
-        sync = rsync_sync(config, "my-sync").model_copy(update={"enabled": False})
+        sync = rsync_sync(config, SyncSlug("my-sync")).model_copy(
+            update={"enabled": False},
+        )
         config = config.model_copy(update={"syncs": {"my-sync": sync}})
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled — my-sync (not rendered: volume dst has no 'path')" in (
@@ -1898,7 +1909,7 @@ class TestPreflightParity:
     def test_source_devnull_without_upstream_is_broken(self) -> None:
         config = _btrfs_chain_config()
         config = config.model_copy(
-            update={"syncs": {"step-2": rsync_sync(config, "step-2")}},
+            update={"syncs": {"step-2": rsync_sync(config, SyncSlug("step-2"))}},
         )
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "source latest -> /dev/null with no upstream sync" in script
@@ -1920,10 +1931,10 @@ class TestPreflightParity:
 
 def _btrfs_steps() -> tuple[Step, ...]:
     config = _btrfs_config()
-    vol_paths = {"src": "/mnt/src", "dst": "/mnt/dst"}
+    vol_paths = {VolumeSlug("src"): "/mnt/src", VolumeSlug("dst"): "/mnt/dst"}
     return build_steps(
         build_sync_spec(
-            rsync_sync(config, "btrfs-sync"),
+            rsync_sync(config, SyncSlug("btrfs-sync")),
             config,
             vol_paths,
             {},

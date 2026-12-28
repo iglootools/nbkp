@@ -37,9 +37,13 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
 from nbkp.disks import MountObservation
@@ -133,12 +137,12 @@ def check_all_syncs(
     config: Config,
     on_check_start: Callable[[str], None] | None = None,
     on_check_end: Callable[[str, Sequence[PreflightErrorKind]], None] | None = None,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
     *,
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
     dry_run: bool = False,
-    mount_observations: dict[str, MountObservation] | None = None,
+    mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
     credential_fn: CredentialFn | None = None,
@@ -244,9 +248,9 @@ def check_all_syncs(
 
 
 def _with_volumes_dropped_later(
-    volume_statuses: dict[str, VolumeStatus],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
     endpoint_statuses: Sequence[SourceEndpointStatus | DestinationEndpointStatus],
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     """
     Return *volume_statuses* with the volumes whose host dropped later on.
 
@@ -263,9 +267,9 @@ def _with_volumes_dropped_later(
 
 
 def _with_hosts_dropped_later(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     volume_statuses: Iterable[VolumeStatus],
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Return *ssh_statuses* with the hosts found unreachable after their own probe.
 
@@ -288,7 +292,7 @@ def check_step_count(
     config: Config,
     *,
     resolved_endpoints: ResolvedEndpoints,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
 ) -> int:
@@ -328,8 +332,8 @@ def check_step_count(
 
 def _selected_syncs(
     config: Config,
-    only_syncs: list[str] | None,
-) -> Mapping[str, SyncConfig]:
+    only_syncs: list[SyncSlug] | None,
+) -> Mapping[SyncSlug, SyncConfig]:
     return (
         {s: sc for s, sc in config.syncs.items() if s in only_syncs}
         if only_syncs is not None
@@ -339,9 +343,9 @@ def _selected_syncs(
 
 def _needed_volumes(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-    only_syncs: list[str] | None,
-) -> set[str]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+    only_syncs: list[SyncSlug] | None,
+) -> set[VolumeSlug]:
     """Volumes referenced by the selected syncs (all volumes when unfiltered)."""
     return (
         {ep.volume for sc in syncs.values() for ep in config.endpoints_of(sc)}
@@ -361,14 +365,14 @@ class _Host:
 
 def _check_ssh_endpoints(
     config: Config,
-    needed_volumes: set[str],
-    syncs: Mapping[str, SyncConfig],
+    needed_volumes: set[VolumeSlug],
+    syncs: Mapping[SyncSlug, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
-    standalone_candidates: set[str],
+    standalone_candidates: set[SshEndpointSlug],
     *,
     progress: _Progress,
     host: _Host,
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Each endpoint is probed once, through a representative volume.
 
@@ -414,7 +418,7 @@ def _check_ssh_endpoints(
     return {**volume_endpoints, **standalone}
 
 
-def _excluded_ssh_status(slug: str) -> SshEndpointStatus:
+def _excluded_ssh_status(slug: SshEndpointSlug) -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
         slug=slug,
         diagnostics=SshEndpointDiagnostics(location_excluded=True),
@@ -423,7 +427,7 @@ def _excluded_ssh_status(slug: str) -> SshEndpointStatus:
 
 def _volume_ssh_status(
     volume: Volume,
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
 ) -> SshEndpointStatus:
     """
@@ -442,9 +446,9 @@ def _volume_ssh_status(
 
 def _check_volume_ssh_endpoint(
     config: Config,
-    ssh_slug: str,
-    vol_slugs: list[str],
-    syncs: Mapping[str, SyncConfig],
+    ssh_slug: SshEndpointSlug,
+    vol_slugs: list[VolumeSlug],
+    syncs: Mapping[SyncSlug, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
     *,
     host: _Host,
@@ -467,7 +471,7 @@ def _check_volume_ssh_endpoint(
 
 def _check_standalone_endpoint(
     config: Config,
-    slug: str,
+    slug: SshEndpointSlug,
     host: _Host,
 ) -> SshEndpointStatus:
     """Reachability-only probe for an endpoint no needed volume uses."""
@@ -481,15 +485,15 @@ def _check_standalone_endpoint(
 
 def _check_volumes(
     config: Config,
-    needed_volumes: set[str],
-    ssh_statuses: dict[str, SshEndpointStatus],
+    needed_volumes: set[VolumeSlug],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
-    mount_observations: dict[str, MountObservation],
+    mount_observations: dict[VolumeSlug, MountObservation],
     *,
     progress: _Progress,
     platform: str,
     run: VolumeCommandRunner,
-) -> dict[str, VolumeStatus]:
+) -> dict[VolumeSlug, VolumeStatus]:
     """Observe and interpret every needed volume (sorted for stable output)."""
     return {
         slug: progress.track(
@@ -579,8 +583,8 @@ def _disconnected_volume_status(
 
 def _source_endpoints(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-) -> dict[str, SyncEndpoint]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> dict[SyncEndpointSlug, SyncEndpoint]:
     """Return the source endpoints of *syncs* by slug, each once."""
     endpoints = [config.source_endpoint(s) for s in syncs.values()]
     return {ep.slug: ep for ep in endpoints if ep is not None}
@@ -588,8 +592,8 @@ def _source_endpoints(
 
 def _destination_endpoints(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-) -> dict[str, SyncEndpoint]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> dict[SyncEndpointSlug, SyncEndpoint]:
     """Return the destination endpoints of *syncs* by slug, each once."""
     endpoints = [config.destination_endpoint(s) for s in syncs.values()]
     return {ep.slug: ep for ep in endpoints if ep is not None}
@@ -597,13 +601,16 @@ def _destination_endpoints(
 
 def _check_sync_endpoints(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-    volume_statuses: dict[str, VolumeStatus],
+    syncs: Mapping[SyncSlug, SyncConfig],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
     resolved_endpoints: ResolvedEndpoints,
     progress: _Progress,
     *,
     run: VolumeCommandRunner,
-) -> tuple[dict[str, SourceEndpointStatus], dict[str, DestinationEndpointStatus]]:
+) -> tuple[
+    dict[SyncEndpointSlug, SourceEndpointStatus],
+    dict[SyncEndpointSlug, DestinationEndpointStatus],
+]:
     src = {
         slug: progress.track(
             f"src:{slug}",
@@ -730,7 +737,7 @@ class _EndpointProbe:
 def _endpoint_probe(
     config: Config,
     ep: SyncEndpoint,
-    volume_statuses: dict[str, VolumeStatus],
+    volume_statuses: dict[VolumeSlug, VolumeStatus],
 ) -> _EndpointProbe | None:
     """Probe inputs for *ep*, or ``None`` when its volume is not active."""
     vol_status = volume_statuses[ep.volume]
@@ -750,8 +757,8 @@ def _endpoint_probe(
 
 def _syncs_with_a_check(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-) -> dict[str, SyncConfig]:
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> dict[SyncSlug, SyncConfig]:
     """Return the enabled syncs with a service or credentials to check."""
     # The prompt provider asks when the command is about to run, not in a check.
     checks_credentials = is_prefetchable(config.credential_provider)
@@ -768,15 +775,15 @@ def _syncs_with_a_check(
 
 def _check_services(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-    src_ep_statuses: dict[str, SourceEndpointStatus],
-    dst_ep_statuses: dict[str, DestinationEndpointStatus],
+    syncs: Mapping[SyncSlug, SyncConfig],
+    src_ep_statuses: dict[SyncEndpointSlug, SourceEndpointStatus],
+    dst_ep_statuses: dict[SyncEndpointSlug, DestinationEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     *,
     progress: _Progress,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
-) -> dict[str, ServiceDiagnostics]:
+) -> dict[SyncSlug, ServiceDiagnostics]:
     """Return what checking the outside needs of each of *syncs* found."""
     return {
         slug: progress.track(
@@ -864,13 +871,13 @@ def _is_retrievable(credential_id: str, credential_fn: CredentialFn) -> bool:
 
 def _sync_statuses(
     config: Config,
-    syncs: Mapping[str, SyncConfig],
-    src_ep_statuses: dict[str, SourceEndpointStatus],
-    dst_ep_statuses: dict[str, DestinationEndpointStatus],
-    services: Mapping[str, ServiceDiagnostics],
+    syncs: Mapping[SyncSlug, SyncConfig],
+    src_ep_statuses: dict[SyncEndpointSlug, SourceEndpointStatus],
+    dst_ep_statuses: dict[SyncEndpointSlug, DestinationEndpointStatus],
+    services: Mapping[SyncSlug, ServiceDiagnostics],
     *,
     dry_run: bool,
-) -> dict[str, SyncStatus]:
+) -> dict[SyncSlug, SyncStatus]:
     """Sync-level interpretation — pure computation, no I/O."""
     return {
         slug: SyncStatus.from_diagnostics(
@@ -896,7 +903,7 @@ def _sync_statuses(
 
 def _as_run(
     sync: SyncConfig,
-    dst_ep_statuses: Mapping[str, DestinationEndpointStatus],
+    dst_ep_statuses: Mapping[SyncEndpointSlug, DestinationEndpointStatus],
 ) -> SyncConfig:
     """Return *sync* as a run takes it: without permissions where they are ignored."""
     if not isinstance(sync, RsyncSyncConfig):

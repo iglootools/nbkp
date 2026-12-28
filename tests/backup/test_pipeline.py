@@ -30,7 +30,9 @@ from nbkp.config import (
     LocalVolume,
     RsyncSyncConfig,
     SyncEndpoint,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks import MountObservation, UmountResult
 from nbkp.policy import Strictness
@@ -88,7 +90,7 @@ def _chain_config() -> Config:
     )
 
 
-def _status(config: Config, slug: str, *, src_sentinel: bool = True) -> SyncStatus:
+def _status(config: Config, slug: SyncSlug, *, src_sentinel: bool = True) -> SyncStatus:
     ssh = localhost_ssh_status()
     sync = rsync_sync(config, slug)
     src_ep = config.sync_endpoints[sync.source]
@@ -126,8 +128,10 @@ def _infra_broken(status: SyncStatus) -> SyncStatus:
 def _independent_config() -> Config:
     """Build ``a`` (v0 → v1) and ``b`` (v0 → v2), which do not depend on each other."""
     chain = _chain_config()
-    b = rsync_sync(chain, "b").model_copy(update={"source": "ep-v0"})
-    return chain.model_copy(update={"syncs": {"a": rsync_sync(chain, "a"), "b": b}})
+    b = rsync_sync(chain, SyncSlug("b")).model_copy(update={"source": "ep-v0"})
+    return chain.model_copy(
+        update={"syncs": {"a": rsync_sync(chain, SyncSlug("a")), "b": b}},
+    )
 
 
 def _without_tool(status: SyncStatus) -> SyncStatus:
@@ -138,7 +142,7 @@ def _without_tool(status: SyncStatus) -> SyncStatus:
 
 def _run(
     config: Config,
-    statuses: dict[str, SyncStatus],
+    statuses: dict[SyncSlug, SyncStatus],
     strictness: Strictness,
     rsync: FakeRsync,
 ) -> PipelineResult:
@@ -161,8 +165,8 @@ class TestIgnoreInactiveCancellations:
         """Docs: exit 0 if only inactive syncs were skipped — cascades included."""
         config = _chain_config()
         statuses = {
-            "a": _status(config, "a", src_sentinel=False),
-            "b": _status(config, "b"),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
         }
 
         rsync = FakeRsync()
@@ -179,7 +183,10 @@ class TestIgnoreInactiveCancellations:
 
     def test_cancelled_by_failed_upstream_is_a_failure(self) -> None:
         config = _chain_config()
-        statuses = {"a": _status(config, "a"), "b": _status(config, "b")}
+        statuses = {
+            SyncSlug("a"): _status(config, SyncSlug("a")),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
+        }
         rsync = FakeRsync([completed(23, stderr="err")])
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, rsync)
@@ -196,8 +203,8 @@ class TestAttemptedStatuses:
     def test_leave_out_skipped_and_cancelled(self) -> None:
         config = _chain_config()
         statuses = {
-            "a": _status(config, "a", src_sentinel=False),
-            "b": _status(config, "b"),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
         }
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
@@ -206,7 +213,10 @@ class TestAttemptedStatuses:
 
     def test_plan_each_sync_the_run_attempts(self) -> None:
         config = _chain_config()
-        statuses = {"a": _status(config, "a"), "b": _status(config, "b")}
+        statuses = {
+            SyncSlug("a"): _status(config, SyncSlug("a")),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
+        }
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
 
@@ -224,8 +234,8 @@ class TestPreflightAbort:
     def test_infra_errors(self, strictness: Strictness, *, aborts: bool) -> None:
         config = _chain_config()
         statuses = {
-            "a": _infra_broken(_status(config, "a")),
-            "b": _status(config, "b"),
+            SyncSlug("a"): _infra_broken(_status(config, SyncSlug("a"))),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
         }
         rsync = FakeRsync()
 
@@ -236,7 +246,10 @@ class TestPreflightAbort:
 
     def test_missing_engine_tool_blocks_only_its_sync(self) -> None:
         config = _independent_config()
-        statuses = {"a": _without_tool(_status(config, "a")), "b": _status(config, "b")}
+        statuses = {
+            SyncSlug("a"): _without_tool(_status(config, SyncSlug("a"))),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
+        }
         rsync = FakeRsync()
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, rsync)
@@ -251,7 +264,10 @@ class TestPreflightAbort:
 
     def test_missing_engine_tool_aborts_under_ignore_none(self) -> None:
         config = _independent_config()
-        statuses = {"a": _without_tool(_status(config, "a")), "b": _status(config, "b")}
+        statuses = {
+            SyncSlug("a"): _without_tool(_status(config, SyncSlug("a"))),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
+        }
 
         pipeline = _run(config, statuses, Strictness.IGNORE_NONE, FakeRsync())
 
@@ -259,7 +275,7 @@ class TestPreflightAbort:
 
     def test_missing_engine_tool_does_not_hide_an_error_that_aborts(self) -> None:
         config = _independent_config()
-        broken = _infra_broken(_status(config, "a"))
+        broken = _infra_broken(_status(config, SyncSlug("a")))
         both = broken.model_copy(
             update={
                 "errors": [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE, *broken.errors],
@@ -268,7 +284,7 @@ class TestPreflightAbort:
 
         pipeline = _run(
             config,
-            {"a": both, "b": _status(config, "b")},
+            {SyncSlug("a"): both, SyncSlug("b"): _status(config, SyncSlug("b"))},
             Strictness.IGNORE_INACTIVE,
             FakeRsync(),
         )
@@ -278,7 +294,10 @@ class TestPreflightAbort:
     def test_abort_reports_no_sync_failure(self) -> None:
         """No sync ran, so none failed: the abort is has_preflight_errors."""
         config = _chain_config()
-        statuses = {"a": _infra_broken(_status(config, "a")), "b": _status(config, "b")}
+        statuses = {
+            SyncSlug("a"): _infra_broken(_status(config, SyncSlug("a"))),
+            SyncSlug("b"): _status(config, SyncSlug("b")),
+        }
 
         pipeline = _run(config, statuses, Strictness.IGNORE_INACTIVE, FakeRsync())
 
@@ -291,8 +310,8 @@ class TestFatalSyncErrors:
     def test_lists_only_the_syncs_fatal_under_the_strictness(self) -> None:
         config = _chain_config()
         statuses = {
-            "a": _status(config, "a", src_sentinel=False),
-            "b": _infra_broken(_status(config, "b")),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("b"): _infra_broken(_status(config, SyncSlug("b"))),
         }
 
         assert fatal_sync_errors(statuses, Strictness.IGNORE_INACTIVE) == {
@@ -310,11 +329,13 @@ class TestFatalSyncErrors:
         An inactive sync aborts the run, but a disabled one must not be reported.
         """
         config = _chain_config()
-        disabled = _status(config, "a").model_copy(
+        disabled = _status(config, SyncSlug("a")).model_copy(
             update={"errors": [SyncErrorKind.DISABLED]},
         )
 
-        assert fatal_sync_errors({"a": disabled}, Strictness.IGNORE_NONE) == {}
+        assert (
+            fatal_sync_errors({SyncSlug("a"): disabled}, Strictness.IGNORE_NONE) == {}
+        )
 
 
 class TestRunFailed:
@@ -332,7 +353,7 @@ class TestRunFailed:
         )
 
     def test_a_clean_run_succeeds(self) -> None:
-        ok = UmountResult("enc", success=True)
+        ok = UmountResult(VolumeSlug("enc"), success=True)
         assert not run_failed(self._pipeline(), [ok], Strictness.IGNORE_NONE)
 
     @pytest.mark.parametrize(("aborted", "failed"), [(True, True), (False, True)])
@@ -341,7 +362,7 @@ class TestRunFailed:
         assert run_failed(pipeline, [], Strictness.IGNORE_INACTIVE)
 
     def test_a_volume_left_mounted_fails_a_successful_run(self) -> None:
-        stuck = UmountResult("enc", success=False)
+        stuck = UmountResult(VolumeSlug("enc"), success=False)
         assert run_failed(self._pipeline(), [stuck], Strictness.IGNORE_INACTIVE)
 
 
@@ -384,7 +405,7 @@ class _Recorder(RunObserver):
     def on_mounted(
         self,
         config: Config,
-        observations: Mapping[str, MountObservation],
+        observations: Mapping[VolumeSlug, MountObservation],
     ) -> None:
         self.events.append("mounted")
 

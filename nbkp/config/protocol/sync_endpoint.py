@@ -1,11 +1,12 @@
 """The config models of a sync endpoint and its snapshot settings."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import SLUG_RULE, SyncEndpointSlug, VolumeSlug
 
 SnapshotEngine = Literal["btrfs", "hard-link", "reflink", "zfs"]
 
@@ -34,8 +35,8 @@ class SyncEndpoint(ConfigModel):
     from the ``latest/`` directory instead of the volume root.
     """
 
-    slug: Slug
-    volume: str = Field(..., min_length=1, description="Volume slug")
+    slug: Annotated[SyncEndpointSlug, SLUG_RULE]
+    volume: VolumeSlug = Field(..., min_length=1, description="Volume slug")
     subdir: str | None = Field(
         default=None,
         description=(

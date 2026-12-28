@@ -1,6 +1,6 @@
 """Tests for the config reference generator (build-scripts/configdocs.py)."""
 
-from typing import Literal
+from typing import Literal, NewType
 
 import pytest
 from configdocs import generate_table, splice_section, table_cell
@@ -42,11 +42,15 @@ class TestTableCell:
         assert table_cell("`a | b` or c") == "`a \\| b` or c"
 
 
+_Name = NewType("_Name", str)
+
+
 class _Documented(ConfigModel):
     slug: str
     type: Literal["local"]
     max_count: int = Field(default=3, ge=1, description="How | many")  # noqa: DC06 -- a documented field
     renamed: str = Field(alias="explicit-key", description="Aliased")  # noqa: DC06 -- a documented field
+    named: _Name | None = Field(default=None, description="A string to the user")  # noqa: DC06 -- a documented field
 
 
 class TestGenerateTable:
@@ -57,6 +61,7 @@ class TestGenerateTable:
             '| `type` | `"local"` | **required** |  |',
             "| `max-count` | integer (>= 1) | `3` | How \\| many |",
             "| `explicit-key` | string | **required** | Aliased |",
+            "| `named` | string | `null` | A string to the user |",
         ]
 
 

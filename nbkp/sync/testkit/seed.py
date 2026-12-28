@@ -22,7 +22,10 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
+    VolumeSlug,
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import (
@@ -384,21 +387,21 @@ def build_chain_config(
     - *max_snapshots*: applied to both HL and btrfs snapshot configs.
     - *credential_command*: required by the ``command`` *credential_provider*.
     """
-    volumes: dict[str, LocalVolume | RemoteVolume] = {
-        "src-local-bare": LocalVolume(
+    volumes: dict[VolumeSlug, LocalVolume | RemoteVolume] = {
+        VolumeSlug("src-local-bare"): LocalVolume(
             slug="src-local-bare",
             path=str(local_dir / "src-local-bare"),
         ),
-        "stage-local-hl-snapshots": LocalVolume(
+        VolumeSlug("stage-local-hl-snapshots"): LocalVolume(
             slug="stage-local-hl-snapshots",
             path=str(local_dir / "stage-local-hl-snapshots"),
         ),
-        "stage-remote-bare": RemoteVolume(
+        VolumeSlug("stage-remote-bare"): RemoteVolume(
             slug="stage-remote-bare",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BACKUP_PATH}/bare",
         ),
-        "stage-remote-btrfs-snapshots": RemoteVolume(
+        VolumeSlug("stage-remote-btrfs-snapshots"): RemoteVolume(
             slug="stage-remote-btrfs-snapshots",
             ssh_endpoint="via-bastion",
             path=(
@@ -417,17 +420,17 @@ def build_chain_config(
                 else None
             ),
         ),
-        "stage-remote-btrfs-bare": RemoteVolume(
+        VolumeSlug("stage-remote-btrfs-bare"): RemoteVolume(
             slug="stage-remote-btrfs-bare",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BTRFS_PATH}/bare",
         ),
-        "stage-remote-hl-snapshots": RemoteVolume(
+        VolumeSlug("stage-remote-hl-snapshots"): RemoteVolume(
             slug="stage-remote-hl-snapshots",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BACKUP_PATH}/hl",
         ),
-        "dst-local-bare": LocalVolume(
+        VolumeSlug("dst-local-bare"): LocalVolume(
             slug="dst-local-bare",
             path=str(local_dir / "dst-local-bare"),
         ),
@@ -436,35 +439,35 @@ def build_chain_config(
     hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
     btrfs = SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots)
 
-    sync_endpoints: dict[str, SyncEndpoint] = {
-        "ep-src-local-bare": SyncEndpoint(
+    sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = {
+        SyncEndpointSlug("ep-src-local-bare"): SyncEndpoint(
             slug="ep-src-local-bare",
             volume="src-local-bare",
         ),
-        "ep-stage-local-hl": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-local-hl"): SyncEndpoint(
             slug="ep-stage-local-hl",
             volume="stage-local-hl-snapshots",
             snapshots=hl,
         ),
-        "ep-stage-remote-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-bare"): SyncEndpoint(
             slug="ep-stage-remote-bare",
             volume="stage-remote-bare",
         ),
-        "ep-stage-remote-btrfs": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-btrfs"): SyncEndpoint(
             slug="ep-stage-remote-btrfs",
             volume="stage-remote-btrfs-snapshots",
             snapshots=btrfs,
         ),
-        "ep-stage-remote-btrfs-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-btrfs-bare"): SyncEndpoint(
             slug="ep-stage-remote-btrfs-bare",
             volume="stage-remote-btrfs-bare",
         ),
-        "ep-stage-remote-hl": SyncEndpoint(
+        SyncEndpointSlug("ep-stage-remote-hl"): SyncEndpoint(
             slug="ep-stage-remote-hl",
             volume="stage-remote-hl-snapshots",
             snapshots=hl,
         ),
-        "ep-dst-local-bare": SyncEndpoint(
+        SyncEndpointSlug("ep-dst-local-bare"): SyncEndpoint(
             slug="ep-dst-local-bare",
             volume="dst-local-bare",
         ),
@@ -472,9 +475,9 @@ def build_chain_config(
 
     rsync_opts = rsync_options if rsync_options is not None else RsyncOptions()
 
-    syncs: dict[str, SyncConfig] = {
+    syncs: dict[SyncSlug, SyncConfig] = {
         # local->local, HL destination
-        "step-1": RsyncSyncConfig(
+        SyncSlug("step-1"): RsyncSyncConfig(
             slug="step-1",
             source="ep-src-local-bare",
             destination="ep-stage-local-hl",
@@ -482,7 +485,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # local->remote (bastion), bare destination
-        "step-2": RsyncSyncConfig(
+        SyncSlug("step-2"): RsyncSyncConfig(
             slug="step-2",
             source="ep-stage-local-hl",
             destination="ep-stage-remote-bare",
@@ -490,7 +493,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), btrfs destination
-        "step-3": RsyncSyncConfig(
+        SyncSlug("step-3"): RsyncSyncConfig(
             slug="step-3",
             source="ep-stage-remote-bare",
             destination="ep-stage-remote-btrfs",
@@ -498,7 +501,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), bare dest on btrfs
-        "step-4": RsyncSyncConfig(
+        SyncSlug("step-4"): RsyncSyncConfig(
             slug="step-4",
             source="ep-stage-remote-btrfs",
             destination="ep-stage-remote-btrfs-bare",
@@ -506,7 +509,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote->remote same-server (bastion), HL destination
-        "step-5": RsyncSyncConfig(
+        SyncSlug("step-5"): RsyncSyncConfig(
             slug="step-5",
             source="ep-stage-remote-btrfs-bare",
             destination="ep-stage-remote-hl",
@@ -514,7 +517,7 @@ def build_chain_config(
             rsync_options=rsync_opts,
         ),
         # remote (bastion)->local, bare destination
-        "step-6": RsyncSyncConfig(
+        SyncSlug("step-6"): RsyncSyncConfig(
             slug="step-6",
             source="ep-stage-remote-hl",
             destination="ep-dst-local-bare",

@@ -12,6 +12,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    VolumeSlug,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.snapshotengine.common import (
@@ -173,7 +174,7 @@ class TestCleanupOrphanedSnapshots:
         sync, config, _snap_name = _do_sync(src, dst)
 
         # Create an orphaned snapshot (newer than latest)
-        dst_vol = config.volumes["dst"]
+        dst_vol = config.volumes[VolumeSlug("dst")]
         orphan_snapshot = create_snapshot_timestamp(
             datetime(9999, 1, 1, tzinfo=UTC),
             dst_vol,

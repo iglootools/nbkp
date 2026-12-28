@@ -14,6 +14,8 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     UdisksMountConfig,
 )
 from nbkp.mountengine.udisks.lifecycle import mount_volume, umount_volume
@@ -119,7 +121,7 @@ class TestSyncCheck:
                 ),
             },
         )
-        sync = config.syncs["test-sync"]
+        sync = config.syncs[SyncSlug("test-sync")]
 
         def _run_remote(_vol: object, command: list[str]) -> None:
             ssh_run(storage_endpoint, command)
@@ -286,7 +288,7 @@ class TestSyncCheckBtrfs:
                 ),
             },
         )
-        sync = config.syncs["test-sync"]
+        sync = config.syncs[SyncSlug("test-sync")]
 
         resolved = resolve_all_endpoints(config)
 
@@ -442,7 +444,7 @@ class TestObserveEndpoints:
         create_seed_sentinels(config, remote_exec=_run_remote)
         resolved = resolve_all_endpoints(config)
 
-        src_endpoint = config.sync_endpoints["ep-src"]
+        src_endpoint = config.sync_endpoints[SyncEndpointSlug("ep-src")]
         diag = observe_source_endpoint(src_endpoint, src_vol, resolved)
 
         assert diag.sentinel_exists is True
@@ -490,7 +492,7 @@ class TestObserveEndpoints:
         create_seed_sentinels(config, remote_exec=_run_remote)
         resolved = resolve_all_endpoints(config)
 
-        dst_endpoint = config.sync_endpoints["ep-dst"]
+        dst_endpoint = config.sync_endpoints[SyncEndpointSlug("ep-dst")]
         dst_vol = config.volumes[dst_endpoint.volume]
         # Observe SSH endpoint + volume capabilities (needed by endpoint checks)
         ssh_diag = observe_ssh_endpoint(dst_vol, resolved)

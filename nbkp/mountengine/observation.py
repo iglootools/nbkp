@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from nbkp.config import Config, Volume
+from nbkp.config import Config, Volume, VolumeSlug
 from nbkp.mountengine.results import MountFailureKind, MountResult
 
 
@@ -33,7 +33,7 @@ class MountObservation:
 
 def build_mount_observations(
     mount_results: list[MountResult],
-) -> dict[str, MountObservation]:
+) -> dict[VolumeSlug, MountObservation]:
     """
     Build mount observations from lifecycle results for preflight reuse.
 
@@ -68,7 +68,7 @@ def _discovered_path(vol: Volume, obs: MountObservation | None) -> str | None:
 
 def apply_effective_paths(
     config: Config,
-    observations: dict[str, MountObservation],
+    observations: dict[VolumeSlug, MountObservation],
 ) -> Config:
     """
     Return a copy of *config* with discovered mount paths filled in.

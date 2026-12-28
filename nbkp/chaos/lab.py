@@ -20,6 +20,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    VolumeSlug,
     load_config,
 )
 from nbkp.config.testkit import write_config
@@ -31,7 +32,7 @@ from nbkp.remote.testkit.throwaway import attach_disk, run_as_root
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
 from nbkp.syncsetup.init import init_failed, init_volumes
 
-_SOURCE = "chaos-source"
+_SOURCE = VolumeSlug("chaos-source")
 _SUBDIR = "backups/files"
 _FILE = "file"
 _FILE_SIZE = 5_000_000

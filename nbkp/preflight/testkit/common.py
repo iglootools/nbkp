@@ -1,5 +1,6 @@
 """Statuses shared by the check and troubleshoot demo data."""
 
+from nbkp.config import SshEndpointSlug, SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -21,9 +22,9 @@ from nbkp.preflight.status.result import PreflightResult
 
 
 def demo_ssh_statuses(
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
-) -> dict[str, SshEndpointStatus]:
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Every distinct SSH endpoint status embedded in the demo statuses.
 
@@ -45,14 +46,16 @@ def demo_ssh_statuses(
         key: status.model_copy(update={"slug": key})
         for i, status in enumerate(distinct)
         for n in [sum(1 for other in distinct[:i] if other.slug == status.slug)]
-        for key in [status.slug if n == 0 else f"{status.slug} #{n + 1}"]
+        for key in [
+            status.slug if n == 0 else SshEndpointSlug(f"{status.slug} #{n + 1}"),
+        ]
     }
 
 
 def collect_ssh_endpoint_statuses(
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
-) -> dict[str, SshEndpointStatus]:
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Extract the SSH endpoint statuses embedded in volume statuses.
 
@@ -74,10 +77,10 @@ def collect_ssh_endpoint_statuses(
 
 
 def assemble_preflight_result(
-    vol_statuses: dict[str, VolumeStatus],
-    sync_statuses: dict[str, SyncStatus],
+    vol_statuses: dict[VolumeSlug, VolumeStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     *,
-    ssh_endpoint_statuses: dict[str, SshEndpointStatus] | None = None,
+    ssh_endpoint_statuses: dict[SshEndpointSlug, SshEndpointStatus] | None = None,
 ) -> PreflightResult:
     """
     Return the result of a preflight that observed these statuses.
@@ -109,7 +112,7 @@ def assemble_preflight_result(
 
 
 LOCALHOST_SSH_STATUS = SshEndpointStatus.from_diagnostics(
-    slug="localhost",
+    slug=SshEndpointSlug("localhost"),
     diagnostics=SshEndpointDiagnostics(
         host_tools=HostToolCapabilities(
             has_rsync=True,
@@ -122,7 +125,7 @@ LOCALHOST_SSH_STATUS = SshEndpointStatus.from_diagnostics(
 )
 
 LOCALHOST_SSH_STATUS_BTRFS = SshEndpointStatus.from_diagnostics(
-    slug="localhost",
+    slug=SshEndpointSlug("localhost"),
     diagnostics=SshEndpointDiagnostics(
         host_tools=HostToolCapabilities(
             has_rsync=True,
@@ -135,7 +138,11 @@ LOCALHOST_SSH_STATUS_BTRFS = SshEndpointStatus.from_diagnostics(
 )
 
 
-def standalone_ssh_status(slug: str, *, reachable: bool = True) -> SshEndpointStatus:
+def standalone_ssh_status(
+    slug: SshEndpointSlug,
+    *,
+    reachable: bool = True,
+) -> SshEndpointStatus:
     """Return the status of SSH endpoint *slug*, with no host tools probed."""
     return SshEndpointStatus.from_diagnostics(
         slug=slug,
@@ -153,7 +160,7 @@ SENTINEL_MISSING_CAPS = VolumeCapabilities(
 
 
 def active_src_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
     *,
     snapshot_mode: bool = False,
@@ -190,7 +197,7 @@ def active_src_ep_status(
 
 
 def active_dst_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
     diagnostics: DestinationEndpointDiagnostics | None = None,
 ) -> DestinationEndpointStatus:
@@ -213,7 +220,7 @@ def active_dst_ep_status(
 
 
 def inactive_dst_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
 ) -> DestinationEndpointStatus:
     """
@@ -234,7 +241,7 @@ def inactive_dst_ep_status(
 
 
 def inactive_src_ep_status(
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     volume_status: VolumeStatus,
 ) -> SourceEndpointStatus:
     """

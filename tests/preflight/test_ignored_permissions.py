@@ -13,6 +13,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.hostengine.engines import KEEPS_NO_PERMISSIONS_SCRIPT
 from nbkp.preflight import DestinationEndpointWarningKind, SyncStatus
@@ -73,7 +74,7 @@ def _check(
         run=healthy_host(run),
         which=local_tools(),
         platform="linux",
-    ).sync_statuses["backup"]
+    ).sync_statuses[SyncSlug("backup")]
     assert status.destination_endpoint_status is not None
     assert isinstance(status.config, RsyncSyncConfig)
     return (

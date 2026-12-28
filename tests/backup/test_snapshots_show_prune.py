@@ -18,7 +18,7 @@ from nbkp.backup.snapshots_models import (
 )
 from nbkp.backup.snapshots_prune import prune_all_syncs
 from nbkp.backup.snapshots_show import show_all_syncs
-from nbkp.config import Config
+from nbkp.config import Config, SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
@@ -48,7 +48,7 @@ def _listing(*names: str) -> subprocess.CompletedProcess[str]:
     return completed(stdout="".join(f"{name}\n" for name in names))
 
 
-def active_statuses(config: Config) -> dict[str, SyncStatus]:
+def active_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     vols = local_vol_statuses(config)
     return {name: sync_status(config, vols, name) for name in config.syncs}
 
@@ -60,7 +60,7 @@ def _with_errors(
     return status.model_copy(update={"errors": errors})
 
 
-def infra_error_statuses(config: Config) -> dict[str, SyncStatus]:
+def infra_error_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """Destination snapshots/ missing: an infrastructure error, not inactivity."""
     return {
         name: ss.model_copy(
@@ -76,7 +76,7 @@ def infra_error_statuses(config: Config) -> dict[str, SyncStatus]:
     }
 
 
-def inactive_statuses(config: Config) -> dict[str, SyncStatus]:
+def inactive_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """Source sentinel missing: expected inactivity."""
     return {
         name: ss.model_copy(
@@ -107,7 +107,7 @@ def _nas_with(*listings: tuple[str, ...], latest: str = NEW) -> FakeCommandRunne
 
 def _show(
     run: FakeCommandRunner,
-    statuses: dict[str, SyncStatus] | None = None,
+    statuses: dict[SyncSlug, SyncStatus] | None = None,
     *,
     config: Config = _BTRFS,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
@@ -123,12 +123,12 @@ def _show(
 
 def _prune(
     run: FakeCommandRunner,
-    statuses: dict[str, SyncStatus] | None = None,
+    statuses: dict[SyncSlug, SyncStatus] | None = None,
     *,
     config: Config = _BTRFS,
     dry_run: bool = False,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
-    only_syncs: list[str] | None = None,
+    only_syncs: list[SyncSlug] | None = None,
 ) -> list[PruneResult]:
     return prune_all_syncs(
         config,
@@ -148,7 +148,7 @@ class TestPrune:
         [result] = _prune(run)
 
         assert result == PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(f"{SNAPSHOTS}/{OLD}",),
             kept=2,
             dry_run=False,
@@ -299,7 +299,7 @@ class TestPrune:
         [result] = _prune(_nas_with((OLD, MID, NEW)), config=config)
 
         assert result == PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(),
             kept=3,
             dry_run=False,
@@ -326,7 +326,7 @@ class TestPrune:
         config = nas_config(snapshots="btrfs", max_snapshots=2, syncs=("a", "b"))
         run = FakeCommandRunner()
 
-        results = _prune(run, config=config, only_syncs=["b"])
+        results = _prune(run, config=config, only_syncs=[SyncSlug("b")])
 
         assert [r.sync_slug for r in results] == ["b"]
         assert all("/backup/a" not in " ".join(cmd) for cmd in run.commands)
@@ -411,13 +411,13 @@ class TestShow:
 
 
 class TestOutcome:
-    def _active(self) -> dict[str, SyncStatus]:
+    def _active(self) -> dict[SyncSlug, SyncStatus]:
         return active_statuses(_BTRFS)
 
     def test_no_errors(self) -> None:
         results = [
             ShowResult(
-                sync_slug="photos",
+                sync_slug=SyncSlug("photos"),
                 snapshot_mode="btrfs",
                 snapshots=(),
                 latest=None,
@@ -437,7 +437,7 @@ class TestOutcome:
     def test_failed_operation_is_not_a_preflight_failure(self) -> None:
         """Troubleshoot explains preflight findings, not a failed delete."""
         failed = PruneResult(
-            sync_slug="photos",
+            sync_slug=SyncSlug("photos"),
             deleted=(),
             kept=0,
             dry_run=False,

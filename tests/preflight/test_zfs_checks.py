@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import LocalVolume, SnapshotsConfig, SyncEndpoint
+from nbkp.config import LocalVolume, SnapshotsConfig, SshEndpointSlug, SyncEndpoint
 from nbkp.fsprotocol import ZFS_PERMISSIONS_MISSING_SCRIPT, ZFS_SNAPSHOTS_TARGET
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -93,7 +93,7 @@ def _status(diagnostics: DestinationEndpointDiagnostics) -> DestinationEndpointS
             slug="tank",
             config=_VOLUME,
             ssh_endpoint_status=SshEndpointStatus.from_diagnostics(
-                slug="localhost",
+                slug=SshEndpointSlug("localhost"),
                 diagnostics=SshEndpointDiagnostics(host_tools=_TOOLS),
             ),
             diagnostics=VolumeDiagnostics(capabilities=_CAPABILITIES),

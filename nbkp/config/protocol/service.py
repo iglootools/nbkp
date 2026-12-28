@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 
 from pydantic import Field
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug
 
 
 @dataclass(frozen=True)
@@ -28,7 +29,7 @@ class SecretFallback:
 class BaseService(ConfigModel):
     """What every service has, whatever holds the data."""
 
-    slug: Slug
+    slug: Annotated[ServiceSlug, SLUG_RULE]
     credential_id: str | None = Field(
         default=None,
         min_length=1,

@@ -15,6 +15,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks.mounting import (
     mount_volumes,
@@ -100,7 +101,7 @@ class TestMountVolumes:
             cfg,
             {},
             lambda _passphrase_id: "pass",
-            names=["usb"],
+            names=[VolumeSlug("usb")],
             run=run,
         )
         assert [r.volume_slug for r in results] == ["usb"]

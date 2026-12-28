@@ -20,6 +20,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -75,7 +76,7 @@ def _make_btrfs_config(
             ),
         },
     )
-    sync = rsync_sync(config, "test-sync")
+    sync = rsync_sync(config, SyncSlug("test-sync"))
 
     resolved = resolve_all_endpoints(config)
     return sync, config, resolved

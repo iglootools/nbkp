@@ -19,7 +19,7 @@ from rich.text import Text
 from nbkp.clipboard import ClipboardError
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Volume
+from nbkp.config import SshEndpointSlug, Volume
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import describe_error, ssh_connection_errors
@@ -48,7 +48,7 @@ CLIPBOARD_OPTION = Annotated[
 class HostScript:
     """A script to run on a host."""
 
-    host: str
+    host: SshEndpointSlug
     """The name that the user knows the host by."""
     content: str
     reached_by: Volume
@@ -73,7 +73,7 @@ def emit_scripts(
     choose_with: str,
     runtime: Runtime,
     output: OutputFormat,
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """
     Put *scripts* where the options say, and return the command that runs each, by host.
 
@@ -139,7 +139,7 @@ def script_failed(
 
 def scripts_json(
     scripts: Sequence[HostScript],
-    commands: dict[str, str],
+    commands: dict[SshEndpointSlug, str],
 ) -> list[dict[str, object]]:
     """Return the ``-o json`` entries of *scripts*, and the *commands* that run them."""
     return [
@@ -190,8 +190,8 @@ def _copy_scripts(
     resolved_endpoints: ResolvedEndpoints,
     runtime: Runtime,
     output: OutputFormat,
-) -> dict[str, str]:
-    commands: dict[str, str] = {}
+) -> dict[SshEndpointSlug, str]:
+    commands: dict[SshEndpointSlug, str] = {}
     # Each command as soon as it is there, so that a later failure loses none.
     for script in scripts:
         try:

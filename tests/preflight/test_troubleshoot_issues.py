@@ -5,7 +5,13 @@ Cascade errors only point at a lower layer, so they are skipped; an endpoint
 several syncs share is explained once, with the first sync as fix context.
 """
 
-from nbkp.config import LocalVolume, RsyncSyncConfig
+from nbkp.config import (
+    LocalVolume,
+    RsyncSyncConfig,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
     Layer,
@@ -92,7 +98,7 @@ class TestCollectIssues:
                 destination=shared,
                 errors=[SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE],
             )
-            for slug in ("first", "second")
+            for slug in (SyncSlug("first"), SyncSlug("second"))
         }
 
         issues = collect_issues({}, {}, statuses)
@@ -104,12 +110,12 @@ class TestCollectIssues:
                 DestinationEndpointErrorKind.SENTINEL_NOT_FOUND,
             ),
         ]
-        assert issues[0].sync == statuses["first"].config
+        assert issues[0].sync == statuses[SyncSlug("first")].config
 
     def test_cascade_errors_give_no_issue(self) -> None:
         inactive_volume = _volume("dst", [VolumeErrorKind.SSH_ENDPOINT_INACTIVE])
         destination = DestinationEndpointStatus(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             volume_status=inactive_volume,
             diagnostics=None,
             errors=[DestinationEndpointErrorKind.VOLUME_INACTIVE],
@@ -124,6 +130,10 @@ class TestCollectIssues:
             ],
         )
 
-        issues = collect_issues({}, {"dst": inactive_volume}, {"s": sync})
+        issues = collect_issues(
+            {},
+            {VolumeSlug("dst"): inactive_volume},
+            {SyncSlug("s"): sync},
+        )
 
         assert issues == []

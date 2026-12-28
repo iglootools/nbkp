@@ -19,6 +19,7 @@ from nbkp.cliwiring.scripts import (
     require_one_way,
     script_failed,
 )
+from nbkp.config import SshEndpointSlug
 from nbkp.hosts.cli.options import (
     DISTRO_OPTION,
     HOST_OPTION,
@@ -143,9 +144,9 @@ def _upload_scripts(
     output: OutputFormat,
     *,
     encrypt: bool,
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """Upload each of *scripts*, and return the command that runs it, by host."""
-    commands: dict[str, str] = {}
+    commands: dict[SshEndpointSlug, str] = {}
     # Each command as soon as it is there, so that a later failure loses none.
     for script in scripts:
         try:

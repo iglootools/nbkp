@@ -10,7 +10,9 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -43,7 +45,7 @@ NEW_SNAPSHOT_NAME = "2026-03-06T14:30:00.000Z"
 
 def run_syncs(
     config: Config,
-    sync_statuses: dict[str, SyncStatus],
+    sync_statuses: dict[SyncSlug, SyncStatus],
     **kwargs: Any,  # noqa: ANN401 -- RunOptions fields and run_all_syncs callbacks
 ) -> list[SyncResult]:
     """
@@ -223,7 +225,7 @@ def make_remote_same_server_btrfs_config() -> Config:
 
 def active_statuses(
     config: Config,
-) -> tuple[dict[str, VolumeStatus], dict[str, SyncStatus]]:
+) -> tuple[dict[VolumeSlug, VolumeStatus], dict[SyncSlug, SyncStatus]]:
     sync_statuses = {
         name: SyncStatus(
             slug=name,
@@ -245,7 +247,7 @@ def active_statuses(
 
 def inactive_statuses(
     config: Config,
-) -> tuple[dict[str, VolumeStatus], dict[str, SyncStatus]]:
+) -> tuple[dict[VolumeSlug, VolumeStatus], dict[SyncSlug, SyncStatus]]:
     sync_statuses = {
         name: SyncStatus(
             slug=name,

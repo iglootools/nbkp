@@ -27,6 +27,7 @@ from nbkp.config import (
     DiskImageMountConfig,
     LocalVolume,
     VeraCryptMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks.check import check_drives
 from nbkp.disks.mounting import mount_volumes, umount_volumes
@@ -328,7 +329,7 @@ def test_attaches_mounts_and_detaches_an_unencrypted_image(
     assert plain_image.status().attached is False
 
     with managed_mount(config, {}, _no_passphrase) as (mounted, _):
-        path = mounted.volumes["secret"].path
+        path = mounted.volumes[VolumeSlug("secret")].path
         assert path == f"/Volumes/{plain_image.name}"
         (Path(path) / "file").write_text("content")
         assert _state(plain_image.status()) == (True, None, True)
@@ -430,10 +431,10 @@ def _info(device: str) -> dict[str, object]:
     return dict(plistlib.loads(described.stdout))
 
 
-def _uuids(devices: list[str]) -> dict[str, str]:
-    """Return the UUIDs of the volumes among *devices*, by name."""
+def _uuids(devices: list[str]) -> dict[VolumeSlug, str]:
+    """Return the UUIDs of the volumes among *devices*, by name, their slug here."""
     return {
-        str(info["VolumeName"]): str(info["VolumeUUID"])
+        VolumeSlug(str(info["VolumeName"])): str(info["VolumeUUID"])
         for info in map(_info, devices)
         if "VolumeUUID" in info
     }
@@ -459,11 +460,11 @@ class SharedImage:
     """An image with several volumes, and the nbkp volume of each."""
 
     image: Path
-    uuids: dict[str, str]
-    keys: dict[str, dict[str, str]]
+    uuids: dict[VolumeSlug, str]
+    keys: dict[VolumeSlug, dict[str, str]]
     """What else the mount config of each needs, by name."""
 
-    def config(self, *names: str, **keys: str) -> Config:
+    def config(self, *names: VolumeSlug, **keys: str) -> Config:
         return Config(
             volumes={
                 name: LocalVolume(
@@ -481,7 +482,7 @@ class SharedImage:
             },
         )
 
-    def states(self) -> dict[str, tuple[bool | None, bool | None, bool | None]]:
+    def states(self) -> dict[VolumeSlug, tuple[bool | None, bool | None, bool | None]]:
         config = self.config()
         return {
             slug: (status.attached, status.unlocked, status.mounted)
@@ -503,7 +504,7 @@ def partitioned(
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> Iterator[SharedImage]:
-    names = [f"nt{secrets.token_hex(3)}{kind}" for kind in ("hfs", "fat")]
+    names = [VolumeSlug(f"nt{secrets.token_hex(3)}{kind}") for kind in ("hfs", "fat")]
     image = tmp_path / "partitioned.dmg"
     encrypted = request.param == "encrypted"
     try:
@@ -583,7 +584,9 @@ def nested(
     tmp_path: Path,
 ) -> Iterator[SharedImage]:
     """Return an image of a plain APFS volume and an encrypted one."""
-    open_name, secret = (f"nbkp-test-{secrets.token_hex(4)}" for _ in range(2))
+    open_name, secret = (
+        VolumeSlug(f"nbkp-test-{secrets.token_hex(4)}") for _ in range(2)
+    )
     image = tmp_path / "nested.sparsebundle"
     encrypted = request.param == "encrypted"
     try:
@@ -612,7 +615,7 @@ def nested(
         _eject(image)
 
 
-def _secret(nested: SharedImage) -> str:
+def _secret(nested: SharedImage) -> VolumeSlug:
     [name] = [n for n, keys in nested.keys.items() if "volume-passphrase-id" in keys]
     return name
 
@@ -691,7 +694,7 @@ def test_volumes_that_share_a_drive(partitioned: SharedImage) -> None:
 
 def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
     image = tmp_path / "shared.hc"
-    names = [f"nt{secrets.token_hex(3)}{kind}" for kind in ("hfs", "fat")]
+    names = [VolumeSlug(f"nt{secrets.token_hex(3)}{kind}") for kind in ("hfs", "fat")]
     try:
         _veracrypt_volume(image, names[0])
         options = ["--stdin", "--pim=0", "--keyfiles=", "--filesystem=none"]
@@ -743,7 +746,7 @@ def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> 
         volume = ClosedVolume(name, mount)
 
         with managed_mount(volume.config(), {}, lambda _: _PASSPHRASE) as (mounted, _):
-            assert mounted.volumes["secret"].path == f"/Volumes/{name}"
+            assert mounted.volumes[VolumeSlug("secret")].path == f"/Volumes/{name}"
             assert _state(volume.status()) == (True, True, True)
 
         assert _state(volume.status()) == (True, False, False)

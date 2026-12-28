@@ -5,7 +5,13 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import CommandSyncConfig, Config, ConfigValidationErrorKind
+from nbkp.config import (
+    CommandSyncConfig,
+    Config,
+    ConfigValidationErrorKind,
+    SyncEndpointSlug,
+    SyncSlug,
+)
 from nbkp.config.output import format_validation_problem
 
 
@@ -56,14 +62,14 @@ def _problems(raw: dict[str, Any]) -> list[tuple[str, str]]:
 )
 def test_one_endpoint_or_two_on_one_host_are_accepted(sync: dict[str, Any]) -> None:
     config = Config.model_validate(_raw(sync))
-    assert isinstance(config.syncs["s"], CommandSyncConfig)
-    assert config.syncs["s"].endpoint_slugs == tuple(sync.values())
+    assert isinstance(config.syncs[SyncSlug("s")], CommandSyncConfig)
+    assert config.syncs[SyncSlug("s")].endpoint_slugs == tuple(sync.values())
 
 
 def test_a_sync_without_a_type_runs_rsync() -> None:
     raw = _raw({})
     raw["syncs"] = {"s": {"source": "in", "destination": "out"}}
-    assert Config.model_validate(raw).syncs["s"].type == "rsync"
+    assert Config.model_validate(raw).syncs[SyncSlug("s")].type == "rsync"
 
 
 def test_no_endpoint_is_refused() -> None:
@@ -99,12 +105,14 @@ def test_a_hard_link_destination_is_refused() -> None:
 @pytest.mark.parametrize("engine", ["btrfs", "reflink", "zfs"])
 def test_a_destination_with_a_staging_directory_is_accepted(engine: str) -> None:
     raw = _raw({"destination": "out"}, snapshots={"engine": engine})
-    assert Config.model_validate(raw).sync_endpoints["out"].has_staging
+    assert (
+        Config.model_validate(raw).sync_endpoints[SyncEndpointSlug("out")].has_staging
+    )
 
 
 def test_a_hard_link_source_is_accepted() -> None:
     raw = _raw({"source": "out"}, snapshots={"engine": "hard-link"})
-    assert Config.model_validate(raw).syncs["s"].source == "out"
+    assert Config.model_validate(raw).syncs[SyncSlug("s")].source == "out"
 
 
 _CREDENTIALS = {"credentials": {"TOKEN": "a-token"}}
@@ -123,7 +131,7 @@ def test_credentials_are_refused_on_a_remote_host() -> None:
 )
 def test_credentials_are_accepted_here_or_when_allowed(sync: dict[str, Any]) -> None:
     config = Config.model_validate(_raw({**sync, **_CREDENTIALS}))
-    sync_config = config.syncs["s"]
+    sync_config = config.syncs[SyncSlug("s")]
     assert isinstance(sync_config, CommandSyncConfig)
     assert sync_config.credentials == {"TOKEN": "a-token"}
 

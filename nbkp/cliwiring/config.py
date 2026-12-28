@@ -11,9 +11,11 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     SshEndpoint,
+    SshEndpointSlug,
     SyncsFile,
+    SyncSlug,
+    VolumeSlug,
 )
-from nbkp.disks import unknown_volume_names
 from nbkp.remote.endpoints import EndpointFilter, NetworkType, ResolvedEndpoints
 from nbkp.remote.output import format_ssh_config_problem
 from nbkp.remote.resolution import (
@@ -69,20 +71,38 @@ def require_known_syncs(
     cfg: Config,
     names: list[str] | None,
     output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--sync`` value names no sync."""
-    unknown = [name for name in names or [] if name not in cfg.syncs]
-    require_known("sync", unknown, cfg.syncs, output_format)
+) -> list[SyncSlug] | None:
+    """Return the syncs ``--sync`` names, or exit 2 when one is unknown."""
+    return _require_slugs("sync", names, cfg.syncs, output_format)
 
 
 def require_known_volumes(
     cfg: Config,
     names: list[str] | None,
     output_format: OutputFormat,
-) -> None:
-    """Exit 2 when a ``--volume`` value matches no volume."""
-    unknown = unknown_volume_names(cfg, names)
-    require_known("volume", unknown, cfg.volumes, output_format)
+) -> list[VolumeSlug] | None:
+    """Return the volumes ``--volume`` names, or exit 2 when one is unknown."""
+    return _require_slugs("volume", names, cfg.volumes, output_format)
+
+
+def _require_slugs[S: str](
+    kind: str,
+    names: list[str] | None,
+    known: Collection[S],
+    output_format: OutputFormat,
+) -> list[S] | None:
+    """
+    Return *names* as slugs, or exit 2 when one of them is not in *known*.
+
+    ``None``, for an option that was not given, stays ``None``.
+    """
+    unknown = [name for name in names or [] if name not in known]
+    require_known(kind, unknown, known, output_format)
+    return (
+        [slug for name in names for slug in known if slug == name]
+        if names is not None
+        else None
+    )
 
 
 def build_endpoint_filter(
@@ -147,7 +167,7 @@ def dialed_endpoints_or_exit(
     output_format: OutputFormat,
     *,
     ssh_config_path: Path,
-) -> dict[str, SshEndpoint]:
+) -> dict[SshEndpointSlug, SshEndpoint]:
     """Return every endpoint as ``ssh`` connects to it, or exit 2 as above."""
     try:
         return dialed_endpoints(cfg, ssh_config_path=ssh_config_path)

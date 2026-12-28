@@ -14,8 +14,12 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 
 
@@ -62,17 +66,20 @@ def nas_public_server() -> SshEndpoint:
     )
 
 
-def base_volumes() -> dict[str, LocalVolume | RemoteVolume]:
+def base_volumes() -> dict[VolumeSlug, LocalVolume | RemoteVolume]:
     """Return three local volumes and a remote NAS volume, keyed by slug."""
     return {
-        "laptop": LocalVolume(slug="laptop", path="/mnt/data"),
+        VolumeSlug("laptop"): LocalVolume(slug="laptop", path="/mnt/data"),
         # Dedicated volume for the whole-volume (no-subdir) `laptop-root`
         # endpoint.  It can't share the `laptop` volume with the photos/docs/
         # music subdir endpoints: a root endpoint overlaps every subdir
         # endpoint on the same volume, which config validation rejects.
-        "laptop-system": LocalVolume(slug="laptop-system", path="/mnt/system"),
-        "usb-drive": LocalVolume(slug="usb-drive", path="/mnt/usb-backup"),
-        "nas-backup": RemoteVolume(
+        VolumeSlug("laptop-system"): LocalVolume(
+            slug="laptop-system",
+            path="/mnt/system",
+        ),
+        VolumeSlug("usb-drive"): LocalVolume(slug="usb-drive", path="/mnt/usb-backup"),
+        VolumeSlug("nas-backup"): RemoteVolume(
             slug="nas-backup",
             ssh_endpoint="nas",
             ssh_endpoints=["nas", "nas-public"],
@@ -81,17 +88,17 @@ def base_volumes() -> dict[str, LocalVolume | RemoteVolume]:
     }
 
 
-def base_ssh_endpoints() -> dict[str, SshEndpoint]:
+def base_ssh_endpoints() -> dict[SshEndpointSlug, SshEndpoint]:
     """Return the bastion, bastion2, nas and nas-public endpoints, keyed by slug."""
     return {
-        "bastion": bastion_server(),
-        "bastion2": bastion2_server(),
-        "nas": nas_server(),
-        "nas-public": nas_public_server(),
+        SshEndpointSlug("bastion"): bastion_server(),
+        SshEndpointSlug("bastion2"): bastion2_server(),
+        SshEndpointSlug("nas"): nas_server(),
+        SshEndpointSlug("nas-public"): nas_public_server(),
     }
 
 
-def base_sync_endpoints() -> dict[str, SyncEndpoint]:
+def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
     """
     Return sync endpoints on :func:`base_volumes`, keyed by slug.
 
@@ -99,61 +106,61 @@ def base_sync_endpoints() -> dict[str, SyncEndpoint]:
     whole-volume endpoint.
     """
     return {
-        "laptop-photos": SyncEndpoint(
+        SyncEndpointSlug("laptop-photos"): SyncEndpoint(
             slug="laptop-photos",
             volume="laptop",
             subdir="photos",
         ),
-        "usb-photos": SyncEndpoint(
+        SyncEndpointSlug("usb-photos"): SyncEndpoint(
             slug="usb-photos",
             volume="usb-drive",
             subdir="photos",
             snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
         ),
-        "laptop-docs": SyncEndpoint(
+        SyncEndpointSlug("laptop-docs"): SyncEndpoint(
             slug="laptop-docs",
             volume="laptop",
             subdir="documents",
         ),
-        "nas-docs": SyncEndpoint(
+        SyncEndpointSlug("nas-docs"): SyncEndpoint(
             slug="nas-docs",
             volume="nas-backup",
             subdir="docs",
             snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         ),
-        "laptop-music": SyncEndpoint(
+        SyncEndpointSlug("laptop-music"): SyncEndpoint(
             slug="laptop-music",
             volume="laptop",
             subdir="music",
         ),
-        "usb-music": SyncEndpoint(
+        SyncEndpointSlug("usb-music"): SyncEndpoint(
             slug="usb-music",
             volume="usb-drive",
             subdir="music",
             snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
         ),
-        "laptop-root": SyncEndpoint(
+        SyncEndpointSlug("laptop-root"): SyncEndpoint(
             slug="laptop-root",
             volume="laptop-system",
         ),
     }
 
 
-def base_syncs() -> dict[str, SyncConfig]:
+def base_syncs() -> dict[SyncSlug, SyncConfig]:
     """Return three syncs between :func:`base_sync_endpoints`, keyed by slug."""
     return {
-        "photos-to-usb": RsyncSyncConfig(
+        SyncSlug("photos-to-usb"): RsyncSyncConfig(
             slug="photos-to-usb",
             source="laptop-photos",
             destination="usb-photos",
             filters=["+ *.jpg", "- *.tmp"],
         ),
-        "docs-to-nas": RsyncSyncConfig(
+        SyncSlug("docs-to-nas"): RsyncSyncConfig(
             slug="docs-to-nas",
             source="laptop-docs",
             destination="nas-docs",
         ),
-        "music-to-usb": RsyncSyncConfig(
+        SyncSlug("music-to-usb"): RsyncSyncConfig(
             slug="music-to-usb",
             source="laptop-music",
             destination="usb-music",

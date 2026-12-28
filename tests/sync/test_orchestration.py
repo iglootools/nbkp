@@ -9,6 +9,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncSlug,
     Volume,
 )
 from nbkp.policy import Strictness
@@ -96,7 +97,7 @@ class TestRunAllSyncs:
 
     def test_vanished_files_warn_succeeds_with_a_warning(self) -> None:
         config = make_local_config()
-        sync = config.syncs["s1"].model_copy(
+        sync = config.syncs[SyncSlug("s1")].model_copy(
             update={"rsync_options": RsyncOptions(vanished_files="warn")},
         )
         config = config.model_copy(update={"syncs": {"s1": sync}})
@@ -121,7 +122,7 @@ class TestRunAllSyncs:
             config,
             sync_statuses,
             rsync=rsync,
-            only_syncs=["nonexistent"],
+            only_syncs=[SyncSlug("nonexistent")],
         )
         assert len(results) == 0
 
@@ -362,35 +363,37 @@ class TestCancellationCause:
         config = _three_chain_config()
         _, statuses = active_statuses(config)
         _, inactive = inactive_statuses(config)
-        statuses = {**statuses, "a": inactive["a"]}
+        statuses = {**statuses, SyncSlug("a"): inactive[SyncSlug("a")]}
         rsync = FakeRsync()
 
         results = {r.sync_slug: r for r in run_syncs(config, statuses, rsync=rsync)}
 
-        assert results["a"].failure == SyncFailureKind.INACTIVE
-        assert results["b"].failure == SyncFailureKind.UPSTREAM_SKIPPED
-        assert results["b"].cancelled_by == "a"
+        assert results[SyncSlug("a")].failure == SyncFailureKind.INACTIVE
+        assert results[SyncSlug("b")].failure == SyncFailureKind.UPSTREAM_SKIPPED
+        assert results[SyncSlug("b")].cancelled_by == "a"
         # Transitive: c is cancelled by b, whose root cause is inactivity.
-        assert results["c"].failure == SyncFailureKind.UPSTREAM_SKIPPED
-        assert results["c"].cancelled_by == "b"
+        assert results[SyncSlug("c")].failure == SyncFailureKind.UPSTREAM_SKIPPED
+        assert results[SyncSlug("c")].cancelled_by == "b"
         assert rsync.calls == []
 
     def test_disabled_upstream_cancels_as_disabled(self) -> None:
         config = _three_chain_config()
         _, statuses = active_statuses(config)
         _, inactive = inactive_statuses(config)
-        disabled = inactive["a"].model_copy(update={"errors": [SyncErrorKind.DISABLED]})
-        statuses = {**statuses, "a": disabled}
+        disabled = inactive[SyncSlug("a")].model_copy(
+            update={"errors": [SyncErrorKind.DISABLED]},
+        )
+        statuses = {**statuses, SyncSlug("a"): disabled}
         rsync = FakeRsync()
 
         results = {r.sync_slug: r for r in run_syncs(config, statuses, rsync=rsync)}
 
-        assert results["a"].failure == SyncFailureKind.DISABLED
-        assert results["b"].failure == SyncFailureKind.UPSTREAM_DISABLED
-        assert results["b"].cancelled_by == "a"
+        assert results[SyncSlug("a")].failure == SyncFailureKind.DISABLED
+        assert results[SyncSlug("b")].failure == SyncFailureKind.UPSTREAM_DISABLED
+        assert results[SyncSlug("b")].cancelled_by == "a"
         # Transitive: c is cancelled by b, whose root cause is the disabled a.
-        assert results["c"].failure == SyncFailureKind.UPSTREAM_DISABLED
-        assert results["c"].cancelled_by == "b"
+        assert results[SyncSlug("c")].failure == SyncFailureKind.UPSTREAM_DISABLED
+        assert results[SyncSlug("c")].cancelled_by == "b"
         assert rsync.calls == []
 
     def test_failed_upstream_cancels_as_failed_transitively(self) -> None:
@@ -400,16 +403,16 @@ class TestCancellationCause:
 
         results = {r.sync_slug: r for r in run_syncs(config, statuses, rsync=rsync)}
 
-        assert results["b"].failure == SyncFailureKind.UPSTREAM_FAILED
-        assert results["c"].failure == SyncFailureKind.UPSTREAM_FAILED
-        assert results["c"].cancelled_by == "b"
+        assert results[SyncSlug("b")].failure == SyncFailureKind.UPSTREAM_FAILED
+        assert results[SyncSlug("c")].failure == SyncFailureKind.UPSTREAM_FAILED
+        assert results[SyncSlug("c")].cancelled_by == "b"
 
 
 def _infra_broken_statuses(
     config: Config,
     *,
     presence_proven: bool,
-) -> dict[str, SyncStatus]:
+) -> dict[SyncSlug, SyncStatus]:
     """Destination snapshots/ missing (infrastructure), sentinels observed."""
     _, statuses = active_statuses(config)
 
@@ -449,7 +452,7 @@ class TestBrokenSync:
         assert rsync.calls == []
 
 
-def _pending_middle_statuses(config: Config) -> dict[str, SyncStatus]:
+def _pending_middle_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     """
     Return statuses for ``a → b → c`` where ``b`` is pending in a dry run.
 
@@ -457,10 +460,10 @@ def _pending_middle_statuses(config: Config) -> dict[str, SyncStatus]:
     flags ``b`` pending.
     """
     _, statuses = active_statuses(config)
-    pending = statuses["b"].model_copy(
+    pending = statuses[SyncSlug("b")].model_copy(
         update={"errors": [SyncErrorKind.DRY_RUN_SRC_EP_SNAPSHOT_PENDING]},
     )
-    return {**statuses, "b": pending}
+    return {**statuses, SyncSlug("b"): pending}
 
 
 class TestDryRunPending:
@@ -479,8 +482,8 @@ class TestDryRunPending:
             )
         }
 
-        assert results["a"].outcome == SyncOutcome.SUCCESS
-        assert results["b"].outcome == SyncOutcome.SKIPPED
-        assert results["b"].failure == SyncFailureKind.DRY_RUN_PENDING
-        assert results["c"].outcome == SyncOutcome.SUCCESS
+        assert results[SyncSlug("a")].outcome == SyncOutcome.SUCCESS
+        assert results[SyncSlug("b")].outcome == SyncOutcome.SKIPPED
+        assert results[SyncSlug("b")].failure == SyncFailureKind.DRY_RUN_PENDING
+        assert results[SyncSlug("c")].outcome == SyncOutcome.SUCCESS
         assert rsync.synced == ["a", "c"]

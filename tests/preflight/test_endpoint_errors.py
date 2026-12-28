@@ -9,6 +9,7 @@ orchestration tests.
 from nbkp.config import (
     LocalVolume,
     SyncEndpoint,
+    SyncEndpointSlug,
 )
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointDiagnostics,
@@ -76,7 +77,7 @@ class TestNotWritableSuppression:
         """Sentinel present, dir not writable → NOT_WRITABLE is real."""
         ep = SyncEndpoint(slug="ep-dst", volume="dst")
         diag = DestinationEndpointDiagnostics(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             sentinel_exists=True,
             endpoint_writable=False,
         )
@@ -93,7 +94,7 @@ class TestNotWritableSuppression:
         """
         ep = SyncEndpoint(slug="ep-dst", volume="dst")
         diag = DestinationEndpointDiagnostics(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             sentinel_exists=False,
             endpoint_writable=False,
         )
@@ -108,7 +109,7 @@ class TestNotWritableSuppression:
             volume="dst",
         )
         diag = DestinationEndpointDiagnostics(
-            endpoint_slug="ep-dst",
+            endpoint_slug=SyncEndpointSlug("ep-dst"),
             sentinel_exists=False,
             endpoint_writable=False,
             snapshot_dirs=SnapshotDirsDiagnostics(exists=False),

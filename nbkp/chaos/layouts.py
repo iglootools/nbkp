@@ -8,10 +8,11 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
+    VolumeSlug,
 )
 from nbkp.disks import UdisksFeature, generate_polkit_rules
 
-DRIVE = "chaos-drive"
+DRIVE = VolumeSlug("chaos-drive")
 """The volume, the disk and the labels all have its name."""
 
 PASSPHRASE = "twenty characters or more"  # noqa: S105 -- of throwaway drives

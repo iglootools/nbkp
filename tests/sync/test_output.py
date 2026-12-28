@@ -10,6 +10,8 @@ from nbkp.config import (
     Config,
     LocalVolume,
     SnapshotsConfig,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     SyncErrorKind,
@@ -39,7 +41,7 @@ from tests.fixtures.preflight import btrfs_config, local_vol_statuses, sync_stat
 from tests.sync.runner_helpers import make_local_config, make_snapshot_config
 
 
-def _plans(statuses: dict[str, SyncStatus], config: Config) -> list[SyncPlan]:
+def _plans(statuses: dict[SyncSlug, SyncStatus], config: Config) -> list[SyncPlan]:
     return [
         plan_sync(status, config, {}, prune=True, platform="linux")
         for status in statuses.values()
@@ -58,7 +60,9 @@ class TestRunPreviewRsyncCommandDisplay:
     def test_btrfs_shows_staging_suffix(self) -> None:
         config = btrfs_config()
         vol_s = local_vol_statuses(config)
-        sync_s = {"btrfs-sync": sync_status(config, vol_s, "btrfs-sync")}
+        sync_s = {
+            SyncSlug("btrfs-sync"): sync_status(config, vol_s, SyncSlug("btrfs-sync")),
+        }
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/staging/" in output
@@ -69,7 +73,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, "s1")}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/snapshots/<timestamp>/" in output
@@ -81,7 +85,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, "s1")}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         # As create_snapshot_dir runs it: an existing snapshot fails the run.
@@ -95,7 +99,7 @@ class TestRunPreviewRsyncCommandDisplay:
             dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
         )
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, "s1")}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert (
@@ -110,13 +114,13 @@ class TestRunPreviewRsyncCommandDisplay:
         )
         vol_s = local_vol_statuses(config)
         sync_s = {
-            "s1": sync_status(
+            SyncSlug("s1"): sync_status(
                 config,
                 vol_s,
-                "s1",
+                SyncSlug("s1"),
                 destination_latest_snapshot=create_snapshot_timestamp(
                     datetime(2026, 3, 6, 14, 30, 0, tzinfo=UTC),
-                    config.volumes["dst"],
+                    config.volumes[VolumeSlug("dst")],
                     "linux",
                 ),
             ),
@@ -127,7 +131,7 @@ class TestRunPreviewRsyncCommandDisplay:
         assert "--link-dest" in output
         expected_ts = create_snapshot_timestamp(
             datetime(2026, 3, 6, 14, 30, 0, tzinfo=UTC),
-            config.volumes["dst"],
+            config.volumes[VolumeSlug("dst")],
             "linux",
         )
         assert f"../{expected_ts.name}" in output
@@ -135,7 +139,7 @@ class TestRunPreviewRsyncCommandDisplay:
     def test_plain_sync_shows_bare_destination(self) -> None:
         _, config = two_volume_config()
         vol_s = local_vol_statuses(config)
-        sync_s = {"s1": sync_status(config, vol_s, "s1")}
+        sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/" in output
@@ -169,7 +173,7 @@ class TestRunResultsMarkupSafety:
 
     def test_rsync_output_brackets_survive(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             exit_code=23,
@@ -181,7 +185,7 @@ class TestRunResultsMarkupSafety:
 
     def test_detail_brackets_survive(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.SNAPSHOT,
             snapshot_failure=SnapshotFailure(
@@ -217,7 +221,7 @@ class TestRunResultsFailedOutput:
         progress = [f"file-{i}.txt" for i in range(20)]
         error = "rsync error: some files could not be transferred (code 23)"
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             exit_code=23,
@@ -241,7 +245,7 @@ class TestRunResultsFailedOutput:
 class TestRunResultsSkipped:
     def test_words_the_preflight_errors(self) -> None:
         result = SyncResult.skipped(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.INACTIVE,
             preflight_errors=(SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,),
@@ -262,7 +266,7 @@ class TestRunResultsSkipped:
 class TestRunResultsWarnings:
     def test_warnings_are_listed(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             warnings=(
@@ -291,7 +295,7 @@ class TestRunResultsWarnings:
     def test_json_warning_has_kind_facts_and_message(self) -> None:
         """Scripts read the kind and its facts; ``message`` stays for display."""
         result = SyncResult.succeeded(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             proc=subprocess.CompletedProcess(["rsync"], 24, "", ""),
             warnings=(SyncWarning(kind=SyncWarningKind.VANISHED_FILES, exit_code=24),),
@@ -337,7 +341,7 @@ class TestRunResultsSnapshot:
         pruned_paths: tuple[str, ...] | None = None,
     ) -> SyncResult:
         return SyncResult.succeeded(
-            "s1",
+            SyncSlug("s1"),
             dry_run=False,
             proc=subprocess.CompletedProcess(
                 args=[],
@@ -389,7 +393,7 @@ class TestRunResultsSnapshot:
 class TestSyncFailureMessage:
     def test_exit_code_is_worded(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             exit_code=23,
@@ -398,7 +402,7 @@ class TestSyncFailureMessage:
 
     def test_transport_error_is_shown_as_is(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             transport_error="Connection refused",
@@ -407,7 +411,7 @@ class TestSyncFailureMessage:
 
     def test_snapshot_not_after_latest_asks_about_the_clock(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.SNAPSHOT,
             snapshot_failure=SnapshotFailure(
@@ -425,7 +429,7 @@ class TestSyncFailureMessage:
 
     def test_a_failed_flush_asks_about_the_drive(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             failure=SyncFailureKind.FLUSH,
             flush_error="Input/output error",
         )
@@ -436,22 +440,22 @@ class TestSyncFailureMessage:
 
     def test_cancellation_names_the_upstream(self) -> None:
         result = SyncResult.cancelled(
-            "b",
+            SyncSlug("b"),
             dry_run=False,
             failure=SyncFailureKind.UPSTREAM_DISABLED,
-            upstream="a",
+            upstream=SyncSlug("a"),
         )
         assert sync_failure_message(result) == (
             "Cancelled: upstream sync 'a' is disabled"
         )
 
     def test_a_success_has_none(self) -> None:
-        result = SyncResult.succeeded("s", dry_run=False, proc=completed(0))
+        result = SyncResult.succeeded(SyncSlug("s"), dry_run=False, proc=completed(0))
         assert sync_failure_message(result) is None
 
     def test_json_carries_the_rendered_detail(self) -> None:
         result = SyncResult.failed(
-            "s",
+            SyncSlug("s"),
             dry_run=False,
             failure=SyncFailureKind.RSYNC,
             exit_code=23,

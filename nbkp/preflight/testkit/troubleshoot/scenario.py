@@ -8,9 +8,13 @@ from nbkp.config import (
     GithubService,
     RsyncSyncConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.disks import DriveCheck
 from nbkp.preflight import (
@@ -36,7 +40,7 @@ from nbkp.preflight.testkit.common import (
 from nbkp.preflight.testkit.troubleshoot.ssh import HOST_TOOLS, nas_status
 
 #: Source endpoint most scenarios read from, on the shared ``laptop`` volume.
-LAPTOP_SRC = "laptop-src"
+LAPTOP_SRC = SyncEndpointSlug("laptop-src")
 
 BOTH_ENDPOINTS_INACTIVE = (
     SyncErrorKind.SOURCE_ENDPOINT_INACTIVE,
@@ -115,7 +119,7 @@ def healthy_caps(
 
 def volume_status(
     config: Config,
-    slug: str,
+    slug: VolumeSlug,
     ssh_status: SshEndpointStatus,
     capabilities: VolumeCapabilities,
     errors: tuple[VolumeErrorKind, ...] = (),
@@ -135,7 +139,7 @@ def volume_status(
 def broken_destination(
     config: Config,
     shared: SharedStatuses,
-    sync_slug: str,
+    sync_slug: SyncSlug,
     volume: VolumeStatus,
     diagnostics: DestinationEndpointDiagnostics,
     *,
@@ -158,7 +162,7 @@ def broken_destination(
 
 # NAS SSH endpoint: unreachable
 _NAS_UNREACHABLE_SSH = SshEndpointStatus.from_diagnostics(
-    slug="nas",
+    slug=SshEndpointSlug("nas"),
     diagnostics=SshEndpointDiagnostics(ssh_reachable=False),
 )
 
@@ -170,7 +174,7 @@ def shared_statuses(config: Config) -> SharedStatuses:
     """Return the statuses scenarios share, for *config*'s shared volumes."""
     laptop = volume_status(
         config,
-        "laptop",
+        VolumeSlug("laptop"),
         LOCALHOST_SSH_STATUS,
         SENTINEL_MISSING_CAPS,
         (VolumeErrorKind.SENTINEL_NOT_FOUND,),
@@ -179,14 +183,14 @@ def shared_statuses(config: Config) -> SharedStatuses:
         laptop=laptop,
         laptop_active=volume_status(
             config,
-            "laptop",
+            VolumeSlug("laptop"),
             LOCALHOST_SSH_STATUS,
             healthy_caps(),
         ),
         laptop_src_inactive=inactive_src_ep_status(LAPTOP_SRC, laptop),
         usb_drive=VolumeStatus(
             slug="usb-drive",
-            config=config.volumes["usb-drive"],
+            config=config.volumes[VolumeSlug("usb-drive")],
             ssh_endpoint_status=LOCALHOST_SSH_STATUS_BTRFS,
             diagnostics=VolumeDiagnostics(),
             errors=[],
@@ -194,14 +198,14 @@ def shared_statuses(config: Config) -> SharedStatuses:
         # SSH unreachable (Layer 1 error → cascade to Layer 2)
         nas_unreachable=VolumeStatus(
             slug="nas-backup",
-            config=config.volumes["nas-backup"],
+            config=config.volumes[VolumeSlug("nas-backup")],
             ssh_endpoint_status=_NAS_UNREACHABLE_SSH,
             diagnostics=None,
             errors=[VolumeErrorKind.SSH_ENDPOINT_INACTIVE],
         ),
         nas_reachable=volume_status(
             config,
-            "nas-backup",
+            VolumeSlug("nas-backup"),
             _NAS_REACHABLE_SSH,
             healthy_caps(),
         ),

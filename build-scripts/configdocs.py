@@ -690,6 +690,8 @@ def _type_str(info: FieldInfo) -> str:
             return _type_str(_keeping_constraints(info, non_none[0]))
         case (_, types.UnionType) if all(map(_is_model_class, non_none)):
             return "object"
+        case (typing.NewType(__supertype__=type() as base), _):
+            return _type_str(_keeping_constraints(info, base))
         case (_, typing.Literal):
             return " \\| ".join(f'`"{a}"`' for a in args)
         case (_, builtins.list):

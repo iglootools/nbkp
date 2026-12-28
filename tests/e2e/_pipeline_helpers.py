@@ -6,7 +6,9 @@ from nbkp.config import (
     Config,
     RemoteVolume,
     SshEndpoint,
+    SyncSlug,
     Volume,
+    VolumeSlug,
 )
 from nbkp.preflight.snapshot_checks import check_btrfs_subvolume
 from nbkp.remote.dispatch import run_on_volume
@@ -67,7 +69,7 @@ def setup_chain(
 
     create_seed_sentinels(config, remote_exec=_run_remote)
 
-    src_vol = config.volumes["src-local-bare"]
+    src_vol = config.volumes[VolumeSlug("src-local-bare")]
     seed_volume(src_vol)
 
     return tmp_path / "src-local-bare"
@@ -128,8 +130,8 @@ def assert_chain_results(
     - Snapshot artifacts on intermediate volumes
     - Sentinel handling on final destination
     """
-    btrfs_vol = config.volumes["stage-remote-btrfs-snapshots"]
-    hl_vol = config.volumes["stage-remote-hl-snapshots"]
+    btrfs_vol = config.volumes[VolumeSlug("stage-remote-btrfs-snapshots")]
+    hl_vol = config.volumes[VolumeSlug("stage-remote-hl-snapshots")]
 
     dst = tmp_path / "dst-local-bare"
 
@@ -182,5 +184,5 @@ def assert_chain_results(
         f"remote-hl latest target is not a directory: {hl_latest_abs}"
     )
 
-    step6 = rsync_sync(config, "step-6")
+    step6 = rsync_sync(config, SyncSlug("step-6"))
     assert_sentinels_after_sync(step6, config, storage_endpoint)

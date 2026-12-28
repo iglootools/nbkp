@@ -1,5 +1,6 @@
 """Tests for mount lifecycle severity mapping."""
 
+from nbkp.config import VolumeSlug
 from nbkp.disks.severity import mount_result_severity
 from nbkp.mountengine.results import MountFailureKind, MountResult
 from nbkp.policy import Severity, Strictness
@@ -7,7 +8,7 @@ from nbkp.policy import Severity, Strictness
 
 def _result(*, success: bool, reason: MountFailureKind | None = None) -> MountResult:
     return MountResult(
-        volume_slug="vol",
+        volume_slug=VolumeSlug("vol"),
         success=success,
         failure_reason=reason,
     )

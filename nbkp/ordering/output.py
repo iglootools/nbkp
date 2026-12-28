@@ -9,7 +9,7 @@ from rich.tree import Tree
 # Only `ordering graph -o mermaid-ascii` and `demo output` draw ASCII art.
 lazy from mermaid_ascii import parse_mermaid, render_ascii
 
-from nbkp.config import Config, SyncConfig, SyncEndpoint
+from nbkp.config import Config, SyncConfig, SyncEndpoint, SyncSlug
 from nbkp.ordering.graph import build_adjacency, destination_node, source_node
 from nbkp.policy import Severity
 from nbkp.theme import severity_icon
@@ -94,7 +94,7 @@ def format_mermaid_ascii_graph(config: Config) -> Text:
 
 def build_rich_tree_sections(
     config: Config,
-    sync_severities: dict[str, Severity] | None = None,
+    sync_severities: dict[SyncSlug, Severity] | None = None,
 ) -> list[RenderableType]:
     """
     Build the sync tree sections, one per root.

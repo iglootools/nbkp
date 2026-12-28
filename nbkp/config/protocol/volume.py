@@ -8,8 +8,9 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, field_validator, model_validator
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import SLUG_RULE, SshEndpointSlug, VolumeSlug
 
 _PIM = (
     "The PIM the volume was created with. Omit it when none was given: VeraCrypt then"
@@ -527,7 +528,7 @@ class LocalVolume(ConfigModel):
     """
 
     type: Literal["local"] = "local"
-    slug: Slug
+    slug: Annotated[VolumeSlug, SLUG_RULE]
     path: str | None = Field(
         default=None,
         min_length=1,
@@ -585,13 +586,13 @@ class RemoteVolume(ConfigModel):
     """
 
     type: Literal["remote"] = "remote"
-    slug: Slug
-    ssh_endpoint: str = Field(
+    slug: Annotated[VolumeSlug, SLUG_RULE]
+    ssh_endpoint: SshEndpointSlug = Field(
         ...,
         min_length=1,
         description="Primary SSH endpoint slug",
     )
-    ssh_endpoints: list[str] | None = Field(
+    ssh_endpoints: list[SshEndpointSlug] | None = Field(
         default=None,
         description="Candidate endpoints for auto-selection",
     )
@@ -654,7 +655,7 @@ class RemoteVolume(ConfigModel):
         return v
 
     @property
-    def endpoint_candidates(self) -> list[str]:
+    def endpoint_candidates(self) -> list[SshEndpointSlug]:
         """
         Return the endpoints resolution picks from, in order.
 
@@ -687,7 +688,7 @@ Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]
 class ImageLocation:
     """Where a disk image is: the volumes of one share it, and so its attachment."""
 
-    ssh_endpoint: str | None
+    ssh_endpoint: SshEndpointSlug | None
     """The host it is on, ``None`` for this one."""
     path: str
 
@@ -700,7 +701,7 @@ class ContainerLocation:
     Those share it, and so its unlocking.
     """
 
-    ssh_endpoint: str | None
+    ssh_endpoint: SshEndpointSlug | None
     """The host it is on, ``None`` for this one."""
     device: str
     """What the config finds it by: a UUID, or the path of its disk image."""
@@ -732,7 +733,7 @@ def container_location(volume: Volume) -> ContainerLocation | None:
             return None
 
 
-def _endpoint_of(volume: Volume) -> str | None:
+def _endpoint_of(volume: Volume) -> SshEndpointSlug | None:
     return volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
 
 

@@ -9,7 +9,9 @@ from nbkp.config import (
     DriveConfig,
     LocalVolume,
     LuksEncryptionConfig,
+    SshEndpointSlug,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.disks import MountToolCapabilities
 from nbkp.preflight.status.ssh import (
@@ -88,10 +90,15 @@ def _errors(
         run=run,
     )
     ssh = SshEndpointStatus.from_diagnostics(
-        "localhost",
+        SshEndpointSlug("localhost"),
         SshEndpointDiagnostics(host_tools=_TOOLS),
     )
-    return VolumeStatus.from_diagnostics("drive", volume, ssh, diagnostics).errors
+    return VolumeStatus.from_diagnostics(
+        VolumeSlug("drive"),
+        volume,
+        ssh,
+        diagnostics,
+    ).errors
 
 
 def test_a_drive_that_matches_adds_nothing() -> None:

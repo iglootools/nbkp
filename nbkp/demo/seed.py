@@ -17,7 +17,13 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from nbkp.config import Config, CredentialProvider, RsyncOptions, SshEndpoint
+from nbkp.config import (
+    Config,
+    CredentialProvider,
+    RsyncOptions,
+    SshEndpoint,
+    VolumeSlug,
+)
 from nbkp.config.testkit import write_config
 from nbkp.credentials import CredentialFn
 from nbkp.disks import (
@@ -661,6 +667,6 @@ def _seed_data(
             ),
         )
         seed_volume(
-            config.volumes["src-local-bare"],
+            config.volumes[VolumeSlug("src-local-bare")],
             big_file_size_bytes=big_file_size * 1024 * 1024,
         )

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from functools import partial
 
-from nbkp.config import Config, UdisksMountConfig, Volume
+from nbkp.config import Config, SshEndpointSlug, UdisksMountConfig, Volume, VolumeSlug
 from nbkp.disks.probing import (
     ProbeProblem,
     by_host,
@@ -60,7 +60,7 @@ CREATABLE = frozenset(
 class Creation:
     """What ``disks create-script`` would do about one volume."""
 
-    volume_slug: str
+    volume_slug: VolumeSlug
     kind: CreationKind
     problem: CreationProblem | ProbeProblem | None = None
     """Why not, for ``INCOMPLETE`` and ``NOT_READ``."""
@@ -76,7 +76,7 @@ type _Drive = tuple[Volume, UdisksMountConfig]
 def plan_creation(
     config: Config,
     resolved: ResolvedEndpoints,
-    names: list[str] | None = None,
+    names: list[VolumeSlug] | None = None,
     destroy_data: Collection[str] = (),
     *,
     run: VolumeCommandRunner = run_on_volume,
@@ -98,7 +98,7 @@ def creation_scripts(
     resolved: ResolvedEndpoints,
     plan: Sequence[Creation],
     local_user: str,
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """Return, by host, the script that creates the drives of *plan* that can be."""
     kinds = {c.volume_slug: c.kind for c in plan if c.kind in CREATABLE}
     drives = [
@@ -173,7 +173,7 @@ def _plan_disk(
     together = _layout_problem(disk, problems, resolved)
 
     def plan(
-        slug: str,
+        slug: VolumeSlug,
         state: DiskState | ProbeProblem,
         problem: CreationProblem | None,
     ) -> Creation:

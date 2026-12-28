@@ -61,7 +61,7 @@ def fix_script_cmd(
     require_one_way(copy=copy, clipboard=clipboard)
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    require_known_volumes(cfg, volume, output)
+    names = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -70,7 +70,7 @@ def fix_script_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    checks = check_drives(cfg, resolved, volume, run=runtime.run)
+    checks = check_drives(cfg, resolved, names, run=runtime.run)
     scripts = host_scripts(fix_scripts(cfg, resolved, checks), cfg, resolved)
     commands = emit_scripts(
         scripts,

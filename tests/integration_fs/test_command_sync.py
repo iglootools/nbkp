@@ -17,6 +17,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SyncConfig,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.credentials import PromptFn
 from nbkp.policy import Strictness
@@ -96,7 +97,7 @@ def _run(
     )
 
 
-def _results(outcome: RunOutcome) -> dict[str, SyncResult]:
+def _results(outcome: RunOutcome) -> dict[SyncSlug, SyncResult]:
     return {r.sync_slug: r for r in outcome.pipeline.results}
 
 
@@ -136,10 +137,10 @@ def test_a_command_that_fails_fails_the_sync_and_cancels_those_after(
 
     results = _results(_run(config, tmp_path))
 
-    assert results["first"].failure is SyncFailureKind.COMMAND
-    assert results["first"].exit_code == 3
-    assert results["first"].output == "broken\n"
-    assert results["second"].outcome is SyncOutcome.CANCELLED
+    assert results[SyncSlug("first")].failure is SyncFailureKind.COMMAND
+    assert results[SyncSlug("first")].exit_code == 3
+    assert results[SyncSlug("first")].output == "broken\n"
+    assert results[SyncSlug("second")].outcome is SyncOutcome.CANCELLED
 
 
 @pytest.mark.parametrize(
@@ -155,7 +156,7 @@ def test_a_command_that_deletes_a_sentinel_fails_the_sync(
     lost: str,
 ) -> None:
     """The next runs would skip the sync as absent, without failing."""
-    result = _results(_run(_config(tmp_path, sync), tmp_path))["s"]
+    result = _results(_run(_config(tmp_path, sync), tmp_path))[SyncSlug("s")]
 
     assert result.failure is SyncFailureKind.SENTINEL_LOST
     assert result.lost_sentinel == lost
@@ -166,7 +167,7 @@ def test_a_dry_run_does_not_run_a_command_without_dry_run_args(tmp_path: Path) -
 
     outcome = _run(config, tmp_path, dry_run=True)
 
-    result = _results(outcome)["s"]
+    result = _results(outcome)[SyncSlug("s")]
     assert result.success
     assert result.exit_code is None
     assert [w.kind for w in result.warnings] == [SyncWarningKind.NOT_PREVIEWED]
@@ -179,7 +180,7 @@ def test_a_dry_run_runs_the_command_with_its_dry_run_args(tmp_path: Path) -> Non
     sync = _command("echo", "run", source="a", dry_run_args=("--dry-run",))
     config = _config(tmp_path, sync)
 
-    result = _results(_run(config, tmp_path, dry_run=True))["s"]
+    result = _results(_run(config, tmp_path, dry_run=True))[SyncSlug("s")]
 
     assert result.output == "run --dry-run\n"
     assert result.warnings == ()
@@ -204,12 +205,12 @@ def test_a_missing_program_blocks_only_the_sync_that_needs_it(
 
     outcome = _run(config, tmp_path)
 
-    status = outcome.pipeline.preflight.sync_statuses["s"]
+    status = outcome.pipeline.preflight.sync_statuses[SyncSlug("s")]
     assert status.errors == [SyncErrorKind.ENGINE_TOOL_UNAVAILABLE]
     assert status.missing_programs == ("nbkp-no-such-tool",)
     results = _results(outcome)
-    assert results["s"].outcome is SyncOutcome.SKIPPED
-    assert results["other"].success
+    assert results[SyncSlug("s")].outcome is SyncOutcome.SKIPPED
+    assert results[SyncSlug("other")].success
 
 
 def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
@@ -224,8 +225,8 @@ def test_a_service_that_does_not_answer_skips_the_sync_and_those_after(
     outcome = _run(config, tmp_path)
 
     results = _results(outcome)
-    assert results["fetch"].failure is SyncFailureKind.INACTIVE
-    assert results["copy"].outcome is SyncOutcome.CANCELLED
+    assert results[SyncSlug("fetch")].failure is SyncFailureKind.INACTIVE
+    assert results[SyncSlug("copy")].outcome is SyncOutcome.CANCELLED
     assert not outcome.failed
     assert _run(config, tmp_path, strictness=Strictness.IGNORE_NONE).failed
 
@@ -247,7 +248,7 @@ def test_a_command_gets_its_credentials_and_cannot_show_them(tmp_path: Path) -> 
 
     outcome = _run(config, tmp_path, environ={"NBKP_PASSPHRASE_A_TOKEN": "s3cret"})
 
-    result = _results(outcome)["s"]
+    result = _results(outcome)[SyncSlug("s")]
     assert result.success
     assert (tmp_path / "v" / "b" / "length").read_text() == "6"
     assert result.output == "token: ***\n"
@@ -259,11 +260,11 @@ def test_a_missing_credential_fails_the_run_after_the_other_syncs(
 ) -> None:
     outcome = _run(_login_config(tmp_path, CredentialProvider.ENV), tmp_path)
 
-    status = outcome.pipeline.preflight.sync_statuses["s"]
+    status = outcome.pipeline.preflight.sync_statuses[SyncSlug("s")]
     assert status.errors == [SyncErrorKind.CREDENTIAL_UNAVAILABLE]
     results = _results(outcome)
-    assert results["s"].outcome is SyncOutcome.SKIPPED
-    assert results["other"].success
+    assert results[SyncSlug("s")].outcome is SyncOutcome.SKIPPED
+    assert results[SyncSlug("other")].success
     assert outcome.failed
 
 
@@ -283,7 +284,7 @@ def test_the_prompt_provider_asks_when_the_command_is_about_to_run(
         return typed
 
     config = _login_config(tmp_path, CredentialProvider.PROMPT)
-    result = _results(_run(config, tmp_path, prompt=prompt))["s"]
+    result = _results(_run(config, tmp_path, prompt=prompt))[SyncSlug("s")]
 
     assert asked == ["a-token"]
     assert result.failure is failure

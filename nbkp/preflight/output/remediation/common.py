@@ -27,9 +27,11 @@ from nbkp.config import (
     RemoteVolume,
     SecretFallback,
     SshEndpoint,
+    SyncEndpointSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
+    VolumeSlug,
     passphrase_env_var,
 )
 from nbkp.disks import (
@@ -73,7 +75,7 @@ class TroubleshootContext:
     invocation: SuggestedCommands
     """Config path and endpoint flags, so suggested commands copy-paste."""
     resolved_endpoints: ResolvedEndpoints = field(
-        default_factory=dict[str, ResolvedEndpoint],
+        default_factory=dict[VolumeSlug, ResolvedEndpoint],
     )
     facts: RemediationFacts = field(default_factory=RemediationFacts)
     """Probed and generated facts, gathered beforehand by
@@ -279,7 +281,7 @@ _NEWEST_SNAPSHOT_PLACEHOLDER = "<newest-snapshot>"
 def reset_latest(
     vol: LocalVolume | RemoteVolume,
     path: str,
-    endpoint_slug: str,
+    endpoint_slug: SyncEndpointSlug,
     ctx: TroubleshootContext,
 ) -> Lines:
     """

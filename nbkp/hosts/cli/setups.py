@@ -13,7 +13,7 @@ from nbkp.cliwiring.config import (
 )
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, SyncsFile
+from nbkp.config import Config, SshEndpointSlug, SyncsFile
 from nbkp.hosts import (
     CONSOLE_HELPERS,
     DRIVE_TOOLS,
@@ -218,7 +218,10 @@ def _with_given_user(host: LinuxHost, given: list[tuple[str, str]]) -> LinuxHost
             raise typer.BadParameter(message, param_hint="--user")
 
 
-def print_setups_json(setups: Setups, commands: dict[str, str] | None = None) -> None:
+def print_setups_json(
+    setups: Setups,
+    commands: dict[SshEndpointSlug, str] | None = None,
+) -> None:
     """Print each host with its setup, and the one of *commands* that runs it."""
     echo_json(
         {

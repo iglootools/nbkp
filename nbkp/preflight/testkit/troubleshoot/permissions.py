@@ -5,6 +5,9 @@ from nbkp.config import (
     LocalVolume,
     SnapshotsConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
 )
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
@@ -34,7 +37,7 @@ _LATEST_DEVNULL = LatestSymlinkState(exists=True, raw_target="/dev/null")
 def _btrfs_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
     usb7 = volume_status(
         config,
-        "usb-7",
+        VolumeSlug("usb-7"),
         LOCALHOST_SSH_STATUS_BTRFS,
         healthy_caps(btrfs=True, subvol_rm=True),
     )
@@ -44,10 +47,10 @@ def _btrfs_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
             broken_destination(
                 config,
                 shared,
-                "btrfs-permissions",
+                SyncSlug("btrfs-permissions"),
                 usb7,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-btrfs-perms",
+                    endpoint_slug=SyncEndpointSlug("dst-btrfs-perms"),
                     sentinel_exists=True,
                     endpoint_writable=False,
                     staging=StagingDiagnostics(
@@ -83,17 +86,22 @@ BTRFS_PERMISSIONS = Scenario(
 
 
 def _hardlink_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
-    usb8 = volume_status(config, "usb-8", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb8 = volume_status(
+        config,
+        VolumeSlug("usb-8"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb8,),
         syncs=(
             broken_destination(
                 config,
                 shared,
-                "hardlink-permissions",
+                SyncSlug("hardlink-permissions"),
                 usb8,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-hardlink-perms",
+                    endpoint_slug=SyncEndpointSlug("dst-hardlink-perms"),
                     sentinel_exists=True,
                     endpoint_writable=False,
                     snapshot_dirs=_READ_ONLY_SNAPSHOT_DIRS,
@@ -123,17 +131,22 @@ HARDLINK_PERMISSIONS = Scenario(
 
 
 def _no_snapshots_statuses(config: Config, shared: SharedStatuses) -> ScenarioStatuses:
-    usb9 = volume_status(config, "usb-9", LOCALHOST_SSH_STATUS, healthy_caps())
+    usb9 = volume_status(
+        config,
+        VolumeSlug("usb-9"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
     return ScenarioStatuses(
         volumes=(usb9,),
         syncs=(
             broken_destination(
                 config,
                 shared,
-                "no-snap-permissions",
+                SyncSlug("no-snap-permissions"),
                 usb9,
                 DestinationEndpointDiagnostics(
-                    endpoint_slug="dst-no-snap-perms",
+                    endpoint_slug=SyncEndpointSlug("dst-no-snap-perms"),
                     sentinel_exists=True,
                     endpoint_writable=False,
                 ),
