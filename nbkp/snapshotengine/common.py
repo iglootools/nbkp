@@ -23,6 +23,7 @@ from nbkp.config import (
 from nbkp.fsprotocol import (
     DEVNULL_TARGET,
     LATEST_LINK,
+    OTHER_FILESYSTEMS_SCRIPT,
     SNAPSHOTS_DIR,
     STAGING_DIR,
     ZFS_SNAPSHOTS_SUBDIR,
@@ -132,6 +133,23 @@ def names_left_out(endpoint: SyncEndpoint) -> tuple[str, ...]:
             )
         case _:
             return ()
+
+
+def build_other_filesystems_args(
+    endpoint: InPlaceSnapshotsEndpoint,
+    captured: str,
+) -> list[str]:
+    """
+    Return the command that prints what a snapshot of *captured* would leave empty.
+
+    *captured* is the path of the source that *endpoint* holds the snapshots of. It must
+    not be on another filesystem itself for a clone, which has to stay on that of its
+    volume. The subvolumes in it count for a btrfs snapshot, which does not enter them.
+    """
+    with_itself = endpoint.snapshot_mode == "reflink" and endpoint.captures is not None
+    with_subvolumes = endpoint.snapshot_mode == "btrfs"
+    flags = ["yes" if flag else "no" for flag in (with_itself, with_subvolumes)]
+    return ["sh", "-c", OTHER_FILESYSTEMS_SCRIPT, "sh", captured, *flags]
 
 
 def zfs_snapshots_target(endpoint: SyncEndpoint) -> str:

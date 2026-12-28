@@ -34,14 +34,14 @@ which [run weekly](continuous-integration.md#the-wsl2-tests).
 |---|---|---|---|---|---|---|
 | `unit` | `tests` | nothing | once, without a runtime |  |  |  |
 | `integration-fs` | `tests/integration_fs` | nothing | once, without a runtime |  |  |  |
+| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py`, `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/test_every_in_place_engine.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
+| `integration-fs` | `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/test_every_in_place_engine.py`, `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** | no |
+| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py`, `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/test_every_in_place_engine.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
 | `integration-fs` | `tests/integration_fs/windows_drive/test_windows_drive.py` | a Windows drive where nbkp runs | no | no | no | **runs** |
-| `integration-fs` | `tests/integration_fs/test_every_engine.py`, `tests/integration_fs/zfs/test_zfs.py` | ZFS where nbkp runs | no | no | **runs** | no |
-| `integration-fs` | `tests/integration_fs/btrfs/test_btrfs.py`, `tests/integration_fs/test_every_engine.py` | a btrfs volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
-| `integration-fs` | `tests/integration_fs/reflink/test_reflink.py`, `tests/integration_fs/test_every_engine.py` | an XFS volume where nbkp runs | **runs** | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** | **runs** |
 | `integration-remote` | `tests/integration_remote/test_chaos.py`, `tests/integration_remote/test_drive_layouts.py`, `tests/integration_remote/test_drive_scripts.py` | a storage host and a bastion, over SSH; blank disks to partition, on the storage host | **runs** | **runs** | **runs** | **runs** |
+| `integration-remote` | `tests/integration_remote/test_destination_full.py`, `tests/integration_remote/test_drive_pulled_out.py`, `tests/integration_remote/test_in_place_snapshots.py`, `tests/integration_remote/test_zfs.py` | a storage host and a bastion, over SSH; ZFS on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_veracrypt.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host | no | no | **runs** | no |
-| `integration-remote` | `tests/integration_remote/test_destination_full.py`, `tests/integration_remote/test_drive_pulled_out.py`, `tests/integration_remote/test_zfs.py` | a storage host and a bastion, over SSH; ZFS on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_inner_partitions.py` | a storage host and a bastion, over SSH; encrypted disk images with partitions inside, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_lvm.py` | a storage host and a bastion, over SSH; disk images with LVM, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_remote_windows_drive.py`, `tests/integration_remote/test_windows_disk.py` | a storage host and a bastion, over SSH; a disk and a drive of Windows on the storage host | no | no | no | **runs** |

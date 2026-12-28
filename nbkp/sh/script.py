@@ -18,6 +18,7 @@ from typing import get_args
 
 from nbkp.config import (
     Config,
+    InPlaceSnapshotSyncConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
@@ -228,7 +229,7 @@ def _build_sync_context(
     a comment when disabled, :class:`UnsupportedEngineError` when enabled.
     """
     sync = config.syncs[slug]
-    if not isinstance(sync, RsyncSyncConfig):
+    if not isinstance(sync, RsyncSyncConfig | InPlaceSnapshotSyncConfig):
         if sync.enabled:
             raise UnsupportedEngineError(slug, sync.type)
         reason = _stub_reason(_StubKind.ENGINE, [])

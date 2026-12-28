@@ -47,6 +47,19 @@ def open_pool(run: Run, name: str, *, image: str, root: str) -> Generator[ZfsPoo
 
 
 @contextmanager
+def open_dataset(pool: ZfsPool, name: str, *, user: str) -> Generator[str]:
+    """Create a dataset that *user* may take snapshots of, and return its path."""
+    dataset, path = f"{pool.name}/{name}", f"{pool.root}/{name}"
+    pool.sudo("zfs", "create", dataset)
+    pool.sudo("chown", user, path)
+    pool.sudo("zfs", "allow", user, "snapshot,destroy,mount", dataset)
+    try:
+        yield path
+    finally:
+        pool.sudo("zfs", "destroy", "-r", dataset)
+
+
+@contextmanager
 def open_destination(
     pool: ZfsPool,
     name: str,

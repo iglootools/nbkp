@@ -75,11 +75,12 @@ def run_script(
     time.sleep(1)
     if result.returncode != 0:
         return result.stderr
-    # macOS has no flock.
+    # macOS has no flock. The "WARNING:" of a tool is its own: btrfs has one for each
+    # subvolume that a user other than root deletes.
     warnings = [
         line
         for line in result.stderr.splitlines()
-        if "WARN" in line and "flock not found" not in line
+        if "WARN:" in line and "flock not found" not in line
     ]
     assert warnings == []
     return None

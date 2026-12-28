@@ -2,16 +2,21 @@
 
 import re
 
-from nbkp.config import LocalVolume, Volume, resolve_endpoint_path
+from nbkp.config import (
+    InPlaceSnapshotsEndpoint,
+    LocalVolume,
+    Volume,
+    resolve_endpoint_path,
+)
 from nbkp.fsprotocol import (
     NO_HARDLINK_FILESYSTEMS,
-    OTHER_FILESYSTEMS_SCRIPT,
     REFLINK_FILESYSTEMS,
     XFS_REFLINK_DISABLED_SCRIPT,
     ZFS_PERMISSIONS_MISSING_SCRIPT,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.snapshotengine.common import build_other_filesystems_args
 
 
 def probe_filesystem_type(
@@ -202,23 +207,20 @@ def check_owned_by_user(
 
 
 def probe_other_filesystems(
+    endpoint: InPlaceSnapshotsEndpoint,
     volume: Volume,
     path: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    with_itself: bool,
-    with_subvolumes: bool,
     run: VolumeCommandRunner = run_on_volume,
 ) -> tuple[str, ...]:
     """
-    Return where other filesystems are below *path*, which a snapshot leaves empty.
+    Return where other filesystems are in *path*, which *endpoint* takes snapshots of.
 
-    *with_itself* asks whether *path* is one too, and *with_subvolumes* counts the btrfs
-    subvolumes below it, which a btrfs snapshot does not enter either.
+    A snapshot leaves them empty.
     """
-    flags = ["yes" if flag else "no" for flag in (with_itself, with_subvolumes)]
     result = run(
-        ["sh", "-c", OTHER_FILESYSTEMS_SCRIPT, "sh", path, *flags],
+        build_other_filesystems_args(endpoint, path),
         volume,
         resolved_endpoints,
         idempotent=True,

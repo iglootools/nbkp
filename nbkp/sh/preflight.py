@@ -19,7 +19,13 @@ inactive rather than as a cascade of infrastructure errors, matching the
 layered model of ``nbkp preflight``.
 """
 
-from nbkp.config import LocalVolume, RemoteVolume
+from nbkp.config import (
+    InPlaceSnapshotsEndpoint,
+    LocalVolume,
+    RemoteVolume,
+    RsyncSyncConfig,
+    SyncEndpoint,
+)
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
     LATEST_LINK,
@@ -47,7 +53,10 @@ from nbkp.sh.commands import (
 )
 from nbkp.sh.quoting import quote, shell_var
 from nbkp.sh.spec import SyncSpec
-from nbkp.snapshotengine.common import zfs_snapshots_target
+from nbkp.snapshotengine.common import (
+    build_other_filesystems_args,
+    zfs_snapshots_target,
+)
 from nbkp.snapshotengine.engines import engine_of
 
 
@@ -64,8 +73,14 @@ def build_preflight_block(spec: SyncSpec) -> str:
         ),
         # Last: a missing rsync skips this sync alone, so it must not hide an error
         # that aborts the run.
-        *_rsync_checks(spec.src_vol, "source", spec),
-        *_rsync_checks(spec.dst_vol, "destination", spec),
+        *(
+            [
+                *_rsync_checks(spec.src_vol, "source", spec),
+                *_rsync_checks(spec.dst_vol, "destination", spec),
+            ]
+            if isinstance(spec.sync, RsyncSyncConfig)
+            else []
+        ),
         "return 0",
     ]
     return "\n".join(lines)
@@ -85,15 +100,19 @@ def _sentinel_checks(spec: SyncSpec) -> list[str]:
     does. A failed ssh (255) passes the first guard, so an unreachable host
     stays inactive.
     """
+    src_volume = f"{spec.src_vol_path}/{VOLUME_SENTINEL}"
+    dst_volume = f"{spec.dst_vol_path}/{VOLUME_SENTINEL}"
+    source = f"{spec.src_path}/{SOURCE_SENTINEL}"
+    destination = f"{spec.dst_path}/{DESTINATION_SENTINEL}"
     checks = [
-        (spec.src_vol, f"{spec.src_vol_path}/{VOLUME_SENTINEL}", "source volume"),
-        (spec.dst_vol, f"{spec.dst_vol_path}/{VOLUME_SENTINEL}", "destination volume"),
-        (spec.src_vol, f"{spec.src_path}/{SOURCE_SENTINEL}", "source"),
-        (spec.dst_vol, f"{spec.dst_path}/{DESTINATION_SENTINEL}", "destination"),
+        (spec.src_vol, src_volume, "source volume", INACTIVE),
+        (spec.dst_vol, dst_volume, "destination volume", INACTIVE),
+        (spec.src_vol, source, "source", _without_sentinel(spec.src_ep)),
+        (spec.dst_vol, destination, "destination", _without_sentinel(spec.dst_ep)),
     ]
     return [
         line
-        for vol, sentinel_path, role in checks
+        for vol, sentinel_path, role, missing in checks
         for line in (
             guard(
                 f"{_test(vol, ['-f', sentinel_path], spec)}"
@@ -105,11 +124,26 @@ def _sentinel_checks(spec: SyncSpec) -> list[str]:
             ),
             guard(
                 _test(vol, ["-f", sentinel_path], spec),
-                f"{role} sentinel {sentinel_path} not found (or host unreachable)",
-                INACTIVE,
+                (
+                    f"in-place snapshots are not set up: {sentinel_path} not found"
+                    if missing == BROKEN
+                    else f"{role} sentinel {sentinel_path} not found"
+                    " (or host unreachable)"
+                ),
+                missing,
             ),
         )
     ]
+
+
+def _without_sentinel(endpoint: SyncEndpoint) -> int:
+    """
+    Return what a missing sentinel of *endpoint* means, once its volume is there.
+
+    nbkp makes the place for the in-place snapshots, so without it the setup is
+    unfinished, and passing over the syncs would leave backups out.
+    """
+    return BROKEN if isinstance(endpoint, InPlaceSnapshotsEndpoint) else INACTIVE
 
 
 def _nearest_dir_searchable(
@@ -224,11 +258,17 @@ def _source_snapshot_checks(spec: SyncSpec) -> list[str]:
 
 
 def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
+    captured = [
+        *_staging_checks(spec),
+        *_other_filesystems_checks(spec),
+    ]
     match spec.dst_ep.snapshot_mode:
         case "btrfs":
             return [
                 *_tool_checks(spec),
                 *_btrfs_checks(spec),
+                *captured,
+                *_btrfs_captured_checks(spec),
                 *_snapshot_dir_checks(spec),
                 *_latest_checks(
                     spec.dst_vol,
@@ -256,7 +296,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
             return [
                 *_tool_checks(spec),
                 *_reflink_support_checks(spec),
-                *_staging_checks(spec),
+                *captured,
                 *_snapshot_dir_checks(spec),
                 *_latest_checks(
                     spec.dst_vol,
@@ -269,7 +309,7 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
         case "zfs":
             return [
                 *_tool_checks(spec),
-                *_staging_checks(spec),
+                *captured,
                 *_zfs_checks(spec),
                 *_latest_checks(
                     spec.dst_vol,
@@ -285,14 +325,12 @@ def _destination_snapshot_checks(spec: SyncSpec) -> list[str]:
 
 def _btrfs_checks(spec: SyncSpec) -> list[str]:
     vol, resolved = spec.dst_vol, spec.resolved_endpoints
-    staging = spec.staging_dir
     fs_type = output_of(vol, ["stat", "-f", "-c", "%T", spec.dst_vol_path], resolved)
     options = output_of(
         vol,
         ["findmnt", "-T", spec.dst_vol_path, "-n", "-o", "OPTIONS"],
         resolved,
     )
-    inode = output_of(vol, ["stat", "-c", "%i", staging], resolved)
     return [
         guard(
             f"[ {fs_type} = btrfs ]",
@@ -305,18 +343,65 @@ def _btrfs_checks(spec: SyncSpec) -> list[str]:
             " user_subvol_rm_allowed",
             BROKEN,
         ),
-        *_staging_checks(spec),
+    ]
+
+
+def _captured_name(spec: SyncSpec) -> str:
+    return f"destination {STAGING_DIR}/" if spec.dst_ep.has_staging else "the source"
+
+
+def _btrfs_captured_checks(spec: SyncSpec) -> list[str]:
+    captured = spec.captured_dir
+    inode = output_of(
+        spec.dst_vol,
+        ["stat", "-c", "%i", captured],
+        spec.resolved_endpoints,
+    )
+    return [
         # A btrfs subvolume root always has inode number 256.
         guard(
             f"[ {inode} = 256 ]",
-            f"destination {STAGING_DIR}/ is not a btrfs subvolume ({staging})",
+            f"{_captured_name(spec)} is not a btrfs subvolume ({captured})",
+            BROKEN,
+        ),
+        *(
+            [
+                guard(
+                    _test(spec.dst_vol, ["-O", captured], spec),
+                    f"the folder belongs to another user ({captured})",
+                    BROKEN,
+                ),
+            ]
+            if not spec.dst_ep.has_staging
+            else []
+        ),
+    ]
+
+
+def _other_filesystems_checks(spec: SyncSpec) -> list[str]:
+    """Refuse a source with other filesystems in it, which its snapshot would lack."""
+    endpoint = spec.dst_ep
+    if not isinstance(endpoint, InPlaceSnapshotsEndpoint):
+        return []
+    found = output_of(
+        spec.dst_vol,
+        build_other_filesystems_args(endpoint, spec.captured_dir),
+        spec.resolved_endpoints,
+    )
+    return [
+        guard(
+            f"[ -z {found} ]",
+            "the folder holds other filesystems, which a snapshot leaves empty"
+            f" ({spec.captured_dir})",
             BROKEN,
         ),
     ]
 
 
 def _staging_checks(spec: SyncSpec) -> list[str]:
-    staging = spec.staging_dir
+    if not spec.dst_ep.has_staging:
+        return []
+    staging = spec.captured_dir
     return [
         guard(
             _test(spec.dst_vol, ["-d", staging], spec),
@@ -417,14 +502,14 @@ def _reflink_support_checks(spec: SyncSpec) -> list[str]:
 
 
 def _zfs_checks(spec: SyncSpec) -> list[str]:
-    """Check the dataset at ``staging/`` and the link to its snapshots, as in run."""
+    """Check the dataset to capture and the link to its snapshots, as in run."""
     vol, resolved = spec.dst_vol, spec.resolved_endpoints
-    staging, target = spec.staging_dir, zfs_snapshots_target(spec.dst_ep)
-    snapdir = output_of(vol, ["zfs", "list", "-H", "-o", "snapdir", staging], resolved)
-    is_root = _test(vol, ["-d", f"{staging}/{ZFS_SNAPSHOTS_SUBDIR}"], spec)
+    captured, target = spec.captured_dir, zfs_snapshots_target(spec.dst_ep)
+    snapdir = output_of(vol, ["zfs", "list", "-H", "-o", "snapdir", captured], resolved)
+    is_root = _test(vol, ["-d", f"{captured}/{ZFS_SNAPSHOTS_SUBDIR}"], spec)
     permissions_missing = vol_cmd(
         vol,
-        ["sh", "-c", ZFS_PERMISSIONS_MISSING_SCRIPT, "sh", staging],
+        ["sh", "-c", ZFS_PERMISSIONS_MISSING_SCRIPT, "sh", captured],
         resolved,
     )
     link = output_of(vol, ["readlink", spec.snapshots_dir], resolved)
@@ -432,17 +517,19 @@ def _zfs_checks(spec: SyncSpec) -> list[str]:
         f"NBKP_DST_SNAPDIR={snapdir}",
         guard(
             f'[ "$NBKP_DST_SNAPDIR" = disabled ] || {is_root}',
-            f"destination {STAGING_DIR}/ is not a mounted ZFS dataset ({staging})",
+            f"{_captured_name(spec)} is not a mounted ZFS dataset ({captured})",
             BROKEN,
         ),
         guard(
-            '[ "$NBKP_DST_SNAPDIR" = hidden ]',
-            f"snapdir of the ZFS dataset at {staging} is not hidden",
+            '[ "$NBKP_DST_SNAPDIR" = hidden ]'
+            if spec.dst_ep.captures_written_folder
+            else '[ "$NBKP_DST_SNAPDIR" != disabled ]',
+            f"snapdir of the ZFS dataset at {captured} is not hidden",
             BROKEN,
         ),
         guard(
             f"! {permissions_missing}",
-            f"ZFS permissions missing on the dataset at {staging}",
+            f"ZFS permissions missing on the dataset at {captured}",
             BROKEN,
         ),
         guard(

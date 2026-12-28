@@ -349,14 +349,10 @@ def _check_capture(
             else None
         ),
         other_filesystems=probe_other_filesystems(
+            endpoint,
             volume,
             captured,
             resolved_endpoints,
-            # A clone has to stay on one filesystem, the one its volume is on.
-            with_itself=(
-                endpoint.snapshot_mode == "reflink" and endpoint.captures is not None
-            ),
-            with_subvolumes=btrfs,
             run=run,
         ),
     )
