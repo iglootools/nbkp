@@ -27,7 +27,7 @@ from nbkp.syncengine.process import (
     StopMethod,
     run_local_process,
 )
-from nbkp.syncengine.rclone.engine import check_service, transfer
+from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, write_config
 
@@ -159,6 +159,59 @@ def test_an_export_reads_the_latest_snapshot(
 
     assert result.returncode == 0, result.stdout
     assert _tree(cloud) == ["a"]
+
+
+_EXPORT_SUBDIR = _EXPORT.model_copy(update={"source_subdir": "albums/20 24"})
+
+
+@pytest.mark.parametrize("snapshots", [False, True])
+def test_an_export_of_a_subdir_leaves_its_path_out(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+    *,
+    snapshots: bool,
+) -> None:
+    root = data / "snapshots" / "1" if snapshots else data
+    (root / "albums" / "20 24" / "a").mkdir(parents=True)
+    (root / "albums" / "20 24" / "a" / "photo").touch()
+    (root / "albums" / "beside").touch()
+    if snapshots:
+        (data / "latest").symlink_to("snapshots/1")
+
+    # The filters start from the subdir too.
+    sync = _EXPORT_SUBDIR.model_copy(update={"filters": ["+ /a/**", "- **"]})
+    result = _run(tmp_path, sync, snapshots=snapshots)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(cloud) == ["a", "a/photo"]
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_an_export_of_an_empty_or_missing_subdir_deletes_nothing(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+    *,
+    exists: bool,
+) -> None:
+    cloud.mkdir(parents=True)
+    (cloud / "precious").touch()
+    (data / "beside").touch()
+    if exists:
+        (data / "albums" / "20 24").mkdir(parents=True)
+
+    result = _run(tmp_path, _EXPORT_SUBDIR)
+
+    assert result.returncode != 0
+    assert "albums/20 24" in result.stdout
+    assert _tree(cloud) == ["precious"]
+
+
+def test_the_description_names_the_subdir(tmp_path: Path) -> None:
+    config = _config(tmp_path, _EXPORT_SUBDIR)
+    lines = describe_transfer(_EXPORT_SUBDIR, config, resolved_endpoints={})
+    assert lines[0].endswith(f"match {tmp_path}/v/data dir/albums/20 24 with rclone")
 
 
 def test_an_import_makes_the_destination_match(

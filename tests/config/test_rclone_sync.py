@@ -5,8 +5,13 @@ from typing import Any
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind, SyncSlug
-from nbkp.config.output import format_validation_problem
+from nbkp.config import (
+    Config,
+    ConfigValidationErrorKind,
+    RcloneSyncConfig,
+    SyncSlug,
+)
+from nbkp.config.output import format_validation_problem, sync_source_display
 
 
 def _raw(*syncs: dict[str, Any], **endpoint: object) -> dict[str, Any]:
@@ -71,6 +76,34 @@ def test_the_path_must_be_given() -> None:
 def test_a_path_that_hides_where_it_goes_is_refused(path: str) -> None:
     kind, _ = _problem(_raw({"source": "in", "path": path}))
     assert kind == ConfigValidationErrorKind.INVALID_RCLONE_PATH
+
+
+def test_an_export_can_start_from_a_subdir() -> None:
+    raw = _raw({"source": "in", "source-subdir": "/a//./b/"})
+    sync = Config.model_validate(raw).syncs[SyncSlug("s0")]
+    assert isinstance(sync, RcloneSyncConfig)
+    assert sync.source_subdir == "a/b"
+
+
+def test_a_subdir_stays_in_the_source() -> None:
+    kind, _ = _problem(_raw({"source": "in", "source-subdir": "a/../../b"}))
+    assert kind == ConfigValidationErrorKind.INVALID_SUBDIR
+
+
+def test_an_import_has_no_source_subdir() -> None:
+    kind, message = _problem(_raw({"destination": "out", "source-subdir": "a"}))
+    assert kind == ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE
+    assert "'s0'" in message
+
+
+@pytest.mark.parametrize(
+    ("source", "display"),
+    [("in", "here:/in/a"), ("nas-in", "there:/a")],
+)
+def test_the_subdir_is_shown_with_the_source(source: str, display: str) -> None:
+    raw = _raw({"source": source, "source-subdir": "a", "allow-remote": True})
+    config = Config.model_validate(raw)
+    assert sync_source_display(config.syncs[SyncSlug("s0")], config) == display
 
 
 @pytest.mark.parametrize("remote", ["b2:", "b2,env_auth=true", ":local", "-b2", ""])

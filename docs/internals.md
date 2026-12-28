@@ -1855,6 +1855,9 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
+- **An export of a `source-subdir` fails when that is missing or empty.** The
+  sentinel only proves that the endpoint is there. A part of it that was moved
+  away would otherwise delete the copy.
 - **An import lists its folder first** and fails when that is empty. On most
   cloud storage a folder that does not exist looks like an empty one, and
   matching it would delete the whole copy.

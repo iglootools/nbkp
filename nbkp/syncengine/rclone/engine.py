@@ -1,5 +1,6 @@
 """Copying between a sync endpoint and a cloud storage service with rclone."""
 
+import posixpath
 import re
 import subprocess
 from collections.abc import Callable
@@ -89,6 +90,8 @@ def describe_transfer(
     The command itself carries a whole script, and would tell nobody anything.
     """
     directory = _directory(sync, config, dest_suffix)
+    if sync.source_subdir is not None:
+        directory = posixpath.join(directory, sync.source_subdir)
     remote = remote_path(sync, config)
     host = host_suffix(sync, config, resolved_endpoints)
     options = [*(f"--filter={rule}" for rule in sync.filters), *sync.options]
@@ -129,6 +132,7 @@ def transfer(
             "transfer.sh",
             "export" if sync.source is not None else "import",
             _directory(sync, config, dest_suffix),
+            sync.source_subdir or "",
             remote_path(sync, config),
             *_options(sync, dry_run=dry_run),
         ),

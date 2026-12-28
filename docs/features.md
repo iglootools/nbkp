@@ -109,6 +109,7 @@ rsync only.
   endpoint (`type: rclone`), with any provider rclone supports
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
+  - An export can copy one directory of the endpoint, without its path
   - Two exports cannot overlap, and an import that finds nothing deletes nothing
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own

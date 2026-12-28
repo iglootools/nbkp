@@ -427,6 +427,10 @@ syncs:
 
 - **One side is made to match the other, deletions included**, with `rclone sync`. Give
   an export a folder of its own: whatever else is in there is deleted.
+- **An export can start from a part of its source**: with `source-subdir: photos/2024`,
+  the service gets `<album>/...` and not `photos/2024/<album>/...`. Several exports can
+  each copy a part of one endpoint this way. When that directory is missing or empty,
+  the sync fails and deletes nothing.
 - **An export keeps no older versions.** Turn on versioning at the provider, or keep
   what a run replaces or deletes with
   `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.

@@ -176,6 +176,17 @@ def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
         return endpoint.volume
 
 
+def sync_source_display(sync: SyncConfig, config: Config) -> str:
+    """Return what a sync reads, as its endpoint and the directory of it."""
+    display = sync_endpoint_display(config.source_endpoint(sync))
+    match sync:
+        case RcloneSyncConfig(source_subdir=str(subdir)):
+            separator = "/" if ":" in display else ":/"
+            return f"{display}{separator}{subdir}"
+        case _:
+            return display
+
+
 def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     """
     Build a comma-separated summary of notable sync options.
@@ -346,7 +357,7 @@ def _syncs_table(config: Config) -> Table:
         )
         table.add_row(
             sync.slug,
-            Text(sync_endpoint_display(config.source_endpoint(sync))),
+            Text(sync_source_display(sync, config)),
             Text(sync_endpoint_display(config.destination_endpoint(sync))),
             sync_options_summary(sync, config),
             enabled,
@@ -491,6 +502,7 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
 type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.SERVICE_TYPE,
     ConfigValidationErrorKind.RCLONE_DIRECTION,
+    ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
     ConfigValidationErrorKind.RCLONE_SHARED_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
@@ -512,6 +524,11 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             return (
                 f"Sync '{ctx['sync']}' needs either a 'source', to copy it to the"
                 " service, or a 'destination', to copy the service's files there"
+            )
+        case ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE:
+            return (
+                f"Sync '{ctx['sync']}' has a 'source-subdir' and no 'source': to copy"
+                " a part of the service only, set 'path'"
             )
         case ConfigValidationErrorKind.RCLONE_SHARED_PATH:
             return (
@@ -674,7 +691,7 @@ def format_validation_problem(
         case ConfigValidationErrorKind.INVALID_SUBDIR:
             return (
                 f"subdir {ctx['subdir']!r} contains a '..' segment: a subdir must"
-                " name a directory inside its volume"
+                " name a directory inside the one it starts from"
             )
         case ConfigValidationErrorKind.SELF_SYNC:
             return (
@@ -720,6 +737,7 @@ def format_validation_problem(
         case (
             ConfigValidationErrorKind.SERVICE_TYPE
             | ConfigValidationErrorKind.RCLONE_DIRECTION
+            | ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE
             | ConfigValidationErrorKind.RCLONE_SHARED_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION
