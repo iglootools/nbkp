@@ -7,6 +7,7 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     Volume,
 )
@@ -67,7 +68,7 @@ def check_volume(
     return result.volume_statuses[volume.slug]
 
 
-def _stand_in_endpoint(volume: Volume) -> dict[str, SshEndpoint]:
+def _stand_in_endpoint(volume: Volume) -> dict[SshEndpointSlug, SshEndpoint]:
     match volume:
         case LocalVolume():
             return {}

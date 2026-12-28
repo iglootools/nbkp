@@ -10,6 +10,7 @@ from nbkp.config import (
     Config,
     DriveConfig,
     LuksEncryptionConfig,
+    SshEndpointSlug,
     UdisksMountConfig,
 )
 from nbkp.disks.attached import volumes_with
@@ -164,7 +165,7 @@ def _first_fitting(labels: Sequence[str], limit: int) -> str | None:
     return next((label for label in labels if len(label) <= limit), None)
 
 
-def volume_entry(host: str, mount: UdisksMountConfig) -> dict[str, object]:
+def volume_entry(host: SshEndpointSlug, mount: UdisksMountConfig) -> dict[str, object]:
     """Return what ``disks.yaml`` has for a volume on *host*."""
     where = (
         {"type": "local"}

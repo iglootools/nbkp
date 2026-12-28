@@ -12,6 +12,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
     SyncSlug,
 )
@@ -42,7 +43,7 @@ from tests.fixtures.preflight import (
 
 
 def _format_troubleshoot(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
@@ -65,7 +66,7 @@ def _make_console() -> tuple[Console, StringIO]:
 
 def _ssh_statuses_from(
     vol_statuses: dict[str, VolumeStatus],
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     return {
         vs.ssh_endpoint_status.slug: vs.ssh_endpoint_status
         for vs in vol_statuses.values()

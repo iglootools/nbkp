@@ -14,6 +14,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
 )
@@ -81,13 +82,13 @@ def base_volumes() -> dict[str, LocalVolume | RemoteVolume]:
     }
 
 
-def base_ssh_endpoints() -> dict[str, SshEndpoint]:
+def base_ssh_endpoints() -> dict[SshEndpointSlug, SshEndpoint]:
     """Return the bastion, bastion2, nas and nas-public endpoints, keyed by slug."""
     return {
-        "bastion": bastion_server(),
-        "bastion2": bastion2_server(),
-        "nas": nas_server(),
-        "nas-public": nas_public_server(),
+        SshEndpointSlug("bastion"): bastion_server(),
+        SshEndpointSlug("bastion2"): bastion2_server(),
+        SshEndpointSlug("nas"): nas_server(),
+        SshEndpointSlug("nas-public"): nas_public_server(),
     }
 
 

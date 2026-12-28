@@ -5,7 +5,13 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from nbkp.config import LOCAL_HOST_SLUG, Config, LocalVolume, RemoteVolume
+from nbkp.config import (
+    LOCAL_HOST_SLUG,
+    Config,
+    LocalVolume,
+    RemoteVolume,
+    SshEndpointSlug,
+)
 from nbkp.config.output import (
     format_mount_summary,
     format_volume_display,
@@ -322,7 +328,7 @@ def _localhost_row(
 
 def _build_ssh_endpoints_section(
     config: Config,
-    ssh_endpoint_statuses: dict[str, SshEndpointStatus],
+    ssh_endpoint_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     strictness: Strictness,
 ) -> list[RenderableType]:
     localhost = _localhost_row(ssh_endpoint_statuses.get(LOCAL_HOST_SLUG), strictness)
@@ -456,7 +462,7 @@ def _build_orphan_warnings_section(
 
 
 def build_check_sections(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
@@ -479,7 +485,7 @@ def build_check_sections(
 
 
 def format_human_check(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     config: Config,
@@ -519,7 +525,7 @@ def format_human_check(
 
 
 def _troubleshoot_hint(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     sync_statuses: dict[str, SyncStatus],
     invocation: SuggestedCommands,
 ) -> list[RenderableType]:

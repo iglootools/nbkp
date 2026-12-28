@@ -7,6 +7,7 @@ from enum import StrEnum, auto
 from nbkp.config import (
     Config,
     MountConfig,
+    SshEndpointSlug,
     UdisksMountConfig,
     Volume,
 )
@@ -82,7 +83,7 @@ def check_scripts(
     config: Config,
     resolved: ResolvedEndpoints,
     names: list[str] | None = None,
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """
     Return, by host, a script that makes the same checks there without nbkp.
 

@@ -24,7 +24,7 @@ from nbkp.preflight.status.result import PreflightResult
 def demo_ssh_statuses(
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Every distinct SSH endpoint status embedded in the demo statuses.
 
@@ -46,14 +46,16 @@ def demo_ssh_statuses(
         key: status.model_copy(update={"slug": key})
         for i, status in enumerate(distinct)
         for n in [sum(1 for other in distinct[:i] if other.slug == status.slug)]
-        for key in [status.slug if n == 0 else f"{status.slug} #{n + 1}"]
+        for key in [
+            status.slug if n == 0 else SshEndpointSlug(f"{status.slug} #{n + 1}"),
+        ]
     }
 
 
 def collect_ssh_endpoint_statuses(
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Extract the SSH endpoint statuses embedded in volume statuses.
 
@@ -78,7 +80,7 @@ def assemble_preflight_result(
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     *,
-    ssh_endpoint_statuses: dict[str, SshEndpointStatus] | None = None,
+    ssh_endpoint_statuses: dict[SshEndpointSlug, SshEndpointStatus] | None = None,
 ) -> PreflightResult:
     """
     Return the result of a preflight that observed these statuses.
@@ -136,7 +138,11 @@ LOCALHOST_SSH_STATUS_BTRFS = SshEndpointStatus.from_diagnostics(
 )
 
 
-def standalone_ssh_status(slug: str, *, reachable: bool = True) -> SshEndpointStatus:
+def standalone_ssh_status(
+    slug: SshEndpointSlug,
+    *,
+    reachable: bool = True,
+) -> SshEndpointStatus:
     """Return the status of SSH endpoint *slug*, with no host tools probed."""
     return SshEndpointStatus.from_diagnostics(
         slug=slug,

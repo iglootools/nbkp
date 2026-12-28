@@ -8,7 +8,7 @@ its script takes root there.
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
-from nbkp.config import LOCAL_HOST_SLUG
+from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug
 from nbkp.preflight.issues import TroubleshootIssue
 from nbkp.preflight.output.remediation import TroubleshootContext
 from nbkp.preflight.packages import has_package
@@ -100,7 +100,7 @@ def shortcuts_for(
 def _hosts_to_set_up(
     issue: TroubleshootIssue,
     ctx: TroubleshootContext,
-) -> Iterator[str]:
+) -> Iterator[SshEndpointSlug]:
     if issue.error in _HOST_SETUP:
         if issue.ssh_status is not None:
             yield issue.ssh_status.slug
@@ -140,5 +140,5 @@ def _volumes_to_prepare(
         yield endpoint.volume
 
 
-def _unique(names: Iterable[str]) -> list[str]:
-    return list(dict.fromkeys(names))
+def _unique[S: str](slugs: Iterable[S]) -> list[S]:
+    return list(dict.fromkeys(slugs))

@@ -7,6 +7,7 @@ from enum import StrEnum, auto
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     Config,
+    SshEndpointSlug,
     UdisksMountConfig,
     Volume,
 )
@@ -74,13 +75,17 @@ def linux_volumes(
     ]
 
 
-def host_of(volume: Volume, resolved: ResolvedEndpoints) -> str:
+def host_of(volume: Volume, resolved: ResolvedEndpoints) -> SshEndpointSlug:
     """Return the SSH endpoint *volume* is reached by, or ``localhost``."""
     endpoint = resolved.get(volume.slug)
     return endpoint.server.slug if endpoint is not None else LOCAL_HOST_SLUG
 
 
-def volume_on(host: str, config: Config, resolved: ResolvedEndpoints) -> Volume:
+def volume_on(
+    host: SshEndpointSlug,
+    config: Config,
+    resolved: ResolvedEndpoints,
+) -> Volume:
     """Return a volume on *host*, to run commands there with."""
     return next(
         volume
@@ -92,9 +97,9 @@ def volume_on(host: str, config: Config, resolved: ResolvedEndpoints) -> Volume:
 def by_host[T](
     items: list[tuple[Volume, T]],
     resolved: ResolvedEndpoints,
-) -> dict[str, list[T]]:
+) -> dict[SshEndpointSlug, list[T]]:
     """Return the second of each pair of *items*, by the host of its volume."""
-    hosts = dict[str, list[T]]()
+    hosts = dict[SshEndpointSlug, list[T]]()
     for volume, item in items:
         hosts.setdefault(host_of(volume, resolved), []).append(item)
     return hosts

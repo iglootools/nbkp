@@ -37,6 +37,7 @@ from nbkp.config import (
     RemoteVolume,
     RsyncSyncConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
     Volume,
@@ -263,9 +264,9 @@ def _with_volumes_dropped_later(
 
 
 def _with_hosts_dropped_later(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     volume_statuses: Iterable[VolumeStatus],
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Return *ssh_statuses* with the hosts found unreachable after their own probe.
 
@@ -364,11 +365,11 @@ def _check_ssh_endpoints(
     needed_volumes: set[str],
     syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
-    standalone_candidates: set[str],
+    standalone_candidates: set[SshEndpointSlug],
     *,
     progress: _Progress,
     host: _Host,
-) -> dict[str, SshEndpointStatus]:
+) -> dict[SshEndpointSlug, SshEndpointStatus]:
     """
     Each endpoint is probed once, through a representative volume.
 
@@ -414,7 +415,7 @@ def _check_ssh_endpoints(
     return {**volume_endpoints, **standalone}
 
 
-def _excluded_ssh_status(slug: str) -> SshEndpointStatus:
+def _excluded_ssh_status(slug: SshEndpointSlug) -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
         slug=slug,
         diagnostics=SshEndpointDiagnostics(location_excluded=True),
@@ -423,7 +424,7 @@ def _excluded_ssh_status(slug: str) -> SshEndpointStatus:
 
 def _volume_ssh_status(
     volume: Volume,
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
 ) -> SshEndpointStatus:
     """
@@ -442,7 +443,7 @@ def _volume_ssh_status(
 
 def _check_volume_ssh_endpoint(
     config: Config,
-    ssh_slug: str,
+    ssh_slug: SshEndpointSlug,
     vol_slugs: list[str],
     syncs: Mapping[str, SyncConfig],
     resolved_endpoints: ResolvedEndpoints,
@@ -467,7 +468,7 @@ def _check_volume_ssh_endpoint(
 
 def _check_standalone_endpoint(
     config: Config,
-    slug: str,
+    slug: SshEndpointSlug,
     host: _Host,
 ) -> SshEndpointStatus:
     """Reachability-only probe for an endpoint no needed volume uses."""
@@ -482,7 +483,7 @@ def _check_standalone_endpoint(
 def _check_volumes(
     config: Config,
     needed_volumes: set[str],
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     resolved_endpoints: ResolvedEndpoints,
     mount_observations: dict[str, MountObservation],
     *,

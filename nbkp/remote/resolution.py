@@ -183,7 +183,7 @@ def dialed_endpoints(
     config: Config,
     *,
     ssh_config_path: Path | None = None,
-) -> dict[str, SshEndpoint]:
+) -> dict[SshEndpointSlug, SshEndpoint]:
     """
     Return the SSH endpoints of *config* as ``ssh`` connects to them, by slug.
 
@@ -250,7 +250,7 @@ def resolve_endpoint_for_volume(
 
 def _apply_soft_filters(
     candidates: list[SshEndpointSlug],
-    eps: dict[str, SshEndpoint],
+    eps: dict[SshEndpointSlug, SshEndpoint],
     ef: EndpointFilter,
     is_private: Callable[[str], bool | None],
 ) -> list[SshEndpointSlug]:

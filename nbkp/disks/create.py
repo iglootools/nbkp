@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 from functools import partial
 
-from nbkp.config import Config, UdisksMountConfig, Volume
+from nbkp.config import Config, SshEndpointSlug, UdisksMountConfig, Volume
 from nbkp.disks.probing import (
     ProbeProblem,
     by_host,
@@ -98,7 +98,7 @@ def creation_scripts(
     resolved: ResolvedEndpoints,
     plan: Sequence[Creation],
     local_user: str,
-) -> dict[str, str]:
+) -> dict[SshEndpointSlug, str]:
     """Return, by host, the script that creates the drives of *plan* that can be."""
     kinds = {c.volume_slug: c.kind for c in plan if c.kind in CREATABLE}
     drives = [

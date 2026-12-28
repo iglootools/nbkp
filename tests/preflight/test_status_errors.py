@@ -13,11 +13,13 @@ import pydantic
 import pytest
 
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SshEndpointSlug,
     SyncEndpoint,
     SyncEndpointSlug,
 )
@@ -73,7 +75,7 @@ _TOOLS = HostToolCapabilities(
 def _ssh(
     diag: SshEndpointDiagnostics,
     needs: SshEndpointToolNeeds | None = None,
-    slug: str = "localhost",
+    slug: SshEndpointSlug = LOCAL_HOST_SLUG,
 ) -> SshEndpointStatus:
     return SshEndpointStatus.from_diagnostics(
         slug=slug,
@@ -90,7 +92,7 @@ class TestSshEndpointErrors:
                 ssh_auth_failed=True,
                 ssh_error="Authentication failed.",
             ),
-            slug="nas",
+            slug=SshEndpointSlug("nas"),
         )
         assert status.errors == [SshEndpointErrorKind.AUTH_FAILED]
         assert SshEndpointErrorKind.AUTH_FAILED not in INACTIVE_SSH_ERRORS
@@ -98,7 +100,7 @@ class TestSshEndpointErrors:
     def test_unreachable_keeps_cause(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(ssh_reachable=False, ssh_error="timed out"),
-            slug="nas",
+            slug=SshEndpointSlug("nas"),
         )
         assert status.errors == [SshEndpointErrorKind.UNREACHABLE]
         assert status.diagnostics.ssh_error == "timed out"

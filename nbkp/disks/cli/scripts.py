@@ -1,7 +1,7 @@
 """What the commands that write a script for drives share."""
 
 from nbkp.cliwiring.scripts import HostScript
-from nbkp.config import Config
+from nbkp.config import Config, SshEndpointSlug
 from nbkp.disks.probing import volume_on
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -10,7 +10,7 @@ CHOOSE_WITH = "--volume"
 
 
 def host_scripts(
-    scripts: dict[str, str],
+    scripts: dict[SshEndpointSlug, str],
     config: Config,
     resolved: ResolvedEndpoints,
 ) -> list[HostScript]:

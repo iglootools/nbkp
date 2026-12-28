@@ -16,6 +16,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
     UdisksMountConfig,
@@ -64,7 +65,7 @@ _CASCADE_ERRORS: frozenset[PreflightErrorKind] = frozenset(
 
 
 def _ssh_issues(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     strictness: Strictness,
 ) -> list[TroubleshootIssue]:
     return [
@@ -192,7 +193,7 @@ def _sync_issues(
 
 
 def collect_issues(
-    ssh_statuses: dict[str, SshEndpointStatus],
+    ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     vol_statuses: dict[str, VolumeStatus],
     sync_statuses: dict[str, SyncStatus],
     strictness: Strictness = Strictness.IGNORE_INACTIVE,

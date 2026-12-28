@@ -36,7 +36,7 @@ def standalone_candidates(
     needed_volumes: set[str],
     only_syncs: list[str] | None,
     exclude_locations: Collection[str],
-) -> set[str]:
+) -> set[SshEndpointSlug]:
     """
     Endpoints worth a reachability probe of their own.
 
@@ -57,9 +57,9 @@ def standalone_candidates(
 
 
 def standalone_endpoints(
-    candidates: set[str],
-    volume_endpoints: Collection[str],
-) -> list[str]:
+    candidates: set[SshEndpointSlug],
+    volume_endpoints: Collection[SshEndpointSlug],
+) -> list[SshEndpointSlug]:
     """SSH endpoints probed for reachability only (sorted)."""
     return sorted(candidates - set(volume_endpoints))
 
@@ -92,7 +92,7 @@ def volumes_by_ssh_endpoint(
     config: Config,
     needed_volumes: set[str],
     resolved_endpoints: ResolvedEndpoints,
-) -> dict[str, list[str]]:
+) -> dict[SshEndpointSlug, list[str]]:
     """
     Group needed, reachable volume slugs by the SSH endpoint resolved for them.
 
@@ -113,7 +113,7 @@ def excluded_endpoints(
     config: Config,
     needed_volumes: set[str],
     resolved_endpoints: ResolvedEndpoints,
-) -> list[str]:
+) -> list[SshEndpointSlug]:
     """
     Candidate endpoints of the needed volumes excluded by location (sorted).
 
@@ -133,7 +133,10 @@ def excluded_endpoints(
     )
 
 
-def ssh_endpoint_slug(volume: Volume, resolved_endpoints: ResolvedEndpoints) -> str:
+def ssh_endpoint_slug(
+    volume: Volume,
+    resolved_endpoints: ResolvedEndpoints,
+) -> SshEndpointSlug:
     """Return the endpoint resolution chose for *volume*, else its primary."""
     match volume:
         case LocalVolume():

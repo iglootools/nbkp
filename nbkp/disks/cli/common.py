@@ -12,7 +12,7 @@ from rich.console import Console
 from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import Config, Volume
+from nbkp.config import Config, SshEndpointSlug, Volume
 from nbkp.disks import (
     ProbeEndFn,
     UmountResult,
@@ -44,12 +44,12 @@ def choose_hosts(
     output_format: OutputFormat,
     *,
     platform: str,
-) -> list[str]:
+) -> list[SshEndpointSlug]:
     """Return *names*, or every host nbkp can list, or exit 2 for an unknown one."""
     known = hosts_to_list(cfg, local_is_linux=platform == "linux")
     unknown = [name for name in names or [] if name not in known]
     require_known("host", unknown, known, output_format)
-    return names or known
+    return [slug for name in names or [] for slug in known if slug == name] or known
 
 
 def print_volume_statuses(

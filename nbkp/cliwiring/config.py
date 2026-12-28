@@ -11,6 +11,7 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     SshEndpoint,
+    SshEndpointSlug,
     SyncsFile,
 )
 from nbkp.disks import unknown_volume_names
@@ -147,7 +148,7 @@ def dialed_endpoints_or_exit(
     output_format: OutputFormat,
     *,
     ssh_config_path: Path,
-) -> dict[str, SshEndpoint]:
+) -> dict[SshEndpointSlug, SshEndpoint]:
     """Return every endpoint as ``ssh`` connects to it, or exit 2 as above."""
     try:
         return dialed_endpoints(cfg, ssh_config_path=ssh_config_path)

@@ -7,7 +7,7 @@ from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import MountEngineName, SnapshotEngine
+from nbkp.config import MountEngineName, SnapshotEngine, SshEndpointSlug
 from nbkp.disks import MountToolCapabilities
 from nbkp.syncengine.versions import Version
 
@@ -191,7 +191,7 @@ class SshEndpointStatus(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    slug: str
+    slug: SshEndpointSlug
     """SSH endpoint slug, or ``\"localhost\"`` for local volumes."""
     diagnostics: SshEndpointDiagnostics
     errors: list[SshEndpointErrorKind]
@@ -216,7 +216,7 @@ class SshEndpointStatus(BaseModel):
 
     @staticmethod
     def from_diagnostics(
-        slug: str,
+        slug: SshEndpointSlug,
         diagnostics: SshEndpointDiagnostics,
         needs: SshEndpointToolNeeds = _NO_TOOL_NEEDS,
     ) -> SshEndpointStatus:

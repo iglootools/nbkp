@@ -2088,9 +2088,16 @@ class TestExcludedVolumeEndpoints:
         result = _check_all(config, run, resolved_endpoints=resolved)
 
         statuses = result.ssh_endpoint_statuses
-        assert statuses["a"].errors == [SshEndpointErrorKind.LOCATION_EXCLUDED]
-        assert statuses["b"].errors == [SshEndpointErrorKind.LOCATION_EXCLUDED]
-        assert SshEndpointErrorKind.LOCATION_EXCLUDED not in statuses["home"].errors
+        assert statuses[SshEndpointSlug("a")].errors == [
+            SshEndpointErrorKind.LOCATION_EXCLUDED,
+        ]
+        assert statuses[SshEndpointSlug("b")].errors == [
+            SshEndpointErrorKind.LOCATION_EXCLUDED,
+        ]
+        assert (
+            SshEndpointErrorKind.LOCATION_EXCLUDED
+            not in statuses[SshEndpointSlug("home")].errors
+        )
         assert set(_standalone_probes(run)) == {"home"}
         assert result.volume_statuses[VolumeSlug("nas")].ssh_endpoint_status.slug == "a"
         assert check_step_count(config, resolved_endpoints=resolved) == (
@@ -2974,7 +2981,7 @@ def _nas_and_local_config(tmp_path: Path) -> Config:
     )
 
 
-def _assert_drop_reported(result: PreflightResult, host: str) -> None:
+def _assert_drop_reported(result: PreflightResult, host: SshEndpointSlug) -> None:
     """Assert *host* is unreachable where the SSH table and troubleshoot read."""
     assert result.ssh_endpoint_statuses[host].errors == [
         SshEndpointErrorKind.UNREACHABLE,

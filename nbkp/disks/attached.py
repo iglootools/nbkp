@@ -8,6 +8,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    SshEndpointSlug,
     UdisksMountConfig,
     Volume,
 )
@@ -22,19 +23,19 @@ from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 class HostDisks:
     """What is plugged into one host."""
 
-    names: tuple[str, ...]
+    names: tuple[SshEndpointSlug, ...]
     """The SSH endpoints that lead to it, or ``localhost``."""
     disks: tuple[AttachedDisk, ...] = ()
     problem: ProbeProblem | None = None
     """Why they could not be read."""
 
 
-def hosts_to_list(config: Config, *, local_is_linux: bool) -> list[str]:
+def hosts_to_list(config: Config, *, local_is_linux: bool) -> list[SshEndpointSlug]:
     """Return the names of the hosts whose disks nbkp can list."""
     return [*([LOCAL_HOST_SLUG] if local_is_linux else []), *config.ssh_endpoints]
 
 
-def with_hosts_as_volumes(config: Config, hosts: Collection[str]) -> Config:
+def with_hosts_as_volumes(config: Config, hosts: Collection[SshEndpointSlug]) -> Config:
     """
     Return *config* with a volume for each of *hosts*, named after it, and no other.
 
@@ -82,11 +83,12 @@ def _read(
     resolved: ResolvedEndpoints,
     run: VolumeCommandRunner,
 ) -> HostDisks:
+    host = volume.ssh_endpoint if isinstance(volume, RemoteVolume) else LOCAL_HOST_SLUG
     found = probe_drive(volume, lambda: list_disks(volume, resolved, run=run))
     return (
-        HostDisks((volume.slug,), problem=found)
+        HostDisks((host,), problem=found)
         if isinstance(found, ProbeProblem)
-        else HostDisks((volume.slug,), tuple(found))
+        else HostDisks((host,), tuple(found))
     )
 
 

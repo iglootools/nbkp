@@ -15,6 +15,7 @@ from nbkp.config import (
     DriveConfig,
     RemoteVolume,
     SshEndpoint,
+    SshEndpointSlug,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     Volume,
@@ -33,7 +34,7 @@ from nbkp.mountengine.udisks.auth import (
 class LinuxHost:
     """A Linux host with volumes, whether udisks mounts any of them or not."""
 
-    endpoints: tuple[str, ...]
+    endpoints: tuple[SshEndpointSlug, ...]
     """The SSH endpoints that lead to it, none for the machine nbkp runs on."""
     reached_by: Volume
     """One of its volumes, to run commands on the host with."""
@@ -57,12 +58,12 @@ class LinuxHost:
         return bool(self.grants)
 
     @property
-    def names(self) -> tuple[str, ...]:
+    def names(self) -> tuple[SshEndpointSlug, ...]:
         """All the names the host goes by, the main one first."""
         return self.endpoints or (LOCAL_HOST_SLUG,)
 
     @property
-    def name(self) -> str:
+    def name(self) -> SshEndpointSlug:
         """Its main name: the slug of an endpoint, or ``localhost``."""
         return self.names[0]
 
@@ -84,7 +85,7 @@ class LinuxHost:
 
 def linux_hosts(
     config: Config,
-    endpoints: Mapping[str, SshEndpoint],
+    endpoints: Mapping[SshEndpointSlug, SshEndpoint],
     local_user: str,
     *,
     local_is_linux: bool,
@@ -105,7 +106,7 @@ def linux_hosts(
     groups = reduce(
         _add_to_groups,
         (_same_host(endpoints, _slugs(volume)) for volume in config.volumes.values()),
-        list[tuple[str, ...]](),
+        list[tuple[SshEndpointSlug, ...]](),
     )
 
     btrfs = {
@@ -114,7 +115,7 @@ def linux_hosts(
         if endpoint.snapshot_mode == "btrfs"
     }
 
-    def volumes_of(group: tuple[str, ...]) -> list[Volume]:
+    def volumes_of(group: tuple[SshEndpointSlug, ...]) -> list[Volume]:
         # The endpoints of a volume all lead to one host. A local one has none.
         return [
             volume
@@ -125,7 +126,7 @@ def linux_hosts(
     def is_linux(host: LinuxHost) -> bool:
         return bool(host.endpoints) or host.uses_udisks or local_is_linux
 
-    def host(group: tuple[str, ...]) -> LinuxHost:
+    def host(group: tuple[SshEndpointSlug, ...]) -> LinuxHost:
         volumes = volumes_of(group)
         there = [
             (volume, features)
@@ -184,7 +185,7 @@ def _is_veracrypt(volume: Volume) -> bool:
             return False
 
 
-def _candidates(volume: Volume) -> list[str | None]:
+def _candidates(volume: Volume) -> list[SshEndpointSlug | None]:
     """Return the endpoints nbkp may use for *volume*, ``None`` for a local one."""
     match volume:
         case RemoteVolume():
@@ -193,7 +194,7 @@ def _candidates(volume: Volume) -> list[str | None]:
             return [None]
 
 
-def _slugs(volume: Volume) -> list[str]:
+def _slugs(volume: Volume) -> list[SshEndpointSlug]:
     """Return every endpoint *volume* names, none for a local one."""
     match volume:
         case RemoteVolume():
@@ -203,17 +204,20 @@ def _slugs(volume: Volume) -> list[str]:
             return []
 
 
-def _user_of(endpoints: Mapping[str, SshEndpoint], slug: str | None) -> str | None:
+def _user_of(
+    endpoints: Mapping[SshEndpointSlug, SshEndpoint],
+    slug: SshEndpointSlug | None,
+) -> str | None:
     return endpoints[slug].user if slug is not None else None
 
 
 def _same_host(
-    endpoints: Mapping[str, SshEndpoint],
-    slugs: list[str],
-) -> tuple[str, ...]:
+    endpoints: Mapping[SshEndpointSlug, SshEndpoint],
+    slugs: list[SshEndpointSlug],
+) -> tuple[SshEndpointSlug, ...]:
     """Return *slugs*, and the other endpoints that connect to the same address."""
 
-    def address(slug: str) -> tuple[str, int, tuple[str, ...]]:
+    def address(slug: SshEndpointSlug) -> tuple[str, int, tuple[SshEndpointSlug, ...]]:
         # An address can be another host's behind another bastion.
         ep = endpoints[slug]
         return ep.host, ep.port, tuple(ep.proxy_jump_chain)
@@ -224,9 +228,9 @@ def _same_host(
 
 
 def _add_to_groups(
-    groups: list[tuple[str, ...]],
-    new: tuple[str, ...],
-) -> list[tuple[str, ...]]:
+    groups: list[tuple[SshEndpointSlug, ...]],
+    new: tuple[SshEndpointSlug, ...],
+) -> list[tuple[SshEndpointSlug, ...]]:
     """Return *groups* with *new*, merged into the ones it shares an endpoint with."""
     # The local machine has no endpoint, and is only the same as itself.
     same = [g for g in groups if set(g) & set(new) or g == new]

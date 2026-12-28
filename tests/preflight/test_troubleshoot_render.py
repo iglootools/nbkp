@@ -13,6 +13,7 @@ from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     Config,
     LocalVolume,
     LuksEncryptionConfig,
@@ -55,7 +56,7 @@ def _render(
     vol_statuses: dict[str, VolumeStatus],
     config: Config,
     ctx: TroubleshootContext | None = None,
-    ssh: dict[str, SshEndpointStatus] | None = None,
+    ssh: dict[SshEndpointSlug, SshEndpointStatus] | None = None,
 ) -> str:
     buf = StringIO()
     Console(file=buf, width=200, color_system=None).print(
@@ -198,13 +199,13 @@ def _warning_ssh_status() -> SshEndpointStatus:
 
 class TestWarnings:
     def test_warning_rendered_with_advice(self) -> None:
-        out = _render({}, Config(), ssh={"localhost": _warning_ssh_status()})
+        out = _render({}, Config(), ssh={LOCAL_HOST_SLUG: _warning_ssh_status()})
         assert "warning: udisks2 btrfs module not installed" in out
         assert "udisks2-btrfs" in out
         assert "No issues found" not in out
 
     def test_json_marks_warning_kind(self) -> None:
-        issues = collect_issues({"localhost": _warning_ssh_status()}, {}, {})
+        issues = collect_issues({LOCAL_HOST_SLUG: _warning_ssh_status()}, {}, {})
         data = troubleshoot_json(
             issues,
             TroubleshootContext(invocation=Invocation(), config=Config()),
