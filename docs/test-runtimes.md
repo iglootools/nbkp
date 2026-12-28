@@ -216,7 +216,6 @@ is about devices, and what it does not is about the missing systemd.
 | Workaround | Where | On `docker-systemd` | On `machine` |
 |---|---|---|---|
 | Run privileged, with the host's `/dev` | `docker_nosystemd/` | **needed**: without it, an unlocked device has no node | not needed |
-| Bind-mount the host's `/run/udev` | `docker_nosystemd/` | not needed: it runs its own udev | not needed |
 | Start dbus, udevd, polkitd and udisksd by hand, in order | `entrypoint.sh` | not needed | not needed |
 | Create 256 loop device nodes | `entrypoint.sh` | not needed, but [the local volumes container](guidelines/testing.md#the-local-volumes-container) beside it does | not needed |
 | Detach the loops of removed containers at startup | `entrypoint.sh` | not needed | not needed |

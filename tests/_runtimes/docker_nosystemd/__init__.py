@@ -99,10 +99,10 @@ def _storage_container_spec(authorized_key: str, luks_mapper: str) -> _Container
             "NBKP_LUKS_MAPPER_NAME": luks_mapper,
         },
         binds={
-            # So that udev probes the devices udisks mounts.
+            # In a /dev of its own, an unlocked device has no node. Not /run/udev, which
+            # each container's udev has to itself.
             # See "Parallel test execution" in docs/guidelines/testing.md.
             "/dev": ("/dev", "rw"),
-            "/run/udev": ("/run/udev", "rw"),
         },
         privileged=True,
     )
