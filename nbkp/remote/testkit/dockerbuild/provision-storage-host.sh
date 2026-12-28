@@ -109,9 +109,17 @@ plug_in() {
     [ -e "$image" ] || truncate -s "$2" "$image"
     device=$(losetup --noheadings --output NAME --associated "$image")
     echo "${device:-$(losetup --find --show "$image")}"
-    # Formatted while udev still probes it, the device gets no by-uuid link: udev misses
-    # the change (20 times in 80, and none in 80 with this).
     udevadm settle
+}
+
+# show_to_udev <device>...: have udev read what they were formatted with, one by one
+#
+# udev misses a change made while it handles the device, and never makes the by-uuid link.
+# Settling before formatting is not enough: under load, an event can still come after it (2
+# hosts in 86 had no link).
+show_to_udev() {
+    local device
+    for device in "$@"; do udevadm trigger --settle "$device"; done
 }
 
 # owned_by_testuser <device> <path>: the owner of a filesystem's root is stored in it
@@ -142,6 +150,7 @@ if ! cryptsetup isLuks "$encrypted"; then
         noauto,nofail,x-udisks-auth,user_subvol_rm_allowed
     owned_by_testuser "$cleartext" "$path"
     close_luks
+    show_to_udev "$encrypted"
     echo "$uuid" >/srv/luks-uuid
     echo 1 >/srv/luks-available
 fi
@@ -153,6 +162,7 @@ if [ ! -e /srv/unencrypted-uuid ]; then
     uuid=$(blkid -s UUID -o value "$plain")
     fstab_entry "UUID=$uuid" "$path" ext4 noauto,nofail,x-udisks-auth
     owned_by_testuser "$plain" "$path"
+    show_to_udev "$plain"
     echo "$uuid" >/srv/unencrypted-uuid
 fi
 
@@ -164,6 +174,7 @@ if [ ! -e /srv/multi-device-uuid ]; then
     uuid=$(blkid -s UUID -o value "$first")
     fstab_entry "UUID=$uuid" "$path" btrfs noauto,nofail,x-udisks-auth
     owned_by_testuser "$first" "$path"
+    show_to_udev "$first" "$second"
     echo "$uuid" >/srv/multi-device-uuid
 fi
 
