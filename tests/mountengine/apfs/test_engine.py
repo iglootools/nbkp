@@ -53,6 +53,15 @@ def test_unlocks_then_mounts() -> None:
     assert [c.stdin for c in mac.commands.calls if c.cmd == _UNLOCK] == ["secret"]
 
 
+def test_waits_for_macos_to_show_it_unlocked() -> None:
+    mac = _mac(_LOCKED, _LOCKED, _UNLOCKED, _MOUNTED)
+
+    result, _ = mount(_volume(), mac)
+
+    assert result.success, result
+    assert mac.changes() == [_UNLOCK, ["diskutil", "mount", "disk6s1"]]
+
+
 def test_unmounts_then_locks() -> None:
     mac = _mac(_MOUNTED, _LOCKED)
 

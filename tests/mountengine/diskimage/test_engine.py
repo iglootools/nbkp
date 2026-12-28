@@ -117,6 +117,22 @@ class TestMount:
         opened = mac.commands.commands_starting_with("diskutil", "image")
         assert opened == [_ATTACH]
 
+    def test_waits_for_macos_to_list_the_attached_image(self) -> None:
+        mac = _mac(_DETACHED, _DETACHED, _ATTACHED, _MOUNTED)
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.success, result
+        assert mac.changes() == [_ATTACH, _MOUNT]
+
+    def test_an_image_that_macos_never_lists_is_attached_once(self) -> None:
+        mac = _mac(_DETACHED)
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason == MountFailureKind.UNLOCK_FAILED
+        assert mac.changes() == [_ATTACH]
+
     def test_waits_for_macos_to_say_where_it_is_mounted(self) -> None:
         mac = _mac(_DETACHED, _ATTACHED, _ATTACHED, _ATTACHED, _MOUNTED)
 
@@ -680,6 +696,21 @@ class TestEncryptedVolumeInAnImage:
         [unlock] = [c for c in mac.commands.calls if c.cmd == _UNLOCK_PHOTOS]
         assert unlock.stdin == "the inner one"
         assert (attach.stdin == "the outer one") is (outer is not None)
+
+    def test_one_left_out_after_the_unlock_is_not_attached_again(self) -> None:
+        mac = _mac_with_two(
+            *(_DETACHED, _with_two(), _DETACHED, _with_two(), _with_two("photos")),
+            locked=[True, False],
+        )
+
+        result, _ = mount(self._volume(), mac)
+
+        assert result.success, result
+        assert mac.changes() == [
+            _ATTACH,
+            _UNLOCK_PHOTOS,
+            ["diskutil", "mount", "/dev/disk4s3"],
+        ]
 
     def test_a_wrong_passphrase_of_the_volume(self) -> None:
         mac = _mac_with_two(_DETACHED, _with_two(), locked=[True])
