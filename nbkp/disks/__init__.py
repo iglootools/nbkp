@@ -10,6 +10,8 @@ here, so importing ``nbkp.disks`` never loads Rich: display code imports
 """
 
 from nbkp.disks.check import DriveCheck, DriveCheckKind, check_failed, read_drive
+from nbkp.disks.create import creation_scripts, plan_creation
+from nbkp.disks.fix import fixable, not_fixable
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.plan import (
     PlanReason,
@@ -123,8 +125,10 @@ __all__ = [
     "check_failed",
     "cleartext_mapper_name",
     "container_device",
+    "creation_scripts",
     "device_fail_severity",
     "engine_of",
+    "fixable",
     "format_volume_name",
     "generate_polkit_rules",
     "managed_mount",
@@ -135,6 +139,8 @@ __all__ = [
     "mount_result_severity",
     "mount_volumes",
     "mounted_fail_severity",
+    "not_fixable",
+    "plan_creation",
     "plan_incomplete",
     "probe_mount_tools",
     "probe_volume_statuses",

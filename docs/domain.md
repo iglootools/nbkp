@@ -492,6 +492,8 @@ The same model drives the other commands, each acting on part of it:
 - `preflight`: availability
 - `hosts setup` / `setup-script`: what each host needs before nbkp can use it
 - `disks check` / `check-script`: whether each drive is what the config says
+- `disks create-script` / `detect` / `fix-script`: the drives themselves, made,
+  found and labelled as the config says
 - `disks mount` / `umount`: the mount lifecycle
 - `snapshots show` / `prune`: snapshot history
 - `sh`: compiles a config of rsync syncs into a standalone bash script

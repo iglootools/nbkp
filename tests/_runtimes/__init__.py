@@ -62,6 +62,7 @@ class Capability(StrEnum):
     REMOTE_INNER_PARTITIONS = (
         "encrypted disk images with partitions inside, on the storage host"
     )
+    THROWAWAY_DISKS = "blank disks to partition, on the storage host"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"

@@ -124,7 +124,12 @@ def _wait_for_endpoint(slug: str, port: int, key_pair: KeyPair) -> SshEndpoint:
 RUNTIME = Runtime(
     open_hosts=open_docker_systemd_hosts,
     provides=frozenset(
-        {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS, Capability.LOCAL_XFS},
+        {
+            Capability.STORAGE_HOST,
+            Capability.THROWAWAY_DISKS,
+            Capability.LOCAL_BTRFS,
+            Capability.LOCAL_XFS,
+        },
     ),
     provide_workers=provide_docker_workers,
 )

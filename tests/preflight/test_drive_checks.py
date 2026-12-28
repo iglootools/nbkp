@@ -8,6 +8,7 @@ import pytest
 from nbkp.config import (
     DriveConfig,
     LocalVolume,
+    LuksEncryptionConfig,
     UdisksMountConfig,
 )
 from nbkp.disks import MountToolCapabilities
@@ -135,3 +136,12 @@ def test_a_host_without_lsblk_says_so_once() -> None:
 
     assert VolumeErrorKind.DRIVE_UNREADABLE not in errors
     assert not any(command[:2] == ["lsblk", "--json"] for command in run.commands)
+
+
+def test_a_drive_that_is_not_set_up_is_skipped() -> None:
+    mount = UdisksMountConfig(
+        encryption=LuksEncryptionConfig(passphrase_id="p"),
+        drive=DriveConfig(disk=_DISK),
+    )
+
+    assert _errors(_host(), mount) == [VolumeErrorKind.DRIVE_NOT_SET_UP]

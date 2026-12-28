@@ -15,7 +15,8 @@ mapper="${NBKP_MAPPER:-nbkp-provision}"
 passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
 packages=(
-    btrfs-progs cryptsetup e2fsprogs git polkitd rsync udisks2 udisks2-btrfs xfsprogs
+    btrfs-progs cryptsetup e2fsprogs exfatprogs gdisk git polkitd rsync udisks2
+    udisks2-btrfs xfsprogs
 )
 # NBKP_SERVICES=no where nothing backs up a database, or uses rclone.
 [ "${NBKP_SERVICES:-yes}" = yes ] && packages+=(mariadb-server postgresql rclone sqlite3)
@@ -58,8 +59,10 @@ chmod 600 /home/testuser/.ssh/authorized_keys
 # What the ZFS suite runs as root to create its pool. nbkp itself never calls sudo.
 echo "testuser ALL=(root) NOPASSWD: /usr/sbin/zpool, /usr/sbin/zfs, /usr/bin/chown, /usr/bin/chmod" \
     >/etc/sudoers.d/nbkp-zfs-tests
-# The drive a test pulls out. Whoever provisions the machine copies the script there.
-echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh" >/etc/sudoers.d/nbkp-breakable-volume
+# The drives that tests create and pull out. Whoever provisions the machine copies the
+# scripts there.
+echo "testuser ALL=(root) NOPASSWD: /breakable-volume.sh, /throwaway-disk.sh" \
+    >/etc/sudoers.d/nbkp-breakable-volume
 grep -q backup-server /etc/hosts || echo "127.0.0.1 backup-server" >>/etc/hosts
 
 # udisks reads whether this file exists when it starts, to unlock VeraCrypt volumes.

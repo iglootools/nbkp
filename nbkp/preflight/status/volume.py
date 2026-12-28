@@ -39,6 +39,8 @@ class VolumeErrorKind(enum.StrEnum):
     SENTINEL_UNREADABLE = enum.auto()
 
     DEVICE_NOT_PRESENT = enum.auto()
+    # Its config has no UUID to find the drive by yet
+    DRIVE_NOT_SET_UP = enum.auto()
     # Its drive, or the disk that the config names, is not what the config says
     DRIVE_MISMATCH = enum.auto()
     # What is on the host's drives could not be read, so nothing was compared
@@ -74,6 +76,7 @@ INACTIVE_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(
     {
         VolumeErrorKind.SENTINEL_NOT_FOUND,
         VolumeErrorKind.DEVICE_NOT_PRESENT,
+        VolumeErrorKind.DRIVE_NOT_SET_UP,
         VolumeErrorKind.IMAGE_NOT_FOUND,
         VolumeErrorKind.VOLUME_NOT_MOUNTED,
         VolumeErrorKind.SSH_ENDPOINT_INACTIVE,
@@ -253,6 +256,8 @@ def _mount_lifecycle_failure_error(
     VOLUME_NOT_MOUNTED / SENTINEL_NOT_FOUND.
     """
     match mount_caps.mount_failure_reason:
+        case MountFailureKind.DRIVE_NOT_SET_UP:
+            return VolumeErrorKind.DRIVE_NOT_SET_UP
         case MountFailureKind.NOT_AUTHORIZED:
             return VolumeErrorKind.POLKIT_RULES_MISSING
         case MountFailureKind.PASSPHRASE_ID_MISSING:

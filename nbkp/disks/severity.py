@@ -80,6 +80,7 @@ def mounted_fail_severity(
 _INACTIVE_MOUNT_REASONS: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.DEVICE_NOT_PRESENT,
+        MountFailureKind.DRIVE_NOT_SET_UP,
         MountFailureKind.UNREACHABLE,
     },
 )

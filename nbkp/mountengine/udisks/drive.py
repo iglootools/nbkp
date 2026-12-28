@@ -8,6 +8,7 @@ drive, is reported as not checked, never as right.
 
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from nbkp.config import (
@@ -54,6 +55,36 @@ MIB = 1024 * 1024
 
 SIZE_TOLERANCE = 4 * MIB
 """How far a size can be from the one in the config: LVM rounds up to this."""
+
+UNFINISHED = "nbkp-unfinished"
+"""The name of a partition until the script of ``disks create-script`` is done."""
+
+
+@dataclass(frozen=True)
+class FoundDrives:
+    """What :func:`find_drive` found."""
+
+    attached: bool
+    """Whether the disk that the config names is there, or a drive that fits."""
+    devices: tuple[BlockDevice, ...] = ()
+    """The ones that could be the volume. One, unless the config fits several."""
+    contents: tuple[BlockDevice, ...] = ()
+    """What the disk holds, which can be something else."""
+
+
+@dataclass(frozen=True)
+class DiskState:
+    """What there is where a drive is to be."""
+
+    exists: bool
+    """Whether the drive is there, on this disk or on another."""
+    attached: bool
+    """Whether the disk is."""
+    contents: tuple[BlockDevice, ...] = ()
+    """What the disk holds that is recognized. It can hold more."""
+    unfinished: bool = False
+    """Whether creating the drive was stopped halfway. It then has its UUID already."""
+
 
 type _Lineage = tuple[BlockDevice, ...]
 """A device, after those that hold it: the disk is first."""
@@ -117,6 +148,92 @@ def _check_image(
         attached,
         *_compare(mount, devices, [holders[0], *others], None, probe),
     )
+
+
+def find_drive(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> FoundDrives:
+    """
+    Look for the drive of *volume* by what the config says of it, without its UUID.
+
+    By its disk when that is attached, and by its labels otherwise, or when the disk
+    holds several that fit. Raises :class:`DeviceProbeError` when a probe fails.
+    """
+    drive = mount.drive or DriveConfig()
+    devices, disk, _ = _read_drives(volume, drive, resolved_endpoints, run)
+    on_disk = [d for d in devices if disk is not None and d[0].path == disk]
+    fitting = [d for d in on_disk or devices if _could_hold(d, mount)]
+    labelled = [d for d in fitting if _has_labels(d, drive)]
+    found = (
+        fitting
+        if on_disk and len(fitting) == 1
+        else labelled or (fitting if on_disk else [])
+    )
+    return FoundDrives(
+        attached=bool(on_disk or found),
+        # The devices of one filesystem, such as a btrfs one, count once.
+        devices=tuple({d[-1].uuid: d[-1] for d in found}.values()),
+        contents=_contents(d[-1] for d in on_disk),
+    )
+
+
+def read_disk(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> DiskState:
+    """
+    Return whether the drive of *volume* exists, and what its disk holds otherwise.
+
+    Raises :class:`DeviceProbeError` when a probe fails.
+    """
+    drive = mount.drive or DriveConfig()
+    devices, disk, _ = _read_drives(volume, drive, resolved_endpoints, run)
+    on_disk = [d for d in devices if disk is not None and d[0].path == disk]
+    return DiskState(
+        exists=any(_is_holder(d[-1], mount) for d in devices),
+        attached=bool(on_disk),
+        contents=_contents(d[-1] for d in on_disk),
+        unfinished=any(d[-1].partition_label == UNFINISHED for d in on_disk),
+    )
+
+
+def _could_hold(lineage: _Lineage, mount: UdisksMountConfig) -> bool:
+    """Return whether the last device of *lineage* is of the kind to look for."""
+    device = lineage[-1]
+    if mount.encryption is not None:
+        return device.filesystem == LUKS
+    expected = mount.drive.filesystem if mount.drive is not None else None
+    return (
+        device.filesystem not in {None, LUKS, "LVM2_member", "swap"}
+        # What an encrypted volume holds is not to be found by itself.
+        and all(held.filesystem != LUKS for held in lineage)
+        and expected in {None, device.filesystem}
+    )
+
+
+def _has_labels(lineage: _Lineage, drive: DriveConfig) -> bool:
+    """Return whether the drive has each label that shows, and the config gives one."""
+    device = lineage[-1]
+    partition = next((d.partition_label for d in lineage if d.type == "part"), None)
+    pairs = [
+        (drive.partition_label, partition),
+        (drive.encryption_label, device.label),
+        # That of an encrypted volume is inside.
+        *(
+            [(drive.filesystem_label, device.label)]
+            if device.filesystem != LUKS
+            else []
+        ),
+    ]
+    given = [(expected, label) for expected, label in pairs if expected is not None]
+    return bool(given) and all(expected == label for expected, label in given)
 
 
 def _contents(devices: Iterable[BlockDevice]) -> tuple[BlockDevice, ...]:

@@ -65,6 +65,12 @@ def _unchecked(check: DriveCheck) -> str:
             return ""
         case DriveCheckKind.NOT_ATTACHED:
             return "it is not attached"
+        case DriveCheckKind.NOT_SET_UP:
+            return (
+                "it has no device-uuid yet. `nbkp disks detect` finds the one of a"
+                " drive that is formatted, and `nbkp disks create-script` is for a new"
+                " one"
+            )
         case _:
             kind = ProbeProblemKind(check.kind)
             return describe_problem(ProbeProblem(kind, check.detail or ""))

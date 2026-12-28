@@ -302,6 +302,16 @@ unlocked by hand. What this protects against, and what it doesn't:
     without nbkp.
   - `preflight` makes the same checks before each run, and a drive that is not
     the one described is an error.
+- **Setup of the drives**, with a script to read and run, as it takes root:
+  - `disks create-script` partitions, encrypts and formats a new drive as the
+    config describes it: one or several volumes, with LUKS, VeraCrypt or
+    neither, and with LVM or partitions inside the encryption. It refuses a disk
+    that is not blank unless told otherwise.
+  - `disks fix-script` corrects the labels.
+  - `disks detect` finds the UUID of an existing drive, and can add it to the
+    config.
+- **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
+  management
 - **Setup of each Linux host**: `hosts setup` works out what each host needs
   from the config, and shows the steps: the packages to install, for the volumes
   and for the syncs, and the configuration.

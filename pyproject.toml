@@ -36,6 +36,8 @@ dependencies = [
   "tenacity>=9.2.1,<10.0",
   # Copies a script to the clipboard, for the --clipboard of each `-script` command.
   "pyperclip>=1.11.0,<2.0",
+  # Adds a UUID to disks.yaml, for `disks detect --write`, and keeps its comments.
+  "ruamel-yaml>=0.18,<1.0",
 ]
 dynamic = ["version"]
 
@@ -348,7 +350,7 @@ layers = [
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.clipboard | nbkp.shelltemplate",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.clipboard | nbkp.shelltemplate | nbkp.yamledit",
   "nbkp.config",
 ]
 ignore_imports = [

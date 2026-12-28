@@ -1,13 +1,16 @@
 """
 Integration tests: LVM logical volumes in a disk image, encrypted or not.
 
-The images are made with the storage host, as only root can create logical volumes. One
-of the two volumes is a thin one, whose pool LVM shows as several devices.
+The encrypted ones are made with ``disks create-script``. The one without encryption is
+made with the storage host, and one of its two volumes is a thin one, whose pool LVM
+shows as several devices.
 """
 
 import uuid
 from collections.abc import Generator
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from typing import cast
 
 import pytest
 
@@ -35,7 +38,16 @@ from nbkp.mountengine.udisks.commands import (
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
 from nbkp.remote.resolution import resolve_all_endpoints
 from tests._runtimes import Capability
-from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures.drives import assert_all_match
+from tests._storage_fixtures.layouts import (
+    LUKS,
+    PASSPHRASE,
+    VERACRYPT,
+    Mounts,
+    created_image,
+    image_path,
+)
 
 pytestmark = pytest.mark.needs(Capability.REMOTE_LVM)
 
@@ -44,24 +56,58 @@ _UUID = "6c766d00-0000-4000-8000-000000000001"
 
 @dataclass(frozen=True)
 class _Kind:
-    """One of the images of set-up-lvm.sh."""
+    """An image with two logical volumes."""
 
     name: str
     encryption: LuksEncryptionConfig | VeraCryptEncryptionConfig | None = None
     device_uuid: str | None = None
+    partition_uuid: str | None = None
 
-    @property
-    def image(self) -> str:
-        return f"/srv/lvm-{self.name}.img"
+    def image(self, endpoint: SshEndpoint) -> str:
+        """Return where the image is, which throwaway-disk.sh or set-up-lvm.sh made."""
+        return (
+            image_path(endpoint, f"lvm-{self.name}")
+            if self.encryption is not None
+            else "/srv/lvm-plain.img"
+        )
 
     @property
     def group(self) -> str:
         return f"nbkp-test_{self.name}"
 
 
-_LUKS = _Kind("luks", LuksEncryptionConfig(passphrase_id="lvm"), _UUID)
-_VERACRYPT = _Kind("veracrypt", VeraCryptEncryptionConfig(passphrase_id="lvm"))
+_LUKS = _Kind("luks", LUKS, device_uuid=_UUID)
+_VERACRYPT = _Kind("veracrypt", VERACRYPT, partition_uuid=str(uuid.uuid4()))
 _PLAIN = _Kind("plain")
+
+
+def _mounts(kind: _Kind) -> Mounts:
+    """Return what to create in the image of *kind*."""
+    outer = {
+        "device_uuid": kind.device_uuid,
+        "partition_uuid": kind.partition_uuid,
+        "encryption": kind.encryption,
+    }
+    return {
+        name: {
+            **outer,
+            "logical_volume": f"{kind.group}/{name}",
+            "drive": {"filesystem": "ext4", **size},
+        }
+        # LVM and udisks each write the first name in their own way in what they derive.
+        for name, size in (("my-docs", {"size": "50MiB"}), ("photos", {}))
+    }
+
+
+def _created(endpoint: SshEndpoint, kind: _Kind) -> AbstractContextManager[str]:
+    return created_image(endpoint, f"lvm-{kind.name}", _mounts(kind))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _luks_image(storage_endpoint: SshEndpoint) -> Generator[None]:
+    with _created(storage_endpoint, _LUKS):
+        yield
+
 
 type _State = tuple[bool | None, bool | None, bool | None]
 
@@ -80,7 +126,7 @@ def _states(config: Config) -> tuple[_State, _State]:
 
 
 def _passphrase(_id: str) -> str:
-    return LUKS_PASSPHRASE
+    return PASSPHRASE
 
 
 def _config(
@@ -89,6 +135,7 @@ def _config(
     umount: UmountPolicy = UmountPolicy.RESTORE,
     kind: _Kind = _LUKS,
 ) -> Config:
+    image = kind.image(endpoint)
     return Config(
         ssh_endpoints={endpoint.slug: endpoint},
         volumes={
@@ -97,7 +144,8 @@ def _config(
                 ssh_endpoint=endpoint.slug,
                 mount=UdisksMountConfig(
                     device_uuid=kind.device_uuid,
-                    image=kind.image,
+                    partition_uuid=kind.partition_uuid,
+                    image=image,
                     encryption=kind.encryption,
                     logical_volume=f"{kind.group}/{name}",
                     umount=umount,
@@ -133,6 +181,7 @@ def _back_up(endpoint: SshEndpoint, config: Config) -> list[UmountResult]:
         assert len(paths) == len(config.volumes)
         for path in paths:
             ssh_exec(endpoint, f"echo kept > '{path}/file' && cat '{path}/file'")
+        assert_all_match(endpoint, config)
     for end in ends:
         assert end.success, umount_failure_detail(end)
     return ends
@@ -153,10 +202,12 @@ def config(
     storage_endpoint: SshEndpoint,
     request: pytest.FixtureRequest,
 ) -> Generator[Config]:
-    config = _config(storage_endpoint, kind=request.param)
-    yield config
-    umount_volumes(config, resolve_all_endpoints(config))
-    assert set(_state(config).values()) == {_states(config)[0]}
+    kind = cast("_Kind", request.param)
+    config = _config(storage_endpoint, kind=kind)
+    with _created(storage_endpoint, kind) if kind is _VERACRYPT else nullcontext():
+        yield config
+        umount_volumes(config, resolve_all_endpoints(config))
+        assert set(_state(config).values()) == {_states(config)[0]}
 
 
 def test_both_volumes_are_mounted_and_all_is_left_closed(
@@ -217,11 +268,17 @@ def test_an_inactive_volume_is_activated(storage_endpoint: SshEndpoint) -> None:
     config = _config(storage_endpoint)
     ssh_run(
         storage_endpoint,
-        ["udisksctl", "loop-setup", "--file", _LUKS.image, "--no-user-interaction"],
+        [
+            "udisksctl",
+            "loop-setup",
+            "--file",
+            _LUKS.image(storage_endpoint),
+            "--no-user-interaction",
+        ],
     )
     ssh_exec(
         storage_endpoint,
-        f"udevadm settle && printf {LUKS_PASSPHRASE} | udisksctl unlock"
+        f"udevadm settle && printf '{PASSPHRASE}' | udisksctl unlock"
         f" -b /dev/disk/by-uuid/{_UUID} --key-file /dev/stdin --no-user-interaction",
     )
     ssh_run(storage_endpoint, build_enable_lvm_command())

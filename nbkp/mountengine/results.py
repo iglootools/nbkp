@@ -24,6 +24,8 @@ class MountFailureKind(enum.StrEnum):
     """
 
     DEVICE_NOT_PRESENT = enum.auto()
+    DRIVE_NOT_SET_UP = enum.auto()
+    """The config has no UUID to find the drive by yet."""
     ATTACH_FAILED = enum.auto()
     """The disk image could not be given a device."""
     IMAGE_MISMATCH = enum.auto()

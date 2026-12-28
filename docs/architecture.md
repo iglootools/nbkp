@@ -144,6 +144,7 @@ graph TD
     sync["sync/"]
     syncengine["syncengine/"]
     theme["theme/"]
+    yamledit["yamledit"]
 
     backup --> cliwiring
     backup --> config
@@ -208,6 +209,7 @@ graph TD
     disks --> remote
     disks --> runlock
     disks --> theme
+    disks --> yamledit
     hosts --> cliwiring
     hosts --> config
     hosts --> mountengine

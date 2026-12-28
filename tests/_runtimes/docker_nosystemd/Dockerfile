@@ -29,6 +29,8 @@ RUN apt-get update && \
     sudo \
     e2fsprogs \
     fdisk \
+    gdisk \
+    exfatprogs \
     udisks2 \
     udisks2-btrfs \
     polkitd \
@@ -49,11 +51,12 @@ COPY tests/_runtimes/docker_nosystemd/setup-luks.sh /setup-luks.sh
 COPY tests/_runtimes/docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
 COPY tests/_runtimes/shared/breakable-volume.sh /breakable-volume.sh
 COPY nbkp/remote/testkit/dockerbuild/own-device.sh /own-device.sh
+COPY nbkp/remote/testkit/dockerbuild/throwaway-disk.sh /throwaway-disk.sh
 COPY nbkp/remote/testkit/dockerbuild/56-own-devices.rules /etc/udev/rules.d/
 RUN chmod +x /entrypoint.sh /setup-luks.sh /wait-for-udisks.sh /breakable-volume.sh \
-      /own-device.sh && \
+      /own-device.sh /throwaway-disk.sh && \
     printf '%s\n' \
-      'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh' \
+      'testuser ALL=(root) NOPASSWD: /setup-luks.sh, /breakable-volume.sh, /throwaway-disk.sh' \
       > /etc/sudoers.d/nbkp-setup && \
     chmod 440 /etc/sudoers.d/nbkp-setup
 

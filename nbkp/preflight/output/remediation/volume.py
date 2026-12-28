@@ -7,6 +7,8 @@ Sentinels, devices, fstab, unlocking, mounting and polkit rules.
 import shlex
 from typing import assert_never
 
+from rich.console import RenderableType
+
 from nbkp.config import (
     LOCAL_HOST_SLUG,
     ApfsMountConfig,
@@ -29,12 +31,13 @@ from nbkp.disks import (
     build_attach_command,
     build_detach_command,
     build_open_options,
+    fixable,
+    not_fixable,
 )
 from nbkp.disks.output import format_field_check
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
-from nbkp.mountengine.comparison import CheckOutcome
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -84,8 +87,10 @@ def format_volume_error_fix(
             return _mounted_elsewhere_fix(vol_status, ctx)
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
             return _device_not_present_fix(vol.mount)
+        case VolumeErrorKind.DRIVE_NOT_SET_UP:
+            return _drive_not_set_up_fix(vol_status, ctx)
         case VolumeErrorKind.DRIVE_MISMATCH:
-            return _drive_mismatch_fix(vol_status)
+            return _drive_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.DRIVE_UNREADABLE:
             return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
@@ -116,15 +121,44 @@ def format_volume_error_fix(
             return [format_line(FIX, "Fix the SSH endpoint errors reported above.")]
 
 
-def _drive_mismatch_fix(vol_status: VolumeStatus) -> Lines:
+def _drive_mismatch_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
     check = _drive_of(vol_status)
     if check is None:
         return []
+    labels, others = fixable(check), not_fixable(check)
     return [
+        *(format_field_check(field) for field in (*labels, *others)),
         *(
-            format_field_check(field)
-            for field in check.fields
-            if field.outcome is CheckOutcome.MISMATCH
+            [
+                format_line(FIX, "If the config is right, give the drive its labels:"),
+                format_command(
+                    ctx.invocation.command(
+                        "disks",
+                        "fix-script",
+                        "-v",
+                        vol_status.slug,
+                    ),
+                    STEP,
+                ),
+            ]
+            if labels
+            else []
+        ),
+        *(
+            [
+                format_line(FIX, "If its disk is new, create the drive on it:"),
+                format_command(
+                    ctx.invocation.command(
+                        "disks",
+                        "create-script",
+                        "-v",
+                        vol_status.slug,
+                    ),
+                    STEP,
+                ),
+            ]
+            if any(field.contents == () for field in others)
+            else []
         ),
         format_line(
             FIX,
@@ -178,6 +212,21 @@ def _device_not_present_fix(mount: MountConfig | None) -> Lines:
             return [format_line(FIX, "Plug in the drive.")]
         case _:
             assert_never(mount)
+
+
+def _drive_not_set_up_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
+    def command(name: str) -> RenderableType:
+        return format_command(
+            ctx.invocation.command("disks", name, "-v", vol_status.slug),
+            STEP,
+        )
+
+    return [
+        format_line(FIX, "If the drive is formatted already, find its UUID with:"),
+        command("detect"),
+        format_line(FIX, "For a new drive, choose a device-uuid with `uuidgen`, then:"),
+        command("create-script"),
+    ]
 
 
 def _image_not_found_fix(mount: MountConfig | None) -> Lines:

@@ -16,6 +16,7 @@ Some features are still experimental: before choosing one, look up its level in
 - [Quick Start](#quick-start)
 - [Commands](#commands)
   - [Scheduled runs](#scheduled-runs)
+  - [What needs root](#what-needs-root)
 - [Config](#config)
   - [Two files](#two-files)
   - [Config File Location](#config-file-location)
@@ -39,6 +40,9 @@ Some features are still experimental: before choosing one, look up its level in
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Check the drives](#check-the-drives)
+  - [Create the drives](#create-the-drives)
+  - [Find the UUID of a drive](#find-the-uuid-of-a-drive)
+  - [Fix the labels of a drive](#fix-the-labels-of-a-drive)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
   - [Disk images](#disk-images)
@@ -176,6 +180,22 @@ run picks up the work. It prints
 - **A generated script** shares the same lock where `flock` is installed.
 
 See [The Run Lock](./internals.md#the-run-lock).
+
+### What needs root
+
+nbkp never runs as root, and never calls `sudo`. What takes root is setup that
+you do once, with a script that nbkp writes and you read, then run:
+
+| What | Root | Why |
+|---|---|---|
+| The script of [`hosts setup-script`](#set-up-a-host-with-a-script) | Yes | It installs packages, and lets the backup user mount the drives |
+| The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks |
+| The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
+| The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
+| `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
+
+Each script that needs root stops at once without it, before it changes
+anything.
 
 ## Config
 
@@ -1030,6 +1050,109 @@ nbkp disks check-script | ssh nas sh
 
 With sudo, the script reads the drives themselves rather than what the system
 remembers of them.
+
+### Create the drives
+
+`disks create-script` partitions, encrypts and formats the new drives that
+`disks.yaml` describes. It never does it itself: it
+[takes root](#what-needs-root), and **erases the disks**, so it writes a script
+for you to read and run.
+
+```bash
+nbkp disks create-script              # prints the script, and what it would do
+nbkp disks create-script --copy       # copies it to each host, and prints how to run it
+nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
+```
+
+It takes the `disk` and the `filesystem` under `drive`, and a UUID that you
+choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the `partition-uuid`
+for an exFAT drive without encryption, as exFAT has no full UUID.
+
+- **It makes the drive that `disks.yaml` describes,** on the `disk` that it
+  names, with its UUID, its labels and its filesystem. These are what nbkp
+  [checks](#check-the-drives) before each backup from then on.
+- **It makes one partition for each volume,** encrypted with LUKS, with
+  VeraCrypt or not at all, with btrfs, ext4, xfs or exFAT. Volumes that name the
+  same encrypted one share its partition, as
+  [logical volumes](#logical-volumes-lvm) or as
+  [partitions inside it](#partitions-inside-an-encrypted-volume).
+- **The script is safe to run again.** It leaves alone a drive that is there
+  already, so you can add one to `disks.yaml` and run it again. A drive that it
+  was stopped in the middle of, by you or by a power cut, is started over.
+- **It refuses a disk that is not blank,** or in use. To erase one that holds
+  something, name all its volumes: `--destroy-data seagate8tb`.
+- **The script asks again, for each disk,** and for the passphrase, which nbkp
+  never sees.
+
+The host needs the tools of `nbkp hosts setup-script --with-drive-tools` and,
+for a VeraCrypt volume,
+[VeraCrypt itself](https://veracrypt.io).
+
+#### Several volumes on a disk
+
+Give each volume the same `disk`, and a `size` to all but one, which takes the
+rest:
+
+```yaml
+volumes:
+  photos:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 4c1b3f0e-6f0f-4a53-9a83-0d5a7a5f1c11
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        filesystem: ext4
+        size: 500GiB
+  documents:
+    type: remote
+    ssh-endpoint: nas
+    mount:
+      engine: udisks
+      device-uuid: 9d0a6c52-1c39-4b0e-8f5c-5b2f5e0f7a22
+      encryption:
+        type: luks
+        passphrase-id: documents
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Expansion_NAA1234-0:0
+        filesystem: btrfs
+```
+
+The script makes all the volumes of a disk at once. It does not add one to a
+disk that holds others already: create that one yourself, and let `disks check`
+check it.
+
+### Find the UUID of a drive
+
+For a drive that exists already, leave its UUID out and describe how to
+recognize it, with its `disk` or its labels. `disks detect` then finds it:
+
+```bash
+nbkp disks detect          # shows the UUIDs that it found
+nbkp disks detect --write  # adds them to disks.yaml
+```
+
+It never changes a drive, and keeps the rest of the file, comments included, as
+it is. Until then, the volume counts as not set up, and its syncs are skipped.
+
+### Fix the labels of a drive
+
+`disks fix-script` gives a drive the labels that `disks.yaml` says it has, with
+a script as well. It touches no data, and keeps a copy of each partition table
+and LUKS header that it changes:
+
+```bash
+nbkp disks fix-script         # prints the script, and what it would change
+nbkp disks fix-script --copy  # copies it to each host, and prints how to run it
+```
+
+The script is safe to run again: it only changes the labels that differ.
+
+Run it as root, with `sudo`: it writes to the partition table and to the
+headers. Mount an encrypted drive first, as the label of its filesystem is
+inside. Anything else that differs is not a label: either the config or the
+drive is the wrong one, and only you can tell which.
 
 ### Mount-point models: fstab × crypttab
 

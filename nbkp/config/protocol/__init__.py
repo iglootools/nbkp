@@ -62,6 +62,8 @@ from nbkp.config.protocol.volume import (
     container_location,
     image_location,
     image_of,
+    is_full_uuid,
+    is_partition_uuid,
     join_subdir,
     resolve_endpoint_path,
 )
@@ -118,6 +120,8 @@ __all__ = [
     "container_location",
     "image_location",
     "image_of",
+    "is_full_uuid",
+    "is_partition_uuid",
     "join_subdir",
     "passphrase_env_var",
     "resolve_endpoint_path",

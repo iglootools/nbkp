@@ -1,5 +1,6 @@
 """The config models of a local or remote volume, its mount and encryption."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
@@ -31,6 +32,14 @@ class LuksEncryptionConfig(ConfigModel):
         ...,
         min_length=1,
         description="Credential lookup key for the passphrase",
+    )
+    weak_key_derivation: bool = Field(
+        default=False,
+        description=(
+            "Make ``nbkp disks create-script`` encrypt the drive so that it unlocks at"
+            " once, which also makes its passphrase far easier to guess. For tests,"
+            " not for drives that hold anything of value."
+        ),
     )
 
 
@@ -77,6 +86,16 @@ _UUID_PATTERN = (
 
 # A UUID on a GPT disk, and the disk's id and the partition's number on an MBR one.
 _PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
+
+
+def is_full_uuid(value: str) -> bool:
+    """Return whether *value* can be a ``device-uuid``, unlike a short FAT id."""
+    return re.match(_UUID_PATTERN, value) is not None
+
+
+def is_partition_uuid(value: str) -> bool:
+    """Return whether *value* can be a ``partition-uuid``."""
+    return re.match(_PARTITION_UUID_PATTERN, value) is not None
 
 
 # As LVM allows them.
@@ -166,6 +185,8 @@ class DriveConfig(ConfigModel):
         description=(
             "Size of what holds this volume alone, such as ``500GiB``: its partition,"
             " its logical volume, or its partition in the encrypted volume."
+            " ``nbkp disks create-script`` gives it the rest of the disk without one,"
+            " so of the volumes that share a disk, only one can leave it out."
         ),
     )
 
@@ -176,6 +197,18 @@ class DriveConfig(ConfigModel):
             return None
         factors = {"MiB": 1, "GiB": 1024, "TiB": 1024 * 1024}
         return int(self.size[:-3]) * factors[self.size[-3:]]
+
+    @property
+    def locates(self) -> bool:
+        """Return whether it says enough to look for a drive whose UUID is unknown."""
+        return any(
+            (
+                self.disk,
+                self.partition_label,
+                self.encryption_label,
+                self.filesystem_label,
+            ),
+        )
 
 
 class UdisksMountConfig(BaseMountConfig):
@@ -196,8 +229,9 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
-            " Required, except for VeraCrypt volumes, exFAT, and LVM in a disk image"
-            " without encryption, which have none."
+            " VeraCrypt volumes, exFAT, and LVM in a disk image without encryption have"
+            " none. It can be left out until the drive is set up, when `drive` says"
+            " which one it is: `nbkp disks detect` then finds it."
         ),
     )
     partition_uuid: str | None = Field(
@@ -291,6 +325,10 @@ class UdisksMountConfig(BaseMountConfig):
                 image=None,
             ):
                 pass
+            case UdisksMountConfig(device_uuid=None, partition_uuid=None):
+                # Without one, the drive is still to be set up or detected.
+                if self.drive is None or not self.drive.locates:
+                    raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(device_uuid=None):
                 raise config_error(ConfigValidationErrorKind.DEVICE_UUID_REQUIRED)
             case UdisksMountConfig(partition_uuid=str()):
@@ -322,6 +360,11 @@ class UdisksMountConfig(BaseMountConfig):
         ):
             raise config_error(ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED)
         return self
+
+    @property
+    def is_set_up(self) -> bool:
+        """Return whether the config says what to find the volume by."""
+        return any((self.device_uuid, self.partition_uuid, self.image))
 
     @property
     def inner_volume(self) -> str | None:

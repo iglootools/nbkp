@@ -31,7 +31,13 @@ from platformdirs import site_config_dir, user_config_dir
 
 from nbkp.clipboard import ClipboardFn, copy_to_clipboard
 from nbkp.cliwiring.credentials import prompt_credential
-from nbkp.config import Config, ConfigDirFn, SyncsFile, load_config
+from nbkp.config import (
+    Config,
+    ConfigDirFn,
+    SyncsFile,
+    find_config_dir,
+    load_config,
+)
 from nbkp.credentials import CommandFn, PromptFn, run_captured
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
@@ -97,6 +103,16 @@ class Runtime:
     def ssh_config_path(self) -> Path:
         """Return the OpenSSH client config under this runtime's home."""
         return self.home() / ".ssh" / "config"
+
+    def find_config_dir(self, config_dir: str | Path | None) -> Path:
+        """Return the directory that :meth:`load_config` reads."""
+        return find_config_dir(
+            config_dir,
+            self.environ,
+            home=self.home(),
+            user_dir=self.user_config_dir,
+            site_dir=self.site_config_dir,
+        )
 
     def load_config(
         self,

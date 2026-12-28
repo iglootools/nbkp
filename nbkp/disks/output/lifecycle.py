@@ -32,6 +32,8 @@ from nbkp.theme import dry_run_labeled, severity_icon, severity_style, severity_
 # stderr, an exception message — would lose it.
 type MountStatusLabel = str | Text
 
+_NOT_SET_UP = "drive not set up yet: its config has no device-uuid"
+
 
 def mount_state_icon(
     *,
@@ -249,6 +251,8 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
             uuid = failure.device_uuid or failure.partition_uuid
             return f"device not plugged in (UUID: {uuid})"
+        case MountFailureKind.DRIVE_NOT_SET_UP, _:
+            return _NOT_SET_UP
         case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
             uuid = failure.device_uuid or failure.partition_uuid
             held = _image_volumes(failure)
@@ -488,6 +492,8 @@ def format_plan_line(plan: VolumePlan, name: str) -> Text:
 def plan_reason_text(reason: PlanReason) -> str:
     """Return the phrase for why a plan holds no (further) action."""
     match reason.kind:
+        case PlanReasonKind.DRIVE_NOT_SET_UP:
+            return _NOT_SET_UP
         case PlanReasonKind.DEVICE_NOT_PRESENT:
             return "device not plugged in"
         case PlanReasonKind.IMAGE_NOT_FOUND:

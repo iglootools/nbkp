@@ -1,0 +1,204 @@
+"""Render what ``disks create-script`` would do, as text and JSON."""
+
+from dataclasses import asdict
+from uuid import uuid4
+
+from rich.text import Text
+
+from nbkp.config import UdisksMountConfig, VeraCryptEncryptionConfig, Volume
+from nbkp.disks.create import CREATABLE, Creation, CreationKind
+from nbkp.disks.output.check import describe_contents, describe_problem
+from nbkp.disks.probing import ProbeProblem
+from nbkp.mountengine.udisks.device import LogicalVolumeDevice
+from nbkp.mountengine.udisks.drive_layout import (
+    FORMATS,
+    CreationProblem,
+    CreationProblemKind,
+    is_quick_to_guess,
+)
+from nbkp.policy import Severity
+from nbkp.theme import severity_style, severity_symbol
+
+
+def format_creation(creation: Creation, volume: Volume, name: str) -> Text:
+    """Return the lines for one *volume*: its *name*, then what would be done."""
+    mount = volume.mount
+    assert isinstance(mount, UdisksMountConfig)  # noqa: S101 -- what is planned
+    severity = _SEVERITY[creation.kind]
+    lines = [
+        Text(name, "bold"),
+        Text.assemble(
+            "  ",
+            (severity_symbol(severity), severity_style(severity)),
+            f" {_summary(creation, mount)}",
+        ),
+    ]
+    if creation.kind in CREATABLE:
+        lines += [Text(f"    {step}") for step in _steps(mount)]
+        if is_quick_to_guess(mount):
+            style = severity_style(Severity.WARNING)
+            lines.append(Text(f"    {_WEAK}", style))
+    return Text("\n").join(lines)
+
+
+def creation_json(creation: Creation) -> dict[str, object]:
+    """Return the ``-o json`` entry of one volume."""
+    return {
+        "volume": creation.volume_slug,
+        "status": creation.kind,
+        "problem": asdict(creation.problem) if creation.problem is not None else None,
+        "contents": [asdict(device) for device in creation.contents],
+        "others": list(creation.others),
+    }
+
+
+_SEVERITY = {
+    CreationKind.EXISTS: Severity.OK,
+    CreationKind.READY: Severity.OK,
+    CreationKind.UNFINISHED: Severity.WARNING,
+    CreationKind.HOLDS_DATA: Severity.WARNING,
+    CreationKind.WOULD_DESTROY_DATA: Severity.ERROR,
+    CreationKind.NOT_ALL_CHOSEN: Severity.ERROR,
+    CreationKind.PARTLY_THERE: Severity.ERROR,
+    CreationKind.INCOMPLETE: Severity.ERROR,
+    CreationKind.NOT_ATTACHED: Severity.ERROR,
+    CreationKind.NOT_READ: Severity.ERROR,
+}
+
+_WEAK = (
+    "weak-key-derivation is set: the passphrase will be easy to guess. Use it for"
+    " tests only"
+)
+
+
+def _summary(creation: Creation, mount: UdisksMountConfig) -> str:
+    disk = mount.drive.disk if mount.drive is not None else None
+    others = ", ".join(creation.others)
+    then = f"then, along with {others}:" if creation.others else "then:"
+    match creation.kind:
+        case CreationKind.EXISTS:
+            return "already there"
+        case CreationKind.READY:
+            return f"would ERASE {disk}, which looks blank, {then}"
+        case CreationKind.UNFINISHED:
+            return (
+                "the script was stopped before the drive was done. It would ERASE"
+                f" {disk} and start over:"
+            )
+        case CreationKind.HOLDS_DATA:
+            held = describe_contents(creation.contents)
+            return f"would ERASE {disk}, which holds {held}, {then}"
+        case CreationKind.WOULD_DESTROY_DATA:
+            return (
+                f"{disk} holds {describe_contents(creation.contents)}. If all of it"
+                f" can go, add {_options('--destroy-data', creation)}"
+            )
+        case CreationKind.NOT_ALL_CHOSEN:
+            return (
+                f"{disk} is also the disk of {others}. nbkp creates a disk as a whole:"
+                f" choose {'it' if len(creation.others) == 1 else 'them'} too"
+            )
+        case CreationKind.PARTLY_THERE:
+            return (
+                f"{disk} already holds {others}. nbkp creates a disk as a whole, and"
+                " adds nothing to one: create this volume by hand"
+            )
+        case CreationKind.NOT_ATTACHED:
+            return f"{disk} is not attached"
+        case CreationKind.INCOMPLETE | CreationKind.NOT_READ:
+            match creation.problem:
+                case ProbeProblem() as problem:
+                    return describe_problem(problem)
+                case CreationProblem() as problem:
+                    return _problem(problem)
+                case None:
+                    return "it cannot be created"
+
+
+def _problem(problem: CreationProblem) -> str:
+    match problem.kind:
+        case CreationProblemKind.NO_DISK:
+            return "its config does not say which disk to use: add it under `drive`"
+        case CreationProblemKind.NO_FILESYSTEM:
+            return (
+                "its config does not say how to format it: add a filesystem under"
+                f" `drive`, one of {', '.join(FORMATS)}"
+            )
+        case CreationProblemKind.UNSUPPORTED_FILESYSTEM:
+            return (
+                f"nbkp cannot format a drive as {problem.value}, only as"
+                f" {', '.join(FORMATS)}"
+            )
+        case CreationProblemKind.NO_UUID:
+            return f"choose the UUID it will have, such as `device-uuid: {uuid4()}`"
+        case CreationProblemKind.NEEDS_PARTITION_UUID:
+            return (
+                f"{problem.value} has no full UUID: choose one for the partition"
+                f" instead, such as `partition-uuid: {uuid4()}`"
+            )
+        case CreationProblemKind.NEEDS_FILESYSTEM_UUID:
+            return (
+                f"{problem.value} has no full UUID, which a partition in an encrypted"
+                " volume is found by: choose another filesystem"
+            )
+        case CreationProblemKind.PARTITION_UUID_OF_MBR:
+            return (
+                f"{problem.value} is a partition of an MBR disk, and nbkp creates a"
+                f" GPT: choose a full UUID, such as `partition-uuid: {uuid4()}`"
+            )
+        case CreationProblemKind.SEVERAL_WITHOUT_SIZE:
+            return (
+                f"only one of {problem.value} can take what is left: add a `size` under"
+                " `drive` to the others"
+            )
+        case CreationProblemKind.PARTITION_DIFFERS:
+            return (
+                f"{problem.value} are in the same partition: give them the same"
+                " encryption, partition-label and encryption-label, and either a"
+                " logical-volume of the same group or a volume-uuid each"
+            )
+        case CreationProblemKind.OTHER_VOLUME:
+            return f"{problem.value}, on the same disk, cannot be created"
+        case CreationProblemKind.LABEL_TOO_LONG:
+            return f"the label {problem.value!r} is longer than {problem.limit} bytes"
+
+
+def _steps(mount: UdisksMountConfig) -> list[str]:
+    drive = mount.drive
+    if drive is None:
+        return []
+    size = f" of {drive.size}" if drive.size is not None else ""
+    partition = f"create one partition{size if mount.inner_volume is None else ''}"
+    inner = LogicalVolumeDevice.of(mount)
+    return [
+        f"{partition}{_named(drive.partition_label)}",
+        *(
+            [f"encrypt it with {_encryption(mount)}{_named(drive.encryption_label)}"]
+            if mount.encryption is not None
+            else []
+        ),
+        *(
+            [f"create the logical volume {inner.label}{size} in it"]
+            if inner is not None
+            else []
+        ),
+        *([f"create a partition{size} in it"] if mount.volume_uuid is not None else []),
+        f"format it as {drive.filesystem}{_named(drive.filesystem_label)}",
+    ]
+
+
+def _encryption(mount: UdisksMountConfig) -> str:
+    return (
+        "VeraCrypt"
+        if isinstance(mount.encryption, VeraCryptEncryptionConfig)
+        else "LUKS"
+    )
+
+
+def _options(option: str, creation: Creation) -> str:
+    """Return *option* for each volume on the disk."""
+    return " ".join(f"{option} {v}" for v in (creation.volume_slug, *creation.others))
+
+
+def _named(label: str | None) -> str:
+    return f", named {label}" if label is not None else ""

@@ -21,7 +21,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `sh`: Compile the config into a self-contained...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
-* `disks`: Check, mount and unmount the drives
+* `disks`: Set up, check, mount and unmount the drives
 * `hosts`: Set up the machines, before their drives...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
@@ -162,7 +162,7 @@ $ nbkp credentials keyring-status [OPTIONS]
 
 ## `nbkp disks`
 
-Check, mount and unmount the drives
+Set up, check, mount and unmount the drives
 
 **Usage**:
 
@@ -176,11 +176,72 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `detect`: Find the UUID of each drive that has none...
+* `create-script`: Write a script that partitions, encrypts...
 * `check`: Check that each drive is what the config...
 * `check-script`: Write a script that makes the checks of...
+* `fix-script`: Write a script that gives the drives the...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
+
+### `nbkp disks detect`
+
+Find the UUID of each drive that has none in disks.yaml.
+
+It looks for the disk or the labels that the volume has under `drive`. It never
+changes a drive, and changes disks.yaml only with --write.
+
+Exits with code 1 when a drive was not found.
+
+**Usage**:
+
+```console
+$ nbkp disks detect [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--write`: Add the UUIDs to disks.yaml. The rest of it stays as it is
+* `--help`: Show this message and exit.
+
+### `nbkp disks create-script`
+
+Write a script that partitions, encrypts and formats the new drives of disks.yaml.
+
+nbkp only reads the drives, and says what the script would do. You run it, as root.
+It ERASES each disk, after asking for the name of its drive, and refuses one that is
+not blank unless --destroy-data names its volume.
+
+The script is safe to run again: it leaves alone the drives that are there already,
+and starts over one that it was stopped in the middle of.
+
+Exits with code 1 when a drive that is still to be created cannot be.
+
+**Usage**:
+
+```console
+$ nbkp disks create-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--destroy-data VOLUME`: Let the script erase the disk of this volume, even when it holds something. Repeat it for others
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
 
 ### `nbkp disks check`
 
@@ -217,6 +278,36 @@ does it read the drives themselves. It changes nothing, so it is safe to run aga
 
 ```console
 $ nbkp disks check-script [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-l, --location <list[str]>`: Prefer endpoints at these locations
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--copy`: Copy the script to its host over SSH, and print the command that runs it there
+* `--clipboard`: Copy the script to the clipboard of this machine, for one host
+* `--help`: Show this message and exit.
+
+### `nbkp disks fix-script`
+
+Write a script that gives the drives the labels that disks.yaml says they have.
+
+nbkp only reads the drives, and says what the script would do. You run it, as root.
+It touches no data, and keeps a copy of each partition table and LUKS header that it
+changes. The label of an encrypted filesystem is inside, so mount the drive first.
+
+The script is safe to run again: it only changes the labels that differ.
+
+Exits with code 1 when something else than a label is wrong.
+
+**Usage**:
+
+```console
+$ nbkp disks fix-script [OPTIONS]
 ```
 
 **Options**:

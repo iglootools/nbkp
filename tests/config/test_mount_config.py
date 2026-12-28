@@ -534,5 +534,21 @@ def test_a_drive_description_that_makes_no_sense_is_refused(
     assert format_validation_problem(kind, error.get("ctx", {}))
 
 
-def test_a_partition_uuid_names_a_filesystem_without_one() -> None:
-    assert UdisksMountConfig(partition_uuid=_UUID).device_uuid is None
+class TestDriveThatIsNotSetUp:
+    """A drive that the config describes before it has a UUID."""
+
+    def test_can_be_described_by_its_disk_or_a_label(self) -> None:
+        for drive in ({"disk": "/dev/sdb"}, {"filesystem-label": "data"}):
+            mount = UdisksMountConfig.model_validate({"drive": drive})
+            assert not mount.is_set_up
+
+    @pytest.mark.parametrize("mount", [{}, {"drive": {"filesystem": "ext4"}}])
+    def test_must_say_enough_to_find_it(self, mount: dict[str, object]) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            UdisksMountConfig.model_validate(mount)
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
+        }
+
+    def test_a_partition_uuid_names_a_filesystem_without_one(self) -> None:
+        assert UdisksMountConfig(partition_uuid=_UUID).is_set_up

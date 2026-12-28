@@ -7,6 +7,7 @@ from enum import StrEnum, auto
 from nbkp.config import (
     Config,
     MountConfig,
+    UdisksMountConfig,
     Volume,
 )
 from nbkp.disks.probing import ProbeProblem, by_host, linux_volumes, probe_drive
@@ -24,6 +25,8 @@ class DriveCheckKind(StrEnum):
 
     CHECKED = auto()
     NOT_ATTACHED = auto()
+    NOT_SET_UP = auto()
+    """The config has no UUID to find it by yet."""
     UNREACHABLE = auto()
     TOOL_NOT_INSTALLED = auto()
     PROBE_FAILED = auto()
@@ -63,10 +66,11 @@ def read_drive(
     """
     Compare the drive of *volume* with the config, ``None`` when there is no such drive.
 
-    That is a volume that nbkp does not mount. Raises when the host cannot be reached.
+    That is a volume that nbkp does not mount, or a drive that is not set up yet. Raises
+    when the host cannot be reached.
     """
     mount = volume.mount
-    if mount is None:
+    if mount is None or not _is_set_up(mount):
         return None
     try:
         return _compared(volume, engine_of(mount).compare(volume, resolved, run=run))
@@ -87,6 +91,7 @@ def check_scripts(
     drives = [
         (volume, (volume.slug, mount))
         for volume, mount in linux_volumes(config, resolved, names)
+        if mount.is_set_up
     ]
     return {
         host: generate_check_script(there)
@@ -114,6 +119,8 @@ def _check(
     resolved: ResolvedEndpoints,
     run: VolumeCommandRunner,
 ) -> DriveCheck:
+    if not _is_set_up(mount):
+        return DriveCheck(volume.slug, DriveCheckKind.NOT_SET_UP)
     fields = probe_drive(
         volume,
         lambda: engine_of(mount).compare(volume, resolved, run=run),
@@ -123,6 +130,10 @@ def _check(
             return DriveCheck(volume.slug, DriveCheckKind(kind), detail=detail)
         case _:
             return _compared(volume, fields)
+
+
+def _is_set_up(mount: MountConfig) -> bool:
+    return not isinstance(mount, UdisksMountConfig) or mount.is_set_up
 
 
 def _compared(volume: Volume, fields: tuple[FieldCheck, ...] | None) -> DriveCheck:

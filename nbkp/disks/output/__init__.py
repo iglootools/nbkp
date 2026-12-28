@@ -5,6 +5,9 @@ from nbkp.disks.output.check import (
     format_drive_check,
     format_field_check,
 )
+from nbkp.disks.output.create import creation_json, format_creation
+from nbkp.disks.output.detect import detection_json, format_detection
+from nbkp.disks.output.fix import fix_json, format_fix
 from nbkp.disks.output.lifecycle import (
     build_mount_status_table,
     build_volume_status_table,
@@ -26,10 +29,16 @@ from nbkp.disks.output.lifecycle import (
 __all__ = [
     "build_mount_status_table",
     "build_volume_status_table",
+    "creation_json",
+    "detection_json",
     "drive_check_json",
     "error_label",
+    "fix_json",
+    "format_creation",
+    "format_detection",
     "format_drive_check",
     "format_field_check",
+    "format_fix",
     "format_plan_line",
     "format_volume_status_label",
     "mount_failure_detail",

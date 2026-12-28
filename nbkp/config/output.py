@@ -136,11 +136,13 @@ def format_mount_summary(mount: MountConfig | None) -> str:
         case None:
             return ""
         case UdisksMountConfig():
-            uuid = mount.device_uuid or mount.partition_uuid or ""
+            uuid = mount.device_uuid or mount.partition_uuid
             source = (
-                f"uuid:{uuid[:8]}\u2026"
-                if mount.image is None
-                else f"image:{PurePath(mount.image).name}"
+                f"image:{PurePath(mount.image).name}"
+                if mount.image is not None
+                else f"uuid:{uuid[:8]}\u2026"
+                if uuid is not None
+                else "not set up"
             )
             parts = [
                 source,
@@ -581,7 +583,10 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 " to a .sparsebundle or a .dmg"
             )
         case ConfigValidationErrorKind.DEVICE_UUID_REQUIRED:
-            return "device-uuid is required, unless the volume is a VeraCrypt one"
+            return (
+                "device-uuid is required, unless the volume is a VeraCrypt one. For a"
+                " drive that is not set up yet, give `drive` its disk or its labels"
+            )
         case ConfigValidationErrorKind.PARTITION_UUID_UNUSED:
             return (
                 "partition-uuid is for VeraCrypt volumes, for LVM in a disk image"

@@ -163,7 +163,7 @@ On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracryp
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
-| `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). Required, except for VeraCrypt volumes, exFAT, and LVM in a disk image without encryption, which have none. |
+| `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). VeraCrypt volumes, exFAT, and LVM in a disk image without encryption have none. It can be left out until the drive is set up, when `drive` says which one it is: `nbkp disks detect` then finds it. |
 | `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. Also of the one that holds LVM in an image without encryption, and of a partition of a drive without encryption whose filesystem has no full UUID, such as exFAT. For these only. |
 | `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, or of what one of its partitions does. Omit for a drive. |
 | `encryption` | object | `null` | Encryption config. Omit for unencrypted volumes. |
@@ -188,7 +188,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `encryption-label` | string | `null` | Label of the LUKS container. For LUKS volumes only. |
 | `filesystem` | string | `null` | Type of the filesystem, as ``lsblk`` names it: ``btrfs``, ``ext4``, ``xfs``, ``exfat``. |
 | `filesystem-label` | string | `null` | Label of the filesystem. |
-| `size` | string | `null` | Size of what holds this volume alone, such as ``500GiB``: its partition, its logical volume, or its partition in the encrypted volume. |
+| `size` | string | `null` | Size of what holds this volume alone, such as ``500GiB``: its partition, its logical volume, or its partition in the encrypted volume. ``nbkp disks create-script`` gives it the rest of the disk without one, so of the volumes that share a disk, only one can leave it out. |
 
 #### `mount` with `engine: apfs`
 
@@ -227,6 +227,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 |---|---|---|---|
 | `type` | `"luks"` | `"luks"` | Encryption backend |
 | `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
+| `weak-key-derivation` | boolean | `false` | Make ``nbkp disks create-script`` encrypt the drive so that it unlocks at once, which also makes its passphrase far easier to guess. For tests, not for drives that hold anything of value. |
 
 `type` says how the volume is encrypted, and is required.
 

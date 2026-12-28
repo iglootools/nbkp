@@ -289,6 +289,29 @@ MOUNT_DEVICE_MISSING = _unmounted_volume_scenario(
     VolumeErrorKind.DEVICE_NOT_PRESENT,
 )
 
+_NOT_SET_UP = "mount-not-set-up"
+
+# Described, but neither created nor detected yet (DRIVE_NOT_SET_UP).
+MOUNT_NOT_SET_UP = _unmounted_volume_scenario(
+    _NOT_SET_UP,
+    LocalVolume(
+        slug=_NOT_SET_UP,
+        mount=UdisksMountConfig(
+            encryption=LuksEncryptionConfig(passphrase_id=_NOT_SET_UP),
+            drive=DriveConfig(disk="/dev/disk/by-id/usb-WD_Elements_2620_575833-0:0"),
+        ),
+    ),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=False,
+            mount_failure_reason=MountFailureKind.DRIVE_NOT_SET_UP,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.DRIVE_NOT_SET_UP,
+)
+
 _MISMATCH_UUID = "cccccccc-dddd-eeee-ffff-000000000000"
 
 # Mounted, with another label than in the config (DRIVE_MISMATCH).

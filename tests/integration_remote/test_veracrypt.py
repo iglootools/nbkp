@@ -29,6 +29,7 @@ from tests._storage_fixtures import (
     ssh_run,
     udisks_diagnostics,
 )
+from tests._storage_fixtures.drives import assert_all_match
 
 pytestmark = pytest.mark.needs(Capability.REMOTE_VERACRYPT)
 
@@ -77,6 +78,7 @@ class _Host:
             ssh_exec(self.endpoint, f"echo kept > '{path}/file'")
             assert ssh_run(self.endpoint, ["cat", f"{path}/file"]).stdout == "kept\n"
             assert self.state()[1:] == (True, True)
+            assert_all_match(self.endpoint, self.config)
         [end] = ends
         return end
 

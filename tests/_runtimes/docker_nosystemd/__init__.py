@@ -270,7 +270,7 @@ def _detach_loop_devices(wrapped: Container) -> None:
     script = r"""
 mapper=$(cat /srv/luks-mapper-name 2>/dev/null || true)
 [ -n "$mapper" ] && cryptsetup close "$mapper" 2>/dev/null || true
-for img in /srv/*.img; do
+for img in /srv/*.img /var/lib/nbkp-throwaway/*/*.img; do
     for dev in $(losetup -j "$img" -O NAME -n 2>/dev/null); do
         losetup -d "$dev" 2>/dev/null || true
     done
@@ -284,7 +284,12 @@ done
 RUNTIME = Runtime(
     open_hosts=open_docker_nosystemd_hosts,
     provides=frozenset(
-        {Capability.STORAGE_HOST, Capability.LOCAL_BTRFS, Capability.LOCAL_XFS},
+        {
+            Capability.STORAGE_HOST,
+            Capability.THROWAWAY_DISKS,
+            Capability.LOCAL_BTRFS,
+            Capability.LOCAL_XFS,
+        },
     ),
     provide_workers=provide_docker_workers,
 )
