@@ -97,7 +97,7 @@ class PromptNotSuppliedError(ValueError):
         )
 
 
-def _from_keyring(credential_id: CredentialId) -> str:
+def _from_keyring(credential_id: CredentialId) -> SecretStr:
     try:
         import keyring  # noqa: PLC0415 -- optional extra (nbkp[keyring])
         from keyring.errors import KeyringError  # noqa: PLC0415 -- optional extra
@@ -120,10 +120,10 @@ def _from_keyring(credential_id: CredentialId) -> str:
             CredentialErrorKind.NOT_FOUND,
             credential_id=credential_id,
         )
-    return password
+    return SecretStr(password)
 
 
-type CredentialFn = Callable[[CredentialId], str]
+type CredentialFn = Callable[[CredentialId], SecretStr]
 """Returns the secret of a credential id, raising :class:`CredentialError`."""
 
 
@@ -139,30 +139,30 @@ class CredentialFnNotSuppliedError(RuntimeError):
         super().__init__(f"no credential function to retrieve '{credential_id}' with")
 
 
-def no_credential_fn(credential_id: CredentialId) -> str:
+def no_credential_fn(credential_id: CredentialId) -> SecretStr:
     """Refuse to retrieve anything: the default where no sync should need it."""
     raise CredentialFnNotSuppliedError(credential_id)
 
 
-type PromptFn = Callable[[CredentialId], str]
+type PromptFn = Callable[[CredentialId], SecretStr]
 """Asks the operator for the secret of a credential id (``prompt`` provider).
 
 Supplied by the CLI layer, so this package stays free of terminal I/O.
 """
 
 
-def _from_prompt(credential_id: CredentialId, prompt: PromptFn | None) -> str:
+def _from_prompt(credential_id: CredentialId, prompt: PromptFn | None) -> SecretStr:
     if prompt is None:
         raise PromptNotSuppliedError
     return prompt(credential_id)
 
 
-def _from_env(credential_id: CredentialId, environ: Mapping[str, str]) -> str:
+def _from_env(credential_id: CredentialId, environ: Mapping[str, str]) -> SecretStr:
     env_var = passphrase_env_var(credential_id)
     value = environ.get(env_var)
     if value is None:
         raise CredentialError(CredentialErrorKind.ENV_UNSET, env_var=env_var)
-    return value
+    return SecretStr(value)
 
 
 type CommandFn = Callable[[list[str]], subprocess.CompletedProcess[str]]
@@ -183,7 +183,7 @@ def _from_command(
     credential_id: CredentialId,
     command_template: list[str] | None,
     run: CommandFn,
-) -> str:
+) -> SecretStr:
     if command_template is None:
         raise CredentialError(CredentialErrorKind.COMMAND_MISSING)
     program, *args = (arg.replace("{id}", credential_id) for arg in command_template)
@@ -208,7 +208,7 @@ def _from_command(
             exit_code=result.returncode,
             detail=result.stderr.strip(),
         )
-    return _first_line(result.stdout)
+    return SecretStr(_first_line(result.stdout))
 
 
 def _first_line(output: str) -> str:
@@ -262,7 +262,7 @@ def retrieve_credential(
     prompt: PromptFn | None = None,
     *,
     run: CommandFn = run_captured,
-) -> str:
+) -> SecretStr:
     """
     Retrieve a secret from its configured provider; an empty one is an error.
 
@@ -279,7 +279,7 @@ def retrieve_credential(
             secret = _from_env(credential_id, environ)
         case CredentialProvider.COMMAND:
             secret = _from_command(credential_id, command_template, run)
-    if not secret:
+    if not secret.get_secret_value():
         # An empty variable or a command printing nothing: no LUKS key is empty, and
         # unlock would only fail with udisks' generic error, not naming the provider.
         raise CredentialError(
@@ -291,11 +291,7 @@ def retrieve_credential(
 
 
 class CredentialCache:
-    """
-    In-memory cache for secrets during a single run.
-
-    Values are stored as ``SecretStr`` to prevent accidental logging.
-    """
+    """In-memory cache for secrets during a single run."""
 
     def __init__(self) -> None:
         """Build an empty cache."""
@@ -305,7 +301,7 @@ class CredentialCache:
         self,
         credential_id: CredentialId,
         retrieve_fn: CredentialFn,
-    ) -> str:
+    ) -> SecretStr:
         """
         Return the secret of *credential_id*, retrieving it on first use.
 
@@ -313,8 +309,8 @@ class CredentialCache:
         and nothing is cached, so the next call retries.
         """
         if credential_id not in self._cache:
-            self._cache[credential_id] = SecretStr(retrieve_fn(credential_id))
-        return self._cache[credential_id].get_secret_value()
+            self._cache[credential_id] = retrieve_fn(credential_id)
+        return self._cache[credential_id]
 
     def clear(self) -> None:
         """Forget every cached secret, so none outlives the run."""
@@ -340,7 +336,7 @@ def build_credential_fn(
     """
     cache = CredentialCache()
 
-    def retrieve(credential_id: CredentialId) -> str:
+    def retrieve(credential_id: CredentialId) -> SecretStr:
         try:
             return retrieve_credential(
                 credential_id,
@@ -355,9 +351,9 @@ def build_credential_fn(
             found = find_fallback(e.fallback, environ, run) if e.fallback else None
             if found is None:
                 raise
-            return found.secret.get_secret_value()
+            return found.secret
 
-    def credential_fn(credential_id: CredentialId) -> str:
+    def credential_fn(credential_id: CredentialId) -> SecretStr:
         return cache.get_or_retrieve(credential_id, retrieve)
 
     return credential_fn, cache

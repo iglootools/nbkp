@@ -3,6 +3,7 @@
 import subprocess
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -48,19 +49,14 @@ def _not_installed(command: list[str]) -> subprocess.CompletedProcess[str]:
 
 
 def _github(slug: str, url: str = "https://github.com") -> GithubService:
-    return GithubService(
-        slug=slug,
-        type="github",
-        url=url,
-        credential_id=CredentialId("token"),
-    )
+    return GithubService(slug=slug, type="github", url=url, credential_id="token")
 
 
-def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> str:
+def _retrieve(environ: dict[str, str], run: CommandFn = _signed_in) -> SecretStr:
     retrieve, _ = build_credential_fn(
         CredentialProvider.ENV,
         None,
-        prompt=lambda _: "",
+        prompt=lambda _: SecretStr(""),
         environ=environ,
         run=run,
         fallbacks={CredentialId("token"): _FALLBACK},
@@ -81,7 +77,7 @@ def test_the_provider_comes_first_and_the_account_of_gh_last(
     environ: dict[str, str],
     expected: str,
 ) -> None:
-    assert _retrieve(environ) == expected
+    assert _retrieve(environ) == SecretStr(expected)
 
 
 @pytest.mark.parametrize("run", [_signed_out, _prints_nothing, _not_installed])

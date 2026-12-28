@@ -5,6 +5,8 @@ import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
+from pydantic import SecretStr
+
 from nbkp.config import (
     ApfsMountConfig,
     DiskImageMountConfig,
@@ -98,7 +100,7 @@ def engine_for(volume: LocalVolume) -> MacosEngine:
 def mount(
     volume: LocalVolume,
     mac: FakeMac,
-    passphrase_fn: CredentialFn = lambda _: "secret",
+    passphrase_fn: CredentialFn = lambda _: SecretStr("secret"),
 ) -> tuple[MountResult, list[FoundState]]:
     found: list[FoundState] = []
     result = engine_for(volume).mount(

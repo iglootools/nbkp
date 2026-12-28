@@ -3,6 +3,7 @@
 import subprocess
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig, UdisksMountConfig, VolumeSlug
 from nbkp.mountengine.restore import (
@@ -81,7 +82,7 @@ def _mount(
         _VOLUME,
         _MOUNT,
         {},
-        lambda _: "secret",
+        lambda _: SecretStr("secret"),
         on_found=(found if found is not None else []).append,
         run=run,
         sleep=lambda _: None,

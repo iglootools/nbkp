@@ -11,6 +11,7 @@ from dataclasses import replace
 from typing import override
 
 import typer
+from pydantic import SecretStr
 from rich.console import Console, Group, RenderableType
 from rich.text import Text
 
@@ -81,7 +82,7 @@ def lifecycle_session(
         umounting=umounting,
     )
 
-    def prompt(passphrase_id: CredentialId) -> str:
+    def prompt(passphrase_id: CredentialId) -> SecretStr:
         # The prompt fires at unlock, under the live mount bar.
         with progress.hidden():
             return runtime.prompt_credential(passphrase_id)
@@ -171,7 +172,7 @@ def hiding_progress(
     mount bar, or before a command sync runs, under the run's spinner.
     """
 
-    def prompt(passphrase_id: CredentialId) -> str:
+    def prompt(passphrase_id: CredentialId) -> SecretStr:
         with hidden():
             return runtime.prompt_credential(passphrase_id)
 

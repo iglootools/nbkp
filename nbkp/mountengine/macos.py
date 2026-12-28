@@ -597,7 +597,7 @@ class MacosEngine:
         try:
             # Never empty: retrieving it refuses that. macOS would ask for one instead.
             passphrase = (
-                passphrase_fn(passphrase_id)
+                passphrase_fn(passphrase_id).get_secret_value()
                 if passphrase_id is not None
                 else _NO_PASSPHRASE
             )

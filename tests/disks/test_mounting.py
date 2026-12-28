@@ -4,6 +4,7 @@ import subprocess
 
 import paramiko
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -88,7 +89,12 @@ class TestMountVolumes:
             .on("lsblk", returns=_UNLOCKED)
             .on("findmnt", returns=_mounted_at("/mnt/x"))
         )
-        results = mount_volumes(cfg, {}, lambda _passphrase_id: "pass", run=run)
+        results = mount_volumes(
+            cfg,
+            {},
+            lambda _passphrase_id: SecretStr("pass"),
+            run=run,
+        )
         # Only 2 volumes have mount config (enc, usb), not plain.
         assert [r.volume_slug for r in results] == ["encrypted", "usb"]
         assert all(r.success for r in results)
@@ -100,7 +106,7 @@ class TestMountVolumes:
         results = mount_volumes(
             cfg,
             {},
-            lambda _passphrase_id: "pass",
+            lambda _passphrase_id: SecretStr("pass"),
             names=[VolumeSlug("usb")],
             run=run,
         )
@@ -110,7 +116,12 @@ class TestMountVolumes:
     def test_returns_list(self) -> None:
         cfg = _config_with_mount()
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))
-        results = mount_volumes(cfg, {}, lambda _passphrase_id: "pass", run=run)
+        results = mount_volumes(
+            cfg,
+            {},
+            lambda _passphrase_id: SecretStr("pass"),
+            run=run,
+        )
         assert isinstance(results, list)
         assert all(not r.success for r in results)
 
@@ -170,7 +181,12 @@ class TestLocationExcludedVolumes:
     def test_mount_skips_excluded_volume(self) -> None:
         cfg, resolved = _config_with_excluded_remote_mount()
         run = FakeCommandRunner().on("findmnt", returns=_mounted_at("/mnt/usb"))
-        results = mount_volumes(cfg, resolved, lambda _passphrase_id: "pass", run=run)
+        results = mount_volumes(
+            cfg,
+            resolved,
+            lambda _passphrase_id: SecretStr("pass"),
+            run=run,
+        )
         assert [r.volume_slug for r in results] == ["usb"]
         assert {c.volume.slug for c in run.calls} == {"usb"}
 

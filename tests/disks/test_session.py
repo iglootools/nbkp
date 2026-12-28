@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import override
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -380,9 +381,9 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
 def _recording_passphrase_fn(calls: list[str]) -> CredentialFn:
     """Return a ``passphrase_fn`` that records the ids it is asked for."""
 
-    def passphrase_fn(passphrase_id: CredentialId) -> str:
+    def passphrase_fn(passphrase_id: CredentialId) -> SecretStr:
         calls.append(passphrase_id)
-        return "secret"
+        return SecretStr("secret")
 
     return passphrase_fn
 
@@ -400,9 +401,9 @@ class TestPassphrasePrefetch:
         # Each retrieval records how many host commands had run by then.
         retrievals: list[tuple[str, int]] = []
 
-        def passphrase_fn(passphrase_id: CredentialId) -> str:
+        def passphrase_fn(passphrase_id: CredentialId) -> SecretStr:
             retrievals.append((passphrase_id, len(run.calls)))
-            return "secret"
+            return SecretStr("secret")
 
         with managed_mount(
             _config(),
@@ -455,7 +456,7 @@ class TestPassphrasePrefetch:
         assert run.commands == []
 
     def test_prefetch_failure_does_not_abort_the_mount_phase(self) -> None:
-        def passphrase_fn(pid: CredentialId) -> str:
+        def passphrase_fn(pid: CredentialId) -> SecretStr:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("test", "-e", returns=completed(1))

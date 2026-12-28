@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import CredentialId, DiskImageMountConfig, LocalVolume, UmountPolicy
 from nbkp.credentials import CredentialError, CredentialErrorKind
@@ -203,7 +204,7 @@ class TestMount:
         assert mac.changes() == [_ATTACH]
 
     def test_a_passphrase_that_cannot_be_retrieved(self) -> None:
-        def missing(passphrase_id: CredentialId) -> str:
+        def missing(passphrase_id: CredentialId) -> SecretStr:
             raise CredentialError(
                 CredentialErrorKind.NOT_FOUND,
                 credential_id=passphrase_id,
@@ -402,7 +403,7 @@ class TestUnencrypted:
     _PLAIN = macos_volume(DiskImageMountConfig(image=_IMAGE))
 
     def test_attaches_then_mounts_without_asking_for_a_passphrase(self) -> None:
-        def unexpected(passphrase_id: str) -> str:
+        def unexpected(passphrase_id: str) -> SecretStr:
             raise AssertionError(passphrase_id)
 
         mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
@@ -661,7 +662,11 @@ class TestEncryptedVolumeInAnImage:
             locked=[True, False, False],
         )
 
-        result, found = mount(self._volume(outer), mac, lambda id_: f"the {id_} one")
+        result, found = mount(
+            self._volume(outer),
+            mac,
+            lambda id_: SecretStr(f"the {id_} one"),
+        )
 
         assert result.success, result
         assert (result.attached, result.unlocked, result.mounted) == (True, True, True)

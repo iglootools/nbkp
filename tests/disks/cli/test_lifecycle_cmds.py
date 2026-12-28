@@ -14,6 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 from rich.console import Console
 
 from nbkp.cli import app
@@ -363,9 +364,9 @@ def _recording_prompt() -> tuple[list[str], PromptFn]:
     """Return a prompt answering ``typed-secret``, and the ids it was asked for."""
     asked: list[str] = []
 
-    def prompt(passphrase_id: str) -> str:
+    def prompt(passphrase_id: str) -> SecretStr:
         asked.append(passphrase_id)
-        return "typed-secret"
+        return SecretStr("typed-secret")
 
     return asked, prompt
 

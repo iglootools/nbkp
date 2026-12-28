@@ -15,6 +15,7 @@ from dataclasses import replace
 from functools import partial
 from typing import cast
 
+from pydantic import SecretStr
 from tenacity import (
     RetryCallState,
     Retrying,
@@ -928,7 +929,7 @@ def _unlock_attempt(
     volume: Volume,
     encryption: EncryptionConfig,
     device: VolumeDevice,
-    passphrase: str,
+    passphrase: SecretStr,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
@@ -941,7 +942,7 @@ def _unlock_attempt(
                 build_unlock_command(device),
                 volume,
                 resolved_endpoints,
-                stdin=passphrase,
+                stdin=passphrase.get_secret_value(),
             )
         case VeraCryptEncryptionConfig(pim=pim):
             return partial(

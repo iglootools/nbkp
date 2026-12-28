@@ -6,6 +6,7 @@ from pathlib import Path
 
 import paramiko
 import pytest
+from pydantic import SecretStr
 from typer.testing import CliRunner
 
 from nbkp.config import (
@@ -104,7 +105,7 @@ class TestCredentialProvider:
             config.credential_provider,
             config.credential_command,
         )
-        assert passphrase == LUKS_PASSPHRASE
+        assert passphrase == SecretStr(LUKS_PASSPHRASE)
 
 
 class TestDockerExtra:
@@ -173,7 +174,7 @@ class TestUmountFailure:
             encrypted_volume_mounted(
                 _ENC,
                 {},
-                passphrase_fn=lambda _: "x",
+                passphrase_fn=lambda _: SecretStr("x"),
                 run=run,
                 on_step_end=lambda label, sev, _d: ends.append((label, sev)),
             ),
@@ -193,7 +194,7 @@ class TestUmountFailure:
             encrypted_volume_mounted(
                 _ENC,
                 {},
-                passphrase_fn=lambda _: "x",
+                passphrase_fn=lambda _: SecretStr("x"),
                 run=run,
             ),
         ):
@@ -217,7 +218,7 @@ class TestStepFailure:
             encrypted_volume_mounted(
                 _ENC,
                 {},
-                passphrase_fn=lambda _: "x",
+                passphrase_fn=lambda _: SecretStr("x"),
                 run=run,
                 on_step_end=lambda step, severity, detail: ends.append(
                     (step, severity, detail),

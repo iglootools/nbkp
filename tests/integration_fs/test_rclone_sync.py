@@ -8,6 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -115,7 +116,7 @@ def _run(
         _config(tmp_path, sync, snapshots=snapshots),
         dry_run=dry_run,
         resolved_endpoints={},
-        credential_fn=lambda _: PASSWORD,
+        credential_fn=lambda _: SecretStr(PASSWORD),
         run_process=run_process,
     )
 
@@ -295,7 +296,7 @@ def _check(
         sync,
         _config(tmp_path, sync, password=password is not None),
         {},
-        credential_fn=lambda _: password or "",
+        credential_fn=lambda _: SecretStr(password or ""),
         run=run,
     )
 

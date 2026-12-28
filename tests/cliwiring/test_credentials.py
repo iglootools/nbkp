@@ -11,7 +11,7 @@ _app = typer.Typer()
 
 @_app.command()
 def ask_passphrase() -> None:
-    typer.echo(f"got {prompt_credential(CredentialId('disk1'))}")
+    typer.echo(f"got {prompt_credential(CredentialId('disk1')).get_secret_value()}")
 
 
 class TestPromptPassphrase:

@@ -4,8 +4,6 @@ import subprocess
 from collections.abc import Callable
 from typing import Literal
 
-from pydantic import SecretStr
-
 from nbkp.config import Config, DatabaseService, DatabaseSyncConfig
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -150,7 +148,7 @@ def dump(
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,
         secrets=(
-            {_password_variable(service): SecretStr(credential_fn(credential_id))}
+            {_password_variable(service): credential_fn(credential_id)}
             if service is not None
             and (credential_id := service.credential_id) is not None
             else {}
@@ -202,7 +200,9 @@ def check_service(
             ),
             host_volume(sync, config),
             resolved_endpoints,
-            stdin=f"{password}\n" if password is not None else None,
+            stdin=(
+                f"{password.get_secret_value()}\n" if password is not None else None
+            ),
             idempotent=True,
         )
     except ssh_connection_errors():

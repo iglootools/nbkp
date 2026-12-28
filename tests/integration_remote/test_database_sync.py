@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -127,7 +128,7 @@ class _Setup:
             self.config,
             dry_run=dry_run,
             resolved_endpoints=resolve_all_endpoints(self.config),
-            credential_fn=lambda _: _PASSWORD,
+            credential_fn=lambda _: SecretStr(_PASSWORD),
         )
 
     def check(self, password: str = _PASSWORD) -> ServiceAnswer:
@@ -135,7 +136,7 @@ class _Setup:
             self.sync,
             self.config,
             resolve_all_endpoints(self.config),
-            credential_fn=lambda _: password,
+            credential_fn=lambda _: SecretStr(password),
         )
 
     def files(self) -> list[str]:

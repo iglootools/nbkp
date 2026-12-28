@@ -14,6 +14,7 @@ from collections.abc import Callable
 
 import paramiko
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     CredentialId,
@@ -87,7 +88,7 @@ def _mount(
         vol,
         vol.mount,
         {},
-        lambda _: passphrase,
+        lambda _: SecretStr(passphrase),
         run=run,
         sleep=lambda _: None,
     )
@@ -490,7 +491,7 @@ class TestMountVolume:
         vol = _encrypted_vol()
         assert isinstance(vol.mount, UdisksMountConfig)
 
-        def no_passphrase(pid: CredentialId) -> str:
+        def no_passphrase(pid: CredentialId) -> SecretStr:
             raise CredentialError(CredentialErrorKind.NOT_FOUND, credential_id=pid)
 
         run = FakeCommandRunner().on("lsblk", returns=_LOCKED)
@@ -795,7 +796,7 @@ class TestRedoWhenInterrupted:
             vol,
             vol.mount,
             {},
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             run=run,
             sleep=waits.append,
         )
@@ -843,7 +844,7 @@ class TestRedoWhenInterrupted:
             vol,
             vol.mount,
             {},
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             run=run,
             sleep=waits.append,
         )
@@ -868,7 +869,7 @@ class TestRedoWhenInterrupted:
             vol,
             vol.mount,
             {},
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             run=run,
             sleep=waits.append,
         )
@@ -907,7 +908,7 @@ class TestRedoWhenInterrupted:
             vol,
             vol.mount,
             {},
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             run=run,
             sleep=waits.append,
         )
@@ -931,7 +932,7 @@ class TestRedoWhenInterrupted:
             vol,
             vol.mount,
             {},
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             run=run,
             sleep=waits.append,
         )

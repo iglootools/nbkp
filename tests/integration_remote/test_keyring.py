@@ -5,6 +5,7 @@ from collections.abc import Generator
 import keyring
 import pytest
 from keyring.backends import SecretService
+from pydantic import SecretStr
 
 from nbkp.config import CredentialId, CredentialProvider
 from nbkp.credentials import (
@@ -36,7 +37,9 @@ def system_keyring() -> Generator[None]:
 def test_a_stored_secret_is_retrieved() -> None:
     keyring.set_password("nbkp", _ID, "s3cret")
     try:
-        assert retrieve_credential(_ID, CredentialProvider.KEYRING) == "s3cret"
+        assert retrieve_credential(_ID, CredentialProvider.KEYRING) == SecretStr(
+            "s3cret",
+        )
     finally:
         keyring.delete_password("nbkp", _ID)
 

@@ -11,6 +11,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -119,8 +120,8 @@ _CLOSED: _State = (False, False, False)
 _MOUNTED: _State = (True, True, True)
 
 
-def _passphrase(_id: str) -> str:
-    return PASSPHRASE
+def _passphrase(_id: str) -> SecretStr:
+    return SecretStr(PASSPHRASE)
 
 
 def _config(

@@ -8,6 +8,7 @@ import keyring
 import pytest
 from keyring import errors as keyring_errors
 from keyring.backend import KeyringBackend
+from pydantic import SecretStr
 from pytest import MonkeyPatch  # noqa: PT013, TID251 -- (b) the keyring extra, simulated as missing
 
 from nbkp.config import (
@@ -90,7 +91,7 @@ class TestRetrieveCredentialKeyring:
     ) -> None:
         use_keyring(_StoreKeyring({("nbkp", "disk1"): "secret123"}))
         result = retrieve_credential(CredentialId("disk1"), CredentialProvider.KEYRING)
-        assert result == "secret123"
+        assert result == SecretStr("secret123")
 
     def test_raises_when_password_not_found(
         self,
@@ -132,16 +133,16 @@ class TestRetrieveCredentialPrompt:
     def test_returns_prompted_value(self) -> None:
         asked: list[str] = []
 
-        def prompt(credential_id: str) -> str:
+        def prompt(credential_id: str) -> SecretStr:
             asked.append(credential_id)
-            return "typed-secret"
+            return SecretStr("typed-secret")
 
         result = retrieve_credential(
             CredentialId("disk1"),
             CredentialProvider.PROMPT,
             prompt=prompt,
         )
-        assert result == "typed-secret"
+        assert result == SecretStr("typed-secret")
         assert asked == ["disk1"]
 
     def test_missing_prompt_function_raises(self) -> None:
@@ -156,7 +157,7 @@ class TestRetrieveCredentialEnv:
             CredentialProvider.ENV,
             environ={"NBKP_PASSPHRASE_DISK1": "env-secret"},
         )
-        assert result == "env-secret"
+        assert result == SecretStr("env-secret")
 
     def test_converts_hyphens_to_underscores(self) -> None:
         result = retrieve_credential(
@@ -164,7 +165,7 @@ class TestRetrieveCredentialEnv:
             CredentialProvider.ENV,
             environ={"NBKP_PASSPHRASE_MY_DISK": "env-secret"},
         )
-        assert result == "env-secret"
+        assert result == SecretStr("env-secret")
 
     def test_maps_every_non_alphanumeric_to_underscore(self) -> None:
         assert (
@@ -209,7 +210,7 @@ class TestRetrieveCredentialCommand:
             run=run,
         )
 
-        assert result == "cmd-secret"
+        assert result == SecretStr("cmd-secret")
         assert ran == [["pass", "show", "nbkp/disk1"]]
 
     def test_replaces_id_in_template(self) -> None:
@@ -255,7 +256,7 @@ class TestRetrieveCredentialCommand:
             CredentialProvider.COMMAND,
             command_template=["printf", "%s\\n", "secret-{id}"],
         )
-        assert result == "secret-disk1"
+        assert result == SecretStr("secret-disk1")
 
     @pytest.mark.parametrize(
         ("stdout", "passphrase"),
@@ -280,7 +281,7 @@ class TestRetrieveCredentialCommand:
             run=run,
         )
 
-        assert result == passphrase
+        assert result == SecretStr(passphrase)
 
     def test_raises_when_executable_missing(self) -> None:
         """The real runner, with a command that does not exist."""
@@ -333,34 +334,38 @@ class TestCredentialCache:
         cache = CredentialCache()
         calls = 0
 
-        def retrieve(pid: CredentialId) -> str:
+        def retrieve(pid: CredentialId) -> SecretStr:
             nonlocal calls
             calls += 1
-            return f"secret-{pid}"
+            return SecretStr(f"secret-{pid}")
 
         result1 = cache.get_or_retrieve(CredentialId("disk1"), retrieve)
         result2 = cache.get_or_retrieve(CredentialId("disk1"), retrieve)
-        assert result1 == "secret-disk1"
-        assert result2 == "secret-disk1"
+        assert result1 == SecretStr("secret-disk1")
+        assert result2 == SecretStr("secret-disk1")
         assert calls == 1
 
     def test_different_ids_cached_separately(self) -> None:
         cache = CredentialCache()
 
-        def retrieve(pid: CredentialId) -> str:
-            return f"secret-{pid}"
+        def retrieve(pid: CredentialId) -> SecretStr:
+            return SecretStr(f"secret-{pid}")
 
-        assert cache.get_or_retrieve(CredentialId("disk1"), retrieve) == "secret-disk1"
-        assert cache.get_or_retrieve(CredentialId("disk2"), retrieve) == "secret-disk2"
+        assert cache.get_or_retrieve(CredentialId("disk1"), retrieve) == SecretStr(
+            "secret-disk1",
+        )
+        assert cache.get_or_retrieve(CredentialId("disk2"), retrieve) == SecretStr(
+            "secret-disk2",
+        )
 
     def test_clear_removes_all(self) -> None:
         cache = CredentialCache()
         calls = 0
 
-        def retrieve(_pid: CredentialId) -> str:
+        def retrieve(_pid: CredentialId) -> SecretStr:
             nonlocal calls
             calls += 1
-            return "secret"
+            return SecretStr("secret")
 
         cache.get_or_retrieve(CredentialId("disk1"), retrieve)
         assert calls == 1
@@ -449,9 +454,9 @@ class TestPrefetchCredentials:
         cfg = _cfg(encrypted={"a": "shared", "b": "shared", "c": "own"})
         seen: list[str] = []
 
-        def credential_fn(pid: CredentialId) -> str:
+        def credential_fn(pid: CredentialId) -> SecretStr:
             seen.append(pid)
-            return "secret"
+            return SecretStr("secret")
 
         results = prefetch_credentials(cfg, credential_fn)
         # Deduplicated by passphrase-id and ordered by id.
@@ -463,13 +468,13 @@ class TestPrefetchCredentials:
     def test_failure_is_reported_not_raised(self) -> None:
         cfg = _cfg(encrypted={"a": "present", "b": "absent"})
 
-        def credential_fn(pid: CredentialId) -> str:
+        def credential_fn(pid: CredentialId) -> SecretStr:
             if pid == "absent":
                 raise CredentialError(
                     CredentialErrorKind.NOT_FOUND,
                     credential_id=pid,
                 )
-            return "secret"
+            return SecretStr("secret")
 
         results = {r.credential_id: r for r in prefetch_credentials(cfg, credential_fn)}
         assert results[CredentialId("present")].success
@@ -483,9 +488,9 @@ class TestPrefetchCredentials:
         cfg = _cfg(provider=CredentialProvider.PROMPT, encrypted={"a": "id"})
         calls: list[str] = []
 
-        def credential_fn(credential_id: str) -> str:
+        def credential_fn(credential_id: str) -> SecretStr:
             calls.append(credential_id)
-            return "unused"
+            return SecretStr("unused")
 
         assert prefetch_credentials(cfg, credential_fn) == []
         assert calls == []
@@ -505,7 +510,9 @@ class TestPrefetchCredentials:
     ) -> None:
         cfg = _cfg(provider=provider, encrypted={"a": "id"})
         assert prefetch_count(cfg) == 1
-        assert [r.credential_id for r in prefetch_credentials(cfg, lambda _: "s")] == [
+        assert [
+            r.credential_id for r in prefetch_credentials(cfg, lambda _: SecretStr("s"))
+        ] == [
             "id",
         ]
 
@@ -516,7 +523,7 @@ class TestPrefetchCredentials:
 
         prefetch_credentials(
             cfg,
-            lambda _: "secret",
+            lambda _: SecretStr("secret"),
             on_prefetch_start=started.append,
             on_prefetch_end=lambda pid, r: ended.append((pid, r.success)),
         )
@@ -529,8 +536,11 @@ class TestPrefetchCredentials:
         retrievals: list[str] = []
         cache = CredentialCache()
 
-        def credential_fn(pid: CredentialId) -> str:
-            return cache.get_or_retrieve(pid, lambda p: (retrievals.append(p), "s")[1])
+        def credential_fn(pid: CredentialId) -> SecretStr:
+            return cache.get_or_retrieve(
+                pid,
+                lambda p: (retrievals.append(p), SecretStr("s"))[1],
+            )
 
         prefetch_credentials(cfg, credential_fn)
         credential_fn(CredentialId("id"))  # what mount_volume does at unlock time
@@ -538,5 +548,5 @@ class TestPrefetchCredentials:
 
     def test_no_encrypted_volumes_is_a_noop(self) -> None:
         cfg = _cfg(plain=["a"])
-        assert prefetch_credentials(cfg, lambda _: "s") == []
+        assert prefetch_credentials(cfg, lambda _: SecretStr("s")) == []
         assert prefetch_count(cfg) == 0

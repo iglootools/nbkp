@@ -7,6 +7,7 @@ umount succeeds and the lock answers what each test scripts.
 
 import pytest
 import typer
+from pydantic import SecretStr
 
 from nbkp.cliwiring.mount import lifecycle_session, managed_mount_or_exit
 from nbkp.cliwiring.mount_progress import LifecycleProgress
@@ -136,11 +137,11 @@ class TestPassphrasePrompt:
         sessions: list[LifecycleProgress] = []
         bar_shown_while_asking: list[bool] = []
 
-        def prompt(_passphrase_id: str) -> str:
+        def prompt(_passphrase_id: str) -> SecretStr:
             [progress] = sessions
             assert progress.mount_bar is not None
             bar_shown_while_asking.append(progress.mount_bar.shown)
-            return "typed-secret"
+            return SecretStr("typed-secret")
 
         with lifecycle_session(
             config,
@@ -153,7 +154,7 @@ class TestPassphrasePrompt:
             # Unlocking happens with the mount bar on screen.
             progress.on_mount_start(VolumeSlug("enc"))
 
-            assert passphrase_fn(CredentialId("enc")) == "typed-secret"
+            assert passphrase_fn(CredentialId("enc")) == SecretStr("typed-secret")
 
             assert bar_shown_while_asking == [False]
             assert progress.mount_bar.shown

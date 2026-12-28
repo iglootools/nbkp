@@ -5,6 +5,7 @@ import subprocess
 from collections.abc import Callable
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     CommandSyncConfig,
@@ -154,7 +155,7 @@ def test_the_command_gets_its_secrets_and_can_be_stopped_where_it_runs(
         _SYNC.model_copy(update={"credentials": {"TOKEN": "a-token"}}),
         config,
         resolved_endpoints=resolve_all_endpoints(config),
-        credential_fn=lambda credential_id: f"secret of {credential_id}",
+        credential_fn=lambda credential_id: SecretStr(f"secret of {credential_id}"),
         run_process=run_process,
     )
 

@@ -5,6 +5,7 @@ They mount the storage host's volumes, a LUKS-encrypted one included, through ud
 """
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -180,7 +181,7 @@ class TestLuksLifecycle:
             remote_encrypted_volume,
             mount_config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert result.success, udisks_diagnostics(
             storage_endpoint,
@@ -233,7 +234,7 @@ class TestLuksLifecycle:
                 remote_encrypted_volume,
                 mount_config,
                 resolved,
-                lambda _: LUKS_PASSPHRASE,
+                lambda _: SecretStr(LUKS_PASSPHRASE),
             )
             assert result.success, udisks_diagnostics(
                 storage_endpoint,
@@ -251,7 +252,7 @@ class TestLuksLifecycle:
                 remote_encrypted_volume,
                 mount_config,
                 resolved,
-                lambda _: LUKS_PASSPHRASE,
+                lambda _: SecretStr(LUKS_PASSPHRASE),
             )
             assert result.success, udisks_diagnostics(
                 storage_endpoint,
@@ -312,7 +313,7 @@ class TestFindMountpoint:
             remote_encrypted_volume,
             mount_config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert result.success, udisks_diagnostics(
             storage_endpoint,
@@ -349,7 +350,7 @@ class TestMountVolumeIdempotency:
             remote_encrypted_volume,
             mount_config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert result1.success, udisks_diagnostics(
             storage_endpoint,
@@ -361,7 +362,7 @@ class TestMountVolumeIdempotency:
                 remote_encrypted_volume,
                 mount_config,
                 resolved,
-                lambda _: LUKS_PASSPHRASE,
+                lambda _: SecretStr(LUKS_PASSPHRASE),
             )
             assert result2.success, udisks_diagnostics(
                 storage_endpoint,
@@ -394,7 +395,7 @@ class TestMountVolumeIdempotency:
             volume,
             mount_config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert not result.success
         assert result.failure_reason == MountFailureKind.DEVICE_NOT_PRESENT
@@ -426,7 +427,7 @@ class TestMountObservations:
         mount_results = mount_volumes(
             config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         try:
             assert len(mount_results) == 1
@@ -465,7 +466,7 @@ class TestMountObservations:
         mount_results = mount_volumes(
             config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
         )
         assert len(mount_results) == 1
         assert not mount_results[0].success
@@ -485,7 +486,7 @@ class TestManagedMount:
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
             _resolved_config,
             _obs,
         ):
@@ -514,7 +515,7 @@ class TestManagedMount:
     ) -> None:
         """managed_mount yields observations with correct state."""
         config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE) as (
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
             _resolved_config,
             observations,
         ):
@@ -541,7 +542,7 @@ class TestManagedMount:
         with managed_mount(
             config,
             resolved,
-            lambda _: LUKS_PASSPHRASE,
+            lambda _: SecretStr(LUKS_PASSPHRASE),
             on_mount_start=mount_starts.append,
             on_mount_end=lambda slug, r: mount_ends.append(
                 (slug, None if r.success else mount_failure_detail(r)),
@@ -566,7 +567,7 @@ class TestManagedMount:
         config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
         with (
             pytest.raises(BodyError),
-            managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE),
+            managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)),
         ):
             raise BodyError
 
@@ -600,9 +601,9 @@ class TestManagedMount:
                 else find_mountpoint(remote_encrypted_volume, device, resolved)
             )
 
-        mount_volumes(config, resolved, lambda _: LUKS_PASSPHRASE)
+        mount_volumes(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE))
         try:
-            with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+            with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
                 pass
             assert mountpoint() == remote_encrypted_volume.path
         finally:
@@ -630,7 +631,12 @@ class TestUnencryptedMount:
         assert mount_config.encryption is None
 
         try:
-            result = mount_volume(volume, mount_config, resolved, lambda _: "")
+            result = mount_volume(
+                volume,
+                mount_config,
+                resolved,
+                lambda _: SecretStr(""),
+            )
             assert result.success, result.failure
 
             ssh_exec(
@@ -672,11 +678,21 @@ class TestMultiDeviceBtrfs:
 
         uuid = mount_config.device_uuid
         try:
-            mounted = mount_volume(volume, mount_config, resolved, lambda _: "")
+            mounted = mount_volume(
+                volume,
+                mount_config,
+                resolved,
+                lambda _: SecretStr(""),
+            )
             assert mounted.success, mounted.failure
             assert mounted.effective_path == volume.path
 
-            again = mount_volume(volume, mount_config, resolved, lambda _: "")
+            again = mount_volume(
+                volume,
+                mount_config,
+                resolved,
+                lambda _: SecretStr(""),
+            )
             assert again.success, again.failure
             assert kernel_mounts() == [volume.path]
 

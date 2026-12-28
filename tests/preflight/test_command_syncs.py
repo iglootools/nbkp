@@ -4,6 +4,7 @@ from collections.abc import Collection
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     CommandSyncConfig,
@@ -201,11 +202,11 @@ def _retrieve_all_but(*missing: str) -> tuple[CredentialFn, list[str]]:
     """Return a credential function, and the list of the ids it was asked for."""
     asked: list[str] = []
 
-    def credential_fn(credential_id: str) -> str:
+    def credential_fn(credential_id: str) -> SecretStr:
         asked.append(credential_id)
         if credential_id in missing:
             raise CredentialError(CredentialErrorKind.NOT_FOUND)
-        return "secret"
+        return SecretStr("secret")
 
     return credential_fn, asked
 

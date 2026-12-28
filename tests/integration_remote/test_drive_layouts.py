@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -148,7 +149,7 @@ def _use(endpoint: SshEndpoint, config: Config) -> None:
     with managed_mount(
         config,
         resolve_all_endpoints(config),
-        lambda _: PASSPHRASE,
+        lambda _: SecretStr(PASSPHRASE),
         on_mount_end=lambda _, result: (
             failures.append(mount_failure_detail(result))
             if not result.success

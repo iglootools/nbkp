@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Callable, Generator
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
@@ -43,8 +44,8 @@ type CreateVolume = Callable[..., str]
 """Creates a volume, given its ``pim`` and its ``encryption``, and returns its path."""
 
 
-def _password(_id: str) -> str:
-    return _PASSWORD
+def _password(_id: str) -> SecretStr:
+    return SecretStr(_PASSWORD)
 
 
 class _Host:

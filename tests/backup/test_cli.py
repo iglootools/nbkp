@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 from rich.console import Console
 
 from nbkp.backup.output.pipeline import abort_message, run_json
@@ -352,12 +353,12 @@ class TestRunCommand:
         threads_before = set(threading.enumerate())
         drawing: list[threading.Thread] = []
 
-        def prompt(_credential_id: str) -> str:
+        def prompt(_credential_id: str) -> SecretStr:
             # A stopped spinner's refresh thread exits on its next tick.
             for thread in set(threading.enumerate()) - threads_before:
                 thread.join(timeout=1)
                 drawing.extend([thread] if thread.is_alive() else [])
-            return "s3cret"
+            return SecretStr("s3cret")
 
         result = runner.invoke(
             app,

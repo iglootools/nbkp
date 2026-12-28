@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from pydantic import SecretStr
 
 from nbkp.config import (
     SshEndpoint,
@@ -55,7 +56,7 @@ class TestChainSyncSh:
         )
         resolved = resolve_all_endpoints(config)
 
-        with managed_mount(config, resolved, lambda _: LUKS_PASSPHRASE):
+        with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
             src = setup_chain(config, tmp_path, resolved)
 
             script = generate_script(

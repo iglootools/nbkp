@@ -4,8 +4,6 @@ import re
 import subprocess
 from collections.abc import Callable
 
-from pydantic import SecretStr
-
 from nbkp.config import (
     DESTINATION_PLACEHOLDER,
     SOURCE_PLACEHOLDER,
@@ -119,7 +117,7 @@ def run_command(
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,
         secrets={
-            name: SecretStr(credential_fn(credential_id))
+            name: credential_fn(credential_id)
             for name, credential_id in sync.credentials.items()
         },
         run_process=run_process,
