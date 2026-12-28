@@ -1030,14 +1030,19 @@ hosts, choose one with `--host`.
 - **It does not guess.** It says so when a disk holds several volumes, or
   something it does not know, such as a VeraCrypt volume.
 
-For a volume that is in `disks.yaml` already, `disks detect` reads what is left
+For a volume that is in the config already, `disks detect` reads what is left
 out there: the disk and the labels of a drive with a `device-uuid`, or the UUID
 of one that you described by its disk or its labels.
 
 ```bash
 nbkp disks detect          # shows what it found
-nbkp disks detect --write  # adds it to disks.yaml
+nbkp disks detect --write  # adds it to the config
 ```
+
+With `--write`, it changes the file that defines each volume, `disks.yaml` or
+one of `disks.d/`, and says what it added to which. A script that generates such
+a file should give the UUID and the labels itself, or it drops them the next
+time.
 
 - **The filesystem of an encrypted drive** only shows while it is unlocked: run
   `nbkp disks mount` first.

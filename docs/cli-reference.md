@@ -381,7 +381,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 * `list`: List the disks that are plugged into each...
 * `add`: Describe a disk that is plugged in as a...
-* `detect`: Read from each drive what disks.yaml...
+* `detect`: Read from each drive what the config...
 * `create-script`: Write a script that partitions, encrypts...
 * `check`: Check that each drive is what the config...
 * `check-script`: Write a script that makes the checks of...
@@ -450,10 +450,10 @@ $ nbkp disks add [OPTIONS] {name}
 
 ### `nbkp disks detect`
 
-Read from each drive what disks.yaml leaves out: its UUID, its disk, its labels.
+Read from each drive what the config leaves out: its UUID, its disk, its labels.
 
 A drive without a UUID there is looked for by the disk or the labels that it has
-under `drive`. It never changes a drive, and changes disks.yaml only with --write.
+under `drive`. It never changes a drive, and changes the config only with --write.
 
 Exits with code 1 when the UUID of a drive was not found.
 
@@ -471,7 +471,7 @@ $ nbkp disks detect [OPTIONS]
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
-* `--write`: Add them to disks.yaml. The rest of it stays as it is
+* `--write`: Add them to the config file of each volume. The rest stays as it is
 * `--help`: Show this message and exit.
 
 ### `nbkp disks create-script`

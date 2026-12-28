@@ -6,6 +6,7 @@ from enum import StrEnum, auto
 from pathlib import Path
 
 from nbkp.config import (
+    DISKS_FILE,
     LOCAL_HOST_SLUG,
     Config,
     CredentialId,
@@ -16,7 +17,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks.attached import volumes_with
-from nbkp.disks.configfile import rewrite_disks_file
+from nbkp.disks.configfile import rewrite_files
 from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.udisks.drive import LUKS, AttachedDisk, describe, identify
 from nbkp.mountengine.udisks.drive_layout import FORMATS
@@ -206,7 +207,6 @@ def write_volume(
 
     Raises :class:`~nbkp.disks.configfile.DisksFileError`, with the file as it was.
     """
-    return rewrite_disks_file(
-        directory,
-        lambda text: add_entry(text, "volumes", name, entry),
-    )
+    path = (directory / DISKS_FILE).resolve()
+    rewrite_files({path: lambda text: add_entry(text, "volumes", name, entry)})
+    return path

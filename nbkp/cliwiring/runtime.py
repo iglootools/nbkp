@@ -32,11 +32,11 @@ from platformdirs import site_config_dir, user_config_dir
 from nbkp.clipboard import ClipboardFn, copy_to_clipboard
 from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.config import (
-    Config,
     ConfigDirFn,
+    LoadedConfig,
     SyncsFile,
     find_config_dir,
-    load_config,
+    load_config_files,
 )
 from nbkp.credentials import CommandFn, PromptFn, run_captured
 from nbkp.paste import UploadFn, upload_text
@@ -105,7 +105,7 @@ class Runtime:
         return self.home() / ".ssh" / "config"
 
     def find_config_dir(self, config_dir: str | Path | None) -> Path:
-        """Return the directory that :meth:`load_config` reads."""
+        """Return the directory that :meth:`load_config_files` reads."""
         return find_config_dir(
             config_dir,
             self.environ,
@@ -114,17 +114,17 @@ class Runtime:
             site_dir=self.site_config_dir,
         )
 
-    def load_config(
+    def load_config_files(
         self,
         config_dir: str | Path | None,
         syncs: SyncsFile = SyncsFile.REQUIRED,
-    ) -> Config:
+    ) -> LoadedConfig:
         """
-        Load the config in *config_dir*, or search for it.
+        Load the config in *config_dir*, or search for it, with the files it is from.
 
         The search covers this runtime's environment, home and platform directories.
         """
-        return load_config(
+        return load_config_files(
             config_dir,
             self.environ,
             syncs=syncs,

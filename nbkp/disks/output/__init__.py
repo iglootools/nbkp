@@ -13,7 +13,7 @@ from nbkp.disks.output.check import (
     format_field_check,
 )
 from nbkp.disks.output.create import creation_json, format_creation
-from nbkp.disks.output.detect import detection_json, format_detection
+from nbkp.disks.output.detect import detection_json, format_detection, format_update
 from nbkp.disks.output.fix import fix_json, format_fix
 from nbkp.disks.output.lifecycle import (
     build_mount_status_table,
@@ -52,6 +52,7 @@ __all__ = [
     "format_fix",
     "format_host_disks",
     "format_plan_line",
+    "format_update",
     "format_volume_status_label",
     "host_disks_json",
     "mount_failure_detail",
