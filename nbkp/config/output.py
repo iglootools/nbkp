@@ -837,6 +837,10 @@ def _config_error_message(e: ConfigError) -> str:
             )
         case ConfigErrorKind.MISPLACED_SECTION:
             return f"In {e.path}, {e.detail}"
+        case ConfigErrorKind.DUPLICATE_ENTRY:
+            return f"{e.detail} is in both {e.other_path} and {e.path}. Keep one"
+        case ConfigErrorKind.WRONG_EXTENSION:
+            return f"nbkp only reads .yaml files here. Rename {e.path}"
         case ConfigErrorKind.NO_CONFIG_FOUND:
             searched = ", ".join(str(p) for p in e.searched)
             return (

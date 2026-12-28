@@ -124,14 +124,14 @@ def splice_section(file_content: str, name: str, body: str) -> str:
 
 _TOP_LEVEL_STRUCTURE = """\
 ```yaml
-# disks.yaml
+# disks.yaml, disks.d/*.yaml
 ssh-endpoints:
   <slug>: <SshEndpoint>
 
 volumes:
   <slug>: <LocalVolume | RemoteVolume>
 
-# syncs.yaml
+# syncs.yaml, syncs.d/*.yaml
 services:
   <slug>: <GithubService | RcloneService | DatabaseService>
 

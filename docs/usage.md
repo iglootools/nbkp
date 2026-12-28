@@ -18,7 +18,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Scheduled runs](#scheduled-runs)
   - [What needs root](#what-needs-root)
 - [Config](#config)
-  - [Two files](#two-files)
+  - [The config files](#the-config-files)
   - [Config File Location](#config-file-location)
   - [Configuration Reference](#configuration-reference)
   - [Example 1: Home NAS backup](#example-1-home-nas-backup)
@@ -203,18 +203,33 @@ anything.
 
 ## Config
 
-### Two files
+### The config files
 
 - **`disks.yaml` describes your hosts and volumes:** where each one is, and how
   to unlock and mount it. It stands on its own, so the `disks` commands work
   before you write a single sync.
 - **`syncs.yaml` says what to back up:** the services, sync endpoints and syncs,
   which refer to the volumes of `disks.yaml` by name.
+- **`disks.d/` and `syncs.d/` hold more of each, if you want:** every `.yaml`
+  file there adds its entries. Use them to split a long config, or for entries
+  that a script generates, so that it never has to edit a file of yours.
+
+```text
+~/.config/nbkp/
+  disks.yaml
+  disks.d/archive.yaml
+  syncs.yaml
+  syncs.d/photos.yaml
+```
+
+A script that generates such a file should write it under another name first,
+such as `photos.yaml.new`, and then rename it: nbkp accepts an empty file, and
+would read one that is still being written.
 
 ### Config File Location
 
-nbkp looks for the two files in the directory that `--config` names, then in the
-XDG and platform config directories. See
+nbkp looks for `disks.yaml` and `syncs.yaml` in the directory that `--config`
+names, then in the XDG and platform config directories. See
 [Config File Location](./config-reference.md#config-file-location) for the exact
 search order.
 

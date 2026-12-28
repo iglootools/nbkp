@@ -385,6 +385,9 @@ Backup configuration is two YAML files: `disks.yaml` for the SSH endpoints and
 volumes, `syncs.yaml` for the sync endpoints and syncs. The config is validated
 at load time with detailed error messages.
 
+- **Split or generated config**: every file of `disks.d/` and `syncs.d/` adds
+  its entries to those of the two files (see
+  [Config File Location](./config-reference.md#config-file-location))
 - **YAML config** with standard search order: explicit directory,
   `$XDG_CONFIG_HOME/nbkp`, then the platform user and site config directories
   (see [Config File Location](./config-reference.md#config-file-location))
