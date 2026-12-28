@@ -2,11 +2,11 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel
-from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import SLUG_RULE, SyncEndpointSlug, VolumeSlug
+from nbkp.config.protocol.subdir import Subdir
 
 SnapshotEngine = Literal["btrfs", "hard-link", "reflink", "zfs"]
 
@@ -37,39 +37,13 @@ class SyncEndpoint(ConfigModel):
 
     slug: Annotated[SyncEndpointSlug, SLUG_RULE]
     volume: VolumeSlug = Field(..., min_length=1, description="Volume slug")
-    subdir: str | None = Field(
+    subdir: Subdir = Field(
         default=None,
         description=(
             "Subdirectory within the volume. Empty and `.` segments are dropped"
             " (`/photos/./2024/` is `photos/2024`); a `..` segment is rejected."
         ),
     )
-
-    @field_validator("subdir", mode="before")
-    @classmethod
-    def normalize_subdir(cls, v: object) -> object:
-        """
-        Return the subdir in canonical form, or ``None`` if nothing is left.
-
-        Empty and ``.`` segments are dropped, so that equivalent spellings
-        compare equal in the duplicate and nested location checks. A ``..``
-        segment is an ``invalid-subdir`` error: it could point outside the
-        volume and its sentinel.
-        """
-        # Non-strings pass through so pydantic rejects them (e.g. an unquoted
-        # ``subdir: 2024``) instead of silently targeting the volume root.
-        match v:
-            case str():
-                segments = [s for s in v.split("/") if s not in {"", "."}]
-                if ".." in segments:
-                    raise config_error(
-                        ConfigValidationErrorKind.INVALID_SUBDIR,
-                        subdir=v,
-                    )
-                else:
-                    return "/".join(segments) or None
-            case _:
-                return v
 
     snapshots: SnapshotsConfig | None = Field(
         default=None,
