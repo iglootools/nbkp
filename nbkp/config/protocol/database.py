@@ -5,6 +5,7 @@ from typing import Annotated, Literal, override
 from pydantic import Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
@@ -19,14 +20,14 @@ class DatabaseSyncConfig(ServiceSyncConfig):
         default="database",
         description="What moves the data: the dump tools of the database",
     )
-    service: str | None = Field(
+    service: ServiceSlug | None = Field(
         default=None,
         min_length=1,
         description=(
             "Slug of the `services` entry of the server. Give this or `source`"
         ),
     )
-    source: str | None = Field(
+    source: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description="Sync endpoint that holds SQLite files",
@@ -46,7 +47,7 @@ class DatabaseSyncConfig(ServiceSyncConfig):
             " database. It takes a superuser, or a user with `pg_read_all_data`"
         ),
     )
-    destination: str = Field(
+    destination: SyncEndpointSlug = Field(
         ...,
         min_length=1,
         description="Sync endpoint the dumps go into",

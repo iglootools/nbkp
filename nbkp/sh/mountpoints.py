@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
-from nbkp.config import Config, MountConfig, Volume
+from nbkp.config import Config, MountConfig, Volume, VolumeSlug
 from nbkp.disks import DeviceProbeError, engine_of
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -57,10 +57,10 @@ class DiscoveredMountpoints:
     """The config with the mountpoints found filled in, and why the others were not."""
 
     config: Config
-    discovered: Mapping[str, str]
-    """Volume slug to the mountpoint found for it, now its ``path`` in ``config``."""
-    unresolved: Mapping[str, UnresolvedMountpoint]
-    """Volume slug to why no mountpoint was found."""
+    discovered: Mapping[VolumeSlug, str]
+    """The mountpoint found for each volume, now its ``path`` in ``config``."""
+    unresolved: Mapping[VolumeSlug, UnresolvedMountpoint]
+    """Why no mountpoint was found for each other volume."""
 
 
 def discover_mountpoints(
@@ -151,7 +151,7 @@ def _volumes_to_probe(
     ]
 
 
-def _with_paths(config: Config, paths: Mapping[str, str]) -> Config:
+def _with_paths(config: Config, paths: Mapping[VolumeSlug, str]) -> Config:
     if not paths:
         return config
     volumes = {

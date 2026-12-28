@@ -23,6 +23,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotEngine,
     SyncConfig,
+    VolumeSlug,
     sync_predecessors,
 )
 from nbkp.ordering.graph import sort_syncs
@@ -185,8 +186,8 @@ def _resolve_vol_path(
     path: str,
     options: ScriptOptions,
     *,
-    src_slugs: set[str],
-    dst_slugs: set[str],
+    src_slugs: set[VolumeSlug],
+    dst_slugs: set[VolumeSlug],
 ) -> str:
     match vol:
         case RemoteVolume():

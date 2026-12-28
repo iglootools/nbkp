@@ -1,15 +1,17 @@
 """The config models of an SSH endpoint and its connection options."""
 
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, field_validator, model_validator
 
-from nbkp.config.protocol.base import ConfigModel, Slug
+from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import SLUG_RULE, SshEndpointSlug
 
 DEFAULT_SSH_PORT = 22
 
-LOCAL_HOST_SLUG = "localhost"
+LOCAL_HOST_SLUG = SshEndpointSlug("localhost")
 """
 Slug under which preflight reports the machine nbkp runs on.
 
@@ -133,7 +135,7 @@ class SshEndpoint(ConfigModel):
     another endpoint to inherit its fields.
     """
 
-    slug: Slug
+    slug: Annotated[SshEndpointSlug, SLUG_RULE]
     host: str = Field(..., min_length=1, description="Hostname or SSH config alias")
     port: int = Field(default=DEFAULT_SSH_PORT, ge=1, le=65535, description="SSH port")
     user: str | None = Field(default=None, description="SSH username")
@@ -146,7 +148,7 @@ class SshEndpoint(ConfigModel):
 
     @field_validator("slug")
     @classmethod
-    def validate_slug_not_reserved(cls, v: str) -> str:
+    def validate_slug_not_reserved(cls, v: SshEndpointSlug) -> SshEndpointSlug:
         """Raise a ``reserved-slug`` error for the slug of the local host."""
         if v == LOCAL_HOST_SLUG:
             raise config_error(
@@ -165,11 +167,11 @@ class SshEndpoint(ConfigModel):
         default_factory=SshConnectionOptions,
         description="SSH connection options",
     )
-    proxy_jump: str | None = Field(
+    proxy_jump: SshEndpointSlug | None = Field(
         default=None,
         description="Slug of another endpoint to use as bastion",
     )
-    proxy_jumps: list[str] | None = Field(
+    proxy_jumps: list[SshEndpointSlug] | None = Field(
         default=None,
         description=(
             "Slugs for multi-hop proxy chain (mutually exclusive with `proxy-jump`)"
@@ -183,7 +185,7 @@ class SshEndpoint(ConfigModel):
         default=None,
         description=("Multiple location tags (mutually exclusive with `location`)"),
     )
-    extends: str | None = Field(
+    extends: SshEndpointSlug | None = Field(
         default=None,
         description="Slug of parent endpoint to inherit from",
     )
@@ -209,7 +211,7 @@ class SshEndpoint(ConfigModel):
         return self
 
     @property
-    def proxy_jump_chain(self) -> list[str]:
+    def proxy_jump_chain(self) -> list[SshEndpointSlug]:
         """Return the slugs of the bastions to jump through, in order; empty if none."""
         if self.proxy_jumps is not None:
             return list(self.proxy_jumps)

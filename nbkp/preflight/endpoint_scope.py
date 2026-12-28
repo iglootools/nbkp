@@ -22,6 +22,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    SshEndpointSlug,
     Volume,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -63,7 +64,10 @@ def standalone_endpoints(
     return sorted(candidates - set(volume_endpoints))
 
 
-def _endpoints_of_volumes(config: Config, volume_slugs: set[str]) -> set[str]:
+def _endpoints_of_volumes(
+    config: Config,
+    volume_slugs: set[str],
+) -> set[SshEndpointSlug]:
     candidates = {
         slug
         for vol in (config.volumes[v] for v in volume_slugs)
@@ -73,7 +77,10 @@ def _endpoints_of_volumes(config: Config, volume_slugs: set[str]) -> set[str]:
     return _with_proxy_hops(config, candidates)
 
 
-def _with_proxy_hops(config: Config, slugs: set[str]) -> set[str]:
+def _with_proxy_hops(
+    config: Config,
+    slugs: set[SshEndpointSlug],
+) -> set[SshEndpointSlug]:
     """*slugs* plus every bastion they jump through, transitively."""
     hops = {
         hop for slug in slugs for hop in config.ssh_endpoints[slug].proxy_jump_chain

@@ -6,6 +6,7 @@ from typing import Annotated, Literal, override
 from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 # One item for each option, so that no item can be taken for a path to copy.
@@ -51,19 +52,19 @@ class RcloneSyncConfig(ServiceSyncConfig):
         default="rclone",
         description="What moves the data: rclone",
     )
-    service: str = Field(
+    service: ServiceSlug = Field(
         ...,
         min_length=1,
         description="Slug of the `services` entry to write to or read from",
     )
-    source: str | None = Field(
+    source: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description=(
             "Sync endpoint to copy to the service. Give this or `destination`"
         ),
     )
-    destination: str | None = Field(
+    destination: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description="Sync endpoint to copy the service's files into",

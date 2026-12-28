@@ -1,8 +1,8 @@
-"""Shared base model, slug type and raw-input type guards for the config schema."""
+"""Shared base model and raw-input type guards for the config schema."""
 
-from typing import Annotated, Any, TypeIs
+from typing import Any, TypeIs
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 
 def _to_kebab(name: str) -> str:
@@ -37,13 +37,3 @@ class ConfigModel(BaseModel):
         frozen=True,
         extra="forbid",
     )
-
-
-Slug = Annotated[
-    str,
-    Field(
-        min_length=1,
-        max_length=50,
-        pattern=r"^[a-z0-9]+(-[a-z0-9]+)*$",
-    ),
-]

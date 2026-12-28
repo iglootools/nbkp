@@ -8,6 +8,7 @@ from typing import Annotated, Literal, override
 from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import HostSyncConfig
 
 _URL = re.compile(
@@ -89,7 +90,7 @@ class GitSyncConfig(HostSyncConfig):
         default="git",
         description="What moves the data: git",
     )
-    source: str | None = Field(
+    source: SyncEndpointSlug | None = Field(
         default=None,
         min_length=1,
         description=(
@@ -112,7 +113,7 @@ class GitSyncConfig(HostSyncConfig):
             ' patterns such as `["vendor", "*-archive", "work/old"]`'
         ),
     )
-    destination: str = Field(
+    destination: SyncEndpointSlug = Field(
         ...,
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",

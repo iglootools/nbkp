@@ -16,7 +16,7 @@ from nbkp.cliwiring.config import (
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
-from nbkp.config import DISKS_FILE, Slug, SyncsFile
+from nbkp.config import DISKS_FILE, SLUG_RULE, SyncsFile, VolumeSlug
 from nbkp.disks.add import (
     NewDrive,
     describe_disk,
@@ -96,7 +96,7 @@ def add_cmd(
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    _require_free_name(name, cfg.volumes)
+    slug = _parse_free_name(name, cfg.volumes)
     chosen = choose_hosts(
         cfg,
         [host] if host is not None else None,
@@ -119,7 +119,7 @@ def add_cmd(
     if found.problem is not None:
         _fail("not-read", describe_problem(found.problem), output)
     addition = describe_disk(
-        name,
+        slug,
         disk,
         found.disks,
         cfg,
@@ -131,16 +131,16 @@ def add_cmd(
         volume_entry(chosen[0], addition.mount) if addition.mount is not None else None
     )
     written = (
-        _write_or_exit(runtime.find_config_dir(config), name, entry, output)
+        _write_or_exit(runtime.find_config_dir(config), slug, entry, output)
         if write and entry is not None
         else None
     )
     match output:
         case OutputFormat.JSON:
-            echo_json(addition_json(name, addition, entry, written))
+            echo_json(addition_json(slug, addition, entry, written))
         case OutputFormat.HUMAN if entry is not None:
-            typer.echo(yaml.safe_dump({name: entry}, sort_keys=False, width=1000))
-            for line in describe_next(name, addition, written, DISKS_FILE):
+            typer.echo(yaml.safe_dump({slug: entry}, sort_keys=False, width=1000))
+            for line in describe_next(slug, addition, written, DISKS_FILE):
                 typer.echo(line)
         case OutputFormat.HUMAN:
             typer.echo(f"Error: {disk}: {describe_refusal(addition)}.", err=True)
@@ -148,28 +148,32 @@ def add_cmd(
         raise typer.Exit(1)
 
 
-def _require_free_name(name: str, taken: Collection[str]) -> None:
+def _parse_free_name(name: str, taken: Collection[str]) -> VolumeSlug:
+    """Return *name* as the slug of a new volume, or refuse it."""
     try:
-        TypeAdapter(Slug).validate_python(name)
+        slug = TypeAdapter[VolumeSlug](
+            Annotated[VolumeSlug, SLUG_RULE],
+        ).validate_python(name)
     except ValidationError as e:
         message = f"{name}: use lowercase letters, digits and hyphens, 50 at most"
         raise typer.BadParameter(message) from e
-    if name in taken:
+    if slug in taken:
         message = (
-            f"{DISKS_FILE} has a volume {name} already. `nbkp disks detect --write`"
+            f"{DISKS_FILE} has a volume {slug} already. `nbkp disks detect --write`"
             " adds what it leaves out of the drive"
         )
         raise typer.BadParameter(message)
+    return slug
 
 
 def _write_or_exit(
     directory: Path,
-    name: str,
+    slug: VolumeSlug,
     entry: Mapping[str, object],
     output: OutputFormat,
 ) -> str:
     try:
-        return str(write_volume(directory, name, entry))
+        return str(write_volume(directory, slug, entry))
     except DisksFileError as e:
         _fail("write-failed", f"nothing was written. {e}", output)
 
