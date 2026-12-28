@@ -2021,7 +2021,8 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
   `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
-  only an import needs it.
+  only an import needs it. The message also tells when the configuration has no
+  such remote, which has a fix of its own (`RefusalKind`).
 - **Generated scripts** do not support rclone syncs yet.
 
 ### Database Syncs

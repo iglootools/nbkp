@@ -20,7 +20,12 @@ from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.script import script_command
-from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
+from nbkp.syncengine.service import (
+    SERVICE_READY,
+    RefusalKind,
+    ServiceAnswer,
+    ServiceState,
+)
 from nbkp.syncengine.versions import Version
 
 _PACKAGE = "nbkp.syncengine.rclone"
@@ -50,6 +55,8 @@ _NO_ANSWER = re.compile(
     r"|network is unreachable|TLS handshake timeout|deadline exceeded"
     r"|Client\.Timeout|Bad Gateway|Service Unavailable|Gateway Timeout",
 )
+
+_REMOTE_MISSING = "didn't find section in config file"
 
 # "2026/12/24 13:05:40 NOTICE: ", without the level before version 1.70 or so.
 _LOG_PREFIX = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ([A-Z]+ *: )?")
@@ -223,4 +230,7 @@ def check_service(
         return ServiceAnswer(
             ServiceState.REFUSED,
             _LOG_PREFIX.sub("", lines[-1]) if lines else "",
+            RefusalKind.REMOTE_MISSING
+            if _REMOTE_MISSING in result.stdout
+            else RefusalKind.OTHER,
         )

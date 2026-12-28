@@ -190,6 +190,7 @@ def _sync_issues(
             outdated_programs=ss.outdated_programs,
             missing_credentials=ss.missing_credentials,
             service_refusal=ss.service_refusal,
+            refusal_kind=ss.refusal_kind,
         )
         for ss in sync_statuses.values()
         for error in ss.errors
