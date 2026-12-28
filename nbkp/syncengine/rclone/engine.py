@@ -19,6 +19,7 @@ from nbkp.remote.errors import ssh_connection_errors
 from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.rclone.mega import NO_ANSWER, MegaReachability
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     SERVICE_READY,
@@ -49,12 +50,8 @@ _KEEP_SENTINELS = "- .nbkp-*"
 
 _NOT_FOUND_EXIT_CODE = 3
 
-# How rclone, or the Go library under it, words that nobody answered.
-_NO_ANSWER = re.compile(
-    r"dial tcp|no such host|i/o timeout|connection re(fused|set)|no route to host"
-    r"|network is unreachable|TLS handshake timeout|deadline exceeded"
-    r"|Client\.Timeout|Bad Gateway|Service Unavailable|Gateway Timeout",
-)
+# rclone's MEGA library hides why: offline, it only says that the JSON ends too soon.
+_MEGA_SIGN_IN_FAILED = "couldn't login"
 
 _REMOTE_MISSING = "didn't find section in config file"
 
@@ -186,12 +183,14 @@ def check_service(
     *,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner = run_on_volume,
+    mega: MegaReachability | None = None,
 ) -> ServiceAnswer:
     """
     Return whether rclone can list the path of *sync*, on the host that will run it.
 
     When its configuration has a password and there is no *credential_fn* to get it,
-    nothing can be asked, and the service passes for ready.
+    nothing can be asked, and the service passes for ready. *mega* remembers whether
+    MEGA answers from one sync to the next; without it, it is asked again.
     """
     credential_id = _service(sync, config).credential_id
     if credential_id is not None and credential_fn is None:
@@ -201,6 +200,7 @@ def check_service(
         if credential_id is not None and credential_fn is not None
         else None
     )
+    volume = host_volume(sync, config)
     try:
         result = run(
             script_command(
@@ -209,28 +209,37 @@ def check_service(
                 "yes" if password is not None else "no",
                 remote_path(sync, config),
             ),
-            host_volume(sync, config),
+            volume,
             resolved_endpoints,
             stdin=(
                 f"{password.get_secret_value()}\n" if password is not None else None
             ),
             idempotent=True,
         )
+        # An export creates its folder.
+        if result.returncode == 0 or (
+            result.returncode == _NOT_FOUND_EXIT_CODE and sync.source is not None
+        ):
+            return SERVICE_READY
+        elif NO_ANSWER.search(result.stdout) or (
+            _MEGA_SIGN_IN_FAILED in result.stdout
+            and not (mega or MegaReachability()).answers(
+                volume,
+                resolved_endpoints,
+                run,
+            )
+        ):
+            return ServiceAnswer(ServiceState.NO_ANSWER)
+        else:
+            return _refusal(result.stdout)
     except ssh_connection_errors():
         return ServiceAnswer(ServiceState.NO_ANSWER)
-    # An export creates its folder.
-    if result.returncode == 0 or (
-        result.returncode == _NOT_FOUND_EXIT_CODE and sync.source is not None
-    ):
-        return SERVICE_READY
-    elif _NO_ANSWER.search(result.stdout):
-        return ServiceAnswer(ServiceState.NO_ANSWER)
-    else:
-        lines = result.stdout.strip().splitlines()
-        return ServiceAnswer(
-            ServiceState.REFUSED,
-            _LOG_PREFIX.sub("", lines[-1]) if lines else "",
-            RefusalKind.REMOTE_MISSING
-            if _REMOTE_MISSING in result.stdout
-            else RefusalKind.OTHER,
-        )
+
+
+def _refusal(output: str) -> ServiceAnswer:
+    lines = output.strip().splitlines()
+    return ServiceAnswer(
+        ServiceState.REFUSED,
+        _LOG_PREFIX.sub("", lines[-1]) if lines else "",
+        RefusalKind.REMOTE_MISSING if _REMOTE_MISSING in output else RefusalKind.OTHER,
+    )

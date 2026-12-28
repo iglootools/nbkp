@@ -5,7 +5,9 @@ import subprocess
 import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 import pytest
 from pydantic import SecretStr
@@ -28,6 +30,7 @@ from nbkp.syncengine.process import (
     run_local_process,
 )
 from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
+from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, write_config
 
@@ -352,6 +355,7 @@ def _check(
     tmp_path: Path,
     sync: RcloneSyncConfig,
     password: str | None = PASSWORD,
+    mega: MegaReachability | None = None,
     **variables: str,
 ) -> ServiceAnswer:
     def run(
@@ -377,6 +381,7 @@ def _check(
         {},
         credential_fn=lambda _: SecretStr(password or ""),
         run=run,
+        mega=mega,
     )
 
 
@@ -433,3 +438,49 @@ def test_a_remote_that_is_not_set_up_is_a_refusal(tmp_path: Path) -> None:
 def test_being_offline_is_no_answer(tmp_path: Path, url: str) -> None:
     (tmp_path / "rclone.conf").write_text(f"[cloud]\ntype = webdav\nurl = {url}\n")
     assert _check(tmp_path, _EXPORT, None).state is ServiceState.NO_ANSWER
+
+
+@pytest.fixture
+def mega_remote(tmp_path: Path) -> None:
+    """Set up a remote of rclone's own MEGA backend."""
+    obscured = subprocess.run(
+        ["rclone", "obscure", "wrong"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = mega\nuser = nobody@example.com\npass = {obscured}\n",
+    )
+
+
+# Keeps every request to MEGA on this computer, where nothing takes it.
+_NO_WAY_OUT = "http://127.0.0.1:1"
+
+
+@pytest.mark.usefixtures("mega_remote")
+def test_a_failed_mega_sign_in_is_no_answer_when_offline(tmp_path: Path) -> None:
+    """Rclone only says that the JSON ends too soon."""
+    answer = _check(tmp_path, _EXPORT, None, HTTPS_PROXY=_NO_WAY_OUT)
+    assert answer.state is ServiceState.NO_ANSWER
+
+
+@pytest.fixture
+def mega_online() -> Iterator[MegaReachability]:
+    """Return a stand-in for MEGA, which answers."""
+    with HTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        yield MegaReachability(f"http://127.0.0.1:{server.server_port}/cs")
+        server.shutdown()
+        thread.join()
+
+
+@pytest.mark.usefixtures("mega_remote")
+def test_a_failed_mega_sign_in_is_a_refusal_when_online(
+    tmp_path: Path,
+    mega_online: MegaReachability,
+) -> None:
+    answer = _check(tmp_path, _EXPORT, None, mega_online, HTTPS_PROXY=_NO_WAY_OUT)
+    assert answer.state is ServiceState.REFUSED
+    assert "couldn't login" in answer.detail

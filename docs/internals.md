@@ -2023,6 +2023,10 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
   only an import needs it. The message also tells when the configuration has no
   such remote, which has a fix of its own (`RefusalKind`).
+- **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
+  library drops the reason. So nbkp then asks for a page of MEGA, once a host
+  and preflight. It does so with rclone, which is there anyway and goes through
+  the same proxy as the sync.
 - **Generated scripts** do not support rclone syncs yet.
 
 ### Database Syncs
@@ -2347,6 +2351,7 @@ All run by `mirror.sh`, on the host of the volumes:
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
+| `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 
 ### Database syncs
