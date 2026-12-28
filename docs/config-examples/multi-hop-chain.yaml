@@ -8,7 +8,7 @@ ssh-endpoints:
   storage:
     host: storage.internal
     port: 2222
-    user: backup
+    user: nbkp
     key: ~/.ssh/storage_ed25519
     proxy-jump: bastion
     connection-options:

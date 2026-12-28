@@ -29,7 +29,7 @@ services:
   notes-db:
     type: postgresql
     host: db.example.com
-    user: backup
+    user: nbkp
     credential-id: notes-db
 
   cloud:

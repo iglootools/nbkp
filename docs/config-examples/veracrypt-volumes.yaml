@@ -12,7 +12,7 @@ credential-provider: keyring # keyring set nbkp <passphrase-id>
 ssh-endpoints:
   server:
     host: server.example.com
-    user: backup
+    user: nbkp
 
 volumes:
   # On this Mac: a volume in a file.

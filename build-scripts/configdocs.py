@@ -448,7 +448,7 @@ _DATABASE_SERVICE_NOTES = """\
 services:
   app-db:
     type: postgresql
-    user: backup
+    user: nbkp
     credential-id: app-db
 ```
 
