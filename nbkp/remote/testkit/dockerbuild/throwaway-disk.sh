@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Disks made of image files, for the tests to create drives on:
+# Disks made of image files, for the tests and the demo to create drives on and to break:
 #
 #   throwaway-disk.sh attach NAME [SECTOR] print the link that the disk is found by
 #   throwaway-disk.sh run SCRIPT           run a script of nbkp's as root
+#   throwaway-disk.sh clone NAME CLONE     copy all that a disk holds to a new one
+#   throwaway-disk.sh detach NAME          as when its cable is pulled
+#   throwaway-disk.sh pull-out NAME        detach it when the next transfer ends
 #   throwaway-disk.sh image NAME           detach it, and print the path of its image
 #   throwaway-disk.sh remove NAME          with the image
 #
@@ -12,6 +15,9 @@ set -euo pipefail
 
 # A container knows its own disks by its hostname: see own-device.sh.
 images=/var/lib/nbkp-throwaway/$(hostname)
+
+# A user's shell finds this one before the real one.
+armed_rsync=/usr/local/bin/rsync
 
 link_of() { echo "/dev/disk/by-id/nbkp-throwaway-$1"; }
 
@@ -37,6 +43,7 @@ release() {
 
 detach() {
     local loop
+    rm -f "$armed_rsync"
     for loop in $(loops_of "$1"); do
         release "$loop"
         losetup --detach "$loop"
@@ -69,6 +76,27 @@ attach)
 run)
     exec sh "$2"
     ;;
+clone)
+    sync
+    cp --sparse=always "$images/$2.img" "$images/$3.img"
+    ;;
+detach)
+    detach "$2"
+    ;;
+pull-out)
+    # rsync's client waits for the end of this one, so nbkp goes on without the disk.
+    cat >"$armed_rsync.new" <<EOF
+#!/bin/sh
+/usr/bin/rsync "\$@"
+status=\$?
+case " \$* " in
+*" --server "*) sudo /throwaway-disk.sh detach "$2" >/dev/null ;;
+esac
+exit \$status
+EOF
+    chmod 755 "$armed_rsync.new"
+    mv "$armed_rsync.new" "$armed_rsync"
+    ;;
 image)
     detach "$2"
     # Whoever may read and write it can attach it through udisks.
@@ -81,7 +109,7 @@ remove)
     rm "$images/$2.img"
     ;;
 *)
-    echo "usage: throwaway-disk.sh attach|run|image|remove ..." >&2
+    echo "usage: throwaway-disk.sh attach|run|clone|detach|pull-out|image|remove ..." >&2
     exit 2
     ;;
 esac

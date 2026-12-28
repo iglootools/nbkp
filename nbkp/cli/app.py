@@ -7,6 +7,7 @@ import typer
 
 from nbkp.backup.cli.run_cmd import run_cmd
 from nbkp.backup.cli.snapshots import app as snapshots_app
+from nbkp.chaos.cli import app as chaos_app
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config.cli import app as config_app
 from nbkp.credentials.cli import app as credentials_app
@@ -57,6 +58,7 @@ def app_callback(
     ctx.with_resource(connection_scope())
 
 
+app.add_typer(chaos_app)
 app.add_typer(config_app)
 app.add_typer(credentials_app)
 app.add_typer(disks_app)

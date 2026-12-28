@@ -19,6 +19,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 
 * `run`: Execute all active syncs in dependency order.
 * `sh`: Compile the config into a self-contained...
+* `chaos`: Break a throwaway drive on purpose, to see...
 * `config`: Configuration commands
 * `credentials`: Credential management commands
 * `disks`: Set up, check, mount and unmount the drives
@@ -84,6 +85,207 @@ $ nbkp sh [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--portable / --no-portable`: Generate bash 3.2-compatible script  [default: portable]
 * `--platform <str>`: Target platform for snapshot timestamp format and for how a local volume&#x27;s filesystem type is read (e.g. &#x27;darwin&#x27;, &#x27;linux&#x27;). Defaults to the current OS.
+* `--help`: Show this message and exit.
+
+## `nbkp chaos`
+
+Break a throwaway drive on purpose, to see how nbkp takes it.
+
+It is a file that stands for a drive, in a Docker container or a VM that `nbkp chaos start` makes on this machine. No command here touches a drive of yours, nor reads your config.
+
+**Usage**:
+
+```console
+$ nbkp chaos [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `start`: Make a throwaway host with a drive, and...
+* `unplug`: Unplug the throwaway drive, before a...
+* `pull-out`: Have the throwaway drive pulled out during...
+* `fill`: Fill the throwaway drive, so that a backup...
+* `relabel`: Give the throwaway drive another label, as...
+* `clone`: Plug in a copy of the throwaway drive too,...
+* `change-passphrase`: Give nbkp a passphrase that is not the...
+* `verify`: Run a backup, and check that nbkp takes...
+* `repair`: Undo what is broken.
+* `stop`: Remove the host, its drive and the config...
+* `run`: Start, cause each fault, verify and repair...
+
+### `nbkp chaos start`
+
+Make a throwaway host with a drive, and back up to it once.
+
+The drive is an image file on that host. No drive of yours is touched, and your
+config is not read. It stays until `nbkp chaos stop`.
+
+**Usage**:
+
+```console
+$ nbkp chaos start [OPTIONS]
+```
+
+**Options**:
+
+* `--on <docker|vm>`: What the drive is plugged in to: a Docker container, or a VM of Lima, which starts slower and takes every layout  [default: docker]
+* `--layout <plain|luks|luks-lvm|luks-partitions|veracrypt|veracrypt-lvm|veracrypt-partitions>`: How the drive is encrypted and divided. Docker takes `plain` and `luks`  [default: luks]
+* `--help`: Show this message and exit.
+
+### `nbkp chaos unplug`
+
+Unplug the throwaway drive, before a backup starts.
+
+**Usage**:
+
+```console
+$ nbkp chaos unplug [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos pull-out`
+
+Have the throwaway drive pulled out during the next backup, after the files.
+
+**Usage**:
+
+```console
+$ nbkp chaos pull-out [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos fill`
+
+Fill the throwaway drive, so that a backup finds no space left.
+
+**Usage**:
+
+```console
+$ nbkp chaos fill [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos relabel`
+
+Give the throwaway drive another label, as another drive would have.
+
+**Usage**:
+
+```console
+$ nbkp chaos relabel [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos clone`
+
+Plug in a copy of the throwaway drive too, with the same UUIDs.
+
+**Usage**:
+
+```console
+$ nbkp chaos clone [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos change-passphrase`
+
+Give nbkp a passphrase that is not the throwaway drive&#x27;s.
+
+**Usage**:
+
+```console
+$ nbkp chaos change-passphrase [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos verify`
+
+Run a backup, and check that nbkp takes what is broken as it should.
+
+When nothing is broken, the backup should succeed. Exits with code 1 when nbkp did
+something else than it should.
+
+**Usage**:
+
+```console
+$ nbkp chaos verify [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos repair`
+
+Undo what is broken. `nbkp chaos verify` then checks that nbkp works again.
+
+**Usage**:
+
+```console
+$ nbkp chaos repair [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos stop`
+
+Remove the host, its drive and the config that `nbkp chaos start` made.
+
+**Usage**:
+
+```console
+$ nbkp chaos stop [OPTIONS]
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+### `nbkp chaos run`
+
+Start, cause each fault, verify and repair it, and stop.
+
+After each repair, a backup has to succeed again. Exits with code 1 when nbkp did
+something else than it should.
+
+**Usage**:
+
+```console
+$ nbkp chaos run [OPTIONS] [[FAULT]...]...
+```
+
+**Arguments**:
+
+* `[FAULT]... <list[str]>`: What to break, by the name of its command. Default: everything
+
+**Options**:
+
+* `--on <docker|vm>`: What the drive is plugged in to: a Docker container, or a VM of Lima, which starts slower and takes every layout  [default: docker]
+* `--layout <plain|luks|luks-lvm|luks-partitions|veracrypt|veracrypt-lvm|veracrypt-partitions>`: How the drive is encrypted and divided. Docker takes `plain` and `luks`  [default: luks]
 * `--help`: Show this message and exit.
 
 ## `nbkp config`

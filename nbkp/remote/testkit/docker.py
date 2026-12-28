@@ -22,6 +22,7 @@ from nbkp.config import SshConnectionOptions, SshEndpoint
 from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.testkit.constants import (
     DETACH_DRIVES,
+    DOCKER_DIR,
     NETWORK_NAME,
 )
 from nbkp.remote.testkit.errors import (
@@ -31,7 +32,6 @@ from nbkp.remote.testkit.errors import (
     SshNotReadyError,
 )
 
-DOCKER_DIR = Path(__file__).resolve().parent / "dockerbuild"
 IMAGE_TAG = "nbkp-demo-server:latest"
 
 _TMPFS = ("/run", "/tmp", "/dev/shm")  # noqa: S108 -- the container's own
@@ -175,6 +175,13 @@ def create_docker_network(name: str = NETWORK_NAME) -> str:
         pass
     client.networks.create(name, driver="bridge")
     return name
+
+
+@_as_docker_error
+def remove_docker_network(name: str) -> None:
+    """Remove the network *name*, if there is one. Nothing may be on it."""
+    with contextlib.suppress(docker_errors.NotFound):
+        dockerlib.from_env().networks.get(name).remove()
 
 
 @_as_docker_error

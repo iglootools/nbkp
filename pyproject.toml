@@ -313,13 +313,13 @@ allowed_importers = [
 [[tool.importlinter.contracts]]
 name = "Only the demo and other testkits import a testkit"
 type = "protected"
-# Testkits ship in the wheel for `nbkp demo`, and some import optional extras
+# Testkits ship in the wheel for `nbkp demo` and `nbkp chaos`, and some import optional extras
 # (remote/testkit/docker.py needs the `docker` extra): an import from runtime
 # code would fail on a plain install. The layers contract cannot see it, since a
 # testkit sits in its package's layer.
 protected_modules = ["nbkp.**.testkit"]
 # Our own commands run in a checkout, which has every extra.
-allowed_importers = ["nbkp.demo", "nbkp.**.testkit", "iglootools_nbkp"]
+allowed_importers = ["nbkp.chaos", "nbkp.demo", "nbkp.**.testkit", "iglootools_nbkp"]
 
 [[tool.importlinter.contracts]]
 name = "Only the CLI of iglootools-nbkp depends on CLI frameworks"
@@ -342,7 +342,7 @@ type = "layers"
 # A new core package belongs in one of these layers: this is the one contract
 # that lists the packages, since their order is the rule.
 layers = [
-  "nbkp.demo",
+  "nbkp.chaos | nbkp.demo",
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight | nbkp.syncsetup",

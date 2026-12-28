@@ -563,6 +563,12 @@ preview all output formats without a real backup config.
 - **Demo/Docker environment setup**: Easily create a reproducible test
   environment with volumes, syncs, optional Docker containers (bastion + storage
   with btrfs), and test data
+- **Chaos testing**: `chaos start` makes a throwaway drive, in a container or a
+  VM, and gives you a config to run nbkp on. `chaos unplug`, `pull-out`, `fill`,
+  `relabel`, `clone` and `change-passphrase` each break it in one way,
+  `chaos verify` checks that nbkp says so and never backs up to the wrong place,
+  and `chaos repair` puts it right. `chaos run` does it all in one go. The drive
+  can be encrypted with LUKS or VeraCrypt, with LVM or partitions inside
 - **Output rendering demo**: Render all formatting functions with sample data
   for visual QA and documentation examples
 

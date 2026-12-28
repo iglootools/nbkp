@@ -36,6 +36,7 @@ from nbkp.remote.errors import describe_error, ssh_connection_errors
 from nbkp.remote.resolution import SshConfigError, resolve_all_endpoints
 from nbkp.remote.testkit.constants import (
     BASTION_CONTAINER_NAME,
+    DOCKER_DIR,
     LUKS_PASSPHRASE,
     STORAGE_CONTAINER_NAME,
 )
@@ -50,7 +51,6 @@ from nbkp.sync.testkit.seed import (
 # The 'docker' extra is optional; seed_demo(docker=True) reports it through
 # _check_docker(base_dir, has_docker) before anything here resolves these lazy names.
 lazy from nbkp.remote.testkit.docker import (
-    DOCKER_DIR,
     SEED_SSH_DIR,
     build_docker_image,
     check_docker,

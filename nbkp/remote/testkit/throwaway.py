@@ -1,5 +1,5 @@
 """
-Disks of the storage host that are image files, to create drives on.
+Disks of the storage host that are image files, to create drives on and to break.
 
 Each command goes through ``/throwaway-disk.sh``, which only knows the disks that it
 made itself, so none of this can reach a real one.
@@ -35,6 +35,26 @@ def attach_disk(endpoint: SshEndpoint, name: str, sector_size: int = 512) -> str
     """Plug in a disk, a blank one if it is new, and return the link to find it by."""
     attach = [*_SCRIPT, "attach", name, str(sector_size)]
     return ssh_run(endpoint, attach).stdout.strip()
+
+
+def detach_disk(endpoint: SshEndpoint, name: str) -> None:
+    """Pull the cable of a disk, whatever is mounted on it."""
+    ssh_run(endpoint, [*_SCRIPT, "detach", name])
+
+
+def detach_disk_after_transfer(endpoint: SshEndpoint, name: str) -> None:
+    """Pull the cable of a disk when the next transfer to or from the host ends."""
+    ssh_run(endpoint, [*_SCRIPT, "pull-out", name])
+
+
+def is_attached(endpoint: SshEndpoint, disk: str) -> bool:
+    """Whether the disk is plugged in, by the link that :func:`attach_disk` gave."""
+    return ssh_run(endpoint, ["test", "-e", disk], check=False).returncode == 0
+
+
+def clone_disk(endpoint: SshEndpoint, name: str, clone: str) -> None:
+    """Make *clone* a copy of all that a disk holds. It is not plugged in yet."""
+    ssh_run(endpoint, [*_SCRIPT, "clone", name, clone])
 
 
 def make_image(endpoint: SshEndpoint, name: str) -> str:
