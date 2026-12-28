@@ -35,7 +35,8 @@ volumes:
     path: /Volumes/rocketnano2tb
 
   # The hub's drives are used by nbkp alone, so they are always locked after a run,
-  # even if an interrupted one left them open.
+  # even if an interrupted one left them open. `nbkp disks check` compares each drive
+  # with what `drive` says.
 
   # btrfs, luks
   seagate1tb:
@@ -48,6 +49,11 @@ volumes:
       encryption:
         type: luks
         passphrase-id: seagate1tb
+      drive:
+        partition-label: seagate1tb-part
+        encryption-label: seagate1tb-luks
+        filesystem: btrfs
+        filesystem-label: seagate1tb-btrfs
 
   # btrfs, luks
   seagate2tb:
@@ -60,6 +66,12 @@ volumes:
       encryption:
         type: luks
         passphrase-id: seagate2tb
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
+        partition-label: seagate2tb-part
+        encryption-label: seagate2tb-luks
+        filesystem: btrfs
+        filesystem-label: seagate2tb-btrfs
 
   # btrfs, luks
   seagate8tb:
@@ -72,6 +84,12 @@ volumes:
       encryption:
         type: luks
         passphrase-id: seagate8tb
+      drive:
+        disk: /dev/disk/by-id/usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0
+        partition-label: seagate8tb-part
+        encryption-label: seagate8tb-luks
+        filesystem: btrfs
+        filesystem-label: seagate8tb-btrfs
 
   wd6tb:
     type: remote
@@ -83,3 +101,9 @@ volumes:
       encryption:
         type: luks
         passphrase-id: wd6tb
+      drive:
+        disk: /dev/disk/by-id/usb-WD_Elements_2620_575833324432354141565A55-0:0
+        partition-label: wd6tb-part
+        encryption-label: wd6tb-luks
+        filesystem: btrfs
+        filesystem-label: wd6tb-btrfs

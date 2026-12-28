@@ -940,7 +940,7 @@ take the options:
 
 | Option | Installs | For |
 |---|---|---|
-| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `exfatprogs` | [preparing a new drive](tutorial.md#a3-partitions-luks-containers-and-filesystems): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
+| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `exfatprogs` | [preparing a new drive](tutorial.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
 | `--with-console-helpers` | `tmux`, `htop`, `ncdu` | working on the host: keeping a long command alive when SSH disconnects, seeing what runs, finding what fills a drive |
 
 #### Set up a Raspberry Pi at its first start
@@ -980,7 +980,10 @@ be ready for nbkp without logging in to it:
    is fixed, `nbkp hosts setup-script --copy` does the setup again.
 
 What is left is what is particular to the drives, such as
-[encrypting and formatting them](tutorial.md#a3-partitions-luks-containers-and-filesystems).
+[encrypting and formatting them](tutorial.md#b2-create-the-drives). With drives
+that exist already, nothing is:
+[the tutorial](tutorial.md#part-e--rebuild-the-hub-in-one-go) rebuilds a hub
+that way for each new version of Ubuntu.
 
 - **The settings from Raspberry Pi Imager stay as they are.** They are in
   another file, `user-data`. cloud-init reads both.
