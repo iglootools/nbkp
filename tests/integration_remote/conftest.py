@@ -42,6 +42,18 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
 
 
 @pytest.fixture(scope="session")
+def image_prefix(storage_endpoint: SshEndpoint) -> str:
+    """
+    Return how the path of a disk image on the storage host has to start.
+
+    A container knows its own disks by its hostname, and ignores any other: testing.md,
+    "Parallel test execution".
+    """
+    hostname = ssh_run(storage_endpoint, ["hostname"]).stdout.strip()
+    return f"/home/{storage_endpoint.user}/{hostname}-"
+
+
+@pytest.fixture(scope="session")
 def zfs_pool(storage_endpoint: SshEndpoint) -> Generator[ZfsPool]:
     """Create a pool on the storage host."""
 

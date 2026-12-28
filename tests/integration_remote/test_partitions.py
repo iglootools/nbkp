@@ -140,8 +140,9 @@ def _back_up(drive: _Drive, config: Config) -> list[UmountResult]:
 def drive(
     request: pytest.FixtureRequest,
     storage_endpoint: SshEndpoint,
+    image_prefix: str,
 ) -> Generator[_Drive]:
-    path = f"/home/testuser/drive {uuid.uuid4().hex}.img"
+    path = f"{image_prefix}drive {uuid.uuid4().hex}.img"
     made = ssh_run(
         storage_endpoint,
         ["sh", "-c", _PARTITION_SCRIPT, "sh", path, request.param],

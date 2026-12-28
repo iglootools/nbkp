@@ -94,10 +94,10 @@ def _volume(image: str, device_uuid: str, *, encrypted: bool) -> RemoteVolume:
 
 
 @pytest.fixture
-def image(storage_endpoint: SshEndpoint) -> Generator[str]:
+def image(storage_endpoint: SshEndpoint, image_prefix: str) -> Generator[str]:
     """Return the path of a copy of the encrypted image."""
     # A space, as nothing keeps a user from having one.
-    path = f"{_HOME}/disk image {uuid.uuid4().hex}.img"
+    path = f"{image_prefix}disk image {uuid.uuid4().hex}.img"
     ssh_run(storage_endpoint, ["cp", "/srv/encrypted-image.img", path])
     yield path
     ssh_run(storage_endpoint, ["rm", path])
@@ -113,8 +113,8 @@ def encrypted(storage_endpoint: SshEndpoint, image: str) -> Generator[_Host]:
 
 
 @pytest.fixture
-def unencrypted(storage_endpoint: SshEndpoint) -> Generator[_Host]:
-    path = f"{_HOME}/plain-{uuid.uuid4().hex}.img"
+def unencrypted(storage_endpoint: SshEndpoint, image_prefix: str) -> Generator[_Host]:
+    path = f"{image_prefix}plain-{uuid.uuid4().hex}.img"
     ssh_exec(
         storage_endpoint,
         f"truncate -s 16M {path} && /usr/sbin/mkfs.ext4 -q -E"
@@ -194,7 +194,8 @@ class TestLifecycle:
             assert result.success, mount_failure_detail(result)
         files = ssh_exec(
             encrypted.endpoint,
-            "cat /sys/block/loop*/loop/backing_file",
+            # Those of other containers can go away meanwhile.
+            "cat /sys/block/loop*/loop/backing_file 2>/dev/null || true",
         ).stdout.splitlines()
         assert files.count(encrypted.image) == 1
 

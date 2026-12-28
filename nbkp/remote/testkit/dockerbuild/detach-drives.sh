@@ -3,7 +3,7 @@
 # removed: they are the kernel's, which would keep them, and the disk images, until it stops.
 set -euo pipefail
 
-for image in /var/lib/nbkp-test/*.img; do
+for image in /var/lib/nbkp-test/*/*.img; do
     for device in $(losetup --noheadings --output NAME --associated "$image"); do
         losetup --detach "$device"
     done
