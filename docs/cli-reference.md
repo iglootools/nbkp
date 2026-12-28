@@ -304,11 +304,11 @@ $ nbkp config [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `show`: Load, validate, and render the config as...
+* `show`: Load, validate, and render the config and...
 
 ### `nbkp config show`
 
-Load, validate, and render the config as tables or JSON.
+Load, validate, and render the config and its files as tables or JSON.
 
 Useful for verifying that inheritance, filters, and cross-references resolve
 correctly.

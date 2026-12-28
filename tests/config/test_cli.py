@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from nbkp.cli import app
-from nbkp.config import ConfigErrorKind
+from nbkp.config import DISKS_FILE, FRAGMENT_DIRS, SYNCS_FILE, ConfigErrorKind
 from nbkp.config.testkit import write_config, write_sections
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner, strip_panel
@@ -154,6 +154,23 @@ class TestConfigShowCommand:
         assert "volumes" in data
         assert "syncs" in data
         assert "ssh-endpoints" in data
+
+    def test_lists_the_files_and_what_each_has(self, tmp_path: Path) -> None:
+        write_config(tmp_path, sample_config())
+        fragment = tmp_path / FRAGMENT_DIRS[DISKS_FILE] / "more.yaml"
+        fragment.parent.mkdir()
+        fragment.write_text("volumes: {more: {type: local, path: /more}}\n")
+        args = ["config", "show", "--config", str(tmp_path)]
+
+        shown = runner.invoke(app, args)
+        result = runner.invoke(app, [*args, "-o", "json"])
+
+        assert "Files:" in shown.output
+        assert "volumes: 1" in shown.output
+        files = json.loads(result.output)["files"]
+        paths = [tmp_path / DISKS_FILE, fragment, tmp_path / SYNCS_FILE]
+        assert [file["path"] for file in files] == [str(path) for path in paths]
+        assert files[1]["entries"] == {"volumes": 1}
 
     def test_config_error(self, tmp_path: Path) -> None:
         result = runner.invoke(

@@ -395,7 +395,8 @@ at load time with detailed error messages.
   reference by slug from syncs — prevents duplication and conflicting
   configurations
 - **Pydantic validation**: structured errors with context for invalid configs
-- **Config display**: `config show` renders parsed config as tables or JSON
+- **Config display**: `config show` renders the parsed config as tables or JSON,
+  with the files it comes from and how many entries each has
 - **Graph visualization**: `ordering graph -o` displays the backup graph as a
   Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn as
   ASCII art (`mermaid-ascii`)

@@ -1,6 +1,6 @@
 """Human-readable and JSON rendering of the config and of config errors."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import PurePath
 from typing import Any, Literal, Protocol
 
@@ -18,6 +18,7 @@ from nbkp.config import (
     Config,
     ConfigError,
     ConfigErrorKind,
+    ConfigFile,
     ConfigValidationErrorKind,
     DatabaseService,
     DatabaseSyncConfig,
@@ -251,16 +252,42 @@ def format_human_config(
     config: Config,
     *,
     resolved_endpoints: SelectedEndpoints | None = None,
+    files: Sequence[ConfigFile] = (),
 ) -> Group:
-    """Format the config's tables, separated by a blank line."""
+    """Format the tables of the config and its *files*, separated by a blank line."""
     resolved = resolved_endpoints or {}
     tables = [
+        *([_files_table(files)] if files else []),
         *([_ssh_endpoints_table(config)] if config.ssh_endpoints else []),
         _volumes_table(config, resolved),
         *([_services_table(config)] if config.services else []),
         _syncs_table(config),
     ]
     return Group(*tables[:1], *(part for t in tables[1:] for part in (Text(""), t)))
+
+
+def _files_table(files: Sequence[ConfigFile]) -> Table:
+    table = Table(title="Files:")
+    table.add_column("File", overflow="fold")
+    table.add_column("Entries")
+    for file in files:
+        counts = (f"{section}: {n}" for section, n in _entry_counts(file).items())
+        table.add_row(Text(str(file.path)), Text(", ".join(counts)))
+    return table
+
+
+def _entry_counts(file: ConfigFile) -> dict[str, int]:
+    """Return how many entries each section of *file* has."""
+    return {
+        str(section): len(entries)
+        for section in file.sections
+        if (entries := file.entries(section))
+    }
+
+
+def config_file_json(file: ConfigFile) -> dict[str, Any]:
+    """Return one file of the config as JSON-ready data."""
+    return {"path": str(file.path), "entries": _entry_counts(file)}
 
 
 def _ssh_endpoints_table(config: Config) -> Table:
