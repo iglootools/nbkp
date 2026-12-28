@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
+from nbkp.config import SnapshotMode, SyncEndpoint
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
     DEVNULL_TARGET,
@@ -19,9 +20,9 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
     VOLUME_SENTINEL,
-    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.shelltemplate import render
+from nbkp.snapshotengine.common import zfs_snapshots_target
 
 WRONG_PLACE_EXIT = 4
 """Exit status when the volume is not where it was a moment ago."""
@@ -84,12 +85,19 @@ def source_steps(folder: str) -> list[Step]:
     return [Step(StepKind.SOURCE_MARKER, path, marker)]
 
 
-def destination_steps(folder: str, engine: str, *, is_source: bool) -> list[Step]:
+def destination_steps(
+    endpoint: SyncEndpoint,
+    *,
+    is_source: bool,
+    captured_by: SnapshotMode = "none",
+) -> list[Step]:
     """
-    Return the steps for a folder that is written, with snapshots by *engine*.
+    Return the steps for the folder of *endpoint*, which is written.
 
     When a sync also reads it (*is_source*), it may be empty: another sync fills it.
+    *captured_by* is the engine of its in-place snapshots, which says what it has to be.
     """
+    folder = endpoint.subdir or "."
 
     def step(kind: StepKind, name: str, function: str, *args: str) -> Step:
         path = _join(folder, name)
@@ -103,28 +111,35 @@ def destination_steps(folder: str, engine: str, *, is_source: bool) -> list[Step
         f"./{_join(folder, SNAPSHOTS_DIR)}",
     )
     snapshots = step(StepKind.SNAPSHOTS, SNAPSHOTS_DIR, "folder")
-    match engine:
-        case "hard-link":
-            layout = [snapshots, latest]
-        case "reflink":
-            layout = [step(StepKind.STAGING, STAGING_DIR, "folder"), snapshots, latest]
+    match captured_by:
         case "btrfs":
-            staging = step(StepKind.STAGING, STAGING_DIR, "subvolume")
-            layout = [staging, snapshots, latest]
+            make_folder = "subvolume"
         case "zfs":
-            layout = [
-                step(StepKind.STAGING, STAGING_DIR, "dataset"),
-                step(StepKind.SNAPSHOTS, SNAPSHOTS_DIR, "link", ZFS_SNAPSHOTS_TARGET),
-                latest,
-            ]
-        case _:
-            layout = []
+            make_folder = "dataset"
+        case "reflink" | "hard-link" | "none":
+            make_folder = "folder"
+    match endpoint.snapshot_mode:
+        case "hard-link":
+            staging, layout = [], [snapshots, latest]
+        case "reflink":
+            staging = [step(StepKind.STAGING, STAGING_DIR, "folder")]
+            layout = [snapshots, latest]
+        case "btrfs":
+            staging = [step(StepKind.STAGING, STAGING_DIR, "subvolume")]
+            layout = [snapshots, latest]
+        case "zfs":
+            staging = [step(StepKind.STAGING, STAGING_DIR, "dataset")]
+            target = zfs_snapshots_target(endpoint)
+            layout = [step(StepKind.SNAPSHOTS, SNAPSHOTS_DIR, "link", target), latest]
+        case "none":
+            staging, layout = [], []
     return [
         *(
-            [Step(StepKind.FOLDER, folder, ("folder", f"./{folder}"))]
+            [Step(StepKind.FOLDER, folder, (make_folder, f"./{folder}"))]
             if folder != "."
             else []
         ),
+        *(staging if endpoint.has_staging else []),
         *layout,
         *([step(StepKind.SOURCE_MARKER, SOURCE_SENTINEL, "file")] if is_source else []),
         # Last: it says that all the rest is there.

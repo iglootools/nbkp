@@ -294,6 +294,7 @@ graph TD
     syncsetup --> policy
     syncsetup --> remote
     syncsetup --> shelltemplate
+    syncsetup --> snapshotengine
     syncsetup --> theme
     theme --> policy
 ```

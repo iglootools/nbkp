@@ -4,7 +4,14 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, auto
 
-from nbkp.config import Config, SyncEndpoint, Volume, VolumeSlug
+from nbkp.config import (
+    Config,
+    InPlaceSnapshotSyncConfig,
+    SnapshotMode,
+    SyncEndpoint,
+    Volume,
+    VolumeSlug,
+)
 from nbkp.disks import DeviceProbeError, check_failed, engine_of, read_drive
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -119,6 +126,11 @@ def _steps(config: Config, volume: VolumeSlug) -> list[Step]:
     syncs = [sync for sync in config.syncs.values() if sync.enabled]
     sources = {sync.source for sync in syncs}
     destinations = {sync.destination for sync in syncs}
+    captured_by = {
+        sync.source: config.sync_endpoints[sync.destination].snapshot_mode
+        for sync in syncs
+        if isinstance(sync, InPlaceSnapshotSyncConfig)
+    }
     return [
         volume_step(),
         *(
@@ -129,6 +141,7 @@ def _steps(config: Config, volume: VolumeSlug) -> list[Step]:
                 endpoint,
                 is_source=slug in sources,
                 is_destination=slug in destinations,
+                captured_by=captured_by.get(slug, "none"),
             )
         ),
     ]
@@ -139,12 +152,15 @@ def _endpoint_steps(
     *,
     is_source: bool,
     is_destination: bool,
+    captured_by: SnapshotMode,
 ) -> list[Step]:
-    folder = endpoint.subdir or "."
     if is_destination:
-        engine = endpoint.snapshot_mode
-        return destination_steps(folder, engine, is_source=is_source)
-    return source_steps(folder) if is_source else []
+        return destination_steps(
+            endpoint,
+            is_source=is_source,
+            captured_by=captured_by,
+        )
+    return source_steps(endpoint.subdir or ".") if is_source else []
 
 
 @dataclass(frozen=True)
