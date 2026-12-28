@@ -103,6 +103,7 @@ from nbkp.syncengine.engines import (
     minimum_versions,
     required_programs,
 )
+from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.rsync.command import (
     compares_permissions,
     may_ignore_permissions,
@@ -786,6 +787,7 @@ def _check_services(
     run: VolumeCommandRunner,
 ) -> dict[SyncSlug, ServiceDiagnostics]:
     """Return what checking the outside needs of each of *syncs* found."""
+    mega = MegaReachability()
     return {
         slug: progress.track(
             f"sync:{slug}",
@@ -800,6 +802,7 @@ def _check_services(
                 resolved_endpoints,
                 credential_fn=credential_fn,
                 run=run,
+                mega=mega,
             ),
         )
         for slug, sync in syncs.items()
@@ -814,6 +817,7 @@ def _check_service(
     *,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
+    mega: MegaReachability,
 ) -> ServiceDiagnostics:
     """
     Check what *sync* needs outside the volumes.
@@ -841,6 +845,7 @@ def _check_service(
                 resolved_endpoints,
                 credential_fn=retrieve if not missing else None,
                 run=run,
+                mega=mega,
             ),
             missing_credentials=missing,
         )
