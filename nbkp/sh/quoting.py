@@ -12,7 +12,6 @@ quotes everything else literally.
 
 import re
 import shlex
-import textwrap
 
 from nbkp.remote.ssh import shell_join
 
@@ -90,11 +89,6 @@ def format_command(cmd: list[str]) -> str:
     else:
         sep = f" \\\n{INDENT}"
         return parts[0] + sep + sep.join(parts[1:])
-
-
-def comment_out(text: str) -> str:
-    """Prefix every non-blank line with ``# ``."""
-    return textwrap.indent(text, "# ")
 
 
 def comment_text(s: str) -> str:

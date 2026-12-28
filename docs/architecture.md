@@ -137,6 +137,7 @@ graph TD
     remote["remote/"]
     runlock["runlock"]
     sh["sh/"]
+    shelltemplate["shelltemplate"]
     snapshotengine["snapshotengine/"]
     sync["sync/"]
     syncengine["syncengine/"]
@@ -234,6 +235,7 @@ graph TD
     sh --> ordering
     sh --> remote
     sh --> runlock
+    sh --> shelltemplate
     sh --> snapshotengine
     sh --> sync
     sh --> syncengine

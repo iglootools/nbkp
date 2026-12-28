@@ -81,7 +81,7 @@ source = "uv-dynamic-versioning"
 fallback-version = "0.0.0"
 
 # python-tooling.md, "Tell hatchling what to package". The wheel also carries the non-Python
-# payload read at runtime: the jinja2 templates under nbkp/sh/templates/ (importlib.resources)
+# payload read at runtime: the jinja2 templates in the templates/ folders (nbkp.shelltemplate)
 # and the Dockerfiles and shell scripts under nbkp/remote/testkit/dockerbuild/
 # (Path(__file__).parent), so they must be real files in the installed tree.
 [tool.hatch.build.targets.wheel]
@@ -346,7 +346,7 @@ layers = [
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",
-  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste",
+  "nbkp.policy | nbkp.fsprotocol | nbkp.runlock | nbkp.hostengine | nbkp.paste | nbkp.shelltemplate",
   "nbkp.config",
 ]
 ignore_imports = [

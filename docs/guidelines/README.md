@@ -21,6 +21,7 @@ Read the linked document in full before changing files under these paths.
 | `nbkp/snapshotengine/` — and adding a snapshot engine, or changing what one needs of a host | [snapshot-engines.md](snapshot-engines.md) — what makes snapshots usable by nbkp, and every place, test and document a new engine updates |
 | `nbkp/syncengine/` — and adding a sync engine, or changing what one needs of a host | [sync-engines.md](sync-engines.md) — what a tool may do to a destination, and every place, test and document a new engine updates |
 | `nbkp/sh/`, `nbkp/sync/` — and changing what `run` does | [generated-script.md](generated-script.md) — keeping the script `sh` generates the same backup as `run` |
+| `nbkp/shelltemplate.py`, `nbkp/**/templates/` — and adding or changing a script that nbkp generates | [generated-script.md](generated-script.md) — why a script is a template, what Python does for it, quoting, and running it again |
 | `tests/`, `nbkp/*/testkit/` | [testing.md](testing.md) — the test suites, what unit tests may call, the deciders, fakes and resources to test with, the exceptions, the patches, the known gaps and the manual checks |
 
 A rule about one part of the system goes in the document of that part, not here.

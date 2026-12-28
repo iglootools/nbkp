@@ -8,7 +8,6 @@ options baked in.  The generated script accepts ``--dry-run``,
 with the codes of ``nbkp run`` (2 on a usage error).
 """
 
-import importlib.resources
 import os
 import textwrap
 from dataclasses import dataclass
@@ -16,8 +15,6 @@ from datetime import datetime
 from enum import StrEnum, auto
 from pathlib import Path
 from typing import get_args
-
-lazy from jinja2 import Environment, Template
 
 from nbkp.config import (
     Config,
@@ -35,13 +32,13 @@ from nbkp.sh.commands import INACTIVE
 from nbkp.sh.preflight import build_preflight_block
 from nbkp.sh.quoting import (
     SCRIPT_DIR,
-    comment_out,
     comment_text,
     has_shell_var,
     quote,
 )
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
+from nbkp.shelltemplate import render
 from nbkp.snapshotengine.engines import describe
 
 
@@ -111,7 +108,7 @@ def generate_script(
     resolved = resolved_endpoints
     vol_paths = _build_vol_paths(config, options)
     ctx = _build_script_context(config, options, vol_paths, now, resolved)
-    return _load_template().render(ctx) + "\n"
+    return render("nbkp.sh", "backup.sh.j2", **ctx) + "\n"
 
 
 class _StubKind(StrEnum):
@@ -152,28 +149,6 @@ class _SyncContext:
     # only a preflight that says so is rendered), or, for a disabled sync, a
     # volume without a path. A comment-safe text.
     stub_reason: str | None = None  # noqa: DC06 -- read by templates/backup.sh.j2
-
-
-def _load_template() -> Template:
-    """Load the Jinja2 template with shell-friendly delimiters."""
-    tpl_text = (
-        importlib.resources.files("nbkp.sh.templates")
-        .joinpath("backup.sh.j2")
-        .read_text(encoding="utf-8")
-    )
-    env = Environment(  # noqa: S701 -- a shell script, not HTML; values are shell-quoted
-        variable_start_string="${{",
-        variable_end_string="}}",
-        block_start_string="<%",
-        block_end_string="%>",
-        comment_start_string="<#",
-        comment_end_string="#>",
-        trim_blocks=True,
-        lstrip_blocks=True,
-        keep_trailing_newline=True,
-    )
-    env.filters["comment_out"] = comment_out
-    return env.from_string(tpl_text)
 
 
 def _build_vol_paths(config: Config, options: ScriptOptions) -> dict[str, str]:
