@@ -1,0 +1,11 @@
+# ~/.config/systemd/user/megacmd.service: MEGAcmd always runs.
+[Unit]
+Description=MEGAcmd, which serves MEGA over WebDAV
+
+[Service]
+ExecStart=/usr/bin/mega-cmd-server
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

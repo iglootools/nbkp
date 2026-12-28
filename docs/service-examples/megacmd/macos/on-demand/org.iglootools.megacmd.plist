@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ~/Library/LaunchAgents/org.iglootools.megacmd.plist: MEGAcmd starts on demand. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.iglootools.megacmd</string>
+  <!-- rclone connects to port 4443, and MEGAcmd serves on port 4444. It stops after 600
+       seconds without a connection. Without a log file, launchd would give the program the
+       socket for its messages too, which loses them. -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec /usr/bin/python3 "$HOME/.local/bin/on-demand-server.py" 4444 600 /Applications/MEGAcmd.app/Contents/MacOS/mega-cmd &gt;&gt; "$HOME/Library/Logs/megacmd-on-demand.log" 2&gt;&amp;1</string>
+  </array>
+  <key>inetdCompatibility</key>
+  <dict>
+    <key>Wait</key>
+    <true/>
+  </dict>
+  <key>Sockets</key>
+  <dict>
+    <key>Listeners</key>
+    <dict>
+      <key>SockNodeName</key>
+      <string>127.0.0.1</string>
+      <key>SockServiceName</key>
+      <string>4443</string>
+    </dict>
+  </dict>
+</dict>
+</plist>

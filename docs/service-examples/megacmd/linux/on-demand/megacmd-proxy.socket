@@ -1,0 +1,9 @@
+# ~/.config/systemd/user/megacmd-proxy.socket: the port that rclone connects to.
+[Unit]
+Description=Start MEGAcmd on demand
+
+[Socket]
+ListenStream=127.0.0.1:4443
+
+[Install]
+WantedBy=sockets.target

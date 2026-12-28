@@ -1,0 +1,8 @@
+# ~/.config/systemd/user/megacmd-proxy.service: passes the connections on to MEGAcmd.
+[Unit]
+Description=Start MEGAcmd on demand
+Requires=megacmd.service
+After=megacmd.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=10min 127.0.0.1:4444

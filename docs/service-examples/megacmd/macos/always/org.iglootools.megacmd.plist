@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- ~/Library/LaunchAgents/org.iglootools.megacmd.plist: MEGAcmd always runs. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>org.iglootools.megacmd</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Applications/MEGAcmd.app/Contents/MacOS/mega-cmd</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+</dict>
+</plist>

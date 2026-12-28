@@ -649,7 +649,8 @@ MEGA cannot be reached, the sync is skipped, like one whose drive is absent.
 
 **MEGAcmd can run anywhere that the host of the sync can reach:** on that host, in a
 container or on another machine. It is yours to run: nbkp never starts, stops or calls
-it, and only reaches its WebDAV server, through rclone. When it is not on that
+it, and only reaches its WebDAV server, through rclone. See
+[how to run it as a service](service-examples/megacmd/README.md). When it is not on that
 host, nbkp learns whether it reaches MEGA by creating and deleting an empty folder,
 `.nbkp-health-check`, in the remote. Dry runs and `preflight check` do that too.
 

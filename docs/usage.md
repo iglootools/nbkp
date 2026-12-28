@@ -4,7 +4,8 @@ For users setting up and running backups who want worked examples by task:
 installing, a first config, scheduled runs and the common commands. Look up
 every command in the [CLI Reference](cli-reference.md) and every config field in
 the [Configuration Reference](config-reference.md); learn the whole setup end to
-end in the [Tutorial](tutorial.md).
+end in the tutorials, for a [backup hub](tutorial.md) or for
+[photos on MEGA](tutorial-mega.md).
 
 Some features are still experimental: before choosing one, look up its level in
 [Production Readiness](features.md#production-readiness).
@@ -27,6 +28,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+  - [Example 6: Photos on a second drive and on MEGA](#example-6-photos-on-a-second-drive-and-on-mega)
 - [Take in-place snapshots](#take-in-place-snapshots)
   - [Set them up](#set-them-up)
   - [Without a backup](#without-a-backup)
@@ -523,6 +525,13 @@ nbkp run
 
 Away from the NAS, the drive and the cloud are backed up, and the NAS catches up
 on a later run. When GitHub does not answer, only the repositories wait.
+
+### Example 6: Photos on a second drive and on MEGA
+
+One folder for each group of people, in one MEGA account or in several, with
+snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
+by step. See
+[config-examples/photos-to-mega/](config-examples/photos-to-mega/).
 
 ## Take in-place snapshots
 
