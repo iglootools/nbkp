@@ -20,6 +20,7 @@ from nbkp.fsprotocol import (
     DEVNULL_TARGET,
     LATEST_LINK,
     SNAPSHOTS_DIR,
+    STAGING_DIR,
     Snapshot,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -85,6 +86,11 @@ def destination_volume(sync: SyncConfig, config: Config) -> Volume:
 def snapshots_dir(sync: SyncConfig, config: Config) -> str:
     """Return the path of the ``snapshots/`` directory under *sync*'s destination."""
     return f"{resolve_dest_path(sync, config)}/{SNAPSHOTS_DIR}"
+
+
+def content_path(sync: SyncConfig, config: Config) -> str:
+    """Return the path of the directory that a snapshot of *sync* captures."""
+    return f"{resolve_dest_path(sync, config)}/{STAGING_DIR}"
 
 
 def ensure_after_latest(

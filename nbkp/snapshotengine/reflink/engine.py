@@ -10,14 +10,13 @@ hard-link sync does.
 from datetime import datetime
 
 from nbkp.config import Config, SyncConfig, Volume
-from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import (
+    content_path,
     create_snapshot_timestamp,
     destination_volume,
     is_macos_local,
-    resolve_dest_path,
     snapshots_dir,
 )
 from nbkp.snapshotengine.description import EngineDescription
@@ -50,7 +49,7 @@ def create_snapshot(
     dst_vol = destination_volume(sync, config)
     snapshot = create_snapshot_timestamp(now, dst_vol, platform)
     snapshot_path = f"{snapshots_dir(sync, config)}/{snapshot.name}"
-    staging_path = f"{resolve_dest_path(sync, config)}/{STAGING_DIR}"
+    staging_path = content_path(sync, config)
     run_checked(
         SnapshotOp.MKDIR,
         snapshot_path,
