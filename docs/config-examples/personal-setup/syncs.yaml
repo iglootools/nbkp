@@ -1,6 +1,7 @@
 # Three tiers of syncs are declared below:
 #   1. local backups   — laptop -> the two USB SSDs, GitHub -> one of them
-#                        (reflink snapshots)
+#                        (reflink snapshots). Originals and GitHub mirrors
+#                        have in-place snapshots, set on the volumes in disks.yaml
 #   2. remote backups  — laptop + SSDs -> seagate8tb on the hub, over ssh
 #   3. relay fan-out   — seagate8tb -> the hub's other three drives, hub-internal
 #
@@ -39,6 +40,22 @@ sync-endpoints:
     volume: rocketnano1tb
     subdir: education
 
+  # rocketnano1tb: mirrors of GitHub, beside the original data, as they stand for it
+  # here. Their older versions are in the in-place snapshots of the drive.
+  rocketnano1tb-github-samidalouche:
+    volume: rocketnano1tb
+    subdir: github/samidalouche
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 30
+
+  rocketnano1tb-github-iglootools:
+    volume: rocketnano1tb
+    subdir: github/iglootools
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 30
+
   # rocketnano1tb: backups
   rocketnano1tb-backups-docs:
     volume: rocketnano1tb
@@ -49,18 +66,6 @@ sync-endpoints:
   rocketnano1tb-backups-home-config:
     volume: rocketnano1tb
     subdir: backups/home-config
-    snapshots:
-      engine: reflink
-      max-snapshots: 30
-  rocketnano1tb-backups-github-samidalouche:
-    volume: rocketnano1tb
-    subdir: backups/github/samidalouche
-    snapshots:
-      engine: reflink
-      max-snapshots: 30
-  rocketnano1tb-backups-github-iglootools:
-    volume: rocketnano1tb
-    subdir: backups/github/iglootools
     snapshots:
       engine: reflink
       max-snapshots: 30
@@ -307,14 +312,14 @@ syncs:
     service: github-samidalouche
     owners: [samidalouche]
     layout: flat
-    destination: rocketnano1tb-backups-github-samidalouche
+    destination: rocketnano1tb-github-samidalouche
 
   github-iglootools-to-rocketnano1tb:
     type: github
     service: github-iglootools
     owners: [iglootools]
     layout: flat
-    destination: rocketnano1tb-backups-github-iglootools
+    destination: rocketnano1tb-github-iglootools
 
   # rocketnano1tb
   rocketnano1tb-applications-to-seagate8tb:
@@ -336,13 +341,13 @@ syncs:
       checksum: false
 
   rocketnano1tb-github-samidalouche-to-seagate8tb:
-    source: rocketnano1tb-backups-github-samidalouche
+    source: rocketnano1tb-github-samidalouche
     destination: seagate8tb-backups-github-samidalouche
     rsync-options:
       checksum: false
 
   rocketnano1tb-github-iglootools-to-seagate8tb:
-    source: rocketnano1tb-backups-github-iglootools
+    source: rocketnano1tb-github-iglootools
     destination: seagate8tb-backups-github-iglootools
     rsync-options:
       checksum: false

@@ -29,6 +29,7 @@ organized, see [Architecture](./architecture.md).
   - [Mount-managed Volumes](#mount-managed-volumes)
 - [Encryption](#encryption)
 - [Snapshots](#snapshots)
+  - [In-Place Snapshots](#in-place-snapshots)
 - [A Run](#a-run)
   - [Inactive vs Broken](#inactive-vs-broken)
   - [Sync Outcomes](#sync-outcomes)
@@ -148,12 +149,16 @@ unambiguous:
   directory, and nbkp could not tell that a sync writing into one feeds a sync
   reading from the other. The check works only within a volume: two volumes
   whose paths overlap are not detected, so keep volumes disjoint.
+
 - **Snapshot mode belongs to the location.** It describes how the directory is
   laid out on disk, so it is configured on the endpoint. Its meaning depends on
   the role:
   - As a destination, it means "take a snapshot after each successful sync".
   - As a source, it means "read from the latest snapshot, not from the live
     directory".
+
+  A folder that people or programs work in has no snapshot mode. It can have
+  [in-place snapshots](#in-place-snapshots) instead.
 
 ### Service
 
@@ -405,6 +410,37 @@ Concepts common to all:
 Mechanics, orphan cleanup, and on-disk details:
 [Snapshot Lifecycle](./internals.md#snapshot-lifecycle).
 
+### In-Place Snapshots
+
+The snapshots above are of a backup, whose folder holds nothing but its
+versions. An **in-place snapshot** is of a folder that stays what it is: one
+that people work in, or that a sync keeps up to date. Its snapshots are
+elsewhere on the same volume.
+
+- **It is a node of the graph.** The config asks for it on a volume or a sync
+  endpoint, and nbkp adds a sync, `snapshot-<endpoint>`, that reads the folder.
+  The order of the syncs, what a failure cancels, retention and `latest` then
+  follow the rules above.
+- **Who writes the folder makes no difference.** For an original, that is
+  nobody, and the snapshot comes first. For a folder that a sync fills, such as
+  mirrors from GitHub, it comes right after that sync. In both cases, it comes
+  before the syncs that copy the folder further.
+- **All the syncs of a run read the same snapshot,** so two backups of one
+  folder are the same, even when it changed between them.
+- **It needs no backup.** A sync endpoint that no sync uses can have them too:
+  `snapshots create` and `run` take them.
+- **It is not a backup.** It is on the same drive as the folder, and shares its
+  data. It brings back a file deleted by mistake, not a drive that failed.
+- **It copies nothing at first,** which only btrfs, ZFS and reflinks can do.
+  With hard links, an edit in the folder would reach the snapshot too.
+- **How exact it is depends on the engine.** A btrfs or ZFS snapshot is of one
+  moment. A reflink one is made file after file, so what changes meanwhile can
+  be half in it.
+
+**Which kind for a folder that a sync writes?** `snapshots` when it is only a
+backup. `in-place-snapshots` when the folder is also used as it is, for instance
+to clone from a mirror, or stands for an original that is elsewhere.
+
 ## A Run
 
 `nbkp run` takes a config through these steps:
@@ -416,8 +452,9 @@ Mechanics, orphan cleanup, and on-disk details:
 3. **Preflight** — probe every volume, endpoint, and sync: sentinels,
    reachability, tool versions, filesystem capabilities, snapshot layout. Each
    sync ends up active, inactive, or broken.
-4. **Sync** — run active syncs in dependency order, snapshotting and pruning
-   snapshot-enabled destinations.
+4. **Sync** — run active syncs in dependency order, taking in-place snapshots
+   before the folders are read, and snapshotting and pruning snapshot-enabled
+   destinations.
 5. **Unmount** — unmount and lock every mount-managed volume, even if an earlier
    step failed.
 
@@ -496,6 +533,7 @@ The same model drives the other commands, each acting on part of it:
   found and labelled as the config says
 - `syncs init`: the sentinels and the snapshot layout that the syncs need
 - `disks mount` / `umount`: the mount lifecycle
+- `snapshots create`: in-place snapshots, without a backup
 - `snapshots show` / `prune`: snapshot history
 - `sh`: compiles a config of rsync syncs into a standalone bash script
   performing the same syncs, ordering, snapshots and failure propagation without
@@ -523,6 +561,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
 | **Active / inactive** | Whether a sync's sentinels and hosts are all present and reachable |
 | **Snapshot** | A complete, point-in-time copy of a destination, kept under `snapshots/` |
+| **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
 | **`latest`** | Symlink to the newest complete snapshot (`/dev/null` before the first) |
 | **Encryption** | Left to the layers below nbkp: SSH in transit, the disk (typically LUKS) at rest; nbkp only automates the unlock and lock |
 | **Credential provider** | Where the passphrases of volumes come from (keyring, env, command, prompt) |

@@ -61,6 +61,7 @@ fails in each place that has to know the engine. The main ones:
 | When `staging/` is checked, and what makes a destination invalid | `nbkp/preflight/endpoint_checks.py`, `nbkp/preflight/status/endpoint.py` |
 | The tools a host must have | `nbkp/preflight/status/ssh.py` |
 | How to create what is missing | `nbkp/preflight/output/remediation/endpoint.py` |
+| Whether it can take [in-place snapshots](../internals.md#in-place-snapshots): only when an edit of the folder leaves the snapshot as it was | `InPlaceSnapshotEngine`, beside `SnapshotEngine`, then `nbkp/preflight/suggestions.py` and `nbkp/preflight/output/remediation/in_place_snapshots.py` |
 | Creating a destination for the tests and the demo | `nbkp/sync/testkit/seed.py` |
 
 Two things stay **silent**: a question about the filesystem that preflight does
@@ -97,8 +98,10 @@ fails on the user's machine, in the middle of a backup.
 | Unit | `tests/snapshotengine/<engine>/` | the commands it builds, and what it does when one fails |
 | Unit | `tests/preflight/`, `tests/sync/test_plan.py`, `tests/sh/test_sh.py` | each new error, the steps of a dry run, the lines of the script |
 | Local volume | `tests/integration_fs/test_every_engine.py` | whole backups by nbkp and by the script, which every engine must pass. Give the engine a volume in `_volume_for` |
+| Local volume | `tests/integration_fs/test_every_in_place_engine.py` | the same for the in-place snapshots, when the engine can take them |
 | Local volume | `tests/integration_fs/<engine>/` | what only this engine does |
 | Remote volume | `tests/integration_remote/` | the same through SSH, and each wrong setup preflight must refuse |
+| Remote volume | `tests/integration_remote/test_in_place_snapshots.py` | the in-place snapshots through SSH, when the engine can take them |
 | Remote volume | `test_destination_full.py`, `test_drive_pulled_out.py` | a volume that fills up, and a drive that goes away. Every engine runs both: say on which filesystem, and how it fails |
 
 The end-to-end tests need nothing: they test how syncs combine.

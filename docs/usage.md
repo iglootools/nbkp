@@ -27,6 +27,14 @@ Some features are still experimental: before choosing one, look up its level in
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+- [Take in-place snapshots](#take-in-place-snapshots)
+  - [Set them up](#set-them-up)
+  - [Without a backup](#without-a-backup)
+  - [For what a sync brings](#for-what-a-sync-brings)
+  - [Prepare a btrfs or ZFS folder](#prepare-a-btrfs-or-zfs-folder)
+  - [Take one before a risky change](#take-one-before-a-risky-change)
+  - [Get a file back](#get-a-file-back)
+  - [Stop taking them](#stop-taking-them)
 - [Set up credentials](#set-up-credentials)
   - [Store a secret](#store-a-secret)
   - [GitHub](#github)
@@ -514,6 +522,148 @@ nbkp run
 
 Away from the NAS, the drive and the cloud are backed up, and the NAS catches up
 on a later run. When GitHub does not answer, only the repositories wait.
+
+## Take in-place snapshots
+
+nbkp can keep snapshots of a folder on the drive it is on, while the folder
+stays as it is. They bring back a file that you deleted by mistake, and give a
+backup files that hold still to copy. They do not replace a backup. What each
+filesystem can do, and what to know first:
+[In-Place Snapshots](features.md#in-place-snapshots).
+
+`nbkp preflight check` says which of your volumes can have them.
+
+### Set them up
+
+1. Add them to the volume, in `disks.yaml`:
+
+   ```yaml
+   volumes:
+     photos-drive:
+       type: local
+       path: /Volumes/photos
+       in-place-snapshots:
+         engine: reflink
+         max-snapshots: 10
+   ```
+
+   This covers every sync endpoint on the volume that has no `snapshots`,
+   whether you or a sync write it. To keep the snapshots in a folder of your
+   choice, add `directory: backups/snapshots`. To leave a sync endpoint out, set
+   `in-place-snapshots: false` on it.
+
+2. For `btrfs` and `zfs`, [prepare the folder](#prepare-a-btrfs-or-zfs-folder).
+
+3. Create the place for them. Until it is there, the syncs that read the folder
+   do not run:
+
+   ```bash
+   nbkp syncs init -v photos-drive            # shows what is missing
+   nbkp syncs init -v photos-drive --apply    # creates it
+   ```
+
+4. Check, then back up. `run` takes the snapshots first:
+
+   ```bash
+   nbkp preflight check
+   nbkp run
+   ```
+
+### Without a backup
+
+A folder needs no sync to have them. Name it as a sync endpoint, in
+`syncs.yaml`, then follow the steps above:
+
+```yaml
+sync-endpoints:
+  photos:
+    volume: photos-drive
+    subdir: photos
+```
+
+`nbkp snapshots create` then takes a snapshot each time you run it, or a timer
+does. It keeps the last `max-snapshots`.
+
+### For what a sync brings
+
+A folder that a sync fills, such as mirrors from GitHub, can have either kind of
+snapshots:
+
+| | `snapshots` on the sync endpoint | `in-place-snapshots` |
+|---|---|---|
+| Where a mirror is | `github/latest/project.git` | `github/project.git` |
+| Where its versions are | `github/snapshots/` | `.nbkp-snapshots/github/snapshots/` |
+| Best when | The folder is only a backup | You also use the folder, or it stands for the original on this drive |
+
+Syncs that copy the folder further read the last complete snapshot with both. To
+change from `snapshots` to `in-place-snapshots`, while nbkp does not run:
+
+1. Move the content of `staging/` to where the folder is to be.
+2. Move `snapshots/` and `latest` to `<directory>/<subdir>/`, to keep the
+   versions you have. With btrfs and ZFS, start afresh instead.
+3. Change the config, then run `nbkp syncs init --apply`.
+
+### Prepare a btrfs or ZFS folder
+
+**btrfs** takes snapshots of subvolumes only, and of those that belong to you.
+The root of a btrfs volume is one: `sudo chown <user>:<group> /mnt/data` is
+enough there. To turn a folder into one, while nothing uses it:
+
+```bash
+btrfs subvolume create /mnt/data/photos.new
+cp -a --reflink=always /mnt/data/photos/. /mnt/data/photos.new/
+mv /mnt/data/photos /mnt/data/photos.old
+mv /mnt/data/photos.new /mnt/data/photos
+```
+
+The files are cloned, so they take no more space. Check that all is there before
+you delete `photos.old`. The volume also needs the `user_subvol_rm_allowed`
+mount option, as [for a destination](#quick-start).
+
+**ZFS** takes snapshots of datasets. The folder has to be one, and you need the
+permissions on it:
+
+```bash
+sudo zfs allow <user> snapshot,destroy,mount tank/photos
+```
+
+`destroy` lets that user destroy the dataset itself too. When you would rather
+not change the folder, set `engine: reflink` on btrfs, and
+`in-place-snapshots: false` on ZFS.
+
+### Take one before a risky change
+
+```bash
+nbkp snapshots create                # every folder that is there
+nbkp snapshots create -e photos      # one, by the name of its sync endpoint
+nbkp snapshots show                  # what there is
+```
+
+With `-e`, the command fails when it cannot take the snapshot, so a script can
+stop there. The snapshot counts toward `max-snapshots`: later ones remove it in
+the end.
+
+### Get a file back
+
+The snapshots of an endpoint are ordinary folders, in
+`<directory>/<subdir>/snapshots`. `latest` is the newest. Copy what you need out
+of it:
+
+```bash
+ls /Volumes/photos/.nbkp-snapshots/photos/snapshots
+cp -p /Volumes/photos/.nbkp-snapshots/photos/latest/2024/lake.jpg \
+  /Volumes/photos/photos/2024/
+```
+
+Copy, never move: a `reflink` snapshot can be written to.
+
+### Stop taking them
+
+Remove `in-place-snapshots` from the config. The syncs then read the folder
+again. The snapshots stay on the drive, and nbkp no longer prunes them. Delete
+them by hand, `btrfs` ones with `btrfs subvolume delete` and `zfs` ones with
+`zfs destroy <dataset>@<name>`. Do the same with the older ones after you change
+`directory`.
 
 ## Set up credentials
 

@@ -118,6 +118,10 @@ It replaces the shell scripts you'd normally maintain, adding:
   stops only what depends on it
 - **Btrfs, ZFS, reflink and hard-link snapshots** — keeps point-in-time copies
   so a bad sync can't wipe good backups
+- **Snapshots of the folders you work in** — on btrfs, ZFS, XFS and APFS, a file
+  deleted or changed by mistake can be taken back from the same drive, with or
+  without a backup. Backups then copy a snapshot, not files that change
+  meanwhile
 - **Declarative config** — one YAML file describes the whole graph
 - **Credentials in your keyring** — nbkp writes no password or token to a file,
   and sends those of a service to another host only where you allow it
@@ -177,7 +181,8 @@ If you need server-to-server replication:
   of a Mac are backed up from that Mac. A bastion host can run anything.
 - Snapshots are for volumes only -- a copy in cloud storage is the latest one,
   unless the provider keeps versions itself.
-- Generated scripts (`nbkp sh`) handle rsync syncs only.
+- Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
+  their sources.
 - GitHub backups hold the repositories, not issues, pull request discussions,
   wikis or LFS files.
 - No bidirectional sync -- one-way copies, on purpose. It could be interesting

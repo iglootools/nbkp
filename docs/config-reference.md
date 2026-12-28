@@ -165,8 +165,10 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
 | `directory` | string | `".nbkp-snapshots"` | Directory of the volume that holds them, each sync endpoint's below its own `subdir`. A sync endpoint that is the whole volume needs a name that starts with `.nbkp-`, which every sync leaves out |
 
-Before syncs read a folder of this volume, nbkp takes a snapshot of it, and they read
-the snapshot:
+nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
+that read a folder then read its last snapshot. Look up what each engine needs in
+[In-Place Snapshots](features.md#in-place-snapshots), and follow
+[the steps](usage.md#take-in-place-snapshots) to set them up:
 
 ```yaml
 volumes:

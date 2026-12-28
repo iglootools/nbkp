@@ -504,20 +504,21 @@ Domain cores:
     hosts to gather the facts their fixes need (cleartext devices, newest
     snapshots, polkit rules). The issues and facts themselves are plain data in
     `issues.py`;
+  - `suggestions.py` finds what could be protected better, and is not;
   - `output/` renders `check` and `troubleshoot`, including remediation text,
     without I/O: it reads `issues.py`, never `troubleshoot.py`. The remediation
     is one module per layer, as `status/` is (`remediation/ssh.py`, `volume.py`,
     `endpoint.py`, `sync.py`), with what they share in `remediation/common.py`.
     It also holds the sentence each problem kind is shown as (`messages.py`).
 
-- **`snapshotengine/`** — the engines that keep a destination's snapshots, one
-  package per mechanism (`btrfs/`, `hardlink/`, `reflink/`, `zfs/`). Engines do
-  not import each other: what they share sits beside them. That is listing
-  snapshots, moving `latest` and pruning (`common.py`), deleting a snapshot that
-  is an ordinary directory and cleaning up the half-written ones
-  (`directories.py`), and their errors (`errors.py`). `engines.py` sits above
-  them and picks the engine of a snapshot mode. It has no CLI of its own: the
-  `snapshots` commands are in `backup/`.
+- **`snapshotengine/`** — the engines that take snapshots of a destination, or
+  of a [source](./internals.md#how-each-engine-works), one package per mechanism
+  (`btrfs/`, `hardlink/`, `reflink/`, `zfs/`). Engines do not import each other:
+  what they share sits beside them. That is listing snapshots, moving `latest`
+  and pruning (`common.py`), deleting a snapshot that is an ordinary directory
+  and cleaning up the half-written ones (`directories.py`), and their errors
+  (`errors.py`). `engines.py` sits above them and picks the engine of a snapshot
+  mode. It has no CLI of its own: the `snapshots` commands are in `backup/`.
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other,
@@ -571,8 +572,9 @@ Domain cores:
   - `output/` holds the presentation: `pipeline.py` (the results panel, the
     abort message and `run -o json`) and `snapshots.py` (the show and prune
     tables). `demo output` renders both.
-  - `cli/` holds the `run` command, which only supplies the live display, and
-    the `snapshots` command group.
+  - `cli/` holds the `run` command and the `snapshots` command group.
+    `execution.py` runs the pipeline with the live display, for `run` and
+    `snapshots create`.
 
 - **`sh/`** — standalone script generation: per-sync facts (`spec.py`),
   preflight and sync steps (`preflight.py`, `steps.py`), shell quoting

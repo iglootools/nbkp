@@ -18,21 +18,38 @@ volumes:
   laptop-docs:
     type: local
     path: /Volumes/docs
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
 
   # apfs
   laptop-home:
     type: local
     path: "~"
+    # No in-place snapshots: they would hold the whole home folder, also what the
+    # filters of its syncs leave out, and fail on any file that cannot be read.
 
   # apfs
   rocketnano1tb:
     type: local
     path: /Volumes/rocketnano1tb
+    # Snapshots of what is on this drive, whether I or a sync write it. What has
+    # `snapshots` of its own keeps those.
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+      directory: backups/snapshots
 
   # apfs
   rocketnano2tb:
     type: local
     path: /Volumes/rocketnano2tb
+    # Snapshots of what is on this drive, whether I or a sync write it. What has
+    # `snapshots` of its own keeps those.
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+      directory: backups/snapshots
 
   # The hub's drives are used by nbkp alone, so they are always locked after a run,
   # even if an interrupted one left them open. `nbkp disks check` compares each drive

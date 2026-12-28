@@ -86,6 +86,10 @@ Two more concepts you'll meet below:
   suit a Mac's APFS drives, and XFS. This setup uses neither **hard-link**
   snapshots, which work on almost any filesystem, nor **zfs** ones. See
   [Snapshots](./domain.md#snapshots).
+- **In-place snapshots** — older versions of a folder that you work in, on its
+  own drive, to undo a mistake without the backup. Here, the originals and the
+  GitHub mirrors have them. See
+  [In-Place Snapshots](./features.md#in-place-snapshots).
 
 ---
 
@@ -103,6 +107,8 @@ ORIGINALS — where the only copy of something lives
    home-config  →  rocketnano1tb, rocketnano2tb   (~/.config/{nbkp,photree,mise})
    github       →  rocketnano1tb
    ⇒ the SSDs are DUAL-ROLE: they hold originals *and* receive these backups
+   ⇒ what they hold of originals and mirrors has in-place snapshots, in their
+     backups/snapshots
 
 ──── ② REMOTE BACKUPS ─── laptop + SSDs ─ssh─► the relay ─── btrfs snapshots ─
    laptop-docs, laptop-home   ┐
@@ -124,8 +130,8 @@ ORIGINALS — where the only copy of something lives
 
 Every arrow above is a `sync` in
 [config-examples/personal-setup/](config-examples/personal-setup/) — 26 of them
-across 32 sync endpoints. The steps below start from its two files rather than
-have you retype them.
+across 32 sync endpoints. nbkp adds one for each folder with in-place snapshots.
+The steps below start from its two files rather than have you retype them.
 
 Two things make this more than a star of independent copies:
 
@@ -464,7 +470,8 @@ nbkp ordering graph                 # what is backed up where, and in which orde
   fixed-path (fstab) route in B1's advanced note — see the
   [fstab × crypttab matrix](./usage.md#mount-point-models-fstab--crypttab).
 - **Snapshots are per-endpoint.** btrfs on the hub's drives, reflink on the
-  local SSDs. Add `max-snapshots` to prune automatically.
+  local SSDs. Add `max-snapshots` to prune automatically. In-place ones are set
+  on a volume, for all of its folders that have no `snapshots`.
 - **Filters** trim what each sync copies — `dir-merge: .rsync-filter` reads
   per-directory rule files; you can also inline `+`/`-` rules. See
   [Filters](./config-reference.md#filters).
