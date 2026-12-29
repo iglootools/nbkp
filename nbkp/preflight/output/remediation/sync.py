@@ -1,6 +1,7 @@
 """Fixes for sync errors."""
 
 import shlex
+from collections.abc import Callable
 
 from rich.padding import Padding
 
@@ -13,6 +14,7 @@ from nbkp.config import (
     GithubSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
+    RcloneService,
     RcloneSyncConfig,
 )
 from nbkp.config.output import endpoint_path
@@ -36,7 +38,9 @@ from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
-from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.rclone.engine import config_options, remote_path
+from nbkp.syncengine.rclone.mega import reach_command
+from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
 
@@ -49,13 +53,15 @@ def format_sync_error_fix(
     outdated_programs: tuple[OutdatedProgram, ...] = (),
     missing_credentials: tuple[CredentialId, ...] = (),
     service_refusal: str = "",
+    refusal_kind: RefusalKind = RefusalKind.OTHER,
 ) -> Lines:
     """
     Return the fix for the sync-level error *error* on *sync*.
 
     *missing_programs* are those its host lacks, *outdated_programs* those it has in too
     old a version, *missing_credentials* the ids the credential provider gives no secret
-    for, and *service_refusal* what the service it talks to said.
+    for, *service_refusal* what the service it talks to said, and *refusal_kind* why the
+    sync cannot use it, when nbkp can tell.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -99,7 +105,7 @@ def format_sync_error_fix(
                     "The service this sync talks to answers, but refuses: ",
                     service_refusal or "it gave no reason",
                 ),
-                *_service_refused_fix(sync, ctx),
+                *_service_refused_fix(sync, refusal_kind, ctx),
             ]
         case SyncErrorKind.ENGINE_EXTRA_MISSING:
             return [
@@ -112,7 +118,7 @@ def format_sync_error_fix(
                 format_command(f"uv tool install 'nbkp[{required_extra(sync)}]'"),
             ]
         case SyncErrorKind.SERVICE_UNAVAILABLE:
-            return _service_unavailable_fix(sync, ctx)
+            return _service_unavailable_fix(sync, refusal_kind, ctx)
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
             src_ep = ctx.config.source_endpoint(sync)
             path = (
@@ -183,10 +189,14 @@ def _programs_fix(
     ]
 
 
-def _service_refused_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+def _service_refused_fix(
+    sync: BaseSyncConfig,
+    kind: RefusalKind,
+    ctx: TroubleshootContext,
+) -> Lines:
     ids = ctx.config.credential_ids_of(sync)
     if isinstance(sync, RcloneSyncConfig):
-        return _rclone_refused_fix(sync, ids, ctx)
+        return _rclone_refused_fix(sync, kind, ids, ctx)
     if isinstance(sync, DatabaseSyncConfig):
         volume = host_volume(sync, ctx.config)
         command = connect_command(sync, ctx.config)
@@ -267,6 +277,7 @@ def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
 
 def _rclone_refused_fix(
     sync: RcloneSyncConfig,
+    kind: RefusalKind,
     credential_ids: tuple[CredentialId, ...],
     ctx: TroubleshootContext,
 ) -> Lines:
@@ -274,9 +285,50 @@ def _rclone_refused_fix(
         volume = host_volume(sync, ctx.config)
         return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
 
+    service = ctx.config.service_of(sync, RcloneService)
+    remote = service.remote
+    options = config_options(service)
+    match kind:
+        case RefusalKind.REMOTE_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "rclone has no remote named ",
+                    remote,
+                    " where the sync runs. Compare with those it has, then correct the"
+                    " service's `remote`, or add it:",
+                ),
+                on_host("rclone", "listremotes", *options),
+                on_host("rclone", "config", *options),
+            ]
+        case RefusalKind.REMOTE_FOLDER_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "The folder that the remote ",
+                    remote,
+                    " stands for does not exist. If it was renamed, moved or deleted,"
+                    " put it back, or correct its address in rclone's configuration,"
+                    " where the sync runs:",
+                ),
+                on_host("rclone", "config", *options),
+                format_line(FIX, "If the remote is new, create its folder once:"),
+                on_host("rclone", "mkdir", f"{remote}:", *options),
+            ]
+        case RefusalKind.OTHER | RefusalKind.GATEWAY_CUT_OFF:
+            return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
+
+
+def _rclone_other_refusal_fix(
+    sync: RcloneSyncConfig,
+    credential_ids: tuple[CredentialId, ...],
+    ctx: TroubleshootContext,
+    on_host: Callable[..., Padding],
+) -> Lines:
+    options = config_options(ctx.config.service_of(sync, RcloneService))
     return [
         format_line(FIX, "See what rclone says where the sync runs:"),
-        on_host("rclone", "listremotes"),
+        on_host("rclone", "listremotes", *options),
         on_host(*_list_remote_command(sync, ctx)),
         *(
             [
@@ -285,7 +337,7 @@ def _rclone_refused_fix(
                     "rclone's configuration must be encrypted, with the password that"
                     " nbkp has. To encrypt it, or change its password:",
                 ),
-                on_host("rclone", "config", "encryption", "set"),
+                on_host("rclone", "config", "encryption", "set", *options),
                 *credential_lines(credential_ids, ctx),
             ]
             if credential_ids
@@ -295,10 +347,17 @@ def _rclone_refused_fix(
 
 
 def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> list[str]:
-    return ["rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)]
+    return [
+        *("rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)),
+        *config_options(ctx.config.service_of(sync, RcloneService)),
+    ]
 
 
-def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+def _service_unavailable_fix(
+    sync: BaseSyncConfig,
+    kind: RefusalKind,
+    ctx: TroubleshootContext,
+) -> Lines:
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
 
     def on_host(sync: HostSyncConfig, check: list[str]) -> str:
@@ -308,6 +367,7 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             ctx.resolved_endpoints,
         )
 
+    is_cut_off = kind is RefusalKind.GATEWAY_CUT_OFF
     match sync:
         case CommandSyncConfig():
             command = fill_placeholders(sync.available_when, sync, ctx.config)
@@ -326,7 +386,13 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 else [on_host(sync, curl)]
             )
         case RcloneSyncConfig():
-            checks = [on_host(sync, _list_remote_command(sync, ctx))]
+            checks = [
+                on_host(
+                    sync,
+                    # A gateway that is cut off lists its folders all the same.
+                    reach_command() if is_cut_off else _list_remote_command(sync, ctx),
+                ),
+            ]
         case DatabaseSyncConfig():
             checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:
@@ -338,4 +404,15 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             " once that answers. Otherwise, see why it does not:",
         ),
         *map(format_command, checks),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "MEGAcmd answers, but MEGA does not answer it. When MEGAcmd runs on"
+                    " another machine, that is the one that has to reach MEGA.",
+                ),
+            ]
+            if is_cut_off
+            else []
+        ),
     ]

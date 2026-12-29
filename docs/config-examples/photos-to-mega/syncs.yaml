@@ -1,0 +1,45 @@
+services:
+  mega:
+    type: rclone
+    remote: mega # set up with `rclone config`
+    config-file: ~/.config/nbkp/rclone.conf # delete to use rclone's usual file
+    credential-id: rclone-config # the password of that file. Delete if it has none
+
+sync-endpoints:
+  photos:
+    volume: photos-drive
+    subdir: photos
+
+  photos-backup:
+    volume: backup-drive
+    subdir: photos
+    snapshots:
+      engine: reflink
+      max-snapshots: 30
+
+syncs:
+  photos-to-backup-drive:
+    source: photos
+    destination: photos-backup
+
+  # One folder on MEGA for each group. Share each with its people, in MEGA's app
+  family-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: family
+    service: mega
+    path: family
+
+  friends-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: friends
+    service: mega
+    path: friends
+
+  colleagues-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: colleagues
+    service: mega
+    path: colleagues

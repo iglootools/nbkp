@@ -255,7 +255,8 @@ def test_an_absent_endpoint_makes_a_missing_credential_no_problem_yet(
     assert asked == ["a", "b"]
 
 
-def test_a_check_never_prompts(tmp_path: Path) -> None:
+def test_a_check_that_needs_no_secret_never_prompts(tmp_path: Path) -> None:
+    """``available-when`` does not get the secrets of its command."""
     config = _config(tmp_path, _WITH_CREDENTIALS).model_copy(
         update={"credential_provider": CredentialProvider.PROMPT},
     )

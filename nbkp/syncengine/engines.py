@@ -23,6 +23,7 @@ from nbkp.syncengine.git import mirror
 from nbkp.syncengine.git.repositories import MINIMUM_GIT_VERSION
 from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
+from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 from nbkp.syncengine.versions import Version
 
@@ -92,6 +93,11 @@ def has_service_check(sync: SyncConfig) -> bool:
             return False
 
 
+def check_needs_credentials(sync: SyncConfig) -> bool:
+    """Return whether :func:`check_service` signs in as *sync* does."""
+    return isinstance(sync, RcloneSyncConfig | GithubSyncConfig | DatabaseSyncConfig)
+
+
 def check_service(
     sync: SyncConfig,
     config: Config,
@@ -99,11 +105,13 @@ def check_service(
     *,
     credential_fn: CredentialFn | None = None,
     run: VolumeCommandRunner = run_on_volume,
+    mega: MegaReachability | None = None,
 ) -> ServiceAnswer:
     """
     Return what the service *sync* talks to answers, as seen from its host.
 
-    Without *credential_fn*, whether it would take the credential is left open.
+    Without *credential_fn*, whether it would take the credential is left open. *mega*,
+    shared by the checks of several syncs, asks MEGA once for all of them.
     """
     match sync:
         case CommandSyncConfig():
@@ -132,6 +140,7 @@ def check_service(
                 resolved_endpoints,
                 credential_fn=credential_fn,
                 run=run,
+                mega=mega,
             )
         case DatabaseSyncConfig():
             return database.check_service(

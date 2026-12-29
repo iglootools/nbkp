@@ -69,6 +69,10 @@ out to the rest of them, snapshots, automatic mount management, and
 keyring-stored passphrases — see
 [docs/tutorial.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorial.md).
 
+For photos that go to a second drive and to MEGA, one folder for each group of
+people, with rclone and snapshots, see
+[docs/tutorial-mega.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-mega.md).
+
 ## Main Use Cases
 
 nbkp is made for backups between places that are not always there:

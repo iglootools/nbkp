@@ -124,7 +124,9 @@ _FAILED_OUTPUT_LINES = 5
 
 
 def _skip_reason(r: SyncResult) -> str:
-    return f"Error: Sync not active: {format_problems(r.preflight_errors) or 'unknown'}"
+    said = f" ({r.service_refusal})" if r.service_refusal else ""
+    problems = format_problems(r.preflight_errors) or "unknown"
+    return f"Error: Sync not active: {problems}{said}"
 
 
 def _result_details(

@@ -98,11 +98,13 @@ from nbkp.remote.resolution import (
     resolve_proxy_chain,
 )
 from nbkp.syncengine.engines import (
+    check_needs_credentials,
     check_service,
     has_service_check,
     minimum_versions,
     required_programs,
 )
+from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.rsync.command import (
     compares_permissions,
     may_ignore_permissions,
@@ -786,6 +788,7 @@ def _check_services(
     run: VolumeCommandRunner,
 ) -> dict[SyncSlug, ServiceDiagnostics]:
     """Return what checking the outside needs of each of *syncs* found."""
+    mega = MegaReachability()
     return {
         slug: progress.track(
             f"sync:{slug}",
@@ -800,6 +803,7 @@ def _check_services(
                 resolved_endpoints,
                 credential_fn=credential_fn,
                 run=run,
+                mega=mega,
             ),
         )
         for slug, sync in syncs.items()
@@ -814,24 +818,31 @@ def _check_service(
     *,
     credential_fn: CredentialFn | None,
     run: VolumeCommandRunner,
+    mega: MegaReachability,
 ) -> ServiceDiagnostics:
     """
     Check what *sync* needs outside the volumes.
 
     Its credentials are retrieved even when its drive is absent, so that the approval a
     credential store may ask for is not left to the day the drive is there. One that is
-    missing is then no problem yet, as a LUKS passphrase is not.
+    missing is then no problem yet, as a LUKS passphrase is not. A person, though, is
+    only asked for what a check of a sync that can run needs.
     """
-    retrieve = credential_fn if is_prefetchable(config.credential_provider) else None
-    missing = (
-        _missing_credentials(config.credential_ids_of(sync), retrieve)
-        if retrieve is not None
-        else ()
-    )
     runnable = (
         all(ep.active for ep in endpoints)
         and not missing_programs(required_programs(sync, config), endpoints)
         and not outdated_programs(minimum_versions(sync), endpoints)
+    )
+    retrieve = (
+        credential_fn
+        if is_prefetchable(config.credential_provider)
+        or (runnable and check_needs_credentials(sync))
+        else None
+    )
+    missing = (
+        _missing_credentials(config.credential_ids_of(sync), retrieve)
+        if retrieve is not None
+        else ()
     )
     return (
         ServiceDiagnostics(
@@ -841,6 +852,7 @@ def _check_service(
                 resolved_endpoints,
                 credential_fn=retrieve if not missing else None,
                 run=run,
+                mega=mega,
             ),
             missing_credentials=missing,
         )

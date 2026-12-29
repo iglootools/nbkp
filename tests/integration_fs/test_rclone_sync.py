@@ -1,11 +1,19 @@
 """Integration tests: rclone syncs with the real rclone, on local directories."""
 
+import os
+import shlex
+import shutil
 import socket
 import subprocess
 import time
-from collections.abc import Callable, Iterator
-from contextlib import suppress
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager, suppress
+from functools import partial
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
+from typing import override
+from urllib.parse import urlsplit
 
 import pytest
 from pydantic import SecretStr
@@ -28,7 +36,8 @@ from nbkp.syncengine.process import (
     run_local_process,
 )
 from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
-from nbkp.syncengine.service import ServiceAnswer, ServiceState
+from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
+from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, write_config
 
 _EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
@@ -62,6 +71,7 @@ def _config(
     password: bool = True,
     snapshots: bool = False,
     subdir: str | None = "data dir",
+    config_file: str | None = None,
 ) -> Config:
     return Config(
         volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
@@ -71,6 +81,7 @@ def _config(
                 type="rclone",
                 remote="cloud",
                 credential_id="p" if password else None,
+                config_file=config_file,
             ),
         },
         sync_endpoints={
@@ -352,6 +363,7 @@ def _check(
     tmp_path: Path,
     sync: RcloneSyncConfig,
     password: str | None = PASSWORD,
+    mega: MegaReachability | None = None,
     **variables: str,
 ) -> ServiceAnswer:
     def run(
@@ -377,13 +389,92 @@ def _check(
         {},
         credential_fn=lambda _: SecretStr(password or ""),
         run=run,
+        mega=mega,
     )
+
+
+@pytest.mark.parametrize("config_file", ["~/nbkp's.conf", "{home}/nbkp's.conf"])
+def test_a_configuration_of_its_own_is_used(
+    tmp_path: Path,
+    data: Path,
+    config_file: str,
+) -> None:
+    """Even when the environment names another one."""
+    home = tmp_path / "home"
+    home.mkdir()
+    write_config(home / "nbkp's.conf", str(tmp_path / "own"))
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "other"))
+    used = tmp_path / "own"
+    used.mkdir()
+    (data / "a").touch()
+    config = _config(tmp_path, _EXPORT, config_file=config_file.format(home=home))
+    # A version manager's rclone needs the real home directory to find itself.
+    program = tmp_path / "bin" / "rclone"
+    program.parent.mkdir()
+    program.write_text(
+        f"#!/bin/sh\nHOME={shlex.quote(str(Path.home()))}"
+        f' exec {shutil.which("rclone")} "$@"\n',
+    )
+    program.chmod(0o755)
+    variables = [
+        f"HOME={home}",
+        f"RCLONE_CONFIG={tmp_path / 'rclone.conf'}",
+        f"PATH={program.parent}:{os.environ['PATH']}",
+    ]
+
+    def on_volume(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_on_volume(
+            ["env", *variables, *cmd],
+            volume,
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_local_process(
+            ["env", *variables, *cmd],
+            on_output,
+            stop=stop,
+            secrets=secrets,
+        )
+
+    def credential_fn(_: str) -> SecretStr:
+        return SecretStr(PASSWORD)
+
+    assert (
+        check_service(_EXPORT, config, {}, credential_fn=credential_fn, run=on_volume)
+        == ServiceAnswer()
+    )
+    result = transfer(
+        _EXPORT,
+        config,
+        resolved_endpoints={},
+        credential_fn=credential_fn,
+        run_process=run_process,
+    )
+    assert result.returncode == 0, result.stdout
+    assert (used / "bucket" / "a b" / "a").exists()
 
 
 def test_an_export_is_ready_before_its_folder_exists(
     tmp_path: Path,
     cloud: Path,
 ) -> None:
+    (tmp_path / "cloud").mkdir()
     assert _check(tmp_path, _EXPORT) == ServiceAnswer()
     assert _check(tmp_path, _IMPORT) == ServiceAnswer(
         ServiceState.REFUSED,
@@ -392,6 +483,24 @@ def test_an_export_is_ready_before_its_folder_exists(
     )
     cloud.mkdir(parents=True)
     assert _check(tmp_path, _IMPORT) == ServiceAnswer()
+
+
+@pytest.mark.usefixtures("cloud")
+@pytest.mark.parametrize("path", ["", "bucket/a b"])
+@pytest.mark.parametrize("sync", [_EXPORT, _IMPORT])
+def test_a_remote_whose_own_folder_is_missing_is_a_refusal(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    path: str,
+) -> None:
+    """It more likely moved: an export would start over in a new one."""
+    sync = sync.model_copy(update={"path": path})
+    answer = _check(tmp_path, sync)
+    assert answer.state is ServiceState.REFUSED
+    assert answer.refusal is RefusalKind.REMOTE_FOLDER_MISSING
+
+    (tmp_path / "cloud" / path).mkdir(parents=True)
+    assert _check(tmp_path, sync) == ServiceAnswer()
 
 
 @pytest.mark.usefixtures("cloud")
@@ -426,10 +535,238 @@ def test_a_remote_that_is_not_set_up_is_a_refusal(tmp_path: Path) -> None:
     (tmp_path / "rclone.conf").touch()
     answer = _check(tmp_path, _EXPORT, None)
     assert answer.state is ServiceState.REFUSED
-    assert "didn't find section in config file" in answer.detail
+    assert answer.refusal is RefusalKind.REMOTE_MISSING
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1:1", "http://nowhere.invalid"])
 def test_being_offline_is_no_answer(tmp_path: Path, url: str) -> None:
     (tmp_path / "rclone.conf").write_text(f"[cloud]\ntype = webdav\nurl = {url}\n")
     assert _check(tmp_path, _EXPORT, None).state is ServiceState.NO_ANSWER
+
+
+@pytest.fixture
+def mega_remote(tmp_path: Path) -> None:
+    """Set up a remote of rclone's own MEGA backend."""
+    obscured = subprocess.run(
+        ["rclone", "obscure", "wrong"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = mega\nuser = nobody@example.com\npass = {obscured}\n",
+    )
+
+
+# Keeps every request to MEGA on this computer, where nothing takes it.
+_NO_WAY_OUT = "http://127.0.0.1:1"
+
+
+@pytest.mark.usefixtures("mega_remote")
+def test_a_failed_mega_sign_in_is_no_answer_when_offline(tmp_path: Path) -> None:
+    """Rclone only says that the JSON ends too soon."""
+    answer = _check(tmp_path, _EXPORT, None, HTTPS_PROXY=_NO_WAY_OUT)
+    assert answer.state is ServiceState.NO_ANSWER
+
+
+@contextmanager
+def _serving(handler: Callable[..., BaseHTTPRequestHandler]) -> Generator[str]:
+    with HTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = Thread(target=server.serve_forever)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_port}"
+        server.shutdown()
+        thread.join()
+
+
+@pytest.fixture
+def mega_online() -> Iterator[MegaReachability]:
+    """Return a stand-in for MEGA, which answers."""
+    with _serving(BaseHTTPRequestHandler) as address:
+        yield MegaReachability(f"{address}/cs")
+
+
+@pytest.mark.usefixtures("mega_remote")
+def test_a_failed_mega_sign_in_is_a_refusal_when_online(
+    tmp_path: Path,
+    mega_online: MegaReachability,
+) -> None:
+    answer = _check(tmp_path, _EXPORT, None, mega_online, HTTPS_PROXY=_NO_WAY_OUT)
+    assert answer.state is ServiceState.REFUSED
+    assert "couldn't login" in answer.detail
+
+
+class _FakeMegacmd(BaseHTTPRequestHandler):
+    """
+    Answers as MEGAcmd's WebDAV server, which serves ``/handle/photos`` only.
+
+    It lists from memory, and hands only what changes a folder over to MEGA. Like the
+    real one, it signs its listings alone.
+    """
+
+    def __init__(
+        self,
+        request: socket.socket,
+        client_address: tuple[str, int],
+        server: HTTPServer,
+        *,
+        created: set[str] | None = None,
+        mega_is_there: bool = True,
+        signature: str | None = "MEGAsdk",
+    ) -> None:
+        self.signature = signature
+        self.created = created if created is not None else set[str]()
+        self.mega_is_there = mega_is_there
+        super().__init__(request, client_address, server)
+
+    @override
+    def log_message(self, format: str, *args: object) -> None:
+        """Say nothing."""
+
+    def do_PROPFIND(self) -> None:  # noqa: DC04 -- called by its name
+        # Asked as a proxy, it gets the whole address.
+        match urlsplit(self.path).path.strip("/").split("/"):
+            case ["handle", "photos"]:
+                self._answer(207, _EMPTY_FOLDER)
+            case ["handle", "photos", name] if name in self.created:
+                self._answer(207, _EMPTY_FOLDER.replace("photos/", f"photos/{name}/"))
+            case ["handle", *_]:
+                self._answer(404)
+            case _:
+                self._answer(403)
+
+    def do_MKCOL(self) -> None:  # noqa: DC04 -- called by its name
+        if self.mega_is_there:
+            self.created.add(self._name)
+        self._answer(201 if self.mega_is_there else 503)
+
+    def do_DELETE(self) -> None:  # noqa: DC04 -- called by its name
+        if self.mega_is_there:
+            self.created.remove(self._name)
+        self._answer(204 if self.mega_is_there else 503)
+
+    @property
+    def _name(self) -> str:
+        return urlsplit(self.path).path.strip("/").rpartition("/")[2]
+
+    def _answer(self, status: int, body: str = "") -> None:
+        self.send_response_only(status)
+        if body and self.signature is not None:
+            self.send_header("Server", self.signature)
+        self.send_header("Content-Type", "application/xml")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+_EMPTY_FOLDER = """<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:"><d:response><d:href>/handle/photos/</d:href><d:propstat>
+<d:status>HTTP/1.1 200 OK</d:status>
+<d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
+</d:propstat></d:response></d:multistatus>"""
+
+
+@pytest.fixture
+def megacmd() -> Iterator[str]:
+    """Return the address of a stand-in for MEGAcmd's WebDAV server."""
+    with _serving(_FakeMegacmd) as address:
+        yield address
+
+
+_WHOLE_REMOTE = _EXPORT.model_copy(update={"path": ""})
+
+
+@pytest.mark.parametrize(
+    ("folder", "sync", "expected"),
+    [
+        ("handle/photos", _WHOLE_REMOTE, ServiceState.READY),
+        ("handle/photos", _EXPORT, ServiceState.READY),
+        ("handle/photos", _IMPORT, RefusalKind.OTHER),
+        ("handle/renamed", _WHOLE_REMOTE, RefusalKind.REMOTE_FOLDER_MISSING),
+        ("handle/renamed", _EXPORT, RefusalKind.REMOTE_FOLDER_MISSING),
+        ("handle/renamed", _IMPORT, RefusalKind.REMOTE_FOLDER_MISSING),
+        ("unserved/photos", _WHOLE_REMOTE, RefusalKind.OTHER),
+    ],
+)
+def test_megacmd_tells_what_it_serves(
+    tmp_path: Path,
+    megacmd: str,
+    mega_online: MegaReachability,
+    *,
+    folder: str,
+    sync: RcloneSyncConfig,
+    expected: ServiceState | RefusalKind,
+) -> None:
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = webdav\nurl = {megacmd}/{folder}\nvendor = other\n",
+    )
+    answer = _check(tmp_path, sync, None, mega_online)
+    assert (
+        answer.refusal if answer.state is ServiceState.REFUSED else answer.state
+    ) is expected
+
+
+@pytest.mark.parametrize(
+    ("signature", "state"),
+    [
+        ("MEGAsdk", ServiceState.NO_ANSWER),
+        # Any other server that holds what it lists.
+        (None, ServiceState.READY),
+        ("nginx", ServiceState.READY),
+    ],
+)
+@pytest.mark.parametrize("sync", [_WHOLE_REMOTE, _EXPORT])
+def test_a_gateway_that_answers_without_mega_is_no_answer(
+    tmp_path: Path,
+    *,
+    sync: RcloneSyncConfig,
+    signature: str | None,
+    state: ServiceState,
+) -> None:
+    """Offline, MEGAcmd still lists the folders, and only fails to read files."""
+    with _serving(partial(_FakeMegacmd, signature=signature)) as address:
+        (tmp_path / "rclone.conf").write_text(
+            "[cloud]\ntype = alias\nremote = webdav:\n"
+            f"[webdav]\ntype = webdav\nurl = {address}/handle/photos\nvendor = other\n",
+        )
+        answer = _check(
+            tmp_path,
+            sync,
+            None,
+            MegaReachability("http://127.0.0.1:1"),
+        )
+    assert answer.state is state
+    assert (answer.refusal is RefusalKind.GATEWAY_CUT_OFF) is (
+        state is ServiceState.NO_ANSWER
+    )
+
+
+@pytest.mark.parametrize("mega_is_there", [True, False])
+@pytest.mark.parametrize("left_behind", [set[str](), {HEALTH_CHECK_FOLDER}])
+def test_a_gateway_on_another_host_is_asked_to_create_a_folder(
+    tmp_path: Path,
+    *,
+    mega_is_there: bool,
+    left_behind: set[str],
+) -> None:
+    """Whether this host reaches MEGA tells nothing: here it does not."""
+    created = {*left_behind}
+    (tmp_path / "rclone.conf").write_text(
+        "[cloud]\ntype = webdav\nvendor = other\n"
+        "url = http://nas.invalid/handle/photos\n",
+    )
+
+    megacmd = partial(_FakeMegacmd, created=created, mega_is_there=mega_is_there)
+    with _serving(megacmd) as address:
+        answer = _check(
+            tmp_path,
+            _WHOLE_REMOTE,
+            None,
+            MegaReachability("http://127.0.0.1:1"),
+            HTTP_PROXY=address,
+        )
+
+    assert answer.state is (
+        ServiceState.READY if mega_is_there else ServiceState.NO_ANSWER
+    )
+    assert created == (set() if mega_is_there else left_behind)

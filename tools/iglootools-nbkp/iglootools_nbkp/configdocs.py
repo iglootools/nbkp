@@ -384,7 +384,28 @@ services:
 [How to set up both](usage.md#cloud-storage-with-rclone).
 
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
-nbkp takes rclone's configuration as it is. Then its secrets may be in clear text."""
+nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
+
+**nbkp can have an rclone configuration of its own,** apart from the one you use by
+hand: set `config-file`. `~` is the home directory of the user that the sync runs as, on
+the host that runs it. It is used even when `RCLONE_CONFIG` names another one.
+
+**The folder of the remote itself must exist,** such as `Photos` for an alias of
+`drive:Photos`. When it does not, the sync fails before anything runs: the folder may
+have been renamed or moved, and an export would then fill a new one. Create the folder
+of a new remote with `rclone mkdir <remote>:`. The `path` of an export needs no such
+step.
+
+**A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
+which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
+MEGA cannot be reached, the sync is skipped, like one whose drive is absent.
+
+**MEGAcmd can run anywhere that the host of the sync can reach:** on that host, in a
+container or on another machine. It is yours to run: nbkp never starts, stops or calls
+it, and only reaches its WebDAV server, through rclone. See
+[how to run it as a service](service-examples/megacmd/README.md). When it is not on that
+host, nbkp learns whether it reaches MEGA by creating and deleting an empty folder,
+`.nbkp-health-check`, in the remote. Dry runs and `preflight check` do that too."""
 
 _RCLONE_SYNC_NOTES = """\
 An rclone sync has `type: rclone`. With a `source` it copies an endpoint to the

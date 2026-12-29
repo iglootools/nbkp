@@ -847,7 +847,7 @@ class Config(ConfigModel):
         # Each run deletes what its source lacks, so two exports into one folder, or
         # into one below the other, would keep deleting each other's files.
         exports = [
-            (sync, self.service_of(sync, RcloneService).remote)
+            (sync, self.service_of(sync, RcloneService))
             for sync in self.syncs.values()
             if isinstance(sync, RcloneSyncConfig) and sync.source is not None
         ]
@@ -855,10 +855,11 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.RCLONE_SHARED_PATH,
                 syncs=[sync_a.slug, sync_b.slug],
-                paths=[f"{remote}:{sync.path}" for sync in (sync_a, sync_b)],
+                paths=[f"{service_a.remote}:{sync.path}" for sync in (sync_a, sync_b)],
             )
-            for (sync_a, remote), (sync_b, remote_b) in combinations(exports, 2)
-            if remote == remote_b
+            for (sync_a, service_a), (sync_b, service_b) in combinations(exports, 2)
+            if service_a.remote == service_b.remote
+            and service_a.config_file == service_b.config_file
             and _is_nested(
                 "/".join(sync_a.path_segments),
                 "/".join(sync_b.path_segments),

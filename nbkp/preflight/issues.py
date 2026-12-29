@@ -16,6 +16,7 @@ from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.endpoint import DestinationEndpointStatus
 from nbkp.preflight.status.ssh import SshEndpointStatus
 from nbkp.preflight.status.volume import VolumeStatus
+from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
 
@@ -53,6 +54,8 @@ class TroubleshootIssue:
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused."""
+    refusal_kind: RefusalKind = RefusalKind.OTHER
+    """Why it refused, when nbkp can tell."""
 
 
 @dataclass(frozen=True)

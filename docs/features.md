@@ -12,6 +12,7 @@ Which features are proven and which are experimental is in
 <!-- toc -->
 **On this page**
 
+- [What nbkp Adds to Your Tools](#what-nbkp-adds-to-your-tools)
 - [Nomadic Use](#nomadic-use)
 - [The Backup Graph](#the-backup-graph)
 - [Sync Engines](#sync-engines)
@@ -34,6 +35,56 @@ Which features are proven and which are experimental is in
 - [Testing and QA](#testing-and-qa)
 - [Supported Commands](#supported-commands)
 <!-- tocstop -->
+
+## What nbkp Adds to Your Tools
+
+nbkp coordinates backup tools. It does not replace them. rsync, rclone, git, the
+dump tools of your databases, your filesystem and your keyring each do their own
+job. nbkp decides whether each copy can run now, in which order, and what
+happens when one fails.
+
+You need only the tools of the syncs you write. A config with one rsync sync
+needs only rsync.
+
+| For | The tool does this | nbkp adds this |
+|---|---|---|
+| Files | rsync copies what changed | It runs only when [both sides are proven to be there](#volume-safety), and keeps [snapshots](#snapshots) |
+| Cloud storage | rclone knows each provider | A cloud out of reach is skipped, not a failure. An unplugged drive never empties the copy in the cloud |
+| Repositories | git copies one repository | Every repository of an account, new ones included. The copy of one that was deleted is kept |
+| Databases | `pg_dump` and others write a dump | Every database of a server. A dump that fails leaves the last good one |
+| History | btrfs, ZFS and others share unchanged data | A snapshot after each successful sync, and the old ones pruned |
+| Drives | udisks, macOS or VeraCrypt unlock them | Unlocked for the run, checked to be the right drive, then left as they were |
+| Passwords | your keyring stores them | Each goes only to the command that needs it |
+| Schedule | cron, systemd or launchd starts a run | One run at a time, and what is absent waits for the next |
+
+**The gain is largest when the tools work together.** Take photos that go from a
+drive to a server with snapshots, and to several cloud accounts, one for each
+year or each group of people, as in the [MEGA tutorial](tutorial-mega.md):
+
+- **One command runs all of it**, `nbkp run`, and [one graph](#the-backup-graph)
+  shows it. With the tools alone, that is a script for you to write, with a case
+  for each thing that can be missing.
+- **Each part waits for its own needs.** Away from home, the cloud accounts are
+  brought up to date and the server waits. Without internet, it is the other way
+  around.
+- **A copy can feed the next one.** The server's drive can feed a second drive,
+  from its last complete snapshot. If the first copy fails, the second does not
+  run.
+- **A problem with one account stops only that account.**
+  `nbkp preflight troubleshoot` says which, and gives the commands that fix it.
+
+**What nbkp leaves to you and your tools:**
+
+- **Your data stays in formats you can read without nbkp:** folders, git
+  repositories, dumps, and whatever rclone writes. To restore, copy the files
+  back.
+- **nbkp runs only when it is started, and starts no service.** A program that
+  has to be running, such as MEGAcmd or a database, is yours to start, with
+  systemd or launchd for instance.
+- **Accounts stay in the tool that uses them**, such as rclone's own
+  configuration.
+- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS or rclone's `crypt`
+  do.
 
 ## Nomadic Use
 
@@ -116,6 +167,9 @@ rsync only.
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
   - An export can copy one directory of the endpoint, without its path
+  - A sync fails before it starts when the folder of its remote no longer exists
+  - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of
+    reach
   - Two exports cannot overlap, and an import that finds nothing deletes nothing
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
@@ -450,7 +504,8 @@ filesystem capabilities match the configured snapshot mode.
   syncs that need it
 - **Services that syncs depend on**: checks that a git server, GitHub, cloud
   storage or a database server answers, or runs a command of yours for a command
-  sync (`available-when`), and skips the sync when it does not
+  sync (`available-when`), and skips the sync when it does not. It asks again
+  just before each sync, in case the connection is lost during a run
 - **Btrfs readiness**: filesystem type, subvolume existence, mount options
   (`user_subvol_rm_allowed`), required directories
 - **ZFS readiness**: a mounted dataset at `staging/`, the link to its snapshots,

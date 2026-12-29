@@ -4,7 +4,8 @@ For users setting up and running backups who want worked examples by task:
 installing, a first config, scheduled runs and the common commands. Look up
 every command in the [CLI Reference](cli-reference.md) and every config field in
 the [Configuration Reference](config-reference.md); learn the whole setup end to
-end in the [Tutorial](tutorial.md).
+end in the tutorials, for a [backup hub](tutorial.md) or for
+[photos on MEGA](tutorial-mega.md).
 
 Some features are still experimental: before choosing one, look up its level in
 [Production Readiness](features.md#production-readiness).
@@ -27,6 +28,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Example 3: Encrypted removable drives with mount management](#example-3-encrypted-removable-drives-with-mount-management)
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+  - [Example 6: Photos on a second drive and on MEGA](#example-6-photos-on-a-second-drive-and-on-mega)
 - [Take in-place snapshots](#take-in-place-snapshots)
   - [Set them up](#set-them-up)
   - [Without a backup](#without-a-backup)
@@ -524,6 +526,13 @@ nbkp run
 Away from the NAS, the drive and the cloud are backed up, and the NAS catches up
 on a later run. When GitHub does not answer, only the repositories wait.
 
+### Example 6: Photos on a second drive and on MEGA
+
+One folder for each group of people, in one MEGA account or in several, with
+snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
+by step. See
+[config-examples/photos-to-mega/](config-examples/photos-to-mega/).
+
 ## Take in-place snapshots
 
 nbkp can keep snapshots of a folder on the drive it is on, while the folder
@@ -782,7 +791,8 @@ delete one, run `keyring del nbkp app-db`.
 - `command` runs your password manager, with
   `credential-command: ["pass", "show", "nbkp/{id}"]` for example.
 - `env` reads an environment variable: `NBKP_PASSPHRASE_APP_DB` for `app-db`.
-- `prompt` asks at each run.
+- `prompt` asks at each run, and at each check, for what the syncs that can run
+  need.
 
 **When a sync runs on a remote host**, nbkp sends its secret there only if the
 sync has `allow-remote: true`, since whoever controls that host could read it.
@@ -899,6 +909,14 @@ password that opens it. On the host that holds the sync's endpoint:
    1.69, run `rclone config` and choose `s`.
 3. Store the same password for nbkp, on the machine that runs nbkp:
    `keyring set nbkp rclone-config`.
+
+To keep nbkp's remotes apart from yours, give them a file of their own: add
+`--config ~/.config/nbkp/rclone.conf` to these `rclone` commands, and
+`config-file: ~/.config/nbkp/rclone.conf` to the service.
+
+The folder that the remote stands for must exist, such as the one that an alias
+or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
+([why](config-reference.md#servicesslug--rclone)).
 
 ### Databases
 

@@ -64,6 +64,24 @@ def test_it_does_not_do_both_or_neither(sync: dict[str, Any]) -> None:
     assert "'s0'" in message
 
 
+@pytest.mark.parametrize("path", ["~/.config/nbkp/rclone.conf", "/etc/rclone.conf"])
+def test_a_service_may_have_a_configuration_of_its_own(path: str) -> None:
+    raw = _raw({"source": "in"}, {"source": "in2", "service": "same"})
+    raw["services"]["same"]["config-file"] = path
+    # The same name in another file is another remote.
+    assert Config.model_validate(raw).syncs
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["", "rclone.conf", "~", "~/", "~me/rclone.conf", "/a/"],
+)
+def test_a_configuration_is_a_file_with_an_absolute_path(path: str) -> None:
+    raw = _raw({"source": "in"})
+    raw["services"]["b2"]["config-file"] = path
+    assert _problem(raw)[0] == "string_pattern_mismatch"
+
+
 def test_the_path_must_be_given() -> None:
     """An export deletes what is in its way: the root must be asked for."""
     raw = _raw({"source": "in"})

@@ -26,7 +26,12 @@ from nbkp.preflight.status.ssh import (
     HostToolCapabilities,
 )
 from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
-from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
+from nbkp.syncengine.service import (
+    SERVICE_READY,
+    RefusalKind,
+    ServiceAnswer,
+    ServiceState,
+)
 from nbkp.syncengine.versions import OutdatedProgram, Version, outdated
 
 
@@ -144,6 +149,18 @@ class SyncStatus(BaseModel):
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused."""
+    refusal_kind: RefusalKind = RefusalKind.OTHER
+    """Why it refused, when nbkp can tell."""
+
+    def with_answer(self, answer: ServiceAnswer) -> SyncStatus:
+        """Return a copy of an active sync's status with what its service says since."""
+        return self.model_copy(
+            update={
+                "errors": [*self.errors, *_ERRORS_OF_STATE[answer.state]],
+                "service_refusal": answer.detail,
+                "refusal_kind": answer.refusal,
+            },
+        )
 
     @property
     def destination_zfs_dataset(self) -> str | None:
@@ -284,6 +301,9 @@ class SyncStatus(BaseModel):
                 service.missing_credentials if service is not None else ()
             ),
             service_refusal=service.answer.detail if service is not None else "",
+            refusal_kind=(
+                service.answer.refusal if service is not None else RefusalKind.OTHER
+            ),
         )
 
 

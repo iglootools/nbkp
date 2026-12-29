@@ -10,9 +10,17 @@ from collections.abc import Collection, Sequence
 from contextlib import nullcontext
 from functools import partial
 
+from pydantic import SecretStr
+
 from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, SyncSlug, VolumeSlug
+from nbkp.config import (
+    Config,
+    CredentialId,
+    CredentialProvider,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
@@ -43,6 +51,19 @@ def end_check_step(
     severity = severity_for_errors(typed_errors, strictness)
     summary = format_problems(typed_errors) if typed_errors else None
     bar.on_end(f"check {label}", severity, summary)
+
+
+def _asked_off_screen(
+    credential_fn: CredentialFn,
+    bar: StepProgressBar,
+) -> CredentialFn:
+    """Return *credential_fn*, with *bar* hidden for the prompt it may show."""
+
+    def ask(credential_id: CredentialId) -> SecretStr:
+        with bar.hidden():
+            return credential_fn(credential_id)
+
+    return ask
 
 
 def check_all_with_progress(
@@ -92,7 +113,13 @@ def check_all_with_progress(
             mount_observations=mount_observations,
             exclude_locations=exclude_locations,
             with_services=with_services,
-            credential_fn=credential_fn,
+            credential_fn=(
+                _asked_off_screen(credential_fn, bar)
+                if bar is not None
+                and credential_fn is not None
+                and cfg.credential_provider is CredentialProvider.PROMPT
+                else credential_fn
+            ),
             platform=runtime.platform,
             run=runtime.run,
             which=runtime.which,

@@ -10,6 +10,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
+    SyncConfig,
     SyncSlug,
     Volume,
     VolumeSlug,
@@ -128,8 +129,12 @@ def inactive_vol_status(name: str, vol: Volume) -> VolumeStatus:
     )
 
 
-def active_src_ep_status(config: Config, sync: RsyncSyncConfig) -> SourceEndpointStatus:
+def active_src_ep_status(
+    config: Config,
+    sync: SyncConfig,
+) -> SourceEndpointStatus:
     ep = config.source_endpoint(sync)
+    assert ep is not None
     vol = config.volumes[ep.volume]
     return SourceEndpointStatus(
         endpoint_slug=ep.slug,

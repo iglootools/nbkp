@@ -189,6 +189,8 @@ ignore = [
 # specification; its "secrets" are fakes or keyring entry names. S108 stays on: a test
 # writes under tmp_path, never /tmp.
 "tests/**" = ["D1", "PLR2004", "S101", "S105", "S106", "S107"]
+# A program that readers copy, not a package to import.
+"docs/service-examples/**" = ["INP001"]
 # A refactoring's script (git.md) is a standalone file, not a module of a package.
 "tmp-refactoring/**" = ["INP001"]
 

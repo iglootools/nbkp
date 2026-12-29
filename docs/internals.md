@@ -685,8 +685,9 @@ was configured, it is present at run time.
   macOS Keychain or Linux SecretService. Store via
   `keyring set nbkp <passphrase-id>`.
 - **prompt**: interactive password prompt via Typer's hidden input, asked at
-  unlock time, or just before a sync that needs the secret runs. The progress
-  display is taken off screen while it asks.
+  unlock time, when a check signs in to the service of a sync that can run, or
+  just before a sync that needs the secret runs. The progress display is taken
+  off screen while it asks.
 - **env**: reads the `NBKP_PASSPHRASE_<ID>` environment variable. `<ID>` is the
   passphrase-id uppercased, with every character other than a letter or digit
   replaced by an underscore, so the name can always be exported. Ids that would
@@ -1285,7 +1286,9 @@ deliberately including the ones it does not need:
 - **The `prompt` provider is excluded.** Prefetching an interactive prompt would
   ask the operator to type the passphrase of every encrypted volume, absent
   drives included — the opposite of the unattended goal. `keyring`, `env`, and
-  `command` are prefetched.
+  `command` are prefetched. Preflight still prompts for the password that the
+  check of a service signs in with, once it knows that the sync can run.
+  Skipping the check instead would take a service that refuses for a ready one.
 
 `nbkp credentials keyring-status` performs the same sweep on demand, without
 mounting anything, and is the way to trigger the approval pass deliberately
@@ -1708,6 +1711,21 @@ so these probes could theoretically always run. However, always-probing would
 add 2–5 extra SSH calls per non-snapshot endpoint, which adds up across configs
 with many endpoints.
 
+##### Asking a service again before its sync
+
+Preflight asks every service before the first sync. In a run of many syncs, the
+network can be gone hours later, and each sync left would then fail after its
+own timeouts. So the runner asks the service again just before the sync
+(`sync/orchestration.py`), with the same check:
+
+- **No answer** skips the sync, as in preflight. The sync that was running when
+  the connection dropped still fails.
+- **A refusal** skips it too, and fails the run at the end. The result carries
+  what the service said (`service_refusal`), as preflight did not show it.
+
+The answer about MEGA is not kept here, unlike in preflight: it would hide the
+change that this looks for.
+
 ##### Why not always-probe
 
 Consolidating all conditional logic in the error interpretation layer was
@@ -1872,7 +1890,8 @@ the user nbkp runs as there, without a shell.
   says nothing about the host's other syncs. rsync is not required on a host
   whose enabled syncs all run commands.
 - **Availability.** `available-when` runs last in preflight, and only for an
-  enabled sync whose endpoints are active and whose programs are there.
+  enabled sync whose endpoints are active and whose programs are there. It runs
+  [again just before the sync](#asking-a-service-again-before-its-sync).
   - A check that fails, takes over 30 seconds, or loses its connection gives the
     sync `SERVICE_UNAVAILABLE`, an inactive error. An exit code cannot tell
     “unreachable” from “refused”, which is why the documentation asks for a
@@ -1896,7 +1915,8 @@ the user nbkp runs as there, without a shell.
     only inactive: the credential is still asked for, so that the approval a
     credential store wants is not left to the day the drive is there.
   - **The `prompt` provider** is not asked during preflight, but just before the
-    command runs.
+    command runs: `available-when` does not get the secrets, so nothing in
+    preflight needs them.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.
@@ -1996,32 +2016,91 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   file in `RCLONE_CONFIG_PASS`, and rclone never prompts
   (`--ask-password=false`). rclone writes refreshed sign-ins back to that file,
   so nbkp could not hold them itself.
+
+- **The configuration file** is the service's `config-file`, or rclone's own.
+  The setting wins over `RCLONE_CONFIG`, as an explicit choice does elsewhere.
+  The scripts resolve it, on the host that runs rclone, as only that host knows
+  its home directory. They get a `~/` path without its `~`, which a script
+  cannot hold (`syncengine/script.py`). The option `--config` stays refused in a
+  sync, as the checks would not use it.
+
 - **An unencrypted file is refused** when there is a `credential-id`, as rclone
   ignores a password it does not need. `check.sh` looks for the marker in the
   file, since `rclone config encryption check` only exists from version 1.69.
+
 - **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
   keeps an import from deleting them. The options that could undo it, such as
   `--delete-excluded` or `--include`, are refused when the config is loaded.
+
 - **System files are left out** in the same way (`- .DS_Store`,
   `- /.Trashes/**`, ...), the second kind when the endpoint is a whole volume.
   Those already on the other side stay there, as rclone has no rule that only
   hides a file.
+
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
+
 - **An export of a `source-subdir` fails when that is missing or empty.** The
   sentinel only proves that the endpoint is there. A part of it that was moved
   away would otherwise delete the copy.
+
 - **An import lists its folder first** and fails when that is empty. On most
   cloud storage a folder that does not exist looks like an empty one, and
   matching it would delete the whole copy.
+
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
+
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
-  `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
-  only an import needs it.
+  `SERVICE_REFUSED`. The message also tells when the configuration has no such
+  remote, which has a fix of its own (`RefusalKind`).
+
+- **A folder that does not exist** has its own exit code. The `path` of an
+  export may be missing, as rclone creates it, so nbkp then asks about the
+  remote alone. The remote's own folder has to exist (`REMOTE_FOLDER_MISSING`):
+  it more likely moved, and an export would fail midway or fill a new folder.
+  Two cases remain:
+  - A remote that names another folder that exists is not noticed, as a service
+    has no sentinel.
+  - Most cloud storage with buckets has no folders inside them, so there only a
+    missing bucket is noticed.
+
+- **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
+  library drops the reason. So nbkp then asks for a page of MEGA, once a host
+  and preflight. It does so with rclone, which is there anyway and goes through
+  the same proxy as the sync.
+
+- **A gateway hides the storage behind it.** nbkp recognizes MEGAcmd by the
+  header of its listings, `Server: MEGAsdk`, which `check.sh` has rclone show
+  (`--dump=headers`). It sees through aliases, and needs no setting. MEGAcmd's
+  errors have no such header, and need none:
+
+  | What MEGAcmd answers | The sync is |
+  |---|---|
+  | Nothing, as it is not running | skipped |
+  | The folder, while MEGA is out of reach: it lists what it remembers, and only fails to read files | skipped, after asking MEGA (`GATEWAY_CUT_OFF`) |
+  | 404, as the folder was renamed, moved or deleted | refused, as for any remote (`REMOTE_FOLDER_MISSING`) |
+  | 403, as the folder is not served | refused, with what rclone says |
+
+  - **MEGAcmd answers from memory whatever it can.** Only a change of a folder
+    reaches MEGA for sure. So nbkp creates and deletes an empty folder,
+    `.nbkp-health-check`, at the root of the remote, which every sync leaves
+    out. A preflight does so once for each MEGAcmd, and a run once more before
+    each sync, dry runs included.
+  - **A check that got no answer can leave that folder behind.** MEGAcmd does
+    not forget the request when nbkp stops waiting, after 20 seconds, and
+    creates the folder once MEGA is back. The next check deletes it.
+  - **On the host of the sync, nbkp asks MEGA itself instead,** as above. That
+    is quicker, and writes nothing. Whether MEGAcmd is on that host is told by
+    the address that rclone asked, in the same headers: a loopback one. A tunnel
+    to another machine looks the same.
+  - **A proxy set in MEGAcmd only** (`mega-proxy`) is unknown to rclone. When
+    both are on one host without another way out, nbkp then finds MEGA out of
+    reach. Set `HTTPS_PROXY` for nbkp too.
+
 - **Generated scripts** do not support rclone syncs yet.
 
 ### Database Syncs
@@ -2346,6 +2425,7 @@ All run by `mirror.sh`, on the host of the volumes:
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
+| `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 
 ### Database syncs

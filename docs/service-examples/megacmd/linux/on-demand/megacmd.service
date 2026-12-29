@@ -1,0 +1,10 @@
+# ~/.config/systemd/user/megacmd.service: started and stopped by megacmd-proxy.service.
+[Unit]
+Description=MEGAcmd, which serves MEGA over WebDAV
+StopWhenUnneeded=yes
+
+[Service]
+ExecStart=/usr/bin/mega-cmd-server
+# MEGAcmd opens its port once it has loaded its session.
+ExecStartPost=/bin/bash -c 'until (: < /dev/tcp/127.0.0.1/4444) 2> /dev/null; do sleep 0.1; done'
+TimeoutStartSec=60

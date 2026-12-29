@@ -91,6 +91,16 @@ class RcloneService(BaseService):
         pattern=r"^[\w.+@]([\w.+@ -]*[\w.+@-])?$",
         description="Name of the remote, as `rclone listremotes` shows it, without `:`",
     )
+    config_file: str | None = Field(
+        default=None,
+        # Read on the host of the sync, whose home directory `~` is.
+        pattern=r"^~?/.*[^/]$",
+        description=(
+            "Path of the rclone configuration that has the remote, on the host that"
+            " runs the sync, such as `~/.config/nbkp/rclone.conf`. Without it, the one"
+            " that rclone uses by itself"
+        ),
+    )
     credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,

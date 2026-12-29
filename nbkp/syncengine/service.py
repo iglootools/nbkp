@@ -16,12 +16,26 @@ class ServiceState(StrEnum):
     """nbkp lacks the optional package it talks to the service with."""
 
 
+class RefusalKind(StrEnum):
+    """Why a sync cannot use its service, when nbkp can tell, to suggest the fix."""
+
+    OTHER = auto()
+    """Only what the service said tells."""
+    REMOTE_MISSING = auto()
+    """rclone's configuration has no remote of that name."""
+    REMOTE_FOLDER_MISSING = auto()
+    """The folder that the remote itself stands for does not exist, or no longer."""
+    GATEWAY_CUT_OFF = auto()
+    """The gateway answers, and the storage behind it does not answer the gateway."""
+
+
 @dataclass(frozen=True)
 class ServiceAnswer:
-    """The state of a service, and for a refusal what it said."""
+    """The state of a service, what it said when it refused, and why if known."""
 
     state: ServiceState = ServiceState.READY
     detail: str = ""
+    refusal: RefusalKind = RefusalKind.OTHER
 
     @classmethod
     def reachable(cls, *, answers: bool) -> ServiceAnswer:
