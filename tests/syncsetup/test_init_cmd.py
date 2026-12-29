@@ -1,8 +1,10 @@
 """Tests for `syncs init`, whose script runs for real on temporary directories."""
 
 import json
+import os
 import subprocess
 from pathlib import Path
+from subprocess import CompletedProcess
 from typing import Any
 
 import pytest
@@ -12,6 +14,7 @@ from nbkp.cli import app
 from nbkp.config import (
     Config,
     DriveConfig,
+    InPlaceSnapshotEngine,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
@@ -20,6 +23,7 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
     Volume,
+    VolumeInPlaceSnapshotsConfig,
 )
 from nbkp.config.protocol.sync_endpoint import SnapshotEngine
 from nbkp.config.testkit import write_config
@@ -154,6 +158,34 @@ def test_the_layout_is_that_of_the_engine(
     assert _tree(tmp_path / "second") == {".nbkp-vol", ".nbkp-dst", *made}
 
 
+def test_a_folder_that_btrfs_will_capture_is_made_a_subvolume(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    first = LocalVolume(
+        slug="first",
+        path=str(tmp_path / "first"),
+        in_place_snapshots=VolumeInPlaceSnapshotsConfig(engine="btrfs"),
+    )
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "btrfs").write_text('#!/bin/sh\nmkdir "$3" && touch "$3/subvolume"\n')
+    (tools / "btrfs").chmod(0o755)
+
+    def run(cmd: list[str], *_: object, **__: object) -> CompletedProcess[str]:
+        env = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"}
+        return subprocess.run(cmd, capture_output=True, text=True, check=False, env=env)
+
+    result = _invoke(
+        tmp_path / "config",
+        config.model_copy(update={"volumes": {**config.volumes, "first": first}}),
+        *("-v", "first", *_ALLOWED, "--apply"),
+        run=run,
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "first/backups/photos/subvolume").exists()
+    assert not (tmp_path / "first/.nbkp-snapshots/subvolume").exists()
+
+
 def test_snapshots_without_a_latest_one_are_left_alone(tmp_path: Path) -> None:
     # A `latest` that says there is none has the next sync delete them all.
     config = _config(tmp_path, "hard-link")
@@ -177,6 +209,42 @@ def test_zfs_needs_root_for_its_dataset(tmp_path: Path) -> None:
     assert "staging has to be a ZFS dataset" in result.stdout
     link = tmp_path / "second/snapshots"
     assert link.readlink() == Path("staging/.zfs/snapshot")
+
+
+@pytest.mark.parametrize(
+    ("engine", "snapshots"),
+    [("reflink", None), ("zfs", Path("../../../my photos/.zfs/snapshot"))],
+)
+def test_prepares_the_place_for_the_snapshots_of_a_source(
+    tmp_path: Path,
+    engine: InPlaceSnapshotEngine,
+    snapshots: Path | None,
+) -> None:
+    config = _config(tmp_path)
+    laptop = LocalVolume(
+        slug="laptop",
+        path=str(tmp_path / "laptop"),
+        in_place_snapshots=VolumeInPlaceSnapshotsConfig(
+            engine=engine,
+            directory="kept/history",
+        ),
+    )
+    photos = tmp_path / "laptop/my photos"
+    photos.mkdir()
+    (photos / "a.jpg").touch()
+
+    result = _invoke(
+        tmp_path / "config",
+        config.model_copy(update={"volumes": {**config.volumes, "laptop": laptop}}),
+        *("-v", "laptop", *_ALLOWED, "--apply"),
+    )
+
+    assert result.exit_code == 0, result.output
+    place = tmp_path / "laptop/kept/history/my photos"
+    assert _tree(place) == {"snapshots", "latest", ".nbkp-src", ".nbkp-dst"}
+    assert (place / "latest").readlink() == Path("/dev/null")
+    link = place / "snapshots"
+    assert (link.readlink() if link.is_symlink() else None) == snapshots
 
 
 @pytest.mark.parametrize(

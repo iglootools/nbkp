@@ -140,6 +140,7 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | `type` | `"local"` | **required** | Volume type discriminator |
 | `path` | string | `null` | Absolute path to the volume. `~` is expanded to the user's home directory. Trailing slashes are stripped. Optional only for mount-managed volumes: when omitted, the mountpoint that udisks (``/run/media/<user>/<label>``) or macOS (``/Volumes/<name>``) chooses is discovered at runtime. Required when ``mount`` is not set. |
 | `mount` | object | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
+| `in-place-snapshots` | object | `null` | Snapshots to take of each folder of this volume that a sync endpoint names and that has no `snapshots`, kept on the volume itself |
 
 > **YAML caveat:** Bare `~` is interpreted as `null` by YAML. Always quote it: `path: "~"` or `path: "~/subdir"`.
 
@@ -152,6 +153,52 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | `ssh-endpoints` | list of strings | `null` | Candidate endpoints for auto-selection |
 | `path` | string | `null` | Absolute path on the remote host. Trailing slashes are stripped. `~` is not expanded (it refers to the remote user's home and is resolved by SSH/rsync). Optional only for mount-managed volumes: when omitted, the mountpoint udisks chooses (``/run/media/<user>/<label>``) is discovered at runtime. Required when ``mount`` is not set. |
 | `mount` | object | `null` | Mount management config. When set, nbkp manages the volume's mount lifecycle. |
+| `in-place-snapshots` | object | `null` | Snapshots to take of each folder of this volume that a sync endpoint names and that has no `snapshots`, kept on the volume itself |
+
+---
+
+#### `volumes.<slug>.in-place-snapshots`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
+| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
+| `directory` | string | `".nbkp-snapshots"` | Directory of the volume that holds them, each sync endpoint's below its own `subdir`. A sync endpoint that is the whole volume needs a name that starts with `.nbkp-`, which every sync leaves out |
+
+nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
+that read a folder then read its last snapshot. Look up what each engine needs in
+[In-Place Snapshots](features.md#in-place-snapshots), and follow
+[the steps](usage.md#take-in-place-snapshots) to set them up:
+
+```yaml
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+```
+
+- **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
+  sync writes it, reads it, or neither. After a sync that writes the folder, and before
+  those that read it, nbkp takes a snapshot.
+- **A `database` sync still reads the original**, as SQLite's own tool copies a database
+  that is in use safely, and a snapshot of its files may not. A folder that only such
+  syncs read gets snapshots only when its own endpoint asks for them.
+- **An endpoint can have [settings of its
+  own](#sync-endpointsslugin-place-snapshots)**, or none.
+- **The snapshots of an endpoint are in `<directory>/<subdir>`**, with the same
+  `snapshots/` and `latest` as a destination. No sync endpoint can be there, above it
+  or below it.
+- **The snapshots of a whole volume are in `directory` itself**, whose name must start
+  with `.nbkp-`. Every sync leaves out what does.
+- **Moving `directory` leaves the older snapshots where they are.** nbkp no longer
+  prunes them.
+- **Each folder adds two names to what nbkp shows**: the sync `snapshot-<endpoint>`,
+  which takes the snapshot, and the endpoint `<endpoint>-in-place-snapshots`, which
+  holds them. No entry of yours can have these.
 
 ---
 
@@ -431,7 +478,8 @@ Fields not explicitly set (`port`, `user`, `key`) are automatically filled from 
 |---|---|---|---|
 | `volume` | string | **required** | Volume slug |
 | `subdir` | string | `null` | Subdirectory within the volume. Empty and `.` segments are dropped (`/photos/./2024/` is `photos/2024`); a `..` segment is rejected. |
-| `snapshots` | object | `null` | Snapshot config. Without it, the endpoint keeps no snapshots |
+| `snapshots` | object | `null` | Snapshots of what syncs write here. The folder then holds `snapshots/` and `latest`, and no longer the files themselves. Without it, the files are in the folder itself |
+| `in-place-snapshots` | `false` \| object | `null` | Snapshots of the folder where it is, which stays a plain folder, in place of those its volume sets. `false`: none. Not together with `snapshots` |
 
 Each (volume, subdir) pair must be unique across all sync endpoints.
 
@@ -447,6 +495,7 @@ instead of the endpoint's own directory.
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"hard-link"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 
 Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
@@ -490,6 +539,29 @@ syncs:
     source: drive-files
     destination: drive-files-history
 ```
+
+---
+
+#### `sync-endpoints.<slug>.in-place-snapshots`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
+| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
+
+Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
+except `directory`. `in-place-snapshots: false` takes none:
+
+```yaml
+sync-endpoints:
+  movies:
+    volume: photos-drive
+    subdir: movies
+    in-place-snapshots: false
+```
+
+It is refused on an endpoint that has `snapshots`.
 <!-- END CONFIGREF:SYNC_ENDPOINTS -->
 <!-- rumdl-enable -->
 
@@ -614,6 +686,7 @@ handles `vanished-files` and the other rsync exits the same way.
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `rsync-options` | object | see below | Rsync flag configuration |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | Rsync filter rules (see below) |
 | `filter-file` | string | `null` | Path to external rsync filter file |
 
@@ -627,7 +700,7 @@ Each destination endpoint can only be used by one sync (no two syncs may share t
 |---|---|---|---|
 | `compress` | boolean | `false` | Enable rsync `--compress` |
 | `checksum` | boolean | `false` | Enable rsync `--checksum` |
-| `default-options-override` | list of strings | `null` | Replace the default rsync flags; the sentinel filters (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`) are always kept |
+| `default-options-override` | list of strings | `null` | Replace the default rsync flags; the sentinel filters (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`), and those of `system-filters`, are always kept |
 | `extra-options` | list of strings | `[]` | Additional flags appended after defaults |
 | `vanished-files` | `"fail"` \| `"warn"` | `"fail"` | What the sync does when files vanish from the source between rsync's scan and their transfer (rsync exit code 24). `fail`: the sync fails, and a new hard-link snapshot is discarded. `warn`: the sync succeeds with a `vanished-files` warning, its snapshot is kept and `latest` moves to it. Choose `warn` for a source in use while it is backed up, such as a home directory, where files often disappear mid-run |
 
@@ -690,13 +763,48 @@ tilde-expanded (they are relative filenames resolved by rsync per-directory).
 Each structured rule is a mapping with exactly one key: `{include: "*.jpg", exclude:
 "*"}` is rejected rather than read as one of its rules. Write two list items instead.
 
-Filters are applied in order as `--filter=RULE` arguments. When `filter-file` is also
-set, inline filters are applied first.
+Filters are applied in order as `--filter=RULE` arguments, and the first rule that
+matches a file wins. nbkp's own come first: those for its sentinels, then those for
+[system files](#system-files). Yours are added to them, the inline ones before those of
+`filter-file`.
 
 A rule that clears the ones before it, `!` or `clear`, is rejected: it would also clear
 those that keep rsync from deleting the `.nbkp-*` files, and later syncs would be
 skipped. nbkp does not look inside the files that `filter-file` and `merge` name, so do
 not write one there. In a `dir-merge` file it does no harm.
+
+#### System files
+
+Rsync and rclone syncs leave out what macOS, Linux and Windows keep on a drive for
+themselves. Every preset applies by default, as a drive may have been in any computer.
+`system-filters` chooses which do:
+
+```yaml
+system-filters: [macos]   # only what macOS makes
+system-filters: []        # copy everything
+```
+
+A name that ends in `/` is a directory.
+
+| Preset | Left out everywhere | Left out at the root of a volume |
+|---|---|---|
+| `macos` | `.DS_Store`, `._.DS_Store` | `.CacheDeleteDiscardedCaches/`, `.DocumentRevisions-V100/`, `.PKInstallSandboxManager*/`, `.Spotlight-V100/`, `.TemporaryItems/`, `.Trashes/`, `._.Trashes`, `.apdisk`, `.fseventsd/`, `.hotfiles.btree`, `Network Trash Folder/`, `Temporary Items/` |
+| `linux` | `.@__thumb/`, `.directory`, `.fuse_hidden*`, `.nfs????????????????????????`, `@eaDir/` | `#recycle/`, `#snapshot/`, `.Trash/`, `.Trash-*/`, `.snapshots/`, `.zfs/`, `@Recycle/`, `aquota.group`, `aquota.user`, `lost+found/` |
+| `windows` | `Thumbs.db`, `[Dd]esktop.ini`, `ehthumbs*.db` | `$RECYCLE.BIN/`, `System Volume Information/`, `hiberfil.sys`, `pagefile.sys`, `swapfile.sys` |
+
+- **The root of a volume** is that of a sync endpoint without `subdir`. Deeper, a folder
+  with one of those names is yours, and is copied.
+- **At a destination**, rsync leaves alone what is at the root of the volume, and
+  deletes what is left out everywhere, so that an older backup is cleaned up. rclone
+  deletes neither.
+- **They come before `filters`**, and the first rule that matches wins. So a rule of
+  yours cannot bring back one of these: take its preset out of `system-filters`.
+- **`reflink` in-place snapshots of a whole volume** have none of what is at its root,
+  whatever `system-filters` says.
+- **Two kinds of files are copied**, although such lists often have them. The `._*`
+  files that macOS makes on some drives hold tags and other data of your files.
+  Temporary files of applications, such as `*.tmp` or `*~`, may hold work that is
+  nowhere else. Leave them out with `filters` if you do not need them.
 
 ---
 
@@ -843,6 +951,7 @@ syncs:
 | `service` | string | **required** | Slug of the `services` entry to write to or read from |
 | `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The service gets what is in it, without its path, and `filters` start from it |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
 

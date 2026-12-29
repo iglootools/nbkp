@@ -143,8 +143,8 @@ class TestRunPreviewRsyncCommandDisplay:
         sections = build_run_preview_sections(_plans(sync_s, config))
         output = _render_sections(sections)
         assert "/mnt/dst/" in output
-        assert "staging" not in output
-        assert "snapshots" not in output
+        assert "/mnt/dst/staging" not in output
+        assert "/mnt/dst/snapshots" not in output
 
 
 class TestRunResultsMarkupSafety:

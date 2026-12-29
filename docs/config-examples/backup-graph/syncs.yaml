@@ -19,6 +19,7 @@ sync-endpoints:
     volume: laptop
     subdir: documents
 
+  # Only a backup, so the folder holds its versions
   drive-documents:
     volume: drive
     subdir: documents
@@ -26,19 +27,15 @@ sync-endpoints:
       engine: hard-link
       max-snapshots: 30
 
+  # What comes from services stays in ordinary folders. Their versions are in the
+  # in-place snapshots of the drive
   drive-repositories:
     volume: drive
     subdir: repositories
-    snapshots:
-      engine: hard-link
-      max-snapshots: 30
 
   drive-databases:
     volume: drive
     subdir: databases
-    snapshots:
-      engine: hard-link
-      max-snapshots: 30
 
   nas-documents:
     volume: nas

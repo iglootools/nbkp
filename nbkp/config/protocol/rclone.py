@@ -9,6 +9,7 @@ from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.subdir import Subdir
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
+from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 # One item for each option, so that no item can be taken for a path to copy.
 _OPTION = re.compile(r"--(?P<name>[a-z0-9][a-z0-9-]*)(=.*)?", re.DOTALL)
@@ -84,6 +85,7 @@ class RcloneSyncConfig(ServiceSyncConfig):
             ' `""` is all of it'
         ),
     )
+    system_filters: SystemFilters = Field(default_factory=every_preset)
     filters: list[Annotated[str, Field(pattern=r"^[+-] \S")]] = Field(
         default_factory=list,
         description=(

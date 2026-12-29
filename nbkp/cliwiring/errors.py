@@ -13,7 +13,11 @@ from typing import NoReturn
 import typer
 from rich.console import Console
 
-from nbkp.cliwiring.output import format_run_lock_error, format_unknown_names
+from nbkp.cliwiring.output import (
+    NO_IN_PLACE_SNAPSHOTS,
+    format_run_lock_error,
+    format_unknown_names,
+)
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.config import ConfigError
 from nbkp.config.output import config_error_json, format_config_error
@@ -24,8 +28,8 @@ class UnknownNamesError(ValueError):
     """
     An option names a *kind* of thing the config does not define.
 
-    *kind* is ``sync``, ``volume`` or ``location``; *unknown* the values that
-    name nothing, and *known* the names the config defines.
+    *kind* is ``sync``, ``source``, ``volume`` or ``location``; *unknown* the values
+    that name nothing, and *known* the names the config defines.
     """
 
     def __init__(
@@ -41,7 +45,13 @@ class UnknownNamesError(ValueError):
         self.known = tuple(known)
 
 
-type CommonError = ConfigError | UnknownNamesError | RunLockError
+class NoInPlaceSnapshotsError(ValueError):
+    """A command is about the in-place snapshots, and the config asks for none."""
+
+
+type CommonError = (
+    ConfigError | UnknownNamesError | NoInPlaceSnapshotsError | RunLockError
+)
 
 
 def exit_code_of(e: CommonError) -> int:
@@ -51,7 +61,7 @@ def exit_code_of(e: CommonError) -> int:
     2 for a configuration or usage error, 1 for a lock another command holds.
     """
     match e:
-        case ConfigError() | UnknownNamesError():
+        case ConfigError() | UnknownNamesError() | NoInPlaceSnapshotsError():
             return 2
         case RunLockError():
             return 1
@@ -90,6 +100,8 @@ def _print_human(e: CommonError, *, only_mounting: bool) -> None:
         case UnknownNamesError():
             message = format_unknown_names(e.kind, e.unknown, e.known)
             typer.echo(f"Error: {message}", err=True)
+        case NoInPlaceSnapshotsError():
+            typer.echo(f"Error: {NO_IN_PLACE_SNAPSHOTS}", err=True)
         case RunLockError():
             message = format_run_lock_error(e, only_mounting=only_mounting)
             typer.echo(f"Error: {message}", err=True)
@@ -105,6 +117,13 @@ def _error_json(e: CommonError, *, only_mounting: bool) -> dict[str, object]:
                     "reason": f"unknown-{e.kind}",
                     "message": format_unknown_names(e.kind, e.unknown, e.known),
                     "names": list(e.unknown),
+                },
+            }
+        case NoInPlaceSnapshotsError():
+            return {
+                "error": {
+                    "reason": "no-in-place-snapshots",
+                    "message": NO_IN_PLACE_SNAPSHOTS,
                 },
             }
         case RunLockError():

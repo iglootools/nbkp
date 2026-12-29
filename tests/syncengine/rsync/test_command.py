@@ -16,6 +16,9 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     Volume,
+    every_preset,
+    system_files_anywhere,
+    system_files_at_root,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshotengine.common import create_snapshot_timestamp
@@ -57,6 +60,56 @@ def test_the_last_option_about_permissions_decides(
     assert compares_permissions(sync) is compares
 
 
+_AT_ROOT = system_files_at_root(every_preset())
+_HIDES_AT_ROOT = [f"--filter=H /{name}" for name in _AT_ROOT]
+_PROTECTS_AT_ROOT = [f"--filter=P /{name}" for name in _AT_ROOT]
+_HIDES_ANYWHERE = [f"--filter=H {n}" for n in system_files_anywhere(every_preset())]
+
+
+@pytest.mark.parametrize(
+    ("src_subdir", "dst_subdir", "dest_suffix", "expected"),
+    [
+        (None, None, None, [*_HIDES_AT_ROOT, *_PROTECTS_AT_ROOT]),
+        # What is written there is a folder of the volume, not the volume.
+        (None, None, "staging", _HIDES_AT_ROOT),
+        (None, "backup", None, _HIDES_AT_ROOT),
+        ("photos", None, None, _PROTECTS_AT_ROOT),
+        ("photos", "backup", None, []),
+    ],
+)
+def test_system_files_are_left_alone_at_the_root_of_a_volume(
+    src_subdir: str | None,
+    dst_subdir: str | None,
+    dest_suffix: str | None,
+    expected: list[str],
+) -> None:
+    sync, config = two_volume_config(src_subdir=src_subdir, dst_subdir=dst_subdir)
+    cmd = build_rsync_command(
+        sync,
+        config,
+        resolved_endpoints={},
+        dest_suffix=dest_suffix,
+    )
+    assert [arg for arg in cmd if arg.startswith(("--filter=H /", "--filter=P /"))] == (
+        expected
+    )
+
+
+def test_only_the_chosen_presets_apply() -> None:
+    sync, config = two_volume_config()
+    chosen = sync.model_copy(update={"system_filters": ["linux"]})
+    cmd = build_rsync_command(chosen, config, resolved_endpoints={})
+    assert "--filter=H /lost+found/" in cmd
+    assert "--filter=H .DS_Store" not in cmd
+
+    none = sync.model_copy(update={"system_filters": []})
+    cmd = build_rsync_command(none, config, resolved_endpoints={})
+    assert [arg for arg in cmd if arg.startswith("--filter")] == [
+        "--filter=H .nbkp-*",
+        "--filter=P .nbkp-*",
+    ]
+
+
 class TestBuildRsyncCommandLocalToLocal:
     def test_command_copies_between_local_paths(self) -> None:
         sync, config = two_volume_config(src_subdir="photos", dst_subdir="backup")
@@ -71,6 +124,7 @@ class TestBuildRsyncCommandLocalToLocal:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_ANYWHERE,
             "/mnt/src/photos/",
             "/mnt/dst/backup/",
         ]
@@ -125,6 +179,7 @@ class TestBuildRsyncCommandLocalToRemote:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_ANYWHERE,
             "--protect-args",
             "-e",
             (
@@ -166,6 +221,8 @@ class TestBuildRsyncCommandRemoteToLocal:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--protect-args",
             "-e",
             "ssh -o ConnectTimeout=10 -o BatchMode=yes -o ServerAliveInterval=15",
@@ -333,6 +390,9 @@ class TestBuildRsyncCommandFilters:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--filter=+ *.jpg",
             "--filter=- *.tmp",
             "/mnt/src/",
@@ -352,6 +412,9 @@ class TestBuildRsyncCommandFilters:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--filter=merge /etc/nbkp/filters.rules",
             "/mnt/src/",
             "/mnt/dst/",
@@ -373,6 +436,9 @@ class TestBuildRsyncCommandFilters:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--filter=+ *.jpg",
             "--filter=merge /etc/nbkp/filters.rules",
             "/mnt/src/",
@@ -398,6 +464,9 @@ class TestBuildRsyncCommandFilters:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--filter=dir-merge .rsync-filter",
             "--filter=- .rsync-filter",
             "--filter=merge /etc/nbkp/rules.txt",
@@ -437,6 +506,9 @@ class TestBuildRsyncCommandOptions:
             "-a",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "/mnt/src/",
             "/mnt/dst/",
         ]
@@ -459,6 +531,9 @@ class TestBuildRsyncCommandOptions:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--bwlimit=1000",
             "/mnt/src/",
             "/mnt/dst/",
@@ -480,6 +555,9 @@ class TestBuildRsyncCommandOptions:
             "--delete",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--bwlimit=1000",
             "/mnt/src/",
             "/mnt/dst/",
@@ -556,6 +634,9 @@ class TestBuildRsyncCommandProxyJump:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--protect-args",
             "-e",
             (
@@ -606,6 +687,9 @@ class TestBuildRsyncCommandProxyJump:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--protect-args",
             "-e",
             (
@@ -670,6 +754,9 @@ class TestBuildRsyncCommandMultiHopProxy:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_AT_ROOT,
+            *_PROTECTS_AT_ROOT,
+            *_HIDES_ANYWHERE,
             "--protect-args",
             "-e",
             (
@@ -701,6 +788,7 @@ class TestBuildRsyncCommandSpacesInPaths:
             "--safe-links",
             "--filter=H .nbkp-*",
             "--filter=P .nbkp-*",
+            *_HIDES_ANYWHERE,
             "/mnt/my src/my photos/",
             "/mnt/my dst/my backup/",
         ]

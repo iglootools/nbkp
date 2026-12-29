@@ -26,6 +26,7 @@ ${{ config_line }}
 <% for line in snapshot_engine_lines %>
 ${{ line }}
 <% endfor %>
+#   - In-place snapshots, taken before the syncs that read them
 #   - Pre-flight checks, run for every sync before any sync starts:
 #       inactive (expected, transient): volume sentinels (.nbkp-vol), endpoint
 #         sentinels (.nbkp-src/.nbkp-dst), unreachable hosts
@@ -35,7 +36,9 @@ ${{ line }}
 #         subvolume, FAT/exFAT rejection for hard links, a filesystem that can clone
 #         files for reflinks, the ZFS dataset at staging/ with its snapdir and
 #         permissions, snapshots/ and staging/ directories, source and destination
-#         latest symlink validity, destination writability
+#         latest symlink validity, destination writability, the place for the
+#         in-place snapshots, and that source: a subvolume or dataset of its own
+#         where its engine needs one, without other filesystems in it
 #   - Strictness (--strictness ignore-inactive|ignore-none, default
 #     ignore-inactive): inactive syncs are skipped without failing the run,
 #     infrastructure errors abort it before any sync starts; ignore-none also

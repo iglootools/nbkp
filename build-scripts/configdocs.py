@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 from rich.console import Console
 
+from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
@@ -44,10 +45,12 @@ from nbkp.config.protocol.sync import (
     RsyncSyncConfig,
 )
 from nbkp.config.protocol.sync_endpoint import (
+    InPlaceSnapshotsConfig,
     SnapshotEngine,
     SnapshotsConfig,
     SyncEndpoint,
 )
+from nbkp.config.protocol.system_files import SYSTEM_FILES
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
@@ -263,6 +266,55 @@ syncs:
     source: drive-files
     destination: drive-files-history
 ```"""
+
+_IN_PLACE_SNAPSHOTS_NOTES = """\
+nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
+that read a folder then read its last snapshot. Look up what each engine needs in
+[In-Place Snapshots](features.md#in-place-snapshots), and follow
+[the steps](usage.md#take-in-place-snapshots) to set them up:
+
+```yaml
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+```
+
+- **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
+  sync writes it, reads it, or neither. After a sync that writes the folder, and before
+  those that read it, nbkp takes a snapshot.
+- **A `database` sync still reads the original**, as SQLite's own tool copies a database
+  that is in use safely, and a snapshot of its files may not. A folder that only such
+  syncs read gets snapshots only when its own endpoint asks for them.
+- **An endpoint can have [settings of its
+  own](#sync-endpointsslugin-place-snapshots)**, or none.
+- **The snapshots of an endpoint are in `<directory>/<subdir>`**, with the same
+  `snapshots/` and `latest` as a destination. No sync endpoint can be there, above it
+  or below it.
+- **The snapshots of a whole volume are in `directory` itself**, whose name must start
+  with `.nbkp-`. Every sync leaves out what does.
+- **Moving `directory` leaves the older snapshots where they are.** nbkp no longer
+  prunes them.
+- **Each folder adds two names to what nbkp shows**: the sync `snapshot-<endpoint>`,
+  which takes the snapshot, and the endpoint `<endpoint>-in-place-snapshots`, which
+  holds them. No entry of yours can have these."""
+
+_ENDPOINT_IN_PLACE_SNAPSHOTS_NOTES = """\
+Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
+except `directory`. `in-place-snapshots: false` takes none:
+
+```yaml
+sync-endpoints:
+  movies:
+    volume: photos-drive
+    subdir: movies
+    in-place-snapshots: false
+```
+
+It is refused on an endpoint that has `snapshots`."""
 
 _SYNC_CONFIG_NOTES = (
     "Each destination endpoint can only be used by one sync (no two syncs may share"
@@ -573,6 +625,52 @@ The sentinel filters `--filter=H .nbkp-*` and `--filter=P .nbkp-*` follow them
 in every sync, with or without `default-options-override`: they keep rsync from
 copying the source's sentinels or deleting the destination's."""
 
+
+def _system_files_section() -> str:
+    """Return the section that lists every system file the presets leave out."""
+
+    def names(patterns: tuple[str, ...]) -> str:
+        return ", ".join(f"`{pattern}`" for pattern in patterns)
+
+    rows = [
+        f"| `{preset}` | {names(files.anywhere)} | {names(files.at_root)} |"
+        for preset, files in SYSTEM_FILES.items()
+    ]
+    return "\n".join([_SYSTEM_FILES_INTRO, *rows, "", _SYSTEM_FILES_NOTES])
+
+
+_SYSTEM_FILES_INTRO = """\
+#### System files
+
+Rsync and rclone syncs leave out what macOS, Linux and Windows keep on a drive for
+themselves. Every preset applies by default, as a drive may have been in any computer.
+`system-filters` chooses which do:
+
+```yaml
+system-filters: [macos]   # only what macOS makes
+system-filters: []        # copy everything
+```
+
+A name that ends in `/` is a directory.
+
+| Preset | Left out everywhere | Left out at the root of a volume |
+|---|---|---|"""
+
+_SYSTEM_FILES_NOTES = """\
+- **The root of a volume** is that of a sync endpoint without `subdir`. Deeper, a folder
+  with one of those names is yours, and is copied.
+- **At a destination**, rsync leaves alone what is at the root of the volume, and
+  deletes what is left out everywhere, so that an older backup is cleaned up. rclone
+  deletes neither.
+- **They come before `filters`**, and the first rule that matches wins. So a rule of
+  yours cannot bring back one of these: take its preset out of `system-filters`.
+- **`reflink` in-place snapshots of a whole volume** have none of what is at its root,
+  whatever `system-filters` says.
+- **Two kinds of files are copied**, although such lists often have them. The `._*`
+  files that macOS makes on some drives hold tags and other data of your files.
+  Temporary files of applications, such as `*.tmp` or `*~`, may hold work that is
+  nowhere else. Leave them out with `filters` if you do not need them."""
+
 _FILTERS_SECTION = """\
 #### Filters
 
@@ -621,8 +719,10 @@ tilde-expanded (they are relative filenames resolved by rsync per-directory).
 Each structured rule is a mapping with exactly one key: `{include: "*.jpg", exclude:
 "*"}` is rejected rather than read as one of its rules. Write two list items instead.
 
-Filters are applied in order as `--filter=RULE` arguments. When `filter-file` is also
-set, inline filters are applied first.
+Filters are applied in order as `--filter=RULE` arguments, and the first rule that
+matches a file wins. nbkp's own come first: those for its sentinels, then those for
+[system files](#system-files). Yours are added to them, the inline ones before those of
+`filter-file`.
 
 A rule that clears the ones before it, `!` or `clear`, is rejected: it would also clear
 those that keep rsync from deleting the `.nbkp-*` files, and later syncs would be
@@ -684,6 +784,10 @@ def _keeping_constraints(info: FieldInfo, annotation: type[Any] | None) -> Field
     return inner
 
 
+def _literal_str(value: object) -> str:
+    return f"`{str(value).lower()}`" if isinstance(value, bool) else f'`"{value}"`'
+
+
 def _type_str(info: FieldInfo) -> str:
     annotation = info.annotation
     args = get_args(annotation)
@@ -702,7 +806,11 @@ def _type_str(info: FieldInfo) -> str:
         case (typing.NewType(__supertype__=type() as base), _):
             return _type_str(_keeping_constraints(info, base))
         case (_, typing.Literal):
-            return " \\| ".join(f'`"{a}"`' for a in args)
+            return " \\| ".join(_literal_str(value) for value in args)
+        case (_, types.UnionType):
+            return " \\| ".join(
+                _type_str(_keeping_constraints(info, member)) for member in non_none
+            )
         case (_, builtins.list):
             return (
                 f"list of {_type_str(FieldInfo(annotation=args[0]))}s"
@@ -726,6 +834,8 @@ def _factory_default_str(info: FieldInfo) -> str:
             return "see below"
         case _ if _is_empty_list(factory_result):
             return "`[]`"
+        case list():
+            return f"`[{', '.join(factory_result)}]`"
         case _:
             return str(factory_result)
 
@@ -833,6 +943,12 @@ def _volumes_section() -> str:
         ),
         _table_section("`volumes.<slug>` — Remote Volume", RemoteVolume),
         "---",
+        _table_section(
+            "`volumes.<slug>.in-place-snapshots`",
+            VolumeInPlaceSnapshotsConfig,
+            _IN_PLACE_SNAPSHOTS_NOTES,
+        ),
+        "---",
         _blocks("#### `mount` — Mount Config", _MOUNT_CONFIG_NOTES),
         _table_section(
             "`mount` with `engine: udisks`",
@@ -869,6 +985,12 @@ def _sync_endpoints_section() -> str:
             "`sync-endpoints.<slug>.snapshots`",
             SnapshotsConfig,
             _SNAPSHOT_NOTES.replace("{staging}", _staging_engines()),
+        ),
+        "---",
+        _table_section(
+            "`sync-endpoints.<slug>.in-place-snapshots`",
+            InPlaceSnapshotsConfig,
+            _ENDPOINT_IN_PLACE_SNAPSHOTS_NOTES,
         ),
     )
 
@@ -919,6 +1041,7 @@ def _syncs_section() -> str:
         ),
         "---",
         _FILTERS_SECTION,
+        _system_files_section(),
         "---",
         _table_section(
             "`syncs.<slug>` — Git Sync",

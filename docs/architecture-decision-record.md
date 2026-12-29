@@ -32,6 +32,11 @@ entry supersedes an old one.
   - [Decision](#decision-4)
   - [Rationale](#rationale-4)
   - [Consequences](#consequences-4)
+- [ADR-006 — Take in-place snapshots with a sync of their own, where the config asks for them](#adr-006--take-in-place-snapshots-with-a-sync-of-their-own-where-the-config-asks-for-them)
+  - [Context](#context-5)
+  - [Decision](#decision-5)
+  - [Rationale](#rationale-5)
+  - [Consequences](#consequences-5)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -280,3 +285,74 @@ Every `*.yaml` file of `disks.d/` and `syncs.d/` adds its entries to those of
 - **What would reopen it:** entries that have to change between two runs with
   nobody to run the script. An executable file in these directories could then
   be a generator.
+
+## ADR-006 — Take in-place snapshots with a sync of their own, where the config asks for them
+
+**Date:** 2026-12-28
+
+**Status:** Accepted
+
+### Context
+
+A sync that runs for an hour copies files that change meanwhile, and a file
+deleted by mistake is only in the backup, which may be out of reach. A snapshot
+of the folder, on its own volume, answers both.
+
+The same goes for a folder that a sync fills and that people use too, such as
+mirrors from GitHub. `snapshots` would turn it into a list of versions.
+
+It was possible already with an extra rsync sync into a folder beside the first,
+which takes the space of a full copy, and one more endpoint and sync for each
+folder. Few would write that.
+
+### Decision
+
+- **`in-place-snapshots` on a volume,** or on a sync endpoint, asks for them.
+- **nbkp adds the sync that takes the snapshot** when it loads the config, and
+  the syncs that read the folder read the snapshot.
+- **They apply to any folder without `snapshots`,** whether a sync writes it,
+  reads it, or neither.
+- **They are taken after a sync wrote the folder,** and before others read it.
+- **They are off until asked for.** `preflight check` suggests them where the
+  filesystem can take them.
+- **They go in one folder of the volume,** `.nbkp-snapshots` unless the config
+  names another.
+- **Only the engines that share data without sharing files:** `btrfs`, `zfs` and
+  `reflink`.
+
+### Rationale
+
+- **A sync of its own needs no new rules.** Order, failures, retention, `latest`
+  and the generated script already handle a chain of syncs. A step inside each
+  sync would take one snapshot per reader, and two backups of a folder could
+  differ.
+- **One setting for a volume** covers the folders added later. The user does not
+  repeat an endpoint and a sync for each.
+- **After the sync that writes, not before.** The version from before is the
+  snapshot of the last run already. Taken after, it also gives the next syncs a
+  complete folder to read, even when a later run fails halfway.
+- **Named after where they are,** not after sources: a folder that a sync writes
+  can have them, and one that no sync uses.
+- **Not on by default.** They hold on to the space of deleted files, need a
+  place on the user's own drive, and btrfs and ZFS need root to prepare it.
+- **Not inside each folder,** as `photos/.nbkp`. It would mix nbkp's files with
+  the user's in every folder. A whole volume leaves no choice, so there the name
+  has to be one that every sync leaves out.
+- **Not hard links.** A program that edits a file in place would change the
+  snapshot with it. The snapshot would be wrong without anybody noticing.
+- **Not APFS's own snapshots,** which would be of one moment: a normal user
+  cannot take them for one volume, nor read them without mounting them
+  ([Which snapshots nbkp leaves out](internals.md#which-snapshots-nbkp-leaves-out)).
+
+### Consequences
+
+- **`reflink` snapshots are not of one moment,** so on a Mac and on XFS the
+  protection is weaker than on btrfs and ZFS. The documents and the suggestion
+  say so. `preflight check` also suggests `btrfs` to who uses `reflink` on
+  btrfs, unless `suggest-stronger-engine: false` says that this is a choice.
+- **A failed snapshot cancels the backup of its folder.** A backup of files in
+  use, without a word, is what the setting is there to avoid.
+- **Names such as `snapshot-photos` appear in what nbkp prints** without being
+  in the config, and cannot be used there.
+- **What would reopen it:** a way for a normal user to take and mount a snapshot
+  of one APFS volume.

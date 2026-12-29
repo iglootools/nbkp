@@ -56,6 +56,14 @@ SYNC_OPTION = Annotated[
     typer.Option("--sync", "-s", help="Sync name(s) to include"),
 ]
 
+PRUNE_OPTION = Annotated[
+    bool,
+    typer.Option(
+        "--prune/--no-prune",
+        help="Prune old snapshots afterwards",
+    ),
+]
+
 LOCATION_OPTION = Annotated[
     list[str] | None,
     typer.Option(

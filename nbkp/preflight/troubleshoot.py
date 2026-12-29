@@ -129,7 +129,7 @@ def _endpoint_issues(
     endpoint provides the fix context.
     """
     candidates = [
-        ((ep.endpoint_slug, error), sync)
+        ((ep.endpoint_slug, error), (ep, sync))
         for ep, sync in endpoints
         for error in ep.errors
         if error not in _CASCADE_ERRORS
@@ -141,10 +141,12 @@ def _endpoint_issues(
             slug,
             error,
             severity_for_error(error, strictness),
-            sync=first[key],
+            sync=sync,
+            dst_status=ep if isinstance(ep, DestinationEndpointStatus) else None,
         )
         for key in dict.fromkeys(key for key, _ in candidates)
         for slug, error in [key]
+        for ep, sync in [first[key]]
     ]
 
 

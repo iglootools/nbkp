@@ -53,7 +53,7 @@ class TestChainSyncSh:
             bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
-        )
+        ).with_in_place_snapshots()
         resolved = resolve_all_endpoints(config)
 
         with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):

@@ -109,6 +109,16 @@ def format_command(cmd: str, level: int = FIX) -> Padding:
     return Padding(syntax, (0, 0, 0, level * _INDENT_WIDTH))
 
 
+def volume_command(
+    args: Sequence[str],
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+    level: int = FIX,
+) -> Padding:
+    """Return the command *args*, as somebody runs it to reach the host of *vol*."""
+    return format_command(wrap_cmd(list(args), vol, ctx.resolved_endpoints), level)
+
+
 def _format_lines(level: int, block: str) -> Lines:
     return [format_line(level, line) for line in block.splitlines()]
 

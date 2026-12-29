@@ -21,6 +21,10 @@ from nbkp.preflight.severity import (
     severity_for_error,
     severity_for_errors,
 )
+from nbkp.preflight.snapshot_checks import (
+    probe_filesystem_type,
+    probe_reflink_support,
+)
 from nbkp.preflight.status import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
@@ -37,6 +41,7 @@ from nbkp.preflight.status import (
     MountToolCapabilities,
     PreflightResult,
     SnapshotDirsDiagnostics,
+    SourceCaptureDiagnostics,
     SourceEndpointDiagnostics,
     SourceEndpointErrorKind,
     SourceEndpointStatus,
@@ -54,6 +59,14 @@ from nbkp.preflight.status import (
     ZfsDiagnostics,
 )
 from nbkp.preflight.strictness import aborts_run, has_fatal_errors, is_fatal
+from nbkp.preflight.suggestions import (
+    InPlaceSnapshotsSuggestion,
+    StrongerEngineSuggestion,
+    Suggestion,
+    find_suggestions,
+    suggest_in_place_snapshots,
+    suggest_stronger_engines,
+)
 from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 from nbkp.preflight.volume_checks import (
     check_volume_capabilities,
@@ -72,6 +85,7 @@ __all__ = [
     "DestinationEndpointStatus",
     "DestinationEndpointWarningKind",
     "HostToolCapabilities",
+    "InPlaceSnapshotsSuggestion",
     "LatestSymlinkState",
     "Layer",
     "MountCapabilities",
@@ -80,6 +94,7 @@ __all__ = [
     "PreflightResult",
     "RemediationFacts",
     "SnapshotDirsDiagnostics",
+    "SourceCaptureDiagnostics",
     "SourceEndpointDiagnostics",
     "SourceEndpointErrorKind",
     "SourceEndpointStatus",
@@ -88,6 +103,8 @@ __all__ = [
     "SshEndpointStatus",
     "SshEndpointToolNeeds",
     "StagingDiagnostics",
+    "StrongerEngineSuggestion",
+    "Suggestion",
     "SyncErrorKind",
     "SyncStatus",
     "TroubleshootIssue",
@@ -102,6 +119,7 @@ __all__ = [
     "check_step_count",
     "check_volume_capabilities",
     "collect_issues",
+    "find_suggestions",
     "gather_remediation_facts",
     "has_fatal_errors",
     "is_fatal",
@@ -109,6 +127,10 @@ __all__ = [
     "observe_source_endpoint",
     "observe_ssh_endpoint",
     "observe_volume",
+    "probe_filesystem_type",
+    "probe_reflink_support",
     "severity_for_error",
     "severity_for_errors",
+    "suggest_in_place_snapshots",
+    "suggest_stronger_engines",
 ]

@@ -1,6 +1,6 @@
 """The ``nbkp preflight check`` command and its JSON output."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 import typer
 from rich.console import Console
@@ -24,9 +24,13 @@ from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
-from nbkp.preflight import has_fatal_errors
+from nbkp.preflight import (
+    Suggestion,
+    find_suggestions,
+    has_fatal_errors,
+)
 from nbkp.preflight.cli.options import STRICTNESS_OPTION
-from nbkp.preflight.output import format_human_check
+from nbkp.preflight.output import format_human_check, suggestions_json
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -90,22 +94,31 @@ def check_cmd(
             runtime=runtime,
         )
         if output is OutputFormat.JSON:
-            echo_json(check_json(preflight))
+            suggestions = find_suggestions(
+                session.config,
+                preflight.volume_statuses,
+            )
+            echo_json(check_json(preflight, suggestions))
         if has_errors:
             raise typer.Exit(1)
 
 
-def check_json(preflight: PreflightResult) -> dict[str, object]:
+def check_json(
+    preflight: PreflightResult,
+    suggestions: Sequence[Suggestion] = (),
+) -> dict[str, object]:
     """
     JSON view of a check: every layer that can carry an error.
 
     ``ssh_endpoints`` includes the implicit ``localhost`` endpoint, whose
     tool errors (rsync missing, …) block the syncs of local volumes.
+    ``suggestions`` are no problems: nothing fails without them.
     """
     return {
         "ssh_endpoints": list(preflight.ssh_endpoint_statuses.values()),
         "volumes": list(preflight.volume_statuses.values()),
         "syncs": list(preflight.sync_statuses.values()),
+        "suggestions": suggestions_json(suggestions),
     }
 
 
@@ -153,6 +166,7 @@ def _check_and_display(
                 resolved_endpoints=resolved_endpoints,
                 strictness=strictness,
                 invocation=invocation,
+                suggestions=find_suggestions(cfg, preflight.volume_statuses),
             ),
         )
 

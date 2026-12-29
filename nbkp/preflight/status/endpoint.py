@@ -9,7 +9,7 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
-from nbkp.config import SyncEndpoint, SyncEndpointSlug
+from nbkp.config import InPlaceSnapshotsEndpoint, SyncEndpoint, SyncEndpointSlug
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
 from nbkp.preflight.status.ssh import HostToolCapabilities
 from nbkp.preflight.status.volume import VolumeCapabilities, VolumeStatus
@@ -25,6 +25,9 @@ class SourceEndpointErrorKind(enum.StrEnum):
     LATEST_SYMLINK_NOT_FOUND = enum.auto()
     LATEST_SYMLINK_INVALID = enum.auto()
     LATEST_SYMLINK_UNREADABLE = enum.auto()
+    # The place for the in-place snapshots, which nbkp makes itself. The drive is
+    # there, so leaving out the syncs that read them would leave out backups.
+    IN_PLACE_SNAPSHOTS_NOT_SET_UP = enum.auto()
 
     # Cascade — lower layer inactive
     VOLUME_INACTIVE = enum.auto()
@@ -64,6 +67,14 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     ZFS_SNAPDIR_NOT_HIDDEN = enum.auto()
     ZFS_PERMISSIONS_MISSING = enum.auto()
     SNAPSHOTS_NOT_ZFS_LINK = enum.auto()
+
+    # Snapshots of a source: their place, then what they need of the source itself.
+    IN_PLACE_SNAPSHOTS_NOT_SET_UP = enum.auto()
+    FOLDER_NOT_BTRFS_SUBVOLUME = enum.auto()
+    FOLDER_NOT_OWNED = enum.auto()
+    FOLDER_NOT_ZFS_DATASET = enum.auto()
+    # They would be empty in the snapshot, and then deleted from the backups.
+    FOLDER_HOLDS_FILESYSTEMS = enum.auto()
 
     # Capability-gated: probed at volume level, error because endpoint config
     # requires the capability.
@@ -149,24 +160,43 @@ class StagingDiagnostics(BaseModel):
     """``None`` when staging does not exist."""
 
 
+class SourceCaptureDiagnostics(BaseModel):
+    """
+    What the in-place snapshots need of that source, which they capture as it is.
+
+    Present only when the endpoint holds the in-place snapshots, on a filesystem that
+    supports their engine.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    exists: bool
+    is_subvolume: bool | None = None
+    """Whether it is a btrfs subvolume. ``None`` when the engine needs none."""
+    owned: bool | None = None
+    """Whether the user nbkp runs as owns it. ``None`` when that does not matter."""
+    other_filesystems: tuple[str, ...] = ()
+    """The paths in it that a snapshot would leave empty."""
+
+
 class ZfsDiagnostics(BaseModel):
     """
-    What ZFS snapshots need of a destination, beyond a writable ``staging/``.
+    What ZFS snapshots need of the dataset they capture.
 
-    Present only when the endpoint has ZFS snapshots, ``staging/`` exists, and the host
-    has the ``zfs`` tool.
+    Present only when the endpoint has ZFS snapshots, what they capture exists (such as
+    ``staging/``), and the host has the ``zfs`` tool.
     """
 
     model_config = ConfigDict(frozen=True)
 
     dataset: str | None = None
-    """The dataset that holds ``staging/``; ``None`` when it is not on ZFS."""
+    """The dataset that holds what is captured; ``None`` when it is not on ZFS."""
     snapdir: str | None = None
     """That dataset's ``snapdir`` property: whether ``.zfs/`` is ``hidden``,
     ``visible`` or ``disabled``."""
     is_dataset_root: bool = False
-    """Whether ``staging/`` holds ``.zfs/snapshot/``, which only the directory a dataset
-    is mounted at has. Always ``False`` when ``snapdir`` is ``disabled``."""
+    """Whether what is captured holds ``.zfs/snapshot/``, which only the directory a
+    dataset is mounted at has. Always ``False`` when ``snapdir`` is ``disabled``."""
     permissions_missing: bool = False
     """Whether the user is known to lack a permission nbkp needs on the dataset."""
 
@@ -185,7 +215,7 @@ class SnapshotDirsDiagnostics(BaseModel):
     """``None`` when snapshots dir does not exist, and with ZFS snapshots, which
     nothing writes to."""
     links_to_zfs: bool | None = None
-    """Whether it is a symlink to where ZFS shows the snapshots of ``staging/``.
+    """Whether it is a symlink to where ZFS shows the snapshots of the dataset.
     ``None`` when the endpoint has another snapshot engine."""
 
 
@@ -229,6 +259,7 @@ class DestinationEndpointDiagnostics(BaseModel):
     else was probed: every other field keeps its default."""
     endpoint_writable: bool
     staging: StagingDiagnostics | None = None
+    capture: SourceCaptureDiagnostics | None = None
     zfs: ZfsDiagnostics | None = None
     snapshot_dirs: SnapshotDirsDiagnostics | None = None
     latest: LatestSymlinkState | None = None
@@ -384,6 +415,9 @@ def _observed_source_endpoint_errors(
     diag: SourceEndpointDiagnostics,
     endpoint: SyncEndpoint,
 ) -> list[SourceEndpointErrorKind]:
+    if isinstance(endpoint, InPlaceSnapshotsEndpoint) and not diag.sentinel_exists:
+        # What else is missing there comes from the same cause.
+        return [SourceEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP]
     return [
         *(
             [SourceEndpointErrorKind.SENTINEL_NOT_FOUND]
@@ -448,8 +482,70 @@ def _destination_endpoint_errors(
     return (
         [DestinationEndpointErrorKind.SENTINEL_UNREADABLE]
         if diag.sentinel_unreadable is not None
+        else _in_place_snapshots_errors(
+            diag,
+            _observed_destination_endpoint_errors(diag, caps, host_tools, endpoint),
+        )
+        if isinstance(endpoint, InPlaceSnapshotsEndpoint)
         else _observed_destination_endpoint_errors(diag, caps, host_tools, endpoint)
     )
+
+
+# What comes with the place for the in-place snapshots, once nbkp has made it.
+_SNAPSHOTS_LAYOUT_ERRORS: frozenset[DestinationEndpointErrorKind] = frozenset(
+    {
+        DestinationEndpointErrorKind.SENTINEL_NOT_FOUND,
+        DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
+        DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK,
+        DestinationEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND,
+    },
+)
+
+
+def _in_place_snapshots_errors(
+    diag: DestinationEndpointDiagnostics,
+    observed: list[DestinationEndpointErrorKind],
+) -> list[DestinationEndpointErrorKind]:
+    """
+    Return *observed* as the errors of an endpoint that holds in-place snapshots.
+
+    A missing place is one error, which blocks the syncs that read the snapshots. What
+    the source itself lacks is said along with it: the user may choose another engine,
+    before nbkp makes anything.
+    """
+    return [
+        *(
+            [DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP]
+            if not diag.sentinel_exists
+            else []
+        ),
+        *(
+            error
+            for error in observed
+            if diag.sentinel_exists or error not in _SNAPSHOTS_LAYOUT_ERRORS
+        ),
+        *(_capture_errors(diag.capture) if diag.capture is not None else []),
+    ]
+
+
+def _capture_errors(
+    capture: SourceCaptureDiagnostics,
+) -> list[DestinationEndpointErrorKind]:
+    return [
+        *(
+            [DestinationEndpointErrorKind.FOLDER_NOT_BTRFS_SUBVOLUME]
+            if capture.is_subvolume is False
+            # Another owner matters once it is a subvolume.
+            else [DestinationEndpointErrorKind.FOLDER_NOT_OWNED]
+            if capture.owned is False
+            else []
+        ),
+        *(
+            [DestinationEndpointErrorKind.FOLDER_HOLDS_FILESYSTEMS]
+            if capture.other_filesystems
+            else []
+        ),
+    ]
 
 
 def _observed_destination_endpoint_errors(
@@ -492,7 +588,7 @@ def _destination_snapshot_backend_ep_errors(
         case "reflink":
             return _reflink_destination_ep_errors(diag, caps, host_tools)
         case "zfs":
-            return _zfs_destination_ep_errors(diag, host_tools)
+            return _zfs_destination_ep_errors(diag, host_tools, endpoint)
         case "none":
             return []
 
@@ -596,32 +692,43 @@ def _reflink_destination_ep_errors(
 def _zfs_destination_ep_errors(
     diag: DestinationEndpointDiagnostics,
     host_tools: HostToolCapabilities | None,
+    endpoint: SyncEndpoint,
 ) -> list[DestinationEndpointErrorKind]:
     """
     Return the errors of a destination with ZFS snapshots.
 
     A missing ``zfs`` tool is reported at the SSH endpoint level. The volume's own
-    filesystem is not checked: what counts is that ``staging/`` is a dataset.
+    filesystem is not checked: what counts is that what is captured is a dataset.
     """
     if host_tools is None or not (host_tools.has_zfs and host_tools.has_stat):
         return []
     links = diag.snapshot_dirs is not None and diag.snapshot_dirs.links_to_zfs is True
     return [
         *_staging_ep_errors(diag),
-        *(_zfs_dataset_ep_errors(diag.zfs) if diag.zfs is not None else []),
+        *(_zfs_dataset_ep_errors(diag.zfs, endpoint) if diag.zfs is not None else []),
         *([] if links else [DestinationEndpointErrorKind.SNAPSHOTS_NOT_ZFS_LINK]),
     ]
 
 
-def _zfs_dataset_ep_errors(zfs: ZfsDiagnostics) -> list[DestinationEndpointErrorKind]:
+def _zfs_dataset_ep_errors(
+    zfs: ZfsDiagnostics,
+    endpoint: SyncEndpoint,
+) -> list[DestinationEndpointErrorKind]:
     if zfs.dataset is None or (zfs.snapdir != "disabled" and not zfs.is_dataset_root):
         # The other properties are then those of a dataset above.
-        return [DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET]
+        return [
+            DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET
+            if endpoint.has_staging
+            else DestinationEndpointErrorKind.FOLDER_NOT_ZFS_DATASET,
+        ]
     else:
         return [
             *(
                 [DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN]
                 if zfs.snapdir != "hidden"
+                # A mirror would try to delete what it shows. Where no sync writes, it
+                # does no harm.
+                and (endpoint.captures_written_folder or zfs.snapdir == "disabled")
                 else []
             ),
             *(

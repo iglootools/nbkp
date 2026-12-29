@@ -28,7 +28,8 @@ empty_file() { (set -C; : >"$1"); }
 
 file() { make "$1" empty_file "$1"; }
 link() { make "$1" ln -s "$2" "$1"; }
-subvolume() { make "$1" btrfs subvolume create "$1"; }
+new_subvolume() { mkdir -p "$(dirname "$1")" && btrfs subvolume create "$1"; }
+subvolume() { make "$1" new_subvolume "$1"; }
 dataset() { if [ -d "$1" ]; then say there; else say needs_root; fi; }
 
 # The next sync deletes every snapshot that is newer than the latest one, as what is

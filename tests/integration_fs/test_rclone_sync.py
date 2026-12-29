@@ -61,6 +61,7 @@ def _config(
     *,
     password: bool = True,
     snapshots: bool = False,
+    subdir: str | None = "data dir",
 ) -> Config:
     return Config(
         volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
@@ -76,7 +77,7 @@ def _config(
             "data": SyncEndpoint(
                 slug="data",
                 volume="v",
-                subdir="data dir",
+                subdir=subdir,
                 snapshots=SnapshotsConfig(engine="hard-link") if snapshots else None,
             ),
         },
@@ -95,6 +96,7 @@ def _run(
     *,
     dry_run: bool = False,
     snapshots: bool = False,
+    subdir: str | None = "data dir",
 ) -> subprocess.CompletedProcess[str]:
     def run_process(
         cmd: list[str],
@@ -113,7 +115,7 @@ def _run(
 
     return transfer(
         sync,
-        _config(tmp_path, sync, snapshots=snapshots),
+        _config(tmp_path, sync, snapshots=snapshots, subdir=subdir),
         dry_run=dry_run,
         resolved_endpoints={},
         credential_fn=lambda _: SecretStr(PASSWORD),
@@ -320,6 +322,30 @@ def test_filters_and_options_reach_rclone(
 
     assert result.returncode == 0, result.stdout
     assert _tree(cloud) == ["b", "keep.tmp", "link"]
+
+
+@pytest.mark.parametrize("sync", [_EXPORT, _IMPORT])
+def test_system_files_of_a_whole_volume_stay_where_they_are(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+    sync: RcloneSyncConfig,
+) -> None:
+    volume = data.parent
+    for side in (volume, cloud):
+        (side / "photos").mkdir(parents=True, exist_ok=True)
+        (side / "photos" / "a").touch()
+        (side / ".Trashes").mkdir()
+        (side / ".Trashes" / side.name).touch()
+        (side / "photos" / ".DS_Store").write_text(side.name)
+
+    result = _run(tmp_path, sync, subdir=None)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(volume / ".Trashes") == [volume.name]
+    assert _tree(cloud / ".Trashes") == [cloud.name]
+    for side in (volume, cloud):
+        assert (side / "photos" / ".DS_Store").read_text() == side.name
 
 
 def _check(

@@ -100,6 +100,8 @@ class ShowResult(BaseModel):
 
     sync_slug: SyncSlug
     snapshot_mode: str
+    in_place: bool = False
+    """Whether they are of a source, on its own drive, and so no backup."""
     snapshots: tuple[Snapshot, ...]
     latest: Snapshot | None
     max_snapshots: int | None

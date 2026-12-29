@@ -11,7 +11,13 @@ wasteful remote commands.
 
 from typing import assert_never
 
-from nbkp.config import SnapshotMode, SyncEndpoint, Volume, resolve_endpoint_path
+from nbkp.config import (
+    InPlaceSnapshotsEndpoint,
+    SnapshotMode,
+    SyncEndpoint,
+    Volume,
+    resolve_endpoint_path,
+)
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
     DEVNULL_TARGET,
@@ -19,13 +25,15 @@ from nbkp.fsprotocol import (
     SNAPSHOTS_DIR,
     SOURCE_SENTINEL,
     STAGING_DIR,
-    ZFS_SNAPSHOTS_TARGET,
+    ZFS_SNAPSHOTS_SUBDIR,
     Snapshot,
 )
 from nbkp.hostengine.engines import KEEPS_NO_PERMISSIONS_SCRIPT
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_subvolume,
+    check_owned_by_user,
     probe_btrfs_readonly,
+    probe_other_filesystems,
     probe_zfs_dataset,
     probe_zfs_permissions_missing,
 )
@@ -33,6 +41,7 @@ from nbkp.preflight.status.endpoint import (
     DestinationEndpointDiagnostics,
     LatestSymlinkState,
     SnapshotDirsDiagnostics,
+    SourceCaptureDiagnostics,
     SourceEndpointDiagnostics,
     StagingDiagnostics,
     ZfsDiagnostics,
@@ -49,6 +58,7 @@ from nbkp.remote.probes import (
     check_file_executable,
     read_symlink,
 )
+from nbkp.snapshotengine.common import captured_subdir, zfs_snapshots_target
 
 
 def observe_source_endpoint(
@@ -114,7 +124,8 @@ def observe_destination_endpoint(
 
     Looks for the destination sentinel and whether the directory is writable, and,
     per snapshot mode, the staging directory, snapshot directories, ``latest``
-    symlink, whether the latest btrfs snapshot is read-only, and whether the
+    symlink, whether the latest btrfs snapshot is read-only, whether a source can be
+    captured by the snapshots this endpoint holds, and whether the
     filesystem of hard-link snapshots keeps permissions, when the sync that fills them
     *compares_permissions*. *may_ignore_permissions* asks its host whether
     that sync should do without them. *capabilities* and
@@ -153,6 +164,21 @@ def observe_destination_endpoint(
         run=run,
     )
 
+    captured = resolve_endpoint_path(volume, captured_subdir(endpoint))
+    capture = (
+        _check_capture(
+            endpoint,
+            volume,
+            captured,
+            resolved_endpoints,
+            run=run,
+        )
+        if isinstance(endpoint, InPlaceSnapshotsEndpoint)
+        and host_tools.has_stat
+        and _snapshots_supported(endpoint.snapshot_mode, capabilities, host_tools)
+        else None
+    )
+
     sentinel_executable = (
         check_file_executable(
             volume,
@@ -176,11 +202,14 @@ def observe_destination_endpoint(
             run=run,
         ),
         staging=staging,
+        capture=capture,
         zfs=(
-            _check_zfs(volume, dst_ep, resolved_endpoints, run=run)
+            _check_zfs(volume, captured, resolved_endpoints, run=run)
             if endpoint.snapshot_mode == "zfs"
-            and staging is not None
-            and staging.exists
+            and (
+                (staging is not None and staging.exists)
+                or (capture is not None and capture.exists)
+            )
             else None
         ),
         snapshot_dirs=_check_destination_snapshot_dirs(
@@ -231,8 +260,9 @@ def _check_staging(
     run: VolumeCommandRunner,
 ) -> StagingDiagnostics | None:
     if not (
-        host_tools.has_stat
-        and _staging_supported(endpoint.snapshot_mode, capabilities, host_tools)
+        endpoint.has_staging
+        and host_tools.has_stat
+        and _snapshots_supported(endpoint.snapshot_mode, capabilities, host_tools)
     ):
         return None
 
@@ -269,19 +299,19 @@ def _check_staging(
     )
 
 
-def _staging_supported(
+def _snapshots_supported(
     mode: SnapshotMode,
     capabilities: VolumeCapabilities,
     host_tools: HostToolCapabilities,
 ) -> bool:
-    """Return whether *mode* has a ``staging/``, on a volume known to support it."""
+    """Return whether the volume is known to support the snapshots of *mode*."""
     match mode:
         case "btrfs":
             return capabilities.is_btrfs_filesystem is True
         case "reflink":
             return capabilities.reflink_supported is True
         case "zfs":
-            # Whether staging/ is a dataset is checked on its own, once it exists.
+            # Whether what is captured is a dataset is checked once it exists.
             return host_tools.has_zfs
         case "hard-link" | "none":
             return False
@@ -289,15 +319,53 @@ def _staging_supported(
             assert_never(mode)
 
 
+def _check_capture(
+    endpoint: InPlaceSnapshotsEndpoint,
+    volume: Volume,
+    captured: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> SourceCaptureDiagnostics:
+    """Return whether snapshots can capture the source at *captured*."""
+    btrfs = endpoint.snapshot_mode == "btrfs"
+    if not check_directory_exists(volume, captured, resolved_endpoints, run=run):
+        return SourceCaptureDiagnostics(exists=False)
+    return SourceCaptureDiagnostics(
+        exists=True,
+        is_subvolume=(
+            check_btrfs_subvolume(
+                volume,
+                endpoint.captures,
+                resolved_endpoints,
+                run=run,
+            )
+            if btrfs
+            else None
+        ),
+        owned=(
+            check_owned_by_user(volume, captured, resolved_endpoints, run=run)
+            if btrfs
+            else None
+        ),
+        other_filesystems=probe_other_filesystems(
+            endpoint,
+            volume,
+            captured,
+            resolved_endpoints,
+            run=run,
+        ),
+    )
+
+
 def _check_zfs(
     volume: Volume,
-    dst_ep: str,
+    captured: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
 ) -> ZfsDiagnostics:
-    staging = f"{dst_ep}/{STAGING_DIR}"
-    dataset = probe_zfs_dataset(volume, staging, resolved_endpoints, run=run)
+    dataset = probe_zfs_dataset(volume, captured, resolved_endpoints, run=run)
     if dataset is None:
         return ZfsDiagnostics()
     name, snapdir = dataset
@@ -306,13 +374,13 @@ def _check_zfs(
         snapdir=snapdir,
         is_dataset_root=check_directory_exists(
             volume,
-            f"{dst_ep}/{ZFS_SNAPSHOTS_TARGET}",
+            f"{captured}/{ZFS_SNAPSHOTS_SUBDIR}",
             resolved_endpoints,
             run=run,
         ),
         permissions_missing=probe_zfs_permissions_missing(
             volume,
-            staging,
+            captured,
             resolved_endpoints,
             run=run,
         ),
@@ -339,13 +407,20 @@ def _check_destination_snapshot_dirs(
                     resolved_endpoints,
                     run=run,
                 ),
-                links_to_zfs=_links_to_zfs(volume, path, resolved_endpoints, run=run),
+                links_to_zfs=_links_to(
+                    zfs_snapshots_target(endpoint),
+                    volume,
+                    path,
+                    resolved_endpoints,
+                    run=run,
+                ),
             )
         case "btrfs" | "hard-link" | "reflink":
             return _check_snapshot_dirs(volume, dst_ep, resolved_endpoints, run=run)
 
 
-def _links_to_zfs(
+def _links_to(
+    expected: str,
     volume: Volume,
     path: str,
     resolved_endpoints: ResolvedEndpoints,
@@ -357,7 +432,7 @@ def _links_to_zfs(
     except VolumeReadError:
         return False
     else:
-        return target == ZFS_SNAPSHOTS_TARGET
+        return target == expected
 
 
 def _check_snapshot_dirs(

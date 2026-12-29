@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+_SUBVOLUME_INODE = 256
 BTRFS_MOUNT = Path(os.environ.get("NBKP_BTRFS_MOUNT", "/srv/btrfs-backups"))
 
 
@@ -25,10 +26,11 @@ def open_btrfs_directory() -> Generator[Path]:
     try:
         yield directory
     finally:
-        for snapshot in directory.glob("snapshots/*"):
-            _btrfs("property", "set", str(snapshot), "ro", "false")
-            _btrfs("subvolume", "delete", str(snapshot))
-        _btrfs("subvolume", "delete", str(directory / "staging"))
+        # The deepest first, as btrfs deletes no subvolume that holds another one.
+        for path in sorted(directory.rglob("*"), reverse=True):
+            if path.is_dir() and path.stat().st_ino == _SUBVOLUME_INODE:
+                _btrfs("property", "set", str(path), "ro", "false")
+                _btrfs("subvolume", "delete", str(path))
         shutil.rmtree(directory)
 
 

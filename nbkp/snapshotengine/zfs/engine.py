@@ -10,13 +10,12 @@ import posixpath
 from datetime import datetime
 
 from nbkp.config import Config, SyncConfig, Volume
-from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import (
+    content_path,
     create_snapshot_timestamp,
     destination_volume,
-    resolve_dest_path,
     snapshots_dir,
 )
 from nbkp.snapshotengine.description import EngineDescription
@@ -43,7 +42,7 @@ def create_snapshot(
     snapshot = create_snapshot_timestamp(now, dst_vol, platform)
     snapshot_path = f"{snapshots_dir(sync, config)}/{snapshot.name}"
     dataset = _dataset_at(
-        f"{resolve_dest_path(sync, config)}/{STAGING_DIR}",
+        content_path(sync, config),
         SnapshotOp.CREATE,
         snapshot_path,
         dst_vol,
@@ -76,7 +75,8 @@ def delete_snapshot(
     """
     snapshots, name = posixpath.split(path)
     dataset = _dataset_at(
-        f"{posixpath.dirname(snapshots)}/{STAGING_DIR}",
+        # ``snapshots`` links to ``<dataset>/.zfs/snapshot``, wherever the dataset is.
+        f"{snapshots}/../..",
         SnapshotOp.DELETE,
         path,
         volume,

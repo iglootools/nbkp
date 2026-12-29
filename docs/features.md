@@ -16,6 +16,8 @@ Which features are proven and which are experimental is in
 - [The Backup Graph](#the-backup-graph)
 - [Sync Engines](#sync-engines)
 - [Snapshots](#snapshots)
+  - [In-Place Snapshots](#in-place-snapshots)
+  - [Snapshots of a Backup](#snapshots-of-a-backup)
 - [SSH and Remote Access](#ssh-and-remote-access)
 - [Endpoint Filtering](#endpoint-filtering)
 - [Volume Safety](#volume-safety)
@@ -89,6 +91,10 @@ rsync only.
   - **Rsync filters**: structured include/exclude rules, `merge`/`dir-merge`
     directives (per-directory filter files), raw rsync filter strings, and
     external filter files
+  - **System files left out by default**: `.DS_Store`, `Thumbs.db`, the Trash,
+    `lost+found` and the like, with a preset each for macOS, Linux and Windows
+    ([the whole list](config-reference.md#system-files)). Rclone syncs do the
+    same
 - **Git syncs**: mirror git repositories as bare ones (`type: git`), from a list
   of URLs or every repository below a directory, except in the folders you
   exclude
@@ -127,10 +133,89 @@ rsync only.
 
 ## Snapshots
 
-Each sync can optionally maintain point-in-time snapshots of the destination.
-Four snapshot engines are supported. Each keeps a space-efficient incremental
-history with automatic pruning, and the filesystem of the destination decides
-which one to use:
+A snapshot is a folder as it was at a given time. It looks like any other
+folder: you can open it, and copy a file out of it. Files that did not change
+since the last one take almost no more space, so you can keep many.
+
+**What they are good for:**
+
+- **Getting something back.** A file you deleted, overwrote or broke is still in
+  an older snapshot, even if you only notice weeks later.
+- **Trying something risky.** Take one before you clean up a folder, run a
+  script on it or let a program convert your files. If it goes wrong, you still
+  have the folder from before.
+- **Backing up files that are in use.** A backup that copies a snapshot copies
+  files that hold still.
+
+**What they do not do:** protect from losing the drive. A snapshot is on the
+same drive as the folder it is of. That is why nbkp makes backups, and can keep
+snapshots at both ends:
+
+| | [`snapshots`](#snapshots-of-a-backup) | [`in-place-snapshots`](#in-place-snapshots) |
+|---|---|---|
+| Of what | A backup, each time a sync has updated it | A folder that you or a sync work in |
+| The folder itself | Holds nothing but its versions | Stays an ordinary folder |
+| Good for | Going back when the original is lost or damaged | Undoing a mistake on the spot, without the backup at hand |
+| Need a backup? | Yes, they are its history | No. They work for any folder you name |
+| Filesystems | All but FAT and exFAT | btrfs, ZFS, XFS and APFS |
+
+### In-Place Snapshots
+
+These protect the folders you work in, whether or not you back them up. With
+this, the last ten versions of your photos stay on the photo drive:
+
+```yaml
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink
+      max-snapshots: 10
+```
+
+- **On their own:** `nbkp snapshots create` takes one now, by hand, from a timer
+  or before a risky change. No sync is needed.
+- **With backups:** `nbkp run` takes them by itself, and copies the snapshot
+  rather than the folder in use.
+- **For what comes from a service too,** such as mirrors of your GitHub
+  repositories. Each run takes a snapshot once the mirror is updated, and before
+  it is copied further. A repository deleted on GitHub or overwritten there is
+  still in the older ones.
+- **`snapshots show` and `snapshots prune`** list and prune them with the
+  others.
+
+How to [set them up](usage.md#take-in-place-snapshots), and the
+[fields](config-reference.md#volumesslugin-place-snapshots). What a folder needs
+depends on its filesystem:
+
+| Filesystem | Engine | Of one moment? | What the folder has to be |
+|---|---|---|---|
+| btrfs | `btrfs` | Yes | A subvolume that belongs to the user nbkp runs as |
+| btrfs | `reflink` | No | Any folder |
+| ZFS, on Linux | `zfs` | Yes | A mounted dataset |
+| XFS made with reflinks | `reflink` | No | Any folder |
+| APFS, on a drive of the Mac that runs nbkp | `reflink` | No | Any folder |
+| ext4, HFS+, FAT, exFAT and others | none | | |
+
+Before you rely on them, know that:
+
+- **They are not a backup,** as they are on the same drive.
+- **`reflink` clones one file after the other.** What changes in those seconds
+  or minutes can be half in the snapshot. btrfs and ZFS capture one moment.
+- **The whole folder is captured,** also what `filters` leave out. For a home
+  folder that you back up only in part, do without.
+- **Deleting files frees no space** until the snapshots that hold them are
+  pruned. Set `max-snapshots`.
+
+There are more, such as for databases, unreadable files and other drives mounted
+inside the folder: [all the limits](internals.md#limits-of-in-place-snapshots).
+
+### Snapshots of a Backup
+
+With `snapshots`, a sync endpoint keeps a history of what syncs write there,
+with automatic pruning. Four engines are supported, and the filesystem of the
+destination decides which one to use:
 
 | Filesystem | Engine | Why |
 |---|---|---|
@@ -140,6 +225,10 @@ which one to use:
 | APFS, on a drive of the Mac that runs nbkp | `reflink` | As on XFS |
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
 | FAT, exFAT | none | No way to share files: use a plain destination |
+
+When you have snapshots with a weaker engine than this table gives,
+`preflight check` suggests the better one, and the older versions can be kept:
+[how to switch](usage.md#switch-to-a-stronger-engine).
 
 NILFS2, LVM thin, bcachefs and APFS's own snapshots are left out, mainly because
 nbkp runs as a normal user, who cannot take most of them safely:
@@ -370,6 +459,16 @@ filesystem capabilities match the configured snapshot mode.
   directories
 - **Hard-link readiness**: filesystem hard-link support, required directory
   structure
+- **In-place snapshot readiness**: that the folder is a subvolume or a dataset
+  where the engine needs one, that it holds no other filesystem, and that the
+  place for its snapshots is there. `preflight troubleshoot` gives each way out,
+  such as another engine
+- **Suggestions**: `preflight check` says which sources could have snapshots and
+  have none, with the engines that work on their volume. It also says which
+  snapshots could be taken by a stronger engine that their filesystem has, such
+  as `btrfs` instead of `hard-link` or `reflink`, and how to
+  [switch](usage.md#switch-to-a-stronger-engine). This never changes the exit
+  code
 - **Orphan detection**: warns about SSH endpoints, volumes, and sync endpoints
   that are defined but not referenced by anything
 - **Strictness control**: two modes control how preflight errors affect the run
@@ -420,6 +519,8 @@ embedding scripts alongside the data they protect.
 - **Full feature parity for rsync syncs**: rsync, SSH options, filters,
   snapshots with every engine, pre-flight checks (sentinels gate syncs exactly
   as in `run`), strictness, dependency ordering, failure propagation
+- **In-place snapshots** too, after the sync that writes the folder and before
+  those that read it
 - **Only rsync syncs yet**: a config with an enabled sync of another type is
   refused, naming it
 - **Disabled syncs preserved**: appear as commented-out blocks for easy
@@ -466,6 +567,7 @@ backup.
 | `hard-link` snapshots, on other filesystems or a remote host | `snapshotengine.hardlink` | Experimental |
 | `reflink` snapshots | `snapshotengine.reflink` | Experimental |
 | `zfs` snapshots | `snapshotengine.zfs` | Experimental |
+| In-place snapshots, with any engine | `snapshotengine` | Experimental |
 | Running nbkp on macOS | all | Production-ready |
 | Running nbkp on Linux | all | Experimental |
 | Running nbkp on Windows, [in WSL2](installation.md#windows-in-wsl2), which the maintainer tests only in CI | all | Experimental |

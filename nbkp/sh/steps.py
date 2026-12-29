@@ -14,7 +14,12 @@ import posixpath
 from dataclasses import dataclass
 from textwrap import dedent
 
-from nbkp.config import LocalVolume, RemoteVolume
+from nbkp.config import (
+    InPlaceSnapshotSyncConfig,
+    LocalVolume,
+    RemoteVolume,
+    RsyncSyncConfig,
+)
 from nbkp.fsprotocol import (
     DESTINATION_SENTINEL,
     LATEST_LINK,
@@ -35,7 +40,11 @@ from nbkp.sh.quoting import (
 )
 from nbkp.sh.spec import SyncSpec
 from nbkp.snapshotengine.btrfs import engine as btrfs
-from nbkp.snapshotengine.common import build_update_latest_args, is_macos_local
+from nbkp.snapshotengine.common import (
+    build_update_latest_args,
+    is_macos_local,
+    names_left_out,
+)
 from nbkp.snapshotengine.directories import (
     build_mkdir_snapshot_args,
     build_owner_rwx_dirs_args,
@@ -76,14 +85,14 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
                 ),
                 Step("Create snapshot directory", _mkdir_block(spec)),
                 *_permissions_steps(spec),
-                Step("Rsync", _rsync_block(spec, hard_link_dest_suffix(SNAPSHOT_TS))),
+                *_transfer_steps(spec, hard_link_dest_suffix(SNAPSHOT_TS)),
                 flush,
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
         case "btrfs":
             return (
-                Step("Rsync", _rsync_block(spec, STAGING_DIR)),
+                *_transfer_steps(spec, STAGING_DIR),
                 Step("Btrfs snapshot (skip if dry-run)", _btrfs_snapshot_block(spec)),
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
@@ -91,7 +100,7 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
         case "reflink":
             return (
                 Step("Cleanup orphaned snapshots", _orphan_cleanup_block(spec)),
-                Step("Rsync", _rsync_block(spec, STAGING_DIR)),
+                *_transfer_steps(spec, STAGING_DIR),
                 Step(
                     "Reflink snapshot (skip if dry-run)",
                     _reflink_snapshot_block(spec),
@@ -102,13 +111,22 @@ def build_steps(spec: SyncSpec) -> tuple[Step, ...]:
             )
         case "zfs":
             return (
-                Step("Rsync", _rsync_block(spec, STAGING_DIR)),
+                *_transfer_steps(spec, STAGING_DIR),
                 Step("ZFS snapshot (skip if dry-run)", _zfs_snapshot_block(spec)),
                 Step("Update latest symlink (skip if dry-run)", _symlink_block(spec)),
                 *prune,
             )
         case "none":
-            return (Step("Rsync", _rsync_block(spec, None)), flush)
+            return (*_transfer_steps(spec, None), flush)
+
+
+def _transfer_steps(spec: SyncSpec, dest_suffix: str | None) -> tuple[Step, ...]:
+    """Return what fills the destination: nothing, for a snapshot of a source."""
+    match spec.sync:
+        case RsyncSyncConfig() as sync:
+            return (Step("Rsync", _rsync_block(spec, sync, dest_suffix)),)
+        case InPlaceSnapshotSyncConfig():
+            return ()
 
 
 def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
@@ -262,7 +280,9 @@ def _mkdir_block(spec: SyncSpec) -> str:
 
 def _permissions_steps(spec: SyncSpec) -> tuple[Step, ...]:
     """Do without permissions where the destination's host says so, as in run."""
-    if not may_ignore_permissions(spec.sync):
+    if not (
+        isinstance(spec.sync, RsyncSyncConfig) and may_ignore_permissions(spec.sync)
+    ):
         return ()
     executable = _on_dst(
         spec,
@@ -285,10 +305,14 @@ def _permissions_steps(spec: SyncSpec) -> tuple[Step, ...]:
     return (Step("Permissions, which a Windows drive in WSL2 may not keep", body),)
 
 
-def _rsync_command(spec: SyncSpec, dest_suffix: str | None) -> list[str]:
+def _rsync_command(
+    spec: SyncSpec,
+    sync: RsyncSyncConfig,
+    dest_suffix: str | None,
+) -> list[str]:
     """``build_rsync_command`` with local volume paths made script-relative."""
     cmd = build_rsync_command(
-        spec.sync,
+        sync,
         spec.config,
         dry_run=False,
         link_dest=None,
@@ -320,7 +344,11 @@ def _substitute_vol_path(
             return arg
 
 
-def _rsync_block(spec: SyncSpec, dest_suffix: str | None) -> str:
+def _rsync_block(
+    spec: SyncSpec,
+    sync: RsyncSyncConfig,
+    dest_suffix: str | None,
+) -> str:
     """Rsync plus failure handling (hard-link: drop the new snapshot dir)."""
     runtime_args = [
         *(
@@ -330,15 +358,14 @@ def _rsync_block(spec: SyncSpec, dest_suffix: str | None) -> str:
         ),
         *(
             ['${RSYNC_NO_PERMS:+"$RSYNC_NO_PERMS"}']
-            if spec.dst_ep.snapshot_mode == "hard-link"
-            and may_ignore_permissions(spec.sync)
+            if spec.dst_ep.snapshot_mode == "hard-link" and may_ignore_permissions(sync)
             else []
         ),
         '${RSYNC_DRY_RUN_FLAG:+"$RSYNC_DRY_RUN_FLAG"}',
         '${RSYNC_PROGRESS_FLAGS[@]+"${RSYNC_PROGRESS_FLAGS[@]}"}',
     ]
     sep = f" \\\n{INDENT}"
-    command = format_command(_rsync_command(spec, dest_suffix))
+    command = format_command(_rsync_command(spec, sync, dest_suffix))
     on_failure = "\n".join(
         [
             'nbkp_log "ERROR: rsync exited with code $NBKP_RSYNC_RC"',
@@ -350,7 +377,7 @@ def _rsync_block(spec: SyncSpec, dest_suffix: str | None) -> str:
         [
             "NBKP_RSYNC_RC=0",
             f"{command}{sep}{sep.join(runtime_args)} || NBKP_RSYNC_RC=$?",
-            *_vanished_files_check(spec),
+            *_vanished_files_check(sync),
             'if [ "$NBKP_RSYNC_RC" -ne 0 ]; then',
             _indent(on_failure, 1),
             "fi",
@@ -358,9 +385,9 @@ def _rsync_block(spec: SyncSpec, dest_suffix: str | None) -> str:
     )
 
 
-def _vanished_files_check(spec: SyncSpec) -> list[str]:
+def _vanished_files_check(sync: RsyncSyncConfig) -> list[str]:
     """``vanished-files: warn``: exit code 24 only logs a warning (as in run)."""
-    match spec.sync.rsync_options.vanished_files:
+    match sync.rsync_options.vanished_files:
         case "warn":
             code = RSYNC_VANISHED_FILES_EXIT
             message = (
@@ -407,7 +434,7 @@ def _btrfs_snapshot_block(spec: SyncSpec) -> str:
     snap = _on_dst(
         spec,
         btrfs.build_create_snapshot_args(
-            spec.staging_dir,
+            spec.captured_dir,
             f"{spec.snapshots_dir}/{SNAPSHOT_TS}",
         ),
     )
@@ -415,15 +442,16 @@ def _btrfs_snapshot_block(spec: SyncSpec) -> str:
 
 
 def _reflink_snapshot_block(spec: SyncSpec) -> str:
-    """Clone ``staging/``; as in run, a failed copy removes the partial snapshot."""
+    """Clone what is captured; as in run, a failed copy removes the partial snapshot."""
     path = f"{spec.snapshots_dir}/{SNAPSHOT_TS}"
     mkdir = _on_dst(spec, build_mkdir_snapshot_args(path))
     clone = _on_dst(
         spec,
         reflink.build_create_snapshot_args(
-            spec.staging_dir,
+            spec.captured_dir,
             path,
             macos=is_macos_local(spec.dst_vol, spec.platform),
+            leave_out=names_left_out(spec.dst_ep),
         ),
     )
     discard = f"{{ {_rm_snapshot(spec, SNAPSHOT_TS)} || true; false; }}"
@@ -437,8 +465,8 @@ def _zfs_snapshot_block(spec: SyncSpec) -> str:
 
 
 def _zfs_dataset_line(spec: SyncSpec) -> str:
-    """Read the dataset at ``staging/``; ``set -e`` stops when there is none."""
-    name = _on_dst(spec, bounded_args(zfs.build_dataset_name_args(spec.staging_dir)))
+    """Read the dataset to capture; ``set -e`` stops when there is none."""
+    name = _on_dst(spec, bounded_args(zfs.build_dataset_name_args(spec.captured_dir)))
     return f"NBKP_DATASET=$({name})"
 
 

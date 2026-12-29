@@ -8,7 +8,7 @@ once every section has been parsed.
 
 import enum
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from itertools import combinations
 from typing import Any, overload
@@ -23,6 +23,14 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.in_place_snapshots import (
+    InPlaceSnapshots,
+    InPlaceSnapshotSyncConfig,
+    VolumeInPlaceSnapshotsConfig,
+    derive_in_place_snapshots,
+    in_place_snapshot_errors,
+    resolve_in_place_snapshots,
+)
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.service import (
     BaseService,
@@ -279,6 +287,15 @@ def _location_error(
         return None
 
 
+def _needs_snapshots_of(slug: SyncEndpointSlug, sync: BaseSyncConfig) -> bool:
+    """Return whether *sync* copies *slug* further, or fills it from a service."""
+    return (sync.source == slug and sync.reads_in_place_snapshots) or (
+        sync.destination == slug
+        and isinstance(sync, ServiceSyncConfig)
+        and sync.service is not None
+    )
+
+
 class Config(ConfigModel):
     """
     A whole nbkp config: credentials, SSH endpoints, volumes, services, syncs.
@@ -453,6 +470,131 @@ class Config(ConfigModel):
         """Return the sync endpoints *sync* uses, source first."""
         return tuple(self.sync_endpoints[slug] for slug in sync.endpoint_slugs)
 
+    def in_place_snapshots(self) -> list[InPlaceSnapshots]:
+        """Return the in-place snapshots that the config asks for."""
+        return resolve_in_place_snapshots(
+            {slug: volume.in_place_snapshots for slug, volume in self.volumes.items()},
+            self.sync_endpoints,
+            self.syncs,
+        )
+
+    def endpoints_without_snapshots(self) -> list[SyncEndpoint]:
+        """
+        Return the sync endpoints whose folder would be better off with snapshots.
+
+        That is what an enabled sync copies further, or fills from a service, which may
+        be the only copy there is.
+        """
+        anything = VolumeInPlaceSnapshotsConfig(engine="reflink")
+        have_some = {snapshots.source.slug for snapshots in self.in_place_snapshots()}
+        return [
+            snapshots.source
+            for snapshots in resolve_in_place_snapshots(
+                dict.fromkeys(self.volumes, anything),
+                self.sync_endpoints,
+                self.syncs,
+            )
+            if snapshots.source.slug not in have_some
+            and any(
+                sync.enabled and _needs_snapshots_of(snapshots.source.slug, sync)
+                for sync in self.syncs.values()
+            )
+        ]
+
+    def with_in_place_snapshots(self) -> Config:
+        """
+        Return the config with a sync for each folder that has in-place snapshots.
+
+        The syncs that read such a folder then read where its snapshots are. Loading a
+        config does this, so that every command sees the same syncs. The result is not
+        validated again, as only a derived config may hold such a sync.
+        """
+        derived = {
+            snapshots.source.slug: derive_in_place_snapshots(snapshots)
+            for snapshots in self.in_place_snapshots()
+            if snapshots.sync_slug not in self.syncs
+        }
+        return self.model_copy(
+            update={
+                "sync_endpoints": {
+                    **self.sync_endpoints,
+                    **{endpoint.slug: endpoint for endpoint, _ in derived.values()},
+                },
+                "syncs": {
+                    **{sync.slug: sync for _, sync in derived.values()},
+                    **{
+                        slug: sync.model_copy(
+                            update={"source": derived[sync.source][0].slug},
+                        )
+                        if sync.source is not None
+                        and sync.source in derived
+                        and sync.reads_in_place_snapshots
+                        else sync
+                        for slug, sync in self.syncs.items()
+                    },
+                },
+            },
+        )
+
+    def snapshotted_endpoints(self) -> list[SyncEndpoint]:
+        """Return the sync endpoints that a derived sync takes snapshots of."""
+        return [
+            self.sync_endpoints[sync.source]
+            for sync in self.syncs.values()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+        ]
+
+    def with_in_place_snapshots_of(self, syncs: Sequence[SyncSlug]) -> list[SyncSlug]:
+        """
+        Return *syncs*, and those that take the in-place snapshots that go with them.
+
+        Without the snapshot of what a selected sync reads, it would copy the folder as
+        it was at the last run. That is right for a folder that a sync left out here
+        writes: it may be half written, and its last snapshot is not.
+        """
+        selected = [self.syncs[slug] for slug in syncs]
+        read = {sync.source for sync in selected}
+        written = {sync.destination for sync in selected}
+        written_by_any = {sync.destination for sync in self.syncs.values()}
+        taking = [
+            sync.slug
+            for sync in self.syncs.values()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+            and (
+                sync.source in written
+                or (sync.destination in read and sync.source not in written_by_any)
+            )
+        ]
+        return list(dict.fromkeys([*taking, *syncs]))
+
+    def only_in_place_snapshots(
+        self,
+        slugs: Collection[SyncEndpointSlug],
+    ) -> Config:
+        """
+        Return the config with only the syncs that take the snapshots of *slugs*.
+
+        And with only what those use, so that no other drive is mounted or checked. They
+        are enabled: somebody asks for them, whether or not a sync runs with them.
+        """
+        syncs = {
+            slug: sync.model_copy(update={"enabled": True})
+            for slug, sync in self.syncs.items()
+            if isinstance(sync, InPlaceSnapshotSyncConfig) and sync.source in slugs
+        }
+        endpoints = {ep.slug: ep for s in syncs.values() for ep in self.endpoints_of(s)}
+        volumes = {ep.volume: self.volumes[ep.volume] for ep in endpoints.values()}
+        return _without_orphan_ssh_endpoints(
+            self.model_copy(
+                update={
+                    "syncs": syncs,
+                    "sync_endpoints": endpoints,
+                    "volumes": volumes,
+                    "services": {},
+                },
+            ),
+        )
+
     def known_locations(self) -> list[str]:
         """Return every location any SSH endpoint declares, sorted, without repeats."""
         return sorted(
@@ -518,6 +660,7 @@ class Config(ConfigModel):
                 self._same_image_volume_errors,
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
+                self._derived_sync_type_errors,
                 self._service_reference_errors,
                 self._service_type_errors,
                 self._github_owner_errors,
@@ -525,6 +668,7 @@ class Config(ConfigModel):
                 self._shared_destination_errors,
                 self._shared_rclone_path_errors,
                 self._cyclic_dependency_errors,
+                self._in_place_snapshot_errors,
                 self._cross_server_errors,
                 self._sync_across_hosts_errors,
                 self._hard_link_destination_errors,
@@ -616,6 +760,24 @@ class Config(ConfigModel):
                 (ReferenceKind.DESTINATION, sync.destination),
             )
             if ref is not None and ref not in self.sync_endpoints
+        )
+
+    def _derived_sync_type_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.DERIVED_SYNC_TYPE,
+                sync=sync_slug,
+                sync_type=sync.type,
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, InPlaceSnapshotSyncConfig)
+        )
+
+    def _in_place_snapshot_errors(self) -> Iterator[ValueError]:
+        return in_place_snapshot_errors(
+            self.in_place_snapshots(),
+            self.sync_endpoints,
+            self.syncs,
         )
 
     def _service_reference_errors(self) -> Iterator[ValueError]:
@@ -875,3 +1037,14 @@ class Config(ConfigModel):
                 ),
             ],
         )
+
+
+def _without_orphan_ssh_endpoints(config: Config) -> Config:
+    orphans = config.orphan_ssh_endpoints()
+    if not orphans:
+        return config
+    used = {s: ep for s, ep in config.ssh_endpoints.items() if s not in orphans}
+    # What only an orphan jumps through is one now.
+    return _without_orphan_ssh_endpoints(
+        config.model_copy(update={"ssh_endpoints": used}),
+    )

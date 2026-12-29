@@ -1,7 +1,7 @@
 """Building and running the rsync command of a sync, local or over SSH."""
 
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from enum import StrEnum, auto
 
 from nbkp.config import (
@@ -9,7 +9,10 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
+    SyncEndpoint,
     resolve_endpoint_path,
+    system_files_anywhere,
+    system_files_at_root,
 )
 from nbkp.fsprotocol import SNAPSHOTS_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
@@ -66,6 +69,36 @@ filter, so that rsync's first-match rule lets no user rule override them.
 """
 
 
+def _system_filters(
+    sync: RsyncSyncConfig,
+    source: SyncEndpoint,
+    destination: SyncEndpoint,
+    dest_suffix: str | None,
+) -> list[str]:
+    """
+    Return the filters that leave out what operating systems keep on a drive.
+
+    At the root of a volume, it is hidden from the transfer when the source is a whole
+    volume, and protected from ``--delete`` when the destination is. Elsewhere, a folder
+    of the same name is the user's.
+
+    What is left out anywhere is only hidden. Protected, it would keep rsync from
+    deleting the directory it is in.
+
+    As :data:`_SENTINEL_FILTERS`, they come before every user filter.
+    """
+    at_root = system_files_at_root(sync.system_filters)
+    return [
+        *([f"--filter=H /{name}" for name in at_root] if source.subdir is None else []),
+        *(
+            [f"--filter=P /{name}" for name in at_root]
+            if destination.subdir is None and dest_suffix is None
+            else []
+        ),
+        *(f"--filter=H {name}" for name in system_files_anywhere(sync.system_filters)),
+    ]
+
+
 def _progress_args(progress: ProgressMode | None) -> list[str]:
     match progress:
         case ProgressMode.OVERALL:
@@ -90,6 +123,7 @@ def _base_rsync_args(
     dry_run: bool,
     link_dest: str | None,
     progress: ProgressMode | None = None,
+    system_filters: Sequence[str] = (),
 ) -> list[str]:
     rsync_opts = sync.rsync_options
     options = (
@@ -101,6 +135,7 @@ def _base_rsync_args(
         "rsync",
         *options,
         *_SENTINEL_FILTERS,
+        *system_filters,
         *(["--checksum"] if rsync_opts.checksum else []),
         *(["--compress"] if rsync_opts.compress else []),
         *rsync_opts.extra_options,
@@ -263,6 +298,7 @@ def build_rsync_command(
             dry_run=dry_run,
             link_dest=link_dest,
             progress=progress,
+            system_filters=_system_filters(sync, src_ep, dst_ep, dest_suffix),
         ),
         *_filter_args(sync),
     ]

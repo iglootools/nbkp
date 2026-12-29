@@ -7,12 +7,13 @@ runner.
 
 import subprocess
 from collections.abc import Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import assert_never
 
 from nbkp.config import (
     Config,
     CredentialProvider,
+    InPlaceSnapshotsEndpoint,
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
@@ -25,6 +26,7 @@ from nbkp.config import (
     SyncEndpointSlug,
     SyncSlug,
     UdisksMountConfig,
+    VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
     resolve_endpoint_path,
 )
@@ -36,13 +38,13 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
     VOLUME_SENTINEL,
-    ZFS_SNAPSHOTS_TARGET,
 )
 from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
 )
+from nbkp.snapshotengine.common import zfs_snapshots_target
 
 _CHUNK_SIZE = 1024 * 1024
 
@@ -91,7 +93,21 @@ def create_seed_sentinels(
     the remote host — the volume is passed so callers can route each command
     over that volume's own SSH endpoint (e.g. through a bastion), which
     matters when the volume is mounted by udisks over that same connection.
+
+    A folder whose in-place snapshots btrfs takes is made a subvolume, unless it exists.
     """
+    # First: the folder may be a whole volume, which is otherwise made a directory.
+    for endpoint in config.sync_endpoints.values():
+        if (
+            isinstance(endpoint, InPlaceSnapshotsEndpoint)
+            and endpoint.snapshot_mode == "btrfs"
+        ):
+            _create_captured_subvolume(
+                config.volumes[endpoint.volume],
+                endpoint.captures,
+                remote_exec,
+            )
+
     for vol in config.volumes.values():
         match vol:
             case LocalVolume():
@@ -123,6 +139,26 @@ def create_seed_sentinels(
         _create_endpoint_sentinels(volume, endpoint, sentinel_name, remote_exec)
 
 
+def _create_captured_subvolume(
+    vol: LocalVolume | RemoteVolume,
+    subdir: str | None,
+    remote_exec: Callable[[RemoteVolume, list[str]], object] | None,
+) -> None:
+    """Create the folder at *subdir* as a btrfs subvolume, unless it exists."""
+    path = resolve_endpoint_path(vol, subdir)
+    commands = [
+        ["mkdir", "-p", str(PurePosixPath(path).parent)],
+        _unless_exists(path, "btrfs", "subvolume", "create", path),
+    ]
+    for command in commands:
+        match vol:
+            case LocalVolume():
+                subprocess.run(command, check=True)
+            case RemoteVolume():
+                if remote_exec is not None:
+                    remote_exec(vol, command)
+
+
 def _create_endpoint_sentinels(
     vol: LocalVolume | RemoteVolume,
     ep: SyncEndpoint,
@@ -152,12 +188,14 @@ def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) ->
         case "hard-link":
             _create_local_snapshot_layout(path)
         case "btrfs":
-            _create_local_btrfs_staging(path)
+            if ep.has_staging:
+                _create_local_btrfs_staging(path)
             _create_local_snapshot_layout(path)
         case "zfs":
-            _create_local_zfs_layout(path)
+            _create_local_zfs_layout(path, zfs_snapshots_target(ep))
         case "reflink":
-            (path / STAGING_DIR).mkdir(exist_ok=True)
+            if ep.has_staging:
+                (path / STAGING_DIR).mkdir(exist_ok=True)
             _create_local_snapshot_layout(path)
         case "none":
             pass  # no snapshots: the sentinel is all the endpoint needs
@@ -172,11 +210,11 @@ def _create_local_btrfs_staging(path: Path) -> None:
         subprocess.run(["btrfs", "subvolume", "create", str(staging)], check=True)
 
 
-def _create_local_zfs_layout(path: Path) -> None:
-    """Create the links; only root can create the dataset at ``staging/``."""
+def _create_local_zfs_layout(path: Path, target: str) -> None:
+    """Create the links; only root can create the dataset that *target* is in."""
     snapshots = path / SNAPSHOTS_DIR
     if not snapshots.is_symlink():
-        snapshots.symlink_to(ZFS_SNAPSHOTS_TARGET)
+        snapshots.symlink_to(target)
     latest = path / LATEST_LINK
     if not latest.is_symlink():
         latest.symlink_to(DEVNULL_TARGET)
@@ -207,16 +245,21 @@ def _remote_sentinel_commands(
         case "hard-link":
             return [*sentinel_commands, *snapshot_layout]
         case "btrfs":
+            create = _unless_exists(staging, "btrfs", "subvolume", "create", staging)
             return [
                 *sentinel_commands,
-                _unless_exists(staging, "btrfs", "subvolume", "create", staging),
+                *([create] if ep.has_staging else []),
                 *snapshot_layout,
             ]
         case "reflink":
-            return [*sentinel_commands, ["mkdir", "-p", staging], *snapshot_layout]
+            return [
+                *sentinel_commands,
+                *([["mkdir", "-p", staging]] if ep.has_staging else []),
+                *snapshot_layout,
+            ]
         case "zfs":
-            # As on a local volume, root made the dataset at staging/.
-            link = ["ln", "-sfn", ZFS_SNAPSHOTS_TARGET, f"{rp}/{SNAPSHOTS_DIR}"]
+            # As on a local volume, root made the dataset.
+            link = ["ln", "-sfn", zfs_snapshots_target(ep), f"{rp}/{SNAPSHOTS_DIR}"]
             return [*sentinel_commands, link, snapshot_layout[-1]]
         case "none":
             return sentinel_commands
@@ -279,11 +322,30 @@ def seed_volume(
                 )
 
 
+def _source_volume(
+    local_dir: Path,
+    max_snapshots: int | None,
+    *,
+    snapshot_source: bool,
+) -> LocalVolume:
+    """Return the volume a chain starts from, with in-place snapshots if asked."""
+    return LocalVolume(
+        slug="src-local-bare",
+        path=str(local_dir / "src-local-bare"),
+        in_place_snapshots=(
+            VolumeInPlaceSnapshotsConfig(engine="reflink", max_snapshots=max_snapshots)
+            if snapshot_source
+            else None
+        ),
+    )
+
+
 def build_local_chain_config(
     local_dir: Path,
     *,
     rsync_options: RsyncOptions | None = None,
     max_snapshots: int | None = None,
+    snapshot_source: bool = False,
 ) -> Config:
     """
     Build a 2-step local-only chain config.
@@ -297,7 +359,12 @@ def build_local_chain_config(
     Optional parameters:
 
     - *rsync_options*: applied to every sync (e.g. bandwidth limiting).
-    - *max_snapshots*: applied to the HL snapshot config.
+    - *max_snapshots*: applied to every snapshot config.
+    - *snapshot_source*: take reflink in-place snapshots of the chain origin, which
+      its filesystem must support.
+
+    The config is as a file has it: ``Config.with_in_place_snapshots`` adds the syncs
+    that take the in-place snapshots.
     """
     hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
     rsync_opts = rsync_options if rsync_options is not None else RsyncOptions()
@@ -305,9 +372,10 @@ def build_local_chain_config(
     return Config(
         ssh_endpoints={},
         volumes={
-            "src-local-bare": LocalVolume(
-                slug="src-local-bare",
-                path=str(local_dir / "src-local-bare"),
+            "src-local-bare": _source_volume(
+                local_dir,
+                max_snapshots,
+                snapshot_source=snapshot_source,
             ),
             "stage-local-hl-snapshots": LocalVolume(
                 slug="stage-local-hl-snapshots",
@@ -360,6 +428,7 @@ def build_chain_config(
     luks_uuid: str | None = None,
     rsync_options: RsyncOptions | None = None,
     max_snapshots: int | None = None,
+    snapshot_source: bool = False,
     credential_provider: CredentialProvider = CredentialProvider.KEYRING,
     credential_command: list[str] | None = None,
 ) -> Config:
@@ -372,7 +441,7 @@ def build_chain_config(
       stage-local-hl-snapshots      — HL dest / HL source
       stage-remote-bare             — bare dest / HL source
       stage-remote-btrfs-snapshots  — btrfs dest / btrfs source (encrypted)
-      stage-remote-btrfs-bare       — bare dest / HL source
+      stage-remote-btrfs-bare       — bare dest / source, btrfs in-place snapshots
       stage-remote-hl-snapshots     — HL dest / HL source
       dst-local-bare                — chain terminus (bare dest)
 
@@ -384,13 +453,19 @@ def build_chain_config(
     Optional parameters:
 
     - *rsync_options*: applied to every sync (e.g. bandwidth limiting).
-    - *max_snapshots*: applied to both HL and btrfs snapshot configs.
+    - *max_snapshots*: applied to every snapshot config.
+    - *snapshot_source*: take reflink in-place snapshots of the chain origin, which
+      its filesystem must support.
     - *credential_command*: required by the ``command`` *credential_provider*.
+
+    The config is as a file has it: ``Config.with_in_place_snapshots`` adds the syncs
+    that take the in-place snapshots.
     """
     volumes: dict[VolumeSlug, LocalVolume | RemoteVolume] = {
-        VolumeSlug("src-local-bare"): LocalVolume(
-            slug="src-local-bare",
-            path=str(local_dir / "src-local-bare"),
+        VolumeSlug("src-local-bare"): _source_volume(
+            local_dir,
+            max_snapshots,
+            snapshot_source=snapshot_source,
         ),
         VolumeSlug("stage-local-hl-snapshots"): LocalVolume(
             slug="stage-local-hl-snapshots",
@@ -424,6 +499,10 @@ def build_chain_config(
             slug="stage-remote-btrfs-bare",
             ssh_endpoint="via-bastion",
             path=f"{REMOTE_BTRFS_PATH}/bare",
+            in_place_snapshots=VolumeInPlaceSnapshotsConfig(
+                engine="btrfs",
+                max_snapshots=max_snapshots,
+            ),
         ),
         VolumeSlug("stage-remote-hl-snapshots"): RemoteVolume(
             slug="stage-remote-hl-snapshots",

@@ -13,6 +13,11 @@ SnapshotEngine = Literal["btrfs", "hard-link", "reflink", "zfs"]
 SnapshotMode = Literal["none"] | SnapshotEngine
 
 
+InPlaceSnapshotEngine = Literal["btrfs", "reflink", "zfs"]
+"""An engine that can snapshot a folder in use. Hard links cannot: they share the file
+itself, so editing it in place would change the snapshot too."""
+
+
 class SnapshotsConfig(ConfigModel):
     """The engine that takes a sync endpoint's snapshots, and how many to keep."""
 
@@ -21,6 +26,34 @@ class SnapshotsConfig(ConfigModel):
         default=None,
         ge=1,
         description="Maximum snapshots to keep (`null` = unlimited)",
+    )
+    suggest_stronger_engine: bool = Field(
+        default=True,
+        description=(
+            "Whether `preflight check` may suggest a stronger engine that the"
+            " filesystem has. `false` keeps this one without a word"
+        ),
+    )
+
+
+class InPlaceSnapshotsConfig(ConfigModel):
+    """What takes the in-place snapshots of a folder, and how many to keep."""
+
+    engine: InPlaceSnapshotEngine = Field(
+        ...,
+        description="What takes the snapshots, on the filesystem of the folder",
+    )
+    max_snapshots: int | None = Field(
+        default=None,
+        ge=1,
+        description="Maximum snapshots to keep (`null` = unlimited)",
+    )
+    suggest_stronger_engine: bool = Field(
+        default=True,
+        description=(
+            "Whether `preflight check` may suggest a stronger engine that the"
+            " filesystem has. `false` keeps this one without a word"
+        ),
     )
 
 
@@ -47,7 +80,18 @@ class SyncEndpoint(ConfigModel):
 
     snapshots: SnapshotsConfig | None = Field(
         default=None,
-        description="Snapshot config. Without it, the endpoint keeps no snapshots",
+        description=(
+            "Snapshots of what syncs write here. The folder then holds `snapshots/`"
+            " and `latest`, and no longer the files themselves. Without it, the files"
+            " are in the folder itself"
+        ),
+    )
+    in_place_snapshots: Literal[False] | InPlaceSnapshotsConfig | None = Field(
+        default=None,
+        description=(
+            "Snapshots of the folder where it is, which stays a plain folder, in place"
+            " of those its volume sets. `false`: none. Not together with `snapshots`"
+        ),
     )
 
     @property
@@ -67,6 +111,11 @@ class SyncEndpoint(ConfigModel):
                 return True
             case "hard-link" | "none":
                 return False
+
+    @property
+    def captures_written_folder(self) -> bool:
+        """Return whether syncs write the folder that the snapshots capture."""
+        return self.has_staging
 
     @property
     def max_snapshots(self) -> int | None:

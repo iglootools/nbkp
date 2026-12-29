@@ -6,8 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import LocalVolume, SnapshotsConfig, SshEndpointSlug, SyncEndpoint
-from nbkp.fsprotocol import ZFS_PERMISSIONS_MISSING_SCRIPT, ZFS_SNAPSHOTS_TARGET
+from nbkp.config import (
+    InPlaceSnapshotsEndpoint,
+    LocalVolume,
+    SnapshotsConfig,
+    SshEndpointSlug,
+    SyncEndpoint,
+)
+from nbkp.fsprotocol import ZFS_PERMISSIONS_MISSING_SCRIPT
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -22,6 +28,7 @@ from nbkp.preflight import (
 from nbkp.preflight.endpoint_checks import observe_destination_endpoint
 from tests.fakes import FakeCommandRunner, completed
 
+_SNAPSHOTS_TARGET = "staging/.zfs/snapshot"
 _VOLUME = LocalVolume(slug="tank", path="/tank")
 _ENDPOINT = SyncEndpoint(
     slug="ep",
@@ -51,7 +58,8 @@ def _errors(
     listing: str | None = "tank/ep/staging\thidden\n",
     permissions_missing: bool = False,
     is_dataset_root: bool = True,
-    link: str | None = ZFS_SNAPSHOTS_TARGET,
+    link: str | None = _SNAPSHOTS_TARGET,
+    endpoint: SyncEndpoint = _ENDPOINT,
 ) -> list[DestinationEndpointErrorKind]:
     """Return the errors of a destination in *tmp_path*, with these answers from zfs."""
     staging = tmp_path / "staging"
@@ -59,7 +67,7 @@ def _errors(
     (tmp_path / ".nbkp-dst").touch()
     (tmp_path / "latest").symlink_to("/dev/null")
     if is_dataset_root:
-        (tmp_path / ZFS_SNAPSHOTS_TARGET).mkdir(parents=True)
+        (tmp_path / _SNAPSHOTS_TARGET).mkdir(parents=True)
     if link is None:
         (tmp_path / "snapshots").mkdir()
     else:
@@ -76,19 +84,23 @@ def _errors(
     )
     return _status(
         observe_destination_endpoint(
-            _ENDPOINT,
+            endpoint,
             volume,
             _CAPABILITIES,
             {},
             host_tools=_TOOLS,
             run=run,
         ),
+        endpoint,
     ).errors
 
 
-def _status(diagnostics: DestinationEndpointDiagnostics) -> DestinationEndpointStatus:
+def _status(
+    diagnostics: DestinationEndpointDiagnostics,
+    endpoint: SyncEndpoint = _ENDPOINT,
+) -> DestinationEndpointStatus:
     return DestinationEndpointStatus.from_diagnostics(
-        _ENDPOINT,
+        endpoint,
         VolumeStatus(
             slug="tank",
             config=_VOLUME,
@@ -134,6 +146,26 @@ def test_a_snapdir_that_is_not_hidden_is_refused(
         is_dataset_root=is_dataset_root,
     )
     assert errors == [DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN]
+
+
+@pytest.mark.parametrize("written", [True, False])
+def test_only_a_folder_that_a_sync_writes_has_to_hide_its_snapshots(
+    tmp_path: Path,
+    *,
+    written: bool,
+) -> None:
+    """A mirror would try to delete the ``.zfs`` that the folder shows."""
+    endpoint = InPlaceSnapshotsEndpoint(
+        slug="ep",
+        volume="tank",
+        subdir=_ENDPOINT.subdir,
+        snapshots=SnapshotsConfig(engine="zfs"),
+        captures="staging",
+        written=written,
+    )
+    errors = _errors(tmp_path, listing="tank/ep\tvisible\n", endpoint=endpoint)
+    refused = DestinationEndpointErrorKind.ZFS_SNAPDIR_NOT_HIDDEN in errors
+    assert refused is written
 
 
 def test_missing_permissions_are_refused(tmp_path: Path) -> None:

@@ -325,7 +325,8 @@ def load_config_files(
     """
     Load and validate the config files, and say which they are.
 
-    An empty file is a valid one, that adds nothing.
+    An empty file is a valid one, that adds nothing. The config has a sync for each
+    source to snapshot (:meth:`Config.with_in_place_snapshots`), which no file has.
 
     Raises ``ConfigError`` when a file is missing or unreadable, is not a YAML
     mapping (a key repeated within one mapping counts as invalid YAML), has a section
@@ -351,7 +352,7 @@ def load_config_files(
         )
     )
     try:
-        config = Config.model_validate(_merge(files))
+        config = Config.model_validate(_merge(files)).with_in_place_snapshots()
     except ValidationError as e:
         raise ConfigError(
             ConfigErrorKind.VALIDATION,

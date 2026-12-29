@@ -422,6 +422,16 @@ def remote_multi_device_volume(
     )
 
 
+# Deletes "$1" with the subvolumes in it, deepest first, as btrfs deletes none that
+# holds another. A snapshot is read-only until told otherwise.
+DELETE_BTRFS_TREE_SCRIPT = """\
+find "$1" -depth -inum 256 -type d | while IFS= read -r subvolume; do
+    btrfs property set "$subvolume" ro false
+    btrfs subvolume delete "$subvolume"
+done
+rm -rf "$1"
+"""
+
 # One script, so that cleaning up takes one SSH round trip per test.
 _CLEANUP_SCRIPT = f"""\
 #!/bin/bash
@@ -443,6 +453,9 @@ clean_btrfs_base() {{
     rm -rf "$base/snapshots" 2>/dev/null || true
 }}
 
+delete_btrfs_tree() {{
+{DELETE_BTRFS_TREE_SCRIPT}}}
+
 rm -rf {REMOTE_BACKUP_PATH}/*
 find {REMOTE_BACKUP_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
 
@@ -452,7 +465,7 @@ done
 
 clean_btrfs_base {REMOTE_BTRFS_PATH}
 clean_btrfs_base {REMOTE_BTRFS_PATH}/snapshots
-rm -rf {REMOTE_BTRFS_PATH}/bare 2>/dev/null || true
+delete_btrfs_tree {REMOTE_BTRFS_PATH}/bare 2>/dev/null || true
 find {REMOTE_BTRFS_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
 """
 

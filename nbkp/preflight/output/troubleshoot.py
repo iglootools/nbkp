@@ -99,7 +99,12 @@ def format_issue_fix(issue: TroubleshootIssue, ctx: TroubleshootContext) -> Line
             error=DestinationEndpointErrorKind() as error,
             sync=BaseSyncConfig() as sync,
         ) if (endpoint := ctx.config.destination_endpoint(sync)) is not None:
-            return format_destination_endpoint_error_fix(error, endpoint, ctx)
+            return format_destination_endpoint_error_fix(
+                error,
+                endpoint,
+                ctx,
+                status=issue.dst_status,
+            )
         case TroubleshootIssue(
             error=SyncErrorKind() as error,
             sync=BaseSyncConfig() as sync,

@@ -13,6 +13,7 @@ Chain topology (6 hops)::
   step-2  local → remote           (bare dest, via bastion)
   step-3  remote → remote          (btrfs snapshots dest, same server)
   step-4  remote → remote          (bare dest on btrfs, same server)
+          in-place snapshot        (btrfs, of what step-4 wrote)
   step-5  remote → remote          (HL snapshots dest, same server)
   step-6  remote → local           (bare dest, via bastion)
 
@@ -21,6 +22,7 @@ Covered scenarios:
 - All four sync direction combinations (local→local, local→remote,
   remote→remote same-server, remote→local)
 - Both snapshot modes (hard-link and btrfs) as source and destination
+- In-place snapshots of a folder that one sync writes and the next one reads
 - Bastion/proxy-jump SSH for all remote access
 - LUKS-encrypted btrfs volume via ``managed_mount`` lifecycle
 - Rsync filter exclusion (``excluded/`` absent from all destinations)
@@ -53,6 +55,9 @@ from tests.e2e._pipeline_helpers import (
     setup_chain,
 )
 
+_SNAPSHOT_SYNC = SyncSlug("snapshot-ep-stage-remote-btrfs-bare")
+"""Takes the in-place snapshot of what step-4 writes and step-5 reads."""
+
 
 class TestChainSync:
     def test_data_propagates_through_chain(
@@ -73,7 +78,7 @@ class TestChainSync:
             bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
-        )
+        ).with_in_place_snapshots()
         resolved = resolve_all_endpoints(config)
 
         with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
@@ -101,10 +106,15 @@ class TestChainSync:
                 assert r.success, f"{r.sync_slug}: {r.failure} {r.snapshot_failure}"
 
             slugs = [r.sync_slug for r in pipeline.results]
-            for i in range(1, 6):
-                assert slugs.index(SyncSlug(f"step-{i}")) < slugs.index(
-                    SyncSlug(f"step-{i + 1}"),
-                )
+            assert slugs == [
+                "step-1",
+                "step-2",
+                "step-3",
+                "step-4",
+                _SNAPSHOT_SYNC,
+                "step-5",
+                "step-6",
+            ]
 
             assert_chain_results(src, tmp_path, config, storage_endpoint, resolved)
 
@@ -126,7 +136,7 @@ class TestChainSync:
             bastion_endpoint,
             proxied_ssh_endpoint,
             luks_uuid=luks_uuid,
-        )
+        ).with_in_place_snapshots()
         resolved = resolve_all_endpoints(config)
 
         with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)) as (
@@ -173,6 +183,7 @@ class TestChainSync:
             # transitively on step-2 through the chain
             assert results_by_slug[SyncSlug("step-3")].outcome == SyncOutcome.CANCELLED
             assert results_by_slug[SyncSlug("step-4")].outcome == SyncOutcome.CANCELLED
+            assert results_by_slug[_SNAPSHOT_SYNC].outcome == SyncOutcome.CANCELLED
             assert results_by_slug[SyncSlug("step-5")].outcome == SyncOutcome.CANCELLED
             assert results_by_slug[SyncSlug("step-6")].outcome == SyncOutcome.CANCELLED
 

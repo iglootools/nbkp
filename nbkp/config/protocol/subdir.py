@@ -31,5 +31,8 @@ def _normalize(value: object) -> object:
             return value
 
 
+Directory = Annotated[str, BeforeValidator(_normalize)]
+"""As :data:`Subdir`, for a path that must name a directory below where it starts."""
+
 Subdir = Annotated[str | None, BeforeValidator(_normalize)]
 """A path that stays below where it starts, None being that directory itself."""

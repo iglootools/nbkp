@@ -2,7 +2,12 @@
 
 import re
 
-from nbkp.config import LocalVolume, Volume, resolve_endpoint_path
+from nbkp.config import (
+    InPlaceSnapshotsEndpoint,
+    LocalVolume,
+    Volume,
+    resolve_endpoint_path,
+)
 from nbkp.fsprotocol import (
     NO_HARDLINK_FILESYSTEMS,
     REFLINK_FILESYSTEMS,
@@ -11,6 +16,7 @@ from nbkp.fsprotocol import (
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.snapshotengine.common import build_other_filesystems_args
 
 
 def probe_filesystem_type(
@@ -186,6 +192,40 @@ def probe_zfs_permissions_missing(
         idempotent=True,
     )
     return result.returncode == 0
+
+
+def check_owned_by_user(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool:
+    """Return whether the user nbkp runs as owns the directory at *path*."""
+    result = run(["test", "-O", path], volume, resolved_endpoints, idempotent=True)
+    return result.returncode == 0
+
+
+def probe_other_filesystems(
+    endpoint: InPlaceSnapshotsEndpoint,
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> tuple[str, ...]:
+    """
+    Return where other filesystems are in *path*, which *endpoint* takes snapshots of.
+
+    A snapshot leaves them empty.
+    """
+    result = run(
+        build_other_filesystems_args(endpoint, path),
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    return tuple(result.stdout.splitlines()) if result.returncode == 0 else ()
 
 
 def check_btrfs_subvolume(

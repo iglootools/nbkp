@@ -1,5 +1,7 @@
 """The human-readable report of ``nbkp preflight check``."""
 
+from collections.abc import Sequence
+
 from rich.console import Group, RenderableType
 from rich.panel import Panel
 from rich.table import Table
@@ -32,6 +34,7 @@ from nbkp.preflight.output.formatting import (
     status_text,
 )
 from nbkp.preflight.output.messages import format_problem, format_problems
+from nbkp.preflight.output.suggestions import format_suggestions
 from nbkp.preflight.severity import severity_for_errors
 from nbkp.preflight.status.endpoint import (
     DestinationEndpointDiagnostics,
@@ -43,6 +46,7 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import INACTIVE_SSH_ERRORS, SshEndpointStatus
 from nbkp.preflight.status.sync import SyncStatus
 from nbkp.preflight.status.volume import VolumeStatus
+from nbkp.preflight.suggestions import Suggestion
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import severity_style, severity_symbol
 
@@ -119,7 +123,12 @@ def _format_source_diagnostics(ss: SyncStatus, strictness: Strictness) -> Text:
         check(
             ok=diag.sentinel_exists,
             label="sentinel",
-            fail_error=SourceEndpointErrorKind.SENTINEL_NOT_FOUND,
+            fail_error=(
+                SourceEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP
+                if SourceEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP
+                in src_ep.errors
+                else SourceEndpointErrorKind.SENTINEL_NOT_FOUND
+            ),
             strictness=strictness,
         ),
         *(
@@ -161,6 +170,7 @@ def _format_destination_diagnostics(ss: SyncStatus, strictness: Strictness) -> T
     dst_ep = ss.destination_endpoint_status
     if dst_ep is None:
         return Text("")
+    not_set_up = DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP
     if not dst_ep.volume_status.active:
         return _format_volume_issues(dst_ep.volume_status, strictness)
     diag = dst_ep.diagnostics
@@ -171,7 +181,11 @@ def _format_destination_diagnostics(ss: SyncStatus, strictness: Strictness) -> T
             check(
                 ok=diag.sentinel_exists,
                 label="sentinel",
-                fail_error=DestinationEndpointErrorKind.SENTINEL_NOT_FOUND,
+                fail_error=(
+                    not_set_up
+                    if not_set_up in dst_ep.errors
+                    else DestinationEndpointErrorKind.SENTINEL_NOT_FOUND
+                ),
                 strictness=strictness,
             ),
             # Without the sentinel the directory may not exist, and the status
@@ -205,6 +219,7 @@ def _destination_snapshot_items(
     strictness: Strictness,
 ) -> list[Text]:
     return [
+        *(_capture_items(diag, strictness) if diag.capture is not None else []),
         *(
             [
                 check(
@@ -229,7 +244,11 @@ def _destination_snapshot_items(
             if diag.staging is not None and diag.staging.is_subvolume is not None
             else []
         ),
-        *(_zfs_items(diag.zfs, strictness) if diag.zfs is not None else []),
+        *(
+            _zfs_items(diag.zfs, strictness, in_place=diag.capture is not None)
+            if diag.zfs is not None
+            else []
+        ),
         *(
             [
                 check(
@@ -263,12 +282,53 @@ def _destination_snapshot_items(
     ]
 
 
-def _zfs_items(zfs: ZfsDiagnostics, strictness: Strictness) -> list[Text]:
+def _capture_items(
+    diag: DestinationEndpointDiagnostics,
+    strictness: Strictness,
+) -> list[Text]:
+    """Format whether the source can be captured, once it is there."""
+    capture = diag.capture
+    if capture is None or not capture.exists:
+        return []
+    checks = [
+        (
+            capture.is_subvolume,
+            "source-subvolume",
+            DestinationEndpointErrorKind.FOLDER_NOT_BTRFS_SUBVOLUME,
+        ),
+        (
+            capture.owned if capture.is_subvolume is True else None,
+            "source-owned",
+            DestinationEndpointErrorKind.FOLDER_NOT_OWNED,
+        ),
+        (
+            not capture.other_filesystems,
+            "source-on-one-filesystem",
+            DestinationEndpointErrorKind.FOLDER_HOLDS_FILESYSTEMS,
+        ),
+    ]
+    return [
+        check(ok=ok, label=label, fail_error=error, strictness=strictness)
+        for ok, label, error in checks
+        if ok is not None
+    ]
+
+
+def _zfs_items(
+    zfs: ZfsDiagnostics,
+    strictness: Strictness,
+    *,
+    in_place: bool,
+) -> list[Text]:
     return [
         check(
             ok=zfs.is_dataset_root or zfs.snapdir == "disabled",
-            label="staging-dataset",
-            fail_error=DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET,
+            label="source-dataset" if in_place else "staging-dataset",
+            fail_error=(
+                DestinationEndpointErrorKind.FOLDER_NOT_ZFS_DATASET
+                if in_place
+                else DestinationEndpointErrorKind.STAGING_NOT_ZFS_DATASET
+            ),
             strictness=strictness,
         ),
         check(
@@ -497,12 +557,14 @@ def format_human_check(
     wrap_in_panel: bool = True,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     invocation: SuggestedCommands,
+    suggestions: Sequence[Suggestion] = (),
 ) -> RenderableType:
     """
     Format the human-readable check report.
 
     *invocation* carries the config path and endpoint flags so the ``troubleshoot``
-    suggestion can be copy-pasted as-is.
+    suggestion can be copy-pasted as-is. *suggestions* come last, as nothing is wrong
+    without them.
     """
     sections = Group(
         *build_check_sections(
@@ -514,6 +576,7 @@ def format_human_check(
             strictness=strictness,
         ),
         *_troubleshoot_hint(ssh_statuses, sync_statuses, invocation),
+        *format_suggestions(suggestions, invocation),
     )
     return (
         Panel(

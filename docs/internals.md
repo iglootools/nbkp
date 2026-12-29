@@ -161,6 +161,9 @@ directory, using `--link-dest` to hard-link unchanged files from the previous
 snapshot (saving disk space). On success, the `latest` symlink is updated. No
 special filesystem commands are needed for creation or pruning.
 
+**In-place snapshots** — The same engines capture a folder where it is, instead
+of a `staging/`: see [below](#in-place-snapshots).
+
 **Pruning** — When `max-snapshots` is set, `run` deletes the oldest snapshots
 beyond the limit after each sync. The `snapshots prune` command does the same on
 demand.
@@ -282,6 +285,148 @@ read/update `latest`, …), the path, and the underlying message.
   object: `kind` `operation-failed`, with `operation`, `path` and `message`.
 - **A sync that preflight failed** carries `kind` `inactive` or
   `preflight-errors`, with the `preflight_errors` codes, instead.
+
+#### In-place snapshots
+
+The folder that is captured stays as it is. Its snapshots go to another
+directory of the volume, with the layout of a destination without `staging/`:
+
+```text
+{volume}/
+  photos/                       the folder
+  .nbkp-snapshots/
+    photos/
+      .nbkp-src, .nbkp-dst
+      latest       → snapshots/<newest>
+      snapshots/
+```
+
+- **Loading the config adds a sync and an endpoint for each folder**
+  (`Config.with_in_place_snapshots`), and points the syncs that read the folder
+  to that endpoint. So the plan, the order, preflight, pruning and the generated
+  script see a sync like any other, whose only step is the snapshot.
+- **They are taken after a sync wrote the folder, not before.** The added sync
+  reads the folder, so it comes after the one that writes it. The version from
+  before is the snapshot of the run before. When the writing sync fails, no
+  snapshot is taken, and the syncs that read the folder are cancelled.
+- **`run --sync` takes those that go with the selected syncs:** of what they
+  write, and of what they read when no sync writes it. A folder that a sync left
+  out writes may be half written, so its last snapshot is read instead.
+- **On ZFS, `snapshots` links to the `.zfs/snapshot` of the folder,** with a
+  relative path, so that it holds wherever the pool is mounted. `snapdir` has to
+  be `hidden` only when a sync writes the folder.
+- **A whole volume holds its own snapshots.** Every sync leaves out `.nbkp-*`,
+  so they never reach a backup, and a sync that writes the volume does not
+  delete them. A reflink snapshot would clone them all again each time, so
+  `find` gives `cp` everything at the top of the volume but that folder and
+  [what macOS keeps there](#rsync-synchronization).
+- **Preflight refuses a folder that holds other filesystems**
+  (`FOLDER_HOLDS_FILESYSTEMS`). They are empty in a btrfs or ZFS snapshot, and
+  rsync would then delete them from the backup. `cp` cannot clone from another
+  filesystem: it fails on Linux, and on macOS copies all the data.
+  [How it finds them](#how-nbkp-finds-other-filesystems-in-a-folder).
+- **A missing place is an error, not an absent drive**
+  (`IN_PLACE_SNAPSHOTS_NOT_SET_UP`). A user who just added `in-place-snapshots`
+  would otherwise see their backups skipped without a word.
+
+#### Limits of in-place snapshots
+
+With any engine:
+
+- **They are not a backup.** They are on the drive of the folder and share its
+  data. A drive that fails, or a damaged block, takes both.
+- **The whole folder is captured,** also what `filters` leave out, since several
+  syncs with different ones can read one snapshot. For a home folder that you
+  back up only in part, do without, or make each folder you back up a sync
+  endpoint of its own.
+- **Deleting files frees no space** until the snapshots that hold them are
+  pruned.
+- **An on-demand snapshot is pruned like the others.** With `max-snapshots: 10`,
+  ten later ones remove it.
+- **An on-demand snapshot captures what is there.** In a folder whose last sync
+  failed halfway, that is half an update, and it becomes `latest`. `run` never
+  does this.
+- **A folder that holds another filesystem is refused,** such as a disk image
+  mounted in your home folder, even when `filters` leave it out. Set
+  `in-place-snapshots: false` for a folder like that.
+- **A database in use needs its own tool.** A snapshot of its files can be
+  damaged. A [`database` sync](features.md#sync-engines) reads the original.
+- **A failed snapshot cancels the syncs that read the folder.** They do not fall
+  back on the folder in use.
+- **A dry run takes no snapshot.** It previews the syncs from the last one, or
+  shows them as pending when there is none yet.
+- **A folder has one kind of snapshots.** With `snapshots`, it has a history
+  already, and gets no other.
+
+With `reflink`, on btrfs, XFS and APFS:
+
+- **They are not of one moment.** Files are cloned one after the other, so what
+  changes meanwhile can be half in the snapshot. That is still far shorter than
+  a backup.
+- **They can be written to.** What deletes or encrypts files in the directory of
+  the snapshots does so there too. btrfs and ZFS ones are read-only.
+- **Each file costs time and some space.** On an APFS SSD, 30,000 files took 4.5
+  seconds and about 230 bytes each.
+- **Every file has to be readable.** One that is not fails the snapshot. The
+  copies belong to the user nbkp runs as.
+- **What systems keep at the root of a volume is left out,** as most of it is
+  readable by nobody: see [the list](config-reference.md#system-files). This
+  does not depend on `system-filters`, as several syncs can read one snapshot.
+- **APFS works on the Mac that runs nbkp only,** not on a remote one.
+
+With `btrfs` and `zfs`:
+
+- **The folder has to be a subvolume or a dataset,** which an existing one may
+  first have to be [turned into](usage.md#prepare-a-btrfs-or-zfs-folder).
+- **ZFS has no permission for snapshots only.** `destroy`, which pruning needs,
+  covers the dataset itself too.
+
+On ext4, HFS+, FAT, exFAT and other filesystems, there are none. Hard links do
+not help: an edit in the folder would reach the snapshot too. Keep a full copy
+on the same volume instead: an rsync sync into a folder beside the first, with
+`engine: hard-link` in its `snapshots`.
+
+#### How nbkp finds other filesystems in a folder
+
+`OTHER_FILESYSTEMS_SCRIPT`, in `nbkp/fsprotocol.py`, prints what a snapshot of a
+folder would leave empty, one path per line. It is one `sh` script, so that it
+is the same over SSH, on Linux and on macOS. It takes three arguments:
+
+| Argument | Value |
+|---|---|
+| `$1` | The folder |
+| `$2` | `yes` to also print the folder itself when something is mounted right there. Only for a `reflink` snapshot of a folder that is not the whole volume: `cp` clones to the volume, so the folder has to be on that filesystem |
+| `$3` | `yes` to also print the btrfs subvolumes in the folder. Only for the `btrfs` engine, whose snapshots do not enter them. `cp` does |
+
+1. **Go to the folder, and read its real path** with `pwd -P`. The table of
+   mounts has no symlinks in its paths, so the two could not be compared
+   otherwise. A folder that cannot be entered fails the script.
+
+2. **List what is mounted, with `mount`,** the one command that Linux and macOS
+   both have. `sed` takes the path out of either form:
+
+   | System | A line of `mount` |
+   |---|---|
+   | Linux | `/dev/sdb1 on /mnt/data type ext4 (rw,relatime)` |
+   | macOS | `/dev/disk4s1 on /Volumes/photos (apfs, local, journaled)` |
+
+   The Linux form is tried first, and `-e t` skips the other once it matched:
+   the macOS one fits a Linux line too, and would take `type ext4` as part of
+   the path.
+
+3. **Keep the paths below the folder.** The comparison includes the `/`, so
+   `/data/photos-old` is not in `/data/photos`. ZFS mounts a snapshot under
+   `.zfs/snapshot/` when somebody reads it, and those are passed over.
+
+4. **For `btrfs`, look for subvolumes with `find`.** They need no mount, so
+   `mount` does not list them. The top directory of a subvolume always has inode
+   256, and `btrfs subvolume list` would need root.
+   - `-xdev` prints a subvolume but does not go into it, as each has a device
+     number of its own.
+   - `.nbkp-*` is passed over: a whole volume holds its own snapshots there,
+     each of them a subvolume.
+   - A directory that cannot be read is passed over in silence, so a subvolume
+     in it is missed.
 
 #### Why a sync ends with a flush
 
@@ -1293,6 +1438,9 @@ Checks include:
     is no, and the rsync command does not change. A script that `nbkp sh`
     generates asks the same when it runs. The option comes before
     `extra-options`, so that `--perms` there wins.
+- **In-place snapshot readiness** — The place for the snapshots, and what the
+  engine needs of the source: a subvolume of the user's for btrfs, a dataset for
+  ZFS, and [no other filesystem inside](#how-each-engine-works) for all
 - **`latest` symlink validity** — It must exist and point to `/dev/null` or to
   an existing snapshot of the endpoint, written `snapshots/<timestamp>` (see
   [The `latest` Symlink](#the-latest-symlink)).
@@ -1648,7 +1796,8 @@ It follows the same run structure as `nbkp run`:
      it skips that sync alone;
    - *broken*: missing snapshot tools, a wrong filesystem, a missing
      `user_subvol_rm_allowed`, staging not a subvolume, FAT/exFAT under hard
-     links, a missing or invalid `latest`, an unwritable directory;
+     links, a missing or invalid `latest`, an unwritable directory, or a source
+     whose snapshots are not set up or cannot be taken;
    - *pending*: a dry run whose source snapshot only an upstream sync would
      create;
    - *active* otherwise.
@@ -1680,11 +1829,12 @@ inside the command string sent over SSH.
 - **Snapshot names read back from the destination** are filtered to
   timestamp-shaped names before use.
 
-Only rsync syncs are supported yet (see [Command Syncs](#command-syncs)). What
-`sh` deliberately leaves out of `run` is listed, with the reasons, in the header
-of every generated script: mount management, endpoint re-selection, Rich and
-JSON output, Paramiko-only SSH options, stopping a remote-to-remote rsync when
-interrupted, and the orchestrator's own coreutils checks.
+Only rsync syncs, and the snapshots of their sources, are supported yet (see
+[Command Syncs](#command-syncs)). What `sh` deliberately leaves out of `run` is
+listed, with the reasons, in the header of every generated script: mount
+management, endpoint re-selection, Rich and JSON output, Paramiko-only SSH
+options, stopping a remote-to-remote rsync when interrupted, and the
+orchestrator's own coreutils checks.
 
 ### Outputs
 
@@ -1852,6 +2002,10 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
   keeps an import from deleting them. The options that could undo it, such as
   `--delete-excluded` or `--include`, are refused when the config is loaded.
+- **System files are left out** in the same way (`- .DS_Store`,
+  `- /.Trashes/**`, ...), the second kind when the endpoint is a whole volume.
+  Those already on the other side stay there, as rclone has no rule that only
+  hides a file.
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
@@ -2129,6 +2283,8 @@ does on their system.
 | `sh -c <script> sh <staging>` | Ask `zfs allow` whether the user lacks a permission on it (`ZFS_PERMISSIONS_MISSING_SCRIPT`) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
 | `stat -c %i <path>` | Check btrfs subvolume (inode == 256) |
+| `test -O <path>` | Check that a btrfs source belongs to the user, for snapshots of it |
+| `sh -c <script> sh <source> …` | List what is mounted in a source, with `mount`, and its btrfs subvolumes, with `find` (`OTHER_FILESYSTEMS_SCRIPT`) |
 | `btrfs property get <snapshot> ro` | Check that the snapshot `latest` points to is still read-only |
 | `findmnt -T <path> -n -o OPTIONS` | Check btrfs mount options (e.g. `user_subvol_rm_allowed`) |
 | `readlink <path>` | Read `latest` symlink target |
@@ -2152,6 +2308,8 @@ does on their system.
 |---|---|
 | `rsync -a --delete --delete-excluded --partial-dir=.rsync-partial --safe-links ...` | Data sync with default flags |
 | `--filter=H .nbkp-*` / `--filter=P .nbkp-*` | Hide/protect sentinel files during transfer; always emitted, even with `default-options-override` |
+| `--filter=H /.Trashes/` / `--filter=P /.Trashes/`, ... | The same for the [system files](config-reference.md#system-files) at the root of a volume, when the source or the destination is a whole volume |
+| `--filter=H .DS_Store`, ... | Hide those that are anywhere. They are not protected: rsync could then not delete a directory that holds one |
 | `--compress`, `--checksum` | Optional per-sync flags |
 | `--link-dest=<prev-snapshot>` | Hard-link snapshots: reference previous snapshot for deduplication |
 | `-e ssh ...` | SSH transport for remote syncs |
@@ -2228,7 +2386,11 @@ minutes
 | `mkdir <snapshots/timestamp>` | Create snapshot directory (fails if it already exists) |
 | `cp -a --reflink=always <staging>/. <snapshots/timestamp>/` | Clone the files of `staging/` into it |
 | `/bin/cp -cpR <staging>/. <snapshots/timestamp>/` | The same on a local macOS volume. The full path keeps a GNU `cp` in the `PATH` out of the way |
+| `find <source>/. -mindepth 1 -maxdepth 1 ! -name … -exec sh -c … {} +` | Run the same `cp` on all but nbkp's own folder and macOS's, for a source that is a whole volume |
 | `rm -rf <snapshot>` | Delete snapshot directory (remote only; local uses Python `shutil.rmtree`) |
+
+For the snapshot of a source, `<staging>` in the commands of these three engines
+is the source itself.
 
 ### Hard-link snapshot operations
 

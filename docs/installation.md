@@ -20,7 +20,8 @@ first config and run it.
   see below)
 - rsync 3.1+ (macOS ships with openrsync which is not supported — install GNU
   rsync via `brew install rsync`)
-- `btrfs-progs` (only if using btrfs snapshots)
+- `btrfs-progs` (only if using btrfs snapshots), on the host of the volume that
+  has them, as for the next two
 - `zfsutils-linux` or your distribution's equivalent (only if using ZFS
   snapshots). On Debian, `zfs` is in `/usr/sbin`, which only root has in its
   `PATH`: `sudo ln -s /usr/sbin/zfs /usr/local/bin/zfs`

@@ -11,6 +11,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.slugs import SLUG_RULE, SshEndpointSlug, VolumeSlug
 
 _PIM = (
@@ -551,6 +552,13 @@ class LocalVolume(ConfigModel):
             " When set, nbkp manages the volume's mount lifecycle."
         ),
     )
+    in_place_snapshots: VolumeInPlaceSnapshotsConfig | None = Field(
+        default=None,
+        description=(
+            "Snapshots to take of each folder of this volume that a sync endpoint names"
+            " and that has no `snapshots`, kept on the volume itself"
+        ),
+    )
 
     @field_validator("path", mode="before")
     @classmethod
@@ -616,6 +624,13 @@ class RemoteVolume(ConfigModel):
         description=(
             "Mount management config."
             " When set, nbkp manages the volume's mount lifecycle."
+        ),
+    )
+    in_place_snapshots: VolumeInPlaceSnapshotsConfig | None = Field(
+        default=None,
+        description=(
+            "Snapshots to take of each folder of this volume that a sync endpoint names"
+            " and that has no `snapshots`, kept on the volume itself"
         ),
     )
 

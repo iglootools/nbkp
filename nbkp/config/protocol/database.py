@@ -58,6 +58,17 @@ class DatabaseSyncConfig(ServiceSyncConfig):
     def service_types(self) -> tuple[str, ...]:
         return ("postgresql", "mysql", "mariadb")
 
+    @property
+    @override
+    def reads_in_place_snapshots(self) -> bool:
+        """
+        Return ``False``: SQLite's own tool reads a database that is in use safely.
+
+        A clone of its files is not taken at one instant, so what it holds may not be a
+        whole database. And SQLite cannot open every database in a read-only snapshot.
+        """
+        return False
+
     @model_validator(mode="after")
     def validate_databases(self) -> DatabaseSyncConfig:
         """Check that the sync says what to dump, and each dump stays in its place."""

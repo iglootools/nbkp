@@ -2,6 +2,7 @@
 
 import enum
 import os
+import posixpath
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -9,17 +10,23 @@ from typing import Protocol
 
 from nbkp.config import (
     Config,
+    InPlaceSnapshotsEndpoint,
     LocalVolume,
     RemoteVolume,
     SyncConfig,
     SyncEndpoint,
     Volume,
+    every_preset,
     resolve_endpoint_path,
+    system_files_at_root,
 )
 from nbkp.fsprotocol import (
     DEVNULL_TARGET,
     LATEST_LINK,
+    OTHER_FILESYSTEMS_SCRIPT,
     SNAPSHOTS_DIR,
+    STAGING_DIR,
+    ZFS_SNAPSHOTS_SUBDIR,
     Snapshot,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -63,7 +70,8 @@ class NoDestinationError(ValueError):
     """A snapshot operation on a sync that writes to no endpoint: a bug."""
 
 
-def _destination(sync: SyncConfig, config: Config) -> SyncEndpoint:
+def destination_of(sync: SyncConfig, config: Config) -> SyncEndpoint:
+    """Return the endpoint that *sync* writes to, which it must have."""
     match config.destination_endpoint(sync):
         case SyncEndpoint() as endpoint:
             return endpoint
@@ -73,18 +81,83 @@ def _destination(sync: SyncConfig, config: Config) -> SyncEndpoint:
 
 def resolve_dest_path(sync: SyncConfig, config: Config) -> str:
     """Return the absolute path of *sync*'s destination endpoint on its volume."""
-    dst = _destination(sync, config)
+    dst = destination_of(sync, config)
     return resolve_endpoint_path(config.volumes[dst.volume], dst.subdir)
 
 
 def destination_volume(sync: SyncConfig, config: Config) -> Volume:
     """Return the volume that holds *sync*'s destination."""
-    return config.volumes[_destination(sync, config).volume]
+    return config.volumes[destination_of(sync, config).volume]
 
 
 def snapshots_dir(sync: SyncConfig, config: Config) -> str:
     """Return the path of the ``snapshots/`` directory under *sync*'s destination."""
     return f"{resolve_dest_path(sync, config)}/{SNAPSHOTS_DIR}"
+
+
+def captured_subdir(endpoint: SyncEndpoint) -> str | None:
+    """
+    Return the directory that a snapshot in *endpoint* captures, below its volume.
+
+    ``staging/`` for a backup, which the sync just filled, and the source itself for the
+    in-place snapshots: ``None`` when that is the whole volume.
+    """
+    match endpoint:
+        case InPlaceSnapshotsEndpoint():
+            return endpoint.captures
+        case _:
+            return posixpath.join(endpoint.subdir or "", STAGING_DIR)
+
+
+def content_path(sync: SyncConfig, config: Config) -> str:
+    """Return the path of the directory that a snapshot of *sync* captures."""
+    return resolve_endpoint_path(
+        destination_volume(sync, config),
+        captured_subdir(destination_of(sync, config)),
+    )
+
+
+def names_left_out(endpoint: SyncEndpoint) -> tuple[str, ...]:
+    """
+    Return what a copy of the directory *endpoint* captures leaves out, at its top.
+
+    A source that is a whole volume holds its own snapshots, and what operating systems
+    keep there, most of which nobody can read. One such file would fail the copy, so
+    this does not depend on the ``system-filters`` of the syncs that read it.
+    """
+    match endpoint:
+        case InPlaceSnapshotsEndpoint(captures=None, subdir=str() as subdir):
+            return (
+                subdir.split("/", 1)[0],
+                *(n.rstrip("/") for n in system_files_at_root(every_preset())),
+            )
+        case _:
+            return ()
+
+
+def build_other_filesystems_args(
+    endpoint: InPlaceSnapshotsEndpoint,
+    captured: str,
+) -> list[str]:
+    """
+    Return the command that prints what a snapshot of *captured* would leave empty.
+
+    *captured* is the path of the source that *endpoint* holds the snapshots of. It must
+    not be on another filesystem itself for a clone, which has to stay on that of its
+    volume. The subvolumes in it count for a btrfs snapshot, which does not enter them.
+    """
+    with_itself = endpoint.snapshot_mode == "reflink" and endpoint.captures is not None
+    with_subvolumes = endpoint.snapshot_mode == "btrfs"
+    flags = ["yes" if flag else "no" for flag in (with_itself, with_subvolumes)]
+    return ["sh", "-c", OTHER_FILESYSTEMS_SCRIPT, "sh", captured, *flags]
+
+
+def zfs_snapshots_target(endpoint: SyncEndpoint) -> str:
+    """Return what ``snapshots`` links to in *endpoint*, where ZFS shows them."""
+    return posixpath.relpath(
+        posixpath.join("/", captured_subdir(endpoint) or "", ZFS_SNAPSHOTS_SUBDIR),
+        posixpath.join("/", endpoint.subdir or ""),
+    )
 
 
 def ensure_after_latest(
@@ -315,7 +388,7 @@ def update_latest_symlink(
 
 
 class CreateSnapshotFn(Protocol):
-    """How a backend snapshots ``staging/``, run through *run*."""
+    """How a backend snapshots what a sync captures, run through *run*."""
 
     def __call__(
         self,
@@ -328,7 +401,7 @@ class CreateSnapshotFn(Protocol):
         run: VolumeCommandRunner = ...,
     ) -> str:
         """
-        Snapshot ``staging/`` into ``snapshots/``, and return the snapshot's path.
+        Snapshot :func:`content_path` into ``snapshots/``, and return its path.
 
         *now* names the snapshot and *platform* (``sys.platform``) decides the
         macOS-safe name form. Raises :class:`SnapshotOperationError` when the snapshot

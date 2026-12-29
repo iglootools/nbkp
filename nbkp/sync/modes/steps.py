@@ -22,6 +22,7 @@ from nbkp.snapshotengine.common import (
 from nbkp.snapshotengine.engines import engine_of
 from nbkp.snapshotengine.errors import SnapshotOperationError, SnapshotPruneError
 from nbkp.sync.modes.common import (
+    NOTHING_TO_TRANSFER,
     RunContext,
     Transfer,
     failed_after_transfer,
@@ -119,7 +120,7 @@ class SyncSteps(Protocol):
         ctx: RunContext,
     ) -> str | None:
         """
-        Snapshot ``staging/``, and return its path; ``None`` when previewed.
+        Snapshot what the sync captures, and return its path; ``None`` when previewed.
 
         Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
         snapshot would not come after *plan*'s ``latest``, or cannot be taken.
@@ -371,7 +372,8 @@ def carry_out_plan(
 
     The first step that fails ends the sync with its failed result.
     """
-    progress = _Progress()
+    transfers = any(step.kind is SyncStepKind.TRANSFER for step in plan.steps)
+    progress = _Progress(transfer=None if transfers else NOTHING_TO_TRANSFER)
     # A loop rather than a fold: the first failed step ends the sync.
     for step in plan.steps:
         match _carry_out_step(

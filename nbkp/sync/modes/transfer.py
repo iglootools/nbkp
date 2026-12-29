@@ -9,6 +9,7 @@ from nbkp.config import (
     DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
+    InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
@@ -17,7 +18,13 @@ from nbkp.credentials import CredentialError
 from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.remote.errors import ssh_connection_errors
 from nbkp.remote.probes import VolumeReadError, check_endpoint_sentinel
-from nbkp.sync.modes.common import RunContext, Transfer, process_output, rsync_step
+from nbkp.sync.modes.common import (
+    NOTHING_TO_TRANSFER,
+    RunContext,
+    Transfer,
+    process_output,
+    rsync_step,
+)
 from nbkp.sync.results import (
     SyncFailureKind,
     SyncResult,
@@ -48,6 +55,8 @@ def transfer_step(
     its directories from the sync's endpoints.
     """
     match sync:
+        case InPlaceSnapshotSyncConfig():
+            return NOTHING_TO_TRANSFER
         case RsyncSyncConfig():
             return rsync_step(
                 sync,

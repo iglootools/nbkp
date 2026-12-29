@@ -3,6 +3,7 @@
 from nbkp.preflight.output.check import format_human_check
 from nbkp.preflight.output.messages import format_problem, format_problems
 from nbkp.preflight.output.remediation import TroubleshootContext
+from nbkp.preflight.output.suggestions import suggestions_json
 from nbkp.preflight.output.troubleshoot import (
     format_human_troubleshoot,
     troubleshoot_json,
@@ -14,5 +15,6 @@ __all__ = [
     "format_human_troubleshoot",
     "format_problem",
     "format_problems",
+    "suggestions_json",
     "troubleshoot_json",
 ]

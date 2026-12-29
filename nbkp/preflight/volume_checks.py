@@ -439,6 +439,7 @@ def check_volume_capabilities(
         hardlink_supported=hardlink_supported,
         reflink_supported=probe_reflink_support(volume, fs_type, resolved, run=run),
         btrfs_user_subvol_rm=btrfs_user_subvol_rm,
+        filesystem_type=fs_type,
         mount=mount_caps,
     )
 

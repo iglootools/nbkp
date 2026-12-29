@@ -9,6 +9,7 @@ from nbkp.config import (
     DatabaseSyncConfig,
     GithubSyncConfig,
     GitSyncConfig,
+    InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
@@ -45,6 +46,9 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
             return database.required_programs(sync, config)
         case RsyncSyncConfig():
             return ()
+        case InPlaceSnapshotSyncConfig():
+            # What its engine runs is a need of the endpoint that has the snapshots.
+            return ("find", "mount")
 
 
 def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
@@ -59,7 +63,12 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
             return {"git": MINIMUM_GIT_VERSION}
         case RcloneSyncConfig():
             return {rclone.PROGRAM: rclone.MINIMUM_VERSION}
-        case CommandSyncConfig() | DatabaseSyncConfig() | RsyncSyncConfig():
+        case (
+            CommandSyncConfig()
+            | DatabaseSyncConfig()
+            | RsyncSyncConfig()
+            | InPlaceSnapshotSyncConfig()
+        ):
             return dict[str, Version]()
 
 
@@ -79,7 +88,7 @@ def has_service_check(sync: SyncConfig) -> bool:
             return True
         case DatabaseSyncConfig():
             return sync.service is not None
-        case RsyncSyncConfig():
+        case RsyncSyncConfig() | InPlaceSnapshotSyncConfig():
             return False
 
 
@@ -132,5 +141,5 @@ def check_service(
                 credential_fn=credential_fn,
                 run=run,
             )
-        case RsyncSyncConfig():
+        case RsyncSyncConfig() | InPlaceSnapshotSyncConfig():
             return SERVICE_READY

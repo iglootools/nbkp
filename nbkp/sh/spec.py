@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from nbkp.config import (
     Config,
+    InPlaceSnapshotSyncConfig,
     LocalVolume,
     RemoteVolume,
     RsyncSyncConfig,
@@ -12,8 +13,9 @@ from nbkp.config import (
     VolumeSlug,
     join_subdir,
 )
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, STAGING_DIR
+from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.snapshotengine.common import captured_subdir
 
 
 @dataclass(frozen=True)
@@ -26,7 +28,7 @@ class SyncSpec:
     """
 
     slug: SyncSlug
-    sync: RsyncSyncConfig
+    sync: RsyncSyncConfig | InPlaceSnapshotSyncConfig
     config: Config
     src_ep: SyncEndpoint
     dst_ep: SyncEndpoint
@@ -46,9 +48,9 @@ class SyncSpec:
         return f"{self.dst_path}/{SNAPSHOTS_DIR}"
 
     @property
-    def staging_dir(self) -> str:
-        """Return the destination's staging directory, where rsync writes."""
-        return f"{self.dst_path}/{STAGING_DIR}"
+    def captured_dir(self) -> str:
+        """Return what a snapshot captures: ``staging/``, or the source itself."""
+        return join_subdir(self.dst_vol_path, captured_subdir(self.dst_ep))
 
     @property
     def dst_latest(self) -> str:
@@ -62,7 +64,7 @@ class SyncSpec:
 
 
 def build_sync_spec(
-    sync: RsyncSyncConfig,
+    sync: RsyncSyncConfig | InPlaceSnapshotSyncConfig,
     config: Config,
     vol_paths: dict[VolumeSlug, str],
     resolved_endpoints: ResolvedEndpoints,
@@ -73,8 +75,8 @@ def build_sync_spec(
 
     *vol_paths* maps each volume slug to the path baked into the script for it.
     """
-    src_ep = config.source_endpoint(sync)
-    dst_ep = config.destination_endpoint(sync)
+    src_ep = config.sync_endpoints[sync.source]
+    dst_ep = config.sync_endpoints[sync.destination]
     return SyncSpec(
         slug=sync.slug,
         sync=sync,

@@ -40,8 +40,8 @@ class TroubleshootIssue:
     severity: Severity
     ssh_status: SshEndpointStatus | None = None
     dst_status: DestinationEndpointStatus | None = None
-    """The destination endpoint a warning is about, whose diagnostics its
-    fix names."""
+    """The destination endpoint the issue is about, whose diagnostics its fix
+    names."""
     vol_status: VolumeStatus | None = None
     sync: SyncConfig | None = None
     """A sync using the endpoint (endpoint layers) or the sync itself."""
