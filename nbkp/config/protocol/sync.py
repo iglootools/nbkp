@@ -2,10 +2,11 @@
 
 import re
 from collections.abc import Mapping
+from itertools import zip_longest
 from pathlib import Path
 from typing import Annotated, Any, Literal, override
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
@@ -20,6 +21,39 @@ from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 
 VanishedFiles = Literal["fail", "warn"]
 """What a sync does when files vanish from its source while rsync transfers it."""
+
+
+# The rule that empties the list of filters, short and long.
+_CLEARING_RULE = re.compile(r"\s*(?:!|clear\b)")
+
+# An option that adds a filter, with its value unless that is the next argument.
+_FILTER_OPTION = re.compile(r"(?:--filter|-f)(?:=?(?P<rule>.+))?")
+_PATTERN_OPTION = re.compile(r"--(?:exclude|include)(?:=(?P<pattern>.*))?")
+
+
+def _refuse_clearing(rule: str) -> str:
+    """
+    Return *rule*, unless it clears the filters before it.
+
+    Those are nbkp's own: without them, ``--delete`` removes the sentinels of the
+    destination.
+    """
+    if _CLEARING_RULE.match(rule):
+        raise config_error(ConfigValidationErrorKind.CLEARING_FILTER, got=rule)
+    return rule
+
+
+def _refuse_clearing_options(options: list[str]) -> list[str]:
+    """Return *options*, unless one adds a filter that clears those before it."""
+    for option, following in zip_longest(options, options[1:], fillvalue=""):
+        if match := _FILTER_OPTION.fullmatch(option):
+            _refuse_clearing(match["rule"] or following)
+        # There, only a lone "!" is a rule. Anything else is a pattern.
+        elif match := _PATTERN_OPTION.fullmatch(option):
+            pattern = following if match["pattern"] is None else match["pattern"]
+            if pattern == "!":
+                _refuse_clearing(pattern)
+    return options
 
 
 class RsyncOptions(ConfigModel):
@@ -39,7 +73,10 @@ class RsyncOptions(ConfigModel):
             " (`--filter=H .nbkp-*`, `--filter=P .nbkp-*`) are always kept"
         ),
     )
-    extra_options: list[str] = Field(
+    extra_options: Annotated[
+        list[str],
+        AfterValidator(_refuse_clearing_options),
+    ] = Field(
         default_factory=list,
         description="Additional flags appended after defaults",
     )
@@ -95,7 +132,7 @@ def _filter_rules(item: object) -> list[str]:
     """
     match item:
         case str():
-            return [item]
+            return [_refuse_clearing(item)]
         case _ if is_raw_mapping(item) and len(item) != 1:
             # Mapping patterns ignore extra keys, so without this guard
             # ``{include: a, exclude: b}`` would keep the include and drop

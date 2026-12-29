@@ -680,6 +680,45 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
             )
 
 
+type _FilterErrorKind = Literal[
+    ConfigValidationErrorKind.INVALID_FILTER,
+    ConfigValidationErrorKind.CLEARING_FILTER,
+    ConfigValidationErrorKind.FILTERS_NOT_A_LIST,
+    ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION,
+]
+
+
+def _filter_problem(kind: _FilterErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule on the filters of an rsync sync."""
+    match kind:
+        case ConfigValidationErrorKind.INVALID_FILTER:
+            return (
+                "Filter must be a string or a dict with exactly one"
+                f" 'include'/'exclude'/'merge'/'dir-merge' key, got: {ctx['got']}"
+            )
+        case ConfigValidationErrorKind.CLEARING_FILTER:
+            return (
+                f"{ctx['got']!r} clears every filter before it, also those that keep"
+                " rsync from deleting the .nbkp-* files. Without these, later syncs"
+                " would be skipped. Remove it, and the filters it was meant to clear"
+            )
+        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST if ctx["shape"] == "mapping":
+            return (
+                "filters must be a list, not a mapping. Add '- ' before each"
+                f" filter rule. Got: {ctx['got']}"
+            )
+        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST:
+            return (
+                "filters must be a list, not a single string. Write it as"
+                f" a one-item list: filters: [{ctx['got']}]"
+            )
+        case ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION:
+            return (
+                f"Unknown dir-merge option(s): {', '.join(ctx['unknown'])}."
+                f" Allowed: {', '.join(ctx['allowed'])}"
+            )
+
+
 def format_validation_problem(
     kind: ConfigValidationErrorKind,
     ctx: Mapping[str, Any],
@@ -816,26 +855,13 @@ def format_validation_problem(
             | ConfigValidationErrorKind.SAME_IMAGE_VOLUME
         ):
             return _format_mount_problem(kind, ctx)
-        case ConfigValidationErrorKind.INVALID_FILTER:
-            return (
-                "Filter must be a string or a dict with exactly one"
-                f" 'include'/'exclude'/'merge'/'dir-merge' key, got: {ctx['got']}"
-            )
-        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST if ctx["shape"] == "mapping":
-            return (
-                "filters must be a list, not a mapping. Add '- ' before each"
-                f" filter rule. Got: {ctx['got']}"
-            )
-        case ConfigValidationErrorKind.FILTERS_NOT_A_LIST:
-            return (
-                "filters must be a list, not a single string. Write it as"
-                f" a one-item list: filters: [{ctx['got']}]"
-            )
-        case ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION:
-            return (
-                f"Unknown dir-merge option(s): {', '.join(ctx['unknown'])}."
-                f" Allowed: {', '.join(ctx['allowed'])}"
-            )
+        case (
+            ConfigValidationErrorKind.INVALID_FILTER
+            | ConfigValidationErrorKind.CLEARING_FILTER
+            | ConfigValidationErrorKind.FILTERS_NOT_A_LIST
+            | ConfigValidationErrorKind.UNKNOWN_DIR_MERGE_OPTION
+        ):
+            return _filter_problem(kind, ctx)
 
 
 def _format_validation_error(err: ErrorDetails) -> str:
