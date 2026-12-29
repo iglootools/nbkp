@@ -14,6 +14,13 @@
     <string>-c</string>
     <string>exec /usr/bin/python3 "$HOME/.local/bin/on-demand-server.py" 4444 600 /Applications/MEGAcmd.app/Contents/MacOS/mega-cmd &gt;&gt; "$HOME/Library/Logs/megacmd-on-demand.log" 2&gt;&amp;1</string>
   </array>
+  <!-- launchd allows 256 open files by default. MEGAcmd uses about 140 with nothing to do,
+       and several more for each upload: at the limit, uploads stall. -->
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>4096</integer>
+  </dict>
   <key>inetdCompatibility</key>
   <dict>
     <key>Wait</key>
