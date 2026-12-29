@@ -318,6 +318,12 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
   `test_chaos.py` then causes it on every layout that the test runtime can have.
   An unusual layout is not a fault: it is valid, and has to work. It goes in
   `nbkp/chaos/layouts.py`.
+- **To check the page of `ordering graph -o html`** after a change to
+  `nbkp/ordering/page/`, make it from `docs/config-examples/backup-graph` and
+  open it in a browser. The tests check the data in it, not `graph.js`. Try a
+  long config too, both themes, a replay to its end, each export, and two
+  volumes that copy to each other. Then watch the video of `-o mp4 -f`, whose
+  tests have a program in place of the browser.
 - **To check the output's formatting**, run `uv run --no-sync nbkp demo output`.
 - **To run the main scenarios in one go**, run `mise run demo-record`. It goes
   through the same udisks and polkit setup as production.

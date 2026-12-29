@@ -31,6 +31,7 @@ graph, see [Architecture](./architecture.md).
   - [How the SSH key is chosen](#how-the-ssh-key-is-chosen)
   - [Retries](#retries)
   - [How nbkp names a drive](#how-nbkp-names-a-drive)
+  - [The Page of the Backup Graph](#the-page-of-the-backup-graph)
 - [External Commands Reference](#external-commands-reference)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
@@ -2335,6 +2336,39 @@ udevadm info --query=symlink --name=/dev/sda   # the names of a disk
 
 - **Two SSH endpoints with the same disks are shown as one host,** as the names
   hold serial numbers.
+
+### The Page of the Backup Graph
+
+`ordering graph -o html` puts the three files of
+[nbkp/ordering/page/](../nbkp/ordering/page) and the output of `-o json` into
+one page. Python only does that: `graph.js` places and draws everything.
+
+- **No library, and no build step.** A page that loads one from a network does
+  not work offline and tells a server that it was opened. One of the usual
+  libraries inside the page would be many times its size, and nbkp would have to
+  keep it up to date.
+- **No text of the config can become code.** It is in the page as JSON, whose
+  `<` are escaped so that none ends the `<script>` around it, and `graph.js`
+  only sets it as text. The page also has a Content Security Policy that blocks
+  every request.
+- **The page records its own video,** in real time, by drawing each moment of
+  the replay into a canvas that the browser encodes. `-o mp4`
+  ([video.py](../nbkp/ordering/video.py)) opens the page in a browser without a
+  window and asks it for that video. The commands go through a pipe
+  (`--remote-debugging-pipe`): no port is open, and no library is needed. The
+  page and the browser's profile are in a temporary directory that only the user
+  can read, removed at the end.
+- **A folder and its in-place snapshots are one row,** although they are two
+  [endpoints](#runtime-behavior) with a sync between them. Drawn apart, the way
+  of the data would end at the folder and start again at the snapshots.
+- **Columns** come from the longest way to a card, so data goes from left to
+  right. Two volumes can copy to each other: that loop is cut where it closes,
+  and its link goes back.
+- **The order in a column** comes from moving each card, row and passing link
+  towards the average height of its neighbours, forty times over. It avoids most
+  crossings, not all.
+- **The lengths in a replay are for the eye.** nbkp keeps no history of runs, so
+  the page cannot know them.
 
 ## External Commands Reference
 

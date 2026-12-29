@@ -1,6 +1,10 @@
-"""Rendering the sync dependency graph as a tree, mermaid text, ASCII art or JSON."""
+"""Rendering the sync dependency graph as a tree, mermaid, ASCII art, JSON or HTML."""
 
+import json
 from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import TypedDict
 
 from rich.console import Group, RenderableType
 from rich.text import Text
@@ -9,8 +13,28 @@ from rich.tree import Tree
 # Only `ordering graph -o mermaid-ascii` and `demo output` draw ASCII art.
 lazy from mermaid_ascii import parse_mermaid, render_ascii
 
-from nbkp.config import Config, SyncConfig, SyncEndpoint, SyncSlug
-from nbkp.ordering.graph import build_adjacency, destination_node, source_node
+from nbkp.config import (
+    ApfsMountConfig,
+    Config,
+    DiskImageMountConfig,
+    MountConfig,
+    RemoteVolume,
+    ServiceSlug,
+    ServiceSyncConfig,
+    SyncConfig,
+    SyncEndpoint,
+    SyncSlug,
+    UdisksMountConfig,
+    VeraCryptMountConfig,
+    Volume,
+)
+from nbkp.ordering.graph import (
+    build_adjacency,
+    destination_node,
+    sort_syncs,
+    source_node,
+)
+from nbkp.ordering.video import RecordingError, RecordingProblem
 from nbkp.policy import Severity
 from nbkp.theme import severity_icon
 
@@ -155,34 +179,152 @@ def format_mermaid_graph(config: Config) -> Text:
     return Text(build_mermaid_graph(config))
 
 
-def build_graph_json(config: Config) -> dict[str, list[dict[str, object]]]:
+class GraphJson(TypedDict):
+    """What ``ordering graph --output json`` prints."""
+
+    volumes: list[dict[str, object]]
+    services: list[dict[str, object]]
+    nodes: list[dict[str, object]]
+    edges: list[dict[str, object]]  # noqa: DC06 -- read by page/graph.js
+    run_order: list[SyncSlug]  # noqa: DC06 -- read by page/graph.js
+
+
+def build_graph_json(config: Config) -> GraphJson:
     """
     Return the sync graph as JSON-ready data for ``--output json``.
 
     ``nodes`` holds each sync endpoint a sync uses, sorted by slug; ``edges``
     holds each sync, from its source to its destination endpoint, either of which is
-    ``None`` for a sync that has only one.
+    ``None`` for a sync that has only one. ``volumes`` and ``services`` hold what those
+    refer to, and ``run_order`` the syncs in the order a run takes them.
     """
-    ep_slugs = {slug for sync in config.syncs.values() for slug in sync.endpoint_slugs}
+    nodes = [
+        config.sync_endpoints[slug]
+        for slug in sorted(
+            {slug for sync in config.syncs.values() for slug in sync.endpoint_slugs},
+        )
+        if slug in config.sync_endpoints
+    ]
+    syncs = config.syncs.values()
+    volume_slugs = {ep.volume for ep in nodes}
+    service_slugs = {_service_slug(sync) for sync in syncs}
 
     return {
+        "volumes": [
+            _volume_json(volume)
+            for slug, volume in config.volumes.items()
+            if slug in volume_slugs
+        ],
+        "services": [
+            {"slug": slug, "type": service.type}
+            for slug, service in config.services.items()
+            if slug in service_slugs
+        ],
         "nodes": [
             {
-                "slug": slug,
+                "slug": ep.slug,
                 "volume": ep.volume,
                 "subdir": ep.subdir,
                 "snapshot_mode": ep.snapshot_mode,
+                "max_snapshots": ep.max_snapshots,
             }
-            for slug in sorted(ep_slugs)
-            if (ep := config.sync_endpoints.get(slug)) is not None
+            for ep in nodes
         ],
         "edges": [
             {
                 "sync": sync.slug,
+                "type": sync.type,
                 "source": sync.source,
                 "destination": sync.destination,
+                "service": _service_slug(sync),
                 "enabled": sync.enabled,
             }
-            for sync in config.syncs.values()
+            for sync in syncs
         ],
+        "run_order": sort_syncs(config.syncs),
     }
+
+
+def _service_slug(sync: SyncConfig) -> ServiceSlug | None:
+    return sync.service if isinstance(sync, ServiceSyncConfig) else None
+
+
+def _is_encrypted(mount: MountConfig | None) -> bool:
+    match mount:
+        case None:
+            return False
+        case UdisksMountConfig():
+            return mount.encryption is not None
+        case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
+            return mount.passphrase_id is not None
+
+
+def _volume_json(volume: Volume) -> dict[str, object]:
+    return {
+        "slug": volume.slug,
+        "ssh_endpoint": (
+            volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
+        ),
+        "mount_engine": volume.mount.engine if volume.mount is not None else None,
+        "encrypted": _is_encrypted(volume.mount),
+    }
+
+
+def render_html_graph(config: Config) -> str:
+    """
+    Return the sync graph as one HTML page that needs no other file, and no network.
+
+    The page draws it from the data of :func:`build_graph_json`, which it holds.
+    """
+    page = files("nbkp.ordering") / "page"
+
+    def read(name: str) -> str:
+        return (page / name).read_text(encoding="utf-8")
+
+    # The data comes last: a slug or a path in it is never taken for a placeholder.
+    return (
+        read("graph.html")
+        .replace("/* graph.css */", read("graph.css"))
+        .replace("/* graph.js */", read("graph.js"))
+        .replace("{graph.json}", _json_for_html(build_graph_json(config)))
+    )
+
+
+VIDEO_NEEDS_FILE = (
+    "Error: a video is no text to print. Say where to write it:"
+    " nbkp ordering graph -o mp4 -f backup-graph.mp4"
+)
+
+
+def format_no_directory(file: Path) -> str:
+    """Return the error for a *file* to write in a directory that does not exist."""
+    return f"Error: cannot write {file}: there is no directory {file.parent}."
+
+
+def format_graph_write_failed(file: Path, error: OSError) -> str:
+    """Return the error for a graph that could not be written to *file*."""
+    return f"Error: cannot write {file}: {error.strerror or error}."
+
+
+def format_recording_error(e: RecordingError) -> Text:
+    """Return why the run could not be recorded, and what to do about it."""
+    match e.problem:
+        case RecordingProblem.NO_BROWSER:
+            message = (
+                "a video takes Chrome, Edge, Brave or Chromium, and none was found."
+                " With another browser, make the page with -o html and press Video"
+            )
+        case RecordingProblem.BROWSER_STOPPED:
+            message = "the browser stopped, or did not answer in time"
+        case RecordingProblem.NOTHING_TO_PLAY:
+            message = "no sync is enabled, so there is nothing to play"
+        case RecordingProblem.NO_MP4:
+            message = "this browser cannot write MP4: install Chrome"
+        case RecordingProblem.PAGE_FAILED:
+            message = "the page could not record the run"
+    return Text(f"Error: {message}{f' ({e.detail})' if e.detail else ''}.")
+
+
+def _json_for_html(data: object) -> str:
+    """Return *data* as JSON in which no text can end the ``<script>`` around it."""
+    return json.dumps(data).replace("<", "\\u003c")

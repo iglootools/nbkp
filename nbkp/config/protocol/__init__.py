@@ -51,6 +51,7 @@ from nbkp.config.protocol.sync import (
     SyncConfig,
     sync_predecessors,
 )
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import (
     InPlaceSnapshotEngine,
     InPlaceSnapshotsConfig,
@@ -139,6 +140,7 @@ __all__ = [
     "RsyncSyncConfig",
     "SecretFallback",
     "ServiceSlug",
+    "ServiceSyncConfig",
     "SnapshotEngine",
     "SnapshotMode",
     "SnapshotsConfig",
