@@ -49,13 +49,20 @@ _PASSPHRASE = "a passphrase, with spaces"
 
 
 def _run(*cmd: str, passphrase: str = _PASSPHRASE) -> str:
-    return subprocess.run(
+    completed = subprocess.run(
         cmd,
         input=passphrase,
         capture_output=True,
         text=True,
-        check=True,
-    ).stdout
+        check=False,
+    )
+    try:
+        completed.check_returncode()
+    except subprocess.CalledProcessError as error:
+        # Python's message leaves out what the command said.
+        error.add_note(f"stdout: {completed.stdout}\nstderr: {completed.stderr}")
+        raise
+    return completed.stdout
 
 
 def _attached_disks(image: Path) -> list[str]:
