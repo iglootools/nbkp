@@ -348,7 +348,8 @@ folder. Few would write that.
 
 - **`reflink` snapshots are not of one moment,** so on a Mac and on XFS the
   protection is weaker than on btrfs and ZFS. The documents and the suggestion
-  say so.
+  say so. `preflight check` also suggests `btrfs` to who uses `reflink` on
+  btrfs, unless `suggest-stronger-engine: false` says that this is a choice.
 - **A failed snapshot cancels the backup of its folder.** A backup of files in
   use, without a word, is what the setting is there to avoid.
 - **Names such as `snapshot-photos` appear in what nbkp prints** without being

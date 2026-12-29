@@ -27,6 +27,13 @@ class SnapshotsConfig(ConfigModel):
         ge=1,
         description="Maximum snapshots to keep (`null` = unlimited)",
     )
+    suggest_stronger_engine: bool = Field(
+        default=True,
+        description=(
+            "Whether `preflight check` may suggest a stronger engine that the"
+            " filesystem has. `false` keeps this one without a word"
+        ),
+    )
 
 
 class InPlaceSnapshotsConfig(ConfigModel):
@@ -40,6 +47,13 @@ class InPlaceSnapshotsConfig(ConfigModel):
         default=None,
         ge=1,
         description="Maximum snapshots to keep (`null` = unlimited)",
+    )
+    suggest_stronger_engine: bool = Field(
+        default=True,
+        description=(
+            "Whether `preflight check` may suggest a stronger engine that the"
+            " filesystem has. `false` keeps this one without a word"
+        ),
     )
 
 

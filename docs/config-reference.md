@@ -163,6 +163,7 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 | `directory` | string | `".nbkp-snapshots"` | Directory of the volume that holds them, each sync endpoint's below its own `subdir`. A sync endpoint that is the whole volume needs a name that starts with `.nbkp-`, which every sync leaves out |
 
 nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
@@ -494,6 +495,7 @@ instead of the endpoint's own directory.
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"hard-link"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 
 Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 
@@ -546,6 +548,7 @@ syncs:
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
 | `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 
 Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
 except `directory`. `in-place-snapshots: false` takes none:

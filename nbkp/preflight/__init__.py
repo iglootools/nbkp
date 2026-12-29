@@ -61,7 +61,11 @@ from nbkp.preflight.status import (
 from nbkp.preflight.strictness import aborts_run, has_fatal_errors, is_fatal
 from nbkp.preflight.suggestions import (
     InPlaceSnapshotsSuggestion,
+    StrongerEngineSuggestion,
+    Suggestion,
+    find_suggestions,
     suggest_in_place_snapshots,
+    suggest_stronger_engines,
 )
 from nbkp.preflight.troubleshoot import collect_issues, gather_remediation_facts
 from nbkp.preflight.volume_checks import (
@@ -99,6 +103,8 @@ __all__ = [
     "SshEndpointStatus",
     "SshEndpointToolNeeds",
     "StagingDiagnostics",
+    "StrongerEngineSuggestion",
+    "Suggestion",
     "SyncErrorKind",
     "SyncStatus",
     "TroubleshootIssue",
@@ -113,6 +119,7 @@ __all__ = [
     "check_step_count",
     "check_volume_capabilities",
     "collect_issues",
+    "find_suggestions",
     "gather_remediation_facts",
     "has_fatal_errors",
     "is_fatal",
@@ -125,4 +132,5 @@ __all__ = [
     "severity_for_error",
     "severity_for_errors",
     "suggest_in_place_snapshots",
+    "suggest_stronger_engines",
 ]

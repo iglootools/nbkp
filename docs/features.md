@@ -226,6 +226,10 @@ destination decides which one to use:
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
 | FAT, exFAT | none | No way to share files: use a plain destination |
 
+When you have snapshots with a weaker engine than this table gives,
+`preflight check` suggests the better one, and the older versions can be kept:
+[how to switch](usage.md#switch-to-a-stronger-engine).
+
 NILFS2, LVM thin, bcachefs and APFS's own snapshots are left out, mainly because
 nbkp runs as a normal user, who cannot take most of them safely:
 [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out).
@@ -460,8 +464,11 @@ filesystem capabilities match the configured snapshot mode.
   place for its snapshots is there. `preflight troubleshoot` gives each way out,
   such as another engine
 - **Suggestions**: `preflight check` says which sources could have snapshots and
-  have none, with the engines that work on their volume. This never changes the
-  exit code
+  have none, with the engines that work on their volume. It also says which
+  snapshots could be taken by a stronger engine that their filesystem has, such
+  as `btrfs` instead of `hard-link` or `reflink`, and how to
+  [switch](usage.md#switch-to-a-stronger-engine). This never changes the exit
+  code
 - **Orphan detection**: warns about SSH endpoints, volumes, and sync endpoints
   that are defined but not referenced by anything
 - **Strictness control**: two modes control how preflight errors affect the run

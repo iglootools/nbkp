@@ -172,6 +172,7 @@ def _settings_of(
             return VolumeInPlaceSnapshotsConfig(
                 engine=own.engine,
                 max_snapshots=own.max_snapshots,
+                suggest_stronger_engine=own.suggest_stronger_engine,
                 directory=(
                     volume.directory
                     if volume is not None

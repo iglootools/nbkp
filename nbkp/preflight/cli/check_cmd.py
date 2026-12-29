@@ -25,9 +25,9 @@ from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
 from nbkp.policy import Strictness
 from nbkp.preflight import (
-    InPlaceSnapshotsSuggestion,
+    Suggestion,
+    find_suggestions,
     has_fatal_errors,
-    suggest_in_place_snapshots,
 )
 from nbkp.preflight.cli.options import STRICTNESS_OPTION
 from nbkp.preflight.output import format_human_check, suggestions_json
@@ -94,7 +94,7 @@ def check_cmd(
             runtime=runtime,
         )
         if output is OutputFormat.JSON:
-            suggestions = suggest_in_place_snapshots(
+            suggestions = find_suggestions(
                 session.config,
                 preflight.volume_statuses,
             )
@@ -105,7 +105,7 @@ def check_cmd(
 
 def check_json(
     preflight: PreflightResult,
-    suggestions: Sequence[InPlaceSnapshotsSuggestion] = (),
+    suggestions: Sequence[Suggestion] = (),
 ) -> dict[str, object]:
     """
     JSON view of a check: every layer that can carry an error.
@@ -166,7 +166,7 @@ def _check_and_display(
                 resolved_endpoints=resolved_endpoints,
                 strictness=strictness,
                 invocation=invocation,
-                suggestions=suggest_in_place_snapshots(cfg, preflight.volume_statuses),
+                suggestions=find_suggestions(cfg, preflight.volume_statuses),
             ),
         )
 

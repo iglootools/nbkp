@@ -46,7 +46,7 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import INACTIVE_SSH_ERRORS, SshEndpointStatus
 from nbkp.preflight.status.sync import SyncStatus
 from nbkp.preflight.status.volume import VolumeStatus
-from nbkp.preflight.suggestions import InPlaceSnapshotsSuggestion
+from nbkp.preflight.suggestions import Suggestion
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import severity_style, severity_symbol
 
@@ -557,7 +557,7 @@ def format_human_check(
     wrap_in_panel: bool = True,
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     invocation: SuggestedCommands,
-    suggestions: Sequence[InPlaceSnapshotsSuggestion] = (),
+    suggestions: Sequence[Suggestion] = (),
 ) -> RenderableType:
     """
     Format the human-readable check report.

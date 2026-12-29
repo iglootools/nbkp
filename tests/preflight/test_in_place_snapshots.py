@@ -15,6 +15,8 @@ from nbkp.config import (
     InPlaceSnapshotsConfig,
     LocalVolume,
     RsyncSyncConfig,
+    SnapshotEngine,
+    SnapshotsConfig,
     SyncConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -27,12 +29,14 @@ from nbkp.preflight import (
     DestinationEndpointErrorKind,
     InPlaceSnapshotsSuggestion,
     SourceEndpointErrorKind,
+    StrongerEngineSuggestion,
     SyncStatus,
     VolumeCapabilities,
     VolumeStatus,
     check_all_syncs,
     has_fatal_errors,
     suggest_in_place_snapshots,
+    suggest_stronger_engines,
 )
 from nbkp.preflight.cli.check_cmd import check_json
 from nbkp.preflight.output.suggestions import format_suggestions
@@ -307,6 +311,157 @@ def test_json_lists_suggestions() -> None:
             "volume": "drive",
             "filesystem": "btrfs",
             "engines": ["btrfs", "reflink"],
+            "endpoints": ["photos"],
+        },
+    ]
+
+
+_BTRFS = {"is_btrfs_filesystem": True, "reflink_supported": True}
+_REFLINKS = {"reflink_supported": True}
+_ZFS = {"filesystem_type": "zfs"}
+
+
+def _history(
+    tmp_path: Path,
+    engine: SnapshotEngine,
+    *,
+    suggest: bool = True,
+    enabled: bool = True,
+) -> Config:
+    """Return a config whose sync keeps snapshots of ``photos`` on ``drive``."""
+    config = _config(tmp_path, None)
+    photos = SyncEndpoint(
+        slug="photos",
+        volume="drive",
+        subdir="photos",
+        snapshots=SnapshotsConfig(engine=engine, suggest_stronger_engine=suggest),
+    )
+    sync = RsyncSyncConfig(
+        slug="photos",
+        source="copy",
+        destination="photos",
+        enabled=enabled,
+    )
+    return config.model_copy(
+        update={
+            "sync_endpoints": {**config.sync_endpoints, photos.slug: photos},
+            "syncs": {sync.slug: sync},
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("engine", "capabilities", "stronger"),
+    [
+        ("hard-link", _BTRFS, "btrfs"),
+        ("reflink", _BTRFS, "btrfs"),
+        ("btrfs", _BTRFS, None),
+        ("hard-link", _ZFS, "zfs"),
+        ("zfs", _ZFS, None),
+        ("hard-link", _REFLINKS, "reflink"),
+        ("reflink", _REFLINKS, None),
+        ("hard-link", {"filesystem_type": "ext2/ext3"}, None),
+        # Neither works there, which is an error with a fix of its own.
+        ("reflink", _ZFS, None),
+        ("btrfs", _REFLINKS, None),
+    ],
+)
+def test_suggests_the_stronger_engine_that_the_filesystem_has(
+    tmp_path: Path,
+    engine: SnapshotEngine,
+    capabilities: dict[str, object],
+    stronger: InPlaceSnapshotEngine | None,
+) -> None:
+    config = _history(tmp_path, engine)
+    suggestions = suggest_stronger_engines(config, _volume(config, **capabilities))
+    assert [(s.engine, s.stronger, s.in_place, s.endpoints) for s in suggestions] == (
+        [(engine, stronger, False, ("photos",))] if stronger is not None else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("suggest", "enabled"),
+    [(False, True), (True, False)],
+    ids=["silenced", "sync disabled"],
+)
+def test_suggests_no_stronger_engine_where_none_is_wanted(
+    tmp_path: Path,
+    *,
+    suggest: bool,
+    enabled: bool,
+) -> None:
+    config = _history(tmp_path, "hard-link", suggest=suggest, enabled=enabled)
+    assert suggest_stronger_engines(config, _volume(config, **_BTRFS)) == []
+
+
+def test_suggests_a_stronger_engine_for_in_place_snapshots(tmp_path: Path) -> None:
+    """By the name of the folder, as the endpoint that holds them is in no file."""
+    config = _config(tmp_path, "reflink")
+    [suggestion] = suggest_stronger_engines(config, _volume(config, **_BTRFS))
+    assert suggestion.in_place
+    assert (suggestion.stronger, suggestion.endpoints) == ("btrfs", ("photos",))
+
+
+@pytest.mark.parametrize("on_endpoint", [False, True])
+def test_in_place_snapshots_can_keep_their_engine(
+    tmp_path: Path,
+    *,
+    on_endpoint: bool,
+) -> None:
+    settings = {"engine": "reflink", "suggest-stronger-engine": False}
+    holder = "sync_endpoints" if on_endpoint else "volumes"
+    base = _config(tmp_path, None)
+    if on_endpoint:
+        photos = base.sync_endpoints[SyncEndpointSlug("photos")].model_copy(
+            update={
+                "in_place_snapshots": InPlaceSnapshotsConfig.model_validate(settings),
+            },
+        )
+        changed: dict[str, object] = {**base.sync_endpoints, photos.slug: photos}
+    else:
+        drive = base.volumes[VolumeSlug("drive")].model_copy(
+            update={
+                "in_place_snapshots": VolumeInPlaceSnapshotsConfig.model_validate(
+                    settings,
+                ),
+            },
+        )
+        changed = {**base.volumes, drive.slug: drive}
+    kept = base.model_copy(update={holder: changed}).with_in_place_snapshots()
+    assert suggest_stronger_engines(kept, _volume(kept, **_BTRFS)) == []
+
+
+_STRONGER = StrongerEngineSuggestion(
+    volume=VolumeSlug("drive"),
+    filesystem="btrfs",
+    engine="hard-link",
+    stronger="btrfs",
+    in_place=False,
+    endpoints=(SyncEndpointSlug("photos"),),
+)
+
+
+def test_a_stronger_engine_comes_with_the_steps_to_switch() -> None:
+    buffer = StringIO()
+    lines = format_suggestions([_STRONGER], Invocation())
+    # Narrower than the link, which has to be there whole, over two lines.
+    Console(file=buffer, width=80).print(Group(*lines))
+    text = " ".join(buffer.getvalue().split())
+    assert "`engine: btrfs` in `snapshots`, instead of hard-link" in text
+    assert "Do not only change `engine`" in text
+    assert "docs/usage.md#switch-to-a-stronger-engine" in text.replace(" ", "")
+    assert "suggest-stronger-engine: false" in text
+
+
+def test_json_lists_stronger_engines() -> None:
+    assert check_json(preflight({}, {}), [_STRONGER])["suggestions"] == [
+        {
+            "kind": "stronger-engine",
+            "volume": "drive",
+            "filesystem": "btrfs",
+            "engine": "hard-link",
+            "stronger_engine": "btrfs",
+            "in_place": False,
             "endpoints": ["photos"],
         },
     ]

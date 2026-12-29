@@ -35,6 +35,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Take one before a risky change](#take-one-before-a-risky-change)
   - [Get a file back](#get-a-file-back)
   - [Stop taking them](#stop-taking-them)
+- [Switch to a stronger engine](#switch-to-a-stronger-engine)
 - [Set up credentials](#set-up-credentials)
   - [Store a secret](#store-a-secret)
   - [GitHub](#github)
@@ -628,8 +629,9 @@ sudo zfs allow <user> snapshot,destroy,mount tank/photos
 ```
 
 `destroy` lets that user destroy the dataset itself too. When you would rather
-not change the folder, set `engine: reflink` on btrfs, and
-`in-place-snapshots: false` on ZFS.
+not change the folder, set `engine: reflink` on btrfs, with
+`suggest-stronger-engine: false` so that `preflight check` does not bring it up
+again, and `in-place-snapshots: false` on ZFS.
 
 ### Take one before a risky change
 
@@ -664,6 +666,68 @@ again. The snapshots stay on the drive, and nbkp no longer prunes them. Delete
 them by hand, `btrfs` ones with `btrfs subvolume delete` and `zfs` ones with
 `zfs destroy <dataset>@<name>`. Do the same with the older ones after you change
 `directory`.
+
+## Switch to a stronger engine
+
+`preflight check` says when snapshots are taken with a weaker engine than their
+filesystem has:
+
+| Filesystem | Now | Better | What it brings |
+|---|---|---|---|
+| btrfs | `reflink` or `hard-link` | `btrfs` | Instant, read-only. In-place snapshots are then of one moment |
+| ZFS, on Linux | `hard-link` | `zfs` | The same |
+| XFS with reflinks, APFS | `hard-link` | `reflink` | Editing a file in one snapshot leaves the others as they were |
+
+It never changes the exit code. To keep the engine you have, set
+`suggest-stronger-engine: false` beside `engine`.
+
+**Do not only change `engine`** to `btrfs` or `zfs`. Those engines cannot delete
+the snapshots of another one, so runs would fail once there are more than
+`max-snapshots`. Do this for each sync endpoint, while nbkp does not run, on the
+machine that has the volume:
+
+1. Go to the folder that holds `snapshots/` and `latest`. That is the folder of
+   the sync endpoint, or `<directory>/<subdir>` for in-place snapshots. Move
+   what the old engine made out of the way. Leave out `staging` when there is
+   none:
+
+   ```bash
+   cd /mnt/backups/photos
+   mkdir before-btrfs
+   mv snapshots latest staging before-btrfs/
+   ```
+
+2. Change `engine` in the config, then let nbkp make what the new one needs. ZFS
+   needs [more, as root](#quick-start):
+
+   ```bash
+   nbkp syncs init -v backups --apply
+   ```
+
+   For in-place snapshots, the folder itself has to be
+   [a subvolume or a dataset](#prepare-a-btrfs-or-zfs-folder) too.
+
+3. For a backup, start from the last version, so that the next sync copies only
+   what changed since. On btrfs this takes no more space. On ZFS, leave out
+   `--reflink=always`: it takes the space of one copy.
+
+   ```bash
+   cp -a --reflink=always before-btrfs/latest/. staging/
+   ```
+
+4. Run `nbkp preflight check`, then `nbkp run`.
+
+The older versions stay readable in `before-btrfs/snapshots/`. nbkp neither
+lists nor prunes them. Delete `before-btrfs` when you no longer need them.
+
+**From `hard-link` to `reflink`,** nothing has to move, as nbkp prunes both the
+same way. Change `engine`, run `nbkp syncs init --apply`, and fill `staging/`
+from `latest`:
+
+```bash
+cp -a --reflink=always latest/. staging/    # on Linux
+/bin/cp -cpR latest/. staging/              # on a Mac
+```
 
 ## Set up credentials
 

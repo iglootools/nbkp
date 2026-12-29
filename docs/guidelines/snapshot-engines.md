@@ -62,6 +62,7 @@ fails in each place that has to know the engine. The main ones:
 | The tools a host must have | `nbkp/preflight/status/ssh.py` |
 | How to create what is missing | `nbkp/preflight/output/remediation/endpoint.py` |
 | Whether it can take [in-place snapshots](../internals.md#in-place-snapshots): only when an edit of the folder leaves the snapshot as it was | `InPlaceSnapshotEngine`, beside `SnapshotEngine`, then `nbkp/preflight/suggestions.py` and `nbkp/preflight/output/remediation/in_place_snapshots.py` |
+| Which filesystem it is the best engine of, so that weaker ones are pointed to it | `supported_in_place_engines`, in `nbkp/preflight/suggestions.py`, and the table of [Switch to a stronger engine](../usage.md#switch-to-a-stronger-engine) |
 | Creating a destination for the tests and the demo | `nbkp/sync/testkit/seed.py` |
 
 Two things stay **silent**: a question about the filesystem that preflight does

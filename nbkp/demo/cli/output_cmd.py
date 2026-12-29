@@ -34,6 +34,7 @@ from nbkp.ordering.output import (
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     InPlaceSnapshotsSuggestion,
+    StrongerEngineSuggestion,
     collect_issues,
     gather_remediation_facts,
 )
@@ -130,6 +131,14 @@ def _print_check() -> None:
                     filesystem="btrfs",
                     engines=("btrfs", "reflink"),
                     endpoints=(SyncEndpointSlug("laptop-photos"),),
+                ),
+                StrongerEngineSuggestion(
+                    volume=VolumeSlug("usb-drive"),
+                    filesystem="btrfs",
+                    engine="hard-link",
+                    stronger="btrfs",
+                    in_place=False,
+                    endpoints=(SyncEndpointSlug("usb-music"),),
                 ),
             ],
         ),

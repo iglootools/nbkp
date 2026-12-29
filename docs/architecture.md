@@ -504,7 +504,9 @@ Domain cores:
     hosts to gather the facts their fixes need (cleartext devices, newest
     snapshots, polkit rules). The issues and facts themselves are plain data in
     `issues.py`;
-  - `suggestions.py` finds what could be protected better, and is not;
+  - `suggestions.py` finds what could be protected better, and is not: folders
+    without snapshots, and snapshots taken by a weaker engine than the
+    filesystem has;
   - `output/` renders `check` and `troubleshoot`, including remediation text,
     without I/O: it reads `issues.py`, never `troubleshoot.py`. The remediation
     is one module per layer, as `status/` is (`remediation/ssh.py`, `volume.py`,
