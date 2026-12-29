@@ -782,7 +782,8 @@ delete one, run `keyring del nbkp app-db`.
 - `command` runs your password manager, with
   `credential-command: ["pass", "show", "nbkp/{id}"]` for example.
 - `env` reads an environment variable: `NBKP_PASSPHRASE_APP_DB` for `app-db`.
-- `prompt` asks at each run.
+- `prompt` asks at each run, and at each check, for what the syncs that can run
+  need.
 
 **When a sync runs on a remote host**, nbkp sends its secret there only if the
 sync has `allow-remote: true`, since whoever controls that host could read it.

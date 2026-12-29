@@ -685,8 +685,9 @@ was configured, it is present at run time.
   macOS Keychain or Linux SecretService. Store via
   `keyring set nbkp <passphrase-id>`.
 - **prompt**: interactive password prompt via Typer's hidden input, asked at
-  unlock time, or just before a sync that needs the secret runs. The progress
-  display is taken off screen while it asks.
+  unlock time, when a check signs in to the service of a sync that can run, or
+  just before a sync that needs the secret runs. The progress display is taken
+  off screen while it asks.
 - **env**: reads the `NBKP_PASSPHRASE_<ID>` environment variable. `<ID>` is the
   passphrase-id uppercased, with every character other than a letter or digit
   replaced by an underscore, so the name can always be exported. Ids that would
@@ -1285,7 +1286,9 @@ deliberately including the ones it does not need:
 - **The `prompt` provider is excluded.** Prefetching an interactive prompt would
   ask the operator to type the passphrase of every encrypted volume, absent
   drives included — the opposite of the unattended goal. `keyring`, `env`, and
-  `command` are prefetched.
+  `command` are prefetched. Preflight still prompts for the password that the
+  check of a service signs in with, once it knows that the sync can run.
+  Skipping the check instead would take a service that refuses for a ready one.
 
 `nbkp credentials keyring-status` performs the same sweep on demand, without
 mounting anything, and is the way to trigger the approval pass deliberately
@@ -1896,7 +1899,8 @@ the user nbkp runs as there, without a shell.
     only inactive: the credential is still asked for, so that the approval a
     credential store wants is not left to the day the drive is there.
   - **The `prompt` provider** is not asked during preflight, but just before the
-    command runs.
+    command runs: `available-when` does not get the secrets, so nothing in
+    preflight needs them.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.

@@ -93,6 +93,11 @@ def has_service_check(sync: SyncConfig) -> bool:
             return False
 
 
+def check_needs_credentials(sync: SyncConfig) -> bool:
+    """Return whether :func:`check_service` signs in as *sync* does."""
+    return isinstance(sync, RcloneSyncConfig | GithubSyncConfig | DatabaseSyncConfig)
+
+
 def check_service(
     sync: SyncConfig,
     config: Config,
