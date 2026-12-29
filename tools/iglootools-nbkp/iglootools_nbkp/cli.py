@@ -9,6 +9,7 @@ from typing import Annotated
 
 import typer
 from iglootools.api import (
+    CHECK_OPTION,
     Mark,
     format_size,
     load_settings,
@@ -46,10 +47,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 @docs_app.command("config-reference")
 def generate_config_reference(
     *,
-    check: Annotated[
-        bool,
-        typer.Option("--check", help="Fail if the document is out of date."),
-    ] = False,
+    check: CHECK_OPTION = False,
 ) -> None:
     """Regenerate the tables and notes of docs/config-reference.md."""
     regenerate_sections(
@@ -64,10 +62,7 @@ def generate_config_reference(
 @docs_app.command("test-matrix")
 def generate_test_matrix(
     *,
-    check: Annotated[
-        bool,
-        typer.Option("--check", help="Fail if the document is out of date."),
-    ] = False,
+    check: CHECK_OPTION = False,
 ) -> None:
     """Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md."""
     try:

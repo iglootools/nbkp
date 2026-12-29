@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from iglootools.api import Suite
+from iglootools.api import Suite, render_table
 
 from tests._runtimes import Capability, RuntimeKind
 from tests._runtimes.capabilities import missing, needs_of
@@ -71,9 +71,7 @@ def format_matrix(tests: Iterable[CollectedTest], suites: Sequence[Suite]) -> st
     for test in tests:
         by_suite[_suite_of(test, suites).name].append(test)
     rows = [row for suite in suites for row in _rows(suite, by_suite[suite.name])]
-    table = ["| " + " | ".join(row) + " |" for row in [header, *rows]]
-    table.insert(1, "|" + "---|" * len(header))
-    return "\n".join(table)
+    return render_table(header, rows)
 
 
 def _suite_of(test: CollectedTest, suites: Sequence[Suite]) -> Suite:

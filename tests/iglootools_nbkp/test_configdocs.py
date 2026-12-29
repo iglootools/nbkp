@@ -2,17 +2,11 @@
 
 from typing import Literal, NewType
 
-from iglootools_nbkp.configdocs import generate_table, table_cell
+from iglootools_nbkp.configdocs import generate_table
 from pydantic import Field
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig
 from nbkp.config.protocol.base import ConfigModel
-
-
-class TestTableCell:
-    def test_escapes_pipes(self) -> None:
-        assert table_cell("`a | b` or c") == "`a \\| b` or c"
-
 
 _Name = NewType("_Name", str)
 

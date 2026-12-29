@@ -19,6 +19,7 @@ import types
 import typing
 from typing import Any, TypeIs, get_args, get_origin
 
+from iglootools.api import render_table
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
@@ -582,11 +583,14 @@ def _system_files_section() -> str:
     def names(patterns: tuple[str, ...]) -> str:
         return ", ".join(f"`{pattern}`" for pattern in patterns)
 
-    rows = [
-        f"| `{preset}` | {names(files.anywhere)} | {names(files.at_root)} |"
-        for preset, files in SYSTEM_FILES.items()
-    ]
-    return "\n".join([_SYSTEM_FILES_INTRO, *rows, "", _SYSTEM_FILES_NOTES])
+    table = render_table(
+        ("Preset", "Left out everywhere", "Left out at the root of a volume"),
+        (
+            (f"`{preset}`", names(files.anywhere), names(files.at_root))
+            for preset, files in SYSTEM_FILES.items()
+        ),
+    )
+    return _blocks(_SYSTEM_FILES_INTRO, table, _SYSTEM_FILES_NOTES)
 
 
 _SYSTEM_FILES_INTRO = """\
@@ -601,10 +605,7 @@ system-filters: [macos]   # only what macOS makes
 system-filters: []        # copy everything
 ```
 
-A name that ends in `/` is a directory.
-
-| Preset | Left out everywhere | Left out at the root of a volume |
-|---|---|---|"""
+A name that ends in `/` is a directory."""
 
 _SYSTEM_FILES_NOTES = """\
 - **The root of a volume** is that of a sync endpoint without `subdir`. Deeper, a folder
@@ -756,9 +757,9 @@ def _type_str(info: FieldInfo) -> str:
         case (typing.NewType(__supertype__=type() as base), _):
             return _type_str(_keeping_constraints(info, base))
         case (_, typing.Literal):
-            return " \\| ".join(_literal_str(value) for value in args)
+            return " | ".join(_literal_str(value) for value in args)
         case (_, types.UnionType):
-            return " \\| ".join(
+            return " | ".join(
                 _type_str(_keeping_constraints(info, member)) for member in non_none
             )
         case (_, builtins.list):
@@ -812,26 +813,17 @@ def _default_str(info: FieldInfo) -> str:
             return str(default)
 
 
-def table_cell(text: str) -> str:
-    r"""
-    Escape `|` so free text cannot split a Markdown table cell.
-
-    GitHub splits a row on every unescaped `|`, inside a code span too, and
-    renders `\|` as `|` in both.
-    """
-    return text.replace("|", "\\|")
-
-
-def _table_row(model: type[BaseModel], name: str, info: FieldInfo) -> str:
+def _table_row(
+    model: type[BaseModel],
+    name: str,
+    info: FieldInfo,
+) -> tuple[str, ...]:
     """Return the row documenting *model*'s field *name*, under its config key."""
     default, description = _DISCRIMINATOR_OVERRIDES.get((model, name)) or (
         _default_str(info),
         info.description or "",
     )
-    return (
-        f"| `{info.alias or name}` | {_type_str(info)} | {default}"
-        f" | {table_cell(description)} |"
-    )
+    return f"`{info.alias or name}`", _type_str(info), default, description
 
 
 def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:
@@ -841,17 +833,14 @@ def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:
 
 def generate_table(model: type[BaseModel]) -> str:
     """Generate a markdown table from a Pydantic model's fields."""
-    return "\n".join(
-        [
-            "| Field | Type | Default | Description |",
-            "|---|---|---|---|",
-            *(
-                _table_row(model, name, info)
-                for name, info in _type_first(model)
-                # A field that only takes null is one this type does without
-                if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
-            ),
-        ],
+    return render_table(
+        ("Field", "Type", "Default", "Description"),
+        (
+            _table_row(model, name, info)
+            for name, info in _type_first(model)
+            # A field that only takes null is one this type does without
+            if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
+        ),
     )
 
 
