@@ -622,7 +622,12 @@ Each structured rule is a mapping with exactly one key: `{include: "*.jpg", excl
 "*"}` is rejected rather than read as one of its rules. Write two list items instead.
 
 Filters are applied in order as `--filter=RULE` arguments. When `filter-file` is also
-set, inline filters are applied first."""
+set, inline filters are applied first.
+
+A rule that clears the ones before it, `!` or `clear`, is rejected: it would also clear
+those that keep rsync from deleting the `.nbkp-*` files, and later syncs would be
+skipped. nbkp does not look inside the files that `filter-file` and `merge` name, so do
+not write one there. In a `dir-merge` file it does no harm."""
 
 
 # Fields auto-injected by validators, not part of the user-facing config

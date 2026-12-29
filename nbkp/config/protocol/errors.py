@@ -71,6 +71,7 @@ class ConfigValidationErrorKind(StrEnum):
     DRIVE_OF_IMAGE = auto()
     ENCRYPTION_LABEL_UNUSED = auto()
     INVALID_FILTER = auto()
+    CLEARING_FILTER = auto()
     FILTERS_NOT_A_LIST = auto()
     UNKNOWN_DIR_MERGE_OPTION = auto()
 

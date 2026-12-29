@@ -2125,6 +2125,47 @@ class TestNoSilentCoercion:
             )
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.INVALID_FILTER}
 
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {"filters": ["- *.tmp", "!"]},
+            {"filters": ["clear"]},
+            {"rsync-options": {"extra-options": ["--filter=!"]}},
+            {"rsync-options": {"extra-options": ["--compress", "-f", "clear"]}},
+            {"rsync-options": {"extra-options": ["-f!"]}},
+            {"rsync-options": {"extra-options": ["--exclude=!"]}},
+            {"rsync-options": {"extra-options": ["--include", "!"]}},
+        ],
+    )
+    def test_a_filter_that_clears_those_of_nbkp_is_refused(
+        self,
+        fields: dict[str, object],
+    ) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            RsyncSyncConfig.model_validate(
+                {"slug": "s", "source": "a", "destination": "b", **fields},
+            )
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.CLEARING_FILTER,
+        }
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            # Files whose name is one of these, or starts so.
+            {"filters": ["- !", "+ clear", {"exclude": "!"}]},
+            {"rsync-options": {"extra-options": ["--exclude=clear"]}},
+            {"rsync-options": {"extra-options": ["--exclude=!important", "--filter"]}},
+        ],
+    )
+    def test_a_pattern_that_looks_like_a_clearing_filter_is_kept(
+        self,
+        fields: dict[str, object],
+    ) -> None:
+        RsyncSyncConfig.model_validate(
+            {"slug": "s", "source": "a", "destination": "b", **fields},
+        )
+
 
 class TestUnknownKeys:
     """A misspelt key is rejected where it sits, not dropped for the defaults."""
