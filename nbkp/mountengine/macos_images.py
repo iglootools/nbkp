@@ -12,6 +12,9 @@ from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.macos import RunFn, VolumeProblem, is_encrypted, read_plist
 from nbkp.mountengine.results import ImageVolume, LifecycleFailure, MountFailureKind
 
+_EFI_PARTITION = "EFI"
+"""The ``Content`` that ``diskutil`` gives of an EFI system partition."""
+
 
 @dataclass(frozen=True)
 class AttachedImage:
@@ -129,9 +132,9 @@ def compare_uuid(found: AttachedVolume | VolumeProblem, uuid: str) -> FieldCheck
 
 def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
     infos = [(device, _read_info(device, run)) for device in image.devices]
-    # The disk, its partition table, an EFI partition and an APFS container have
-    # neither. What is mounted is a volume, also when diskutil fails to describe it.
-    # By device and not by UUID, which a copy of the image has too.
+    # The disk, its partition table and an APFS container have neither. What is mounted
+    # is a volume, also when diskutil fails to describe it. By device and not by UUID,
+    # which a copy of the image has too.
     return [
         AttachedVolume(
             device=device,
@@ -142,9 +145,13 @@ def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
             encrypted=is_encrypted(info),
         )
         for device, info in infos
-        if info.get("VolumeUUID")
-        or info.get("FilesystemType")
-        or device in image.mountpoints
+        # macOS adds one to a large image and may format it, but nobody backs it up.
+        if info.get("Content") != _EFI_PARTITION
+        and (
+            info.get("VolumeUUID")
+            or info.get("FilesystemType")
+            or device in image.mountpoints
+        )
     ]
 
 

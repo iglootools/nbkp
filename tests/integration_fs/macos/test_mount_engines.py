@@ -584,6 +584,23 @@ def test_a_uuid_that_the_image_does_not_hold(partitioned: SharedImage) -> None:
     assert _devices(partitioned.image) == []
 
 
+def test_an_image_with_an_efi_partition_needs_no_uuid(tmp_path: Path) -> None:
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = tmp_path / f"{name}.sparsebundle"
+    # hdiutil formats an EFI partition in an image this large, and diskutil adds none.
+    _run(
+        *("hdiutil", "create", "-quiet", "-type", "SPARSEBUNDLE", "-size", "3g"),
+        *("-fs", "APFS", "-volname", name, str(image)),
+    )
+    volume = ClosedVolume(name, DiskImageMountConfig(image=str(image)))
+    try:
+        with managed_mount(volume.config(), {}, _passphrase_of) as (mounted, seen):
+            [mounted_volume] = mounted.volumes.values()
+            assert mounted_volume.path == f"/Volumes/{name}", seen
+    finally:
+        _eject(image)
+
+
 @pytest.fixture(params=["plain", "encrypted"])
 def nested(
     request: pytest.FixtureRequest,

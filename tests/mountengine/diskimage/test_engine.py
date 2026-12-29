@@ -549,6 +549,25 @@ def test_an_image_that_another_program_is_attaching_is_left_out() -> None:
     assert [(f.unlocked, f.mounted) for f in found] == [(False, False)]
 
 
+def test_a_formatted_efi_partition_is_no_volume_of_the_image() -> None:
+    commands = holding(
+        {
+            "/dev/disk4s1": {
+                "Content": "EFI",
+                "VolumeUUID": "0E239BC6-F960-3107-89CF-1C97F78BB46B",
+                "VolumeName": "EFI",
+                "FilesystemType": "msdos",
+            },
+            "/dev/disk4s2": {"VolumeUUID": _UUID, "VolumeName": "docs"},
+        },
+    ).on("hdiutil", returns=[_DETACHED, _ATTACHED, _MOUNTED])
+
+    result, _ = mount(_volume(), FakeMac(commands))
+
+    assert result.success, result
+    assert result.effective_path == "/Volumes/docs"
+
+
 _PHOTOS = {"dev-entry": "/dev/disk4s3"}
 _HELD = (ImageVolume("docs", _UUID), ImageVolume("photos", _PHOTOS_UUID))
 
