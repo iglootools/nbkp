@@ -458,6 +458,9 @@ failed also has:
   `exit_code` and `message`, a failed probe `command`, …).
 - `warning`, for `umount` only: what was left mounted or unlocked.
 
+An entry of `disks mount` whose disk image was to be compacted also has
+`compaction`: whether it was, and how much that freed or what stopped it.
+
 In the JSON output of every command, an error, failure or skip reason is a
 kebab-case token (`unlock-failed`, `destination-endpoint-inactive`,
 `no-snapshots`); the human output words it.
@@ -2079,6 +2082,34 @@ diskutil eject disk4
   is here. Give the ones that apply: both, either or neither.
 - **nbkp attaches the image once,** and ejects it after the last of its volumes.
   It stays attached while anything else in it is mounted.
+
+#### Space of deleted files
+
+A `.sparsebundle` grows as you add files, and does not shrink when you delete
+them. nbkp compacts it each time before it attaches it, which gives the space
+back to the drive it is on, most of it at least. That takes about a second for
+an image of 8 GB. When something was freed, the `mount` line says how much.
+
+To do it now, eject the image first, then:
+
+```bash
+nbkp disks compact --dry-run         # what can be compacted
+nbkp disks compact                   # every image of the config
+nbkp disks compact --volume docs     # one
+```
+
+- **An image that is attached is left alone,** whoever attached it. The command
+  then exits 1.
+- **A `.sparseimage` is only compacted by the command.** Losing power meanwhile
+  can damage one. Have a backup of it first.
+- **Nothing is compacted on battery,** for the same reason.
+- **A `.dmg` cannot shrink.**
+- **In-place snapshots keep the space.** A deleted file stays in the snapshots
+  that have it, and takes its space until they are pruned.
+- **A failure does not stop a backup.** It is a warning on the `mount` line.
+
+To turn it off for a volume, set `compact: false` in its `mount`. The command
+still compacts the image.
 
 ### An APFS volume
 

@@ -11,9 +11,11 @@ from nbkp.disks.output import (
     build_mount_status_table,
     error_label,
     format_volume_status_label,
+    mount_detail,
     mount_failure_detail,
     mount_result_json,
     mount_state_icon,
+    mount_warning,
     umount_detail,
     umount_failure_detail,
     umount_failure_warning,
@@ -24,6 +26,8 @@ from nbkp.disks.status import VolumeStatus, VolumeStatusKind
 from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import (
+    CompactFailureKind,
+    CompactResult,
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
@@ -482,3 +486,34 @@ class TestUmountFailureDetail:
         result = UmountResult(VolumeSlug("v"), success=True)
         assert umount_failure_detail(result) is None
         assert umount_failure_warning(result) is None
+
+
+class TestMountWarning:
+    def _mounted(self, reason: CompactFailureKind | None) -> MountResult:
+        failure = LifecycleFailure(step=LifecycleStep.COMPACT, exit_code=1, message="x")
+        return MountResult(
+            VolumeSlug("docs"),
+            success=True,
+            compaction=CompactResult(
+                "/i.sparsebundle",
+                reclaimed="0 bytes" if reason is None else None,
+                failure_reason=reason,
+                failure=failure if reason is not None else None,
+            ),
+        )
+
+    def test_a_failed_compaction_is_a_warning(self) -> None:
+        result = self._mounted(CompactFailureKind.COMPACT_FAILED)
+
+        expected = "disk image not compacted: compact failed (exit 1): x"
+        assert mount_warning(result) == expected
+
+    @pytest.mark.parametrize("reason", [None, CompactFailureKind.ON_BATTERY])
+    def test_nothing_to_look_at_says_nothing(
+        self,
+        reason: CompactFailureKind | None,
+    ) -> None:
+        result = self._mounted(reason)
+
+        assert mount_warning(result) is None
+        assert mount_detail(result) is None

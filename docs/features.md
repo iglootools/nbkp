@@ -463,6 +463,9 @@ unlocked by hand. What this protects against, and what it doesn't:
   the snapshot layout, only on the right drive
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
+- **Disk images that shrink**: on macOS, a sparse bundle gives the space of
+  deleted files back [before it is mounted](usage.md#space-of-deleted-files), or
+  when you run `disks compact`
 - **Setup of each Linux host**: `hosts setup` works out what each host needs
   from the config, and shows the steps: the packages to install, for the volumes
   and for the syncs, and the configuration.

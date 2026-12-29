@@ -32,6 +32,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks.check import check_drives
+from nbkp.disks.compacting import compact_images, find_compact_targets
 from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
@@ -39,7 +40,7 @@ from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import KeepReason
-from nbkp.mountengine.results import MountFailureKind, MountResult
+from nbkp.mountengine.results import CompactFailureKind, MountFailureKind, MountResult
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
@@ -219,7 +220,7 @@ def encrypted(
             case kind:
                 create = _dmg if kind == "dmg" else _sparse_bundle
                 image = create(tmp_path, name)
-                mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
+                mount = DiskImageMountConfig(image=str(image), passphrase_id="outer")
         yield ClosedVolume(name, mount)
     finally:
         _close(image)
@@ -455,6 +456,48 @@ def _partition(disk: str, *names: str) -> None:
             *("JHFS+", hfs, "50%", "ExFAT", exfat, "50%"),
         )
     _run("diskutil", "unmountDisk", disk)
+
+
+def _size(image: Path) -> int:
+    return sum(f.stat().st_blocks * 512 for f in image.rglob("*"))
+
+
+def test_a_sparse_bundle_shrinks_before_it_is_mounted(tmp_path: Path) -> None:
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = _sparse_bundle(tmp_path, name)
+    mount = DiskImageMountConfig(image=str(image), passphrase_id="outer")
+    config = ClosedVolume(name, mount).config()
+    targets = find_compact_targets(config)
+    big = Path(f"/Volumes/{name}/big")
+    try:
+        with managed_mount(config, {}, _passphrase_of):
+            big.write_bytes(secrets.token_bytes(100_000_000))
+            Path(f"/Volumes/{name}/kept").write_text("kept", encoding="utf-8")
+        full = _size(image)
+        with managed_mount(config, {}, _passphrase_of):
+            big.unlink()
+            # Of the image in use, which must stay as it is.
+            [refused] = compact_images(
+                targets,
+                _passphrase_of,
+                on_start=lambda _: None,
+                on_end=lambda _: None,
+            )
+        assert refused.result.failure_reason is CompactFailureKind.ATTACHED
+        assert _size(image) > full * 0.9
+
+        [mounted] = mount_volumes(config, {}, _passphrase_of)
+
+        assert mounted.success, mounted
+        kept = Path(f"/Volumes/{name}/kept").read_text(encoding="utf-8")
+        assert kept == "kept"
+        if mounted.compaction is not None and mounted.compaction.success:
+            # How much of it depends on where APFS had put the file.
+            assert _size(image) < full
+        else:
+            pytest.skip(f"not compacted: {mounted.compaction}")
+    finally:
+        _eject(image)
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,8 @@ from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
 from nbkp.mountengine.results import (
+    CompactFailureKind,
+    CompactResult,
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
@@ -108,6 +110,16 @@ ENCRYPTED = "encrypted"
 _MANAGED_MOUNTPOINTS = PurePath("/Volumes")
 
 
+# What is wrong with a passphrase, or with the lack of one, in the terms of a mount.
+_MOUNT_FAILURE_OF: Mapping[CompactFailureKind | None, MountFailureKind] = {
+    CompactFailureKind.PASSPHRASE_ID_MISSING: MountFailureKind.PASSPHRASE_ID_MISSING,
+    CompactFailureKind.PASSPHRASE_NOT_AVAILABLE: (
+        MountFailureKind.PASSPHRASE_NOT_AVAILABLE
+    ),
+    CompactFailureKind.PASSPHRASE_REFUSED: MountFailureKind.UNLOCK_FAILED,
+}
+
+
 class RunFn(Protocol):
     """Runs a command on this Mac, for a limited time."""
 
@@ -173,6 +185,20 @@ class TargetState:
     closings: tuple[CloseStep, ...] = ()
     """What to close once it is unmounted, in order."""
     problem: VolumeProblem | None = None
+
+
+class CompactFn(Protocol):
+    """Compacts the disk image that a detached volume is in."""
+
+    def __call__(
+        self,
+        passphrase_fn: CredentialFn,
+        run: RunFn,
+        *,
+        sleep: Callable[[float], None],
+    ) -> CompactResult:
+        """Return what came of it: a failure is a result."""
+        ...
 
 
 class MacosTarget(Protocol):
@@ -386,6 +412,30 @@ def probe_failure(error: DeviceProbeError) -> LifecycleFailure:
     )
 
 
+def _failed_by_compacting(
+    volume: Volume,
+    found: TargetState,
+    compaction: CompactResult | None,
+) -> MountResult | None:
+    """
+    Return the failure of a volume whose passphrase compacting it already tried.
+
+    Attaching the image would fail the same way, and no passphrase is tried twice.
+    """
+    reason = _MOUNT_FAILURE_OF.get(
+        compaction.failure_reason if compaction is not None else None,
+    )
+    return (
+        replace(
+            _closed(volume, found),
+            failure_reason=reason,
+            failure=compaction.failure,
+        )
+        if compaction is not None and reason is not None
+        else None
+    )
+
+
 def _passphrase_refused(failure: LifecycleFailure) -> bool:
     return _REFUSED in (failure.message or "").lower()
 
@@ -505,6 +555,8 @@ class MacosEngine:
     target: MacosTarget
     sleep: Callable[[float], None] = time.sleep
     """Paces the attempts at unmounting a volume that is busy."""
+    compact: CompactFn | None = None
+    """Runs before anything is opened. ``None`` for what is not to be compacted."""
 
     @property
     def encrypted(self) -> bool:
@@ -557,6 +609,29 @@ class MacosEngine:
                 attached=found.attached,
             ),
         )
+        # Only what is closed: whoever attached the image is using it.
+        compaction = (
+            self.compact(passphrase_fn, run, sleep=self.sleep)
+            if self.compact is not None and not found.closings
+            else None
+        )
+        failed = _failed_by_compacting(volume, found, compaction)
+        return (
+            failed
+            if failed is not None
+            else replace(
+                self._open_and_mount(volume, found, passphrase_fn, run),
+                compaction=compaction,
+            )
+        )
+
+    def _open_and_mount(
+        self,
+        volume: Volume,
+        found: TargetState,
+        passphrase_fn: CredentialFn,
+        run: RunFn,
+    ) -> MountResult:
         match self._open(volume, found, passphrase_fn, run):
             case MountResult() as failed:
                 return failed

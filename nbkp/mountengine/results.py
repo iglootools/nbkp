@@ -70,9 +70,29 @@ class UmountFailureKind(enum.StrEnum):
     """The host never answered while mounting, so there was nothing to undo."""
 
 
+class CompactFailureKind(enum.StrEnum):
+    """Why a disk image was not compacted."""
+
+    NOT_COMPACTABLE = enum.auto()
+    """Its format cannot shrink, as that of a ``.dmg``."""
+    IMAGE_NOT_FOUND = enum.auto()
+    ATTACHED = enum.auto()
+    """It is in use, so changing it could damage it."""
+    ON_BATTERY = enum.auto()
+    """Losing power while it is compacted could damage it."""
+    PASSPHRASE_ID_MISSING = enum.auto()
+    PASSPHRASE_NOT_AVAILABLE = enum.auto()
+    PASSPHRASE_REFUSED = enum.auto()
+    TOOL_NOT_AVAILABLE = enum.auto()
+    PROBE_FAILED = enum.auto()
+    COMPACT_FAILED = enum.auto()
+
+
 class LifecycleStep(enum.StrEnum):
     """A step of the mount lifecycle."""
 
+    COMPACT = enum.auto()
+    """Of a disk image, before attaching it."""
     ATTACH = enum.auto()
     UNLOCK = enum.auto()
     ACTIVATE = enum.auto()
@@ -186,6 +206,22 @@ def missing_local_tool(volume: Volume, error: BaseException) -> str | None:
 
 
 @dataclass(frozen=True)
+class CompactResult:
+    """Result of compacting a disk image, or of finding out that it cannot be."""
+
+    image: str
+    reclaimed: str | None = None
+    """How much smaller it is, as ``hdiutil`` says it, such as ``754.6 MB``."""
+    failure_reason: CompactFailureKind | None = None
+    failure: LifecycleFailure | None = None
+
+    @property
+    def success(self) -> bool:
+        """Return whether nothing kept it from being compacted."""
+        return self.failure_reason is None
+
+
+@dataclass(frozen=True)
 class MountResult:
     """
     Result of attempting to mount a single volume.
@@ -207,6 +243,8 @@ class MountResult:
     effective_path: str | None = None
     host_answered: bool = True
     """Whether the volume's host ran any command. If not, the drive is as it was."""
+    compaction: CompactResult | None = None
+    """What came of compacting its disk image first. It never fails the mount."""
 
 
 @dataclass(frozen=True)

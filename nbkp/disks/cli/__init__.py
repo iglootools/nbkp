@@ -5,6 +5,7 @@ import typer
 from nbkp.disks.cli.add_cmd import add_cmd
 from nbkp.disks.cli.check_cmd import check_cmd
 from nbkp.disks.cli.check_script_cmd import check_script_cmd
+from nbkp.disks.cli.compact_cmd import compact_cmd
 from nbkp.disks.cli.create_script_cmd import create_script_cmd
 from nbkp.disks.cli.detect_cmd import detect_cmd
 from nbkp.disks.cli.fix_script_cmd import fix_script_cmd
@@ -32,3 +33,4 @@ app.command("fix-script")(fix_script_cmd)
 app.command("mount")(mount_cmd)
 app.command("umount")(umount_cmd)
 app.command("status")(status_cmd)
+app.command("compact")(compact_cmd)

@@ -18,6 +18,8 @@ from nbkp.disks.status import MountStatusData, VolumeStatus, VolumeStatusKind
 from nbkp.kebab import kebab
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import (
+    CompactFailureKind,
+    CompactResult,
     LifecycleFailure,
     MountFailureKind,
     MountResult,
@@ -32,6 +34,9 @@ from nbkp.theme import dry_run_labeled, severity_icon, severity_style, severity_
 # markup in a plain ``str``, so a detail containing ``[...]`` — udisksctl
 # stderr, an exception message — would lose it.
 type MountStatusLabel = str | Text
+
+# How hdiutil says that there was nothing to give back.
+_NOTHING_RECLAIMED = "0 bytes"
 
 _NOT_SET_UP = "drive not set up yet: its config has no device-uuid"
 
@@ -424,22 +429,118 @@ def _failure_json(failure: LifecycleFailure) -> dict[str, object]:
     )
 
 
+def reclaimed_detail(result: CompactResult) -> str | None:
+    """Return how much compacting a disk image freed, ``None`` for nothing."""
+    return (
+        f"{result.reclaimed} freed"
+        if result.reclaimed is not None and result.reclaimed != _NOTHING_RECLAIMED
+        else None
+    )
+
+
+def compact_failure_detail(result: CompactResult) -> str | None:
+    """Why a disk image was not compacted, as one line; ``None`` when it was."""
+    reason, failure = result.failure_reason, result.failure
+    return (
+        _compact_failure_detail(reason, failure)
+        if reason is not None and failure is not None
+        else None
+    )
+
+
+def _compact_failure_detail(
+    reason: CompactFailureKind,
+    failure: LifecycleFailure,
+) -> str:
+    match reason:
+        case CompactFailureKind.NOT_COMPACTABLE:
+            return "only a .sparsebundle or a .sparseimage can be compacted"
+        case CompactFailureKind.IMAGE_NOT_FOUND:
+            return f"no disk image at {failure.image}"
+        case CompactFailureKind.ATTACHED:
+            return "the disk image is in use: unmount and eject it first"
+        case CompactFailureKind.ON_BATTERY:
+            return "on battery, and losing power could damage the disk image"
+        case CompactFailureKind.PASSPHRASE_ID_MISSING:
+            return f"encrypted, but its mount config has no {failure.passphrase_key}"
+        case CompactFailureKind.PASSPHRASE_NOT_AVAILABLE:
+            return (
+                f"passphrase '{failure.passphrase_id}' not available:"
+                f" {_credential_error_line(failure)}"
+            )
+        case CompactFailureKind.TOOL_NOT_AVAILABLE:
+            return f"{failure.tool} not installed"
+        case CompactFailureKind.PROBE_FAILED:
+            return _probe_failed(failure)
+        case CompactFailureKind.PASSPHRASE_REFUSED | CompactFailureKind.COMPACT_FAILED:
+            return _step_failed(failure)
+
+
+def mount_detail(result: MountResult) -> str | None:
+    """Why a mount failed, or how much compacting its disk image first freed."""
+    compaction = result.compaction
+    return mount_failure_detail(result) or (
+        reclaimed_detail(compaction) if compaction is not None else None
+    )
+
+
+def mount_warning(result: MountResult) -> str | None:
+    """
+    Why the disk image was not compacted first, when somebody should look at it.
+
+    Being on battery is no reason to: a later mount compacts it.
+    """
+    compaction = result.compaction
+    return (
+        f"disk image not compacted: {compact_failure_detail(compaction)}"
+        if compaction is not None
+        and compaction.failure_reason
+        not in {None, CompactFailureKind.ON_BATTERY, CompactFailureKind.ATTACHED}
+        else None
+    )
+
+
+def compact_result_json(result: CompactResult) -> dict[str, object]:
+    """Return what came of compacting a disk image, for ``-o json``."""
+    return {
+        "image": result.image,
+        "success": result.success,
+        "reclaimed": result.reclaimed,
+        **(
+            {
+                "failure_reason": result.failure_reason,
+                "detail": compact_failure_detail(result),
+                "failure": _failure_json(result.failure),
+            }
+            if result.failure_reason is not None and result.failure is not None
+            else {}
+        ),
+    }
+
+
 def mount_result_json(result: MountResult) -> dict[str, object]:
     """
-    Return why a mount failed, for ``-o json``.
+    Return why a mount failed, and what compacting its image did, for ``-o json``.
 
     The reason, the rendered detail and the facts behind it. Empty for a successful
-    mount.
+    mount of what was not to be compacted.
     """
-    return (
-        {
-            "failure_reason": result.failure_reason,
-            "detail": mount_failure_detail(result),
-            "failure": _failure_json(result.failure),
-        }
-        if result.failure_reason is not None and result.failure is not None
-        else {}
-    )
+    return {
+        **(
+            {
+                "failure_reason": result.failure_reason,
+                "detail": mount_failure_detail(result),
+                "failure": _failure_json(result.failure),
+            }
+            if result.failure_reason is not None and result.failure is not None
+            else {}
+        ),
+        **(
+            {"compaction": compact_result_json(result.compaction)}
+            if result.compaction is not None
+            else {}
+        ),
+    }
 
 
 def umount_result_json(result: UmountResult) -> dict[str, object]:

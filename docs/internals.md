@@ -538,14 +538,15 @@ destination, therefore holds an exclusive, non-blocking `flock(2)` on
 | `snapshots prune` (not `--dry-run`) | the same, always, since it deletes snapshots |
 | `run --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
 | `disks mount`, `disks umount` | while they unlock and mount, or umount and lock; drives `disks mount` mounted stay mounted after it exits, unlocked |
+| `disks compact` (not `--dry-run`) | while it compacts, so that no other command attaches an image meanwhile |
 
 A command that neither mounts nor writes runs without the lock, alongside
 anything else:
 
 - a dry run or a check whose config has no mount-managed volume in scope;
 - a dry run or a check run with `--no-mount`, which skips the umount too;
-- `disks mount --dry-run`, `disks umount --dry-run`, `disks status` and
-  `config show`.
+- `disks mount --dry-run`, `disks umount --dry-run`, `disks compact --dry-run`,
+  `disks status` and `config show`.
 
 A dry run or a check that mounts a drive still takes it.
 
@@ -1203,6 +1204,33 @@ that image with `diskutil` like any other.
 - **It is run by its full path,** as a scheduled run does not have
   `/usr/local/bin` in its `PATH`.
 
+##### Compacting disk images
+
+`hdiutil compact` removes the parts of a sparse image that its filesystem no
+longer uses. `diskutil` has no such command. nbkp runs it on a sparse bundle
+before it attaches it, unless `compact: false`, and on demand with
+`disks compact`.
+
+- **Only an image that is not attached.** nbkp reads the list of attached images
+  first. `hdiutil` refuses one that is attached as well, also when somebody
+  attached it in between: "Resource temporarily unavailable". macOS refuses to
+  attach one that is being compacted in the same way.
+- **Every time, rather than when it is worth it.** It took 0.6 seconds for an
+  image of 8 GB with nothing to free, which is less than finding out would.
+- **Interrupting it is harmless for a sparse bundle,** where it removes files,
+  one for each part of the image. Killed at six moments, such an image kept all
+  its files and passed `diskutil verifyVolume` each time. macOS still held the
+  image for up to a second, and refused to attach it, so nbkp waits 2 seconds
+  after it stopped a compaction.
+- **A sparse image is another matter.** It is a single file, and the manual of
+  `hdiutil` says that losing power may damage it. Only `disks compact` does one.
+- **Not on battery.** `hdiutil` refuses that by itself. nbkp asks `pmset` first,
+  to tell it apart from a failure.
+- **It needs the passphrase of the image.** When that is refused or missing, the
+  mount fails there, without attaching: no passphrase is tried twice.
+- **Another failure is a warning.** The image is as good as before, so the
+  backup goes on.
+
 ##### macOS never asks for a passphrase
 
 A run must not depend on somebody being there: only the keyring may ask
@@ -1223,9 +1251,10 @@ Hence these rules, for every command of these engines:
   from `diskutil info`. VeraCrypt lists the volumes it has open.
 - **stdin is never the terminal,** also for a command that needs nothing.
 - **Every command has a time limit:** 30 seconds to read a state, and 5 minutes
-  to change one, since macOS may check a filesystem before it mounts it. A
-  command that takes longer is stopped and reported. If a new version of macOS
-  adds a dialog, the run fails instead of hanging.
+  to change one, since macOS may check a filesystem before it mounts it. Only
+  `disks compact` gives an image an hour. A command that takes longer is stopped
+  and reported. If a new version of macOS adds a dialog, the run fails instead
+  of hanging.
 
 **Checked by:** the unit tests, whose fake Mac refuses a command without a time
 limit or without stdin.
@@ -2576,6 +2605,8 @@ takes too long:
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
 | `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
+| `pmset -g ps` | Tell whether the Mac is on battery, before compacting |
+| `hdiutil compact -stdinpass <image>` | [Compact](#compacting-disk-images) a disk image that is not attached (passphrase on stdin) |
 | `diskutil image attach --stdinpassphrase --noMount <image>` | Attach a disk image, which unlocks an encrypted one (passphrase on stdin) |
 | `diskutil mount [-mountPoint <path>] <device>` | Mount the volume |
 | `diskutil unmount <device>` | Unmount it |

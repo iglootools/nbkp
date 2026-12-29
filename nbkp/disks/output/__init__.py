@@ -12,6 +12,12 @@ from nbkp.disks.output.check import (
     format_drive_check,
     format_field_check,
 )
+from nbkp.disks.output.compact import (
+    compaction_detail,
+    compaction_severity,
+    compactions_json,
+    format_planned_compaction,
+)
 from nbkp.disks.output.create import creation_json, format_creation
 from nbkp.disks.output.detect import detection_json, format_detection, format_update
 from nbkp.disks.output.fix import fix_json, format_fix
@@ -21,9 +27,11 @@ from nbkp.disks.output.lifecycle import (
     error_label,
     format_plan_line,
     format_volume_status_label,
+    mount_detail,
     mount_failure_detail,
     mount_result_json,
     mount_state_icon,
+    mount_warning,
     plan_json,
     umount_detail,
     umount_failure_detail,
@@ -37,6 +45,9 @@ __all__ = [
     "addition_json",
     "build_mount_status_table",
     "build_volume_status_table",
+    "compaction_detail",
+    "compaction_severity",
+    "compactions_json",
     "creation_json",
     "describe_next",
     "describe_problem",
@@ -52,12 +63,15 @@ __all__ = [
     "format_fix",
     "format_host_disks",
     "format_plan_line",
+    "format_planned_compaction",
     "format_update",
     "format_volume_status_label",
     "host_disks_json",
+    "mount_detail",
     "mount_failure_detail",
     "mount_result_json",
     "mount_state_icon",
+    "mount_warning",
     "plan_json",
     "umount_detail",
     "umount_failure_detail",
