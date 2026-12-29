@@ -56,7 +56,8 @@ OLDEST_SUPPORTED_MACOS = 26
 
 # Long enough for macOS to check a filesystem that was not unmounted cleanly, which it
 # does before mounting it.
-_CHANGE_TIMEOUT_S = 300
+CHANGE_TIMEOUT_S = 300
+"""How long a command that changes a volume may take."""
 _PROBE_TIMEOUT_S = 30
 
 # Not `timeout`, which macOS does not ship. The watcher drops its output, so that the
@@ -96,7 +97,8 @@ _STILL_OPEN = "macOS still shows it as open"
 
 # Given in place of a passphrase the config does not name. An unencrypted image ignores
 # it, and an encrypted one refuses it, where macOS would ask for one in a dialog.
-_NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
+NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
+"""What a command that opens an image gets when the config names no passphrase."""
 _REFUSED = "incorrect passphrase"
 
 ENCRYPTED = "encrypted"
@@ -357,11 +359,12 @@ def _missing_tool(command: str, returncode: int) -> str | None:
     )
 
 
-def _step_failure(
+def step_failure(
     step: LifecycleStep,
     cmd: list[str],
     result: subprocess.CompletedProcess[str],
 ) -> LifecycleFailure:
+    """Return the facts of the *step* whose command *cmd* failed with *result*."""
     # diskutil prints some of its errors on stdout.
     return LifecycleFailure(
         step=step,
@@ -372,7 +375,8 @@ def _step_failure(
     )
 
 
-def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
+def probe_failure(error: DeviceProbeError) -> LifecycleFailure:
+    """Return the facts of a state that could not be read."""
     return LifecycleFailure(
         command=error.command,
         exit_code=error.returncode,
@@ -521,7 +525,7 @@ class MacosEngine:
         try:
             return self._mount(volume, passphrase_fn, on_found=on_found, run=limited)
         except DeviceProbeError as e:
-            failure = _probe_failure(e)
+            failure = probe_failure(e)
             return MountResult(
                 volume.slug,
                 success=False,
@@ -612,7 +616,7 @@ class MacosEngine:
             passphrase = (
                 passphrase_fn(passphrase_id).get_secret_value()
                 if passphrase_id is not None
-                else _NO_PASSPHRASE
+                else NO_PASSPHRASE
             )
         except CredentialError as e:
             return replace(
@@ -623,10 +627,10 @@ class MacosEngine:
                     credential_error=e,
                 ),
             )
-        result = run(opening.command, stdin=passphrase, timeout_s=_CHANGE_TIMEOUT_S)
+        result = run(opening.command, stdin=passphrase, timeout_s=CHANGE_TIMEOUT_S)
         if result.returncode == 0:
             return None
-        failure = _step_failure(opening.step, opening.command, result)
+        failure = step_failure(opening.step, opening.command, result)
         return (
             _without_passphrase_id(closed, opening)
             if passphrase_id is None and _passphrase_refused(failure)
@@ -652,9 +656,9 @@ class MacosEngine:
         )
         if state.mountpoint is None and state.device is not None:
             command = build_mount_command(state.device, volume.path)
-            result = run(command, timeout_s=_CHANGE_TIMEOUT_S)
+            result = run(command, timeout_s=CHANGE_TIMEOUT_S)
             if result.returncode != 0:
-                failure = _step_failure(LifecycleStep.MOUNT, command, result)
+                failure = step_failure(LifecycleStep.MOUNT, command, result)
                 return replace(
                     opened,
                     success=False,
@@ -730,7 +734,7 @@ class MacosEngine:
         try:
             return attempts(lambda: self._umount_and_verify(volume, goal, limited))
         except DeviceProbeError as e:
-            failure = _probe_failure(e)
+            failure = probe_failure(e)
             return _failed_umount(volume, UmountFailureKind.PROBE_FAILED, failure)
 
     def _umount_and_verify(
@@ -833,8 +837,8 @@ class MacosEngine:
             ),
             sleep=self.sleep,
         )
-        result = attempts(lambda: run(cmd, timeout_s=_CHANGE_TIMEOUT_S))
-        return _step_failure(step, cmd, result) if result.returncode != 0 else None
+        result = attempts(lambda: run(cmd, timeout_s=CHANGE_TIMEOUT_S))
+        return step_failure(step, cmd, result) if result.returncode != 0 else None
 
     def check(
         self,

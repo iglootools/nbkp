@@ -3,7 +3,7 @@
 import plistlib
 import subprocess
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import SecretStr
 
@@ -94,7 +94,7 @@ def engine_for(volume: LocalVolume) -> MacosEngine:
     assert volume.mount is not None
     engine = engine_of(volume.mount)
     assert isinstance(engine, MacosEngine)
-    return MacosEngine(engine.target, sleep=lambda _: None)
+    return replace(engine, sleep=lambda _: None)
 
 
 def mount(
