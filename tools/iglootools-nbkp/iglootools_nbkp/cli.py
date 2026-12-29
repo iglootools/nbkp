@@ -19,7 +19,7 @@ from iglootools.api import (
     worktrees,
 )
 
-from iglootools_nbkp import testmatrix
+from iglootools_nbkp import configdocs, testmatrix
 from iglootools_nbkp.clean import output
 from iglootools_nbkp.clean.everything import (
     Computer,
@@ -43,9 +43,22 @@ app.add_typer(runtime_app, name="test-runtime")
 _ROOT = Path(__file__).resolve().parents[3]
 
 
-@docs_app.callback()
-def _docs() -> None:
-    """Keep `test-matrix` a subcommand, while it is the only one."""
+@docs_app.command("config-reference")
+def generate_config_reference(
+    *,
+    check: Annotated[
+        bool,
+        typer.Option("--check", help="Fail if the document is out of date."),
+    ] = False,
+) -> None:
+    """Regenerate the tables and notes of docs/config-reference.md."""
+    regenerate_sections(
+        _ROOT / "docs/config-reference.md",
+        configdocs.render_sections(),
+        name="config reference",
+        task="configdocs",
+        check=check,
+    )
 
 
 @docs_app.command("test-matrix")

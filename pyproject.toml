@@ -189,8 +189,6 @@ ignore = [
 # specification; its "secrets" are fakes or keyring entry names. S108 stays on: a test
 # writes under tmp_path, never /tmp.
 "tests/**" = ["D1", "PLR2004", "S101", "S105", "S106", "S107"]
-# A directory of scripts mise runs by path, not a package to import.
-"build-scripts/**" = ["INP001"]
 # A refactoring's script (git.md) is a standalone file, not a module of a package.
 "tmp-refactoring/**" = ["INP001"]
 
@@ -211,9 +209,6 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
-# build-scripts/ holds scripts, not a package: this lets tests/build_scripts/ import them.
-# [tool.ty.environment] extra-paths below does the same for type checking.
-pythonpath = ["build-scripts"]
 markers = [
   "slow: takes seconds more than most, so the slow suites start it first",
   "needs(*capabilities): runs only where they are provided (docs/test-runtimes.md)",
@@ -223,10 +218,10 @@ markers = [
 # guidelines/project-setup/python-tooling.md › Type-check with ty).
 [tool.ty.environment]
 python = ".venv"
-extra-paths = ["build-scripts", "tools/iglootools-nbkp"]
+extra-paths = ["tools/iglootools-nbkp"]
 
 [tool.ty.src]
-include = ["nbkp", "tests", "build-scripts", "tools"]
+include = ["nbkp", "tests", "tools"]
 
 [tool.ty.rules]
 all = "error"
@@ -552,7 +547,7 @@ ignore-names = [
 # the checks through iglootools"). Why each suite runs with its worker count is in
 # docs/guidelines/testing.md, "Parallel test execution".
 [tool.iglootools.python]
-dead-code-paths = ["nbkp", "tests", "build-scripts", "tools"]
+dead-code-paths = ["nbkp", "tests", "tools"]
 
 [tool.iglootools.docs]
 # The marketing posts are published elsewhere, so they link to the repository by URL
@@ -597,7 +592,7 @@ on-runtime = true
 paths = ["tests/e2e/"]
 on-runtime = true
 
-# The config models are nbkp's own, so their generator is a project script.
+# The generators of what only nbkp has, in tools/iglootools-nbkp/.
 [tool.iglootools.tasks]
 lint = ["lint-configdocs", "lint-testmatrix"]
 gen = ["configdocs", "testmatrix"]

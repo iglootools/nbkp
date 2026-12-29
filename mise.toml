@@ -183,11 +183,11 @@ run = "uv run --no-sync iglootools demo upload"
 
 [tasks.configdocs]
 description = "Regenerate config reference tables in docs/config-reference.md"
-run = "uv run --no-sync python build-scripts/configdocs.py"
+run = "uv run --no-sync iglootools-nbkp docs config-reference"
 
 [tasks.lint-configdocs]
 description = "Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`)"
-run = "uv run --no-sync python build-scripts/configdocs.py --check"
+run = "uv run --no-sync iglootools-nbkp docs config-reference --check"
 
 [tasks.testmatrix]
 description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
