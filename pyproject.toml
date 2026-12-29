@@ -548,9 +548,6 @@ ignore-names = [
 # The checks iglootools runs (guidelines/project-setup/mise.md in iglootools/common, "Run
 # the checks through iglootools"). Why each suite runs with its worker count is in
 # docs/guidelines/testing.md, "Parallel test execution".
-[tool.iglootools.python]
-dead-code-paths = ["nbkp", "tests", "tools"]
-
 [tool.iglootools.docs]
 # The marketing posts are published elsewhere, so they link to the repository by URL
 # and keep no table of contents.
