@@ -44,7 +44,7 @@ jobs:
     # The job lives in iglootools/common (shared-workflows.md there): it records the demo with
     # `mise run ci-demo-record` and keeps the cast as the demo-recording artifact. It skips a
     # workflow_run whose release failed or released nothing.
-    uses: iglootools/common/.github/workflows/reusable-demo.yml@7fe29b7a12222dfc2eca0e4b8712f6b6adb56b37 # v6.18.0
+    uses: iglootools/common/.github/workflows/reusable-demo.yml@6fe6d6592e59e06989e304ad6990392e3efca8f1 # v6.19.0
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
