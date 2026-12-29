@@ -14,6 +14,9 @@ on demand, step by step.
   connection. On macOS, what goes wrong is in
   `~/Library/Logs/megacmd-on-demand.log`.
 - **Always,** both use port 4443, which is MEGAcmd's own default.
+- **On macOS, keep `SoftResourceLimits`:** with the 256 open files that launchd
+  allows by default, uploads stall once a few syncs run together, with
+  `Too many open files` in `~/.megaCmd/megacmdserver.log`.
 - **Sign in first,** by hand. MEGAcmd keeps the session and what it serves until
   you sign out.
 - **Any `mega-` command starts MEGAcmd too,** when it is not running. On Linux,

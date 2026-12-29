@@ -9,6 +9,13 @@
   <array>
     <string>/Applications/MEGAcmd.app/Contents/MacOS/mega-cmd</string>
   </array>
+  <!-- launchd allows 256 open files by default. MEGAcmd uses about 140 with nothing to do,
+       and several more for each upload: at the limit, uploads stall. -->
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>4096</integer>
+  </dict>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>

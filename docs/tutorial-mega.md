@@ -337,6 +337,11 @@ launchd cannot pass connections on to a program that does not know launchd.
 [on-demand-server.py](service-examples/megacmd/macos/on-demand/on-demand-server.py)
 does that part. It needs Apple's command line tools (`xcode-select --install`).
 
+The file also lets MEGAcmd open 4096 files at once. launchd allows 256 by
+default, and MEGAcmd uses about 140 with nothing to do. A few syncs together
+then reach the limit, and their uploads slow down to nothing. If you wrote your
+own file, add its `SoftResourceLimits`.
+
 **On Linux**, with systemd, which has a program for it:
 
 ```bash
