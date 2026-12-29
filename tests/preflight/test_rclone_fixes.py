@@ -2,6 +2,7 @@
 
 from io import StringIO
 
+import pytest
 from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
@@ -21,12 +22,18 @@ from nbkp.syncengine.service import RefusalKind
 def _fix(
     error: SyncErrorKind,
     refusal: RefusalKind = RefusalKind.OTHER,
+    config_file: str | None = None,
 ) -> str:
     sync = RcloneSyncConfig(slug="s", service="cloud", source="data", path="")
     config = Config(
         volumes={"v": LocalVolume(slug="v", path="/v")},
         services={
-            "cloud": RcloneService(slug="cloud", type="rclone", remote="photos"),
+            "cloud": RcloneService(
+                slug="cloud",
+                type="rclone",
+                remote="photos",
+                config_file=config_file,
+            ),
         },
         sync_endpoints={"data": SyncEndpoint(slug="data", volume="v")},
         syncs={"s": sync},
@@ -60,6 +67,26 @@ def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
     fix = _fix(SyncErrorKind.SERVICE_REFUSED, RefusalKind.REMOTE_FOLDER_MISSING)
     assert "photos stands for does not exist" in fix
     assert "rclone mkdir photos:" in fix
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        RefusalKind.REMOTE_MISSING,
+        RefusalKind.REMOTE_FOLDER_MISSING,
+        RefusalKind.OTHER,
+    ],
+)
+def test_every_command_names_the_configuration(refusal: RefusalKind) -> None:
+    fix = _fix(SyncErrorKind.SERVICE_REFUSED, refusal, "~/nbkp.conf")
+    lines = [line.strip() for line in fix.splitlines()]
+    commands = [
+        line
+        for line in lines
+        if line.startswith("rclone ") and "no remote named" not in line
+    ]
+    assert commands
+    assert all("--config ~/nbkp.conf" in command for command in commands)
 
 
 def test_a_service_that_does_not_answer_is_to_be_listed() -> None:

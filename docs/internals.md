@@ -2017,6 +2017,13 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   (`--ask-password=false`). rclone writes refreshed sign-ins back to that file,
   so nbkp could not hold them itself.
 
+- **The configuration file** is the service's `config-file`, or rclone's own.
+  The setting wins over `RCLONE_CONFIG`, as an explicit choice does elsewhere.
+  The scripts resolve it, on the host that runs rclone, as only that host knows
+  its home directory. They get a `~/` path without its `~`, which a script
+  cannot hold (`syncengine/script.py`). The option `--config` stays refused in a
+  sync, as the checks would not use it.
+
 - **An unencrypted file is refused** when there is a `credential-id`, as rclone
   ignores a password it does not need. `check.sh` looks for the marker in the
   file, since `rclone config encryption check` only exists from version 1.69.

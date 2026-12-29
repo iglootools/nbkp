@@ -901,6 +901,10 @@ password that opens it. On the host that holds the sync's endpoint:
 3. Store the same password for nbkp, on the machine that runs nbkp:
    `keyring set nbkp rclone-config`.
 
+To keep nbkp's remotes apart from yours, give them a file of their own: add
+`--config ~/.config/nbkp/rclone.conf` to these `rclone` commands, and
+`config-file: ~/.config/nbkp/rclone.conf` to the service.
+
 The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 ([why](config-reference.md#servicesslug--rclone)).

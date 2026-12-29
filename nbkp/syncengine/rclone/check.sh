@@ -2,12 +2,28 @@
 # Asks whether rclone can list a path of a remote, or create and delete a folder there.
 # Says why on standard output if not.
 #
-# usage: check.sh yes|no list|write <remote:path> [rclone option...]
-# With "yes", standard input holds the password of rclone's configuration file.
+# usage: check.sh <config> yes|no list|write <remote:path> [rclone option...]
+#
+# <config> is the path of rclone's configuration, from the home directory when it is
+# relative, or empty for the one that rclone uses by itself. With "yes", standard input
+# holds its password.
 
 set -u
 
-if [ "$1" = yes ]; then
+config=$1
+has_password=$2
+action=$3
+shift 3
+
+if [ -n "$config" ]; then
+  case $config in
+  /*) RCLONE_CONFIG=$config ;;
+  *) RCLONE_CONFIG=$HOME/$config ;;
+  esac
+  export RCLONE_CONFIG
+fi
+
+if [ "$has_password" = yes ]; then
   IFS= read -r RCLONE_CONFIG_PASS
   export RCLONE_CONFIG_PASS
   # rclone says nothing when it gets a password for a file that is not encrypted. It has
@@ -18,8 +34,6 @@ if [ "$1" = yes ]; then
     exit 1
   fi
 fi
-action=$2
-shift 2
 
 ask() {
   rclone "$@" --ask-password=false \

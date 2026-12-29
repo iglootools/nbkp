@@ -1,5 +1,8 @@
 """Integration tests: rclone syncs with the real rclone, on local directories."""
 
+import os
+import shlex
+import shutil
 import socket
 import subprocess
 import time
@@ -68,6 +71,7 @@ def _config(
     password: bool = True,
     snapshots: bool = False,
     subdir: str | None = "data dir",
+    config_file: str | None = None,
 ) -> Config:
     return Config(
         volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
@@ -77,6 +81,7 @@ def _config(
                 type="rclone",
                 remote="cloud",
                 credential_id="p" if password else None,
+                config_file=config_file,
             ),
         },
         sync_endpoints={
@@ -386,6 +391,83 @@ def _check(
         run=run,
         mega=mega,
     )
+
+
+@pytest.mark.parametrize("config_file", ["~/nbkp's.conf", "{home}/nbkp's.conf"])
+def test_a_configuration_of_its_own_is_used(
+    tmp_path: Path,
+    data: Path,
+    config_file: str,
+) -> None:
+    """Even when the environment names another one."""
+    home = tmp_path / "home"
+    home.mkdir()
+    write_config(home / "nbkp's.conf", str(tmp_path / "own"))
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "other"))
+    used = tmp_path / "own"
+    used.mkdir()
+    (data / "a").touch()
+    config = _config(tmp_path, _EXPORT, config_file=config_file.format(home=home))
+    # A version manager's rclone needs the real home directory to find itself.
+    program = tmp_path / "bin" / "rclone"
+    program.parent.mkdir()
+    program.write_text(
+        f"#!/bin/sh\nHOME={shlex.quote(str(Path.home()))}"
+        f' exec {shutil.which("rclone")} "$@"\n',
+    )
+    program.chmod(0o755)
+    variables = [
+        f"HOME={home}",
+        f"RCLONE_CONFIG={tmp_path / 'rclone.conf'}",
+        f"PATH={program.parent}:{os.environ['PATH']}",
+    ]
+
+    def on_volume(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_on_volume(
+            ["env", *variables, *cmd],
+            volume,
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
+    ) -> subprocess.CompletedProcess[str]:
+        return run_local_process(
+            ["env", *variables, *cmd],
+            on_output,
+            stop=stop,
+            secrets=secrets,
+        )
+
+    def credential_fn(_: str) -> SecretStr:
+        return SecretStr(PASSWORD)
+
+    assert (
+        check_service(_EXPORT, config, {}, credential_fn=credential_fn, run=on_volume)
+        == ServiceAnswer()
+    )
+    result = transfer(
+        _EXPORT,
+        config,
+        resolved_endpoints={},
+        credential_fn=credential_fn,
+        run_process=run_process,
+    )
+    assert result.returncode == 0, result.stdout
+    assert (used / "bucket" / "a b" / "a").exists()
 
 
 def test_an_export_is_ready_before_its_folder_exists(

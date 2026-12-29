@@ -617,6 +617,7 @@ without one sees public repositories only, and may make 60 requests an hour.
 | `type` | `"rclone"` | **required** | Any storage that rclone supports |
 | `credential-id` | string | `null` | Id that the password of rclone's configuration has in the `credential-provider`. Without it, rclone must be able to open its configuration by itself |
 | `remote` | string | **required** | Name of the remote, as `rclone listremotes` shows it, without `:` |
+| `config-file` | string | `null` | Path of the rclone configuration that has the remote, on the host that runs the sync, such as `~/.config/nbkp/rclone.conf`. Without it, the one that rclone uses by itself |
 
 ```yaml
 services:
@@ -631,6 +632,10 @@ services:
 
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
+
+**nbkp can have an rclone configuration of its own,** apart from the one you use by
+hand: set `config-file`. `~` is the home directory of the user that the sync runs as, on
+the host that runs it. It is used even when `RCLONE_CONFIG` names another one.
 
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may

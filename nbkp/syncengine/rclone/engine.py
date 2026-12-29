@@ -88,6 +88,16 @@ def remote_path(sync: RcloneSyncConfig, config: Config) -> str:
     return f"{_service(sync, config).remote}:{sync.path}"
 
 
+def config_options(service: RcloneService) -> list[str]:
+    """Return the options for a person to run rclone with the remote of *service*."""
+    return ["--config", service.config_file] if service.config_file is not None else []
+
+
+def _config_argument(service: RcloneService) -> str:
+    # A script cannot hold a tilde, which stands for its newlines.
+    return (service.config_file or "").removeprefix("~/")
+
+
 def _directory(sync: RcloneSyncConfig, config: Config, dest_suffix: str | None) -> str:
     source = config.source_endpoint(sync)
     if source is not None:
@@ -178,6 +188,7 @@ def transfer(
         script_command(
             _PACKAGE,
             "transfer.sh",
+            _config_argument(_service(sync, config)),
             "export" if sync.source is not None else "import",
             _directory(sync, config, dest_suffix),
             sync.source_subdir or "",
@@ -228,6 +239,7 @@ def check_service(
             script_command(
                 _PACKAGE,
                 "check.sh",
+                _config_argument(_service(sync, config)),
                 "yes" if password is not None else "no",
                 action,
                 path,

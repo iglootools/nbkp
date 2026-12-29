@@ -386,6 +386,10 @@ services:
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
 
+**nbkp can have an rclone configuration of its own,** apart from the one you use by
+hand: set `config-file`. `~` is the home directory of the user that the sync runs as, on
+the host that runs it. It is used even when `RCLONE_CONFIG` names another one.
+
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may
 have been renamed or moved, and an export would then fill a new one. Create the folder

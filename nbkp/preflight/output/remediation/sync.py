@@ -38,7 +38,7 @@ from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
-from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.rclone.engine import config_options, remote_path
 from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
@@ -285,7 +285,9 @@ def _rclone_refused_fix(
         volume = host_volume(sync, ctx.config)
         return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
 
-    remote = ctx.config.service_of(sync, RcloneService).remote
+    service = ctx.config.service_of(sync, RcloneService)
+    remote = service.remote
+    options = config_options(service)
     match kind:
         case RefusalKind.REMOTE_MISSING:
             return [
@@ -296,8 +298,8 @@ def _rclone_refused_fix(
                     " where the sync runs. Compare with those it has, then correct the"
                     " service's `remote`, or add it:",
                 ),
-                on_host("rclone", "listremotes"),
-                on_host("rclone", "config"),
+                on_host("rclone", "listremotes", *options),
+                on_host("rclone", "config", *options),
             ]
         case RefusalKind.REMOTE_FOLDER_MISSING:
             return [
@@ -309,9 +311,9 @@ def _rclone_refused_fix(
                     " put it back, or correct its address in rclone's configuration,"
                     " where the sync runs:",
                 ),
-                on_host("rclone", "config"),
+                on_host("rclone", "config", *options),
                 format_line(FIX, "If the remote is new, create its folder once:"),
-                on_host("rclone", "mkdir", f"{remote}:"),
+                on_host("rclone", "mkdir", f"{remote}:", *options),
             ]
         case RefusalKind.OTHER | RefusalKind.GATEWAY_CUT_OFF:
             return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
@@ -323,9 +325,10 @@ def _rclone_other_refusal_fix(
     ctx: TroubleshootContext,
     on_host: Callable[..., Padding],
 ) -> Lines:
+    options = config_options(ctx.config.service_of(sync, RcloneService))
     return [
         format_line(FIX, "See what rclone says where the sync runs:"),
-        on_host("rclone", "listremotes"),
+        on_host("rclone", "listremotes", *options),
         on_host(*_list_remote_command(sync, ctx)),
         *(
             [
@@ -334,7 +337,7 @@ def _rclone_other_refusal_fix(
                     "rclone's configuration must be encrypted, with the password that"
                     " nbkp has. To encrypt it, or change its password:",
                 ),
-                on_host("rclone", "config", "encryption", "set"),
+                on_host("rclone", "config", "encryption", "set", *options),
                 *credential_lines(credential_ids, ctx),
             ]
             if credential_ids
@@ -344,7 +347,10 @@ def _rclone_other_refusal_fix(
 
 
 def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> list[str]:
-    return ["rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)]
+    return [
+        *("rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)),
+        *config_options(ctx.config.service_of(sync, RcloneService)),
+    ]
 
 
 def _service_unavailable_fix(
