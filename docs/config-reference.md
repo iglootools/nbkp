@@ -276,6 +276,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `passphrase-id` | string | `null` | Credential lookup key for the passphrase of the image. Omit for unencrypted images. |
 | `volume-uuid` | string | `null` | UUID of the volume, from `diskutil info`. Required when the image holds several. |
 | `volume-passphrase-id` | string | `null` | Credential lookup key for the passphrase of the volume in the image, when that is an encrypted APFS volume. The image can be encrypted or not. |
+| `compact` | boolean | `true` | Give the space that deleted files used in a `.sparsebundle` back to the drive it is on, each time before nbkp attaches it. Other images are left alone: a `.dmg` cannot shrink, and `nbkp disks compact` does a `.sparseimage`. |
 
 #### `mount` with `engine: veracrypt`
 

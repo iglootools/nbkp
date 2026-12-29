@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from nbkp.config import (
     Config,
     ContainerLocation,
+    DiskImageMountConfig,
     ImageLocation,
     MountConfig,
     Volume,
@@ -41,6 +42,8 @@ production, a fake in tests."""
 class MountAction(enum.StrEnum):
     """A mutating lifecycle step."""
 
+    COMPACT = enum.auto()
+    """Of the disk image, before attaching it."""
     ATTACH = enum.auto()
     UNLOCK = enum.auto()
     MOUNT = enum.auto()
@@ -163,6 +166,11 @@ def _mount_actions(
         case _:
             return (
                 *(
+                    (MountAction.COMPACT,)
+                    if _compacts(mount, caps) and not earlier.image.opened
+                    else ()
+                ),
+                *(
                     (MountAction.ATTACH,)
                     if caps.attached is False and not earlier.image.opened
                     else ()
@@ -179,6 +187,16 @@ def _mount_actions(
                 ),
                 MountAction.MOUNT,
             ), None
+
+
+def _compacts(mount: MountConfig, caps: MountCapabilities) -> bool:
+    """Return whether mounting compacts the image first, as it does to a closed one."""
+    return (
+        isinstance(mount, DiskImageMountConfig)
+        and mount.compacts_before_mount
+        and caps.attached is not True
+        and caps.unlocked is not True
+    )
 
 
 def _unlocks_by_attaching(mount: MountConfig, caps: MountCapabilities) -> bool:

@@ -415,6 +415,10 @@ _IMAGE_VOLUME_UUID = (
 )
 
 
+_SPARSE_BUNDLE = ".sparsebundle"
+_SPARSE_IMAGE = ".sparseimage"
+
+
 class DiskImageMountConfig(BaseMountConfig):
     """A disk image on this Mac, encrypted or not."""
 
@@ -452,6 +456,25 @@ class DiskImageMountConfig(BaseMountConfig):
             " that is an encrypted APFS volume. The image can be encrypted or not."
         ),
     )
+    compact: bool = Field(
+        default=True,
+        description=(
+            "Give the space that deleted files used in a `.sparsebundle` back to the"
+            " drive it is on, each time before nbkp attaches it. Other images are left"
+            " alone: a `.dmg` cannot shrink, and `nbkp disks compact` does a"
+            " `.sparseimage`."
+        ),
+    )
+
+    @property
+    def compacts_before_mount(self) -> bool:
+        """Return whether nbkp compacts the image before it attaches it."""
+        return self.compact and self.image.rstrip("/").endswith(_SPARSE_BUNDLE)
+
+    @property
+    def is_compactable(self) -> bool:
+        """Return whether macOS can compact an image of its format."""
+        return self.image.rstrip("/").endswith((_SPARSE_BUNDLE, _SPARSE_IMAGE))
 
     @property
     def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
@@ -462,7 +485,7 @@ class DiskImageMountConfig(BaseMountConfig):
     @model_validator(mode="after")
     def _require_supported_image(self) -> Self:
         # diskutil refuses to attach an encrypted one: "Operation not supported".
-        if self.passphrase_id is not None and self.image.endswith(".sparseimage"):
+        if self.passphrase_id is not None and self.image.endswith(_SPARSE_IMAGE):
             raise config_error(
                 ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
                 image=self.image,

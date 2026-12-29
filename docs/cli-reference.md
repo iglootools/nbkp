@@ -389,6 +389,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
 * `status`: Show mount status for volumes with mount...
+* `compact`: Compact disk images, to free the space of...
 
 ### `nbkp disks list`
 
@@ -649,6 +650,28 @@ $ nbkp disks status [OPTIONS]
 * `-l, --location <list[str]>`: Prefer endpoints at these locations
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--help`: Show this message and exit.
+
+### `nbkp disks compact`
+
+Compact disk images, to free the space of deleted files.
+
+Compacts every .sparsebundle and .sparseimage of the config, or those of the
+volumes given with --volume, on macOS. An image that is in use is left alone, and
+the command then exits 1.
+
+**Usage**:
+
+```console
+$ nbkp disks compact [OPTIONS]
+```
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `-o, --output <human|json>`: Output format  [default: human]
+* `-v, --volume <list[str]>`: Volume name(s) to include
+* `-n, --dry-run`: Perform a dry run
 * `--help`: Show this message and exit.
 
 ## `nbkp hosts`

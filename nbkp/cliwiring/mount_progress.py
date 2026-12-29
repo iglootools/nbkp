@@ -23,7 +23,8 @@ from nbkp.disks import (
     umount_result_severity,
 )
 from nbkp.disks.output import (
-    mount_failure_detail,
+    mount_detail,
+    mount_warning,
     umount_detail,
     umount_failure_warning,
 )
@@ -123,7 +124,8 @@ class LifecycleProgress:
             self.mount_bar.on_end(
                 f"mount {self._name(slug)}",
                 mount_result_severity(result, self.strictness),
-                mount_failure_detail(result),
+                mount_detail(result),
+                mount_warning(result),
             )
 
     def on_umount_start(self, slug: VolumeSlug) -> None:

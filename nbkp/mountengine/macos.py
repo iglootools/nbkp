@@ -36,6 +36,8 @@ from nbkp.mountengine.observation import MountObservation
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import FoundState, KeepReason, UmountGoal
 from nbkp.mountengine.results import (
+    CompactFailureKind,
+    CompactResult,
     LifecycleFailure,
     LifecycleStep,
     MountFailureKind,
@@ -56,7 +58,8 @@ OLDEST_SUPPORTED_MACOS = 26
 
 # Long enough for macOS to check a filesystem that was not unmounted cleanly, which it
 # does before mounting it.
-_CHANGE_TIMEOUT_S = 300
+CHANGE_TIMEOUT_S = 300
+"""How long a command that changes a volume may take."""
 _PROBE_TIMEOUT_S = 30
 
 # Not `timeout`, which macOS does not ship. The watcher drops its output, so that the
@@ -96,7 +99,8 @@ _STILL_OPEN = "macOS still shows it as open"
 
 # Given in place of a passphrase the config does not name. An unencrypted image ignores
 # it, and an encrypted one refuses it, where macOS would ask for one in a dialog.
-_NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
+NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a secret
+"""What a command that opens an image gets when the config names no passphrase."""
 _REFUSED = "incorrect passphrase"
 
 ENCRYPTED = "encrypted"
@@ -104,6 +108,16 @@ ENCRYPTED = "encrypted"
 
 # macOS creates and removes the directories of this one itself. A user cannot.
 _MANAGED_MOUNTPOINTS = PurePath("/Volumes")
+
+
+# What is wrong with a passphrase, or with the lack of one, in the terms of a mount.
+_MOUNT_FAILURE_OF: Mapping[CompactFailureKind | None, MountFailureKind] = {
+    CompactFailureKind.PASSPHRASE_ID_MISSING: MountFailureKind.PASSPHRASE_ID_MISSING,
+    CompactFailureKind.PASSPHRASE_NOT_AVAILABLE: (
+        MountFailureKind.PASSPHRASE_NOT_AVAILABLE
+    ),
+    CompactFailureKind.PASSPHRASE_REFUSED: MountFailureKind.UNLOCK_FAILED,
+}
 
 
 class RunFn(Protocol):
@@ -171,6 +185,20 @@ class TargetState:
     closings: tuple[CloseStep, ...] = ()
     """What to close once it is unmounted, in order."""
     problem: VolumeProblem | None = None
+
+
+class CompactFn(Protocol):
+    """Compacts the disk image that a detached volume is in."""
+
+    def __call__(
+        self,
+        passphrase_fn: CredentialFn,
+        run: RunFn,
+        *,
+        sleep: Callable[[float], None],
+    ) -> CompactResult:
+        """Return what came of it: a failure is a result."""
+        ...
 
 
 class MacosTarget(Protocol):
@@ -357,11 +385,12 @@ def _missing_tool(command: str, returncode: int) -> str | None:
     )
 
 
-def _step_failure(
+def step_failure(
     step: LifecycleStep,
     cmd: list[str],
     result: subprocess.CompletedProcess[str],
 ) -> LifecycleFailure:
+    """Return the facts of the *step* whose command *cmd* failed with *result*."""
     # diskutil prints some of its errors on stdout.
     return LifecycleFailure(
         step=step,
@@ -372,13 +401,38 @@ def _step_failure(
     )
 
 
-def _probe_failure(error: DeviceProbeError) -> LifecycleFailure:
+def probe_failure(error: DeviceProbeError) -> LifecycleFailure:
+    """Return the facts of a state that could not be read."""
     return LifecycleFailure(
         command=error.command,
         exit_code=error.returncode,
         message=error.stderr,
         timed_out=True if error.returncode in _STOPPED else None,
         tool=_missing_tool(error.command, error.returncode),
+    )
+
+
+def _failed_by_compacting(
+    volume: Volume,
+    found: TargetState,
+    compaction: CompactResult | None,
+) -> MountResult | None:
+    """
+    Return the failure of a volume whose passphrase compacting it already tried.
+
+    Attaching the image would fail the same way, and no passphrase is tried twice.
+    """
+    reason = _MOUNT_FAILURE_OF.get(
+        compaction.failure_reason if compaction is not None else None,
+    )
+    return (
+        replace(
+            _closed(volume, found),
+            failure_reason=reason,
+            failure=compaction.failure,
+        )
+        if compaction is not None and reason is not None
+        else None
     )
 
 
@@ -501,6 +555,8 @@ class MacosEngine:
     target: MacosTarget
     sleep: Callable[[float], None] = time.sleep
     """Paces the attempts at unmounting a volume that is busy."""
+    compact: CompactFn | None = None
+    """Runs before anything is opened. ``None`` for what is not to be compacted."""
 
     @property
     def encrypted(self) -> bool:
@@ -521,7 +577,7 @@ class MacosEngine:
         try:
             return self._mount(volume, passphrase_fn, on_found=on_found, run=limited)
         except DeviceProbeError as e:
-            failure = _probe_failure(e)
+            failure = probe_failure(e)
             return MountResult(
                 volume.slug,
                 success=False,
@@ -553,6 +609,29 @@ class MacosEngine:
                 attached=found.attached,
             ),
         )
+        # Only what is closed: whoever attached the image is using it.
+        compaction = (
+            self.compact(passphrase_fn, run, sleep=self.sleep)
+            if self.compact is not None and not found.closings
+            else None
+        )
+        failed = _failed_by_compacting(volume, found, compaction)
+        return (
+            failed
+            if failed is not None
+            else replace(
+                self._open_and_mount(volume, found, passphrase_fn, run),
+                compaction=compaction,
+            )
+        )
+
+    def _open_and_mount(
+        self,
+        volume: Volume,
+        found: TargetState,
+        passphrase_fn: CredentialFn,
+        run: RunFn,
+    ) -> MountResult:
         match self._open(volume, found, passphrase_fn, run):
             case MountResult() as failed:
                 return failed
@@ -612,7 +691,7 @@ class MacosEngine:
             passphrase = (
                 passphrase_fn(passphrase_id).get_secret_value()
                 if passphrase_id is not None
-                else _NO_PASSPHRASE
+                else NO_PASSPHRASE
             )
         except CredentialError as e:
             return replace(
@@ -623,10 +702,10 @@ class MacosEngine:
                     credential_error=e,
                 ),
             )
-        result = run(opening.command, stdin=passphrase, timeout_s=_CHANGE_TIMEOUT_S)
+        result = run(opening.command, stdin=passphrase, timeout_s=CHANGE_TIMEOUT_S)
         if result.returncode == 0:
             return None
-        failure = _step_failure(opening.step, opening.command, result)
+        failure = step_failure(opening.step, opening.command, result)
         return (
             _without_passphrase_id(closed, opening)
             if passphrase_id is None and _passphrase_refused(failure)
@@ -652,9 +731,9 @@ class MacosEngine:
         )
         if state.mountpoint is None and state.device is not None:
             command = build_mount_command(state.device, volume.path)
-            result = run(command, timeout_s=_CHANGE_TIMEOUT_S)
+            result = run(command, timeout_s=CHANGE_TIMEOUT_S)
             if result.returncode != 0:
-                failure = _step_failure(LifecycleStep.MOUNT, command, result)
+                failure = step_failure(LifecycleStep.MOUNT, command, result)
                 return replace(
                     opened,
                     success=False,
@@ -730,7 +809,7 @@ class MacosEngine:
         try:
             return attempts(lambda: self._umount_and_verify(volume, goal, limited))
         except DeviceProbeError as e:
-            failure = _probe_failure(e)
+            failure = probe_failure(e)
             return _failed_umount(volume, UmountFailureKind.PROBE_FAILED, failure)
 
     def _umount_and_verify(
@@ -833,8 +912,8 @@ class MacosEngine:
             ),
             sleep=self.sleep,
         )
-        result = attempts(lambda: run(cmd, timeout_s=_CHANGE_TIMEOUT_S))
-        return _step_failure(step, cmd, result) if result.returncode != 0 else None
+        result = attempts(lambda: run(cmd, timeout_s=CHANGE_TIMEOUT_S))
+        return step_failure(step, cmd, result) if result.returncode != 0 else None
 
     def check(
         self,

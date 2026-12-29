@@ -1,9 +1,11 @@
 """Finding, attaching and detaching a disk image, and unlocking a volume in it."""
 
 from dataclasses import dataclass
+from functools import partial
 
 from nbkp.config import DiskImageMountConfig
 from nbkp.mountengine.comparison import DriveField, FieldCheck, same
+from nbkp.mountengine.diskimage.compaction import compact_image
 from nbkp.mountengine.macos import (
     CloseStep,
     MacosEngine,
@@ -163,4 +165,9 @@ class DiskImage:
 
 def disk_image_engine(config: DiskImageMountConfig) -> MacosEngine:
     """Return the engine that mounts the image *config* names."""
-    return MacosEngine(DiskImage(config))
+    return MacosEngine(
+        DiskImage(config),
+        compact=partial(compact_image, config)
+        if config.compacts_before_mount
+        else None,
+    )

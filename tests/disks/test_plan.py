@@ -22,6 +22,7 @@ from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.results import MountFailureKind
 from nbkp.remote.endpoints import ResolvedEndpoints
 
+_COMPACT = MountAction.COMPACT
 _UNLOCK, _MOUNT = MountAction.UNLOCK, MountAction.MOUNT
 _UNMOUNT, _LOCK = MountAction.UNMOUNT, MountAction.LOCK
 _ATTACH, _DETACH = MountAction.ATTACH, MountAction.DETACH
@@ -387,3 +388,35 @@ class TestSharedContainer:
             names=[VolumeSlug("one")],
         )
         assert plan.actions == (_UNMOUNT,)
+
+
+def _in_bundle(slug: str, **keys: object) -> LocalVolume:
+    mount = DiskImageMountConfig.model_validate(
+        {"image": "/Users/me/i.sparsebundle", "passphrase-id": "i", **keys},
+    )
+    return LocalVolume(slug=slug, path=f"/Volumes/{slug}", mount=mount)
+
+
+def test_a_sparse_bundle_is_compacted_before_it_is_first_attached() -> None:
+    uuids = [f"1653E897-6197-4423-BF49-60F2D8C94A7{n}" for n in range(2)]
+    config = _config(
+        *(
+            _in_bundle(slug, **{"volume-uuid": uuid})
+            for slug, uuid in zip(("one", "two"), uuids, strict=True)
+        ),
+    )
+
+    plans = _plan(config, {"one": _LOCKED, "two": _LOCKED}, mounting=True)
+
+    assert [p.actions for p in plans] == [(_COMPACT, _UNLOCK, _MOUNT), (_MOUNT,)]
+
+
+def test_a_sparse_bundle_that_is_attached_or_not_to_be_compacted() -> None:
+    config = _config(_in_bundle("one"))
+    kept = _config(_in_bundle("one", compact=False))
+
+    [attached] = _plan(config, {"one": _UNLOCKED_ONLY}, mounting=True)
+    [turned_off] = _plan(kept, {"one": _LOCKED}, mounting=True)
+
+    assert attached.actions == (_MOUNT,)
+    assert turned_off.actions == (_UNLOCK, _MOUNT)
