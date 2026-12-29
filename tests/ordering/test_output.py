@@ -1,6 +1,7 @@
 """Tests for ordering output rendering: the sync tree and the graph formats."""
 
 import json
+import re
 from io import StringIO
 from pathlib import Path
 
@@ -11,11 +12,19 @@ from nbkp.cli import app
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    DiskImageMountConfig,
     LocalVolume,
+    LuksEncryptionConfig,
+    MountConfig,
+    RcloneService,
+    RcloneSyncConfig,
+    RemoteVolume,
     RsyncSyncConfig,
     SnapshotsConfig,
+    SshEndpoint,
     SyncEndpoint,
     SyncSlug,
+    UdisksMountConfig,
 )
 from nbkp.config.testkit import write_config
 from nbkp.ordering.output import (
@@ -25,6 +34,7 @@ from nbkp.ordering.output import (
     format_mermaid_ascii_graph,
     format_mermaid_graph,
     format_rich_tree_graph,
+    render_html_graph,
 )
 from nbkp.policy import Severity
 from tests.fakes import fake_runtime
@@ -178,6 +188,31 @@ def _chain_config() -> Config:
                 source="laptop-docs",
                 destination="offsite-docs",
                 enabled=False,
+            ),
+        },
+    )
+
+
+_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
+
+
+def _config_of_one_sync(
+    volume: LocalVolume | RemoteVolume | None = None,
+    *,
+    subdir: str = "docs",
+) -> Config:
+    return Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas")},
+        volumes={"vol": volume or LocalVolume(slug="vol", path="/vol")},
+        services={"cloud": RcloneService(slug="cloud", type="rclone", remote="cloud")},
+        sync_endpoints={"docs": SyncEndpoint(slug="docs", volume="vol", subdir=subdir)},
+        syncs={
+            "docs-to-cloud": RcloneSyncConfig(
+                slug="docs-to-cloud",
+                type="rclone",
+                source="docs",
+                service="cloud",
+                path="docs",
             ),
         },
     )
@@ -338,6 +373,7 @@ class TestBuildGraphJson:
         assert server["volume"] == "server"
         assert server["subdir"] == "docs"
         assert server["snapshot_mode"] == "btrfs"
+        assert server["max_snapshots"] == 10
 
     def test_edge_fields(self) -> None:
         cfg = _chain_config()
@@ -346,6 +382,8 @@ class TestBuildGraphJson:
         edge = edge_map["laptop-to-server"]
         assert edge["source"] == "laptop-docs"
         assert edge["destination"] == "server-docs"
+        assert edge["type"] == "rsync"
+        assert edge["service"] is None
         assert edge["enabled"] is True
 
     def test_disabled_edge(self) -> None:
@@ -354,11 +392,112 @@ class TestBuildGraphJson:
         edge_map = {e["sync"]: e for e in result["edges"]}
         assert edge_map["laptop-to-offsite"]["enabled"] is False
 
+    def test_volumes_say_where_they_are(self) -> None:
+        cfg = _config_of_one_sync(
+            RemoteVolume(slug="vol", ssh_endpoint="nas", path="/vol"),
+        )
+        assert [v["ssh_endpoint"] for v in build_graph_json(cfg)["volumes"]] == ["nas"]
+        volumes = build_graph_json(_chain_config())["volumes"]
+        assert {v["ssh_endpoint"] for v in volumes} == {None}
+
+    @pytest.mark.parametrize(
+        ("mount", "encrypted"),
+        [
+            (None, False),
+            (UdisksMountConfig(device_uuid=_UUID), False),
+            (
+                UdisksMountConfig(
+                    device_uuid=_UUID,
+                    encryption=LuksEncryptionConfig(passphrase_id="drive"),
+                ),
+                True,
+            ),
+            (DiskImageMountConfig(image="/image.dmg"), False),
+            (DiskImageMountConfig(image="/image.dmg", passphrase_id="image"), True),
+        ],
+    )
+    def test_volumes_say_whether_they_are_encrypted(
+        self,
+        mount: MountConfig | None,
+        *,
+        encrypted: bool,
+    ) -> None:
+        cfg = _config_of_one_sync(LocalVolume(slug="vol", path="/vol", mount=mount))
+        [volume] = build_graph_json(cfg)["volumes"]
+        assert volume["encrypted"] is encrypted
+
+    def test_a_service_is_listed_and_named_by_its_sync(self) -> None:
+        result = build_graph_json(_config_of_one_sync())
+        assert result["services"] == [{"slug": "cloud", "type": "rclone"}]
+        assert [e["service"] for e in result["edges"]] == ["cloud"]
+
+    def test_run_order_has_each_sync_after_those_it_depends_on(self) -> None:
+        order = [str(slug) for slug in build_graph_json(_chain_config())["run_order"]]
+        assert sorted(order) == [
+            "laptop-to-offsite",
+            "laptop-to-server",
+            "server-to-usb",
+        ]
+        assert order.index("laptop-to-server") < order.index("server-to-usb")
+
     def test_json_serializable(self) -> None:
         cfg = _chain_config()
         result = build_graph_json(cfg)
         serialized = json.dumps(result)
         assert isinstance(serialized, str)
+
+
+class TestRenderHtmlGraph:
+    @staticmethod
+    def _data(page: str) -> object:
+        _, _, rest = page.partition('<script type="application/json" id="data">')
+        return json.loads(rest.partition("</script>")[0])
+
+    def test_page_holds_the_data_of_the_graph(self) -> None:
+        cfg = _chain_config()
+        assert self._data(render_html_graph(cfg)) == build_graph_json(cfg)
+
+    def test_page_needs_no_other_file(self) -> None:
+        page = render_html_graph(_chain_config())
+        assert not re.search(r"/\* graph\.(css|js) \*/|<link|\ssrc=", page)
+        assert "default-src 'none'" in page
+
+    @pytest.mark.parametrize(
+        "subdir",
+        ["</script><script>alert(1)", "<!--<script>", "/* graph.js */ {graph.json} é"],
+    )
+    def test_text_of_the_config_stays_data(self, subdir: str) -> None:
+        cfg = _config_of_one_sync(subdir=subdir)
+        page = render_html_graph(cfg)
+        assert page.count("</script>") == 2
+        assert self._data(page) == build_graph_json(cfg)
+
+    @pytest.mark.parametrize("output", ["human", "json", "mermaid", "html"])
+    def test_file_holds_what_is_printed_without_it(
+        self,
+        tmp_path: Path,
+        output: str,
+    ) -> None:
+        config = str(write_config(tmp_path, _chain_config()))
+        args = ["ordering", "graph", "-c", config, "-o", output]
+        file = tmp_path / "graph"
+
+        printed = runner.invoke(app, args, obj=fake_runtime())
+        written = runner.invoke(app, [*args, "-f", str(file)], obj=fake_runtime())
+
+        assert written.exit_code == 0, written.output
+        assert written.stdout == ""
+        assert file.read_text(encoding="utf-8") == printed.stdout
+
+    def test_command_prints_the_page(self, tmp_path: Path) -> None:
+        cfg = _chain_config()
+        result = runner.invoke(
+            app,
+            ["ordering", "graph", "-c", str(write_config(tmp_path, cfg)), "-o", "html"],
+            obj=fake_runtime(),
+        )
+        assert result.exit_code == 0, result.output
+        assert result.output == render_html_graph(cfg)
 
 
 class TestSyncsWithOneEndpoint:

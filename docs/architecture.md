@@ -190,6 +190,7 @@ graph TD
     cliwiring --> credentials
     cliwiring --> disks
     cliwiring --> kebab
+    cliwiring --> ordering
     cliwiring --> paste
     cliwiring --> policy
     cliwiring --> preflight
@@ -238,6 +239,7 @@ graph TD
     ordering --> cliwiring
     ordering --> config
     ordering --> policy
+    ordering --> remote
     ordering --> theme
     preflight --> cliwiring
     preflight --> config
@@ -560,7 +562,10 @@ Domain cores:
   (`staging.py`), those of hard-link snapshots (`hardlink.py`), and the cleanup
   of half-written snapshots (`orphans.py`).
 
-- **`ordering/`** — the backup graph and its topological order (`graph.py`).
+- **`ordering/`** — the backup graph and its topological order (`graph.py`), its
+  drawings (`output.py`), its video (`video.py`), and the page of
+  `ordering graph -o html` (`page/`,
+  [how it works](./internals.md#the-page-of-the-backup-graph)).
 
 - **`backup/`** — the commands that act on backups once preflight has run:
   - `pipeline.py` (`run_backup`) runs the `nbkp run` pipeline start to end: run

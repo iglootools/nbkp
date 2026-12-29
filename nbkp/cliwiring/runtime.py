@@ -39,6 +39,7 @@ from nbkp.config import (
     load_config_files,
 )
 from nbkp.credentials import CommandFn, PromptFn, run_captured
+from nbkp.ordering.video import RecordRunFn, record_run
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.runlock import RunLockFn, hold_run_lock, resolve_run_lock_path
@@ -91,6 +92,8 @@ class Runtime:
     """Makes a text public, for ``hosts setup-script --upload``."""
     copy_to_clipboard: ClipboardFn = copy_to_clipboard
     """Replaces the user's clipboard, for ``--clipboard``."""
+    record_run: RecordRunFn = record_run
+    """Records the replay of the backup graph, for ``ordering graph -o mp4``."""
     run_lock: RunLockFn = hold_run_lock
     """Holds the lock that keeps two commands touching the drives and
     destinations apart (``run``, ``disks mount``, …), at the path

@@ -124,7 +124,8 @@ GitHub → drive → NAS and laptop → drive → cloud, whichever tool makes ea
     how to make it preview its own work.
   - A git or GitHub sync lists the repositories it would mirror, and an rclone
     sync the files it would copy or delete.
-- **Visible**: `ordering graph` draws it as a tree, JSON or a Mermaid diagram
+- **Visible**: `ordering graph` draws it as a tree, JSON, a Mermaid diagram, or
+  [a page to explore](./usage.md#see-the-backup-graph)
 
 ## Sync Engines
 
@@ -552,8 +553,11 @@ at load time with detailed error messages.
 - **Config display**: `config show` renders the parsed config as tables or JSON,
   with the files it comes from and how many entries each has
 - **Graph visualization**: `ordering graph -o` displays the backup graph as a
-  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), or Mermaid drawn as
-  ASCII art (`mermaid-ascii`)
+  Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), Mermaid drawn as
+  ASCII art (`mermaid-ascii`), or a page (`html`) that shows where each folder
+  goes, replays a run, and exports a picture or a video. `mp4` makes that video
+  directly, with a browser that is installed. `--file` writes any of them to a
+  file
 - **Cross-reference validation**: circular `extends` and `proxy-jump` chains,
   unique (volume, subdir) per endpoint, unique destination per sync — all
   detected at load time

@@ -29,6 +29,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
   - [Example 6: Photos on a second drive and on MEGA](#example-6-photos-on-a-second-drive-and-on-mega)
+- [See the backup graph](#see-the-backup-graph)
 - [Take in-place snapshots](#take-in-place-snapshots)
   - [Set them up](#set-them-up)
   - [Without a backup](#without-a-backup)
@@ -513,7 +514,7 @@ database user that can only read.
 Usage:
 
 ```bash
-# Show the graph
+# Show the graph, or make a page of it with -o html
 nbkp ordering graph
 
 # Preview the repositories, dumps and files a run would copy
@@ -532,6 +533,47 @@ One folder for each group of people, in one MEGA account or in several, with
 snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
 by step. See
 [config-examples/photos-to-mega/](config-examples/photos-to-mega/).
+
+## See the backup graph
+
+`nbkp ordering graph` prints where everything goes, as a tree. For a picture,
+make a page and open it in a browser:
+
+```bash
+nbkp ordering graph -o html -f backup-graph.html
+```
+
+Each card is a volume or the services of one kind. A lock marks a volume that
+nbkp unlocks: it does not know about one that you unlock yourself. Each row is a
+folder, with the engine of its snapshots and how many it keeps. A clock marks
+those [taken in place](#take-in-place-snapshots), and a stack those that a sync
+makes.
+
+- **Point at a folder** to see where its data comes from and goes to. Click for
+  the details, which also list the other copies of the same data.
+- **Play a run** to see the syncs one after the other, in the order nbkp takes
+  them. The page does not know how long each one takes.
+- **Export it** with SVG, PNG or Print / PDF, or as a video of a whole run with
+  Video, which records at the speed chosen next to Play.
+- **Table** lists every sync.
+- **More than eight services of a kind** are dots. Point at one for its name. A
+  hollow one has `enabled: false`.
+
+To make the video without opening the page:
+
+```bash
+nbkp ordering graph -o mp4 -f backup-graph.mp4
+```
+
+`--file` works with every format, and a video needs it. Making one takes Chrome,
+Edge, Brave or Chromium, which nbkp runs without a window, and as long as the
+video lasts.
+
+The page is one file that works without a network, and cannot send anything. It
+holds the names of your volumes, folders, hosts and services, but no path of a
+volume, address or secret. Think of that before sharing it.
+
+For another program, `-o json` has the same data, and `-o mermaid` a diagram.
 
 ## Take in-place snapshots
 

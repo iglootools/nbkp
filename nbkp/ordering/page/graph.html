@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page holds what a backup looks like: it can neither load nor send anything. -->
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:">
+<title>nbkp backup graph</title>
+<style>/* graph.css */</style>
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>Backup graph</h1>
+    <p id="summary"></p>
+  </div>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Find a folder, drive or sync" aria-label="Find a folder, drive or sync">
+    <button id="fit" type="button">Fit</button>
+    <button id="table-open" type="button">Table</button>
+    <button id="theme" type="button">Theme</button>
+    <button id="save-svg" type="button">SVG</button>
+    <button id="save-png" type="button">PNG</button>
+    <button id="save-video" type="button" title="Record a whole run, at the speed chosen below. Keep this page in front.">Video</button>
+    <button id="print" type="button">Print / PDF</button>
+  </div>
+</header>
+<main>
+  <div id="stage"><svg id="graph" role="group" aria-label="Backup graph"></svg></div>
+  <aside id="details" hidden aria-live="polite"></aside>
+</main>
+<footer>
+  <button id="play" type="button" class="primary">Play a run</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Position in the run">
+  <select id="speed" aria-label="Speed">
+    <option value="0.5">0.5×</option>
+    <option value="1" selected>1×</option>
+    <option value="2">2×</option>
+    <option value="4">4×</option>
+  </select>
+  <p id="caption">Syncs one after the other, in nbkp's order. How long each one takes is not shown.</p>
+  <ul id="legend" aria-label="Sync engines"></ul>
+</footer>
+<div id="tooltip" role="tooltip" hidden></div>
+<dialog id="table" aria-label="Every sync">
+  <form method="dialog"><h2>Every sync, in the order of a run</h2><button>Close</button></form>
+  <div id="table-body"></div>
+</dialog>
+<script type="application/json" id="data">{graph.json}</script>
+<script>/* graph.js */</script>
+</body>
+</html>

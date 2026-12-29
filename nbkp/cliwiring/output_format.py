@@ -4,6 +4,7 @@ import json
 import sys
 from collections.abc import Mapping
 from enum import StrEnum, auto
+from typing import TextIO
 
 from pydantic import BaseModel
 from pydantic_core import PydanticSerializationError, to_jsonable_python
@@ -55,9 +56,11 @@ def _as_json_value(value: object) -> object:
                 raise NotJsonSerializableError(value) from error
 
 
-def echo_json(data: object) -> None:
+def echo_json(data: object, stream: TextIO | None = None) -> None:
     """
     Print *data* as indented JSON, serializing any Pydantic models within.
+
+    It goes to standard output, or to *stream*.
 
     Commands pass their models and enum members through as they are instead of
     dumping them at the call site, so what each becomes in JSON is decided in exactly
@@ -66,4 +69,4 @@ def echo_json(data: object) -> None:
     ``latest`` symlink's snapshot is actually populated, so a fixture that
     leaves it unset reports success either way.
     """
-    sys.stdout.write(json.dumps(_as_json_value(data), indent=2) + "\n")
+    (stream or sys.stdout).write(json.dumps(_as_json_value(data), indent=2) + "\n")
