@@ -306,10 +306,14 @@ def _ask(
     mega_answers_gateway: Callable[[str], bool],
 ) -> ServiceAnswer:
     listed = list_folder(f"{service.remote}:{sync.path}")
-    # A folder that is missing does not tell who answered.
+    # An export may create the folder of its path. When the one of the remote itself is
+    # missing, it more likely moved, and an export would fail or fill another one. A
+    # missing folder does not tell who answered either.
     root = (
         list_folder(f"{service.remote}:") if listed.is_missing and sync.path else listed
     )
+    if root.is_missing:
+        return _refusal(root.messages, RefusalKind.REMOTE_FOLDER_MISSING)
     if listed.returncode == 0 or (listed.is_missing and sync.source is not None):
         # Offline, MEGAcmd still lists what it remembers.
         return (

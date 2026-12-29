@@ -299,6 +299,20 @@ def _rclone_refused_fix(
                 on_host("rclone", "listremotes"),
                 on_host("rclone", "config"),
             ]
+        case RefusalKind.REMOTE_FOLDER_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "The folder that the remote ",
+                    remote,
+                    " stands for does not exist. If it was renamed, moved or deleted,"
+                    " put it back, or correct its address in rclone's configuration,"
+                    " where the sync runs:",
+                ),
+                on_host("rclone", "config"),
+                format_line(FIX, "If the remote is new, create its folder once:"),
+                on_host("rclone", "mkdir", f"{remote}:"),
+            ]
         case RefusalKind.OTHER | RefusalKind.GATEWAY_CUT_OFF:
             return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
 

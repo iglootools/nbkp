@@ -116,6 +116,7 @@ rsync only.
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
   - An export can copy one directory of the endpoint, without its path
+  - A sync fails before it starts when the folder of its remote no longer exists
   - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of
     reach
   - Two exports cannot overlap, and an import that finds nothing deletes nothing

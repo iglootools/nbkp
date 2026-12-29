@@ -392,6 +392,7 @@ def test_an_export_is_ready_before_its_folder_exists(
     tmp_path: Path,
     cloud: Path,
 ) -> None:
+    (tmp_path / "cloud").mkdir()
     assert _check(tmp_path, _EXPORT) == ServiceAnswer()
     assert _check(tmp_path, _IMPORT) == ServiceAnswer(
         ServiceState.REFUSED,
@@ -400,6 +401,24 @@ def test_an_export_is_ready_before_its_folder_exists(
     )
     cloud.mkdir(parents=True)
     assert _check(tmp_path, _IMPORT) == ServiceAnswer()
+
+
+@pytest.mark.usefixtures("cloud")
+@pytest.mark.parametrize("path", ["", "bucket/a b"])
+@pytest.mark.parametrize("sync", [_EXPORT, _IMPORT])
+def test_a_remote_whose_own_folder_is_missing_is_a_refusal(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    path: str,
+) -> None:
+    """It more likely moved: an export would start over in a new one."""
+    sync = sync.model_copy(update={"path": path})
+    answer = _check(tmp_path, sync)
+    assert answer.state is ServiceState.REFUSED
+    assert answer.refusal is RefusalKind.REMOTE_FOLDER_MISSING
+
+    (tmp_path / "cloud" / path).mkdir(parents=True)
+    assert _check(tmp_path, sync) == ServiceAnswer()
 
 
 @pytest.mark.usefixtures("cloud")
@@ -581,6 +600,9 @@ _WHOLE_REMOTE = _EXPORT.model_copy(update={"path": ""})
         ("handle/photos", _WHOLE_REMOTE, ServiceState.READY),
         ("handle/photos", _EXPORT, ServiceState.READY),
         ("handle/photos", _IMPORT, RefusalKind.OTHER),
+        ("handle/renamed", _WHOLE_REMOTE, RefusalKind.REMOTE_FOLDER_MISSING),
+        ("handle/renamed", _EXPORT, RefusalKind.REMOTE_FOLDER_MISSING),
+        ("handle/renamed", _IMPORT, RefusalKind.REMOTE_FOLDER_MISSING),
         ("unserved/photos", _WHOLE_REMOTE, RefusalKind.OTHER),
     ],
 )

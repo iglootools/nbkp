@@ -56,6 +56,12 @@ def test_another_refusal_is_left_to_rclone_to_explain() -> None:
     assert "rclone lsf --max-depth 1 photos:" in _fix(SyncErrorKind.SERVICE_REFUSED)
 
 
+def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_REFUSED, RefusalKind.REMOTE_FOLDER_MISSING)
+    assert "photos stands for does not exist" in fix
+    assert "rclone mkdir photos:" in fix
+
+
 def test_a_service_that_does_not_answer_is_to_be_listed() -> None:
     fix = _fix(SyncErrorKind.SERVICE_UNAVAILABLE)
     assert "rclone lsf --max-depth 1 photos:" in fix

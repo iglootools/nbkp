@@ -56,7 +56,7 @@ def remote_base(tmp_path: Path, storage_endpoint: SshEndpoint) -> str:
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
     write_config(tmp_path / "rclone.conf", f"{base}/cloud")
     install = (
-        'mkdir -p "$2/data" "$HOME/.config/rclone";'
+        'mkdir -p "$2/data" "$2/cloud" "$HOME/.config/rclone";'
         ' printf %s "$1" >"$HOME/.config/rclone/rclone.conf"'
     )
     text = (tmp_path / "rclone.conf").read_text()

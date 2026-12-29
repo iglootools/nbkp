@@ -2028,9 +2028,18 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
-  `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
-  only an import needs it. The message also tells when the configuration has no
-  such remote, which has a fix of its own (`RefusalKind`).
+  `SERVICE_REFUSED`. The message also tells when the configuration has no such
+  remote, which has a fix of its own (`RefusalKind`).
+
+- **A folder that does not exist** has its own exit code. The `path` of an
+  export may be missing, as rclone creates it, so nbkp then asks about the
+  remote alone. The remote's own folder has to exist (`REMOTE_FOLDER_MISSING`):
+  it more likely moved, and an export would fail midway or fill a new folder.
+  Two cases remain:
+  - A remote that names another folder that exists is not noticed, as a service
+    has no sentinel.
+  - Most cloud storage with buckets has no folders inside them, so there only a
+    missing bucket is noticed.
 
 - **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
   library drops the reason. So nbkp then asks for a page of MEGA, once a host
@@ -2046,7 +2055,7 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   |---|---|
   | Nothing, as it is not running | skipped |
   | The folder, while MEGA is out of reach: it lists what it remembers, and only fails to read files | skipped, after asking MEGA (`GATEWAY_CUT_OFF`) |
-  | 404, as the folder was renamed, moved or deleted | ready for an export, as for any remote |
+  | 404, as the folder was renamed, moved or deleted | refused, as for any remote (`REMOTE_FOLDER_MISSING`) |
   | 403, as the folder is not served | refused, with what rclone says |
 
   - **MEGAcmd answers from memory whatever it can.** Only a change of a folder
