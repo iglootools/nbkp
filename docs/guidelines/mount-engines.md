@@ -88,7 +88,7 @@ engine. The main ones:
 | Its line in `config show` | `nbkp/config/output.py` |
 | The tools a host must have | `nbkp/preflight/status/ssh.py` |
 | How to fix what preflight found | `nbkp/preflight/output/remediation/` |
-| Its table in the config reference | `build-scripts/configdocs.py` |
+| Its table in the config reference | `tools/iglootools-nbkp/iglootools_nbkp/configdocs.py` |
 
 Add its package to the import contract of the engines, in `pyproject.toml`. Each
 new preflight error follows

@@ -196,6 +196,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 
 | Command | What it does | Its task |
 |---|---|---|
+| `iglootools-nbkp docs config-reference` | regenerates the tables and notes of [the configuration reference](config-reference.md) | `configdocs` |
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines`, which fetches Lima first |
 | `iglootools-nbkp clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer`, which `clean --computer` runs |

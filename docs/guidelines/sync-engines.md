@@ -66,7 +66,7 @@ without any of them.
 | What a dry run shows | `nbkp/sync/plan.py` | `lint-types` for the command line. **Silent** for the summary and the credentials |
 | How to fix a service that refuses or does not answer | `nbkp/preflight/output/remediation/sync.py` | **silent**: the fix is missing or generic |
 | Its line in `config show` | `nbkp/config/output.py` | `lint-types` |
-| Its section of the config reference | `build-scripts/configdocs.py` | **silent** |
+| Its section of the config reference | `tools/iglootools-nbkp/iglootools_nbkp/configdocs.py` | **silent** |
 | The generated script | `nbkp/sh/script.py` | refused: the script supports rsync syncs only |
 
 **Why:** the places marked silent are those a user meets when something is
