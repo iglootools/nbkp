@@ -116,6 +116,8 @@ rsync only.
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
   - An export can copy one directory of the endpoint, without its path
+  - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of
+    reach
   - Two exports cannot overlap, and an import that finds nothing deletes nothing
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own

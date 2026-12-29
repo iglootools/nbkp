@@ -39,6 +39,7 @@ from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
@@ -59,8 +60,8 @@ def format_sync_error_fix(
 
     *missing_programs* are those its host lacks, *outdated_programs* those it has in too
     old a version, *missing_credentials* the ids the credential provider gives no secret
-    for, *service_refusal* what the service it talks to said, and *refusal_kind* why it
-    refused, when nbkp can tell.
+    for, *service_refusal* what the service it talks to said, and *refusal_kind* why the
+    sync cannot use it, when nbkp can tell.
     """
     match error:
         case SyncErrorKind.DISABLED:
@@ -117,7 +118,7 @@ def format_sync_error_fix(
                 format_command(f"uv tool install 'nbkp[{required_extra(sync)}]'"),
             ]
         case SyncErrorKind.SERVICE_UNAVAILABLE:
-            return _service_unavailable_fix(sync, ctx)
+            return _service_unavailable_fix(sync, refusal_kind, ctx)
         case SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM:
             src_ep = ctx.config.source_endpoint(sync)
             path = (
@@ -284,9 +285,9 @@ def _rclone_refused_fix(
         volume = host_volume(sync, ctx.config)
         return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
 
+    remote = ctx.config.service_of(sync, RcloneService).remote
     match kind:
         case RefusalKind.REMOTE_MISSING:
-            remote = ctx.config.service_of(sync, RcloneService).remote
             return [
                 format_line(
                     FIX,
@@ -298,7 +299,7 @@ def _rclone_refused_fix(
                 on_host("rclone", "listremotes"),
                 on_host("rclone", "config"),
             ]
-        case RefusalKind.OTHER:
+        case RefusalKind.OTHER | RefusalKind.GATEWAY_CUT_OFF:
             return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
 
 
@@ -332,7 +333,11 @@ def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> li
     return ["rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)]
 
 
-def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+def _service_unavailable_fix(
+    sync: BaseSyncConfig,
+    kind: RefusalKind,
+    ctx: TroubleshootContext,
+) -> Lines:
     """Return the check that failed, to run by hand: nbkp does not keep its output."""
 
     def on_host(sync: HostSyncConfig, check: list[str]) -> str:
@@ -342,6 +347,7 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             ctx.resolved_endpoints,
         )
 
+    is_cut_off = kind is RefusalKind.GATEWAY_CUT_OFF
     match sync:
         case CommandSyncConfig():
             command = fill_placeholders(sync.available_when, sync, ctx.config)
@@ -360,7 +366,13 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
                 else [on_host(sync, curl)]
             )
         case RcloneSyncConfig():
-            checks = [on_host(sync, _list_remote_command(sync, ctx))]
+            checks = [
+                on_host(
+                    sync,
+                    # A gateway that is cut off lists its folders all the same.
+                    reach_command() if is_cut_off else _list_remote_command(sync, ctx),
+                ),
+            ]
         case DatabaseSyncConfig():
             checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:
@@ -372,4 +384,15 @@ def _service_unavailable_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> 
             " once that answers. Otherwise, see why it does not:",
         ),
         *map(format_command, checks),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "MEGAcmd answers, but MEGA does not answer it. When MEGAcmd runs on"
+                    " another machine, that is the one that has to reach MEGA.",
+                ),
+            ]
+            if is_cut_off
+            else []
+        ),
     ]

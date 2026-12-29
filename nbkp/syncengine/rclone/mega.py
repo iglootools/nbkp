@@ -1,6 +1,8 @@
 """Asking whether MEGA can be reached, when rclone's answer does not tell."""
 
 import re
+import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from nbkp.config import RemoteVolume, Volume
@@ -34,12 +36,18 @@ def reach_command(url: str = _MEGA_URL) -> list[str]:
     ]
 
 
+HEALTH_CHECK_FOLDER = ".nbkp-health-check"
+"""The folder that a check creates and deletes. Every sync leaves out such a name."""
+
+
 @dataclass(frozen=True)
 class MegaReachability:
-    """Whether MEGA answers each host, asked once a host."""
+    """Whether MEGA answers each host and each gateway, asked once of each."""
 
     url: str = _MEGA_URL
-    _answers: dict[str | None, bool] = field(default_factory=dict[str | None, bool])
+    _answers: dict[tuple[str | None, str | None], bool] = field(
+        default_factory=dict[tuple[str | None, str | None], bool],
+    )
 
     def answers(
         self,
@@ -52,17 +60,45 @@ class MegaReachability:
 
         Raises what *run* does when that host cannot be reached.
         """
-        host = (
-            resolved_endpoints[volume.slug].server.slug
-            if isinstance(volume, RemoteVolume)
-            else None
-        )
-        if host not in self._answers:
-            result = run(
+        return self._remember(
+            (_host_of(volume, resolved_endpoints), None),
+            lambda: run(
                 reach_command(self.url),
                 volume,
                 resolved_endpoints,
                 idempotent=True,
-            )
-            self._answers[host] = not NO_ANSWER.search(result.stdout + result.stderr)
-        return self._answers[host]
+            ),
+        )
+
+    def answers_through(
+        self,
+        gateway: str,
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        write: Callable[[], subprocess.CompletedProcess[str]],
+    ) -> bool:
+        """
+        Return whether MEGA answers the gateway at *gateway*, on some other machine.
+
+        *write* creates and deletes a folder through it, from the host of *volume*. The
+        gateway answers anything less from memory.
+        """
+        return self._remember((_host_of(volume, resolved_endpoints), gateway), write)
+
+    def _remember(
+        self,
+        asked: tuple[str | None, str | None],
+        ask: Callable[[], subprocess.CompletedProcess[str]],
+    ) -> bool:
+        if asked not in self._answers:
+            result = ask()
+            self._answers[asked] = not NO_ANSWER.search(result.stdout + result.stderr)
+        return self._answers[asked]
+
+
+def _host_of(volume: Volume, resolved_endpoints: ResolvedEndpoints) -> str | None:
+    return (
+        resolved_endpoints[volume.slug].server.slug
+        if isinstance(volume, RemoteVolume)
+        else None
+    )

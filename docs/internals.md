@@ -1996,37 +1996,75 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   file in `RCLONE_CONFIG_PASS`, and rclone never prompts
   (`--ask-password=false`). rclone writes refreshed sign-ins back to that file,
   so nbkp could not hold them itself.
+
 - **An unencrypted file is refused** when there is a `credential-id`, as rclone
   ignores a password it does not need. `check.sh` looks for the marker in the
   file, since `rclone config encryption check` only exists from version 1.69.
+
 - **Sentinels are left out** with the first filter (`- .nbkp-*`), which also
   keeps an import from deleting them. The options that could undo it, such as
   `--delete-excluded` or `--include`, are refused when the config is loaded.
+
 - **System files are left out** in the same way (`- .DS_Store`,
   `- /.Trashes/**`, ...), the second kind when the endpoint is a whole volume.
   Those already on the other side stay there, as rclone has no rule that only
   hides a file.
+
 - **Symlinks need `--links`.** Without it, rclone leaves them out and still
   succeeds. With it, rclone refuses to start from a symlink, so the script
   resolves `latest` first.
+
 - **An export of a `source-subdir` fails when that is missing or empty.** The
   sentinel only proves that the endpoint is there. A part of it that was moved
   away would otherwise delete the copy.
+
 - **An import lists its folder first** and fails when that is empty. On most
   cloud storage a folder that does not exist looks like an empty one, and
   matching it would delete the whole copy.
+
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
+
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
   `SERVICE_REFUSED`. A folder that does not exist has its own exit code, and
   only an import needs it. The message also tells when the configuration has no
   such remote, which has a fix of its own (`RefusalKind`).
+
 - **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
   library drops the reason. So nbkp then asks for a page of MEGA, once a host
   and preflight. It does so with rclone, which is there anyway and goes through
   the same proxy as the sync.
+
+- **A gateway hides the storage behind it.** nbkp recognizes MEGAcmd by the
+  header of its listings, `Server: MEGAsdk`, which `check.sh` has rclone show
+  (`--dump=headers`). It sees through aliases, and needs no setting. MEGAcmd's
+  errors have no such header, and need none:
+
+  | What MEGAcmd answers | The sync is |
+  |---|---|
+  | Nothing, as it is not running | skipped |
+  | The folder, while MEGA is out of reach: it lists what it remembers, and only fails to read files | skipped, after asking MEGA (`GATEWAY_CUT_OFF`) |
+  | 404, as the folder was renamed, moved or deleted | ready for an export, as for any remote |
+  | 403, as the folder is not served | refused, with what rclone says |
+
+  - **MEGAcmd answers from memory whatever it can.** Only a change of a folder
+    reaches MEGA for sure. So nbkp creates and deletes an empty folder,
+    `.nbkp-health-check`, at the root of the remote, which every sync leaves
+    out. A preflight does so once for each MEGAcmd, and a run once more before
+    each sync, dry runs included.
+  - **A check that got no answer can leave that folder behind.** MEGAcmd does
+    not forget the request when nbkp stops waiting, after 20 seconds, and
+    creates the folder once MEGA is back. The next check deletes it.
+  - **On the host of the sync, nbkp asks MEGA itself instead,** as above. That
+    is quicker, and writes nothing. Whether MEGAcmd is on that host is told by
+    the address that rclone asked, in the same headers: a loopback one. A tunnel
+    to another machine looks the same.
+  - **A proxy set in MEGAcmd only** (`mega-proxy`) is unknown to rclone. When
+    both are on one host without another way out, nbkp then finds MEGA out of
+    reach. Set `HTTPS_PROXY` for nbkp too.
+
 - **Generated scripts** do not support rclone syncs yet.
 
 ### Database Syncs

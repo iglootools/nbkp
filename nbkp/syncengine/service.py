@@ -17,17 +17,19 @@ class ServiceState(StrEnum):
 
 
 class RefusalKind(StrEnum):
-    """Why a service refused, when nbkp can tell, to suggest the right fix."""
+    """Why a sync cannot use its service, when nbkp can tell, to suggest the fix."""
 
     OTHER = auto()
     """Only what the service said tells."""
     REMOTE_MISSING = auto()
     """rclone's configuration has no remote of that name."""
+    GATEWAY_CUT_OFF = auto()
+    """The gateway answers, and the storage behind it does not answer the gateway."""
 
 
 @dataclass(frozen=True)
 class ServiceAnswer:
-    """The state of a service, and for a refusal what it said and why."""
+    """The state of a service, what it said when it refused, and why if known."""
 
     state: ServiceState = ServiceState.READY
     detail: str = ""

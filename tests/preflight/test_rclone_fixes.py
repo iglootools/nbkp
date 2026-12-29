@@ -25,7 +25,9 @@ def _fix(
     sync = RcloneSyncConfig(slug="s", service="cloud", source="data", path="")
     config = Config(
         volumes={"v": LocalVolume(slug="v", path="/v")},
-        services={"cloud": RcloneService(slug="cloud", type="rclone", remote="photos")},
+        services={
+            "cloud": RcloneService(slug="cloud", type="rclone", remote="photos"),
+        },
         sync_endpoints={"data": SyncEndpoint(slug="data", volume="v")},
         syncs={"s": sync},
     )
@@ -52,3 +54,17 @@ def test_a_missing_remote_is_named() -> None:
 
 def test_another_refusal_is_left_to_rclone_to_explain() -> None:
     assert "rclone lsf --max-depth 1 photos:" in _fix(SyncErrorKind.SERVICE_REFUSED)
+
+
+def test_a_service_that_does_not_answer_is_to_be_listed() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_UNAVAILABLE)
+    assert "rclone lsf --max-depth 1 photos:" in fix
+    assert "MEGA" not in fix
+
+
+def test_a_gateway_that_is_cut_off_is_not_to_be_listed() -> None:
+    """It lists its folders all the same, which would only mislead."""
+    fix = _fix(SyncErrorKind.SERVICE_UNAVAILABLE, RefusalKind.GATEWAY_CUT_OFF)
+    assert "photos:" not in fix
+    assert "https://g.api.mega.co.nz" in fix
+    assert "MEGAcmd answers" in fix

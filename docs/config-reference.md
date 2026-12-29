@@ -632,6 +632,16 @@ services:
 A `credential-id` makes nbkp insist that the configuration is encrypted. Without one,
 nbkp takes rclone's configuration as it is. Then its secrets may be in clear text.
 
+**A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
+which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
+MEGA cannot be reached, the sync is skipped, like one whose drive is absent.
+
+**MEGAcmd can run anywhere that the host of the sync can reach:** on that host, in a
+container or on another machine. It is yours to run: nbkp never starts, stops or calls
+it, and only reaches its WebDAV server, through rclone. When it is not on that
+host, nbkp learns whether it reaches MEGA by creating and deleting an empty folder,
+`.nbkp-health-check`, in the remote. Dry runs and `preflight check` do that too.
+
 ---
 
 #### `services.<slug>` — Database Server

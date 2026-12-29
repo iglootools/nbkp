@@ -4,6 +4,7 @@ import posixpath
 import re
 import subprocess
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from nbkp.config import (
     Config,
@@ -19,7 +20,11 @@ from nbkp.remote.errors import ssh_connection_errors
 from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
-from nbkp.syncengine.rclone.mega import NO_ANSWER, MegaReachability
+from nbkp.syncengine.rclone.mega import (
+    HEALTH_CHECK_FOLDER,
+    NO_ANSWER,
+    MegaReachability,
+)
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     SERVICE_READY,
@@ -54,6 +59,21 @@ _NOT_FOUND_EXIT_CODE = 3
 _MEGA_SIGN_IN_FAILED = "couldn't login"
 
 _REMOTE_MISSING = "didn't find section in config file"
+
+# Whom rclone asked, whatever aliases its configuration goes through to get there.
+_ASKED_HOST = re.compile(r"^Host: (\S+)", re.MULTILINE)
+_THIS_HOST = re.compile(r"127\.|localhost\b|\[::1\]")
+
+# MEGAcmd signs its listings, but not its errors.
+_MEGACMD_LISTING = re.compile(r"^Server: MEGAsdk\b", re.MULTILINE)
+
+_SHOW_HEADERS = "--dump=headers"
+# What that adds, on lines of its own: entries of the lowest level, headers included.
+_DEBUG_ENTRY = re.compile(
+    r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d DEBUG *:.*\n?"
+    r"(?:(?!\d{4}/\d\d/\d\d ).*\n)*",
+    re.MULTILINE,
+)
 
 # "2026/12/24 13:05:40 NOTICE: ", without the level before version 1.70 or so.
 _LOG_PREFIX = re.compile(r"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d ([A-Z]+ *: )?")
@@ -201,13 +221,17 @@ def check_service(
         else None
     )
     volume = host_volume(sync, config)
-    try:
-        result = run(
+    reachability = mega or MegaReachability()
+
+    def ask(action: str, path: str, *options: str) -> subprocess.CompletedProcess[str]:
+        return run(
             script_command(
                 _PACKAGE,
                 "check.sh",
                 "yes" if password is not None else "no",
-                remote_path(sync, config),
+                action,
+                path,
+                *options,
             ),
             volume,
             resolved_endpoints,
@@ -216,30 +240,104 @@ def check_service(
             ),
             idempotent=True,
         )
-        # An export creates its folder.
-        if result.returncode == 0 or (
-            result.returncode == _NOT_FOUND_EXIT_CODE and sync.source is not None
-        ):
-            return SERVICE_READY
-        elif NO_ANSWER.search(result.stdout) or (
-            _MEGA_SIGN_IN_FAILED in result.stdout
-            and not (mega or MegaReachability()).answers(
+
+    def mega_answers() -> bool:
+        return reachability.answers(volume, resolved_endpoints, run)
+
+    def mega_answers_gateway(host: str) -> bool:
+        # On this host, the gateway reaches what this host does. Asking that leaves
+        # nothing behind, which a write that gets no answer can.
+        return (
+            mega_answers()
+            if _THIS_HOST.match(host) is not None
+            else reachability.answers_through(
+                host,
                 volume,
                 resolved_endpoints,
-                run,
+                lambda: ask(
+                    "write",
+                    f"{_service(sync, config).remote}:{HEALTH_CHECK_FOLDER}",
+                ),
             )
-        ):
-            return ServiceAnswer(ServiceState.NO_ANSWER)
-        else:
-            return _refusal(result.stdout)
+        )
+
+    try:
+        return _ask(
+            sync,
+            _service(sync, config),
+            lambda path: _Listing.of(ask("list", path, _SHOW_HEADERS)),
+            mega_answers,
+            mega_answers_gateway,
+        )
     except ssh_connection_errors():
         return ServiceAnswer(ServiceState.NO_ANSWER)
 
 
-def _refusal(output: str) -> ServiceAnswer:
+@dataclass(frozen=True)
+class _Listing:
+    """What rclone said when asked to list a folder, and who answered it."""
+
+    returncode: int
+    messages: str
+    host: str
+    """The first host that rclone asked."""
+    is_from_megacmd: bool
+
+    @classmethod
+    def of(cls, result: subprocess.CompletedProcess[str]) -> _Listing:
+        asked = _ASKED_HOST.search(result.stdout)
+        return cls(
+            result.returncode,
+            _DEBUG_ENTRY.sub("", result.stdout),
+            asked[1] if asked is not None else "",
+            _MEGACMD_LISTING.search(result.stdout) is not None,
+        )
+
+    @property
+    def is_missing(self) -> bool:
+        return self.returncode == _NOT_FOUND_EXIT_CODE
+
+
+def _ask(
+    sync: RcloneSyncConfig,
+    service: RcloneService,
+    list_folder: Callable[[str], _Listing],
+    mega_answers: Callable[[], bool],
+    mega_answers_gateway: Callable[[str], bool],
+) -> ServiceAnswer:
+    listed = list_folder(f"{service.remote}:{sync.path}")
+    # A folder that is missing does not tell who answered.
+    root = (
+        list_folder(f"{service.remote}:") if listed.is_missing and sync.path else listed
+    )
+    if listed.returncode == 0 or (listed.is_missing and sync.source is not None):
+        # Offline, MEGAcmd still lists what it remembers.
+        return (
+            SERVICE_READY
+            if not root.is_from_megacmd or mega_answers_gateway(root.host)
+            else ServiceAnswer(
+                ServiceState.NO_ANSWER,
+                refusal=RefusalKind.GATEWAY_CUT_OFF,
+            )
+        )
+    elif NO_ANSWER.search(listed.messages) or (
+        _MEGA_SIGN_IN_FAILED in listed.messages and not mega_answers()
+    ):
+        return ServiceAnswer(ServiceState.NO_ANSWER)
+    else:
+        return _refusal(listed.messages, _refusal_kind(listed.messages))
+
+
+def _refusal_kind(output: str) -> RefusalKind:
+    return (
+        RefusalKind.REMOTE_MISSING if _REMOTE_MISSING in output else RefusalKind.OTHER
+    )
+
+
+def _refusal(output: str, kind: RefusalKind) -> ServiceAnswer:
     lines = output.strip().splitlines()
     return ServiceAnswer(
         ServiceState.REFUSED,
         _LOG_PREFIX.sub("", lines[-1]) if lines else "",
-        RefusalKind.REMOTE_MISSING if _REMOTE_MISSING in output else RefusalKind.OTHER,
+        kind,
     )

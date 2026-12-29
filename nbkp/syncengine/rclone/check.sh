@@ -1,7 +1,8 @@
 #!/bin/sh
-# Asks whether rclone can list a path of a remote. Says why on standard output if not.
+# Asks whether rclone can list a path of a remote, or create and delete a folder there.
+# Says why on standard output if not.
 #
-# usage: check.sh yes|no <remote:path>
+# usage: check.sh yes|no list|write <remote:path> [rclone option...]
 # With "yes", standard input holds the password of rclone's configuration file.
 
 set -u
@@ -17,7 +18,17 @@ if [ "$1" = yes ]; then
     exit 1
   fi
 fi
+action=$2
+shift 2
 
-exec rclone lsf --ask-password=false --max-depth 1 \
-  --contimeout 10s --timeout 20s --retries 1 --low-level-retries 1 \
-  "$2" </dev/null 2>&1 >/dev/null
+ask() {
+  rclone "$@" --ask-password=false \
+    --contimeout 10s --timeout 20s --retries 1 --low-level-retries 1 \
+    </dev/null 2>&1 >/dev/null
+}
+
+case $action in
+list) ask lsf --max-depth 1 "$@" ;;
+# A folder left by a check that got no answer is there already: deleting it asks too.
+write) ask mkdir "$@" && ask rmdir "$@" ;;
+esac
