@@ -40,7 +40,8 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 # sysfs rather than losetup, which Debian keeps out of a normal user's PATH. The link is
 # tested first, as readlink -f also resolves one that does not exist. lsblk does not
 # show the loop device on an unlocked device as part of it: see partitions.py.
-# What show_left_over finds is not all the volume's: see left_over.py.
+# What show_left_over finds is not all the volume's: see left_over.py. busctl prints a
+# path as "ay", how many bytes it has, then each of them.
 _STATE_SCRIPT = """\
 loops_on() {
     for file in /sys/block/loop*/loop/backing_file; do
@@ -56,6 +57,15 @@ show_held() {
         for loop in $(loops_on "$unlocked"); do show_held "$loop"; done
     done
 }
+was_attached_from() {
+    recorded=$(busctl --system --allow-interactive-authorization=no \
+        get-property org.freedesktop.UDisks2 \
+        "/org/freedesktop/UDisks2/block_devices/${1#/dev/}" \
+        org.freedesktop.UDisks2.Loop BackingFile 2>/dev/null)
+    [ -n "$recorded" ] || return 1
+    bytes=$(printf '%s\\0' "$2" | od -An -v -tu1 | tr -s ' \\n' ' ')
+    [ "${recorded#ay * }" = "$(echo $bytes)" ]
+}
 show_left_over() {
     for entry in /sys/block/loop*/loop/backing_file; do
         file=$(cat "$entry" 2>/dev/null)
@@ -64,6 +74,7 @@ show_left_over() {
         device=${entry#/sys/block/}
         device=/dev/${device%%/*}
         echo "left-over $device"
+        ! was_attached_from "$device" "$1" || echo "same-path"
         show_held "$device"
     done
 }
@@ -220,7 +231,9 @@ def read_image_state(
     left_over = tuple(
         loop
         for loop in dead
-        if _is_on(uuid_device, (loop.device,)) or signs.are_on(loop)
+        if _is_on(uuid_device, (loop.device,))
+        or loop.is_from_image
+        or signs.are_on(loop)
     )
     held = [device for loop in (*loops, *left_over) for device in loop.held]
     return ImageState(
@@ -252,6 +265,9 @@ def _open_loops(facts: list[tuple[str, str]], name: str) -> tuple[OpenLoop, ...]
     for fact, value in facts:
         if fact in {"loop", "left-over"}:
             opened.append((fact, OpenLoop(LoopDevice(value))))
+        elif fact == "same-path" and opened:
+            start, loop = opened.pop()
+            opened.append((start, replace(loop, is_from_image=True)))
         elif fact == "holds" and opened:
             kind, path, *mountpoint = value.split(maxsplit=2)
             held = HeldDevice(kind, path, *(place.strip() for place in mountpoint))

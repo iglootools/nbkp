@@ -83,6 +83,7 @@ class VeraCryptVolume:
             unlocked=True,
             device=volume.device if volume is not None else None,
             mountpoint=volume.mountpoint if volume is not None else None,
+            image_disk=attached.devices[0] if attached is not None else None,
             image_mountpoints=tuple(attached.mountpoints.values())
             if attached is not None
             else (),

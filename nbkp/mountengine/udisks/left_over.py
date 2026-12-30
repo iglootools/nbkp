@@ -3,9 +3,10 @@ What is left of a disk image whose drive was pulled out while it was attached.
 
 Its loop device stays, with all that is unlocked and mounted on it, but the kernel no
 longer gives the path of the image: only the one from the root of the drive, which
-another drive can have too. So nbkp closes such a device only when something else tells
-that it is the volume's. See "A drive pulled out with an image on it attached" in
-docs/internals.md.
+another drive can have too. udisks still knows the whole path, but forgets it at the
+next change that the kernel reports on the device. So nbkp closes such a device only
+when something else tells that it is the volume's. See "A drive pulled out with an image
+on it attached" in docs/internals.md.
 """
 
 from dataclasses import dataclass
@@ -36,6 +37,9 @@ class OpenLoop:
 
     device: LoopDevice
     held: tuple[HeldDevice, ...] = ()
+    is_from_image: bool = False
+    """Whether udisks still knows that the image was attached to it, by its whole
+    path."""
 
     @property
     def has_lvm(self) -> bool:

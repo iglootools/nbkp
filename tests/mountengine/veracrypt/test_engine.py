@@ -1,6 +1,7 @@
 """Tests for the engine that opens VeraCrypt volumes on macOS."""
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -81,6 +82,17 @@ def test_what_a_drive_that_was_pulled_out_left_open_is_closed() -> None:
 
     assert umount(_volume(), mac).success
     assert mac.changes() == [["diskutil", "unmount", "/dev/disk9"], _CLOSE]
+
+
+def test_what_is_still_open_once_the_drive_is_back_is_not_used() -> None:
+    mac = replace(_mac(_MOUNTED), registered=("disk9", "disk2s1"))
+
+    result, _ = mount(_volume(), mac)
+
+    assert result.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+    assert result.failure is not None
+    assert result.failure.left_over == "/dev/disk9"
+    assert mac.changes() == []
 
 
 class TestMount:

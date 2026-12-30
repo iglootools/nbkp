@@ -154,6 +154,7 @@ class DiskImage:
             attached=None if by_attaching else True,
             device=device,
             mountpoint=volume.mountpoint if volume is not None else None,
+            image_disk=image.devices[0],
             image_mountpoints=tuple(image.mountpoints.values()),
             opening=unlock_apfs_step(
                 volume.device,

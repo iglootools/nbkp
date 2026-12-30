@@ -30,6 +30,9 @@ class FakeMac:
     """Answers the commands inside the time limit each one is run with."""
 
     commands: FakeCommandRunner = field(default_factory=FakeCommandRunner)
+    registered: tuple[str, ...] = ("disk2s1", "disk4", "disk9")
+    """The disks it knows, the first plugged in or attached first. Every image is on
+    ``disk2s1``."""
 
     def __call__(
         self,
@@ -42,8 +45,24 @@ class FakeMac:
     ) -> subprocess.CompletedProcess[str]:
         assert cmd[:3] == limited_command([], 0)[:3], f"no time limit: {cmd}"
         assert stdin is not None, f"could read the terminal: {cmd}"
+        asked = cmd[_PREFIX_LENGTH:]
+        match asked[0]:
+            case "/usr/bin/stat":
+                return completed(stdout="disk2s1\n")
+            case "ioreg":
+                return plist(
+                    [
+                        {"IORegistryEntryID": 1},
+                        *(
+                            {"BSD Name": name, "IORegistryEntryID": number}
+                            for number, name in enumerate(self.registered, start=2)
+                        ),
+                    ],
+                )
+            case _:
+                pass
         return self.commands(
-            cmd[_PREFIX_LENGTH:],
+            asked,
             volume,
             resolved_endpoints,
             stdin=stdin,
@@ -55,14 +74,16 @@ class FakeMac:
         return [
             cmd
             for cmd in self.commands.commands
-            if cmd[0] not in {"test", "sh", "hdiutil"}
+            if cmd[0] not in {"test", "sh", "hdiutil", "/bin/dd"}
             and cmd[:2] != ["diskutil", "info"]
             and "--list" not in cmd
         ]
 
 
-def plist(content: Mapping[str, object]) -> subprocess.CompletedProcess[str]:
-    return completed(stdout=plistlib.dumps(dict(content)).decode())
+def plist(
+    content: Mapping[str, object] | list[Mapping[str, object]],
+) -> subprocess.CompletedProcess[str]:
+    return completed(stdout=plistlib.dumps(content).decode())
 
 
 def holding(
