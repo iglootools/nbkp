@@ -1,5 +1,5 @@
 """
-What makes this suite finish sooner, and its ZFS volume.
+What makes this suite finish sooner, its ZFS volume and the drive it pulls out.
 
 The former: testing.md, "Parallel test execution".
 """
@@ -13,6 +13,7 @@ from nbkp.config import RemoteVolume, SshEndpoint
 from tests._runtimes import SuiteDemand, selected_runtime
 from tests._runtimes.selected import runtime_of
 from tests._storage_fixtures import ssh_run
+from tests._storage_fixtures.pulled_drive import drive_to_pull_out
 from tests._zfs_helpers import ZfsDestination, ZfsPool, open_destination, open_pool
 
 _ZFS_POOL = "nbkp-remote"
@@ -51,6 +52,13 @@ def image_prefix(storage_endpoint: SshEndpoint) -> str:
     """
     hostname = ssh_run(storage_endpoint, ["hostname"]).stdout.strip()
     return f"/home/{storage_endpoint.user}/{hostname}-"
+
+
+@pytest.fixture
+def pulled_drive(storage_endpoint: SshEndpoint) -> Generator[RemoteVolume]:
+    """Return the volume of a drive that a test can pull out."""
+    with drive_to_pull_out(storage_endpoint) as volume:
+        yield volume
 
 
 @pytest.fixture(scope="session")

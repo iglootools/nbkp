@@ -33,12 +33,7 @@ from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.image import attach_image
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.remote.testkit.throwaway import (
-    attach_disk,
-    detach_disk,
-    run_as_root,
-    throwaway_disk,
-)
+from nbkp.remote.testkit.throwaway import attach_disk
 from tests._runtimes import Capability
 from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
@@ -48,8 +43,8 @@ from tests._storage_fixtures import (
     udisks_diagnostics,
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
+from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
 
-_DRIVE = "pulled"
 _HOME = "/home/testuser"
 _BLKID = "/usr/sbin/blkid -s UUID -o value"
 
@@ -295,25 +290,6 @@ class TestFailures:
             ssh_run(encrypted.endpoint, ["rm", copy])
 
 
-@pytest.fixture
-def pulled_drive(storage_endpoint: SshEndpoint) -> Generator[RemoteVolume]:
-    """Return the volume of a drive that a test can pull out."""
-    with throwaway_disk(storage_endpoint, _DRIVE) as disk:
-        fs_uuid = str(uuid.uuid4())
-        user = ssh_run(storage_endpoint, ["id", "-u"]).stdout.strip()
-        script = (
-            f"/usr/sbin/mkfs.ext4 -q -U {fs_uuid} -L nbkp-pulled"
-            f" -E root_owner={user}:{user} {disk}"
-            f" && udevadm trigger --settle {disk}"
-        )
-        run_as_root(storage_endpoint, script).check_returncode()
-        yield RemoteVolume(
-            slug="usb",
-            ssh_endpoint="test-server",
-            mount=UdisksMountConfig(device_uuid=fs_uuid),
-        )
-
-
 @pytest.mark.needs(Capability.THROWAWAY_DISKS)
 @pytest.mark.parametrize("plugged_in_again", [False, True])
 def test_an_image_whose_drive_was_pulled_out_is_closed(
@@ -330,16 +306,13 @@ def test_an_image_whose_drive_was_pulled_out_is_closed(
         [opened] = mount_volumes(docs.config, docs.resolved, _passphrase)
         assert opened.success, opened
 
-        detach_disk(storage_endpoint, _DRIVE)
-        # What udisks does once it notices, if it did not yet.
-        lazily = f"umount -l '{mounted.effective_path}' || true"
-        run_as_root(storage_endpoint, lazily).check_returncode()
+        pull_out(storage_endpoint, mounted.effective_path)
 
         [gone] = mount_volumes(docs.config, docs.resolved, _passphrase)
         assert gone.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
         assert docs.state() == (True, True, True)
         if plugged_in_again:
-            attach_disk(storage_endpoint, _DRIVE)
+            attach_disk(storage_endpoint, PULLED_DRIVE)
             [again] = mount_volumes(drive, resolved, _passphrase)
             assert again.effective_path == mounted.effective_path
             [refused] = mount_volumes(docs.config, docs.resolved, _passphrase)
