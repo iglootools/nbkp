@@ -13,6 +13,7 @@ when it takes too long.
 See "macOS never asks for a passphrase" in docs/internals.md.
 """
 
+import enum
 import os
 import plistlib
 import shutil
@@ -104,6 +105,10 @@ NO_PASSPHRASE = "nbkp: no passphrase-id"  # noqa: S105 -- a placeholder, not a s
 """What a command that opens an image gets when the config names no passphrase."""
 _REFUSED = "incorrect passphrase"
 
+# What reading a disk fails with once the file it is made of is gone for good. Not any
+# failure: another user's disk cannot be read either.
+_DEAD_DISK_SIGNATURES = ("Input/output error", "Device not configured")
+
 ENCRYPTED = "encrypted"
 """What the check of an encryption says of one, however it is done."""
 
@@ -179,6 +184,8 @@ class TargetState:
     device: str | None = None
     """What ``diskutil`` mounts and unmounts, once open."""
     mountpoint: str | None = None
+    image_disk: str | None = None
+    """The disk that its image is attached as."""
     image_mountpoints: tuple[str, ...] = ()
     """Where all that its disk image holds is mounted, this volume included."""
     opening: OpenStep | None = None
@@ -186,6 +193,14 @@ class TargetState:
     closings: tuple[CloseStep, ...] = ()
     """What to close once it is unmounted, in order."""
     problem: VolumeProblem | None = None
+
+    @property
+    def is_left_over(self) -> bool:
+        """Return whether its image is gone, or is another file by now."""
+        return not self.present or (
+            self.problem is not None
+            and self.problem.reason is MountFailureKind.IMAGE_LEFT_OPEN
+        )
 
 
 class CompactFn(Protocol):
@@ -261,7 +276,7 @@ def bind_run(
     return run_limited
 
 
-def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
+def read_plist(cmd: list[str], run: RunFn) -> Any:  # noqa: ANN401 -- a plist
     """
     Return the property list that *cmd* prints.
 
@@ -270,14 +285,13 @@ def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
     """
     result = run(cmd)
     try:
-        parsed: dict[str, Any] = plistlib.loads(result.stdout.encode())
+        return plistlib.loads(result.stdout.encode())
     except (plistlib.InvalidFileException, ExpatError, ValueError) as e:
         raise DeviceProbeError(
             " ".join(cmd[:2]),
             result.returncode,
             result.stderr.strip(),
         ) from e
-    return parsed
 
 
 def read_info(device: str, run: RunFn) -> dict[str, Any]:
@@ -398,6 +412,66 @@ def left_open(state: TargetState, absence: TargetState) -> TargetState:
     There is nothing to open or mount, only what the drive that was pulled out left.
     """
     return replace(state, present=False, opening=None, problem=absence.problem)
+
+
+class _ImageDisk(enum.Enum):
+    """What has become of the disk that an image is attached as."""
+
+    WORKS = enum.auto()
+    CUT_OFF = enum.auto()
+    """It lost the file it is made of. macOS cuts it off when the drive with the file is
+    pulled out, and it stays so once the drive is back. Files can still seem to be
+    written to it."""
+    GONE = enum.auto()
+    """macOS closed it since it was listed."""
+
+
+def _inspect_disk(image: str, disk: str, run: RunFn) -> _ImageDisk:
+    """
+    Return whether the *disk* that *image* is attached as still works.
+
+    One that was there before the drive of the image was attached before that drive was
+    last plugged in: macOS numbers what it registers in order. Raises
+    :class:`DeviceProbeError`.
+    """
+    drive = run(["/usr/bin/stat", "-L", "-f", "%Sd", image]).stdout.strip()
+    numbers = _read_registry_numbers(run)
+    attached = numbers.get(PurePath(disk).name)
+    # A network share has none.
+    plugged_in = numbers.get(drive)
+    if attached is None:
+        return _ImageDisk.GONE
+    is_older = plugged_in is not None and attached < plugged_in
+    return (
+        _ImageDisk.CUT_OFF
+        if is_older or _is_unreadable(disk, run)
+        else _ImageDisk.WORKS
+    )
+
+
+def _read_registry_numbers(run: RunFn) -> dict[str, int]:
+    """Return the number of each disk. Raises :class:`DeviceProbeError`."""
+    media = read_plist(["ioreg", "-r", "-c", "IOMedia", "-d", "1", "-a"], run)
+    return {
+        entry["BSD Name"]: entry["IORegistryEntryID"]
+        for entry in media
+        if "BSD Name" in entry
+    }
+
+
+def _is_unreadable(disk: str, run: RunFn) -> bool:
+    """
+    Return whether reading *disk* fails as it does without its file.
+
+    That also tells when the drive was not unplugged, but unmounted by force. It is no
+    proof of the opposite, as macOS may answer from memory.
+    """
+    raw = disk.replace("/dev/disk", "/dev/rdisk", 1)
+    # The one of macOS: another one in PATH may word its errors in its own way.
+    result = run(["/bin/dd", f"if={raw}", "of=/dev/null", "bs=4096", "count=1"])
+    return result.returncode != 0 and any(
+        signature in result.stderr for signature in _DEAD_DISK_SIGNATURES
+    )
 
 
 def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
@@ -572,12 +646,15 @@ def _is_still_open(result: UmountResult) -> bool:
 
 
 def _is_busy(result: subprocess.CompletedProcess[str]) -> bool:
-    output = f"{result.stdout} {result.stderr}".lower()
     return (
         result.returncode != 0
         and result.returncode not in _STOPPED
-        and any(signature in output for signature in _BUSY_SIGNATURES)
+        and _says_busy(f"{result.stdout} {result.stderr}")
     )
+
+
+def _says_busy(output: str) -> bool:
+    return any(signature in output.lower() for signature in _BUSY_SIGNATURES)
 
 
 @dataclass(frozen=True)
@@ -617,6 +694,47 @@ class MacosEngine:
                 failure=failure,
             )
 
+    def _read_found(self, run: RunFn) -> TargetState:
+        """
+        Return the state that the volume is found in, before anything is done to it.
+
+        Only then is its image looked at: the disk of one that was just attached may not
+        be readable yet. Raises :class:`DeviceProbeError`.
+        """
+        # macOS may be closing what was on a drive that was pulled out.
+        reads = Retrying(
+            stop=stop_after_attempt(_LAG_ATTEMPTS),
+            wait=wait_fixed(_LAG_DELAY_S),
+            retry=retry_if_result(lambda found: found[1] is _ImageDisk.GONE),
+            retry_error_callback=lambda last: (
+                last.outcome.result() if last.outcome is not None else None
+            ),
+            sleep=self.sleep,
+        )
+        state, disk = reads(lambda: self._read_with_disk(run))
+        return (
+            replace(
+                state,
+                opening=None,
+                problem=VolumeProblem(
+                    MountFailureKind.IMAGE_LEFT_OPEN,
+                    replace(self.target.absent, left_over=state.image_disk),
+                ),
+            )
+            if disk in {_ImageDisk.CUT_OFF, _ImageDisk.GONE}
+            else state
+        )
+
+    def _read_with_disk(self, run: RunFn) -> tuple[TargetState, _ImageDisk | None]:
+        """Return the state, and that of the disk of an image that is there and open."""
+        state = self.target.read(run)
+        image, disk = self.target.absent.image, state.image_disk
+        return state, (
+            _inspect_disk(image, disk, run)
+            if state.present and image is not None and disk is not None
+            else None
+        )
+
     def _mount(
         self,
         volume: Volume,
@@ -625,7 +743,7 @@ class MacosEngine:
         on_found: Callable[[FoundState], None],
         run: RunFn,
     ) -> MountResult:
-        found = self.target.read(run)
+        found = self._read_found(run)
         if not found.present and found.problem is not None:
             return MountResult(
                 volume.slug,
@@ -886,13 +1004,9 @@ class MacosEngine:
     def _umount(self, volume: Volume, goal: UmountGoal, run: RunFn) -> UmountResult:
         """Take the steps that *goal* asks for. Raises :class:`DeviceProbeError`."""
         done = UmountResult(volume.slug, success=True, kept=goal.kept)
-        state = self.target.read(run)
+        state = self._read_found(run)
         unmount_failure = (
-            self._run_unless_busy(
-                ["diskutil", "unmount", state.device],
-                LifecycleStep.UMOUNT,
-                run,
-            )
+            self._unmount(state.device, run, is_left_over=state.is_left_over)
             if goal.unmount
             and state.mountpoint is not None
             and state.device is not None
@@ -900,7 +1014,7 @@ class MacosEngine:
         )
         # macOS closes by itself what was on a drive that was pulled out, maybe now.
         if unmount_failure is not None and (
-            state.present or self.target.read(run).mountpoint is not None
+            not state.is_left_over or self.target.read(run).mountpoint is not None
         ):
             return _failed_umount(
                 volume,
@@ -922,6 +1036,31 @@ class MacosEngine:
                     close_failure,
                 )
         return done
+
+    def _unmount(
+        self,
+        device: str,
+        run: RunFn,
+        *,
+        is_left_over: bool,
+    ) -> LifecycleFailure | None:
+        """
+        Unmount *device*, and return why it failed.
+
+        By force when it *is_left_over* and that is what it takes: macOS refuses to
+        unmount a volume whose last changes it cannot write, and never will. Not while
+        a program has a file of it open.
+        """
+        step = LifecycleStep.UMOUNT
+        failure = self._run_unless_busy(["diskutil", "unmount", device], step, run)
+        return (
+            self._run_unless_busy(["diskutil", "unmount", "force", device], step, run)
+            if is_left_over
+            and failure is not None
+            and failure.timed_out is not True
+            and not _says_busy(failure.message or "")
+            else failure
+        )
 
     def _close(self, closing: CloseStep, run: RunFn) -> LifecycleFailure | None:
         """
@@ -990,7 +1129,7 @@ class MacosEngine:
 
     def _observe(self, volume: Volume, run: RunFn) -> MountObservation:
         try:
-            state = self.target.read(run)
+            state = self._read_found(run)
         except DeviceProbeError:
             return MountObservation()
         if not state.present and state.problem is not None:
@@ -1004,10 +1143,10 @@ class MacosEngine:
             image_mountpoints=state.image_mountpoints,
             mount_failure_reason=None
             if not state.present
-            else MountFailureKind.MOUNTED_ELSEWHERE
-            if _elsewhere(volume, state.mountpoint)
             else state.problem.reason
             if state.problem is not None
+            else MountFailureKind.MOUNTED_ELSEWHERE
+            if _elsewhere(volume, state.mountpoint)
             else MountFailureKind.PASSPHRASE_ID_MISSING
             if state.opening is not None
             and state.opening.step is LifecycleStep.UNLOCK

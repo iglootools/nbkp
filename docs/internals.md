@@ -1074,6 +1074,13 @@ be relied on, but its sentinel can often still be read, from memory.
 - **Plugging the drive in again does not repair it.** Mounting stops with
   `image-left-open` until the old device is closed. Two devices with the same
   UUID, or the same LVM group, would be mistaken for each other.
+- **On macOS, the full path is always known,** from `hdiutil info` and from
+  `VeraCrypt --list`, so nothing else has to tell whose image it is.
+- **On macOS, reading the disk of the image tells whether it still works.** Its
+  file is cut off for good when the drive goes, but the volume stays mounted,
+  and files even seem to be written to it. When the image is there and the first
+  block of its disk gives an I/O error, mounting stops with `image-left-open`
+  too. Preflight reads it as well, before it trusts a sentinel.
 - **On macOS, the system may close the volume first.** A command that fails is
   then no failure, as long as nothing is left open.
 
@@ -2676,6 +2683,7 @@ takes too long:
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
 | `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks status` and `disks add` |
 | `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it. When it is not there, a script checks that its directory can be searched |
+| `/bin/dd if=/dev/rdisk<n> of=/dev/null bs=4096 count=1` | Tell whether the disk of an image that is attached still works, as [it does not](#a-drive-pulled-out-with-an-image-on-it-attached) once its drive was pulled out |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
 | `pmset -g ps` | Tell whether the Mac is on battery, before compacting |
 | `hdiutil compact -stdinpass <image>` | [Compact](#compacting-disk-images) a disk image that is not attached (passphrase on stdin) |
@@ -2692,6 +2700,7 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 |---|---|
 | `test -x`, `grep -q libfuse-t` and `plutil` on VeraCrypt, `test -e` on the library of FUSE-T | Check that VeraCrypt is the right build, and recent enough |
 | `test -e <image>`, `VeraCrypt --list`, then `hdiutil info -plist` | Read the state of the volume |
+| `/bin/dd if=/dev/rdisk<n> of=/dev/null bs=4096 count=1` | Tell whether the disk of an image that is attached still works, as [it does not](#a-drive-pulled-out-with-an-image-on-it-attached) once its drive was pulled out |
 | `VeraCrypt --stdin --filesystem=none --pim=<pim> --keyfiles= --protect-hidden=no --mount <image>` | Open it without mounting it (password on stdin) |
 | `VeraCrypt --dismount <image>` | Close it, once unmounted |
 

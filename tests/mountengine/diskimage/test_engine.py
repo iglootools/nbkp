@@ -1,6 +1,7 @@
 """Tests for the disk image engine, and for what it shares with the APFS engine."""
 
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -52,6 +53,7 @@ _ATTACH = [
 ]
 _MOUNT = ["diskutil", "mount", "/dev/disk4s2"]
 _UNMOUNT = ["diskutil", "unmount", "/dev/disk4s2"]
+_FORCED_UNMOUNT = ["diskutil", "unmount", "force", "/dev/disk4s2"]
 _EJECT = ["diskutil", "eject", "/dev/disk4"]
 
 _DETACHED = plist({"images": [_OTHER]})
@@ -137,6 +139,106 @@ class TestADriveThatWasPulledOut:
         )
         assert (caps.device_present, caps.mounted) == (False, True)
         assert caps.mount_failure_reason is None
+
+
+_CUT_OFF = completed(1, stderr="dd: /dev/rdisk4: Input/output error")
+
+
+def _with_drive_back(*states: subprocess.CompletedProcess[str]) -> FakeMac:
+    """Build a Mac whose image was attached before its drive was plugged in."""
+    return replace(_mac(*states), registered=("disk4", "disk2s1"))
+
+
+class TestADriveThatIsBack:
+    """The image is there again, but what was open before cannot be used."""
+
+    def test_what_is_still_open_is_not_used(self) -> None:
+        mac = _with_drive_back(_MOUNTED)
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+        assert result.failure is not None
+        assert result.failure.left_over == "/dev/disk4"
+        assert result.failure.image == _IMAGE
+        assert mac.changes() == []
+
+    @pytest.mark.parametrize("error", ["Input/output error", "Device not configured"])
+    def test_nor_is_one_whose_disk_cannot_be_read(self, error: str) -> None:
+        mac = _mac(_MOUNTED)
+        failed = completed(1, stderr=f"dd: /dev/rdisk4: {error}")
+        mac.commands.on("/bin/dd", returns=failed)
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+
+    def test_it_is_read_as_left_open(self) -> None:
+        volume = _volume("/elsewhere")
+
+        caps = engine_for(volume).check(
+            volume,
+            {},
+            tools=None,
+            observation=None,
+            run=_with_drive_back(_MOUNTED),
+        )
+
+        assert (caps.device_present, caps.mounted) == (True, True)
+        assert caps.mount_failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+
+    def test_it_is_closed(self) -> None:
+        mac = _with_drive_back(_MOUNTED, _ATTACHED, _DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_it_is_unmounted_by_force_when_macos_refuses(self) -> None:
+        mac = _with_drive_back(_MOUNTED, _ATTACHED, _DETACHED)
+        mac.commands.on(*_UNMOUNT, returns=completed(1, stdout="failed to unmount"))
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _FORCED_UNMOUNT, _EJECT]
+
+    def test_never_by_force_while_a_program_uses_it(self) -> None:
+        mac = _with_drive_back(_MOUNTED)
+        in_use = completed(1, stdout="failed to unmount: dissented by PID 7")
+        mac.commands.on(*_UNMOUNT, returns=in_use)
+
+        assert not umount(_volume(), mac).success
+        assert _FORCED_UNMOUNT not in mac.changes()
+
+    def test_an_image_that_works_is_never_unmounted_by_force(self) -> None:
+        mac = _mac(_MOUNTED)
+        mac.commands.on(*_UNMOUNT, returns=completed(1, stdout="failed to unmount"))
+
+        assert not umount(_volume(), mac).success
+        assert _FORCED_UNMOUNT not in mac.changes()
+
+    def test_an_image_attached_after_its_drive_is_used(self) -> None:
+        mac = replace(_mac(_MOUNTED), registered=("disk2s1", "disk4"))
+
+        assert mount(_volume(), mac)[0].success
+
+    def test_one_that_macos_is_closing_is_attached_anew(self) -> None:
+        mac = _mac(_MOUNTED, _DETACHED, _ATTACHED, _MOUNTED)
+
+        result, _ = mount(_volume(), replace(mac, registered=("disk2s1",)))
+
+        assert result.success, result
+        assert mac.changes() == [_ATTACH, _MOUNT]
+
+    def test_a_disk_that_only_another_user_can_read_is_used(self) -> None:
+        mac = _mac(_MOUNTED)
+        mac.commands.on("/bin/dd", returns=completed(1, stderr="dd: Permission denied"))
+
+        assert mount(_volume(), mac)[0].success
+
+    def test_an_image_just_attached_is_not_read_too_early(self) -> None:
+        mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
+        mac.commands.on("/bin/dd", returns=_CUT_OFF)
+
+        assert mount(_volume(), mac)[0].success
 
 
 class TestMount:

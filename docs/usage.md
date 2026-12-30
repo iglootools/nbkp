@@ -1762,9 +1762,10 @@ volumes:
   `nbkp snapshots create` to know what to mount before anything is.
 - **Unmount before you unplug the drive.** If you pulled it out while the image
   was attached, run `nbkp disks umount --volume docs`, which closes what is left
-  of it. At the end of a run, nbkp does so itself. On Linux, it can in rare
-  cases not tell whether a VeraCrypt volume is the one of the config: it then
-  prints the commands that close it.
+  of it. At the end of a run, nbkp does so itself. Until then it refuses to
+  mount the volume, also with the drive plugged in again: what was open cannot
+  be relied on. On Linux, it can in rare cases not tell whether a VeraCrypt
+  volume is the one of the config: it then prints the commands that close it.
 - **An image that is gone from its drive is an error,** when nbkp mounted that
   drive: plugging something in would not help. When something else mounts it,
   nbkp cannot tell the two apart, and only skips the syncs.

@@ -859,49 +859,101 @@ def test_the_disks_of_this_mac_are_listed_without_its_images(tmp_path: Path) -> 
     assert {disk.device.path for disk in host.disks}.isdisjoint(attached)
 
 
-@pytest.fixture
-def pulled_drive(tmp_path: Path) -> Iterator[Path]:
-    """Return where a drive is mounted, which the test pulls out."""
-    name = f"nbkp-test-{secrets.token_hex(4)}"
-    image = _sparse_bundle(tmp_path, name, encrypted=False)
-    try:
-        _run("diskutil", "image", "attach", "--mountOptions", "nobrowse", str(image))
-        yield Path("/Volumes") / name
-    finally:
-        # What was open on the drive can keep it busy, so eject could refuse.
-        for disk in _attached_disks(image):
+@dataclass(frozen=True)
+class _Drive:
+    """A drive to pull out: a disk image, whose disk goes as that of a drive does."""
+
+    image: Path
+    path: Path
+
+    def plug_in(self) -> None:
+        attach = ("diskutil", "image", "attach", "--mountOptions", "nobrowse")
+        _run(*attach, str(self.image))
+
+    def pull_out(self) -> None:
+        # What is open on the drive keeps it busy, so eject would refuse.
+        for disk in _attached_disks(self.image):
             _run("hdiutil", "detach", "-force", disk)
 
 
-@pytest.mark.parametrize("kind", ["sparsebundle", "veracrypt"])
-def test_an_image_whose_drive_was_pulled_out_is_closed(
-    kind: str,
-    pulled_drive: Path,
-) -> None:
+@pytest.fixture
+def drive(tmp_path: Path) -> Iterator[_Drive]:
     name = f"nbkp-test-{secrets.token_hex(4)}"
-    if kind == "veracrypt":
-        image = pulled_drive / f"{name}.hc"
-        _veracrypt_volume(image, name)
-        mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
-    else:
-        image = _sparse_bundle(pulled_drive, name)
-        mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
-    volume = ClosedVolume(name, mount)
+    image = _sparse_bundle(tmp_path, name, encrypted=False)
+    drive = _Drive(image, Path("/Volumes") / name)
     try:
-        assert _mount(volume.config()).success
-
-        _run("diskutil", "unmount", "force", str(pulled_drive))
-
-        result = _mount(volume.config())
-        assert result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
-        [umounted] = umount_volumes(volume.config(), {})
-        assert umounted.success, umounted
-        assert not (Path("/Volumes") / name).exists()
-        assert _attached_disks(image) == []
-        if kind == "veracrypt":
-            assert str(image) not in _open_veracrypt_volumes()
+        drive.plug_in()
+        yield drive
     finally:
-        _close_veracrypt(image) if kind == "veracrypt" else _eject(image)
+        drive.pull_out()
+
+
+@pytest.fixture(params=["sparsebundle", "dmg", "veracrypt"])
+def on_drive(request: pytest.FixtureRequest, drive: _Drive) -> Iterator[ClosedVolume]:
+    """Return a volume in an image on the drive."""
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = drive.path / f"{name}.{request.param}"
+    try:
+        match request.param:
+            case "veracrypt":
+                _veracrypt_volume(image, name)
+                mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
+            case kind:
+                create = _dmg if kind == "dmg" else _sparse_bundle
+                image = create(drive.path, name)
+                mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
+        yield ClosedVolume(name, mount)
+    finally:
+        _close_veracrypt(image) if request.param == "veracrypt" else _eject(image)
+
+
+def _umount_and_check(volume: ClosedVolume) -> None:
+    assert not isinstance(volume.mount, ApfsMountConfig)
+    [umounted] = umount_volumes(volume.config(), {})
+    assert umounted.success, umounted
+    assert not (Path("/Volumes") / volume.name).exists()
+    assert _attached_disks(Path(volume.mount.image)) == []
+    if isinstance(volume.mount, VeraCryptMountConfig):
+        assert volume.mount.image not in _open_veracrypt_volumes()
+
+
+def test_an_image_whose_drive_was_pulled_out_is_closed(
+    drive: _Drive,
+    on_drive: ClosedVolume,
+) -> None:
+    assert _mount(on_drive.config()).success
+
+    drive.pull_out()
+
+    result = _mount(on_drive.config())
+    assert result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+    _umount_and_check(on_drive)
+
+
+def test_an_image_whose_drive_was_pulled_out_and_is_back_is_not_used(
+    drive: _Drive,
+    on_drive: ClosedVolume,
+) -> None:
+    assert _mount(on_drive.config()).success
+
+    drive.pull_out()
+    drive.plug_in()
+
+    result = _mount(on_drive.config())
+    # Unless macOS closed it by itself: it is then mounted anew.
+    if not result.success:
+        assert result.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN, result
+        _umount_and_check(on_drive)
+        result = _mount(on_drive.config())
+        assert result.success, result
+    assert result.effective_path is not None
+    (Path(result.effective_path) / "written").write_text("kept")
+    _umount_and_check(on_drive)
+
+    again = _mount(on_drive.config())
+    assert again.effective_path is not None
+    assert (Path(again.effective_path) / "written").read_text() == "kept"
+    _umount_and_check(on_drive)
 
 
 def test_an_image_in_an_image_mounts_after_it(tmp_path: Path) -> None:

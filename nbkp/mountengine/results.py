@@ -153,7 +153,7 @@ class LifecycleFailure:
     """The device that has that UUID instead, if any (``IMAGE_MISMATCH``,
     ``PARTITION_NOT_FOUND``)."""
     left_over: str | None = None
-    """The loop device that is, or looks like, what a pulled out drive left of the disk
+    """The device that is, or looks like, what a pulled out drive left of the disk
     image (``IMAGE_LEFT_OPEN``, ``DEVICE_NOT_PRESENT``)."""
     closing_commands: tuple[str, ...] | None = None
     """What closes it by hand (``IMAGE_LEFT_OPEN``)."""
