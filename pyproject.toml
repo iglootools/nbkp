@@ -559,6 +559,10 @@ lint-exclude = ["marketing/**"]
 [tool.iglootools.demo]
 apt-packages = []
 
+# GitHub is often short of Macs with Apple silicon. A run that got one and failed is left alone.
+[tool.iglootools.workflows.retry.test-macos]
+when = "no-runner"
+
 # What the suites marked on-runtime run against, which also decides their number of workers
 # (docs/test-runtimes.md). `--test-runtime` of the preflight and the test tasks picks another
 # than the default.

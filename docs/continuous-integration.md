@@ -25,6 +25,7 @@ a `ci-*` task or a shared workflow from
 |---|---|---|
 | `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `mise run ci-preflight-quick` (every lint and the unit and filesystem tests, after installing graphviz); job `test`: `mise run ci-test`, for each suite on each [test runtime](test-runtimes.md), split between three jobs where [one would take too long](test-runtimes.md#how-many-workers); job `build`: `mise run ci-build` (build, then `build-verify`); job `preflight`: passes only when all the others have |
 | `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `mise run ci-test-integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
+| `retry-scheduled-workflows.yml` | every 3 hours | the shared retry workflow, which runs the weekly `test-macos.yml` again if [it got no Mac](#the-macos-tests) |
 | `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `mise run ci-test-wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
 | `test-raspberry-pi-cloudinit.yml` | weekly, Thursday 06:00 UTC, and pull requests that change the setup of a host | job `raspberry-pi-cloudinit`: `mise run ci-raspberry-pi-cloudinit`, the first start of a Raspberry Pi with Ubuntu, which [no merge waits on](#the-first-start-of-a-raspberry-pi) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
@@ -53,11 +54,12 @@ waits 15 minutes, then fails without having started, and a pull request would
 fail with it.
 
 - **The weekly run uses Apple silicon,** as most Macs do. When it gets none,
-  start its failed job again with `gh run rerun <run> --failed`.
+  `retry-scheduled-workflows.yml` starts it again every 3 hours, for 3 days.
 - **A run started by hand uses an Intel Mac,** with the same version of macOS.
   Those are there within minutes.
 - **Read a failed run before looking for a bug.** "The job was not acquired by
-  Runner" means no runner was free.
+  Runner" means no runner was free, and needs nothing from you unless it lasts 3
+  days.
 - **A run started by hand on `main` replaces the weekly one** when both are for
   the same commit and the weekly one is not over.
 - **Run it on a branch that changes what nbkp does on macOS**, such as how it
