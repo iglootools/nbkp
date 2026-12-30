@@ -44,10 +44,13 @@ NEAREST_DIR_SEARCHABLE_SCRIPT = (
 )
 
 #: Shell script run as ``sh -c NEAREST_DIR_SCRIPT sh <path>``: prints the nearest
-#: existing directory on the way to a file that was not found.
+#: existing directory on the way to a file that was not found, then where its
+#: filesystem is mounted, if ``df`` tells. That is all after the only ``%`` of its line,
+#: as a device or a mountpoint can have spaces.
 NEAREST_DIR_SCRIPT = (
     'd=$(dirname -- "$1"); until test -d "$d"; do d=$(dirname -- "$d"); done; '
-    'printf "%s\\n" "$d"'
+    'printf "%s\\n" "$d"; '
+    'df -P "$d" 2>/dev/null | sed -n "1d; s/^[^%]*% *//p"'
 )
 
 #: Exit status of :data:`NEAREST_DIR_SEARCHABLE_SCRIPT` when the nearest

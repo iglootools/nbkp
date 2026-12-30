@@ -33,6 +33,7 @@ from nbkp.mountengine.udisks.image import (
     ImageStateKind,
     read_image_state,
 )
+from nbkp.mountengine.udisks.left_over import LeftOver, OwnershipSigns
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -131,6 +132,40 @@ def find_container(
         if state.kind is ImageStateKind.ATTACHED
         else None
     )
+
+
+def find_left_over(
+    volume: Volume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> LeftOver | None:
+    """
+    Return what a drive that was pulled out left of the disk image, if anything.
+
+    Raises :class:`DeviceProbeError` when the host cannot tell.
+    """
+    if mount.image is None:
+        return None
+    state = read_image_state(
+        volume,
+        mount.image,
+        container_device(mount),
+        resolved_endpoints,
+        signs=OwnershipSigns.of(volume, mount),
+        run=run,
+    )
+    certain = [LeftOver(loop.path, is_certain=True) for loop in state.left_over]
+    likely = [
+        LeftOver(
+            loop.device.path,
+            is_certain=False,
+            closing_commands=loop.closing_commands,
+        )
+        for loop in state.unclaimed
+    ]
+    return next(iter([*certain, *likely]), None)
 
 
 def detect_device_present(

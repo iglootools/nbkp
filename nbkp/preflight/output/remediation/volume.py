@@ -31,6 +31,7 @@ from nbkp.disks import (
     TCRYPT_CONF,
     VERACRYPT,
     DriveCheck,
+    LeftOver,
     LoopDevice,
     build_attach_command,
     build_detach_command,
@@ -100,10 +101,14 @@ def format_volume_error_fix(
             return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
             return _image_not_found_fix(vol, ctx)
+        case VolumeErrorKind.IMAGE_NOT_ON_VOLUME:
+            return _image_not_on_volume_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_UNREADABLE:
             return _image_unreadable_fix(vol, ctx)
         case VolumeErrorKind.ATTACH_FAILED:
             return _attach_failed_fix(vol, ctx)
+        case VolumeErrorKind.IMAGE_LEFT_OPEN:
+            return _image_left_open_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_MISMATCH:
             return _image_mismatch_fix(vol, ctx)
         case VolumeErrorKind.VOLUME_UUID_MISSING:
@@ -245,21 +250,151 @@ def _image_not_found_fix(
     vol: LocalVolume | RemoteVolume,
     ctx: TroubleshootContext,
 ) -> Lines:
-    image = _image_path(vol.mount)
-    folder = str(PurePosixPath(image).parent)
-    nearest = ctx.facts.nearest_directories.get(vol.slug)
     return [
-        format_line(FIX, "There is no disk image at ", image, "."),
-        *(
-            [format_line(FIX, "Nor is there a folder ", folder, ", only ", nearest)]
-            if nearest is not None and nearest != folder
-            else [format_line(FIX, "Its folder exists, but the image is not in it.")]
-            if nearest is not None
-            else []
-        ),
+        *_where_it_is_missing(vol, ctx),
+        *_left_over(vol, ctx),
+        *_mounted_there(vol, ctx),
         *_mount_holder_fix(vol, ctx),
         format_line(FIX, "Otherwise, correct the volume's image, or restore the file."),
     ]
+
+
+def _image_not_on_volume_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    names = " and ".join(f"'{s}'" for s in holders(ctx.config.volumes)[vol.slug])
+    holder = f"Volume {names}" if names else "The volume it should be on"
+    return [
+        *_where_it_is_missing(vol, ctx),
+        *_left_over(vol, ctx),
+        format_line(
+            FIX,
+            f"{holder} is mounted,"
+            " so plugging in a drive does not help: the image was moved, renamed or"
+            " deleted. Look for it:",
+        ),
+        volume_command(["ls", "-la", _nearest_directory(vol, ctx)], vol, ctx),
+        format_line(FIX, "Then correct the volume's image, or restore the file."),
+    ]
+
+
+def _image_left_open_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "The drive with the image was pulled out while the image was attached. What"
+            " was open then cannot be relied on, even with the drive back. Close it:",
+        ),
+        _disks_umount(vol, ctx),
+    ]
+
+
+def _disks_umount(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> RenderableType:
+    return format_command(
+        ctx.invocation.command("disks", "umount", "-v", vol.slug),
+        STEP,
+    )
+
+
+def _left_over(vol: LocalVolume | RemoteVolume, ctx: TroubleshootContext) -> Lines:
+    """Return how to close what a pulled out drive left of the disk image, if any."""
+    match ctx.facts.left_over_images.get(vol.slug):
+        case None:
+            return []
+        case LeftOver(is_certain=True, device=device):
+            return [
+                format_line(
+                    FIX,
+                    f"It is still open on {device}, from before its drive was pulled"
+                    " out. Close it:",
+                ),
+                _disks_umount(vol, ctx),
+            ]
+        case LeftOver(device=device, closing_commands=commands):
+            return [
+                format_line(
+                    FIX,
+                    f"{device} looks like what is left of it since its drive was pulled"
+                    " out, but nothing tells for sure. If it is, close it:",
+                ),
+                *(
+                    format_command(
+                        wrap_cmd(list(command), vol, ctx.resolved_endpoints),
+                        STEP,
+                    )
+                    for command in commands
+                ),
+            ]
+
+
+def _nearest_directory(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> str:
+    nearest = ctx.facts.nearest_directories.get(vol.slug)
+    return (
+        nearest.path
+        if nearest is not None
+        else str(PurePosixPath(_image_path(vol.mount)).parent)
+    )
+
+
+def _where_it_is_missing(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return which part of the path of the disk image does not exist."""
+    image = _image_path(vol.mount)
+    folder = str(PurePosixPath(image).parent)
+    match ctx.facts.nearest_directories.get(vol.slug):
+        case None:
+            detail = []
+        case nearest if nearest.path == folder:
+            detail = [
+                format_line(FIX, "Its folder exists, but the image is not in it."),
+            ]
+        case nearest:
+            detail = [
+                format_line(
+                    FIX,
+                    *("Nor is there a folder ", folder, ", only ", nearest.path),
+                ),
+            ]
+    return [format_line(FIX, "There is no disk image at ", image, "."), *detail]
+
+
+def _mounted_there(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return whether a drive is mounted where the disk image should be."""
+    nearest = ctx.facts.nearest_directories.get(vol.slug)
+    if nearest is None or nearest.mountpoint is None:
+        return []
+    elif nearest.is_on_system_disk:
+        return [
+            format_line(
+                FIX,
+                *("No drive is mounted there: ", nearest.path),
+                " is on the system's own disk.",
+            ),
+        ]
+    else:
+        return [
+            format_line(
+                FIX,
+                *("A filesystem is mounted at ", nearest.mountpoint),
+                ", but the image is not on it. If that is the drive it should be on,"
+                " the image was moved, renamed or deleted.",
+            ),
+        ]
 
 
 def _mount_holder_fix(
@@ -423,16 +558,7 @@ def _image_mismatch_fix(
         ),
         format_line(
             FIX,
-            "If it is, and the drive with the image was pulled out while the image was"
-            " attached, close what is left of it:",
-        ),
-        format_command(
-            ctx.invocation.command("disks", "umount", "-v", vol.slug),
-            STEP,
-        ),
-        format_line(
-            FIX,
-            "Otherwise, another device has the same UUID, such as a copy of the image."
+            "If it is, another device has the same UUID, such as a copy of the image."
             " Find it, then detach or unplug it:",
         ),
         format_command(

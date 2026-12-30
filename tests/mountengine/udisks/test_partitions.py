@@ -42,7 +42,7 @@ _UNLOCKED = completed(0, "sdb1 part\nluks-x crypt\n")
 _DETACHED = completed(0, "image\n")
 _LOOP = "image\nloop /dev/loop0\n"
 _ATTACHED = completed(0, f"uuid /dev/loop0p1\n{_LOOP}")
-_OTHER_MOUNTED = completed(0, f"uuid /dev/loop0p1\n{_LOOP}holds part /b\n")
+_OTHER_MOUNTED = completed(0, f"uuid /dev/loop0p1\n{_LOOP}holds part /dev/loop0p1 /b\n")
 _WITHOUT_IT = completed(0, _LOOP)
 
 

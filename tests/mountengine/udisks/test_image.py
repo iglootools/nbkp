@@ -140,7 +140,7 @@ class TestADriveThatWasPulledOut:
         ("state", "reason"),
         [
             (_LEFT_OVER, MountFailureKind.DEVICE_NOT_PRESENT),
-            (_LEFT_OVER_BESIDE, MountFailureKind.IMAGE_MISMATCH),
+            (_LEFT_OVER_BESIDE, MountFailureKind.IMAGE_LEFT_OPEN),
         ],
         ids=["still-out", "plugged-in-again"],
     )
@@ -172,7 +172,7 @@ class TestADriveThatWasPulledOut:
         ("state", "present", "reason"),
         [
             (_LEFT_OVER, False, None),
-            (_LEFT_OVER_BESIDE, True, MountFailureKind.IMAGE_MISMATCH),
+            (_LEFT_OVER_BESIDE, True, MountFailureKind.IMAGE_LEFT_OPEN),
         ],
     )
     def test_what_it_left_open_is_shown(
@@ -437,9 +437,12 @@ class TestUmount:
         assert result.failure_reason is UmountFailureKind.NOT_AUTHORIZED
         assert len(run.commands_starting_with("sh")) == 3
 
-    @pytest.mark.parametrize("held", ["part /run/media/me/my photos", "crypt"])
+    @pytest.mark.parametrize(
+        "held",
+        ["part /dev/loop0p1 /run/media/me/my photos", "crypt /dev/mapper/x"],
+    )
     def test_an_image_another_volume_uses_is_left_attached(self, held: str) -> None:
-        in_use = completed(0, f"{_ATTACHED.stdout}holds loop\nholds {held}\n")
+        in_use = completed(0, f"{_ATTACHED.stdout}holds loop {_LOOP}\nholds {held}\n")
         run = _host(_ATTACHED, in_use)
         assert _umount(run) == UmountResult(
             VolumeSlug("docs"),
@@ -478,7 +481,11 @@ class TestCheck:
         assert caps.mount_failure_reason is reason
 
     def test_says_what_else_is_mounted_from_the_image(self) -> None:
-        mounts = "holds loop\nholds part /mnt/a\nholds crypt /mnt/my photos\n"
+        mounts = (
+            f"holds loop {_LOOP}\n"
+            f"holds part {_LOOP}p1 /mnt/a\n"
+            "holds crypt /dev/mapper/photos /mnt/my photos\n"
+        )
         caps = check_mount_capabilities(
             _volume(path=None),
             _mount_config(),

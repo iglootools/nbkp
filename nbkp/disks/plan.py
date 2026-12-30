@@ -57,6 +57,7 @@ class PlanReasonKind(enum.StrEnum):
 
     DEVICE_NOT_PRESENT = enum.auto()
     IMAGE_NOT_FOUND = enum.auto()
+    IMAGE_LEFT_OPEN = enum.auto()
     IMAGE_MISMATCH = enum.auto()
     """The disk image does not hold the configured UUID, so mounting would fail."""
     VOLUME_UUID_MISSING = enum.auto()
@@ -152,6 +153,8 @@ def _mount_actions(
                 if image_of(mount) is None
                 else PlanReasonKind.IMAGE_NOT_FOUND,
             )
+        case _ if caps.mount_failure_reason is MountFailureKind.IMAGE_LEFT_OPEN:
+            return (), PlanReason(PlanReasonKind.IMAGE_LEFT_OPEN)
         case (_, True):
             return (), PlanReason(
                 PlanReasonKind.ALREADY_MOUNTED,

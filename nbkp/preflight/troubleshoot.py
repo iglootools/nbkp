@@ -28,12 +28,15 @@ from nbkp.config import (
 )
 from nbkp.disks import (
     DeviceProbeError,
+    LeftOver,
+    find_left_over,
     resolve_target_device,
 )
 from nbkp.fsprotocol import NEAREST_DIR_SCRIPT, SNAPSHOTS_DIR, Snapshot
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.issues import (
     Layer,
+    NearestDirectory,
     RemediationFacts,
     TroubleshootIssue,
 )
@@ -365,13 +368,18 @@ def _find_newest_snapshots(
     }
 
 
+_MISSING_IMAGE: frozenset[PreflightErrorKind] = frozenset(
+    {VolumeErrorKind.IMAGE_NOT_FOUND, VolumeErrorKind.IMAGE_NOT_ON_VOLUME},
+)
+
+
 def _find_nearest_directory(
     vol: LocalVolume | RemoteVolume,
     image: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> str | None:
+) -> NearestDirectory | None:
     """Return the nearest directory that exists on the path of *image*, if known."""
     try:
         result = run(
@@ -382,30 +390,67 @@ def _find_nearest_directory(
         )
     except ssh_connection_errors():
         return None
-    return result.stdout.strip() or None if result.returncode == 0 else None
+    path, _, mountpoint = result.stdout.removesuffix("\n").partition("\n")
+    return (
+        NearestDirectory(path, mountpoint or None)
+        if result.returncode == 0 and path
+        else None
+    )
+
+
+def _without_image(
+    issues: list[TroubleshootIssue],
+    config: Config,
+) -> list[LocalVolume | RemoteVolume]:
+    """Return the volumes whose disk image was not found."""
+    return [
+        vol
+        for issue in issues
+        if issue.error in _MISSING_IMAGE
+        for vol in [_issue_volume(issue, config)]
+        if vol is not None
+    ]
 
 
 def _find_nearest_directories(
-    issues: list[TroubleshootIssue],
-    config: Config,
+    volumes: list[LocalVolume | RemoteVolume],
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> dict[VolumeSlug, str]:
-    images = {
-        vol.slug: (vol, image)
-        for issue in issues
-        if issue.error is VolumeErrorKind.IMAGE_NOT_FOUND
-        for vol in [_issue_volume(issue, config)]
-        if vol is not None
-        and vol.mount is not None
-        and (image := image_of(vol.mount)) is not None
-    }
+) -> dict[VolumeSlug, NearestDirectory]:
     found = {
-        slug: _find_nearest_directory(vol, image, resolved_endpoints, run=run)
-        for slug, (vol, image) in images.items()
+        vol.slug: _find_nearest_directory(vol, image, resolved_endpoints, run=run)
+        for vol in volumes
+        if vol.mount is not None and (image := image_of(vol.mount)) is not None
     }
     return {slug: path for slug, path in found.items() if path is not None}
+
+
+def _find_left_over(
+    vol: LocalVolume | RemoteVolume,
+    mount: UdisksMountConfig,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> LeftOver | None:
+    try:
+        return find_left_over(vol, mount, resolved_endpoints, run=run)
+    except (*ssh_connection_errors(), DeviceProbeError):
+        return None
+
+
+def _find_left_over_images(
+    volumes: list[LocalVolume | RemoteVolume],
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> dict[VolumeSlug, LeftOver]:
+    found = {
+        vol.slug: _find_left_over(vol, vol.mount, resolved_endpoints, run=run)
+        for vol in volumes
+        if isinstance(vol.mount, UdisksMountConfig)
+    }
+    return {slug: left for slug, left in found.items() if left is not None}
 
 
 def gather_remediation_facts(
@@ -420,7 +465,8 @@ def gather_remediation_facts(
 
     Only issues whose fix shows a cleartext device trigger a discovery, once per
     encrypted volume; only a missing or invalid ``latest`` triggers a snapshot
-    listing, once per endpoint; only a missing disk image, a look at its path.
+    listing, once per endpoint; only a missing disk image, a look at its path and at
+    what is left of it.
 
     Discovery runs ``lsblk`` on the volume's host through *run*
     (:func:`remote.dispatch.run_on_volume` unless a test injects a fake).
@@ -438,13 +484,18 @@ def gather_remediation_facts(
         slug: _discover_cleartext_device(vol, mount, resolved_endpoints, run=run)
         for slug, (vol, mount) in encrypted.items()
     }
+    without_image = _without_image(issues, config)
     return RemediationFacts(
         cleartext_devices={
             slug: device for slug, device in discovered.items() if device is not None
         },
         nearest_directories=_find_nearest_directories(
-            issues,
-            config,
+            without_image,
+            resolved_endpoints,
+            run=run,
+        ),
+        left_over_images=_find_left_over_images(
+            without_image,
             resolved_endpoints,
             run=run,
         ),

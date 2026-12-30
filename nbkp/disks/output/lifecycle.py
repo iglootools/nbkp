@@ -253,7 +253,12 @@ def mount_failure_detail(result: MountResult) -> str | None:
 def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -> str:
     match reason, failure:
         case MountFailureKind.DEVICE_NOT_PRESENT, LifecycleFailure(image=str() as path):
-            return f"no disk image at {path}"
+            return f"no disk image at {path}" + (
+                f", but {failure.left_over} looks like what is left of it from before"
+                " its drive was pulled out"
+                if failure.left_over is not None
+                else ""
+            )
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
             uuid = failure.device_uuid or failure.partition_uuid
             return f"device not plugged in (UUID: {uuid})"
@@ -264,6 +269,11 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
                 f": {failure.directory} is not searchable"
                 if failure.directory is not None
                 else ""
+            )
+        case MountFailureKind.IMAGE_LEFT_OPEN, _:
+            return (
+                f"the disk image {failure.image} is still open on {failure.left_over},"
+                " from before its drive was pulled out: `nbkp disks umount` closes it"
             )
         case MountFailureKind.IMAGE_MISMATCH, LifecycleFailure(other_device=None):
             uuid = failure.device_uuid or failure.partition_uuid
@@ -352,6 +362,13 @@ def _umount_failure_detail(reason: UmountFailureKind, failure: LifecycleFailure)
             return f"{_step(failure)} not authorized — polkit rule not configured"
         case UmountFailureKind.DETACH_FAILED if failure.exit_code is None:
             return f"disk image {failure.image} still in use"
+        case UmountFailureKind.IMAGE_LEFT_OPEN:
+            return (
+                f"{failure.left_over} looks like what is left of the disk image"
+                f" {failure.image} since its drive was pulled out, but nothing tells"
+                " for sure. If it is, run:"
+                f" {' && '.join(failure.closing_commands or ())}"
+            )
         case (
             UmountFailureKind.UNMOUNT_FAILED
             | UmountFailureKind.LOCK_FAILED
@@ -398,6 +415,8 @@ def umount_failure_warning(result: UmountResult) -> str | None:
             return "volume still unlocked, manual lock needed"
         case UmountFailureKind.DETACH_FAILED:
             return "disk image still attached, manual detach needed"
+        case UmountFailureKind.IMAGE_LEFT_OPEN:
+            return "disk image may still be open, check manually"
         case UmountFailureKind.NOT_AUTHORIZED:
             return "volume may still be mounted or unlocked, manual umount needed"
         case UmountFailureKind.PROBE_FAILED:
@@ -606,6 +625,8 @@ def plan_reason_text(reason: PlanReason) -> str:
             return "device not plugged in"
         case PlanReasonKind.IMAGE_NOT_FOUND:
             return "no disk image"
+        case PlanReasonKind.IMAGE_LEFT_OPEN:
+            return "still open from before its drive was pulled out"
         case PlanReasonKind.IMAGE_MISMATCH:
             return "the disk image does not hold the configured UUID"
         case PlanReasonKind.VOLUME_UUID_MISSING:

@@ -7,7 +7,7 @@ a drive. See "Disk images on Linux" in docs/internals.md.
 
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 from functools import partial
 from typing import cast
@@ -29,14 +29,18 @@ from nbkp.mountengine.udisks.device import (
     LoopDevice,
     VolumeDevice,
 )
+from nbkp.mountengine.udisks.left_over import (
+    HeldDevice,
+    OpenLoop,
+    OwnershipSigns,
+)
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 
 # sysfs rather than losetup, which Debian keeps out of a normal user's PATH. The link is
 # tested first, as readlink -f also resolves one that does not exist. lsblk does not
 # show the loop device on an unlocked device as part of it: see partitions.py.
-# What show_left_over finds: "A drive pulled out with an image on it attached", in
-# docs/internals.md.
+# What show_left_over finds is not all the volume's: see left_over.py.
 _STATE_SCRIPT = """\
 loops_on() {
     for file in /sys/block/loop*/loop/backing_file; do
@@ -46,19 +50,22 @@ loops_on() {
     done
 }
 show_held() {
-    lsblk -lno TYPE,MOUNTPOINT "$1" 2>/dev/null | sed "s/^/holds /"
+    lsblk -lnpo TYPE,NAME,MOUNTPOINT "$1" 2>/dev/null | sed "s/^/holds /"
     for unlocked in $(lsblk -lnpo TYPE,KNAME "$1" 2>/dev/null | sed -n "s/^crypt *//p")
     do
         for loop in $(loops_on "$unlocked"); do show_held "$loop"; done
     done
 }
 show_left_over() {
-    loop=${2#/dev/loop}
-    [ "$loop" != "$2" ] || return 0
-    loop=loop${loop%p*}
-    file=$(cat "/sys/block/$loop/loop/backing_file" 2>/dev/null)
-    [ -n "$file" ] && [ "$file" != "$1" ] && [ ! -e "$file" ] || return 0
-    case $1 in *"$file") echo "left-over /dev/$loop"; show_held "/dev/$loop" ;; esac
+    for entry in /sys/block/loop*/loop/backing_file; do
+        file=$(cat "$entry" 2>/dev/null)
+        [ -n "$file" ] && [ "$file" != "$1" ] && [ ! -e "$file" ] || continue
+        case $1 in *"$file") ;; *) continue ;; esac
+        device=${entry#/sys/block/}
+        device=/dev/${device%%/*}
+        echo "left-over $device"
+        show_held "$device"
+    done
 }
 udevadm settle --timeout=10 2>/dev/null
 [ ! -e "$2" ] || echo "uuid $(readlink -f "$2")"
@@ -73,7 +80,7 @@ for device in $(loops_on "$image"); do
     echo "loop $device"
     show_held "$device"
 done
-[ ! -e "$2" ] || show_left_over "$image" "$(readlink -f "$2")"
+show_left_over "$image"
 """
 
 # udisks asks the kernel for a free loop device, then takes it. This is another program
@@ -85,6 +92,9 @@ _POLL_ATTEMPTS = 20
 _POLL_DELAY_S = 0.5
 
 
+_NO_SIGNS = OwnershipSigns()
+
+
 class ImageStateKind(StrEnum):
     """Whether an image is attached, and as the device its config names."""
 
@@ -94,6 +104,8 @@ class ImageStateKind(StrEnum):
     """Whether there is one cannot be told."""
     DETACHED = auto()
     ATTACHED = auto()
+    LEFT_OPEN = auto()
+    """Its drive was pulled out and is back, but what that left is still open."""
     MISMATCHED = auto()
     """The configured UUID is on another device, or on none though the image is
     attached."""
@@ -108,6 +120,8 @@ class ImageState:
     """The loop devices the image is attached to."""
     left_over: tuple[LoopDevice, ...] = ()
     """The one it was attached to when its drive was pulled out."""
+    unclaimed: tuple[OpenLoop, ...] = ()
+    """Those that look like it, with nothing that tells."""
     uuid_device: str | None = None
     """The path of the device that has the configured UUID, ``None`` when none has."""
     has_uuid: bool = True
@@ -132,12 +146,7 @@ class ImageState:
         )
 
     def _is_uuid_on(self, devices: tuple[LoopDevice, ...]) -> bool:
-        """Return whether the UUID is on one of *devices*, or on a partition of it."""
-        # Such as /dev/loop0p2, on /dev/loop0.
-        loops = {loop.path for loop in devices}
-        device = self.uuid_device or ""
-        disk, _, partition = device.rpartition("p")
-        return device in loops or (disk in loops and partition.isdecimal())
+        return _is_on(self.uuid_device, devices)
 
     @property
     def kind(self) -> ImageStateKind:
@@ -151,10 +160,20 @@ class ImageState:
                 return ImageStateKind.ATTACHED
             case ImageState(loops=(_, *_)) if self._is_uuid_on(self.loops):
                 return ImageStateKind.ATTACHED
+            case ImageState(left_over=(_, *_)):
+                return ImageStateKind.LEFT_OPEN
             case ImageState(loops=(), uuid_device=None):
                 return ImageStateKind.DETACHED
             case _:
                 return ImageStateKind.MISMATCHED
+
+
+def _is_on(device: str | None, loops: tuple[LoopDevice, ...]) -> bool:
+    """Return whether *device* is one of *loops*, or a partition of one."""
+    # Such as /dev/loop0p2, on /dev/loop0.
+    paths = {loop.path for loop in loops}
+    disk, _, partition = (device or "").rpartition("p")
+    return device in paths or (disk in paths and partition.isdecimal())
 
 
 def read_image_state(
@@ -163,12 +182,14 @@ def read_image_state(
     device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    signs: OwnershipSigns = _NO_SIGNS,
     run: VolumeCommandRunner,
 ) -> ImageState:
     """
     Return whether *image* is attached, and what the link of *device* names, if given.
 
     *device* is the one that holds the volume, on the image or on a partition of it.
+    *signs* tell what is left of the image, once its drive was pulled out.
 
     Raises :class:`DeviceProbeError` when the host cannot tell.
     """
@@ -193,23 +214,50 @@ def read_image_state(
             stderr=result.stderr.strip(),
         )
     facts = [line.partition(" ")[::2] for line in result.stdout.splitlines()]
-    # The type of each device, then its mountpoint if it is mounted.
-    held = [value.split(maxsplit=1) for name, value in facts if name == "holds"]
+    uuid_device = next((value for name, value in facts if name == "uuid"), None)
+    loops = _open_loops(facts, "loop")
+    dead = _open_loops(facts, "left-over")
+    left_over = tuple(
+        loop
+        for loop in dead
+        if _is_on(uuid_device, (loop.device,)) or signs.are_on(loop)
+    )
+    held = [device for loop in (*loops, *left_over) for device in loop.held]
     return ImageState(
         exists=("image", "") in facts,
-        loops=tuple(LoopDevice(value) for name, value in facts if name == "loop"),
-        left_over=tuple(
-            LoopDevice(value) for name, value in facts if name == "left-over"
-        ),
-        uuid_device=next((value for name, value in facts if name == "uuid"), None),
+        loops=tuple(loop.device for loop in loops),
+        left_over=tuple(loop.device for loop in left_over),
+        # With a UUID, one that does not have it is another image's. So is one with
+        # LVM on it, whose group would have been the sign.
+        unclaimed=tuple(
+            loop for loop in dead if loop not in left_over and not loop.has_lvm
+        )
+        if device is None
+        else (),
+        uuid_device=uuid_device,
         has_uuid=device is not None,
-        in_use=any(row[0] == "crypt" or len(row) > 1 for row in held),
-        mountpoints=tuple(row[1].strip() for row in held if len(row) > 1),
+        in_use=any(d.kind == "crypt" or d.mountpoint is not None for d in held),
+        mountpoints=tuple(d.mountpoint for d in held if d.mountpoint is not None),
         unsearchable=next(
             (value for name, value in facts if name == "unsearchable"),
             None,
         ),
     )
+
+
+def _open_loops(facts: list[tuple[str, str]], name: str) -> tuple[OpenLoop, ...]:
+    """Return the loop devices that *facts* list as *name*, each with what it holds."""
+    opened: list[tuple[str, OpenLoop]] = []
+    # A loop: what a loop device holds follows it.
+    for fact, value in facts:
+        if fact in {"loop", "left-over"}:
+            opened.append((fact, OpenLoop(LoopDevice(value))))
+        elif fact == "holds" and opened:
+            kind, path, *mountpoint = value.split(maxsplit=2)
+            held = HeldDevice(kind, path, *(place.strip() for place in mountpoint))
+            start, loop = opened.pop()
+            opened.append((start, replace(loop, held=(*loop.held, held))))
+    return tuple(loop for start, loop in opened if start == name)
 
 
 def attach_image(
@@ -244,6 +292,7 @@ def wait_for_image(
     device: VolumeDevice | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    signs: OwnershipSigns = _NO_SIGNS,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> ImageState:
@@ -255,6 +304,7 @@ def wait_for_image(
             image,
             device,
             resolved_endpoints,
+            signs=signs,
             run=run,
         ),
         until,

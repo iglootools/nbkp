@@ -32,6 +32,9 @@ class MountFailureKind(enum.StrEnum):
     whether the image is there."""
     ATTACH_FAILED = enum.auto()
     """The disk image could not be given a device."""
+    IMAGE_LEFT_OPEN = enum.auto()
+    """The drive of the disk image was pulled out and is back, but what that left of
+    the image is still open."""
     IMAGE_MISMATCH = enum.auto()
     """The configured UUID is not the one of what the disk image holds."""
     VOLUME_UUID_MISSING = enum.auto()
@@ -63,6 +66,9 @@ class UmountFailureKind(enum.StrEnum):
     """Unmounted (or not mounted) but still unlocked."""
     DETACH_FAILED = enum.auto()
     """Unmounted and locked, but the disk image is still attached."""
+    IMAGE_LEFT_OPEN = enum.auto()
+    """A device looks like what is left of the disk image, whose drive was pulled out,
+    but nothing tells for sure, so nbkp left it alone."""
     NOT_AUTHORIZED = enum.auto()
     """polkit refused the unmount or lock: no rule grants it."""
     TOOL_NOT_AVAILABLE = enum.auto()
@@ -146,6 +152,11 @@ class LifecycleFailure:
     other_device: str | None = None
     """The device that has that UUID instead, if any (``IMAGE_MISMATCH``,
     ``PARTITION_NOT_FOUND``)."""
+    left_over: str | None = None
+    """The loop device that is, or looks like, what a pulled out drive left of the disk
+    image (``IMAGE_LEFT_OPEN``, ``DEVICE_NOT_PRESENT``)."""
+    closing_commands: tuple[str, ...] | None = None
+    """What closes it by hand (``IMAGE_LEFT_OPEN``)."""
     image_volumes: tuple[ImageVolume, ...] | None = None
     """What the disk image holds (``IMAGE_MISMATCH``, ``VOLUME_UUID_MISSING``)."""
     logical_volume: str | None = None
@@ -184,6 +195,7 @@ MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
         MountFailureKind.IMAGE_UNREADABLE,
         MountFailureKind.ATTACH_FAILED,
+        MountFailureKind.IMAGE_LEFT_OPEN,
         MountFailureKind.IMAGE_MISMATCH,
         MountFailureKind.VOLUME_UUID_MISSING,
         MountFailureKind.PASSPHRASE_ID_MISSING,
@@ -249,6 +261,8 @@ class MountResult:
     effective_path: str | None = None
     host_answered: bool = True
     """Whether the volume's host ran any command. If not, the drive is as it was."""
+    image_loops: tuple[str, ...] = ()
+    """The loop devices its disk image is attached to."""
     compaction: CompactResult | None = None
     """What came of compacting its disk image first. It never fails the mount."""
 

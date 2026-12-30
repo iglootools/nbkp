@@ -17,7 +17,9 @@ from nbkp.config import (
     DriveConfig,
     LuksEncryptionConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
+    SyncEndpoint,
     UdisksMountConfig,
     UmountPolicy,
     VolumeSlug,
@@ -31,14 +33,11 @@ from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.image import attach_image
+from nbkp.preflight import VolumeErrorKind, check_all_syncs
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.remote.testkit.throwaway import (
-    attach_disk,
-    detach_disk,
-    run_as_root,
-    throwaway_disk,
-)
+from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.throwaway import attach_disk, detach_disk
 from tests._runtimes import Capability
 from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
@@ -48,8 +47,8 @@ from tests._storage_fixtures import (
     udisks_diagnostics,
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
+from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
 
-_DRIVE = "pulled"
 _HOME = "/home/testuser"
 _BLKID = "/usr/sbin/blkid -s UUID -o value"
 
@@ -295,25 +294,6 @@ class TestFailures:
             ssh_run(encrypted.endpoint, ["rm", copy])
 
 
-@pytest.fixture
-def pulled_drive(storage_endpoint: SshEndpoint) -> Generator[RemoteVolume]:
-    """Return the volume of a drive that a test can pull out."""
-    with throwaway_disk(storage_endpoint, _DRIVE) as disk:
-        fs_uuid = str(uuid.uuid4())
-        user = ssh_run(storage_endpoint, ["id", "-u"]).stdout.strip()
-        script = (
-            f"/usr/sbin/mkfs.ext4 -q -U {fs_uuid} -L nbkp-pulled"
-            f" -E root_owner={user}:{user} {disk}"
-            f" && udevadm trigger --settle {disk}"
-        )
-        run_as_root(storage_endpoint, script).check_returncode()
-        yield RemoteVolume(
-            slug="usb",
-            ssh_endpoint="test-server",
-            mount=UdisksMountConfig(device_uuid=fs_uuid),
-        )
-
-
 @pytest.mark.needs(Capability.THROWAWAY_DISKS)
 @pytest.mark.parametrize("plugged_in_again", [False, True])
 def test_an_image_whose_drive_was_pulled_out_is_closed(
@@ -330,20 +310,17 @@ def test_an_image_whose_drive_was_pulled_out_is_closed(
         [opened] = mount_volumes(docs.config, docs.resolved, _passphrase)
         assert opened.success, opened
 
-        detach_disk(storage_endpoint, _DRIVE)
-        # What udisks does once it notices, if it did not yet.
-        lazily = f"umount -l '{mounted.effective_path}' || true"
-        run_as_root(storage_endpoint, lazily).check_returncode()
+        pull_out(storage_endpoint, mounted.effective_path)
 
         [gone] = mount_volumes(docs.config, docs.resolved, _passphrase)
         assert gone.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
         assert docs.state() == (True, True, True)
         if plugged_in_again:
-            attach_disk(storage_endpoint, _DRIVE)
+            attach_disk(storage_endpoint, PULLED_DRIVE)
             [again] = mount_volumes(drive, resolved, _passphrase)
             assert again.effective_path == mounted.effective_path
             [refused] = mount_volumes(docs.config, docs.resolved, _passphrase)
-            assert refused.failure_reason is MountFailureKind.IMAGE_MISMATCH
+            assert refused.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
 
         assert docs.umount().success
 
@@ -354,6 +331,43 @@ def test_an_image_whose_drive_was_pulled_out_is_closed(
     finally:
         docs.umount()
         umount_volumes(drive, resolved)
+
+
+@pytest.mark.needs(Capability.THROWAWAY_DISKS)
+def test_an_image_gone_from_its_drive_is_an_error_once_the_drive_is_mounted(
+    pulled_drive: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    drive, resolved = _only(storage_endpoint, pulled_drive)
+    with managed_mount(drive, resolved, _passphrase) as (mounted, _):
+        folder = mounted.volumes[pulled_drive.slug].path
+    docs = _volume(f"{folder}/none.img", str(uuid.uuid4()), encrypted=True)
+    endpoints = [
+        SyncEndpoint(slug="docs", volume=docs.slug),
+        SyncEndpoint(slug="backup", volume=pulled_drive.slug, subdir="backup"),
+    ]
+    sync = RsyncSyncConfig(slug="docs", source="docs", destination="backup")
+    config = _of(drive, [pulled_drive, docs]).model_copy(
+        update={
+            "sync_endpoints": {endpoint.slug: endpoint for endpoint in endpoints},
+            "syncs": {sync.slug: sync},
+        },
+    )
+    resolved = resolve_all_endpoints(config)
+
+    def errors_of_docs() -> list[VolumeErrorKind]:
+        with managed_mount(config, resolved, _passphrase) as (seen, observations):
+            result = check_all_syncs(
+                seen,
+                resolved_endpoints=resolved,
+                mount_observations=observations,
+                platform="linux",
+            )
+        return result.volume_statuses[docs.slug].errors
+
+    assert errors_of_docs() == [VolumeErrorKind.IMAGE_NOT_ON_VOLUME]
+    detach_disk(storage_endpoint, PULLED_DRIVE)
+    assert errors_of_docs() == [VolumeErrorKind.IMAGE_NOT_FOUND]
 
 
 def _copy_to(folder: str, endpoint: SshEndpoint, image: str) -> _Host:

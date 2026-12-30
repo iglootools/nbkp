@@ -39,6 +39,7 @@ from nbkp.mountengine.udisks.device import (
     VolumeDevice,
 )
 from nbkp.mountengine.udisks.image import ImageStateKind, read_image_state
+from nbkp.mountengine.udisks.left_over import OwnershipSigns
 from nbkp.mountengine.udisks.partitions import PYTHON
 from nbkp.remote.dispatch import (
     VolumeCommandRunner,
@@ -297,6 +298,7 @@ def _probe_image_state(
             image,
             container_device(mount),
             resolved_endpoints,
+            signs=OwnershipSigns.of(volume, mount),
             run=run,
         )
     except DeviceProbeError:
@@ -304,11 +306,10 @@ def _probe_image_state(
     if state.kind is ImageStateKind.UNREADABLE:
         unknown = _RuntimeState(None, None, None, None, None)
         return replace(unknown, failure_reason=MountFailureKind.IMAGE_UNREADABLE)
-    mismatch = (
-        MountFailureKind.IMAGE_MISMATCH
-        if state.kind is ImageStateKind.MISMATCHED
-        else None
-    )
+    unusable = {
+        ImageStateKind.LEFT_OPEN: MountFailureKind.IMAGE_LEFT_OPEN,
+        ImageStateKind.MISMATCHED: MountFailureKind.IMAGE_MISMATCH,
+    }.get(state.kind)
     if state.is_open:
         found = _probe_runtime_state(
             volume,
@@ -326,7 +327,7 @@ def _probe_image_state(
             else state.exists,
             attached=True,
             image_mountpoints=state.mountpoints,
-            failure_reason=mismatch or found.failure_reason,
+            failure_reason=unusable or found.failure_reason,
         )
     else:
         return _RuntimeState(
@@ -337,7 +338,7 @@ def _probe_image_state(
             effective_path=None,
             attached=bool(state.loops),
             image_mountpoints=state.mountpoints,
-            failure_reason=mismatch,
+            failure_reason=unusable,
         )
 
 

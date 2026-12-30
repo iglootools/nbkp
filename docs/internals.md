@@ -1051,14 +1051,24 @@ be relied on, but its sentinel can often still be read, from memory.
   unmount, lock and detach, as for an image that is there.
 - **On Linux, the path alone does not find it.** Once the drive is unmounted,
   the kernel gives the path of the file from the root of that drive: `/docs.img`
-  for `/mnt/usb/docs.img`. nbkp then takes the loop device that has the
-  configured UUID, when its file does not exist and the path in the config ends
-  with that path. A copy of the image that is attached does exist, so it is left
-  alone.
-- **A VeraCrypt volume, or LVM, right in an image on Linux is not found this
-  way,** as neither has a UUID. Detach its loop device by hand.
-- **Plugging the drive in again does not repair it.** The old loop device has
-  the UUID, so mounting stops with `image-mismatch` until it is closed.
+  for `/mnt/usb/docs.img`. nbkp then looks at the loop devices whose file does
+  not exist, when the path in the config ends with that path. A copy of the
+  image that is attached does exist, so it is left alone.
+- **nbkp closes such a device only when something tells that it is the
+  volume's,** as an image on another drive can have the same path. One of these
+  is enough:
+  - it has the configured UUID;
+  - an LVM logical volume of the configured group is on it;
+  - it is mounted at the `path` of the volume;
+  - nbkp attached the image to it earlier in the same run.
+- **Otherwise it is named, and left alone.** That happens to a VeraCrypt volume
+  without a `path`, once the run that attached it is over: nothing on its device
+  tells what it is until it is unlocked. `disks umount` then fails with
+  `image-left-open`, and prints the commands that close it. So do `disks mount`,
+  which only names the device, and `preflight troubleshoot`.
+- **Plugging the drive in again does not repair it.** Mounting stops with
+  `image-left-open` until the old device is closed. Two devices with the same
+  UUID, or the same LVM group, would be mistaken for each other.
 - **On macOS, the system may close the volume first.** A command that fails is
   then no failure, as long as nothing is left open.
 

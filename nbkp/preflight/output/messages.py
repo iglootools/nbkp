@@ -39,8 +39,14 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.DRIVE_MISMATCH: "drive is not what the config says",
     VolumeErrorKind.DRIVE_UNREADABLE: "cannot read the drives, to compare this one",
     VolumeErrorKind.IMAGE_NOT_FOUND: "disk image not found",
+    VolumeErrorKind.IMAGE_NOT_ON_VOLUME: (
+        "disk image is gone from its volume, which is mounted"
+    ),
     VolumeErrorKind.IMAGE_UNREADABLE: "cannot tell whether the disk image exists",
     VolumeErrorKind.ATTACH_FAILED: "failed to attach disk image",
+    VolumeErrorKind.IMAGE_LEFT_OPEN: (
+        "disk image is still open from before its drive was pulled out"
+    ),
     VolumeErrorKind.IMAGE_MISMATCH: "disk image does not hold the configured UUID",
     VolumeErrorKind.VOLUME_UUID_MISSING: (
         "disk image holds several volumes, but no volume-uuid is set"
