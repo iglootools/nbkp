@@ -37,6 +37,7 @@ from tests._storage_fixtures import (
     ssh_run,
     udisks_diagnostics,
 )
+from tests._storage_fixtures.waits import mount_impatiently
 
 # A plain filesystem, then a copy of the LUKS container of the encrypted image. Both are
 # written in the file: a user cannot write to a partition.
@@ -190,15 +191,10 @@ class TestImage:
 
     def test_a_uuid_that_no_partition_has(self, drive: _Drive) -> None:
         wrong = replace(drive, plain_uuid=str(uuid.uuid4())).config()
-        resolved = resolve_all_endpoints(wrong)
-        with managed_mount(
-            wrong,
-            resolved,
-            _passphrase,
-            names=[VolumeSlug("plain")],
-        ) as (_, seen):
-            reason = seen[VolumeSlug("plain")].mount_failure_reason
-        assert reason is MountFailureKind.IMAGE_MISMATCH
+        plain = VolumeSlug("plain")
+        result = mount_impatiently(wrong, plain, _passphrase)
+        assert result.failure_reason is MountFailureKind.IMAGE_MISMATCH
+        umount_volumes(wrong, resolve_all_endpoints(wrong), names=[plain])
         assert _state(drive.config()) == _CLOSED
 
 
