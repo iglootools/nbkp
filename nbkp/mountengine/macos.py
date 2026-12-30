@@ -279,6 +279,12 @@ def read_plist(cmd: list[str], run: RunFn) -> dict[str, Any]:
     return parsed
 
 
+def read_info(device: str, run: RunFn) -> dict[str, Any]:
+    """Return what ``diskutil`` says of *device*, nothing when it is gone."""
+    info = read_plist(["diskutil", "info", "-plist", device], run)
+    return {} if info.get("Error") else info
+
+
 def is_encrypted(info: Mapping[str, Any]) -> bool:
     """Return whether ``diskutil info`` describes an encrypted APFS volume."""
     # Not `Encryption`, which is also true of what the Mac itself encrypts.

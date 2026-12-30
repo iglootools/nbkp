@@ -14,8 +14,9 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks.probing import ProbeProblem, probe_drive
+from nbkp.mountengine.attached import AttachedDisk
 from nbkp.mountengine.comparison import BlockDevice
-from nbkp.mountengine.udisks.drive import AttachedDisk, holds_volume, list_disks
+from nbkp.mountengine.udisks.drive import holds_volume, list_disks
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 

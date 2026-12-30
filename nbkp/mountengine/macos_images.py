@@ -6,10 +6,15 @@ macOS sees an open VeraCrypt volume as one of them.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
 
 from nbkp.mountengine.comparison import DriveField, FieldCheck, same
-from nbkp.mountengine.macos import RunFn, VolumeProblem, is_encrypted, read_plist
+from nbkp.mountengine.macos import (
+    RunFn,
+    VolumeProblem,
+    is_encrypted,
+    read_info,
+    read_plist,
+)
 from nbkp.mountengine.results import ImageVolume, LifecycleFailure, MountFailureKind
 
 _EFI_PARTITION = "EFI"
@@ -107,7 +112,7 @@ def find_volume(
                 LifecycleFailure(
                     image=path,
                     device_uuid=uuid,
-                    other_device=_read_info(str(uuid), run).get("DeviceNode"),
+                    other_device=read_info(str(uuid), run).get("DeviceNode"),
                     image_volumes=held,
                 ),
             )
@@ -131,7 +136,7 @@ def compare_uuid(found: AttachedVolume | VolumeProblem, uuid: str) -> FieldCheck
 
 
 def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
-    infos = [(device, _read_info(device, run)) for device in image.devices]
+    infos = [(device, read_info(device, run)) for device in image.devices]
     # The disk, its partition table and an APFS container have neither. What is mounted
     # is a volume, also when diskutil fails to describe it. By device and not by UUID,
     # which a copy of the image has too.
@@ -153,12 +158,6 @@ def _read_volumes(image: AttachedImage, run: RunFn) -> list[AttachedVolume]:
             or device in image.mountpoints
         )
     ]
-
-
-def _read_info(device: str, run: RunFn) -> dict[str, Any]:
-    """Return what ``diskutil`` says of *device*, which is no volume if it is gone."""
-    info = read_plist(["diskutil", "info", "-plist", device], run)
-    return {} if info.get("Error") else info
 
 
 def _same_uuid(one: str | None, other: str) -> bool:

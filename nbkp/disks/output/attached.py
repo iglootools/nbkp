@@ -7,8 +7,8 @@ from rich.text import Text
 from nbkp.config import Config
 from nbkp.disks.attached import HostDisks, volumes_with
 from nbkp.disks.output.check import describe_problem
+from nbkp.mountengine.attached import AttachedDisk
 from nbkp.mountengine.comparison import BlockDevice
-from nbkp.mountengine.udisks.drive import AttachedDisk
 from nbkp.policy import Severity
 from nbkp.theme import severity_style, severity_symbol
 

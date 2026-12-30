@@ -21,8 +21,9 @@ from nbkp.config import (
 )
 from nbkp.disks.attached import volumes_with
 from nbkp.disks.configfile import create_file
+from nbkp.mountengine.attached import AttachedDisk
 from nbkp.mountengine.comparison import BlockDevice
-from nbkp.mountengine.udisks.drive import LUKS, AttachedDisk, describe, identify
+from nbkp.mountengine.udisks.drive import LUKS, describe, identify, volumes_on
 from nbkp.mountengine.udisks.drive_layout import FORMATS
 
 BY_ID = "/dev/disk/by-id/"
@@ -101,7 +102,7 @@ def describe_disk(
         kept = link if link in disk.links else disk.links[0]
         mount = _new_mount(name, kept, new, new_uuid())
         return Addition(AdditionKind.NEW, mount, contents=contents)
-    match disk.volumes:
+    match volumes_on(disk):
         case [device]:
             return _describe_existing(name, disk, device, link)
         case []:
