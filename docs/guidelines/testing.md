@@ -339,15 +339,16 @@ of these holds:
 
 ### Keep each CI job within its time budget
 
-Each job of [preflight.yml](../../.github/workflows/preflight.yml) that runs
-tests has a budget in seconds, which it passes to pytest as `--time-budget`.
-Tests that take longer fail the job, and the slowest are listed. Then, in this
-order:
+A pull request waits 6 minutes for CI at most. To keep it so, each job of
+[preflight.yml](../../.github/workflows/preflight.yml) that runs tests has a
+budget in seconds, which it passes to pytest as `--time-budget`. Tests that take
+longer fail the job, and the slowest are listed. Then, in this order:
 
 1. Run the job again if every test is slower than usual: the runner was.
 2. Make the slow tests faster.
 3. [Leave some to the weekly run](#leave-a-test-to-the-weekly-run-only-when-others-would-notice).
-4. Raise the budget, and say why in the commit.
+4. Raise the budget, and say why in the commit, as long as a pull request still
+   waits 6 minutes at most.
 
 **Why:** in four days of December 2026, CI went from 2 to 11 minutes, one
 reasonable test at a time, and nothing said so.
@@ -357,6 +358,8 @@ reasonable test at a time, and nothing said so.
 - **A budget is about half as much again as the tests take**, since runners
   differ. It starts once the runtime is set up, so a slow download does not
   count.
+- **The 6 minutes include the setup**, about 90 seconds on `machine`, so no
+  budget there goes over 270 seconds.
 
 ### Keep the btrfs test image's Python on the dockerfile manager
 
