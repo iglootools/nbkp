@@ -229,3 +229,11 @@ demo/demo.gif
 # .iglootools/audits/. Never committed: see the .gitignore rule in
 # https://github.com/iglootools/common/blob/main/guidelines/project-setup/repository.md
 .iglootools/
+
+# Worktrees Claude Code creates for agents. Each is a full checkout of another branch, which
+# would make this checkout look changed to `git status` and `iglootools workspace sync`.
+.claude/worktrees/
+
+# One person's settings.
+.claude/settings.local.json
+mise.local.toml
