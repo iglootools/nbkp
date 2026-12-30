@@ -8,7 +8,11 @@ from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import SyncsFile
-from nbkp.config.output import config_file_json, format_human_config
+from nbkp.config.output import (
+    config_file_json,
+    endpoints_by_location,
+    format_human_config,
+)
 
 
 def show_cmd(
@@ -35,6 +39,7 @@ def show_cmd(
             echo_json(
                 {
                     "files": [config_file_json(file) for file in loaded.files],
+                    "locations": endpoints_by_location(cfg),
                     **cfg.model_dump(by_alias=True, mode="json"),
                 },
             )

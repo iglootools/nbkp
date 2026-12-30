@@ -554,7 +554,8 @@ at load time with detailed error messages.
   configurations
 - **Pydantic validation**: structured errors with context for invalid configs
 - **Config display**: `config show` renders the parsed config as tables or JSON,
-  with the files it comes from and how many entries each has
+  with the files it comes from, how many entries each has, and the SSH endpoints
+  at each location
 - **Graph visualization**: `ordering graph -o` displays the backup graph as a
   Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), Mermaid drawn as
   ASCII art (`mermaid-ascii`), or a page (`html`) that shows where each folder
