@@ -133,6 +133,19 @@ read_passphrase() {
     [ "$passphrase" = "$again" ] || stop "$1: the passphrases differ."
 }
 
+# Have the kernel read the partitions that were just written. It refuses while a program
+# has an old one open, as one that looks at every disk does for a moment. Such a program
+# need not respect the lock of partition().
+show_partitions() {
+    for _ in $(seq 40); do
+        if blockdev --rereadpt "$1" 2>/dev/null; then return; fi
+        sleep 0.25
+    done
+    # Once more, for its error to show.
+    blockdev --rereadpt "$1" ||
+        stop "The new partitions of $1 do not show. If a program uses it, stop it, then run this script again."
+}
+
 # Replace what a disk holds with new partitions. The disk, then options of sgdisk.
 partition() {
     disk=$1
@@ -144,7 +157,7 @@ partition() {
     for old in $(partitions_of "$disk"); do wipefs --all --quiet "$old"; done
     wipefs --all --quiet "$disk"
     sgdisk "$@" "$disk" >/dev/null
-    blockdev --rereadpt "$disk"
+    show_partitions "$disk"
     # Left there by what the disk held before.
     for new in $(partitions_of "$disk"); do wipefs --all --quiet "$new"; done
 }

@@ -245,6 +245,65 @@ def test_a_disk_that_holds_something_is_only_erased_when_told(
     assert _plan(second) is CreationKind.EXISTS
 
 
+def _while_a_program_reads_it(script: str, disk: str, seconds: int) -> str:
+    """
+    Have a program keep the old partitions open once the script starts to erase.
+
+    Writing the new ones takes sgdisk some seconds, so fewer than those hold up nothing.
+    """
+    before = "    partition /dev/"
+    assert script.count(before) == 1
+    hold = (
+        f"    for old in $(partitions_of {disk}); do\n"
+        f'        sleep {seconds} <"$old" >/dev/null 2>&1 &\n'
+        "    done\n"
+    )
+    return script.replace(before, hold + before)
+
+
+def test_a_disk_that_is_busy_for_a_moment_is_waited_for(
+    disk: str,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    first = _config(storage_endpoint, _plain(disk, "ext4"))
+    code, said = _create(storage_endpoint, first, _ANSWERS)
+    assert code == 0, said
+    second = _config(storage_endpoint, _plain(disk, "xfs"))
+    script = _while_a_program_reads_it(_script(second, (_NAME,)), disk, seconds=6)
+
+    code, said = _run_script(storage_endpoint, script, _ANSWERS)
+
+    assert code == 0, said
+    assert _plan(second) is CreationKind.EXISTS
+
+
+def test_a_disk_that_stays_busy_is_reported_and_can_be_started_over(
+    disk: str,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    first = _config(storage_endpoint, _plain(disk, "ext4"))
+    code, said = _create(storage_endpoint, first, _ANSWERS)
+    assert code == 0, said
+    second = _config(storage_endpoint, _plain(disk, "xfs"))
+    script = _script(second, (_NAME,))
+    assert script.count("sleep 0.25\n    done\n    # Once more") == 1
+    impatient = script.replace(
+        "sleep 0.25\n    done\n    # Once more",
+        "break\n    done\n    # Once more",
+    )
+    busy = _while_a_program_reads_it(impatient, disk, seconds=8)
+
+    code, said = _run_script(storage_endpoint, busy, _ANSWERS)
+
+    assert code == 1, said
+    assert "do not show" in said
+
+    # The same script again, which waits for the program to be done.
+    code, said = _run_script(storage_endpoint, script, _ANSWERS)
+    assert code == 0, said
+    assert _plan(second) is CreationKind.EXISTS
+
+
 def test_the_script_refuses_a_disk_that_was_filled_since(
     disk: str,
     storage_endpoint: SshEndpoint,
