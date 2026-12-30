@@ -1424,6 +1424,9 @@ Checks include:
     searchable.
   - When an endpoint's sentinel cannot be read, nothing else in its directory is
     probed.
+- **Disk images** — a missing image makes the volume inactive, as a missing
+  drive does. One behind a directory the user cannot search is an error
+  (`IMAGE_UNREADABLE`), told apart by the same probe as for a sentinel.
 - **SSH connectivity** — Remote endpoints must be reachable, and DNS resolution
   must succeed.
   - A connection failure is `UNREACHABLE` (inactive), and records its cause.
@@ -2632,7 +2635,7 @@ takes too long:
 | `sw_vers -productVersion` | Check that macOS is recent enough |
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
 | `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks status` and `disks add` |
-| `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
+| `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it. When it is not there, a script checks that its directory can be searched |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
 | `pmset -g ps` | Tell whether the Mac is on battery, before compacting |
 | `hdiutil compact -stdinpass <image>` | [Compact](#compacting-disk-images) a disk image that is not attached (passphrase on stdin) |

@@ -5,6 +5,7 @@ Sentinels, devices, fstab, unlocking, mounting and polkit rules.
 """
 
 import shlex
+from pathlib import PurePosixPath
 from typing import assert_never
 
 from rich.console import RenderableType
@@ -52,6 +53,7 @@ from nbkp.preflight.output.remediation.common import (
     fstab_line,
     sentinel_fix,
     sentinel_unreadable_fix,
+    volume_command,
 )
 from nbkp.preflight.status.volume import VolumeErrorKind, VolumeStatus
 from nbkp.remote.ssh import (
@@ -96,6 +98,8 @@ def format_volume_error_fix(
             return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
             return _image_not_found_fix(vol.mount)
+        case VolumeErrorKind.IMAGE_UNREADABLE:
+            return _image_unreadable_fix(vol, ctx)
         case VolumeErrorKind.ATTACH_FAILED:
             return _attach_failed_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_MISMATCH:
@@ -232,11 +236,37 @@ def _drive_not_set_up_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) ->
 
 
 def _image_not_found_fix(mount: MountConfig | None) -> Lines:
-    image = image_of(mount) if mount is not None else None
     return [
-        format_line(FIX, "There is no disk image at ", image or "<image>", "."),
+        format_line(FIX, "There is no disk image at ", _image_path(mount), "."),
         format_line(FIX, "Correct the volume's image, or restore the file."),
     ]
+
+
+def _image_unreadable_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    image = _image_path(vol.mount)
+    return [
+        format_line(
+            FIX,
+            "Cannot tell whether there is a disk image at ",
+            image,
+            ": a directory on its path is not searchable by the user nbkp runs as."
+            " Find it with:",
+        ),
+        volume_command(["ls", "-ld", str(PurePosixPath(image).parent)], vol, ctx),
+        format_line(
+            FIX,
+            "Then give that user access to it, or move the image to a directory it"
+            " can search.",
+        ),
+    ]
+
+
+def _image_path(mount: MountConfig | None) -> str:
+    image = image_of(mount) if mount is not None else None
+    return image or "<image>"
 
 
 def _attach_by_hand(

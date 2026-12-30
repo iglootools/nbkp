@@ -15,6 +15,7 @@ from nbkp.mountengine.macos import (
     VolumeProblem,
     compare_encryption,
     lock_apfs_step,
+    read_image_absence,
     same_place,
     unlock_apfs_step,
 )
@@ -52,8 +53,9 @@ class DiskImage:
 
     def read(self, run: RunFn) -> TargetState:
         """Return its state, from the list of attached images."""
-        if run(["test", "-e", self.config.image]).returncode != 0:
-            return TargetState(present=False)
+        absence = read_image_absence(self.config.image, run)
+        if absence is not None:
+            return absence
         attached = self._find_attached(run)
         return (
             self._read_attached(attached, run)

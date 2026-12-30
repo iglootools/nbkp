@@ -33,6 +33,7 @@ _LOOP = "/dev/loop0"
 _COPY = "/dev/loop7"
 
 _MISSING = completed(0)
+_UNSEARCHABLE = completed(0, "unsearchable /srv/my private\n")
 _DETACHED = completed(0, "image\n")
 _ATTACHED = completed(0, f"uuid {_LOOP}\nimage\nloop {_LOOP}\n")
 _UNLINKED = completed(0, f"image\nloop {_LOOP}\n")
@@ -219,6 +220,17 @@ class TestMount:
         assert result.device_present is False
         assert _udisks_steps(run) == []
         assert found == []
+
+    def test_an_image_that_cannot_be_looked_for_is_not_missing(self) -> None:
+        run = _host(_UNSEARCHABLE)
+        result = _mount(run)
+        assert result.failure_reason is MountFailureKind.IMAGE_UNREADABLE
+        assert result.failure == LifecycleFailure(
+            image=_IMAGE,
+            directory="/srv/my private",
+        )
+        assert result.device_present is None
+        assert _udisks_steps(run) == []
 
     def test_an_image_without_the_uuid_is_not_mounted(self) -> None:
         run = _host(_DETACHED, _UNLINKED)
@@ -427,6 +439,17 @@ class TestCheck:
         )
         assert (caps.attached, caps.unlocked, caps.mounted) == (True, True, True)
         assert caps.effective_path == "/mnt/docs"
+
+    def test_an_image_that_cannot_be_looked_for_is_unknown(self) -> None:
+        caps = check_mount_capabilities(
+            _volume(path=None),
+            _mount_config(),
+            None,
+            {},
+            run=_host(_UNSEARCHABLE),
+        )
+        assert (caps.device_present, caps.attached, caps.mounted) == (None, None, None)
+        assert caps.mount_failure_reason is MountFailureKind.IMAGE_UNREADABLE
 
     def test_an_unreadable_state_is_unknown(self) -> None:
         caps = check_mount_capabilities(

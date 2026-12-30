@@ -301,7 +301,10 @@ def _probe_image_state(
         )
     except DeviceProbeError:
         return _RuntimeState(None, None, None, None, None)
-    if state.kind is ImageStateKind.ATTACHED:
+    if state.kind is ImageStateKind.UNREADABLE:
+        unknown = _RuntimeState(None, None, None, None, None)
+        return replace(unknown, failure_reason=MountFailureKind.IMAGE_UNREADABLE)
+    elif state.kind is ImageStateKind.ATTACHED:
         return replace(
             _probe_runtime_state(
                 volume,

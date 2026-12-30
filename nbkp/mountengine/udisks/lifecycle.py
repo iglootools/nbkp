@@ -522,6 +522,13 @@ def _ensure_attached(
                 failure=LifecycleFailure(image=image),
                 device_present=False,
             )
+        case ImageStateKind.UNREADABLE:
+            return MountResult(
+                volume_slug=volume.slug,
+                success=False,
+                failure_reason=MountFailureKind.IMAGE_UNREADABLE,
+                failure=LifecycleFailure(image=image, directory=state.unsearchable),
+            )
         case ImageStateKind.DETACHED if device is None:
             return replace(
                 detached,

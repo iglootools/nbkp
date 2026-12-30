@@ -15,6 +15,7 @@ from nbkp.mountengine.macos import (
     TargetState,
     VolumeProblem,
     compare_encryption,
+    read_image_absence,
     same_place,
 )
 from nbkp.mountengine.macos_images import (
@@ -61,8 +62,9 @@ class VeraCryptVolume:
 
     def read(self, run: RunFn) -> TargetState:
         """Return its state, from the volumes that VeraCrypt lists as open."""
-        if run(["test", "-e", self.config.image]).returncode != 0:
-            return TargetState(present=False)
+        absence = read_image_absence(self.config.image, run)
+        if absence is not None:
+            return absence
         device, attached = self._find_open(run)
         if device is None:
             return TargetState(present=True, unlocked=False, opening=self._open_step())

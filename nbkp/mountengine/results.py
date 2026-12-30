@@ -27,6 +27,9 @@ class MountFailureKind(enum.StrEnum):
     DEVICE_NOT_PRESENT = enum.auto()
     DRIVE_NOT_SET_UP = enum.auto()
     """The config has no UUID to find the drive by yet."""
+    IMAGE_UNREADABLE = enum.auto()
+    """A directory on the path of the disk image cannot be searched, so nobody can tell
+    whether the image is there."""
     ATTACH_FAILED = enum.auto()
     """The disk image could not be given a device."""
     IMAGE_MISMATCH = enum.auto()
@@ -138,6 +141,8 @@ class LifecycleFailure:
     image: str | None = None
     """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
     configured UUID (``IMAGE_MISMATCH``)."""
+    directory: str | None = None
+    """The one that cannot be searched (``IMAGE_UNREADABLE``)."""
     other_device: str | None = None
     """The device that has that UUID instead, if any (``IMAGE_MISMATCH``,
     ``PARTITION_NOT_FOUND``)."""
@@ -177,6 +182,7 @@ UNLOCK_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
 
 MOUNT_STAGE_FAILURES: frozenset[MountFailureKind] = frozenset(
     {
+        MountFailureKind.IMAGE_UNREADABLE,
         MountFailureKind.ATTACH_FAILED,
         MountFailureKind.IMAGE_MISMATCH,
         MountFailureKind.VOLUME_UUID_MISSING,

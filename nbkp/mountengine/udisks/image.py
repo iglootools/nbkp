@@ -21,6 +21,7 @@ from tenacity import (
 )
 
 from nbkp.config import Volume
+from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.udisks.commands import build_attach_command
@@ -51,7 +52,10 @@ show_held() {
 }
 udevadm settle --timeout=10 2>/dev/null
 [ ! -e "$2" ] || echo "uuid $(readlink -f "$2")"
-[ -e "$1" ] || exit 0
+[ -e "$1" ] || {
+    directory=$(sh -c "$3" sh "$1" 2>&1) || echo "unsearchable $directory"
+    exit 0
+}
 echo image
 image=$(readlink -f "$1") || exit 1
 for device in $(loops_on "$image"); do
@@ -74,6 +78,8 @@ class ImageStateKind(StrEnum):
 
     MISSING = auto()
     """There is no such file."""
+    UNREADABLE = auto()
+    """Whether there is one cannot be told."""
     DETACHED = auto()
     ATTACHED = auto()
     MISMATCHED = auto()
@@ -96,6 +102,8 @@ class ImageState:
     """Whether something in it is mounted or unlocked."""
     mountpoints: tuple[str, ...] = ()
     """Where what it holds is mounted."""
+    unsearchable: str | None = None
+    """The directory on its path that hides whether it exists, if one does."""
 
     @property
     def _holds_uuid_device(self) -> bool:
@@ -114,6 +122,8 @@ class ImageState:
                 return ImageStateKind.ATTACHED
             case ImageState(loops=(_, *_)) if self._holds_uuid_device:
                 return ImageStateKind.ATTACHED
+            case ImageState(unsearchable=str()):
+                return ImageStateKind.UNREADABLE
             case ImageState(exists=False):
                 return ImageStateKind.MISSING
             case ImageState(loops=(), uuid_device=None):
@@ -145,6 +155,7 @@ def read_image_state(
             "sh",
             image,
             device.path if device is not None else "",
+            NEAREST_DIR_SEARCHABLE_SCRIPT,
         ],
         volume,
         resolved_endpoints,
@@ -166,6 +177,10 @@ def read_image_state(
         has_uuid=device is not None,
         in_use=any(row[0] == "crypt" or len(row) > 1 for row in held),
         mountpoints=tuple(row[1].strip() for row in held if len(row) > 1),
+        unsearchable=next(
+            (value for name, value in facts if name == "unsearchable"),
+            None,
+        ),
     )
 
 

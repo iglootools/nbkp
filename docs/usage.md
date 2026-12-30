@@ -1760,6 +1760,8 @@ volumes:
 - **`on-volume` names what the image is on,** next to `image`: `on-volume: usb`.
   You need it only when that volume has no `path`, for `--mount-deps` and
   `nbkp snapshots create` to know what to mount before anything is.
+- **A folder that nbkp may not search is an error,** as nobody can then tell
+  whether the image is there.
 
 #### Several partitions
 

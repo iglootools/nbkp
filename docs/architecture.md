@@ -234,6 +234,7 @@ graph TD
     hosts --> preflight
     mountengine --> config
     mountengine --> credentials
+    mountengine --> fsprotocol
     mountengine --> remote
     mountengine --> shelltemplate
     ordering --> cliwiring

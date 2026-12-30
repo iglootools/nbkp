@@ -21,6 +21,7 @@ from nbkp.mountengine.results import MountFailureKind
 from nbkp.preflight.output.formatting import format_mount_status
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (
+    INACTIVE_VOLUME_ERRORS,
     VolumeCapabilities,
     VolumeDiagnostics,
     VolumeErrorKind,
@@ -156,6 +157,7 @@ class TestVolumeErrorsMountUpgrades:
     @pytest.mark.parametrize(
         ("reason", "error"),
         [
+            (MountFailureKind.IMAGE_UNREADABLE, VolumeErrorKind.IMAGE_UNREADABLE),
             (MountFailureKind.ATTACH_FAILED, VolumeErrorKind.ATTACH_FAILED),
             (MountFailureKind.IMAGE_MISMATCH, VolumeErrorKind.IMAGE_MISMATCH),
             (
@@ -172,6 +174,11 @@ class TestVolumeErrorsMountUpgrades:
     ) -> None:
         diag = self._diag(attached=False, mounted=False, mount_failure_reason=reason)
         assert _volume_errors(diag, _encrypted_mount()) == [error]
+
+    def test_an_image_nobody_can_look_for_is_not_an_inactive_volume(self) -> None:
+        diag = self._diag(mount_failure_reason=MountFailureKind.IMAGE_UNREADABLE)
+        [error] = _volume_errors(diag, _encrypted_mount())
+        assert error not in INACTIVE_VOLUME_ERRORS
 
     def test_missing_passphrase_id_upgrades(self) -> None:
         diag = self._diag(

@@ -205,6 +205,20 @@ class TestMount:
         assert result.failure.image == _IMAGE
         assert found == []
 
+    def test_an_image_that_cannot_be_looked_for_is_not_missing(self) -> None:
+        mac = FakeMac(
+            FakeCommandRunner()
+            .on("test", returns=completed(1))
+            .on("sh", returns=completed(3, stderr="/Users/me\n")),
+        )
+
+        result, found = mount(_volume(), mac)
+
+        assert result.failure_reason is MountFailureKind.IMAGE_UNREADABLE
+        assert result.failure is not None
+        assert result.failure.directory == "/Users/me"
+        assert found == []
+
     def test_a_wrong_passphrase_is_tried_once(self) -> None:
         mac = _mac(_DETACHED)
         mac.commands.on(
