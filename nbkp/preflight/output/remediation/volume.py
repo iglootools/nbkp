@@ -21,7 +21,9 @@ from nbkp.config import (
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
+    holders,
     image_of,
+    possible_holders,
 )
 from nbkp.config.output import host_label
 from nbkp.disks import (
@@ -89,7 +91,7 @@ def format_volume_error_fix(
         case VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE:
             return _mounted_elsewhere_fix(vol_status, ctx)
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
-            return _device_not_present_fix(vol.mount)
+            return _device_not_present_fix(vol, ctx)
         case VolumeErrorKind.DRIVE_NOT_SET_UP:
             return _drive_not_set_up_fix(vol_status, ctx)
         case VolumeErrorKind.DRIVE_MISMATCH:
@@ -97,7 +99,7 @@ def format_volume_error_fix(
         case VolumeErrorKind.DRIVE_UNREADABLE:
             return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
-            return _image_not_found_fix(vol.mount)
+            return _image_not_found_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_UNREADABLE:
             return _image_unreadable_fix(vol, ctx)
         case VolumeErrorKind.ATTACH_FAILED:
@@ -195,7 +197,11 @@ def _drive_of(vol_status: VolumeStatus) -> DriveCheck | None:
     return diagnostics.drive if diagnostics is not None else None
 
 
-def _device_not_present_fix(mount: MountConfig | None) -> Lines:
+def _device_not_present_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    mount = vol.mount
     match mount:
         case UdisksMountConfig():
             device = device_path(mount)
@@ -213,7 +219,7 @@ def _device_not_present_fix(mount: MountConfig | None) -> Lines:
                 format_command("diskutil apfs list"),
             ]
         case DiskImageMountConfig() | VeraCryptMountConfig():
-            return _image_not_found_fix(mount)
+            return _image_not_found_fix(vol, ctx)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
         case _:
@@ -235,11 +241,67 @@ def _drive_not_set_up_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) ->
     ]
 
 
-def _image_not_found_fix(mount: MountConfig | None) -> Lines:
+def _image_not_found_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    image = _image_path(vol.mount)
+    folder = str(PurePosixPath(image).parent)
+    nearest = ctx.facts.nearest_directories.get(vol.slug)
     return [
-        format_line(FIX, "There is no disk image at ", _image_path(mount), "."),
-        format_line(FIX, "Correct the volume's image, or restore the file."),
+        format_line(FIX, "There is no disk image at ", image, "."),
+        *(
+            [format_line(FIX, "Nor is there a folder ", folder, ", only ", nearest)]
+            if nearest is not None and nearest != folder
+            else [format_line(FIX, "Its folder exists, but the image is not in it.")]
+            if nearest is not None
+            else []
+        ),
+        *_mount_holder_fix(vol, ctx),
+        format_line(FIX, "Otherwise, correct the volume's image, or restore the file."),
     ]
+
+
+def _mount_holder_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    volumes = ctx.config.volumes
+    known = holders(volumes)[vol.slug]
+    possible = possible_holders(volumes)[vol.slug]
+    names = " or ".join(f"'{slug}'" for slug in known or possible)
+    if known:
+        return [
+            format_line(FIX, f"It is on volume {names}. Plug in the drive, then:"),
+            format_command(
+                ctx.invocation.command(
+                    "disks",
+                    "mount",
+                    "-v",
+                    vol.slug,
+                    "--mount-deps",
+                ),
+                STEP,
+            ),
+        ]
+    else:
+        return [
+            format_line(
+                FIX,
+                "If it is on a removable drive, plug in and mount the drive.",
+            ),
+            *(
+                [
+                    format_line(
+                        FIX,
+                        f"If it is on volume {names}, say so in the config with"
+                        " on-volume.",
+                    ),
+                ]
+                if possible
+                else []
+            ),
+        ]
 
 
 def _image_unreadable_fix(
@@ -361,7 +423,16 @@ def _image_mismatch_fix(
         ),
         format_line(
             FIX,
-            "If it is, another device has the same UUID, such as a copy of the image."
+            "If it is, and the drive with the image was pulled out while the image was"
+            " attached, close what is left of it:",
+        ),
+        format_command(
+            ctx.invocation.command("disks", "umount", "-v", vol.slug),
+            STEP,
+        ),
+        format_line(
+            FIX,
+            "Otherwise, another device has the same UUID, such as a copy of the image."
             " Find it, then detach or unplug it:",
         ),
         format_command(

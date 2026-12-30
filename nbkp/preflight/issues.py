@@ -69,6 +69,11 @@ class RemediationFacts:
     ``/dev/mapper/<label>``).  A volume is absent when its container is locked
     or discovery failed; the fix then shows udisks's default name with a
     caveat."""
+    nearest_directories: Mapping[VolumeSlug, str] = field(
+        default_factory=dict[VolumeSlug, str],
+    )
+    """The nearest directory that exists on the path of each disk image that was not
+    found. A volume is absent when its host could not tell."""
     newest_snapshots: Mapping[SyncEndpointSlug, str | None] = field(
         default_factory=dict[SyncEndpointSlug, str | None],
     )
