@@ -7,7 +7,7 @@ from nbkp.config.testkit import write_config, write_sections
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner, strip_panel
 from tests.fixtures.config import write_raw_config
-from tests.fixtures.preflight import sample_config
+from tests.fixtures.preflight import config_with_locations, sample_config
 from tests.nas import nas_config
 
 _MISSING = "/nonexistent/nbkp"
@@ -171,6 +171,26 @@ class TestConfigShowCommand:
         paths = [tmp_path / DISKS_FILE, fragment, tmp_path / SYNCS_FILE]
         assert [file["path"] for file in files] == [str(path) for path in paths]
         assert files[1]["entries"] == {"volumes": 1}
+
+    def test_lists_the_endpoints_at_each_location(self, tmp_path: Path) -> None:
+        write_config(tmp_path, config_with_locations())
+        args = ["config", "show", "--config", str(tmp_path)]
+
+        shown = runner.invoke(app, args)
+        result = runner.invoke(app, [*args, "-o", "json"])
+
+        assert "Locations:" in shown.output
+        assert json.loads(result.output)["locations"] == {
+            "home": ["nas-home"],
+            "travel": ["nas-travel"],
+        }
+
+    def test_shows_no_locations_table_without_locations(self, tmp_path: Path) -> None:
+        write_config(tmp_path, sample_config())
+
+        result = runner.invoke(app, ["config", "show", "--config", str(tmp_path)])
+
+        assert "Locations:" not in result.output
 
     def test_config_error(self, tmp_path: Path) -> None:
         result = runner.invoke(

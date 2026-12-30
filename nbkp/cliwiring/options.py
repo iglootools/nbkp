@@ -10,8 +10,9 @@ from typing import Annotated
 
 import typer
 
+from nbkp.cliwiring.completion import complete_names
 from nbkp.cliwiring.output_format import OutputFormat
-from nbkp.config import UmountPolicy
+from nbkp.config import SyncsFile, UmountPolicy
 from nbkp.remote.endpoints import NetworkType
 
 
@@ -53,7 +54,15 @@ DRY_RUN_OPTION = Annotated[
 
 SYNC_OPTION = Annotated[
     list[str] | None,
-    typer.Option("--sync", "-s", help="Sync name(s) to include"),
+    typer.Option(
+        "--sync",
+        "-s",
+        help="Sync name(s) to include",
+        autocompletion=complete_names(
+            lambda config, _: config.syncs,
+            syncs=SyncsFile.OPTIONAL,
+        ),
+    ),
 ]
 
 PRUNE_OPTION = Annotated[
@@ -64,12 +73,15 @@ PRUNE_OPTION = Annotated[
     ),
 ]
 
+_complete_locations = complete_names(lambda config, _: config.known_locations())
+
 LOCATION_OPTION = Annotated[
     list[str] | None,
     typer.Option(
         "--location",
         "-l",
-        help="Prefer endpoints at these locations",
+        help=("Prefer endpoints at these locations (`nbkp config show` lists them)"),
+        autocompletion=_complete_locations,
     ),
 ]
 
@@ -78,13 +90,19 @@ EXCLUDE_LOCATION_OPTION = Annotated[
     typer.Option(
         "--exclude-location",
         "-L",
-        help="Exclude endpoints at these locations",
+        help=("Exclude endpoints at these locations (`nbkp config show` lists them)"),
+        autocompletion=_complete_locations,
     ),
 ]
 
 VOLUME_OPTION = Annotated[
     list[str] | None,
-    typer.Option("--volume", "-v", help="Volume name(s) to include"),
+    typer.Option(
+        "--volume",
+        "-v",
+        help="Volume name(s) to include",
+        autocompletion=complete_names(lambda config, _: config.volumes),
+    ),
 ]
 
 NETWORK_OPTION = Annotated[

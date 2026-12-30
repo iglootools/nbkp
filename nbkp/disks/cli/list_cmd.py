@@ -17,7 +17,7 @@ from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import SyncsFile
 from nbkp.disks.attached import attached_disks, with_hosts_as_volumes
-from nbkp.disks.cli.common import choose_hosts
+from nbkp.disks.cli.common import choose_hosts, complete_hosts
 from nbkp.disks.output import format_host_disks, host_disks_json
 
 
@@ -33,6 +33,7 @@ def list_cmd(
                 "SSH endpoint of the host, or localhost. Repeat it for others."
                 " Default: every Linux host of the config"
             ),
+            autocompletion=complete_hosts,
         ),
     ] = None,
     location: LOCATION_OPTION = None,

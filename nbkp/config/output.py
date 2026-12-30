@@ -262,6 +262,7 @@ def format_human_config(
     tables = [
         *([_files_table(files)] if files else []),
         *([_ssh_endpoints_table(config)] if config.ssh_endpoints else []),
+        *([_locations_table(config)] if config.known_locations() else []),
         _volumes_table(config, resolved),
         *([_services_table(config)] if config.services else []),
         _syncs_table(config),
@@ -314,6 +315,27 @@ def _ssh_endpoints_table(config: Config) -> Table:
             ", ".join(server.proxy_jump_chain) or "",
             Text(", ".join(server.location_list)),
         )
+    return table
+
+
+def endpoints_by_location(config: Config) -> dict[str, list[str]]:
+    """Return the slugs of the SSH endpoints at each location, sorted by location."""
+    return {
+        location: [
+            server.slug
+            for server in config.ssh_endpoints.values()
+            if location in server.location_list
+        ]
+        for location in config.known_locations()
+    }
+
+
+def _locations_table(config: Config) -> Table:
+    table = Table(title="Locations:")
+    table.add_column("Name", style="bold")
+    table.add_column("SSH Endpoints")
+    for location, endpoints in endpoints_by_location(config).items():
+        table.add_row(Text(location), ", ".join(endpoints))
     return table
 
 

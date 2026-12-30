@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 import typer
 from rich.console import Console
 
+from nbkp.cliwiring.completion import complete_names
 from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.progress import StepProgressBar
@@ -36,6 +37,14 @@ from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import dry_run_labeled
+
+complete_hosts = complete_names(
+    lambda config, runtime: hosts_to_list(
+        config,
+        local_is_linux=runtime.platform == "linux",
+    ),
+)
+"""Completes the ``--host`` of the commands that list disks."""
 
 
 def choose_hosts(

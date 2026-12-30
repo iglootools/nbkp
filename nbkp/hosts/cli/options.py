@@ -4,7 +4,23 @@ from typing import Annotated
 
 import typer
 
-from nbkp.hosts import CONSOLE_HELPERS, DRIVE_TOOLS, Distro
+from nbkp.cliwiring.completion import complete_names
+from nbkp.cliwiring.runtime import Runtime
+from nbkp.config import Config
+from nbkp.hosts import CONSOLE_HELPERS, DRIVE_TOOLS, Distro, linux_hosts
+
+
+def _host_names(config: Config, runtime: Runtime) -> list[str]:
+    """Return every name of the hosts that have volumes."""
+    hosts = linux_hosts(
+        config,
+        # As the config has them: how ssh connects to a host changes no name.
+        config.ssh_endpoints,
+        runtime.local_user(),
+        local_is_linux=runtime.platform == "linux",
+    )
+    return [name for host in hosts for name in host.names]
+
 
 HOST_OPTION = Annotated[
     str | None,
@@ -16,6 +32,7 @@ HOST_OPTION = Annotated[
             " Default: all of them. Required where only one fits, as in a file, when"
             " the config has several"
         ),
+        autocompletion=complete_names(_host_names),
     ),
 ]
 
