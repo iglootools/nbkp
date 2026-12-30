@@ -1,6 +1,6 @@
 """
 Delete what nbkp's development leaves on the computer.
 
-`mise run clean --computer` runs it, after what every project has. Each module finds
+`iglootools clean --computer` runs it, after what every project has. Each module finds
 one source's leftovers and deletes them: Docker, the virtual machines, the files.
 """

@@ -50,4 +50,5 @@ jobs:
         run: |
           wsl --distribution Ubuntu-26.04 --user root -- bash tests/_runtimes/wsl2/set-up-distribution.sh $env:version
           wsl --terminate Ubuntu-26.04
-      - run: wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise run ci-test-wsl2
+      - run: wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise install --locked
+      - run: wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise exec -- uv run --no-sync iglootools repo test --test-runtime wsl2

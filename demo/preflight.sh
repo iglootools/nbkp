@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that everything `mise run demo-record` needs is installed, and say how to fix
+# Check that everything `iglootools demo record` needs is installed, and say how to fix
 # what is not. Every check runs, so one run lists every problem.
 #
 # The demo (demo/demo.sh) runs inside an asciinema session, which reports only that the
@@ -28,14 +28,14 @@ done
 if uv run --no-sync nbkp --version >/dev/null 2>&1; then
     ok "nbkp (project environment)"
 else
-    missing "nbkp (project environment)" "Run: mise run install"
+    missing "nbkp (project environment)" "Run: mise deps install"
 fi
 
 # nbkp demo seed --docker needs the docker extra (the Docker SDK and cryptography).
 if uv run --no-sync python -c "import docker, cryptography" >/dev/null 2>&1; then
     ok "nbkp docker extra"
 else
-    missing "nbkp docker extra" "Run: mise run install (it installs every extra)"
+    missing "nbkp docker extra" "Run: mise deps install (it installs every extra)"
 fi
 
 if ! command -v docker >/dev/null 2>&1; then

@@ -54,7 +54,7 @@ def generate_config_reference(
         _ROOT / "docs/config-reference.md",
         configdocs.render_sections(),
         name="config reference",
-        task="configdocs",
+        command="iglootools-nbkp docs config-reference",
         check=check,
     )
 
@@ -77,7 +77,7 @@ def generate_test_matrix(
         _ROOT / "docs/test-runtimes.md",
         {"TEST MATRIX": matrix},
         name="test matrix",
-        task="testmatrix",
+        command="iglootools-nbkp docs test-matrix",
         check=check,
     )
 
@@ -101,8 +101,8 @@ def start(
     """
     Start and provision the machines of the `machine` test runtime.
 
-    They are VMs, which Lima runs: `mise run start-test-machines` fetches it. On a
-    GitHub Actions runner, the runner itself takes their place.
+    They are VMs, which Lima runs. mise installs it on a Mac. On a GitHub Actions
+    runner, the runner itself takes their place.
     """
     try:
         machine.start_machines(vms)
@@ -132,8 +132,8 @@ def clean_cmd(
 
     The virtual machines of the tests and of Colima, what the tests and the demo left
     in Docker, their temporary directories, and the downloads of the machines. What
-    runs is left alone, as every checkout shares it. `mise run clean --computer` runs
-    this after cleaning the checkouts.
+    runs is left alone, as every checkout shares it. `iglootools clean --computer`
+    runs this after cleaning the checkouts.
     """
     inventory = take_inventory(
         Computer(

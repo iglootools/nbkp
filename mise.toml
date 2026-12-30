@@ -20,6 +20,9 @@ rumdl = "0.4.2"
 # The engine of rclone syncs, for its tests. The test container has the older one of its
 # distribution, so both are covered.
 rclone = "1.76.1"
+# The VMs of the machine test runtime and of `nbkp chaos --on vm`. Only on a Mac: a runner is
+# itself the machine, so CI would download it for nothing.
+lima = { version = "2.3.1", os = ["macos"] }
 node = "26.15.0"
 
 [env]
@@ -51,10 +54,6 @@ run = "uv sync --all-extras"
 [hooks]
 postinstall = "mise deps install"
 
-[tasks.build-verify]
-description = "Fail if the built wheel carries the 0.0.0 fallback version"
-run = "uv run --no-sync iglootools python verify-version"
-
 [tasks.build]
 description = "Build the sdist and wheel into an emptied dist/"
 run = "uv run --no-sync iglootools python build"
@@ -65,7 +64,6 @@ run = "uv run --no-sync iglootools clean"
 
 [tasks.clean-computer]
 description = "Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it)"
-tools.lima = "2.3.1"
 run = "uv run --no-sync iglootools-nbkp clean"
 
 [tasks.reinstall]
@@ -82,70 +80,10 @@ run = "mise deps install uv"
 # that fails without writing is a lint-*, and preflight runs every lint and test before a push,
 # the lints and the tests in parallel.
 
-# CI runs these in parallel, ci-test once for each suite on each runtime: the two suites
-# that need one do not need each other, so running them one after the other only made CI
-# wait. Together they cover preflight; the first adds the filesystem suite, which needs no
-# runtime, to preflight-quick.
-[tasks.ci-preflight-quick]
-description = "Install, then run every lint and the unit and filesystem tests"
-run = [
-  { task = "install" },
-  { task = "preflight-quick" },
-  { task = "test-integration-fs" },
-]
-
-[tasks.ci-test]
-description = "Install, then run one suite on one test runtime: `mise run ci-test e2e docker-systemd`"
-usage = """
-arg "<suite>" help="integration-remote or e2e"
-arg "<runtime>" help="A test runtime (docs/test-runtimes.md)"
-"""
-run = [
-  { task = "install" },
-  { task = "test-{{usage.suite}}", args = ["--test-runtime", "{{usage.runtime}}"] },
-]
-
-[tasks.ci-test-integration-fs]
-description = "Install, then run the filesystem tests (the weekly run on macOS)"
-run = [
-  { task = "install" },
-  { task = "test-integration-fs" },
-]
-
-[tasks.ci-test-wsl2]
-description = "Install, then run every test in a WSL2 distribution (the weekly run on Windows)"
-run = [
-  { task = "install" },
-  { task = "test", args = ["--test-runtime", "wsl2"] },
-]
-
 [tasks.raspberry-pi-cloudinit]
 description = "Start Ubuntu Server for Raspberry Pi for the first time, with the script of `nbkp hosts setup-script` (Linux on arm64)"
 usage = 'arg "[release]" help="A release of Ubuntu, such as 26.04"'
 run = "tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh {{usage.release}}"
-
-[tasks.ci-raspberry-pi-cloudinit]
-description = "Install, then start Ubuntu Server for Raspberry Pi for the first time (the weekly run)"
-run = [
-  { task = "install" },
-  { task = "raspberry-pi-cloudinit" },
-]
-
-[tasks.ci-build]
-description = "Install, build the package and verify its version (the preflight build job and the publish workflows)"
-run = [
-  { task = "install" },
-  { task = "build" },
-  { task = "build-verify" },
-]
-
-# Run by the shared reusable-demo.yml workflow (iglootools/common) that demo.yml calls.
-[tasks.ci-demo-record]
-description = "Record the demo on CI"
-run = [
-  { task = "install" },
-  { task = "demo-record" },
-]
 
 [tasks.demo]
 description = "Record the demo and upload to asciinema.org"
@@ -154,15 +92,8 @@ run = [
   { task = "demo-upload" },
 ]
 
-[tasks.demo-preflight]
-description = "Check that the demo's dependencies (Docker, pv, asciinema, nbkp) are installed"
-run = "demo/preflight.sh"
-
 [tasks.demo-record]
 description = "Record the demo to demo/demo.cast"
-# The recording reports only that the session failed; a missing tool shows up only in
-# the cast, so check first.
-depends = ["demo-preflight"]
 run = "uv run --no-sync iglootools demo record"
 
 [tasks.demo-upload]
@@ -181,25 +112,8 @@ run = "asciinema upload demo/demo.cast"
 description = "Download the demo recorded by CI and upload it to asciinema.org"
 run = "uv run --no-sync iglootools demo upload"
 
-[tasks.configdocs]
-description = "Regenerate config reference tables in docs/config-reference.md"
-run = "uv run --no-sync iglootools-nbkp docs config-reference"
-
-[tasks.lint-configdocs]
-description = "Check that the config reference tables in docs/config-reference.md are up to date (fix with `mise run configdocs`)"
-run = "uv run --no-sync iglootools-nbkp docs config-reference --check"
-
-[tasks.testmatrix]
-description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
-run = "uv run --no-sync iglootools-nbkp docs test-matrix"
-
-[tasks.lint-testmatrix]
-description = "Check that the matrix in docs/test-runtimes.md is up to date (fix with `mise run testmatrix`)"
-run = "uv run --no-sync iglootools-nbkp docs test-matrix --check"
-
 [tasks.start-test-machines]
 description = "Start and provision the VMs of the machine test runtime: as many as this computer takes, or as given"
-tools.lima = "2.3.1"
 run = "uv run --no-sync iglootools-nbkp test-runtime start"
 
 [tasks.depgraph-ascii]
@@ -210,7 +124,7 @@ run = "uv run --no-sync iglootools docs depgraph --format ascii"
 description = "Print module dependency graph (mermaid syntax) to stdout"
 run = "uv run --no-sync iglootools docs depgraph --format mermaid"
 
-# BEGIN IGLOOTOOLS TASKS: generated by `mise run mise-tasks`, do not edit by hand
+# BEGIN IGLOOTOOLS TASKS: generated by `iglootools repo mise-tasks`, do not edit by hand
 
 [tasks.preflight]
 description = "Run every lint and every test (what CI runs)"
@@ -328,6 +242,14 @@ run = "uv run --no-sync iglootools repo lint common-pins"
 description = "Check the branch's commit messages against the git guidelines"
 run = "uv run --no-sync iglootools repo lint commits"
 
+[tasks.lint-configdocs]
+description = "Check that `iglootools-nbkp docs config-reference` changes nothing (fix with `mise run configdocs`)"
+run = "uv run --no-sync iglootools repo lint configdocs"
+
+[tasks.lint-testmatrix]
+description = "Check that `iglootools-nbkp docs test-matrix` changes nothing (fix with `mise run testmatrix`)"
+run = "uv run --no-sync iglootools repo lint testmatrix"
+
 [tasks.fmt]
 description = "Format every file (rewrites files; lint verifies only)"
 run = "uv run --no-sync iglootools repo fmt"
@@ -375,6 +297,14 @@ run = "uv run --no-sync iglootools repo gen taskdocs"
 [tasks.toc]
 description = "Regenerate the tables of contents in the Markdown"
 run = "uv run --no-sync iglootools repo gen toc"
+
+[tasks.configdocs]
+description = "Regenerate the config reference tables in docs/config-reference.md"
+run = "uv run --no-sync iglootools repo gen configdocs"
+
+[tasks.testmatrix]
+description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
+run = "uv run --no-sync iglootools repo gen testmatrix"
 
 [tasks.lock]
 description = "Regenerate every lock file"
