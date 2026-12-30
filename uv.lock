@@ -357,8 +357,8 @@ wheels = [
 
 [[package]]
 name = "iglootools"
-version = "6.22.0"
-source = { git = "https://github.com/iglootools/common?rev=v6.22.0#8fe67d6251b5abbd6acd19f2dd0d22242fc6e440" }
+version = "7.0.0"
+source = { git = "https://github.com/iglootools/common?rev=v7.0.0#f59e529d53df3735e537145b0e44a44c8d192d27" }
 dependencies = [
     { name = "mermaid-ascii-diagrams" },
     { name = "pydeps" },
@@ -632,7 +632,7 @@ provides-extras = ["docker", "github", "keyring"]
 [package.metadata.requires-dev]
 dev = [
     { name = "deadcode", specifier = ">=2.7.0,<3.0" },
-    { name = "iglootools", git = "https://github.com/iglootools/common?rev=v6.22.0" },
+    { name = "iglootools", git = "https://github.com/iglootools/common?rev=v7.0.0" },
     { name = "iglootools-nbkp", editable = "tools/iglootools-nbkp" },
     { name = "import-linter", specifier = ">=2.15,<3.0" },
     { name = "keyring", specifier = ">=25.0,<26.0" },

@@ -60,8 +60,10 @@ def test_every_runtime_runs_in_ci() -> None:
     on_pull_requests = set(jobs["test"]["strategy"]["matrix"]["runtime"])
 
     assert on_pull_requests == set(RuntimeKind) - set(_WEEKLY)
-    for name in _WEEKLY.values():
-        assert f"mise run ci-{name}" in _read_jobs(name)[name]["steps"][-1]["run"]
+    for runtime, name in _WEEKLY.items():
+        assert _read_jobs(name)[name]["steps"][-1]["run"].endswith(
+            f"iglootools repo test --test-runtime {runtime}",
+        )
 
 
 def test_ci_runs_every_shard() -> None:

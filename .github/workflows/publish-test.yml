@@ -61,7 +61,8 @@ jobs:
         run: |
           version=$(uv run iglootools python dev-version)
           echo "UV_DYNAMIC_VERSIONING_BYPASS=$version" >> "$GITHUB_ENV"
-      - run: mise run ci-build
+      - run: mise deps install
+      - run: uv run --no-sync iglootools python build
       - name: Publish package distributions to Test PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:

@@ -68,7 +68,7 @@ dev = [
   "deadcode>=2.7.0,<3.0",
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
-  "iglootools @ git+https://github.com/iglootools/common@v6.22.0",
+  "iglootools @ git+https://github.com/iglootools/common@v7.0.0",
   # The commands of nbkp's developers, in tools/iglootools-nbkp/.
   "iglootools-nbkp",
 ]
@@ -80,7 +80,7 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 source = "uv-dynamic-versioning"
 
-# Paired with `mise run build-verify` (python-tooling.md, "Guard against a `0.0.0` release").
+# `iglootools python build` fails on it (python-tooling.md, "Guard against a `0.0.0` release").
 [tool.uv-dynamic-versioning]
 fallback-version = "0.0.0"
 
@@ -596,8 +596,22 @@ on-runtime = true
 paths = ["tests/e2e/"]
 on-runtime = true
 
-# The generators of what only nbkp has, in tools/iglootools-nbkp/.
-[tool.iglootools.tasks]
-lint = ["lint-configdocs", "lint-testmatrix"]
-gen = ["configdocs", "testmatrix"]
-clean = ["clean-computer"]
+# What only nbkp has, in tools/iglootools-nbkp/. `iglootools repo lint` checks what the gen
+# commands write, and `iglootools clean --computer` runs the clean one.
+[tool.iglootools.commands.gen.configdocs]
+run = "iglootools-nbkp docs config-reference"
+description = "Regenerate the config reference tables in docs/config-reference.md"
+
+[tool.iglootools.commands.gen.testmatrix]
+run = "iglootools-nbkp docs test-matrix"
+description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
+
+[tool.iglootools.commands.clean.computer]
+run = "iglootools-nbkp clean"
+description = "Delete what development left on this computer: VMs, Docker images, downloads"
+
+# The recording reports only that its session failed, and a missing tool shows up only in the
+# cast, so check first.
+[tool.iglootools.commands.demo.preflight]
+run = "demo/preflight.sh"
+description = "Check that the demo's dependencies (Docker, pv, asciinema, nbkp) are installed"

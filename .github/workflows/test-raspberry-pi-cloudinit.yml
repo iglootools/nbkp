@@ -50,4 +50,5 @@ jobs:
         with:
           # renovate: datasource=github-releases depName=jdx/mise
           version: 2026.12.15
-      - run: mise run ci-raspberry-pi-cloudinit
+      - run: mise deps install
+      - run: tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh
