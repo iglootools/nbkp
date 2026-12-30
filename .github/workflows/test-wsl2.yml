@@ -34,7 +34,8 @@ env:
 jobs:
   test-wsl2:
     runs-on: windows-latest
-    timeout-minutes: 20
+    # The suites take about 20 minutes, a quarter of an hour of it the integration tests.
+    timeout-minutes: 30
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
     permissions:
       contents: read
