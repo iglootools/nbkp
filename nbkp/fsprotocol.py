@@ -43,6 +43,13 @@ NEAREST_DIR_SEARCHABLE_SCRIPT = (
     'test -x "$d" && exit 0; printf "%s\\n" "$d" >&2; exit 3'
 )
 
+#: Shell script run as ``sh -c NEAREST_DIR_SCRIPT sh <path>``: prints the nearest
+#: existing directory on the way to a file that was not found.
+NEAREST_DIR_SCRIPT = (
+    'd=$(dirname -- "$1"); until test -d "$d"; do d=$(dirname -- "$d"); done; '
+    'printf "%s\\n" "$d"'
+)
+
 #: Exit status of :data:`NEAREST_DIR_SEARCHABLE_SCRIPT` when the nearest
 #: existing directory cannot be searched; kept apart from ssh's 255.
 UNSEARCHABLE_EXIT = 3

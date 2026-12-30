@@ -1,6 +1,7 @@
 """Tests for nbkp.disks.mounting: which volumes a pass acts on, and in which order."""
 
 import subprocess
+from itertools import permutations
 
 import paramiko
 import pytest
@@ -214,3 +215,69 @@ class TestLocationExcludedVolumes:
 
         assert [p.volume_slug for p in plans] == ["usb"]
         assert probed == ["usb"]
+
+
+def _image_vol(slug: str, image: str) -> LocalVolume:
+    mount = UdisksMountConfig(image=image, device_uuid=_USB_UUID)
+    return LocalVolume(slug=slug, mount=mount)
+
+
+class _Host:
+    """A host where the image of a volume is there once its holder is mounted."""
+
+    def __init__(self, held_by: dict[str, str]) -> None:
+        self.held_by = held_by
+        self.mounted: list[str] = []
+
+    def __call__(
+        self,
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        del resolved_endpoints, stdin, idempotent
+        # Mounting itself fails at once, with no device or image: only the order counts.
+        is_image = cmd[:2] == ["test", "-e"] and cmd[2].endswith(".img")
+        holder = self.held_by.get(volume.slug)
+        there = is_image and (holder is None or holder in self.mounted)
+        return completed(0 if there or cmd[0] == "sh" else 1)
+
+
+def test_images_in_images_on_a_drive_without_any_path() -> None:
+    volumes = [
+        LocalVolume(slug="usb", mount=UdisksMountConfig(device_uuid=_USB_UUID)),
+        _image_vol("outer", "/run/media/me/usb/outer.img"),
+        _image_vol("inner", "/run/media/me/outer/inner.img"),
+        _image_vol("innermost", "/run/media/me/inner/innermost.img"),
+    ]
+    held_by = {"outer": "usb", "inner": "outer", "innermost": "inner"}
+    for shuffled in permutations(volumes):
+        host = _Host(held_by)
+        config = Config(volumes={v.slug: v for v in shuffled})
+        mount_volumes(
+            config,
+            {},
+            lambda _: SecretStr("x"),
+            on_mount_start=host.mounted.append,
+            run=host,
+        )
+        assert host.mounted == ["usb", "outer", "inner", "innermost"]
+
+
+def test_an_image_that_is_nowhere_does_not_hold_up_the_others() -> None:
+    gone = _image_vol("gone", "/run/media/me/usb/gone.img")
+    there = _image_vol("there", "/run/media/me/usb/there.img")
+    host = _Host({"gone": "never"})
+    config = Config(volumes={v.slug: v for v in (gone, there)})
+    results = mount_volumes(
+        config,
+        {},
+        lambda _: SecretStr("x"),
+        on_mount_start=host.mounted.append,
+        run=host,
+    )
+    assert host.mounted == ["there", "gone"]
+    assert len(results) == 2

@@ -301,3 +301,12 @@ def test_the_derived_type_is_not_for_config_files() -> None:
 def test_unusable_settings_are_refused(settings: dict[str, Any]) -> None:
     with pytest.raises(pydantic.ValidationError):
         Config.model_validate(_raw(settings))
+
+
+def test_taking_only_some_snapshots_still_mounts_the_drive_of_an_image() -> None:
+    mount = {"engine": "udisks", "device-uuid": "5941f273-f73c-44c5-a3ef-fae7248db1b6"}
+    raw = _raw()
+    raw["volumes"]["drive"]["mount"] = {**mount, "image": "/usb/drive.img"}
+    raw["volumes"]["usb"] = {"type": "local", "path": "/usb", "mount": mount}
+    config = _derived(raw).only_in_place_snapshots([SyncEndpointSlug("photos")])
+    assert set(config.volumes) == {"usb", "drive"}

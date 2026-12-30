@@ -21,6 +21,7 @@ from tenacity import (
 )
 
 from nbkp.config import Volume
+from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.udisks.commands import build_attach_command
@@ -34,6 +35,8 @@ from nbkp.remote.endpoints import ResolvedEndpoints
 # sysfs rather than losetup, which Debian keeps out of a normal user's PATH. The link is
 # tested first, as readlink -f also resolves one that does not exist. lsblk does not
 # show the loop device on an unlocked device as part of it: see partitions.py.
+# What show_left_over finds: "A drive pulled out with an image on it attached", in
+# docs/internals.md.
 _STATE_SCRIPT = """\
 loops_on() {
     for file in /sys/block/loop*/loop/backing_file; do
@@ -49,15 +52,28 @@ show_held() {
         for loop in $(loops_on "$unlocked"); do show_held "$loop"; done
     done
 }
+show_left_over() {
+    loop=${2#/dev/loop}
+    [ "$loop" != "$2" ] || return 0
+    loop=loop${loop%p*}
+    file=$(cat "/sys/block/$loop/loop/backing_file" 2>/dev/null)
+    [ -n "$file" ] && [ "$file" != "$1" ] && [ ! -e "$file" ] || return 0
+    case $1 in *"$file") echo "left-over /dev/$loop"; show_held "/dev/$loop" ;; esac
+}
 udevadm settle --timeout=10 2>/dev/null
 [ ! -e "$2" ] || echo "uuid $(readlink -f "$2")"
-[ -e "$1" ] || exit 0
-echo image
-image=$(readlink -f "$1") || exit 1
+if [ -e "$1" ]; then
+    echo image
+    image=$(readlink -f "$1") || exit 1
+else
+    directory=$(sh -c "$3" sh "$1" 2>&1) || echo "unsearchable $directory"
+    image=$(readlink -m "$1") || exit 1
+fi
 for device in $(loops_on "$image"); do
     echo "loop $device"
     show_held "$device"
 done
+[ ! -e "$2" ] || show_left_over "$image" "$(readlink -f "$2")"
 """
 
 # udisks asks the kernel for a free loop device, then takes it. This is another program
@@ -74,6 +90,8 @@ class ImageStateKind(StrEnum):
 
     MISSING = auto()
     """There is no such file."""
+    UNREADABLE = auto()
+    """Whether there is one cannot be told."""
     DETACHED = auto()
     ATTACHED = auto()
     MISMATCHED = auto()
@@ -88,6 +106,8 @@ class ImageState:
     exists: bool
     loops: tuple[LoopDevice, ...] = ()
     """The loop devices the image is attached to."""
+    left_over: tuple[LoopDevice, ...] = ()
+    """The one it was attached to when its drive was pulled out."""
     uuid_device: str | None = None
     """The path of the device that has the configured UUID, ``None`` when none has."""
     has_uuid: bool = True
@@ -96,12 +116,25 @@ class ImageState:
     """Whether something in it is mounted or unlocked."""
     mountpoints: tuple[str, ...] = ()
     """Where what it holds is mounted."""
+    unsearchable: str | None = None
+    """The directory on its path that hides whether it exists, if one does."""
 
     @property
-    def _holds_uuid_device(self) -> bool:
-        """Return whether the UUID is on the image itself, or on a partition of it."""
+    def open_loops(self) -> tuple[LoopDevice, ...]:
+        """Return the loop devices to detach, also when the image is gone."""
+        return (*self.loops, *self.left_over)
+
+    @property
+    def is_open(self) -> bool:
+        """Return whether the volume of the config is on one of them."""
+        return bool(self.open_loops) and (
+            not self.has_uuid or self._is_uuid_on(self.open_loops)
+        )
+
+    def _is_uuid_on(self, devices: tuple[LoopDevice, ...]) -> bool:
+        """Return whether the UUID is on one of *devices*, or on a partition of it."""
         # Such as /dev/loop0p2, on /dev/loop0.
-        loops = {loop.path for loop in self.loops}
+        loops = {loop.path for loop in devices}
         device = self.uuid_device or ""
         disk, _, partition = device.rpartition("p")
         return device in loops or (disk in loops and partition.isdecimal())
@@ -110,12 +143,14 @@ class ImageState:
     def kind(self) -> ImageStateKind:
         """Return what the state amounts to."""
         match self:
-            case ImageState(loops=(_, *_), has_uuid=False):
-                return ImageStateKind.ATTACHED
-            case ImageState(loops=(_, *_)) if self._holds_uuid_device:
-                return ImageStateKind.ATTACHED
+            case ImageState(unsearchable=str()):
+                return ImageStateKind.UNREADABLE
             case ImageState(exists=False):
                 return ImageStateKind.MISSING
+            case ImageState(loops=(_, *_), has_uuid=False):
+                return ImageStateKind.ATTACHED
+            case ImageState(loops=(_, *_)) if self._is_uuid_on(self.loops):
+                return ImageStateKind.ATTACHED
             case ImageState(loops=(), uuid_device=None):
                 return ImageStateKind.DETACHED
             case _:
@@ -145,6 +180,7 @@ def read_image_state(
             "sh",
             image,
             device.path if device is not None else "",
+            NEAREST_DIR_SEARCHABLE_SCRIPT,
         ],
         volume,
         resolved_endpoints,
@@ -162,10 +198,17 @@ def read_image_state(
     return ImageState(
         exists=("image", "") in facts,
         loops=tuple(LoopDevice(value) for name, value in facts if name == "loop"),
+        left_over=tuple(
+            LoopDevice(value) for name, value in facts if name == "left-over"
+        ),
         uuid_device=next((value for name, value in facts if name == "uuid"), None),
         has_uuid=device is not None,
         in_use=any(row[0] == "crypt" or len(row) > 1 for row in held),
         mountpoints=tuple(row[1].strip() for row in held if len(row) > 1),
+        unsearchable=next(
+            (value for name, value in facts if name == "unsearchable"),
+            None,
+        ),
     )
 
 

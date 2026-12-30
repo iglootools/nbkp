@@ -23,13 +23,14 @@ from nbkp.config import (
     SyncSlug,
     UdisksMountConfig,
     VolumeSlug,
+    image_of,
     resolve_endpoint_path,
 )
 from nbkp.disks import (
     DeviceProbeError,
     resolve_target_device,
 )
-from nbkp.fsprotocol import SNAPSHOTS_DIR, Snapshot
+from nbkp.fsprotocol import NEAREST_DIR_SCRIPT, SNAPSHOTS_DIR, Snapshot
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.issues import (
     Layer,
@@ -364,6 +365,49 @@ def _find_newest_snapshots(
     }
 
 
+def _find_nearest_directory(
+    vol: LocalVolume | RemoteVolume,
+    image: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> str | None:
+    """Return the nearest directory that exists on the path of *image*, if known."""
+    try:
+        result = run(
+            ["sh", "-c", NEAREST_DIR_SCRIPT, "sh", image],
+            vol,
+            resolved_endpoints,
+            idempotent=True,
+        )
+    except ssh_connection_errors():
+        return None
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def _find_nearest_directories(
+    issues: list[TroubleshootIssue],
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> dict[VolumeSlug, str]:
+    images = {
+        vol.slug: (vol, image)
+        for issue in issues
+        if issue.error is VolumeErrorKind.IMAGE_NOT_FOUND
+        for vol in [_issue_volume(issue, config)]
+        if vol is not None
+        and vol.mount is not None
+        and (image := image_of(vol.mount)) is not None
+    }
+    found = {
+        slug: _find_nearest_directory(vol, image, resolved_endpoints, run=run)
+        for slug, (vol, image) in images.items()
+    }
+    return {slug: path for slug, path in found.items() if path is not None}
+
+
 def gather_remediation_facts(
     issues: list[TroubleshootIssue],
     config: Config,
@@ -376,7 +420,7 @@ def gather_remediation_facts(
 
     Only issues whose fix shows a cleartext device trigger a discovery, once per
     encrypted volume; only a missing or invalid ``latest`` triggers a snapshot
-    listing, once per endpoint.
+    listing, once per endpoint; only a missing disk image, a look at its path.
 
     Discovery runs ``lsblk`` on the volume's host through *run*
     (:func:`remote.dispatch.run_on_volume` unless a test injects a fake).
@@ -398,6 +442,12 @@ def gather_remediation_facts(
         cleartext_devices={
             slug: device for slug, device in discovered.items() if device is not None
         },
+        nearest_directories=_find_nearest_directories(
+            issues,
+            config,
+            resolved_endpoints,
+            run=run,
+        ),
         newest_snapshots=_find_newest_snapshots(
             issues,
             config,

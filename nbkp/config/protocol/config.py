@@ -23,6 +23,11 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.image_holders import (
+    holders,
+    possible_holders,
+    with_holders,
+)
 from nbkp.config.protocol.in_place_snapshots import (
     InPlaceSnapshots,
     InPlaceSnapshotSyncConfig,
@@ -59,8 +64,10 @@ from nbkp.config.protocol.sync_endpoint import SyncEndpoint
 from nbkp.config.protocol.volume import (
     RemoteVolume,
     Volume,
+    endpoint_of,
     image_location,
     in_same_place,
+    on_volume_of,
 )
 
 
@@ -574,7 +581,8 @@ class Config(ConfigModel):
         """
         Return the config with only the syncs that take the snapshots of *slugs*.
 
-        And with only what those use, so that no other drive is mounted or checked. They
+        And with only what those use, so that no other drive is mounted or checked: a
+        disk image needs the drive it is on. They
         are enabled: somebody asks for them, whether or not a sync runs with them.
         """
         syncs = {
@@ -583,7 +591,9 @@ class Config(ConfigModel):
             if isinstance(sync, InPlaceSnapshotSyncConfig) and sync.source in slugs
         }
         endpoints = {ep.slug: ep for s in syncs.values() for ep in self.endpoints_of(s)}
-        volumes = {ep.volume: self.volumes[ep.volume] for ep in endpoints.values()}
+        used = {ep.volume for ep in endpoints.values()}
+        needed = with_holders(self.volumes, used)
+        volumes = {s: volume for s, volume in self.volumes.items() if s in needed}
         return _without_orphan_ssh_endpoints(
             self.model_copy(
                 update={
@@ -624,9 +634,17 @@ class Config(ConfigModel):
         return sorted(set(self.ssh_endpoints) - used)
 
     def orphan_volumes(self) -> list[VolumeSlug]:
-        """Return the slugs of volumes no sync endpoint is on, sorted."""
+        """
+        Return the slugs of volumes no sync endpoint is on, sorted.
+
+        A volume that can hold the disk image of one in use is in use too.
+        """
         used = {ep.volume for ep in self.sync_endpoints.values()}
-        return sorted(set(self.volumes) - used)
+        needed = with_holders(self.volumes, used)
+        possible = possible_holders(self.volumes)
+        return sorted(
+            set(self.volumes).difference(needed, *(possible[s] for s in needed)),
+        )
 
     def orphan_services(self) -> list[ServiceSlug]:
         """Return the slugs of services no sync uses, sorted."""
@@ -658,6 +676,8 @@ class Config(ConfigModel):
                 self._circular_proxy_jump_errors,
                 self._volume_reference_errors,
                 self._same_image_volume_errors,
+                self._on_volume_host_errors,
+                self._circular_image_errors,
                 self._sync_endpoint_location_errors,
                 self._sync_reference_errors,
                 self._derived_sync_type_errors,
@@ -719,6 +739,12 @@ class Config(ConfigModel):
             for ep_slug, ep in self.sync_endpoints.items()
             if ep.volume not in self.volumes
         )
+        yield from (
+            _unknown_reference(ReferenceKind.ON_VOLUME, slug, holder)
+            for slug, volume in self.volumes.items()
+            if (holder := on_volume_of(volume)) is not None
+            and holder not in self.volumes
+        )
 
     def _same_image_volume_errors(self) -> Iterator[ValueError]:
         located = [
@@ -739,6 +765,27 @@ class Config(ConfigModel):
             )
             if image_a == image_b and in_same_place(mount_a, mount_b)
         )
+
+    def _on_volume_host_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.ON_VOLUME_OF_OTHER_HOST,
+                volume=slug,
+                holder=holder,
+            )
+            for slug, volume in self.volumes.items()
+            if (holder := on_volume_of(volume)) is not None
+            and endpoint_of(volume) != endpoint_of(self.volumes[holder])
+        )
+
+    def _circular_image_errors(self) -> Iterator[ValueError]:
+        try:
+            TopologicalSorter(holders(self.volumes)).prepare()
+        except CycleError as e:
+            yield config_error(
+                ConfigValidationErrorKind.CIRCULAR_IMAGES,
+                cycle=list(e.args[1]),
+            )
 
     def _sync_endpoint_location_errors(self) -> Iterator[ValueError]:
         candidates = (

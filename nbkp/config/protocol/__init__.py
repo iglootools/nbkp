@@ -12,6 +12,11 @@ from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.image_holders import (
+    holders,
+    possible_holders,
+    with_holders,
+)
 from nbkp.config.protocol.in_place_snapshots import (
     DEFAULT_IN_PLACE_SNAPSHOTS_DIR,
     InPlaceSnapshots,
@@ -86,6 +91,7 @@ from nbkp.config.protocol.volume import (
     VeraCryptMountConfig,
     Volume,
     container_location,
+    endpoint_of,
     image_location,
     image_of,
     is_full_uuid,
@@ -160,15 +166,19 @@ __all__ = [
     "VolumeInPlaceSnapshotsConfig",
     "VolumeSlug",
     "container_location",
+    "endpoint_of",
     "every_preset",
+    "holders",
     "image_location",
     "image_of",
     "is_full_uuid",
     "is_partition_uuid",
     "join_subdir",
     "passphrase_env_var",
+    "possible_holders",
     "resolve_endpoint_path",
     "sync_predecessors",
     "system_files_anywhere",
     "system_files_at_root",
+    "with_holders",
 ]

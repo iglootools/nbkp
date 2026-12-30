@@ -8,7 +8,7 @@ import pytest
 from nbkp.config import LocalVolume, VeraCryptMountConfig
 from nbkp.mountengine.results import MountFailureKind, UmountFailureKind
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
-from tests.fakes import FakeCommandRunner, completed
+from tests.fakes import completed
 from tests.mountengine._macos import (
     FakeMac,
     engine_for,
@@ -73,6 +73,14 @@ def _mac(
 _CLOSED = (_NONE_LISTED, _NOT_ATTACHED)
 _OPEN = (_listed(), _attached(_HFS))
 _MOUNTED = (_listed(), _attached({**_HFS, "mount-point": "/Volumes/photos"}))
+
+
+def test_what_a_drive_that_was_pulled_out_left_open_is_closed() -> None:
+    mac = _mac(_MOUNTED, _OPEN, _CLOSED)
+    mac.commands.on("test", returns=completed(1))
+
+    assert umount(_volume(), mac).success
+    assert mac.changes() == [["diskutil", "unmount", "/dev/disk9"], _CLOSE]
 
 
 class TestMount:
@@ -153,7 +161,8 @@ class TestMount:
         assert [(f.unlocked, f.mounted) for f in found] == [(False, False)]
 
     def test_a_file_that_does_not_exist(self) -> None:
-        mac = FakeMac(FakeCommandRunner().on("test", returns=completed(1)))
+        mac = _mac(_CLOSED)
+        mac.commands.on("test", returns=completed(1))
 
         result, _ = mount(_volume(), mac)
 

@@ -86,6 +86,14 @@ def _veracrypt(*args: str) -> str:
     return _run(VERACRYPT, "--text", "--non-interactive", *args)
 
 
+def _open_veracrypt_volumes() -> str:
+    # It fails when none is open. Tests that run beside this one can have theirs.
+    try:
+        return _veracrypt("--list")
+    except subprocess.CalledProcessError:
+        return ""
+
+
 def _close_veracrypt(image: Path) -> None:
     # It fails while the volume is mounted, and when it is not open.
     with suppress(subprocess.CalledProcessError):
@@ -849,3 +857,88 @@ def test_the_disks_of_this_mac_are_listed_without_its_images(tmp_path: Path) -> 
     assert any(disk.holds_system for disk in host.disks)
     assert attached
     assert {disk.device.path for disk in host.disks}.isdisjoint(attached)
+
+
+@pytest.fixture
+def pulled_drive(tmp_path: Path) -> Iterator[Path]:
+    """Return where a drive is mounted, which the test pulls out."""
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    image = _sparse_bundle(tmp_path, name, encrypted=False)
+    try:
+        _run("diskutil", "image", "attach", "--mountOptions", "nobrowse", str(image))
+        yield Path("/Volumes") / name
+    finally:
+        # What was open on the drive can keep it busy, so eject could refuse.
+        for disk in _attached_disks(image):
+            _run("hdiutil", "detach", "-force", disk)
+
+
+@pytest.mark.parametrize("kind", ["sparsebundle", "veracrypt"])
+def test_an_image_whose_drive_was_pulled_out_is_closed(
+    kind: str,
+    pulled_drive: Path,
+) -> None:
+    name = f"nbkp-test-{secrets.token_hex(4)}"
+    if kind == "veracrypt":
+        image = pulled_drive / f"{name}.hc"
+        _veracrypt_volume(image, name)
+        mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
+    else:
+        image = _sparse_bundle(pulled_drive, name)
+        mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
+    volume = ClosedVolume(name, mount)
+    try:
+        assert _mount(volume.config()).success
+
+        _run("diskutil", "unmount", "force", str(pulled_drive))
+
+        result = _mount(volume.config())
+        assert result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+        [umounted] = umount_volumes(volume.config(), {})
+        assert umounted.success, umounted
+        assert not (Path("/Volumes") / name).exists()
+        assert _attached_disks(image) == []
+        if kind == "veracrypt":
+            assert str(image) not in _open_veracrypt_volumes()
+    finally:
+        _close_veracrypt(image) if kind == "veracrypt" else _eject(image)
+
+
+def test_an_image_in_an_image_mounts_after_it(tmp_path: Path) -> None:
+    """None has a path, so only mounting the outer one tells where the inner one is."""
+    outer, inner = (VolumeSlug(f"nbkp-test-{secrets.token_hex(4)}") for _ in range(2))
+    outer_image = _sparse_bundle(tmp_path, outer, encrypted=False)
+    images = {outer: outer_image}
+    try:
+        _run(
+            "diskutil",
+            "image",
+            "attach",
+            "--mountOptions",
+            "nobrowse",
+            str(outer_image),
+        )
+        images[inner] = _sparse_bundle(Path("/Volumes") / outer, inner, encrypted=False)
+        _eject(outer_image)
+        config = Config(
+            volumes={
+                slug: LocalVolume(
+                    slug=slug,
+                    mount=DiskImageMountConfig(image=str(images[slug])),
+                )
+                for slug in (inner, outer)
+            },
+        )
+        seen: list[str] = []
+        with managed_mount(
+            config,
+            {},
+            _passphrase_of,
+            on_mount_end=lambda slug, r: seen.append(f"{slug} {r.success}"),
+            on_umount_end=lambda slug, r: seen.append(f"{slug} {r.success}"),
+        ):
+            pass
+        assert seen == [f"{slug} True" for slug in (outer, inner, inner, outer)]
+    finally:
+        for image in reversed(images.values()):
+            _eject(image)

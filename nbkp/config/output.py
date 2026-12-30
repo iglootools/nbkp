@@ -463,6 +463,7 @@ _REFERENCES: dict[ReferenceKind, tuple[str, str]] = {
     ReferenceKind.PROXY_JUMP: ("Server", "references unknown proxy-jump server"),
     ReferenceKind.SSH_ENDPOINT: ("Volume", "references unknown ssh-endpoint"),
     ReferenceKind.VOLUME: ("Sync endpoint", "references unknown volume"),
+    ReferenceKind.ON_VOLUME: ("Volume", "has an on-volume that is not known:"),
     ReferenceKind.SERVICE: ("Sync", "references unknown service"),
     ReferenceKind.SOURCE: ("Sync", "references unknown source endpoint"),
     ReferenceKind.DESTINATION: ("Sync", "references unknown destination endpoint"),
@@ -710,6 +711,9 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
     ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+    ConfigValidationErrorKind.CIRCULAR_IMAGES,
+    ConfigValidationErrorKind.ON_VOLUME_WITHOUT_IMAGE,
+    ConfigValidationErrorKind.ON_VOLUME_OF_OTHER_HOST,
 ]
 
 
@@ -764,6 +768,18 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 f"volumes {' and '.join(f"'{v}'" for v in ctx['volumes'])} are the same"
                 f" one in the disk image {ctx['image']!r}: give each the UUID of its"
                 " own, or remove one"
+            )
+        case ConfigValidationErrorKind.ON_VOLUME_WITHOUT_IMAGE:
+            return "on-volume says where a disk image is: it needs `image`"
+        case ConfigValidationErrorKind.ON_VOLUME_OF_OTHER_HOST:
+            return (
+                f"the disk image of volume '{ctx['volume']}' cannot be on volume"
+                f" '{ctx['holder']}', which is on another host"
+            )
+        case ConfigValidationErrorKind.CIRCULAR_IMAGES:
+            return (
+                "none of these volumes can be mounted first, as the disk image of each"
+                f" is on another: {' -> '.join(ctx['cycle'])}"
             )
         case ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED:
             return "encryption needs a type: 'luks' or 'veracrypt'"
@@ -956,6 +972,9 @@ def format_validation_problem(
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED
             | ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE
             | ConfigValidationErrorKind.SAME_IMAGE_VOLUME
+            | ConfigValidationErrorKind.CIRCULAR_IMAGES
+            | ConfigValidationErrorKind.ON_VOLUME_WITHOUT_IMAGE
+            | ConfigValidationErrorKind.ON_VOLUME_OF_OTHER_HOST
         ):
             return _format_mount_problem(kind, ctx)
         case (

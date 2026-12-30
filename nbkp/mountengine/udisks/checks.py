@@ -301,18 +301,32 @@ def _probe_image_state(
         )
     except DeviceProbeError:
         return _RuntimeState(None, None, None, None, None)
-    if state.kind is ImageStateKind.ATTACHED:
+    if state.kind is ImageStateKind.UNREADABLE:
+        unknown = _RuntimeState(None, None, None, None, None)
+        return replace(unknown, failure_reason=MountFailureKind.IMAGE_UNREADABLE)
+    mismatch = (
+        MountFailureKind.IMAGE_MISMATCH
+        if state.kind is ImageStateKind.MISMATCHED
+        else None
+    )
+    if state.is_open:
+        found = _probe_runtime_state(
+            volume,
+            mount,
+            container_device(mount, state.open_loops),
+            mount_tools,
+            resolved_endpoints,
+            run=run,
+        )
         return replace(
-            _probe_runtime_state(
-                volume,
-                mount,
-                container_device(mount, state.loops),
-                mount_tools,
-                resolved_endpoints,
-                run=run,
-            ),
+            found,
+            # What is attached can be all that is left of a drive that was pulled out.
+            device_present=found.device_present
+            if state.kind is ImageStateKind.ATTACHED
+            else state.exists,
             attached=True,
             image_mountpoints=state.mountpoints,
+            failure_reason=mismatch or found.failure_reason,
         )
     else:
         return _RuntimeState(
@@ -323,11 +337,7 @@ def _probe_image_state(
             effective_path=None,
             attached=bool(state.loops),
             image_mountpoints=state.mountpoints,
-            failure_reason=(
-                MountFailureKind.IMAGE_MISMATCH
-                if state.kind is ImageStateKind.MISMATCHED
-                else None
-            ),
+            failure_reason=mismatch,
         )
 
 

@@ -33,12 +33,17 @@ _LOOP = "/dev/loop0"
 _COPY = "/dev/loop7"
 
 _MISSING = completed(0)
+_UNSEARCHABLE = completed(0, "unsearchable /srv/my private\n")
 _DETACHED = completed(0, "image\n")
 _ATTACHED = completed(0, f"uuid {_LOOP}\nimage\nloop {_LOOP}\n")
 _UNLINKED = completed(0, f"image\nloop {_LOOP}\n")
 _COPY_ATTACHED = completed(0, f"uuid {_COPY}\nimage\n")
 _PARTITION_ATTACHED = completed(0, f"uuid {_LOOP}p2\nimage\nloop {_LOOP}\n")
 _BOTH_ATTACHED = completed(0, f"uuid {_COPY}\nimage\nloop {_LOOP}\n")
+
+# Its drive was pulled out: the kernel then gives the path from the root of the drive.
+_LEFT_OVER = completed(0, f"uuid {_LOOP}\nleft-over {_LOOP}\n")
+_LEFT_OVER_BESIDE = completed(0, f"uuid {_LOOP}\nimage\nleft-over {_LOOP}\n")
 
 _LUKS_LOCKED = completed(0, "loop0 loop\n")
 _LUKS_UNLOCKED = completed(0, f"loop0 loop\nluks-{_UUID} crypt\n")
@@ -111,6 +116,8 @@ def _udisks_steps(run: FakeCommandRunner) -> list[str]:
         (True, (LoopDevice(_LOOP),), None, ImageStateKind.MISMATCHED),
         (True, (LoopDevice(_LOOP),), _COPY, ImageStateKind.MISMATCHED),
         (True, (), _COPY, ImageStateKind.MISMATCHED),
+        # Its path can still be known, though its drive is gone.
+        (False, (LoopDevice(_LOOP),), _LOOP, ImageStateKind.MISSING),
     ],
 )
 def test_state_kind(
@@ -126,6 +133,66 @@ def test_state_kind(
 def test_an_image_without_a_uuid_is_attached_once_it_has_a_device() -> None:
     state = ImageState(exists=True, loops=(LoopDevice(_LOOP),), has_uuid=False)
     assert state.kind is ImageStateKind.ATTACHED
+
+
+class TestADriveThatWasPulledOut:
+    @pytest.mark.parametrize(
+        ("state", "reason"),
+        [
+            (_LEFT_OVER, MountFailureKind.DEVICE_NOT_PRESENT),
+            (_LEFT_OVER_BESIDE, MountFailureKind.IMAGE_MISMATCH),
+        ],
+        ids=["still-out", "plugged-in-again"],
+    )
+    def test_what_it_left_open_is_not_mounted(
+        self,
+        state: subprocess.CompletedProcess[str],
+        reason: MountFailureKind,
+    ) -> None:
+        run = _host(state)
+        found: list[FoundState] = []
+        assert _mount(run, found).failure_reason is reason
+        assert _udisks_steps(run) == []
+        assert found == []
+
+    @pytest.mark.parametrize("state", [_LEFT_OVER, _LEFT_OVER_BESIDE])
+    def test_what_it_left_open_is_closed(
+        self,
+        state: subprocess.CompletedProcess[str],
+    ) -> None:
+        run = (
+            _host(state, state, _MISSING)
+            .on("lsblk", returns=_LUKS_UNLOCKED)
+            .on("findmnt", returns=_MOUNTED)
+        )
+        assert _umount(run).success
+        assert _udisks_steps(run) == ["unmount", "lock", "loop-delete"]
+
+    @pytest.mark.parametrize(
+        ("state", "present", "reason"),
+        [
+            (_LEFT_OVER, False, None),
+            (_LEFT_OVER_BESIDE, True, MountFailureKind.IMAGE_MISMATCH),
+        ],
+    )
+    def test_what_it_left_open_is_shown(
+        self,
+        state: subprocess.CompletedProcess[str],
+        present: bool,  # noqa: FBT001 -- parametrized
+        reason: MountFailureKind | None,
+    ) -> None:
+        caps = check_mount_capabilities(
+            _volume(path=None),
+            _mount_config(),
+            None,
+            {},
+            run=_host(state)
+            .on("lsblk", returns=_LUKS_UNLOCKED)
+            .on("findmnt", returns=_MOUNTED),
+        )
+        assert caps.device_present is present
+        assert (caps.attached, caps.unlocked, caps.mounted) == (True, True, True)
+        assert caps.mount_failure_reason is reason
 
 
 class TestMount:
@@ -219,6 +286,17 @@ class TestMount:
         assert result.device_present is False
         assert _udisks_steps(run) == []
         assert found == []
+
+    def test_an_image_that_cannot_be_looked_for_is_not_missing(self) -> None:
+        run = _host(_UNSEARCHABLE)
+        result = _mount(run)
+        assert result.failure_reason is MountFailureKind.IMAGE_UNREADABLE
+        assert result.failure == LifecycleFailure(
+            image=_IMAGE,
+            directory="/srv/my private",
+        )
+        assert result.device_present is None
+        assert _udisks_steps(run) == []
 
     def test_an_image_without_the_uuid_is_not_mounted(self) -> None:
         run = _host(_DETACHED, _UNLINKED)
@@ -427,6 +505,17 @@ class TestCheck:
         )
         assert (caps.attached, caps.unlocked, caps.mounted) == (True, True, True)
         assert caps.effective_path == "/mnt/docs"
+
+    def test_an_image_that_cannot_be_looked_for_is_unknown(self) -> None:
+        caps = check_mount_capabilities(
+            _volume(path=None),
+            _mount_config(),
+            None,
+            {},
+            run=_host(_UNSEARCHABLE),
+        )
+        assert (caps.device_present, caps.attached, caps.mounted) == (None, None, None)
+        assert caps.mount_failure_reason is MountFailureKind.IMAGE_UNREADABLE
 
     def test_an_unreadable_state_is_unknown(self) -> None:
         caps = check_mount_capabilities(

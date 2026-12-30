@@ -48,6 +48,9 @@ class VolumeErrorKind(enum.StrEnum):
     DRIVE_UNREADABLE = enum.auto()
     # Its disk image does not exist
     IMAGE_NOT_FOUND = enum.auto()
+    # It may exist behind a directory nbkp cannot search: never an
+    # expected-inactive skip, as for the sentinel.
+    IMAGE_UNREADABLE = enum.auto()
     ATTACH_FAILED = enum.auto()
     # Its disk image does not hold the configured UUID
     IMAGE_MISMATCH = enum.auto()
@@ -206,6 +209,11 @@ def _usability_errors(
     match (diag.capabilities, volume.mount):
         case _ if diag.sentinel_unreadable is not None:
             return [VolumeErrorKind.SENTINEL_UNREADABLE]
+        case (
+            VolumeCapabilities(sentinel_exists=True, mount=MountCapabilities() as caps),
+            BaseMountConfig() as mount,
+        ) if _is_left_over(caps, mount):
+            return [_mount_sentinel_error(caps, mount, volume.path)]
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
         case (
@@ -215,6 +223,19 @@ def _usability_errors(
             return [_mount_sentinel_error(caps, mount, volume.path)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
+
+
+def _is_left_over(caps: MountCapabilities, mount: MountConfig) -> bool:
+    """
+    Return whether what is mounted is not the disk image of the config.
+
+    Once its drive was pulled out, an image can stay mounted. Its sentinel can still be
+    read then, though its files cannot be relied on.
+    """
+    return image_of(mount) is not None and (
+        caps.device_present is False
+        or caps.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH
+    )
 
 
 def _mount_sentinel_error(
@@ -269,6 +290,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.PASSPHRASE_NOT_AVAILABLE
         case MountFailureKind.MOUNTED_ELSEWHERE:
             return VolumeErrorKind.VOLUME_MOUNTED_ELSEWHERE
+        case MountFailureKind.IMAGE_UNREADABLE:
+            return VolumeErrorKind.IMAGE_UNREADABLE
         case MountFailureKind.ATTACH_FAILED:
             return VolumeErrorKind.ATTACH_FAILED
         case MountFailureKind.IMAGE_MISMATCH:

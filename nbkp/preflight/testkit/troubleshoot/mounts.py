@@ -483,6 +483,18 @@ MOUNT_ATTACH_FAILED = _unmounted_volume_scenario(
     VolumeErrorKind.ATTACH_FAILED,
 )
 
+# The image is in the home directory of another user.
+MOUNT_IMAGE_UNREADABLE = _unmounted_volume_scenario(
+    SyncSlug("mount-image-unreadable"),
+    _loop_image_volume("mount-image-unreadable"),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(mount_failure_reason=MountFailureKind.IMAGE_UNREADABLE),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.IMAGE_UNREADABLE,
+)
+
 # The configured UUID is not the one of what the disk image holds.
 MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
     SyncSlug("mount-image-mismatch"),

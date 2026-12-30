@@ -27,7 +27,8 @@ from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config, SyncsFile, VolumeSlug
 from nbkp.disks.cli.common import print_plan, probe_and_show_status
 from nbkp.disks.cli.hints import print_auth_hint
-from nbkp.disks.mounting import umount_volumes
+from nbkp.disks.mount_order import with_images_on_them
+from nbkp.disks.mounting import find_mounted, umount_volumes
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.results import UmountResult, any_failed
@@ -60,10 +61,11 @@ def umount_cmd(
     Umount and lock volumes.
 
     Umounts all volumes with mount config, or specific ones via --volume.
+    The disk images on a drive are then unmounted before it.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    names = require_known_volumes(cfg, volume, output)
+    named = require_known_volumes(cfg, volume, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -73,6 +75,9 @@ def umount_cmd(
         ssh_config_path=runtime.ssh_config_path(),
     )
 
+    mounted = find_mounted(cfg, resolved, run=runtime.run)
+    names = with_images_on_them(mounted.volumes, named) if named is not None else None
+
     if dry_run:
         print_plan(
             plan_lifecycle(
@@ -80,6 +85,7 @@ def umount_cmd(
                 resolved,
                 mounting=False,
                 names=names,
+                mounted=mounted,
                 probe=partial(check_mount_status, run=runtime.run),
             ),
             mount_display_names(cfg),
@@ -87,7 +93,14 @@ def umount_cmd(
         )
         return
 
-    results = _umount_with_progress(cfg, resolved, names, output, runtime)
+    results = _umount_with_progress(
+        cfg,
+        resolved,
+        output,
+        runtime,
+        names=names,
+        mounted=mounted,
+    )
     probe_and_show_status(
         cfg,
         resolved,
@@ -111,9 +124,11 @@ def umount_cmd(
 def _umount_with_progress(
     cfg: Config,
     resolved: ResolvedEndpoints,
-    names: list[VolumeSlug] | None,
     output: OutputFormat,
     runtime: Runtime,
+    *,
+    names: list[VolumeSlug] | None,
+    mounted: Config,
 ) -> list[UmountResult]:
     """Umount and lock, holding the run lock, with a progress bar for humans."""
     with run_lock_or_exit(runtime.run_lock, runtime.run_lock_path(), output):
@@ -132,6 +147,7 @@ def _umount_with_progress(
                 cfg,
                 resolved,
                 names=names,
+                mounted=mounted,
                 on_umount_start=progress.on_umount_start,
                 on_umount_end=progress.on_umount_end,
                 run=runtime.run,

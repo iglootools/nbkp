@@ -4,6 +4,8 @@ Tests for a mount-managed volume's probed mount state.
 How it becomes the volume's preflight errors and its rendered mount status.
 """
 
+from typing import Any
+
 import pytest
 from rich.text import Text
 
@@ -21,6 +23,7 @@ from nbkp.mountengine.results import MountFailureKind
 from nbkp.preflight.output.formatting import format_mount_status
 from nbkp.preflight.status.ssh import SshEndpointDiagnostics, SshEndpointStatus
 from nbkp.preflight.status.volume import (
+    INACTIVE_VOLUME_ERRORS,
     VolumeCapabilities,
     VolumeDiagnostics,
     VolumeErrorKind,
@@ -109,9 +112,17 @@ class TestVolumeErrorsMountUpgrades:
     VolumeErrorKind.
     """
 
-    def _diag(self, **mount_overrides: object) -> VolumeDiagnostics:
+    def _diag(
+        self,
+        *,
+        sentinel_exists: bool = False,
+        **mount_overrides: object,
+    ) -> VolumeDiagnostics:
         return VolumeDiagnostics(
-            capabilities=_base_caps(sentinel_exists=False, **mount_overrides),
+            capabilities=_base_caps(
+                sentinel_exists=sentinel_exists,
+                **mount_overrides,
+            ),
         )
 
     def test_not_authorized_upgrades_to_polkit_rules_missing(self) -> None:
@@ -156,6 +167,7 @@ class TestVolumeErrorsMountUpgrades:
     @pytest.mark.parametrize(
         ("reason", "error"),
         [
+            (MountFailureKind.IMAGE_UNREADABLE, VolumeErrorKind.IMAGE_UNREADABLE),
             (MountFailureKind.ATTACH_FAILED, VolumeErrorKind.ATTACH_FAILED),
             (MountFailureKind.IMAGE_MISMATCH, VolumeErrorKind.IMAGE_MISMATCH),
             (
@@ -172,6 +184,11 @@ class TestVolumeErrorsMountUpgrades:
     ) -> None:
         diag = self._diag(attached=False, mounted=False, mount_failure_reason=reason)
         assert _volume_errors(diag, _encrypted_mount()) == [error]
+
+    def test_an_image_nobody_can_look_for_is_not_an_inactive_volume(self) -> None:
+        diag = self._diag(mount_failure_reason=MountFailureKind.IMAGE_UNREADABLE)
+        [error] = _volume_errors(diag, _encrypted_mount())
+        assert error not in INACTIVE_VOLUME_ERRORS
 
     def test_missing_passphrase_id_upgrades(self) -> None:
         diag = self._diag(
@@ -209,6 +226,28 @@ class TestVolumeErrorsMountUpgrades:
             DiskImageMountConfig(image="/Users/me/docs.dmg", passphrase_id="docs"),
         )
         assert errors == [VolumeErrorKind.IMAGE_NOT_FOUND]
+
+    @pytest.mark.parametrize(
+        ("state", "error"),
+        [
+            ({"device_present": False}, VolumeErrorKind.IMAGE_NOT_FOUND),
+            (
+                {
+                    "device_present": True,
+                    "mount_failure_reason": MountFailureKind.IMAGE_MISMATCH,
+                },
+                VolumeErrorKind.IMAGE_MISMATCH,
+            ),
+        ],
+    )
+    def test_the_sentinel_an_absent_drive_left_mounted_is_not_enough(
+        self,
+        state: dict[str, Any],
+        error: VolumeErrorKind,
+    ) -> None:
+        diag = self._diag(mounted=True, sentinel_exists=True, **state)
+        image = DiskImageMountConfig(image="/Volumes/usb/docs.dmg")
+        assert _volume_errors(diag, image) == [error]
 
     def test_fstab_mismatch_when_path_declared_no_fstab(self) -> None:
         errors = _volume_errors(

@@ -23,7 +23,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks.check import DriveCheckKind
-from nbkp.disks.mounting import mount_volumes, umount_volumes
+from nbkp.disks.mounting import find_mounted, mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
@@ -32,6 +32,14 @@ from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.image import attach_image
 from nbkp.remote.dispatch import run_on_volume
+from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.testkit.throwaway import (
+    attach_disk,
+    detach_disk,
+    run_as_root,
+    throwaway_disk,
+)
+from tests._runtimes import Capability
 from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
     resolved_endpoints_for,
@@ -41,6 +49,7 @@ from tests._storage_fixtures import (
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
 
+_DRIVE = "pulled"
 _HOME = "/home/testuser"
 _BLKID = "/usr/sbin/blkid -s UUID -o value"
 
@@ -284,3 +293,131 @@ class TestFailures:
         finally:
             assert copied.umount().success
             ssh_run(encrypted.endpoint, ["rm", copy])
+
+
+@pytest.fixture
+def pulled_drive(storage_endpoint: SshEndpoint) -> Generator[RemoteVolume]:
+    """Return the volume of a drive that a test can pull out."""
+    with throwaway_disk(storage_endpoint, _DRIVE) as disk:
+        fs_uuid = str(uuid.uuid4())
+        user = ssh_run(storage_endpoint, ["id", "-u"]).stdout.strip()
+        script = (
+            f"/usr/sbin/mkfs.ext4 -q -U {fs_uuid} -L nbkp-pulled"
+            f" -E root_owner={user}:{user} {disk}"
+            f" && udevadm trigger --settle {disk}"
+        )
+        run_as_root(storage_endpoint, script).check_returncode()
+        yield RemoteVolume(
+            slug="usb",
+            ssh_endpoint="test-server",
+            mount=UdisksMountConfig(device_uuid=fs_uuid),
+        )
+
+
+@pytest.mark.needs(Capability.THROWAWAY_DISKS)
+@pytest.mark.parametrize("plugged_in_again", [False, True])
+def test_an_image_whose_drive_was_pulled_out_is_closed(
+    plugged_in_again: bool,  # noqa: FBT001 -- parametrized
+    pulled_drive: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    image: str,
+) -> None:
+    drive, resolved = _only(storage_endpoint, pulled_drive)
+    [mounted] = mount_volumes(drive, resolved, _passphrase)
+    assert mounted.effective_path is not None, mounted
+    docs = _copy_to(mounted.effective_path, storage_endpoint, image)
+    try:
+        [opened] = mount_volumes(docs.config, docs.resolved, _passphrase)
+        assert opened.success, opened
+
+        detach_disk(storage_endpoint, _DRIVE)
+        # What udisks does once it notices, if it did not yet.
+        lazily = f"umount -l '{mounted.effective_path}' || true"
+        run_as_root(storage_endpoint, lazily).check_returncode()
+
+        [gone] = mount_volumes(docs.config, docs.resolved, _passphrase)
+        assert gone.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+        assert docs.state() == (True, True, True)
+        if plugged_in_again:
+            attach_disk(storage_endpoint, _DRIVE)
+            [again] = mount_volumes(drive, resolved, _passphrase)
+            assert again.effective_path == mounted.effective_path
+            [refused] = mount_volumes(docs.config, docs.resolved, _passphrase)
+            assert refused.failure_reason is MountFailureKind.IMAGE_MISMATCH
+
+        assert docs.umount().success
+
+        assert docs.state()[0] is False
+        if plugged_in_again:
+            [reopened] = mount_volumes(docs.config, docs.resolved, _passphrase)
+            assert reopened.success, reopened
+    finally:
+        docs.umount()
+        umount_volumes(drive, resolved)
+
+
+def _copy_to(folder: str, endpoint: SshEndpoint, image: str) -> _Host:
+    """Copy the encrypted *image* to *folder*, and return the volume in the copy."""
+    copy = f"{folder}/{image.rpartition('/')[2]}"
+    ssh_run(endpoint, ["cp", image, copy])
+    luks_uuid = ssh_run(endpoint, ["cat", "/srv/encrypted-image-uuid"]).stdout
+    return _Host(endpoint, _volume(copy, luks_uuid.strip(), encrypted=True))
+
+
+def _only(
+    endpoint: SshEndpoint,
+    volume: RemoteVolume,
+) -> tuple[Config, ResolvedEndpoints]:
+    """Return a config with that volume alone, and how to reach it."""
+    config = Config(
+        ssh_endpoints={endpoint.slug: endpoint},
+        volumes={volume.slug: volume},
+    )
+    return config, resolved_endpoints_for(endpoint, volume)
+
+
+@pytest.mark.needs(Capability.THROWAWAY_DISKS)
+def test_an_image_in_an_image_on_a_drive(
+    pulled_drive: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+    image_prefix: str,
+) -> None:
+    """None has a path, so only mounting one tells where the next is."""
+    drive, resolved = _only(storage_endpoint, pulled_drive)
+    volumes = [pulled_drive]
+    host = image_prefix.rpartition("/")[2]
+    # A loop: each image is made in what the ones before it mount.
+    for slug, size in (("outer", "12M"), ("inner", "4M")):
+        with managed_mount(_of(drive, volumes), resolved, _passphrase) as mounted:
+            folder = mounted[0].volumes[volumes[-1].slug].path
+            assert folder is not None, mounted[1]
+            path = f"{folder}/{host}{slug}.img"
+            volume = _new_image(storage_endpoint, path, slug, size)
+        volumes.append(volume)
+        resolved |= resolved_endpoints_for(storage_endpoint, volume)
+
+    config = _of(drive, volumes[::-1])
+    results = mount_volumes(config, resolved, _passphrase)
+    assert [(r.volume_slug, r.success) for r in results] == [
+        (volume.slug, True) for volume in volumes
+    ], results
+    mounted_now = find_mounted(config, resolved)
+    umounted = umount_volumes(config, resolved, mounted=mounted_now)
+    assert [(r.volume_slug, r.success) for r in umounted] == [
+        (volume.slug, True) for volume in volumes[::-1]
+    ], umounted
+
+
+def _of(config: Config, volumes: list[RemoteVolume]) -> Config:
+    return config.model_copy(update={"volumes": {v.slug: v for v in volumes}})
+
+
+def _new_image(endpoint: SshEndpoint, path: str, slug: str, size: str) -> RemoteVolume:
+    ssh_exec(
+        endpoint,
+        f"truncate -s {size} '{path}' && /usr/sbin/mkfs.ext4 -q -L nbkp-{slug} -E"
+        f" root_owner=$(id -u):$(id -g) '{path}'",
+    )
+    fs_uuid = ssh_exec(endpoint, f"{_BLKID} '{path}'").stdout.strip()
+    volume = _volume(path, fs_uuid, encrypted=False)
+    return volume.model_copy(update={"slug": VolumeSlug(slug)})

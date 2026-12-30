@@ -29,6 +29,7 @@ from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_fixed
 
 from nbkp.config import CredentialId, Volume
 from nbkp.credentials import CredentialError, CredentialFn
+from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
 from nbkp.mountengine.capabilities import MountCapabilities, MountToolCapabilities
 from nbkp.mountengine.comparison import DriveField, FieldCheck, same
 from nbkp.mountengine.errors import DeviceProbeError
@@ -374,6 +375,31 @@ def same_place(one: str, other: str) -> bool:
     return os.path.realpath(one) == os.path.realpath(other)
 
 
+def read_image_absence(image: str, run: RunFn) -> TargetState | None:
+    """Return the state of a volume whose *image* is not there, ``None`` if it is."""
+    if run(["test", "-e", image]).returncode == 0:
+        return None
+    nearest = run(["sh", "-c", NEAREST_DIR_SEARCHABLE_SCRIPT, "sh", image])
+    return TargetState(
+        present=False,
+        problem=VolumeProblem(
+            MountFailureKind.IMAGE_UNREADABLE,
+            LifecycleFailure(image=image, directory=nearest.stderr.strip() or None),
+        )
+        if nearest.returncode != 0
+        else None,
+    )
+
+
+def left_open(state: TargetState, absence: TargetState) -> TargetState:
+    """
+    Return the state of a volume that is open, though its image is not there.
+
+    There is nothing to open or mount, only what the drive that was pulled out left.
+    """
+    return replace(state, present=False, opening=None, problem=absence.problem)
+
+
 def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
     return (
         volume.path is not None
@@ -600,6 +626,13 @@ class MacosEngine:
         run: RunFn,
     ) -> MountResult:
         found = self.target.read(run)
+        if not found.present and found.problem is not None:
+            return MountResult(
+                volume.slug,
+                success=False,
+                failure_reason=found.problem.reason,
+                failure=found.problem.failure,
+            )
         if not found.present:
             return MountResult(
                 volume.slug,
@@ -865,7 +898,10 @@ class MacosEngine:
             and state.device is not None
             else None
         )
-        if unmount_failure is not None:
+        # macOS closes by itself what was on a drive that was pulled out, maybe now.
+        if unmount_failure is not None and (
+            state.present or self.target.read(run).mountpoint is not None
+        ):
             return _failed_umount(
                 volume,
                 UmountFailureKind.UNMOUNT_FAILED,
@@ -957,6 +993,8 @@ class MacosEngine:
             state = self.target.read(run)
         except DeviceProbeError:
             return MountObservation()
+        if not state.present and state.problem is not None:
+            return MountObservation(mount_failure_reason=state.problem.reason)
         return MountObservation(
             device_present=state.present,
             attached=state.attached,
@@ -964,7 +1002,9 @@ class MacosEngine:
             mounted=state.mountpoint is not None,
             effective_path=state.mountpoint,
             image_mountpoints=state.image_mountpoints,
-            mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE
+            mount_failure_reason=None
+            if not state.present
+            else MountFailureKind.MOUNTED_ELSEWHERE
             if _elsewhere(volume, state.mountpoint)
             else state.problem.reason
             if state.problem is not None

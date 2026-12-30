@@ -301,6 +301,7 @@ def managed_mount(
     do_mount = mount and any(v.mount is not None for v in config.volumes.values())
     unreached: set[VolumeSlug] = set()
     found: dict[VolumeSlug, FoundState] = {}
+    results: list[MountResult] = []
 
     def note_found(slug: VolumeSlug, state: FoundState) -> None:
         # The first state only: a redone step finds what the first try left.
@@ -309,6 +310,7 @@ def managed_mount(
     def note_mount_end(slug: VolumeSlug, result: MountResult) -> None:
         if not result.host_answered:
             unreached.add(slug)
+        results.append(result)
         if on_mount_end is not None:
             on_mount_end(slug, result)
 
@@ -339,6 +341,10 @@ def managed_mount(
                 config,
                 resolved,
                 names=names,
+                mounted=apply_effective_paths(
+                    config,
+                    build_mount_observations(results),
+                ),
                 goals=_umount_goals(config, umount, found),
                 unreached=unreached,
                 on_umount_start=on_umount_start,

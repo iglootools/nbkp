@@ -1,0 +1,84 @@
+"""
+Which volume holds the disk image of which, as far as the config tells.
+
+A holder is known from ``on-volume``, or from the ``path`` that the image is under. An
+image can be on a volume that is in an image itself, so this goes down to any depth.
+"""
+
+from collections.abc import Collection, Mapping
+from pathlib import PurePosixPath
+
+from nbkp.config.protocol.slugs import VolumeSlug
+from nbkp.config.protocol.volume import (
+    Volume,
+    endpoint_of,
+    image_location,
+    on_volume_of,
+)
+
+type Volumes = Mapping[VolumeSlug, Volume]
+
+
+def holders(volumes: Volumes) -> dict[VolumeSlug, list[VolumeSlug]]:
+    """Return the volumes that the disk image of each volume is known to be on."""
+    return {slug: _holders_of(slug, volumes) for slug in volumes}
+
+
+def _holders_of(slug: VolumeSlug, volumes: Volumes) -> list[VolumeSlug]:
+    image = image_location(volumes[slug])
+    declared = on_volume_of(volumes[slug])
+    if declared is not None:
+        return [declared]
+    elif image is None:
+        return []
+    else:
+        return [
+            other
+            for other in _others_mounted_there(slug, volumes)
+            if (path := volumes[other].path) is not None
+            and PurePosixPath(image.path).is_relative_to(path)
+        ]
+
+
+def possible_holders(volumes: Volumes) -> dict[VolumeSlug, list[VolumeSlug]]:
+    """
+    Return the volumes that could hold each disk image whose holder is not known.
+
+    Those of its host whose mountpoint only mounting them tells.
+    """
+    return {
+        slug: [
+            other
+            for other in _others_mounted_there(slug, volumes)
+            if volumes[other].path is None
+        ]
+        if image_location(volumes[slug]) is not None and not known
+        else []
+        for slug, known in holders(volumes).items()
+    }
+
+
+def _others_mounted_there(slug: VolumeSlug, volumes: Volumes) -> list[VolumeSlug]:
+    """Return the other volumes that nbkp mounts on the host of *slug*."""
+    return [
+        other
+        for other, volume in volumes.items()
+        if other != slug
+        and volume.mount is not None
+        and endpoint_of(volume) == endpoint_of(volumes[slug])
+    ]
+
+
+def with_holders(
+    volumes: Volumes,
+    slugs: Collection[VolumeSlug],
+) -> frozenset[VolumeSlug]:
+    """Return *slugs* and all that their disk images are known to be on."""
+    known = holders(volumes)
+    needed = set[VolumeSlug]()
+    left = set(slugs)
+    # A loop, and not a recursion: it ends even when images are on each other.
+    while left:
+        needed |= left
+        left = {holder for slug in left for holder in known[slug]} - needed
+    return frozenset(needed)

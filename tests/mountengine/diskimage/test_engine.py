@@ -88,6 +88,57 @@ def _mac(*states: subprocess.CompletedProcess[str]) -> FakeMac:
     return FakeMac(commands.on("hdiutil", returns=list(states)))
 
 
+def _without_image(*states: subprocess.CompletedProcess[str]) -> FakeMac:
+    """Build the same Mac, once the drive with the image on it is gone."""
+    mac = _mac(*states)
+    mac.commands.on("test", returns=completed(1))
+    return mac
+
+
+class TestADriveThatWasPulledOut:
+    def test_what_it_left_open_is_not_mounted(self) -> None:
+        mac = _without_image(_MOUNTED)
+
+        result, found = mount(_volume(), mac)
+
+        assert result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+        assert found == []
+        assert mac.changes() == []
+
+    def test_what_it_left_open_is_closed(self) -> None:
+        mac = _without_image(_MOUNTED, _ATTACHED, _DETACHED)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_macos_may_close_it_first(self) -> None:
+        mac = _without_image(_MOUNTED, _DETACHED)
+        mac.commands.on("diskutil", "unmount", returns=completed(1, stderr="gone"))
+        mac.commands.on("diskutil", "eject", returns=completed(1, stderr="gone"))
+
+        assert umount(_volume(), mac).success
+
+    def test_one_that_stays_mounted_is_a_failure(self) -> None:
+        mac = _without_image(_MOUNTED)
+        mac.commands.on("diskutil", "unmount", returns=completed(1, stderr="no"))
+
+        result = umount(_volume(), mac)
+
+        assert result.failure_reason is UmountFailureKind.UNMOUNT_FAILED
+
+    def test_it_is_read_as_absent(self) -> None:
+        volume = _volume("/elsewhere")
+        caps = engine_for(volume).check(
+            volume,
+            {},
+            tools=None,
+            observation=None,
+            run=_without_image(_MOUNTED),
+        )
+        assert (caps.device_present, caps.mounted) == (False, True)
+        assert caps.mount_failure_reason is None
+
+
 class TestMount:
     def test_attaches_then_mounts(self) -> None:
         mac = _mac(_DETACHED, _ATTACHED, _MOUNTED)
@@ -196,13 +247,28 @@ class TestMount:
         assert result.failure.mounted_at == "/Volumes/docs 1"
 
     def test_an_image_that_does_not_exist(self) -> None:
-        mac = FakeMac(FakeCommandRunner().on("test", returns=completed(1)))
+        mac = _without_image(_DETACHED)
 
         result, found = mount(_volume(), mac)
 
         assert result.failure_reason == MountFailureKind.DEVICE_NOT_PRESENT
         assert result.failure is not None
         assert result.failure.image == _IMAGE
+        assert found == []
+
+    def test_an_image_that_cannot_be_looked_for_is_not_missing(self) -> None:
+        mac = FakeMac(
+            FakeCommandRunner()
+            .on("test", returns=completed(1))
+            .on("sh", returns=completed(3, stderr="/Users/me\n"))
+            .on("hdiutil", returns=_DETACHED),
+        )
+
+        result, found = mount(_volume(), mac)
+
+        assert result.failure_reason is MountFailureKind.IMAGE_UNREADABLE
+        assert result.failure is not None
+        assert result.failure.directory == "/Users/me"
         assert found == []
 
     def test_a_wrong_passphrase_is_tried_once(self) -> None:

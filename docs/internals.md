@@ -603,6 +603,20 @@ reads the same on every computer. The paragraphs below up to
 **Credential providers** are about `udisks`.
 [Mounting on macOS](#mounting-on-macos) is about the two others.
 
+**Mount order** — The order of the volumes in the config means nothing. nbkp
+promises only that what a volume depends on is mounted before it, and unmounted
+after it. What does not depend on each other may be mounted in any order, or in
+parallel, so no code may count on more. `config/protocol/image_holders.py` tells
+what a disk image is on, at any depth: the volume that `on-volume` names, or
+those whose `path` it is under. A cycle is a config error.
+`disks/mount_order.py` makes an order of it.
+
+A volume without a `path` has a mountpoint that only mounting it tells: it comes
+from a label, which encryption hides until it is unlocked. So nbkp finds out as
+it goes. An image that could be on such a volume waits until its file is there,
+or nothing else is left to mount. Unmounting goes by where the volumes really
+are mounted, which `disks umount` asks each host first.
+
 **Mount config** — With `udisks`, the `mount` section specifies a `device-uuid`
 for drive detection (via `/dev/disk/by-uuid/`) and an optional `encryption`
 block for LUKS-encrypted volumes. The `device-uuid` is the LUKS container UUID
@@ -1024,6 +1038,30 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
   the partition table when it attaches a file, so each partition gets a device
   (`/dev/loop0p1`) and its links. This needs no other permission.
 
+##### A drive pulled out with an image on it attached
+
+An image can be on a drive that comes and goes. When that drive is pulled out
+while the image is attached, the system keeps what the image holds open: on
+Linux until somebody closes it, on macOS for a moment. Its files can no longer
+be relied on, but its sentinel can often still be read, from memory.
+
+- **The image counts as absent,** whatever is still mounted. Preflight does not
+  accept the sentinel then, and the syncs are skipped.
+- **nbkp still closes it,** at the end of the run or with `disks umount`:
+  unmount, lock and detach, as for an image that is there.
+- **On Linux, the path alone does not find it.** Once the drive is unmounted,
+  the kernel gives the path of the file from the root of that drive: `/docs.img`
+  for `/mnt/usb/docs.img`. nbkp then takes the loop device that has the
+  configured UUID, when its file does not exist and the path in the config ends
+  with that path. A copy of the image that is attached does exist, so it is left
+  alone.
+- **A VeraCrypt volume, or LVM, right in an image on Linux is not found this
+  way,** as neither has a UUID. Detach its loop device by hand.
+- **Plugging the drive in again does not repair it.** The old loop device has
+  the UUID, so mounting stops with `image-mismatch` until it is closed.
+- **On macOS, the system may close the volume first.** A command that fails is
+  then no failure, as long as nothing is left open.
+
 #### Partitions inside a volume
 
 A volume with a `volume-uuid` is on a partition inside an encrypted one. The
@@ -1410,6 +1448,9 @@ Checks include:
     searchable.
   - When an endpoint's sentinel cannot be read, nothing else in its directory is
     probed.
+- **Disk images** — a missing image makes the volume inactive, as a missing
+  drive does. One behind a directory the user cannot search is an error
+  (`IMAGE_UNREADABLE`), told apart by the same probe as for a sentinel.
 - **SSH connectivity** — Remote endpoints must be reachable, and DNS resolution
   must succeed.
   - A connection failure is `UNREACHABLE` (inactive), and records its cause.
@@ -2618,7 +2659,7 @@ takes too long:
 | `sw_vers -productVersion` | Check that macOS is recent enough |
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
 | `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks status` and `disks add` |
-| `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
+| `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it. When it is not there, a script checks that its directory can be searched |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
 | `pmset -g ps` | Tell whether the Mac is on battery, before compacting |
 | `hdiutil compact -stdinpass <image>` | [Compact](#compacting-disk-images) a disk image that is not attached (passphrase on stdin) |
