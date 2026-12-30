@@ -320,7 +320,7 @@ def test_an_image_whose_drive_was_pulled_out_is_closed(
             [again] = mount_volumes(drive, resolved, _passphrase)
             assert again.effective_path == mounted.effective_path
             [refused] = mount_volumes(docs.config, docs.resolved, _passphrase)
-            assert refused.failure_reason is MountFailureKind.IMAGE_MISMATCH
+            assert refused.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
 
         assert docs.umount().success
 

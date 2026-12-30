@@ -90,6 +90,9 @@ class UmountGoal:
     detach: bool
     """Whether to detach its disk image. Without one, there is nothing to do."""
     kept: KeepReason | None = None
+    image_loops: tuple[str, ...] = ()
+    """The loop devices that nbkp knows its disk image was attached to. They tell what
+    is left of it, should its drive be pulled out."""
 
 
 UMOUNT_AND_LOCK = UmountGoal(unmount=True, lock=True, detach=True)

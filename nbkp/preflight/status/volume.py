@@ -55,6 +55,8 @@ class VolumeErrorKind(enum.StrEnum):
     # expected-inactive skip, as for the sentinel.
     IMAGE_UNREADABLE = enum.auto()
     ATTACH_FAILED = enum.auto()
+    # Its drive was pulled out and is back, but what that left is still open
+    IMAGE_LEFT_OPEN = enum.auto()
     # Its disk image does not hold the configured UUID
     IMAGE_MISMATCH = enum.auto()
     # Its disk image holds several volumes, and its config does not say which
@@ -237,7 +239,8 @@ def _is_left_over(caps: MountCapabilities, mount: MountConfig) -> bool:
     """
     return image_of(mount) is not None and (
         caps.device_present is False
-        or caps.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH
+        or caps.mount_failure_reason
+        in {MountFailureKind.IMAGE_LEFT_OPEN, MountFailureKind.IMAGE_MISMATCH}
     )
 
 
@@ -297,6 +300,8 @@ def _mount_lifecycle_failure_error(
             return VolumeErrorKind.IMAGE_UNREADABLE
         case MountFailureKind.ATTACH_FAILED:
             return VolumeErrorKind.ATTACH_FAILED
+        case MountFailureKind.IMAGE_LEFT_OPEN:
+            return VolumeErrorKind.IMAGE_LEFT_OPEN
         case MountFailureKind.IMAGE_MISMATCH:
             return VolumeErrorKind.IMAGE_MISMATCH
         case MountFailureKind.VOLUME_UUID_MISSING:

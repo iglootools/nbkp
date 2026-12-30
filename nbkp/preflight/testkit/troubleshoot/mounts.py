@@ -507,6 +507,15 @@ MOUNT_IMAGE_GONE = _unmounted_volume_scenario(
     VolumeErrorKind.IMAGE_NOT_ON_VOLUME,
 )
 
+# Its drive was pulled out while it was attached, and plugged in again.
+MOUNT_IMAGE_LEFT_OPEN = _unmounted_volume_scenario(
+    SyncSlug("mount-image-left-open"),
+    _loop_image_volume("mount-image-left-open"),
+    _LOCALHOST_UDISKS_SSH,
+    _failed_mount_caps("/mnt/image-left-open", MountFailureKind.IMAGE_LEFT_OPEN),
+    VolumeErrorKind.IMAGE_LEFT_OPEN,
+)
+
 # The configured UUID is not the one of what the disk image holds.
 MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
     SyncSlug("mount-image-mismatch"),

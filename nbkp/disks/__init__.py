@@ -74,12 +74,17 @@ from nbkp.mountengine.udisks.commands import (
     build_detach_command,
     cleartext_mapper_name,
 )
-from nbkp.mountengine.udisks.detection import container_device, resolve_target_device
+from nbkp.mountengine.udisks.detection import (
+    container_device,
+    find_left_over,
+    resolve_target_device,
+)
 from nbkp.mountengine.udisks.device import (
     InnerPartition,
     LogicalVolumeDevice,
     LoopDevice,
 )
+from nbkp.mountengine.udisks.left_over import LeftOver
 from nbkp.mountengine.veracrypt.checks import OLDEST_SUPPORTED_VERACRYPT, VERACRYPT
 from nbkp.mountengine.veracrypt.engine import build_open_options
 
@@ -95,6 +100,7 @@ __all__ = [
     "DriveCheckKind",
     "InnerPartition",
     "KeepReason",
+    "LeftOver",
     "LifecycleFailure",
     "LifecycleStep",
     "LogicalVolumeDevice",
@@ -128,6 +134,7 @@ __all__ = [
     "creation_scripts",
     "device_fail_severity",
     "engine_of",
+    "find_left_over",
     "fixable",
     "format_volume_name",
     "generate_polkit_rules",

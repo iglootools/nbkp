@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from nbkp.config import CredentialId, SyncConfig, SyncEndpointSlug, VolumeSlug
+from nbkp.disks import LeftOver
 from nbkp.policy import Severity
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status.endpoint import DestinationEndpointStatus
@@ -88,6 +89,12 @@ class RemediationFacts:
     )
     """That of each disk image that was not found. A volume is absent when its host
     could not tell."""
+    left_over_images: Mapping[VolumeSlug, LeftOver] = field(
+        default_factory=dict[VolumeSlug, LeftOver],
+    )
+    """What a drive that was pulled out left of each disk image that was not found, on
+    Linux. A volume is absent when there is nothing, or when its host could not
+    tell."""
     newest_snapshots: Mapping[SyncEndpointSlug, str | None] = field(
         default_factory=dict[SyncEndpointSlug, str | None],
     )

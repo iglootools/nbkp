@@ -10,6 +10,7 @@ from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import Config, LocalVolume, UdisksMountConfig, VolumeSlug
+from nbkp.disks import LeftOver
 from nbkp.fsprotocol import NEAREST_DIR_SCRIPT
 from nbkp.preflight import (
     TroubleshootIssue,
@@ -59,8 +60,10 @@ def _fix(
     config: Config,
     nearest: NearestDirectory | None = None,
     error: VolumeErrorKind = VolumeErrorKind.IMAGE_NOT_FOUND,
+    left_over: LeftOver | None = None,
 ) -> str:
     facts = RemediationFacts(
+        left_over_images={_DOCS.slug: left_over} if left_over is not None else {},
         nearest_directories={_DOCS.slug: nearest} if nearest is not None else {},
     )
     ctx = TroubleshootContext(config=config, invocation=Invocation(), facts=facts)
@@ -109,8 +112,52 @@ def test_an_image_gone_from_a_mounted_volume_is_looked_for_there() -> None:
 
 
 def test_what_a_pulled_out_drive_left_is_closed_first() -> None:
-    fix = _fix(_config(_DOCS), error=VolumeErrorKind.IMAGE_MISMATCH)
+    fix = _fix(_config(_DOCS), error=VolumeErrorKind.IMAGE_LEFT_OPEN)
     assert "nbkp disks umount -v docs" in fix
+
+
+@pytest.mark.parametrize(
+    "error",
+    [VolumeErrorKind.IMAGE_NOT_FOUND, VolumeErrorKind.IMAGE_NOT_ON_VOLUME],
+)
+def test_what_is_left_of_a_missing_image_is_closed(error: VolumeErrorKind) -> None:
+    certain = LeftOver("/dev/loop3", is_certain=True)
+    fix = _fix(_config(_DOCS), error=error, left_over=certain)
+    assert "still open on /dev/loop3" in fix
+    assert "nbkp disks umount -v docs" in fix
+
+
+def test_what_may_be_left_of_a_missing_image_is_closed_by_hand() -> None:
+    detach = ("udisksctl", "loop-delete", "-b", "/dev/loop3")
+    likely = LeftOver("/dev/loop3", is_certain=False, closing_commands=(detach,))
+    fix = _fix(_config(_DOCS), left_over=likely)
+    assert "/dev/loop3 looks like" in fix
+    assert "udisksctl loop-delete -b /dev/loop3" in fix
+    assert "nbkp disks umount" not in fix
+
+
+@pytest.mark.parametrize(
+    ("answer", "left"),
+    [
+        (
+            completed(stdout="uuid /dev/loop3\nleft-over /dev/loop3\n"),
+            {VolumeSlug("docs"): LeftOver("/dev/loop3", is_certain=True)},
+        ),
+        (completed(1), {}),
+        (paramiko.SSHException("channel closed"), {}),
+    ],
+)
+def test_looks_for_what_is_left(
+    answer: Response,
+    left: dict[VolumeSlug, LeftOver],
+) -> None:
+    facts = gather_remediation_facts(
+        _issues(VolumeErrorKind.IMAGE_NOT_FOUND),
+        _config(_DOCS),
+        {},
+        run=FakeCommandRunner().on("sh", returns=answer),
+    )
+    assert facts.left_over_images == left
 
 
 @pytest.mark.parametrize(

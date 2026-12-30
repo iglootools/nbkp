@@ -44,6 +44,9 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     ),
     VolumeErrorKind.IMAGE_UNREADABLE: "cannot tell whether the disk image exists",
     VolumeErrorKind.ATTACH_FAILED: "failed to attach disk image",
+    VolumeErrorKind.IMAGE_LEFT_OPEN: (
+        "disk image is still open from before its drive was pulled out"
+    ),
     VolumeErrorKind.IMAGE_MISMATCH: "disk image does not hold the configured UUID",
     VolumeErrorKind.VOLUME_UUID_MISSING: (
         "disk image holds several volumes, but no volume-uuid is set"

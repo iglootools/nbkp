@@ -22,7 +22,7 @@ volume is :mod:`.mounting`'s.
 
 from collections.abc import Callable, Generator, Mapping
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Protocol
 
@@ -345,7 +345,7 @@ def managed_mount(
                     config,
                     build_mount_observations(results),
                 ),
-                goals=_umount_goals(config, umount, found),
+                goals=_umount_goals(config, umount, found, results),
                 unreached=unreached,
                 on_umount_start=on_umount_start,
                 on_umount_end=on_umount_end,
@@ -357,10 +357,15 @@ def _umount_goals(
     config: Config,
     override: UmountPolicy | None,
     found: dict[VolumeSlug, FoundState],
+    results: list[MountResult],
 ) -> UmountGoals:
     before = _states_before_nbkp(config, found)
+    loops = {result.volume_slug: result.image_loops for result in results}
     return {
-        slug: plan_umount(override or volume.mount.umount, before.get(slug))
+        slug: replace(
+            plan_umount(override or volume.mount.umount, before.get(slug)),
+            image_loops=loops.get(slug, ()),
+        )
         for slug, volume in config.volumes.items()
         if volume.mount is not None
     }

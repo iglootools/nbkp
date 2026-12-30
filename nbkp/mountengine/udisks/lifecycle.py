@@ -8,6 +8,7 @@ classified, and the results. :mod:`.commands` builds the commands,
 :mod:`.detection` reads the device state and :mod:`.image` attaches the images.
 """
 
+import shlex
 import subprocess
 import time
 from collections.abc import Callable
@@ -80,6 +81,7 @@ from nbkp.mountengine.udisks.device import (
     CleartextDevice,
     InnerPartition,
     LogicalVolumeDevice,
+    LoopDevice,
     MountableDevice,
     VolumeDevice,
 )
@@ -90,6 +92,7 @@ from nbkp.mountengine.udisks.image import (
     read_image_state,
     wait_for_image,
 )
+from nbkp.mountengine.udisks.left_over import OpenLoop, OwnershipSigns
 from nbkp.mountengine.udisks.partitions import (
     PYTHON,
     attach_partitions,
@@ -466,7 +469,11 @@ def _mount_volume_inner(
                 run=run,
                 sleep=sleep,
             )
-            return replace(result, attached=True)
+            return replace(
+                result,
+                attached=True,
+                image_loops=tuple(loop.path for loop in attached.loops),
+            )
 
 
 def _ensure_attached(
@@ -490,7 +497,14 @@ def _ensure_attached(
         mounted=False,
     )
     device = container_device(mount_config)
-    state = read_image_state(volume, image, device, resolved_endpoints, run=run)
+    state = read_image_state(
+        volume,
+        image,
+        device,
+        resolved_endpoints,
+        signs=OwnershipSigns.of(volume, mount_config),
+        run=run,
+    )
     if state.kind is ImageStateKind.DETACHED:
         on_found(
             FoundState(unlocked=detached.unlocked, mounted=False, attached=False),
@@ -519,8 +533,15 @@ def _ensure_attached(
             return replace(
                 detached,
                 failure_reason=MountFailureKind.DEVICE_NOT_PRESENT,
-                failure=LifecycleFailure(image=image),
+                failure=LifecycleFailure(image=image, left_over=_left_open(state)),
                 device_present=False,
+            )
+        case ImageStateKind.LEFT_OPEN:
+            return replace(
+                detached,
+                failure_reason=MountFailureKind.IMAGE_LEFT_OPEN,
+                failure=LifecycleFailure(image=image, left_over=_left_open(state)),
+                attached=bool(state.loops),
             )
         case ImageStateKind.UNREADABLE:
             return MountResult(
@@ -548,6 +569,12 @@ def _ensure_attached(
                 ),
                 attached=bool(state.loops),
             )
+
+
+def _left_open(state: ImageState) -> str | None:
+    """Return the device that is, or else looks like, what is left of the image."""
+    likely = (loop.device for loop in state.unclaimed)
+    return next((loop.path for loop in (*state.left_over, *likely)), None)
 
 
 def _mount_drive(
@@ -1092,13 +1119,18 @@ def _umount_volume_inner(
             )
             return failed or done
         case image:
+            known = tuple(LoopDevice(path) for path in goal.image_loops)
+            signs = OwnershipSigns.of(volume, mount_config, known)
             state = read_image_state(
                 volume,
                 image,
                 container_device(mount_config),
                 resolved_endpoints,
+                signs=signs,
                 run=run,
             )
+            if goal.detach and state.unclaimed and not state.open_loops:
+                return _left_alone(volume.slug, image, state.unclaimed[0])
             # Otherwise the UUID is another device's, which is not nbkp's to unmount.
             failed = (
                 _umount_drive(
@@ -1119,6 +1151,8 @@ def _umount_volume_inner(
                     mount_config,
                     image,
                     resolved_endpoints,
+                    # Closing it takes the other signs away.
+                    signs=replace(signs, loops=(*known, *state.open_loops)),
                     run=run,
                     sleep=sleep,
                 )
@@ -1127,12 +1161,27 @@ def _umount_volume_inner(
             )
 
 
+def _left_alone(slug: VolumeSlug, image: str, loop: OpenLoop) -> UmountResult:
+    """Return the failure that names *loop*, which nothing tells is the volume's."""
+    return UmountResult(
+        volume_slug=slug,
+        success=False,
+        failure_reason=UmountFailureKind.IMAGE_LEFT_OPEN,
+        failure=LifecycleFailure(
+            image=image,
+            left_over=loop.device.path,
+            closing_commands=tuple(map(shlex.join, loop.closing_commands)),
+        ),
+    )
+
+
 def _detach_unless_in_use(
     volume: Volume,
     mount_config: UdisksMountConfig,
     image: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    signs: OwnershipSigns,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> UmountResult:
@@ -1142,6 +1191,7 @@ def _detach_unless_in_use(
         image,
         container_device(mount_config),
         resolved_endpoints,
+        signs=signs,
         run=run,
     )
     done = UmountResult(volume_slug=volume.slug, success=True)
@@ -1153,6 +1203,7 @@ def _detach_unless_in_use(
         container_device(mount_config),
         state,
         resolved_endpoints,
+        signs=signs,
         run=run,
         sleep=sleep,
     )
@@ -1166,6 +1217,7 @@ def _detach(
     state: ImageState,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    signs: OwnershipSigns,
     run: VolumeCommandRunner,
     sleep: Callable[[float], None],
 ) -> UmountResult | None:
@@ -1187,6 +1239,7 @@ def _detach(
         image,
         device,
         resolved_endpoints,
+        signs=signs,
         run=run,
         sleep=sleep,
     )
@@ -1369,6 +1422,7 @@ def _lock_partitions(
             partition.device,
             state,
             resolved_endpoints,
+            signs=OwnershipSigns(),
             run=run,
             sleep=sleep,
         )
