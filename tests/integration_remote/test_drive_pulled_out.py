@@ -40,7 +40,7 @@ from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._whole_runs import ENGINES
 
 _LOST = "Input/output error"
-# btrfs writes by itself too, and then finds out before the snapshot does.
+# btrfs and ext4 write by themselves too, and can find out before nbkp does.
 _LOST_OR_READ_ONLY = f"{_LOST}|Read-only file system"
 _GONE = "No such file or directory"
 _SUSPENDED = "pool I/O is currently suspended"
@@ -80,7 +80,7 @@ def _broken_with(
     """Return a filesystem for *engine*, how its sync fails, and what else it needs."""
     match engine:
         case "hard-link":
-            return "ext4", SyncFailureKind.FLUSH, _LOST, ()
+            return "ext4", SyncFailureKind.FLUSH, _LOST_OR_READ_ONLY, ()
         case "reflink":
             return "xfs", SyncFailureKind.SNAPSHOT, _LOST, ()
         case "btrfs":
@@ -95,7 +95,7 @@ def _broken_with(
 @pytest.mark.parametrize(
     ("filesystem", "engine", "pulled_out", "failure", "reason"),
     [
-        ("ext4", None, "break", SyncFailureKind.FLUSH, _LOST),
+        ("ext4", None, "break", SyncFailureKind.FLUSH, _LOST_OR_READ_ONLY),
         ("ext4", None, "unmount", SyncFailureKind.FLUSH, _GONE),
         *(
             pytest.param(
