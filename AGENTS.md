@@ -9,8 +9,10 @@ Python, uv, Typer; mise installs the tools.
 
 - `uv run --no-sync iglootools repo preflight --quick`: every lint and the unit
   tests, before each commit.
-- `uv run --no-sync iglootools repo preflight`: every lint and test CI runs,
-  before review and after a change it might break.
+- `uv run --no-sync iglootools repo preflight`: every lint, and the tests of a
+  pull request that Docker can run, before review and after a change it might
+  break. CI runs the others weekly, and
+  [some changes need them before review](docs/guidelines/testing.md#run-the-weekly-tests-on-a-branch-that-can-break-them).
 - `uv run --no-sync iglootools repo fmt` after editing any file.
 - `mise deps install` in a new clone or worktree, before any of them.
 - `uv run --no-sync iglootools --help` lists the shared commands for the jobs

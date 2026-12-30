@@ -32,6 +32,9 @@ tests/integration_remote/test_local_volumes.py starts another on the storage hos
 LOCAL_VOLUME_TESTS = "tests/integration_fs"
 """The tests that pytest on the storage host is given."""
 
+LOCAL_VOLUME_RUNNER = "tests/integration_remote/test_local_volumes.py"
+"""The test that starts it."""
+
 PROVIDES: Mapping[RuntimeKind, frozenset[Capability]] = {
     kind: runtime_of(kind).provides for kind in RuntimeKind
 }

@@ -50,6 +50,7 @@ from tests._storage_fixtures.layouts import (
     created_image,
     image_path,
 )
+from tests._storage_fixtures.waits import mount_impatiently
 
 pytestmark = pytest.mark.needs(Capability.REMOTE_LVM)
 
@@ -305,7 +306,8 @@ def test_an_inactive_volume_is_activated(storage_endpoint: SshEndpoint) -> None:
 def test_a_volume_that_does_not_exist(storage_endpoint: SshEndpoint) -> None:
     wrong = f"no-{uuid.uuid4().hex[:8]}"
     config = _config(storage_endpoint, (wrong,))
-    [result] = mount_volumes(config, resolve_all_endpoints(config), _passphrase)
+    [slug] = config.volumes
+    result = mount_impatiently(config, slug, _passphrase)
 
     assert result.failure_reason is MountFailureKind.LOGICAL_VOLUME_NOT_FOUND
     assert result.failure is not None

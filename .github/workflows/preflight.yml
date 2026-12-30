@@ -1,8 +1,9 @@
 name: preflight
 
-# Runs every lint and test on each pull request, push to main and tag, the slow suites on every
-# test runtime (docs/test-runtimes.md), and checks that the package builds. The `preflight` job
-# waits on the others and is the check the main ruleset requires before a merge.
+# Runs every lint, and the tests that a merge waits for, on each pull request, push to main and
+# tag, and checks that the package builds. test-weekly.yml runs the other tests
+# (docs/guidelines/testing.md › What runs when). The `preflight` job waits on the others and is
+# the check the main ruleset requires before a merge.
 
 on:
   # Manually trigger the workflow using
@@ -34,10 +35,10 @@ env:
   NBKP_TEST_IMAGES: /tmp/nbkp-test-images
 
 jobs:
-  # In parallel: `preflight-quick`, and the `test` job for each suite on each runtime, which
-  # together are what `iglootools repo preflight` runs. The `build` job runs beside them, and the
-  # `preflight` job at the end gathers them all under the one check name the main ruleset
-  # requires.
+  # In parallel: `preflight-quick`, and the `test` job for each suite. Together they are what
+  # `iglootools repo preflight` runs, and what it cannot run on Docker. The `build` job runs
+  # beside them, and the `preflight` job at the end gathers them all under the one check name
+  # the main ruleset requires.
   preflight-quick:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -83,6 +84,9 @@ jobs:
       - run: mise deps install
       # The filesystem suite needs no runtime, so it runs here rather than in a job of its own.
       - if: github.job == 'preflight-quick'
+        # For each of the two runs of pytest.
+        env:
+          PYTEST_ADDOPTS: --time-budget 30
         run: |
           uv run --no-sync iglootools repo preflight --quick
           uv run --no-sync iglootools repo test integration-fs
@@ -92,21 +96,35 @@ jobs:
 
   test:
     # What to run to reproduce a failure: `iglootools repo test <suite> --test-runtime <runtime>`.
-    # For one shard of it, such as 1/3, with PYTEST_ADDOPTS='--shard 1/3' in front.
+    # With PYTEST_ADDOPTS in front, as below, for one shard or for what Docker cannot run.
     name: ${{ matrix.suite }} (${{ matrix.runtime }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
       fail-fast: false
       matrix:
-        suite: [integration-remote, e2e]
-        runtime: [docker-systemd, docker-nosystemd, machine]
-        # The runner is one storage host, so its tests run one at a time, and take twice as
-        # long as those of a Docker runtime. Three jobs take about as long as one of those.
-        exclude:
-          - { suite: integration-remote, runtime: machine }
+        # Each with the seconds its tests may take, once the runtime is set up.
         include:
-          - { suite: integration-remote, runtime: machine, shard: 1/3 }
-          - { suite: integration-remote, runtime: machine, shard: 2/3 }
-          - { suite: integration-remote, runtime: machine, shard: 3/3 }
+          - { suite: e2e, runtime: docker-systemd, budget: 60 }
+          - { suite: integration-remote, runtime: docker-systemd, budget: 250 }
+          # Only what docker-systemd cannot run. The runner is one storage host, so its tests
+          # run one at a time.
+          - {
+              suite: integration-remote,
+              runtime: machine,
+              shard: 1/3,
+              budget: 270,
+            }
+          - {
+              suite: integration-remote,
+              runtime: machine,
+              shard: 2/3,
+              budget: 270,
+            }
+          - {
+              suite: integration-remote,
+              runtime: machine,
+              shard: 3/3,
+              budget: 270,
+            }
     # The runner is itself the host of the machine runtime.
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -117,7 +135,10 @@ jobs:
     env:
       SUITE: ${{ matrix.suite }}
       TEST_RUNTIME: ${{ matrix.runtime }}
-      PYTEST_ADDOPTS: ${{ matrix.shard && format('--shard {0}', matrix.shard) }}
+      PYTEST_ADDOPTS: >-
+        --time-budget ${{ matrix.budget }}
+        ${{ matrix.runtime == 'machine' && '--not-on docker-systemd' || '' }}
+        ${{ matrix.shard && format('--shard {0}', matrix.shard) || '' }}
     steps: *steps
 
   # The pull-request build: preflight does not build (workflows.md, "Keep workflows thin: set up

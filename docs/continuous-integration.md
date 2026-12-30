@@ -23,7 +23,8 @@ a command of `iglootools` or a shared workflow from
 
 | Workflow | Runs on | What it runs |
 |---|---|---|
-| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `iglootools repo preflight --quick` (every lint and the unit tests, after installing graphviz), then `iglootools repo test integration-fs`; job `test`: `iglootools repo test <suite>`, for each suite on each [test runtime](test-runtimes.md), split between three jobs where [one would take too long](test-runtimes.md#how-many-workers); job `build`: `iglootools python build`, which verifies the version of the wheel; job `preflight`: passes only when all the others have |
+| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `iglootools repo preflight --quick` (every lint and the unit tests, after installing graphviz), then `iglootools repo test integration-fs`; job `test`: `iglootools repo test <suite>`, for each suite on `docker-systemd`, and for what only the `machine` [test runtime](test-runtimes.md) can run, split between [three jobs](test-runtimes.md#how-many-workers); job `build`: `iglootools python build`, which verifies the version of the wheel; job `preflight`: passes only when all the others have |
+| `test-weekly.yml` | weekly, Monday 06:00 UTC | job `test`: `iglootools repo test <suite>`, every test of each suite on each Linux [test runtime](test-runtimes.md), which [no merge waits on](guidelines/testing.md#what-runs-when) |
 | `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `iglootools repo test integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
 | `retry-scheduled-workflows.yml` | every 3 hours | the shared retry workflow, which runs the weekly `test-macos.yml` again if [it got no Mac](#the-macos-tests) |
 | `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `iglootools repo test --test-runtime wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
@@ -41,7 +42,8 @@ How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
 
 The `main` ruleset requires the `preflight` job to pass before a pull request
 merges ([GitHub Config](#github-config)); since it waits on every other job,
-they all gate the merge.
+they all gate the merge. When to run the weekly tests before one is in
+[testing.md](guidelines/testing.md#run-the-weekly-tests-on-a-branch-that-can-break-them).
 
 ### The macOS tests
 

@@ -48,6 +48,7 @@ from tests._storage_fixtures import (
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
 from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
+from tests._storage_fixtures.waits import mount_impatiently
 
 _HOME = "/home/testuser"
 _BLKID = "/usr/sbin/blkid -s UUID -o value"
@@ -263,10 +264,10 @@ class TestFailures:
     ) -> None:
         wrong = _volume(image, str(uuid.uuid4()), encrypted=True)
         host = _Host(storage_endpoint, wrong)
-        with managed_mount(host.config, host.resolved, _passphrase) as (_, seen):
-            reason = seen[VolumeSlug("docs")].mount_failure_reason
-            assert reason is MountFailureKind.IMAGE_MISMATCH
-            assert host.state()[0] is True
+        result = mount_impatiently(host.config, VolumeSlug("docs"), _passphrase)
+        assert result.failure_reason is MountFailureKind.IMAGE_MISMATCH
+        assert host.state()[0] is True
+        umount_volumes(host.config, host.resolved)
         assert host.state()[0] is False
 
     def test_a_copy_attached_first_is_not_mounted(self, encrypted: _Host) -> None:

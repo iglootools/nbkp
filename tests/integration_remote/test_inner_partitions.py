@@ -45,6 +45,7 @@ from tests._storage_fixtures.layouts import (
     created_image,
     image_path,
 )
+from tests._storage_fixtures.waits import mount_impatiently
 
 pytestmark = pytest.mark.needs(Capability.REMOTE_INNER_PARTITIONS)
 
@@ -273,7 +274,8 @@ def test_a_container_found_unlocked_stays_so(storage_endpoint: SshEndpoint) -> N
 def test_a_uuid_that_no_partition_has(storage_endpoint: SshEndpoint) -> None:
     config = _config(storage_endpoint, partitions=("9",))
 
-    [result] = mount_volumes(config, resolve_all_endpoints(config), _passphrase)
+    [slug] = config.volumes
+    result = mount_impatiently(config, slug, _passphrase)
 
     assert result.failure_reason is MountFailureKind.PARTITION_NOT_FOUND
     [end] = umount_volumes(config, resolve_all_endpoints(config))

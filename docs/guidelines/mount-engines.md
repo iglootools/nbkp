@@ -129,6 +129,9 @@ engine runs, except inside scripts. **Not checked:** judgement.
 | Unit | `tests/preflight/` | each new error |
 | Real volume | `tests/integration_remote/` for Linux, `tests/integration_fs/macos/` for macOS | the whole lifecycle, a wrong passphrase, and a volume that was already open |
 
+Most faults of a drive are only tested weekly, so
+[run those tests on the branch](testing.md#run-the-weekly-tests-on-a-branch-that-can-break-them).
+
 **Why:** what these tools do is not all documented. That macOS locks an APFS
 volume itself once unmounted came out of such a test.
 

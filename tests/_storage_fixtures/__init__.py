@@ -51,6 +51,11 @@ from tests._runtimes.capabilities import (
     select_tests,
 )
 from tests._runtimes.not_run import LACKING, count_lacking, format_not_run
+from tests._runtimes.scope import (
+    add_scope_options,
+    left_to_other_runtime,
+    left_to_weekly,
+)
 from tests._runtimes.selected import runtime_of
 from tests._runtimes.shards import (
     InvalidShardError,
@@ -135,6 +140,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     add_runtime_option(parser)
     add_beside_volumes_option(parser)
     add_shard_option(parser)
+    add_scope_options(parser)
 
 
 def pytest_collection_modifyitems(
@@ -152,6 +158,9 @@ def pytest_collection_modifyitems(
             lacking = missing(needs, runtime)
             item.user_properties.extend((LACKING, need.value) for need in lacking)
     _leave_out(left_out, config, items)
+    # Before the shards, for each to get its share of what is left.
+    _leave_out(left_to_weekly(items, config), config, items)
+    _leave_out(left_to_other_runtime(items, config, runtime), config, items)
     if (shard := config.getoption("--shard")) is not None:
         _leave_out(_outside(shard, items), config, items)
 
