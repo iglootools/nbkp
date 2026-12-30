@@ -127,6 +127,29 @@ def test_a_veracrypt_volume_known_to_be_its_is_closed(
     assert _steps(run) == ["unmount", "lock", "loop-delete"]
 
 
+def test_what_udisks_attached_from_the_path_of_the_image_is_closed() -> None:
+    known = _HOLDS_VERACRYPT.replace("holds", "same-path\nholds", 1)
+    closed = completed(0, f"left-over {_LOOP}\nholds loop {_LOOP}\n")
+    run = _host(completed(0, known), closed, _GONE)
+    assert _umount(run, _volume(_VERACRYPT)).success
+    assert _steps(run) == ["unmount", "lock", "loop-delete"]
+
+
+def test_what_udisks_attached_from_the_path_is_not_attached_again() -> None:
+    known = _HOLDS_VERACRYPT.replace("holds", "same-path\nholds", 1)
+    run = _host(completed(0, f"image\n{known}"))
+    result = mount_volume(
+        _volume(_VERACRYPT),
+        _VERACRYPT,
+        {},
+        lambda _: SecretStr("secret"),
+        run=run,
+        sleep=lambda _: None,
+    )
+    assert result.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+    assert _steps(run) == []
+
+
 @pytest.mark.parametrize("name", ["back-up/my-docs", "back-up/photos"])
 def test_lvm_is_known_by_the_name_of_its_group(name: str) -> None:
     result = mount_volume(

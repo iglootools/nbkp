@@ -30,7 +30,7 @@ from nbkp.mountengine.results import (
 )
 from nbkp.mountengine.udisks.detection import find_left_over
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.throwaway import attach_disk
+from nbkp.remote.testkit.throwaway import attach_disk, run_as_root
 from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
@@ -83,6 +83,11 @@ class _Drive:
             mount=mount,
         )
         return self.config.model_copy(update={"volumes": {docs.slug: docs}})
+
+    def make_udisks_forget(self) -> None:
+        """Have the kernel report a change, after which udisks reads the path again."""
+        script = "udevadm trigger --settle --action=change --subsystem-match=block"
+        run_as_root(self.endpoint, script).check_returncode()
 
     def loops(self, image: str) -> list[str]:
         """Return the paths of the files that are attached from a drive."""
@@ -148,8 +153,30 @@ def test_a_run_closes_what_it_attached(
     ) as (_, seen):
         assert [o.mounted for o in seen.values()] == [True]
         drive.pull_out()
+        drive.make_udisks_forget()
         assert drive.loops(veracrypt.image or "")
     [end] = ends
+    assert end.success, umount_failure_detail(end)
+    assert drive.loops(veracrypt.image or "") == []
+
+
+@pytest.mark.parametrize("plugged_in_again", [False, True])
+def test_a_veracrypt_volume_without_a_path_is_closed_later(
+    plugged_in_again: bool,  # noqa: FBT001 -- parametrized
+    drive: _Drive,
+    veracrypt: UdisksMountConfig,
+) -> None:
+    config = drive.with_volume(veracrypt)
+    [opened] = _mount(config)
+    assert opened.success, opened
+
+    drive.pull_out()
+    if plugged_in_again:
+        drive.plug_in()
+        [refused] = _mount(config)
+        assert refused.failure_reason is MountFailureKind.IMAGE_LEFT_OPEN
+
+    [end] = _umount(config)
     assert end.success, umount_failure_detail(end)
     assert drive.loops(veracrypt.image or "") == []
 
@@ -164,6 +191,7 @@ def test_a_veracrypt_volume_mounted_at_its_path_is_closed_later(
     declared = drive.with_volume(veracrypt, opened.effective_path)
 
     drive.pull_out()
+    drive.make_udisks_forget()
 
     [end] = _umount(declared)
     assert end.success, umount_failure_detail(end)
@@ -179,6 +207,7 @@ def test_a_veracrypt_volume_that_nothing_tells_is_closed_by_hand(
     assert opened.success, opened
 
     drive.pull_out()
+    drive.make_udisks_forget()
 
     [volume] = config.volumes.values()
     left = find_left_over(volume, veracrypt, resolve_all_endpoints(config))
@@ -206,6 +235,7 @@ def test_lvm_is_closed_later(
     assert opened.success, opened
 
     drive.pull_out()
+    drive.make_udisks_forget()
     if plugged_in_again:
         drive.plug_in()
 

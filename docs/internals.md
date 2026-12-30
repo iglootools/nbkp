@@ -1057,15 +1057,20 @@ be relied on, but its sentinel can often still be read, from memory.
 - **nbkp closes such a device only when something tells that it is the
   volume's,** as an image on another drive can have the same path. One of these
   is enough:
+  - udisks still knows that it attached the image there, by its whole path;
   - it has the configured UUID;
   - an LVM logical volume of the configured group is on it;
   - it is mounted at the `path` of the volume;
   - nbkp attached the image to it earlier in the same run.
-- **Otherwise it is named, and left alone.** That happens to a VeraCrypt volume
-  without a `path`, once the run that attached it is over: nothing on its device
-  tells what it is until it is unlocked. `disks umount` then fails with
-  `image-left-open`, and prints the commands that close it. So do `disks mount`,
-  which only names the device, and `preflight troubleshoot`.
+- **udisks can forget the path.** Its `BackingFile` property is read again from
+  the kernel when that reports a change on the device, or when udisks restarts,
+  and is then the short path too. Pulling the drive out is no such change.
+- **Otherwise it is named, and left alone.** That can only happen to a VeraCrypt
+  volume, or to LVM that is not active, once udisks forgot the path and the run
+  that attached it is over: nothing on such a device tells what it is.
+  `disks umount` then fails with `image-left-open`, and prints the commands that
+  close it. So do `disks mount`, which only names the device, and
+  `preflight troubleshoot`.
 - **Plugging the drive in again does not repair it.** Mounting stops with
   `image-left-open` until the old device is closed. Two devices with the same
   UUID, or the same LVM group, would be mistaken for each other.
@@ -2640,6 +2645,7 @@ A volume with an `image` also runs:
 | `sh -c <script> sh <image> /dev/disk/by-uuid/<uuid>` | Read whether the image exists, the loop devices it is attached to, and the device that has the UUID |
 | `udisksctl loop-setup --file <image> --no-user-interaction` | Attach the image |
 | `udisksctl loop-delete -b /dev/loop<n> --no-user-interaction` | Detach it, once the volume is unmounted and locked |
+| `busctl … get-property org.freedesktop.UDisks2 …/block_devices/loop<n> … BackingFile` | Read, in the script above, which path udisks attached a device from, once [its drive was pulled out](#a-drive-pulled-out-with-an-image-on-it-attached) |
 | `busctl --system --allow-interactive-authorization=no call org.freedesktop.UDisks2 …/Manager … EnableModule sb lvm2 true` | Load the LVM module of udisks, for a volume with a `logical-volume` |
 | `busctl … call org.freedesktop.UDisks2 …/lvm/<group>/<volume> … Activate`, `Deactivate` | Activate its logical volume, and deactivate all those of the container before locking it |
 
