@@ -79,6 +79,11 @@ changing an engine for macOS.
 - **Install VeraCrypt for its tests,** as
   [Usage](../usage.md#veracrypt-volumes-on-macos) says. They are skipped without
   it.
+- **When VeraCrypt says "The operation did not finish in time",** wait a few
+  minutes, or add `bonjour=false` to
+  `/Library/Application Support/fuse-t/cfg/fuse-t.ini`, as the workflow does.
+  FUSE-T otherwise mounts through a Bonjour name, which macOS may stop finding
+  when many volumes are opened in a row.
 - **Never run a command that can open a dialog,**
   [as in nbkp itself](mount-engines.md#never-wait-for-somebody): the test would
   wait for an answer, on the developer's screen.

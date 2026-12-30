@@ -48,12 +48,18 @@ they all gate the merge.
 merges: it runs weekly, so a change that breaks nbkp on macOS can reach `main`
 and be found days later.
 
-**Why:** GitHub is often short of macOS runners. A job that gets none waits 15
-minutes, then fails without having started, and a pull request would fail with
-it.
+**Why:** GitHub is often short of Macs with Apple silicon. A job that gets none
+waits 15 minutes, then fails without having started, and a pull request would
+fail with it.
 
+- **The weekly run uses Apple silicon,** as most Macs do. When it gets none,
+  start its failed job again with `gh run rerun <run> --failed`.
+- **A run started by hand uses an Intel Mac,** with the same version of macOS.
+  Those are there within minutes.
 - **Read a failed run before looking for a bug.** "The job was not acquired by
-  Runner" means no runner was free: run it again with `gh run rerun <run id>`.
+  Runner" means no runner was free.
+- **A run started by hand on `main` replaces the weekly one** when both are for
+  the same commit and the weekly one is not over.
 - **Run it on a branch that changes what nbkp does on macOS**, such as how it
   clones files: `gh workflow run test-macos.yml --ref <branch>`. On a Mac,
   `mise run test-integration-fs` runs the same tests, and `mise run preflight`
