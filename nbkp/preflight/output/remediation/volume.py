@@ -100,6 +100,8 @@ def format_volume_error_fix(
             return _drive_unreadable_fix(vol_status, ctx)
         case VolumeErrorKind.IMAGE_NOT_FOUND:
             return _image_not_found_fix(vol, ctx)
+        case VolumeErrorKind.IMAGE_NOT_ON_VOLUME:
+            return _image_not_on_volume_fix(vol, ctx)
         case VolumeErrorKind.IMAGE_UNREADABLE:
             return _image_unreadable_fix(vol, ctx)
         case VolumeErrorKind.ATTACH_FAILED:
@@ -245,21 +247,94 @@ def _image_not_found_fix(
     vol: LocalVolume | RemoteVolume,
     ctx: TroubleshootContext,
 ) -> Lines:
-    image = _image_path(vol.mount)
-    folder = str(PurePosixPath(image).parent)
-    nearest = ctx.facts.nearest_directories.get(vol.slug)
     return [
-        format_line(FIX, "There is no disk image at ", image, "."),
-        *(
-            [format_line(FIX, "Nor is there a folder ", folder, ", only ", nearest)]
-            if nearest is not None and nearest != folder
-            else [format_line(FIX, "Its folder exists, but the image is not in it.")]
-            if nearest is not None
-            else []
-        ),
+        *_where_it_is_missing(vol, ctx),
+        *_mounted_there(vol, ctx),
         *_mount_holder_fix(vol, ctx),
         format_line(FIX, "Otherwise, correct the volume's image, or restore the file."),
     ]
+
+
+def _image_not_on_volume_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    names = " and ".join(f"'{s}'" for s in holders(ctx.config.volumes)[vol.slug])
+    holder = f"Volume {names}" if names else "The volume it should be on"
+    return [
+        *_where_it_is_missing(vol, ctx),
+        format_line(
+            FIX,
+            f"{holder} is mounted,"
+            " so plugging in a drive does not help: the image was moved, renamed or"
+            " deleted. Look for it:",
+        ),
+        volume_command(["ls", "-la", _nearest_directory(vol, ctx)], vol, ctx),
+        format_line(FIX, "Then correct the volume's image, or restore the file."),
+    ]
+
+
+def _nearest_directory(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> str:
+    nearest = ctx.facts.nearest_directories.get(vol.slug)
+    return (
+        nearest.path
+        if nearest is not None
+        else str(PurePosixPath(_image_path(vol.mount)).parent)
+    )
+
+
+def _where_it_is_missing(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return which part of the path of the disk image does not exist."""
+    image = _image_path(vol.mount)
+    folder = str(PurePosixPath(image).parent)
+    match ctx.facts.nearest_directories.get(vol.slug):
+        case None:
+            detail = []
+        case nearest if nearest.path == folder:
+            detail = [
+                format_line(FIX, "Its folder exists, but the image is not in it."),
+            ]
+        case nearest:
+            detail = [
+                format_line(
+                    FIX,
+                    *("Nor is there a folder ", folder, ", only ", nearest.path),
+                ),
+            ]
+    return [format_line(FIX, "There is no disk image at ", image, "."), *detail]
+
+
+def _mounted_there(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return whether a drive is mounted where the disk image should be."""
+    nearest = ctx.facts.nearest_directories.get(vol.slug)
+    if nearest is None or nearest.mountpoint is None:
+        return []
+    elif nearest.is_on_system_disk:
+        return [
+            format_line(
+                FIX,
+                *("No drive is mounted there: ", nearest.path),
+                " is on the system's own disk.",
+            ),
+        ]
+    else:
+        return [
+            format_line(
+                FIX,
+                *("A filesystem is mounted at ", nearest.mountpoint),
+                ", but the image is not on it. If that is the drive it should be on,"
+                " the image was moved, renamed or deleted.",
+            ),
+        ]
 
 
 def _mount_holder_fix(

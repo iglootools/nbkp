@@ -1763,6 +1763,11 @@ volumes:
 - **Unmount before you unplug the drive.** If you pulled it out while the image
   was attached, run `nbkp disks umount --volume docs`, which closes what is left
   of it. At the end of a run, nbkp does so itself.
+- **An image that is gone from its drive is an error,** when nbkp mounted that
+  drive: plugging something in would not help. When something else mounts it,
+  nbkp cannot tell the two apart, and only skips the syncs.
+  `nbkp preflight troubleshoot` then says which filesystem is mounted there, if
+  any.
 - **A folder that nbkp may not search is an error,** as nobody can then tell
   whether the image is there.
 

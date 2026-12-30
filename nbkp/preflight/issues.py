@@ -59,6 +59,20 @@ class TroubleshootIssue:
 
 
 @dataclass(frozen=True)
+class NearestDirectory:
+    """The nearest directory that exists on the path of a file that was not found."""
+
+    path: str
+    mountpoint: str | None = None
+    """Where the filesystem that has it is mounted, ``None`` when that is unknown."""
+
+    @property
+    def is_on_system_disk(self) -> bool:
+        """Return whether no drive is mounted there, on Linux or macOS."""
+        return self.mountpoint in {"/", "/System/Volumes/Data"}
+
+
+@dataclass(frozen=True)
 class RemediationFacts:
     """Facts the fixes show that had to be probed or generated first."""
 
@@ -69,11 +83,11 @@ class RemediationFacts:
     ``/dev/mapper/<label>``).  A volume is absent when its container is locked
     or discovery failed; the fix then shows udisks's default name with a
     caveat."""
-    nearest_directories: Mapping[VolumeSlug, str] = field(
-        default_factory=dict[VolumeSlug, str],
+    nearest_directories: Mapping[VolumeSlug, NearestDirectory] = field(
+        default_factory=dict[VolumeSlug, NearestDirectory],
     )
-    """The nearest directory that exists on the path of each disk image that was not
-    found. A volume is absent when its host could not tell."""
+    """That of each disk image that was not found. A volume is absent when its host
+    could not tell."""
     newest_snapshots: Mapping[SyncEndpointSlug, str | None] = field(
         default_factory=dict[SyncEndpointSlug, str | None],
     )

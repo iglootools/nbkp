@@ -34,6 +34,7 @@ from nbkp.fsprotocol import NEAREST_DIR_SCRIPT, SNAPSHOTS_DIR, Snapshot
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.issues import (
     Layer,
+    NearestDirectory,
     RemediationFacts,
     TroubleshootIssue,
 )
@@ -365,13 +366,18 @@ def _find_newest_snapshots(
     }
 
 
+_MISSING_IMAGE: frozenset[PreflightErrorKind] = frozenset(
+    {VolumeErrorKind.IMAGE_NOT_FOUND, VolumeErrorKind.IMAGE_NOT_ON_VOLUME},
+)
+
+
 def _find_nearest_directory(
     vol: LocalVolume | RemoteVolume,
     image: str,
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> str | None:
+) -> NearestDirectory | None:
     """Return the nearest directory that exists on the path of *image*, if known."""
     try:
         result = run(
@@ -382,7 +388,12 @@ def _find_nearest_directory(
         )
     except ssh_connection_errors():
         return None
-    return result.stdout.strip() or None if result.returncode == 0 else None
+    path, _, mountpoint = result.stdout.removesuffix("\n").partition("\n")
+    return (
+        NearestDirectory(path, mountpoint or None)
+        if result.returncode == 0 and path
+        else None
+    )
 
 
 def _find_nearest_directories(
@@ -391,11 +402,11 @@ def _find_nearest_directories(
     resolved_endpoints: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
-) -> dict[VolumeSlug, str]:
+) -> dict[VolumeSlug, NearestDirectory]:
     images = {
         vol.slug: (vol, image)
         for issue in issues
-        if issue.error is VolumeErrorKind.IMAGE_NOT_FOUND
+        if issue.error in _MISSING_IMAGE
         for vol in [_issue_volume(issue, config)]
         if vol is not None
         and vol.mount is not None

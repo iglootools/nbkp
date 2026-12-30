@@ -59,6 +59,7 @@ from nbkp.preflight.endpoint_scope import (
     standalone_endpoints,
     volumes_by_ssh_endpoint,
 )
+from nbkp.preflight.missing_images import with_images_gone_from_their_volume
 from nbkp.preflight.needs import (
     mount_engines_on,
     programs_on,
@@ -498,7 +499,7 @@ def _check_volumes(
     run: VolumeCommandRunner,
 ) -> dict[VolumeSlug, VolumeStatus]:
     """Observe and interpret every needed volume (sorted for stable output)."""
-    return {
+    statuses = {
         slug: progress.track(
             f"vol:{slug}",
             partial(
@@ -517,6 +518,7 @@ def _check_volumes(
         )
         for slug in sorted(needed_volumes)
     }
+    return with_images_gone_from_their_volume(statuses, config, mount_observations)
 
 
 def _check_volume(

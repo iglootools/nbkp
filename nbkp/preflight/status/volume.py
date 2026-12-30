@@ -48,6 +48,9 @@ class VolumeErrorKind(enum.StrEnum):
     DRIVE_UNREADABLE = enum.auto()
     # Its disk image does not exist
     IMAGE_NOT_FOUND = enum.auto()
+    # Nor is it on the volume it should be on, though that one is mounted: the file was
+    # moved or deleted, so never an expected-inactive skip
+    IMAGE_NOT_ON_VOLUME = enum.auto()
     # It may exist behind a directory nbkp cannot search: never an
     # expected-inactive skip, as for the sentinel.
     IMAGE_UNREADABLE = enum.auto()

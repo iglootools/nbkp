@@ -495,6 +495,18 @@ MOUNT_IMAGE_UNREADABLE = _unmounted_volume_scenario(
     VolumeErrorKind.IMAGE_UNREADABLE,
 )
 
+# The volume it was on is mounted, but the file is gone.
+MOUNT_IMAGE_GONE = _unmounted_volume_scenario(
+    SyncSlug("mount-image-gone"),
+    _loop_image_volume("mount-image-gone"),
+    _LOCALHOST_UDISKS_SSH,
+    _mount_caps(
+        MountCapabilities(device_present=False, mounted=False),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.IMAGE_NOT_ON_VOLUME,
+)
+
 # The configured UUID is not the one of what the disk image holds.
 MOUNT_IMAGE_MISMATCH = _unmounted_volume_scenario(
     SyncSlug("mount-image-mismatch"),

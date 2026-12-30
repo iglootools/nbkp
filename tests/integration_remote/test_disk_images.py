@@ -17,7 +17,9 @@ from nbkp.config import (
     DriveConfig,
     LuksEncryptionConfig,
     RemoteVolume,
+    RsyncSyncConfig,
     SshEndpoint,
+    SyncEndpoint,
     UdisksMountConfig,
     UmountPolicy,
     VolumeSlug,
@@ -31,9 +33,11 @@ from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import MountFailureKind, UmountResult
 from nbkp.mountengine.udisks.image import attach_image
+from nbkp.preflight import VolumeErrorKind, check_all_syncs
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.remote.testkit.throwaway import attach_disk
+from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.throwaway import attach_disk, detach_disk
 from tests._runtimes import Capability
 from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
@@ -327,6 +331,43 @@ def test_an_image_whose_drive_was_pulled_out_is_closed(
     finally:
         docs.umount()
         umount_volumes(drive, resolved)
+
+
+@pytest.mark.needs(Capability.THROWAWAY_DISKS)
+def test_an_image_gone_from_its_drive_is_an_error_once_the_drive_is_mounted(
+    pulled_drive: RemoteVolume,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    drive, resolved = _only(storage_endpoint, pulled_drive)
+    with managed_mount(drive, resolved, _passphrase) as (mounted, _):
+        folder = mounted.volumes[pulled_drive.slug].path
+    docs = _volume(f"{folder}/none.img", str(uuid.uuid4()), encrypted=True)
+    endpoints = [
+        SyncEndpoint(slug="docs", volume=docs.slug),
+        SyncEndpoint(slug="backup", volume=pulled_drive.slug, subdir="backup"),
+    ]
+    sync = RsyncSyncConfig(slug="docs", source="docs", destination="backup")
+    config = _of(drive, [pulled_drive, docs]).model_copy(
+        update={
+            "sync_endpoints": {endpoint.slug: endpoint for endpoint in endpoints},
+            "syncs": {sync.slug: sync},
+        },
+    )
+    resolved = resolve_all_endpoints(config)
+
+    def errors_of_docs() -> list[VolumeErrorKind]:
+        with managed_mount(config, resolved, _passphrase) as (seen, observations):
+            result = check_all_syncs(
+                seen,
+                resolved_endpoints=resolved,
+                mount_observations=observations,
+                platform="linux",
+            )
+        return result.volume_statuses[docs.slug].errors
+
+    assert errors_of_docs() == [VolumeErrorKind.IMAGE_NOT_ON_VOLUME]
+    detach_disk(storage_endpoint, PULLED_DRIVE)
+    assert errors_of_docs() == [VolumeErrorKind.IMAGE_NOT_FOUND]
 
 
 def _copy_to(folder: str, endpoint: SshEndpoint, image: str) -> _Host:
