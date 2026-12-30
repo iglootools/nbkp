@@ -6,6 +6,7 @@ from pathlib import Path
 
 from nbkp.disks.add import Addition, AdditionKind
 from nbkp.disks.output.check import describe_contents
+from nbkp.mountengine.engines import DriveEngineName
 
 
 def describe_refusal(addition: Addition) -> str:
@@ -19,10 +20,9 @@ def describe_refusal(addition: Addition) -> str:
         case AdditionKind.HOLDS_SYSTEM:
             return "the host runs from this disk"
         case AdditionKind.ALREADY_DESCRIBED:
-            volumes = ", ".join(addition.volumes)
             return (
-                f"it is the drive of {volumes} already. `nbkp disks detect --write`"
-                " adds what its config leaves out"
+                f"it is the drive of {', '.join(addition.volumes)} already"
+                f"{_add_the_rest(addition.engine)}"
             )
         case AdditionKind.NO_LASTING_NAME:
             return (
@@ -30,11 +30,7 @@ def describe_refusal(addition: Addition) -> str:
                 " of this one the next time"
             )
         case AdditionKind.SEVERAL:
-            return (
-                f"it holds several volumes: {held}. Add each to the config with its"
-                " `device-uuid`. `nbkp disks detect --write` then adds the rest."
-                " To erase the disk instead, use --new"
-            )
+            return f"it holds several volumes: {held}. {_add_each(addition.engine)}"
         case AdditionKind.NOT_RECOGNIZED:
             return (
                 f"nbkp does not know what it holds: {held}. A VeraCrypt volume looks"
@@ -43,6 +39,36 @@ def describe_refusal(addition: Addition) -> str:
             )
         case AdditionKind.NO_UUID:
             return f"it holds {held}, which has no UUID that the config can name it by"
+        case AdditionKind.NO_APFS_VOLUME:
+            return (
+                f"it holds {held}. On a Mac, nbkp only mounts the APFS volumes of a"
+                " drive. To back up to this one, give a volume its `path` and leave out"
+                " `mount`"
+            )
+        case AdditionKind.CREATED_ON_LINUX_ONLY:
+            return (
+                "nbkp only creates drives on Linux hosts. Erase it as APFS in Disk"
+                " Utility, then run this again without --new"
+            )
+
+
+def _add_the_rest(engine: DriveEngineName) -> str:
+    match engine:
+        case "udisks":
+            return ". `nbkp disks detect --write` adds what its config leaves out"
+        case "apfs":
+            return ""
+
+
+def _add_each(engine: DriveEngineName) -> str:
+    match engine:
+        case "udisks":
+            return (
+                "Add each to the config with its `device-uuid`. `nbkp disks detect"
+                " --write` then adds the rest. To erase the disk instead, use --new"
+            )
+        case "apfs":
+            return "Add each to the config with its `volume-uuid`"
 
 
 def addition_json(
@@ -73,7 +99,9 @@ def describe_next(
     written: bool,
 ) -> list[str]:
     """Return the lines that follow the volume: what it is, and what to do next."""
-    encrypted = addition.mount is not None and addition.mount.encryption is not None
+    encrypted = addition.mount is not None and bool(
+        addition.mount.unlock_passphrase_ids,
+    )
     notes = [
         _origin(name, addition),
         f"The passphrase to store for it is {name}." if encrypted else None,

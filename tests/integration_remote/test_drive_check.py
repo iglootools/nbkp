@@ -121,7 +121,11 @@ def test_the_disks_of_a_host_without_volumes_are_listed(
     config = Config(ssh_endpoints={storage_endpoint.slug: storage_endpoint})
     hosts = with_hosts_as_volumes(config, [storage_endpoint.slug])
 
-    [host] = attached_disks(hosts, resolve_all_endpoints(hosts))
+    [host] = attached_disks(
+        hosts,
+        {storage_endpoint.slug: "udisks"},
+        resolve_all_endpoints(hosts),
+    )
 
     assert host.problem is None
     # The drives of the tests are loop devices, and nobody plugs one in.

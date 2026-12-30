@@ -2328,7 +2328,8 @@ one `connect-timeout`.
 
 ### How nbkp names a drive
 
-`disks list` and `disks add` find out what a person would with these commands:
+On a Linux host, `disks list` and `disks add` find out what a person would with
+these commands:
 
 ```bash
 lsblk -o NAME,SIZE,TYPE,FSTYPE,UUID,LABEL,PARTLABEL,MODEL,MOUNTPOINT
@@ -2365,6 +2366,15 @@ udevadm info --query=symlink --name=/dev/sda   # the names of a disk
 
 - **Two SSH endpoints with the same disks are shown as one host,** as the names
   hold serial numbers.
+
+On a Mac they ask `diskutil list`:
+
+- **A disk has no lasting name there.** `/dev/disk5` goes to whichever is found
+  first, so it only says which disk to add, and the config gets the UUID of the
+  APFS volume.
+- **The volumes of a container are shown on its disk.** To macOS, an APFS
+  container is a disk of its own, such as `disk6`, on a partition of `disk5`.
+- **Attached disk images are left out,** as macOS keeps several of its own.
 
 ### The Page of the Backup Graph
 
@@ -2603,6 +2613,7 @@ takes too long:
 |---|---|
 | `sw_vers -productVersion` | Check that macOS is recent enough |
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
+| `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks list` and `disks add` |
 | `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
 | `pmset -g ps` | Tell whether the Mac is on battery, before compacting |

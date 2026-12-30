@@ -31,7 +31,7 @@ def list_cmd(
             "--host",
             help=(
                 "SSH endpoint of the host, or localhost. Repeat it for others."
-                " Default: every Linux host of the config"
+                " Default: this machine, and every host of the config"
             ),
             autocompletion=complete_hosts,
         ),
@@ -42,11 +42,11 @@ def list_cmd(
     network: NETWORK_OPTION = None,
 ) -> None:
     """
-    List the disks that are plugged into each Linux host, and what they hold.
+    List the disks that are plugged into each host, and what they hold.
 
     Each is shown by the name that `disks add` takes, with the volume of the config that
-    is on it. It needs no volume in the config, only the SSH endpoint. It changes
-    nothing, and needs no root.
+    is on it. It needs no volume in the config, only the SSH endpoint of another host.
+    It changes nothing, and needs no root.
 
     Exits with code 1 when no host could be read.
     """
@@ -62,7 +62,7 @@ def list_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    found = attached_disks(hosts, resolved, run=runtime.run)
+    found = attached_disks(hosts, chosen, resolved, run=runtime.run)
     match output:
         case OutputFormat.JSON:
             echo_json([host_disks_json(h, cfg) for h in found])
@@ -71,6 +71,6 @@ def list_cmd(
             for a_host in found:
                 console.print(format_host_disks(a_host, cfg), soft_wrap=True)
             if not found:
-                console.print("No Linux host in the config.")
+                console.print("No host in the config.")
     if found and all(h.problem is not None for h in found):
         raise typer.Exit(1)

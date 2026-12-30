@@ -43,7 +43,7 @@ class NotCheckedReason(StrEnum):
 
 @dataclass(frozen=True)
 class BlockDevice:
-    """A disk, a partition, or what is opened from one, as ``lsblk`` shows it."""
+    """A disk, a partition, or what is opened from one, as its host shows it."""
 
     name: str
     path: str
@@ -55,6 +55,8 @@ class BlockDevice:
     partition_uuid: str | None = None
     size: int | None = None
     """In bytes."""
+    encrypted: bool = False
+    """Whether it is an encrypted APFS volume. LUKS shows as a filesystem instead."""
     model: str | None = None
     """What a disk says it is. Only read to list the disks."""
     mountpoint: str | None = None

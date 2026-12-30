@@ -60,7 +60,7 @@ def _run(tmp_path: Path, run: FakeCommandRunner, *args: str) -> Result:
     (tmp_path / DISKS_FILE).write_text(_CONFIG)
     return runner.invoke(
         app,
-        ["disks", *args, "-c", str(tmp_path)],
+        ["disks", *args, "--host", "pi", "-c", str(tmp_path)],
         obj=fake_runtime(run=run, platform="darwin"),
     )
 
@@ -267,6 +267,19 @@ def test_refuses_a_name_that_cannot_be(tmp_path: Path, name: str, said: str) -> 
 
     assert result.exit_code == 2
     assert said in result.stderr
+
+
+def test_asks_for_the_host_when_there_are_several(tmp_path: Path) -> None:
+    (tmp_path / DISKS_FILE).write_text(_CONFIG)
+
+    result = runner.invoke(
+        app,
+        ["disks", "add", "archive", "--disk", "usb-sda", "-c", str(tmp_path)],
+        obj=fake_runtime(run=_host(_BLANK), platform="darwin"),
+    )
+
+    assert result.exit_code == 2
+    assert "localhost, pi" in strip_panel(result.stderr)
 
 
 def test_a_host_that_cannot_be_read_is_reported(tmp_path: Path) -> None:

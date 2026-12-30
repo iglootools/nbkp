@@ -71,6 +71,7 @@ def _disk(disk: AttachedDisk, config: Config) -> list[Text]:
 def _content(device: BlockDevice, config: Config) -> Text:
     says = [
         device.filesystem or "not recognized",
+        *(["encrypted"] if device.encrypted else []),
         *([f"label {device.label}"] if device.label is not None else []),
         *(
             [f"partition {device.partition_label}"]

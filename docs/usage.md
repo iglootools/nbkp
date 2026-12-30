@@ -1284,20 +1284,22 @@ that way for each new version of Ubuntu.
 
 ### Describe a drive that is plugged in
 
-nbkp reads what is plugged into each Linux host, so that you do not have to look
-for UUIDs and labels. It only takes the SSH endpoint of the host in
-`disks.yaml`:
+nbkp reads what is plugged into each host, so that you do not have to look for
+UUIDs and labels. This machine needs nothing in the config, and another host
+only its SSH endpoint in `disks.yaml`:
 
 ```bash
-nbkp disks list                                    # the disks, and what they hold
-nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
-nbkp disks add archive --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
+nbkp disks list              # the disks of every host, and what they hold
+nbkp disks list --host nas   # those of one host
+
+nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
+nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
 ```
 
 `disks add` prints the volume for you to check. With `--write`, it adds it to
 the config in a file of its own, `disks.d/archive.yaml`, and changes no other.
 To have it in `disks.yaml` instead, copy what it prints under `volumes` there.
-When there are several hosts, choose one with `--host`.
+Leave out `--host` when there is only one, this machine included.
 
 - **It describes the drive as it is:** its UUID, whether it is encrypted, its
   filesystem and its labels.
@@ -1308,9 +1310,21 @@ When there are several hosts, choose one with `--host`.
 - **It does not guess.** It says so when a disk holds several volumes, or
   something it does not know, such as a VeraCrypt volume.
 
-For a volume that is in the config already, `disks detect` reads what is left
-out there: the disk and the labels of a drive with a `device-uuid`, or the UUID
-of one that you described by its disk or its labels.
+A drive that is plugged into the Mac that runs nbkp is added by the name that
+`disks list` shows. That name can change the next time you plug it in, and the
+config has the UUID of the volume instead:
+
+```bash
+nbkp disks add ssd --host localhost --disk /dev/disk5 --write
+```
+
+- **It takes a drive with one APFS volume,** encrypted or not.
+- **It does not describe a drive to create.** Erase a new one as APFS in Disk
+  Utility first.
+
+For a volume of a Linux host that is in the config already, `disks detect` reads
+what is left out there: the disk and the labels of a drive with a `device-uuid`,
+or the UUID of one that you described by its disk or its labels.
 
 ```bash
 nbkp disks detect          # shows what it found

@@ -33,16 +33,14 @@ from nbkp.disks.output import (
     volume_status_detail,
     volume_status_json,
 )
+from nbkp.mountengine.engines import DriveEngineName
 from nbkp.policy import Severity
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.theme import dry_run_labeled
 
 complete_hosts = complete_names(
-    lambda config, runtime: hosts_to_list(
-        config,
-        local_is_linux=runtime.platform == "linux",
-    ),
+    lambda config, runtime: hosts_to_list(config, platform=runtime.platform),
 )
 """Completes the ``--host`` of the commands that list disks."""
 
@@ -53,12 +51,18 @@ def choose_hosts(
     output_format: OutputFormat,
     *,
     platform: str,
-) -> list[SshEndpointSlug]:
-    """Return *names*, or every host nbkp can list, or exit 2 for an unknown one."""
-    known = hosts_to_list(cfg, local_is_linux=platform == "linux")
+) -> dict[SshEndpointSlug, DriveEngineName]:
+    """
+    Return *names*, or every host nbkp can list, or exit 2 for an unknown one.
+
+    Each has the engine for its drives.
+    """
+    known = hosts_to_list(cfg, platform=platform)
     unknown = [name for name in names or [] if name not in known]
     require_known("host", unknown, known, output_format)
-    return [slug for name in names or [] for slug in known if slug == name] or known
+    return {
+        h: e for name in names or [] for h, e in known.items() if h == name
+    } or known
 
 
 def print_volume_statuses(

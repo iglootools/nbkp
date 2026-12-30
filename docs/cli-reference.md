@@ -393,11 +393,11 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 ### `nbkp disks list`
 
-List the disks that are plugged into each Linux host, and what they hold.
+List the disks that are plugged into each host, and what they hold.
 
 Each is shown by the name that `disks add` takes, with the volume of the config that
-is on it. It needs no volume in the config, only the SSH endpoint. It changes
-nothing, and needs no root.
+is on it. It needs no volume in the config, only the SSH endpoint of another host.
+It changes nothing, and needs no root.
 
 Exits with code 1 when no host could be read.
 
@@ -411,7 +411,7 @@ $ nbkp disks list [OPTIONS]
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of the config
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: this machine, and every host of the config
 * `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
@@ -440,10 +440,10 @@ $ nbkp disks add [OPTIONS] {name}
 **Options**:
 
 * `--disk <str>`: The disk, by a name that `disks list` shows  [required]
-* `--host <str>`: SSH endpoint of the host, or localhost. Default: the only one there is
+* `--host <str>`: SSH endpoint of the host, or localhost. Needed when there are several, this machine included
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
+* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new. Only for a Linux host
 * `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
 * `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
 * `--write`: Add the volume to the config, in a new file of disks.d/
