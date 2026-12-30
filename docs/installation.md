@@ -192,7 +192,9 @@ uv tool upgrade nbkp
 
 ## Shell Completion
 
-nbkp supports tab completion for Bash, Zsh, Fish, and PowerShell.
+nbkp supports tab completion for Bash, Zsh, Fish, and PowerShell. It completes
+the commands, the options, and the names your config defines: the values of
+`--sync`, `--volume`, `--host`, `--location` and `--exclude-location`.
 
 Install completion for the shell you run it from, which nbkp detects (run it
 from each shell you want completion in):

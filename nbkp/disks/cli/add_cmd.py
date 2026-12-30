@@ -31,7 +31,7 @@ from nbkp.disks.add import (
     write_volume,
 )
 from nbkp.disks.attached import attached_disks, with_hosts_as_volumes
-from nbkp.disks.cli.common import choose_hosts
+from nbkp.disks.cli.common import choose_hosts, complete_hosts
 from nbkp.disks.configfile import DisksFileError
 from nbkp.disks.output import (
     addition_json,
@@ -60,6 +60,7 @@ def add_cmd(
             help=(
                 "SSH endpoint of the host, or localhost. Default: the only one there is"
             ),
+            autocompletion=complete_hosts,
         ),
     ] = None,
     *,

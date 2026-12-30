@@ -51,8 +51,8 @@ $ nbkp run [OPTIONS]
 * `-p, --progress <none|overall|per-file|full>`: Progress mode: none, overall, per-file, or full
 * `--prune / --no-prune`: Prune old snapshots afterwards  [default: prune]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (all errors fatal), ignore-inactive (skip expected-inactive, default)
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -80,8 +80,8 @@ $ nbkp sh [OPTIONS]
 * `-o, --output-file <file>`: Write script to file (made executable)
 * `--relative-src`: Make source paths relative to script location (requires --output-file)
 * `--relative-dst`: Make destination paths relative to script location (requires --output-file)
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--portable / --no-portable`: Generate bash 3.2-compatible script  [default: portable]
 * `--platform <str>`: Target platform for snapshot timestamp format and for how a local volume&#x27;s filesystem type is read (e.g. &#x27;darwin&#x27;, &#x27;linux&#x27;). Defaults to the current OS.
@@ -412,8 +412,8 @@ $ nbkp disks list [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of the config
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
@@ -469,8 +469,8 @@ $ nbkp disks detect [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--write`: Add them to the config file of each volume. The rest stays as it is
 * `--help`: Show this message and exit.
@@ -499,8 +499,8 @@ $ nbkp disks create-script [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--destroy-data VOLUME`: Let the script erase the disk of this volume, even when it holds something. Repeat it for others
 * `--copy`: Copy the script to its host over SSH, and print the command that runs it there
@@ -525,8 +525,8 @@ $ nbkp disks check [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
@@ -549,8 +549,8 @@ $ nbkp disks check-script [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--copy`: Copy the script to its host over SSH, and print the command that runs it there
 * `--clipboard`: Copy the script to the clipboard of this machine, for one host
@@ -579,8 +579,8 @@ $ nbkp disks fix-script [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--copy`: Copy the script to its host over SSH, and print the command that runs it there
 * `--clipboard`: Copy the script to the clipboard of this machine, for one host
@@ -603,8 +603,8 @@ $ nbkp disks mount [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `-n, --dry-run`: Report what would be unlocked and mounted without changing anything (no passphrase retrieval, no udisksctl unlock/mount).
 * `--help`: Show this message and exit.
@@ -626,8 +626,8 @@ $ nbkp disks umount [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `-n, --dry-run`: Report what would be unmounted and locked without changing anything (no udisksctl unmount/lock).
 * `--help`: Show this message and exit.
@@ -647,8 +647,8 @@ $ nbkp disks status [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
@@ -818,8 +818,8 @@ $ nbkp preflight check [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -842,8 +842,8 @@ $ nbkp preflight troubleshoot [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: Which sync problems make the command exit non-zero: ignore-none (any), ignore-inactive (all but expected-inactive, default). Problems on SSH endpoints or volumes no sync uses are shown but never fatal
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -890,8 +890,8 @@ $ nbkp snapshots create [OPTIONS]
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--prune / --no-prune`: Prune old snapshots afterwards  [default: prune]
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -916,8 +916,8 @@ $ nbkp snapshots prune [OPTIONS]
 * `-n, --dry-run`: Perform a dry run
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -939,8 +939,8 @@ $ nbkp snapshots show [OPTIONS]
 * `-s, --sync <list[str]>`: Sync name(s) to include
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-S, --strictness <ignore-none|ignore-inactive>`: How to handle preflight errors: ignore-none (inactive syncs fail), ignore-inactive (skip expected-inactive, default)
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
@@ -987,8 +987,8 @@ $ nbkp syncs init [OPTIONS]
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations
+* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--apply`: Create what is missing, not only show it
