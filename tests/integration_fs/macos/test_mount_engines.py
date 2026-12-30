@@ -23,6 +23,7 @@ import pytest
 from pydantic import SecretStr
 
 from nbkp.config import (
+    LOCAL_HOST_SLUG,
     ApfsMountConfig,
     Config,
     CredentialId,
@@ -31,6 +32,7 @@ from nbkp.config import (
     VeraCryptMountConfig,
     VolumeSlug,
 )
+from nbkp.disks.attached import attached_disks, hosts_to_list, with_hosts_as_volumes
 from nbkp.disks.check import check_drives
 from nbkp.disks.compacting import compact_images, find_compact_targets
 from nbkp.disks.mounting import mount_volumes, umount_volumes
@@ -828,3 +830,22 @@ def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> 
         assert _state(volume.status()) == (True, False, False)
     finally:
         _close(image)
+
+
+def test_the_disks_of_this_mac_are_listed_without_its_images(tmp_path: Path) -> None:
+    image = _sparse_bundle(tmp_path, "nbkp-test-list", encrypted=False)
+    engines = hosts_to_list(Config(), platform=sys.platform)
+    hosts = with_hosts_as_volumes(Config(), engines)
+    try:
+        _run("diskutil", "image", "attach", "--noMount", str(image))
+        attached = _attached_disks(image)
+
+        [host] = attached_disks(hosts, engines, {})
+    finally:
+        _eject(image)
+
+    assert host.names == (LOCAL_HOST_SLUG,)
+    assert host.problem is None
+    assert any(disk.holds_system for disk in host.disks)
+    assert attached
+    assert {disk.device.path for disk in host.disks}.isdisjoint(attached)

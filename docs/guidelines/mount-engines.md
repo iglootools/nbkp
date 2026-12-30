@@ -85,6 +85,7 @@ engine. The main ones:
 |---|---|
 | Unlocking, mounting, unmounting, locking and reading the state | a `MountEngine`, in the engine's package in `nbkp/mountengine/` |
 | Which package serves which name, and how to probe its tools | `nbkp/mountengine/engines.py` |
+| Listing the drives of a host, for an engine that mounts drives | a `drive.py` in its package, and `nbkp/mountengine/engines.py` |
 | Its line in `config show` | `nbkp/config/output.py` |
 | The tools a host must have | `nbkp/preflight/status/ssh.py` |
 | How to fix what preflight found | `nbkp/preflight/output/remediation/` |

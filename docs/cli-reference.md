@@ -379,7 +379,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `list`: List the disks that are plugged into each...
+* `status`: Show the volumes of the config, then the...
 * `add`: Describe a disk that is plugged in as a...
 * `detect`: Read from each drive what the config...
 * `create-script`: Write a script that partitions, encrypts...
@@ -388,31 +388,32 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `fix-script`: Write a script that gives the drives the...
 * `mount`: Unlock and mount volumes.
 * `umount`: Umount and lock volumes.
-* `status`: Show mount status for volumes with mount...
 * `compact`: Compact disk images, to free the space of...
 
-### `nbkp disks list`
+### `nbkp disks status`
 
-List the disks that are plugged into each Linux host, and what they hold.
+Show the volumes of the config, then the disks that are not in it.
 
-Each is shown by the name that `disks add` takes, with the volume of the config that
-is on it. It needs no volume in the config, only the SSH endpoint. It changes
-nothing, and needs no root.
+Each volume is shown with whether its drive or disk image is there, unlocked and
+mounted. The disks that are plugged into each host and that no volume uses follow,
+by the name that `disks add` takes. With --volume, only the volumes are shown.
 
-Exits with code 1 when no host could be read.
+It changes nothing, and needs no root. A host without volumes only needs its SSH
+endpoint in the config.
 
 **Usage**:
 
 ```console
-$ nbkp disks list [OPTIONS]
+$ nbkp disks status [OPTIONS]
 ```
 
 **Options**:
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: every Linux host of the config
+* `-v, --volume <list[str]>`: Volume name(s) to include
 * `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
+* `--host <list[str]>`: SSH endpoint of the host, or localhost. Repeat it for others. Default: this machine, and every host of the config
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
@@ -439,11 +440,11 @@ $ nbkp disks add [OPTIONS] {name}
 
 **Options**:
 
-* `--disk <str>`: The disk, by a name that `disks list` shows  [required]
-* `--host <str>`: SSH endpoint of the host, or localhost. Default: the only one there is
+* `--disk <str>`: The disk, by a name that `disks status` shows  [required]
+* `--host <str>`: SSH endpoint of the host, or localhost. Needed when there are several, this machine included
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
+* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new. Only for a Linux host
 * `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
 * `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
 * `--write`: Add the volume to the config, in a new file of disks.d/
@@ -630,26 +631,6 @@ $ nbkp disks umount [OPTIONS]
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `-n, --dry-run`: Report what would be unmounted and locked without changing anything (no udisksctl unmount/lock).
-* `--help`: Show this message and exit.
-
-### `nbkp disks status`
-
-Show mount status for volumes with mount config.
-
-**Usage**:
-
-```console
-$ nbkp disks status [OPTIONS]
-```
-
-**Options**:
-
-* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-o, --output <human|json>`: Output format  [default: human]
-* `-v, --volume <list[str]>`: Volume name(s) to include
-* `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
-* `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
-* `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--help`: Show this message and exit.
 
 ### `nbkp disks compact`

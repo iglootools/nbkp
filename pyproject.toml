@@ -401,6 +401,7 @@ layers = [
   "macos_images",
   "macos",
   "engine",
+  "attached",
   "comparison",
   "observation",
   "readings",

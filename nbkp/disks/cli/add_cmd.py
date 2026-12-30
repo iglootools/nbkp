@@ -15,11 +15,13 @@ from nbkp.cliwiring.config import (
 )
 from nbkp.cliwiring.options import CONFIG_OPTION, OUTPUT_OPTION
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
-from nbkp.cliwiring.runtime import runtime_of
+from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import (
     DISKS_FILE,
     FRAGMENT_DIRS,
     SLUG_RULE,
+    Config,
+    SshEndpointSlug,
     SyncsFile,
     VolumeSlug,
 )
@@ -39,6 +41,8 @@ from nbkp.disks.output import (
     describe_problem,
     describe_refusal,
 )
+from nbkp.mountengine.attached import AttachedDisk
+from nbkp.mountengine.engines import DriveEngineName
 
 type Filesystem = Literal["btrfs", "ext4", "xfs", "exfat"]
 """What a new drive can be formatted with."""
@@ -51,14 +55,15 @@ def add_cmd(
     name: Annotated[str, typer.Argument(help="What to call the volume")],
     disk: Annotated[
         str,
-        typer.Option("--disk", help="The disk, by a name that `disks list` shows"),
+        typer.Option("--disk", help="The disk, by a name that `disks status` shows"),
     ],
     host: Annotated[
         str | None,
         typer.Option(
             "--host",
             help=(
-                "SSH endpoint of the host, or localhost. Default: the only one there is"
+                "SSH endpoint of the host, or localhost. Needed when there are several,"
+                " this machine included"
             ),
             autocompletion=complete_hosts,
         ),
@@ -72,7 +77,8 @@ def add_cmd(
             "--new",
             help=(
                 "Describe the drive that `disks create-script` is to make of the disk,"
-                " and not what the disk holds. A blank one is always new"
+                " and not what the disk holds. A blank one is always new. Only for a"
+                " Linux host"
             ),
         ),
     ] = False,
@@ -122,29 +128,19 @@ def add_cmd(
     if len(chosen) != 1:
         message = f"choose one of {', '.join(chosen) or 'no host'} with --host"
         raise typer.BadParameter(message)
-    hosts = with_hosts_as_volumes(cfg, chosen)
-    resolved = resolve_endpoints(
-        hosts,
-        None,
-        None,
-        None,
-        output,
-        ssh_config_path=runtime.ssh_config_path(),
-    )
-    [found] = attached_disks(hosts, resolved, run=runtime.run)
-    if found.problem is not None:
-        _fail("not-read", describe_problem(found.problem), output)
+    [(host_name, engine)] = chosen.items()
     addition = describe_disk(
         slug,
         disk,
-        found.disks,
+        _read_disks_or_exit(runtime, cfg, chosen, output),
         cfg,
+        engine=engine,
         new=NewDrive(filesystem, encrypted=encryption),
         erase=new,
         new_uuid=lambda: str(uuid4()),
     )
     entry = (
-        volume_entry(chosen[0], addition.mount) if addition.mount is not None else None
+        volume_entry(host_name, addition.mount) if addition.mount is not None else None
     )
     path = volume_path(runtime.find_config_dir(config), slug)
     written = write and entry is not None
@@ -161,6 +157,28 @@ def add_cmd(
             typer.echo(f"Error: {disk}: {describe_refusal(addition)}.", err=True)
     if entry is None:
         raise typer.Exit(1)
+
+
+def _read_disks_or_exit(
+    runtime: Runtime,
+    cfg: Config,
+    host: Mapping[SshEndpointSlug, DriveEngineName],
+    output: OutputFormat,
+) -> tuple[AttachedDisk, ...]:
+    """Return the disks of the only *host*."""
+    hosts = with_hosts_as_volumes(cfg, host)
+    resolved = resolve_endpoints(
+        hosts,
+        None,
+        None,
+        None,
+        output,
+        ssh_config_path=runtime.ssh_config_path(),
+    )
+    [found] = attached_disks(hosts, host, resolved, run=runtime.run)
+    if found.problem is not None:
+        _fail("not-read", describe_problem(found.problem), output)
+    return found.disks
 
 
 def _parse_free_name(name: str, taken: Mapping[VolumeSlug, Path]) -> VolumeSlug:

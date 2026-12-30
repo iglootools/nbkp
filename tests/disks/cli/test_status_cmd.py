@@ -14,8 +14,12 @@ from nbkp.config import (
     RemoteVolume,
     SshEndpoint,
     UdisksMountConfig,
+    VolumeSlug,
 )
 from nbkp.config.testkit import write_config
+from nbkp.disks.attached import hosts_still_to_read, hosts_to_list
+from nbkp.disks.status import VolumeStatus, VolumeStatusKind
+from nbkp.remote.resolution import resolve_all_endpoints
 from tests.fakes import FakeCommandRunner, completed, fake_runtime
 from tests.fixtures.cli import runner
 from tests.fixtures.disks import UUID, encrypted_volume
@@ -44,6 +48,7 @@ def _host() -> FakeCommandRunner:
     """``encrypted-drive`` unlocked but not mounted; ``plain-drive`` mounted."""
     return (
         FakeCommandRunner()
+        .on("lsblk", "--json", returns=completed(stdout='{"blockdevices": []}'))
         .on("lsblk", returns=completed(stdout=f"sdb part\nluks-{UUID} crypt\n"))
         .on("findmnt", "--source", f"/dev/mapper/luks-{UUID}", returns=completed(1))
         .on(
@@ -77,7 +82,7 @@ class TestVolumesStatusCommand:
         )
 
         assert exit_code == 0
-        data = json.loads(output)
+        data = json.loads(output)["volumes"]
         assert len(data) == 3
         assert data[0]["volume"] == "encrypted-drive"
         assert data[0]["device_present"] is True
@@ -109,7 +114,7 @@ class TestVolumesStatusCommand:
         )
 
         assert exit_code == 0
-        [entry] = json.loads(output)
+        [entry] = json.loads(output)["volumes"]
         assert entry == {
             "volume": "plain-drive",
             "status": "unreachable",
@@ -136,7 +141,7 @@ class TestVolumesStatusCommand:
         )
 
         assert exit_code == 0
-        [entry] = json.loads(output)
+        [entry] = json.loads(output)["volumes"]
         assert (entry["status"], entry["missing_tool"]) == (
             "tool-not-installed",
             "test",
@@ -155,7 +160,7 @@ class TestVolumesStatusCommand:
         )
 
         assert exit_code == 0
-        data = json.loads(output)
+        data = json.loads(output)["volumes"]
         assert [entry["volume"] for entry in data] == ["encrypted-drive"]
         assert not any(_PLAIN_UUID in " ".join(cmd) for cmd in run.commands)
 
@@ -165,7 +170,7 @@ class TestVolumesStatusCommand:
         exit_code, output = _status(write_config(tmp_path, config), "-o", "json")
 
         assert exit_code == 0
-        data = json.loads(output)
+        data = json.loads(output)["volumes"]
         assert [(e["volume"], e["status"]) for e in data] == [("plain", "not-managed")]
 
     def test_location_excluded_volume_not_probed(self, tmp_path: Path) -> None:
@@ -190,11 +195,76 @@ class TestVolumesStatusCommand:
         exit_code, output = _status(config_path, "-o", "json", "-L", "home", run=run)
 
         assert exit_code == 0
-        assert run.calls == []
-        data = json.loads(output)
+        # The disks of this machine are read, and nothing on the host.
+        assert all(call.endpoint is None for call in run.calls)
+        data = json.loads(output)["volumes"]
         assert len(data) == 1
         assert (data[0]["volume"], data[0]["status"]) == (
             "nas-drive",
             "location-excluded",
         )
         assert data[0]["mounted"] is None
+
+    def test_named_volumes_are_shown_alone(self, tmp_path: Path) -> None:
+        run = _host()
+
+        _, output = _status(
+            write_config(tmp_path, _mount_config_for_status()),
+            *("-o", "json", "--volume", "plain-drive"),
+            run=run,
+        )
+
+        assert json.loads(output)["hosts"] == []
+        assert not any(cmd[:2] == ["lsblk", "--json"] for cmd in run.commands)
+
+    def test_a_host_leaves_out_the_volumes_of_the_others(self, tmp_path: Path) -> None:
+        config_path = write_config(tmp_path, _config_with_a_nas("nas-lan"))
+
+        _, output = _status(config_path, "-o", "json", "--host", "nas-lan")
+
+        answer = json.loads(output)
+        assert [entry["volume"] for entry in answer["volumes"]] == ["nas-drive"]
+        assert [host["hosts"] for host in answer["hosts"]] == [["nas-lan"]]
+
+
+def _config_with_a_nas(*endpoints: str) -> Config:
+    """Return a config whose drive is on a host that *endpoints* lead to."""
+    return Config(
+        ssh_endpoints={
+            name: SshEndpoint(slug=name, host=f"{name}.example.com")
+            for name in endpoints
+        },
+        volumes={
+            "home": LocalVolume(slug="home", path="/home/user"),
+            "nas-drive": RemoteVolume(
+                slug="nas-drive",
+                ssh_endpoint=endpoints[0],
+                ssh_endpoints=list(endpoints),
+                mount=UdisksMountConfig(device_uuid=_PLAIN_UUID),
+            ),
+        },
+    )
+
+
+class TestHostsStillToRead:
+    @staticmethod
+    def _left(kind: VolumeStatusKind, *asked: str) -> list[str]:
+        config = _config_with_a_nas("nas-lan", "nas-wan")
+        engines = hosts_to_list(config, platform="linux")
+        return [
+            *hosts_still_to_read(
+                {h: e for h, e in engines.items() if not asked or h in asked},
+                config,
+                resolve_all_endpoints(config),
+                [VolumeStatus(VolumeSlug("nas-drive"), kind)],
+            ),
+        ]
+
+    def test_another_endpoint_of_the_same_host_is_left_out(self) -> None:
+        assert self._left(VolumeStatusKind.PROBED) == ["localhost", "nas-lan"]
+
+    def test_a_host_that_was_away_is_not_tried_again(self) -> None:
+        assert self._left(VolumeStatusKind.UNREACHABLE) == ["localhost"]
+
+    def test_an_endpoint_that_was_asked_for_is_read(self) -> None:
+        assert self._left(VolumeStatusKind.PROBED, "nas-wan") == ["nas-wan"]

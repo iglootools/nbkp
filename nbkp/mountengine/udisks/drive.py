@@ -7,7 +7,7 @@ drive, is reported as not checked, never as right.
 """
 
 import json
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,6 +20,7 @@ from nbkp.config import (
     is_full_uuid,
     is_partition_uuid,
 )
+from nbkp.mountengine.attached import AttachedDisk, Lineage, recognized
 from nbkp.mountengine.comparison import (
     BlockDevice,
     CheckOutcome,
@@ -88,50 +89,6 @@ class DiskState:
     """Whether creating the drive was stopped halfway. It then has its UUID already."""
 
 
-type Lineage = tuple[BlockDevice, ...]
-"""A device, after those that hold it: the disk is first."""
-
-
-@dataclass(frozen=True)
-class AttachedDisk:
-    """A disk that is plugged into a host, with what it holds."""
-
-    links: tuple[str, ...]
-    """Its lasting names, the one to prefer first."""
-    devices: tuple[Lineage, ...]
-    """The disk itself, then all that is on it."""
-
-    @property
-    def device(self) -> BlockDevice:
-        """Return the disk itself."""
-        return self.devices[0][0]
-
-    @property
-    def contents(self) -> tuple[BlockDevice, ...]:
-        """Return what it holds that is recognized, and its partitions."""
-        return _contents(d[-1] for d in self.devices)
-
-    @property
-    def volumes(self) -> tuple[BlockDevice, ...]:
-        """Return the encrypted volumes, and the filesystems outside of them."""
-        return tuple(
-            d[-1]
-            for d in self.devices
-            if d[-1].filesystem is not None
-            and (d[-1].filesystem == LUKS or _is_plain(d))
-            and not _is_efi(d[-1])
-        )
-
-    @property
-    def holds_system(self) -> bool:
-        """Return whether the host runs from it."""
-        return any(
-            d[-1].mountpoint is not None
-            and (d[-1].mountpoint == "/" or d[-1].mountpoint.startswith("/boot"))
-            for d in self.devices
-        )
-
-
 @dataclass(frozen=True)
 class DriveDescription:
     """What a drive says of itself, as the config has it."""
@@ -171,7 +128,7 @@ def check_drive(
     return (
         FieldCheck(
             *_uuid_of(mount),
-            contents=_contents(on_disk),
+            contents=recognized(on_disk),
         ),
     )
 
@@ -192,7 +149,7 @@ def _check_image(
         d for d in in_image if (_is_holder(d[-1], mount) if named else len(d) == 1)
     ]
     if not holders:
-        contents = _contents(d[-1] for d in in_image)
+        contents = recognized(d[-1] for d in in_image)
         return (attached, FieldCheck(*_uuid_of(mount), contents=contents))
     # Of a copy of the image, or of the drive that it is a copy of.
     others = [d for d in devices if d[0].path not in loops and _is_holder(d[-1], mount)]
@@ -229,7 +186,7 @@ def find_drive(
         attached=bool(on_disk or found),
         # The devices of one filesystem, such as a btrfs one, count once.
         devices=tuple({d[-1].uuid: d[-1] for d in found}.values()),
-        contents=_contents(d[-1] for d in on_disk),
+        contents=recognized(d[-1] for d in on_disk),
     )
 
 
@@ -251,7 +208,7 @@ def read_disk(
     return DiskState(
         exists=any(_is_holder(d[-1], mount) for d in devices),
         attached=bool(on_disk),
-        contents=_contents(d[-1] for d in on_disk),
+        contents=recognized(d[-1] for d in on_disk),
         unfinished=any(d[-1].partition_label == UNFINISHED for d in on_disk),
     )
 
@@ -281,6 +238,17 @@ def list_disks(
         # Compressed memory is a disk without a size, or used as swap.
         if disk.size != 0 and not disk.name.startswith("zram")
     ]
+
+
+def volumes_on(disk: AttachedDisk) -> tuple[BlockDevice, ...]:
+    """Return the encrypted volumes of *disk*, and the filesystems outside of them."""
+    return tuple(
+        d[-1]
+        for d in disk.devices
+        if d[-1].filesystem is not None
+        and (d[-1].filesystem == LUKS or _is_plain(d))
+        and not _is_efi(d[-1])
+    )
 
 
 def describe_drive(
@@ -415,10 +383,6 @@ def _has_labels(lineage: Lineage, drive: DriveConfig) -> bool:
     ]
     given = [(expected, label) for expected, label in pairs if expected is not None]
     return bool(given) and all(expected == label for expected, label in given)
-
-
-def _contents(devices: Iterable[BlockDevice]) -> tuple[BlockDevice, ...]:
-    return tuple(d for d in devices if d.filesystem is not None or d.type == "part")
 
 
 def _read_drives(

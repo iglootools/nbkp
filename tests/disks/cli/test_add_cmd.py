@@ -1,4 +1,4 @@
-"""Tests for `disks list` and `disks add`: from a disk to a volume of the config."""
+"""Tests for `disks add`, and the disks `disks status` shows: from one to a volume."""
 
 import json
 from pathlib import Path
@@ -60,7 +60,7 @@ def _run(tmp_path: Path, run: FakeCommandRunner, *args: str) -> Result:
     (tmp_path / DISKS_FILE).write_text(_CONFIG)
     return runner.invoke(
         app,
-        ["disks", *args, "-c", str(tmp_path)],
+        ["disks", *args, "--host", "pi", "-c", str(tmp_path)],
         obj=fake_runtime(run=run, platform="darwin"),
     )
 
@@ -75,7 +75,14 @@ _LUKS_DISK = device(
 _BLANK = device("/dev/sda", "disk", size=1)
 
 
-def test_lists_each_disk_with_what_it_holds_and_its_volume(tmp_path: Path) -> None:
+def _unused(result: Result) -> list[str]:
+    """Return the lines on the disks that no volume uses."""
+    lines = result.stdout.splitlines()
+    title = "Disks that no volume of the config uses:"
+    return lines[lines.index(title) + 1 :] if title in lines else []
+
+
+def test_shows_each_disk_that_no_volume_uses_and_what_it_holds(tmp_path: Path) -> None:
     system = device("/dev/sdc1", "part", fstype="ext4", mountpoint="/")
     run = _host(
         _LUKS_DISK,
@@ -84,19 +91,55 @@ def test_lists_each_disk_with_what_it_holds_and_its_volume(tmp_path: Path) -> No
         device("/dev/loop0", "loop", size=5),
     )
 
-    result = _run(tmp_path, run, "list")
+    result = _run(tmp_path, run, "status")
 
     assert result.exit_code == 0, result.output
-    assert result.stdout.splitlines() == [
+    assert _unused(result) == [
         "pi",
         "  usb-sda (/dev/sda, 8 TB)",
         "    /dev/sda1: vfat, label EFI, partition EFI System",
         "    /dev/sda2: crypto_LUKS, label a-luks, partition a-part",
-        "  usb-sdb (/dev/sdb, 500 B)",
-        "    /dev/sdb: ext4, label b → drawer",
         "  usb-sdc (/dev/sdc, 32 GB)",
         "    the system of this host",
     ]
+
+
+def test_shows_a_disk_that_holds_more_than_the_volumes_of_the_config(
+    tmp_path: Path,
+) -> None:
+    used = device("/dev/sda1", "part", fstype="ext4", uuid=PLAIN)
+    more = device("/dev/sda2", "part", fstype="ext4", uuid=VERACRYPT)
+
+    result = _run(
+        tmp_path,
+        _host(device("/dev/sda", "disk", used, more, size=1)),
+        "status",
+    )
+
+    assert _unused(result) == [
+        "pi",
+        "  usb-sda (/dev/sda, 1 B)",
+        "    /dev/sda1: ext4 → drawer",
+        "    /dev/sda2: ext4",
+    ]
+
+
+def test_says_so_when_every_disk_has_a_volume(tmp_path: Path) -> None:
+    run = _host(device("/dev/sdb", "disk", fstype="ext4", uuid=PLAIN))
+
+    assert _unused(_run(tmp_path, run, "status")) == ["pi", "  none"]
+
+
+def test_json_has_every_disk_also_those_in_use(tmp_path: Path) -> None:
+    run = _host(device("/dev/sdb", "disk", fstype="ext4", uuid=PLAIN))
+
+    result = _run(tmp_path, run, "status", "-o", "json")
+
+    answer = json.loads(result.stdout)
+    assert [entry["volume"] for entry in answer["volumes"]] == ["drawer"]
+    [host] = answer["hosts"]
+    [disk] = host["disks"]
+    assert disk["contents"][0]["volumes"] == ["drawer"]
 
 
 def test_an_existing_drive_is_described_as_it_is(tmp_path: Path) -> None:
@@ -269,12 +312,27 @@ def test_refuses_a_name_that_cannot_be(tmp_path: Path, name: str, said: str) -> 
     assert said in result.stderr
 
 
+def test_asks_for_the_host_when_there_are_several(tmp_path: Path) -> None:
+    (tmp_path / DISKS_FILE).write_text(_CONFIG)
+
+    result = runner.invoke(
+        app,
+        ["disks", "add", "archive", "--disk", "usb-sda", "-c", str(tmp_path)],
+        obj=fake_runtime(run=_host(_BLANK), platform="darwin"),
+    )
+
+    assert result.exit_code == 2
+    assert "localhost, pi" in strip_panel(result.stderr)
+
+
 def test_a_host_that_cannot_be_read_is_reported(tmp_path: Path) -> None:
     run = FakeCommandRunner().on("lsblk", returns=completed(1, stderr="no"))
 
-    listed = _run(tmp_path, run, "list")
+    shown = _run(tmp_path, run, "status")
     added = _run(tmp_path, run, "add", "archive", "--disk", "usb-sda")
 
-    assert (listed.exit_code, added.exit_code) == (1, 1)
-    assert "could not be read" in listed.stdout
+    assert (shown.exit_code, added.exit_code) == (0, 1)
+    assert _unused(shown) == []
+    _, unread = shown.stdout.split("Hosts whose disks could not be read:\n")
+    assert unread.startswith("✗ pi (")
     assert "could not be read" in added.stderr

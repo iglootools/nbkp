@@ -36,12 +36,12 @@ class TestCompleteNames:
     @pytest.mark.parametrize(
         ("command", "names"),
         [
-            ("disks list --location", ["home", "travel"]),
-            ("disks list -l", ["home", "travel"]),
+            ("disks status --location", ["home", "travel"]),
+            ("disks status -l", ["home", "travel"]),
             ("run --exclude-location", ["home", "travel"]),
             ("run --sync", ["backup"]),
             ("disks status --volume", ["local-data", "nas"]),
-            ("disks list --host", ["localhost", "nas-home", "nas-travel"]),
+            ("disks status --host", ["localhost", "nas-home", "nas-travel"]),
             ("disks add usb --host", ["localhost", "nas-home", "nas-travel"]),
             ("hosts setup --host", ["localhost", "nas-home", "nas-travel"]),
         ],

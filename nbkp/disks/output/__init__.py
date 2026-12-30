@@ -5,7 +5,11 @@ from nbkp.disks.output.add import (
     describe_next,
     describe_refusal,
 )
-from nbkp.disks.output.attached import format_host_disks, host_disks_json
+from nbkp.disks.output.attached import (
+    format_unread_host,
+    format_unused_disks,
+    host_disks_json,
+)
 from nbkp.disks.output.check import (
     describe_problem,
     drive_check_json,
@@ -61,9 +65,10 @@ __all__ = [
     "format_drive_check",
     "format_field_check",
     "format_fix",
-    "format_host_disks",
     "format_plan_line",
     "format_planned_compaction",
+    "format_unread_host",
+    "format_unused_disks",
     "format_update",
     "format_volume_status_label",
     "host_disks_json",
