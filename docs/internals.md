@@ -741,8 +741,8 @@ volumes before they start, and umount in a `finally` block, so even on failure.
 - **A remote volume excluded by `--exclude-location`** (see
   [Endpoint Filtering](#endpoint-filtering)) is left out of mount, umount and
   their dry runs. `disks status` lists it as excluded without probing it.
-- **With `-o json`,** each `disks status` and `disks mount` entry names the
-  volume by slug and says in `status` whether it was probed: `probed`,
+- **With `-o json`,** each volume of `disks status` and each `disks mount` entry
+  names the volume by slug and says in `status` whether it was probed: `probed`,
   `unreachable` (with its `error`), `tool-not-installed` (with its
   `missing_tool`), `not-managed` or `location-excluded`.
 
@@ -2328,8 +2328,8 @@ one `connect-timeout`.
 
 ### How nbkp names a drive
 
-On a Linux host, `disks list` and `disks add` find out what a person would with
-these commands:
+On a Linux host, `disks status` and `disks add` find out what a person would
+with these commands:
 
 ```bash
 lsblk -o NAME,SIZE,TYPE,FSTYPE,UUID,LABEL,PARTLABEL,MODEL,MOUNTPOINT
@@ -2363,6 +2363,10 @@ udevadm info --query=symlink --name=/dev/sda   # the names of a disk
 
 - **The small `EFI` partition** that macOS adds to a disk is not taken for a
   volume.
+
+- **`disks status` does not call a host twice.** One that a volume was just
+  found unreachable on is not asked for its disks, and neither are the other
+  `ssh-endpoints` of a volume.
 
 - **Two SSH endpoints with the same disks are shown as one host,** as the names
   hold serial numbers.
@@ -2445,10 +2449,10 @@ does on their system.
 | `udisksctl status` | Check the udisks daemon is reachable |
 | `lsblk -rno NAME,TYPE <dev>` | Discover the unlocked cleartext device (LUKS unlocked check) |
 | `lsblk -lno NAME,TYPE,MOUNTPOINT <dev>` | The same for a container that holds LVM, with its active logical volumes and what is mounted |
-| `lsblk --json --output NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,PARTLABEL,PARTUUID` | What each drive holds, for `disks check`, `disks detect` and `disks create-script`. Also `MODEL,MOUNTPOINT`, for `disks list` and `disks add` |
+| `lsblk --json --output NAME,PATH,TYPE,SIZE,FSTYPE,UUID,LABEL,PARTLABEL,PARTUUID` | What each drive holds, for `disks check`, `disks detect` and `disks create-script`. Also `MODEL,MOUNTPOINT`, for `disks status` and `disks add` |
 | `cat /sys/block/loop*/loop/backing_file` | Which loop device a disk image is attached to, for `disks check` |
 | `readlink -m <disk>` | The device that the `disk` of a drive's description is, for `disks check` |
-| `udevadm info --query=symlink --name=<dev>` | The lasting links to a disk: that of the drive when it is not the expected one, for `disks check`, and those of each disk, for `disks list`, `disks add` and `disks detect` |
+| `udevadm info --query=symlink --name=<dev>` | The lasting links to a disk: that of the drive when it is not the expected one, for `disks check`, and those of each disk, for `disks status`, `disks add` and `disks detect` |
 | `findmnt --source <dev> -n --nofsroot -o SOURCE,TARGET` | Check if a device is mounted, and discover its mountpoint and the device node the kernel mounted |
 | `findmnt -t btrfs --list --json --nofsroot -o UUID,SOURCE,TARGET` | The same for an unencrypted volume the query above did not find, which may be a btrfs filesystem on several devices |
 | `findmnt --fstab --target <path> -n -P -o SOURCE,TARGET` | fstab entry for a declared mountpoint, and the device it names |
@@ -2613,7 +2617,7 @@ takes too long:
 |---|---|
 | `sw_vers -productVersion` | Check that macOS is recent enough |
 | `diskutil info -plist <volume-uuid>` | Read the state of an APFS volume |
-| `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks list` and `disks add` |
+| `diskutil list -plist`, `diskutil list -plist physical`, then `diskutil info -plist <device>` | The disks of the Mac and what they hold, for `disks status` and `disks add` |
 | `test -e <image>`, then `hdiutil info -plist` | Read the state of a disk image, without opening it |
 | `diskutil apfs unlockVolume <volume-uuid> -stdinpassphrase -nomount` | Unlock an APFS volume (passphrase on stdin) |
 | `pmset -g ps` | Tell whether the Mac is on battery, before compacting |

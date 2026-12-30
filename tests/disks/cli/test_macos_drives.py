@@ -1,4 +1,4 @@
-"""Tests for `disks list` and `disks add` on the drives of a Mac."""
+"""Tests for `disks status` and `disks add` on the drives of a Mac."""
 
 import json
 from pathlib import Path
@@ -82,7 +82,8 @@ def _mac(
     )
     for name, said in info.items():
         commands.on("diskutil", "info", "-plist", name, returns=plist(said))
-    return FakeMac(commands.on("diskutil", "info", returns=plist({})))
+    gone = {"Error": True, "ErrorMessage": "Could not find disk"}
+    return FakeMac(commands.on("diskutil", "info", returns=plist(gone)))
 
 
 def _run(tmp_path: Path, mac: FakeMac, *args: str) -> Result:
@@ -105,7 +106,7 @@ def _run(tmp_path: Path, mac: FakeMac, *args: str) -> Result:
     )
 
 
-def test_lists_the_disks_of_a_mac_with_their_volumes(tmp_path: Path) -> None:
+def test_shows_the_disks_of_a_mac_that_no_volume_uses(tmp_path: Path) -> None:
     mac = _mac(
         (
             _SYSTEM[0],
@@ -115,22 +116,23 @@ def test_lists_the_disks_of_a_mac_with_their_volumes(tmp_path: Path) -> None:
                 _part("disk4s2"),
             ),
         ),
-        (_SYSTEM[1], _container("disk5", "disk4s2", _apfs("disk5s1", "ssd", _KNOWN))),
+        (_SYSTEM[1], _container("disk5", "disk4s2", _apfs("disk5s1", "ssd", _NEW))),
         disk4={"MediaName": "A Drive"},
         disk4s1={"FilesystemType": "msdos"},
         disk5s1={"FilesystemType": "apfs", "Locked": True},
     )
 
-    result = _run(tmp_path, mac, "list")
+    result = _run(tmp_path, mac, "status")
 
     assert result.exit_code == 0, result.output
-    assert result.stdout.splitlines() == [
+    _, shown = result.stdout.split("Disks that no volume of the config uses:\n")
+    assert shown.splitlines() == [
         "localhost",
         "  /dev/disk0 (1 TB)",
         "    the system of this host",
         "  /dev/disk4 (1 TB, A Drive)",
         "    /dev/disk4s1: msdos, label EFI",
-        "    /dev/disk5s1: apfs, encrypted, label ssd → known",
+        "    /dev/disk5s1: apfs, encrypted, label ssd",
     ]
     assert {tuple(cmd[:2]) for cmd in mac.commands.commands} == {
         ("diskutil", "list"),
@@ -142,10 +144,9 @@ def test_a_mac_that_cannot_be_read_is_reported(tmp_path: Path) -> None:
     said = {"Error": True, "ErrorMessage": "not today"}
     mac = FakeMac(FakeCommandRunner().on("diskutil", "list", returns=plist(said)))
 
-    result = _run(tmp_path, mac, "list", "-o", "json")
+    result = _run(tmp_path, mac, "status", "-o", "json")
 
-    assert result.exit_code == 1
-    [host] = json.loads(result.stdout)
+    [host] = json.loads(result.stdout)["hosts"]
     assert host["problem"]["kind"] == "probe-failed"
     assert "not today" in host["problem"]["detail"]
 

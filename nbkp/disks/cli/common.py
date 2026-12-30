@@ -116,13 +116,14 @@ def _on_probe_end(bar: StepProgressBar) -> ProbeEndFn:
     return on_probe_end
 
 
-def _probe_with_progress(
+def probe_with_progress(
     cfg: Config,
     resolved: ResolvedEndpoints,
     names: list[VolumeSlug] | None,
     output_format: OutputFormat,
     run: VolumeCommandRunner,
 ) -> list[VolumeStatus]:
+    """Return the status of the volumes, with a progress bar unless it is for JSON."""
     managed = managed_volumes(cfg, resolved, names)
     bar = (
         StepProgressBar(len(managed))
@@ -162,7 +163,7 @@ def probe_and_show_status(
     """
     print_volume_statuses(
         cfg,
-        _probe_with_progress(cfg, resolved, names, output_format, run),
+        probe_with_progress(cfg, resolved, names, output_format, run),
         output_format,
         {r.volume_slug: umount_result_json(r) for r in umount_results},
     )

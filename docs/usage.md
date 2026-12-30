@@ -206,7 +206,7 @@ you do once, with a script that nbkp writes and you read, then run:
 | The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks |
 | The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
 | The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
-| [`disks list`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
+| [`disks status`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
 | [`syncs init`](#prepare-the-volumes-for-their-syncs) | No | But only root creates a ZFS dataset, so it leaves that to you |
 | `run`, `preflight`, `disks mount` and all the rest | No | polkit lets the backup user mount the drives |
 
@@ -1289,8 +1289,8 @@ UUIDs and labels. This machine needs nothing in the config, and another host
 only its SSH endpoint in `disks.yaml`:
 
 ```bash
-nbkp disks list              # the disks of every host, and what they hold
-nbkp disks list --host nas   # those of one host
+nbkp disks status              # the volumes, then the disks that none of them uses
+nbkp disks status --host nas   # those of one host
 
 nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
 nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
@@ -1311,7 +1311,7 @@ Leave out `--host` when there is only one, this machine included.
   something it does not know, such as a VeraCrypt volume.
 
 A drive that is plugged into the Mac that runs nbkp is added by the name that
-`disks list` shows. That name can change the next time you plug it in, and the
+`disks status` shows. That name can change the next time you plug it in, and the
 config has the UUID of the volume instead:
 
 ```bash

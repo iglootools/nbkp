@@ -5,7 +5,7 @@ from dataclasses import asdict
 from rich.text import Text
 
 from nbkp.config import Config
-from nbkp.disks.attached import HostDisks, volumes_with
+from nbkp.disks.attached import HostDisks, unused_disks, volumes_with
 from nbkp.disks.output.check import describe_problem
 from nbkp.mountengine.attached import AttachedDisk
 from nbkp.mountengine.comparison import BlockDevice
@@ -15,19 +15,38 @@ from nbkp.theme import severity_style, severity_symbol
 _BY_ID = "/dev/disk/by-id/"
 
 
-def format_host_disks(host: HostDisks, config: Config) -> Text:
-    """Return the lines of one host: each disk, then what it holds."""
-    name = Text(", ".join(host.names), "bold")
-    if host.problem is not None:
-        error = Severity.ERROR
-        return Text.assemble(
-            name,
-            "\n  ",
+def format_unused_disks(host: HostDisks, config: Config) -> Text | None:
+    """
+    Return the lines of one host: each disk that no volume uses, and what it holds.
+
+    ``None`` when it could not be read.
+    """
+    disks = unused_disks(host, config)
+    lines = [line for disk in disks for line in _disk(disk, config)]
+    return (
+        Text("\n").join([_host_name(host), *(lines or [Text("  none", "dim")])])
+        if host.problem is None
+        else None
+    )
+
+
+def format_unread_host(host: HostDisks) -> Text | None:
+    """Return why the disks of one host could not be read, ``None`` when they were."""
+    error = Severity.ERROR
+    return (
+        Text.assemble(
             (severity_symbol(error), severity_style(error)),
-            f" {describe_problem(host.problem)}",
+            " ",
+            _host_name(host),
+            f" ({describe_problem(host.problem)})",
         )
-    lines = [line for disk in host.disks for line in _disk(disk, config)]
-    return Text("\n").join([name, *(lines or [Text("  no disk")])])
+        if host.problem is not None
+        else None
+    )
+
+
+def _host_name(host: HostDisks) -> Text:
+    return Text(", ".join(host.names), "bold")
 
 
 def host_disks_json(host: HostDisks, config: Config) -> dict[str, object]:

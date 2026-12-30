@@ -55,7 +55,7 @@ def add_cmd(
     name: Annotated[str, typer.Argument(help="What to call the volume")],
     disk: Annotated[
         str,
-        typer.Option("--disk", help="The disk, by a name that `disks list` shows"),
+        typer.Option("--disk", help="The disk, by a name that `disks status` shows"),
     ],
     host: Annotated[
         str | None,

@@ -20,7 +20,7 @@ from nbkp.config import (
     UdisksMountConfig,
     VolumeSlug,
 )
-from nbkp.disks.attached import volumes_with
+from nbkp.disks.attached import volumes_using
 from nbkp.disks.configfile import create_file
 from nbkp.mountengine.apfs import drive as apfs_drive
 from nbkp.mountengine.attached import AttachedDisk
@@ -102,7 +102,7 @@ def describe_disk(
         return Addition(AdditionKind.NOT_ATTACHED, engine)
     if disk.holds_system:
         return Addition(AdditionKind.HOLDS_SYSTEM, engine, contents=disk.contents)
-    described = _described_by(disk, config)
+    described = volumes_using(disk, config)
     if described:
         return Addition(AdditionKind.ALREADY_DESCRIBED, engine, volumes=described)
     match engine:
@@ -160,18 +160,6 @@ def _describe_udisks(
             return Addition(AdditionKind.NOT_RECOGNIZED, "udisks", contents=contents)
         case _:
             return Addition(AdditionKind.SEVERAL, "udisks", contents=contents)
-
-
-def _described_by(disk: AttachedDisk, config: Config) -> tuple[VolumeSlug, ...]:
-    by_uuid = [s for d in disk.devices for s in volumes_with(d[-1], config)]
-    by_name = [
-        slug
-        for slug, volume in config.volumes.items()
-        if isinstance(volume.mount, UdisksMountConfig)
-        and volume.mount.drive is not None
-        and volume.mount.drive.disk in disk.links
-    ]
-    return tuple(dict.fromkeys([*by_uuid, *by_name]))
 
 
 def _describe_existing(

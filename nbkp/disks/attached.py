@@ -1,7 +1,7 @@
 """The disks that are plugged into the hosts of the config, whatever they hold."""
 
-from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from nbkp.config import (
     LOCAL_HOST_SLUG,
@@ -9,10 +9,12 @@ from nbkp.config import (
     LocalVolume,
     RemoteVolume,
     SshEndpointSlug,
+    UdisksMountConfig,
     Volume,
     VolumeSlug,
 )
-from nbkp.disks.probing import ProbeProblem, probe_drive
+from nbkp.disks.probing import ProbeProblem, host_of, probe_drive
+from nbkp.disks.status import VolumeStatus, VolumeStatusKind
 from nbkp.mountengine.attached import AttachedDisk
 from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.engines import (
@@ -20,6 +22,7 @@ from nbkp.mountengine.engines import (
     holds_volume,
     list_disks,
     local_drive_engine,
+    volumes_on,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -31,6 +34,8 @@ class HostDisks:
 
     names: tuple[SshEndpointSlug, ...]
     """The SSH endpoints that lead to it, or ``localhost``."""
+    engine: DriveEngineName
+    """The one for its drives."""
     disks: tuple[AttachedDisk, ...] = ()
     problem: ProbeProblem | None = None
     """Why they could not be read."""
@@ -52,6 +57,56 @@ def hosts_to_list(
     return {
         **({LOCAL_HOST_SLUG: local} if local is not None else {}),
         **dict.fromkeys(config.ssh_endpoints, remote),
+    }
+
+
+def volumes_on_hosts(
+    config: Config,
+    hosts: Collection[SshEndpointSlug],
+) -> list[VolumeSlug]:
+    """Return the volumes that one of *hosts* leads to."""
+    return [
+        slug
+        for slug, volume in config.volumes.items()
+        if not _candidates(volume).isdisjoint(hosts)
+    ]
+
+
+def _candidates(volume: Volume) -> set[SshEndpointSlug]:
+    return (
+        {volume.ssh_endpoint, *(volume.ssh_endpoints or ())}
+        if isinstance(volume, RemoteVolume)
+        else {LOCAL_HOST_SLUG}
+    )
+
+
+def hosts_still_to_read(
+    engines: Mapping[SshEndpointSlug, DriveEngineName],
+    config: Config,
+    resolved: ResolvedEndpoints,
+    statuses: Sequence[VolumeStatus],
+) -> dict[SshEndpointSlug, DriveEngineName]:
+    """
+    Return those of *engines* to read the disks of, once the volumes were probed.
+
+    Without a host that was just found away, which would time out again, nor the other
+    endpoints of one that a volume was reached by.
+    """
+    away = {
+        host_of(config.volumes[status.volume_slug], resolved)
+        for status in statuses
+        if status.kind is VolumeStatusKind.UNREACHABLE
+    }
+    others = {
+        name
+        for volume in config.volumes.values()
+        if volume.slug in resolved and host_of(volume, resolved) in engines
+        for name in _candidates(volume) - {host_of(volume, resolved)}
+    }
+    return {
+        host: engine
+        for host, engine in engines.items()
+        if host not in away and host not in others
     }
 
 
@@ -98,7 +153,7 @@ def attached_disks(
         links = tuple(link for disk in host.disks for link in disk.links)
         key = links or host.names
         names = merged[key].names if key in merged else ()
-        merged[key] = HostDisks((*names, *host.names), host.disks, host.problem)
+        merged[key] = replace(host, names=(*names, *host.names))
     return list(merged.values())
 
 
@@ -114,9 +169,9 @@ def _read(
         lambda: list_disks(engines[host], volume, resolved, run=run),
     )
     return (
-        HostDisks((host,), problem=found)
+        HostDisks((host,), engines[host], problem=found)
         if isinstance(found, ProbeProblem)
-        else HostDisks((host,), tuple(found))
+        else HostDisks((host,), engines[host], tuple(found))
     )
 
 
@@ -127,3 +182,30 @@ def volumes_with(device: BlockDevice, config: Config) -> list[VolumeSlug]:
         for slug, volume in config.volumes.items()
         if volume.mount is not None and holds_volume(device, volume.mount)
     ]
+
+
+def volumes_using(disk: AttachedDisk, config: Config) -> tuple[VolumeSlug, ...]:
+    """Return the volumes of *config* whose drive is *disk*, by UUID or by name."""
+    by_uuid = [slug for d in disk.devices for slug in volumes_with(d[-1], config)]
+    by_name = [
+        slug
+        for slug, volume in config.volumes.items()
+        if isinstance(volume.mount, UdisksMountConfig)
+        and volume.mount.drive is not None
+        and volume.mount.drive.disk in disk.links
+    ]
+    return tuple(dict.fromkeys([*by_uuid, *by_name]))
+
+
+def unused_disks(host: HostDisks, config: Config) -> tuple[AttachedDisk, ...]:
+    """Return the disks of *host* that *config* leaves out, or a volume of."""
+    return tuple(
+        disk
+        for disk in host.disks
+        if not volumes_using(disk, config)
+        or any(
+            not volumes_with(device, config)
+            for device in volumes_on(host.engine, disk)
+            if not disk.holds_system
+        )
+    )

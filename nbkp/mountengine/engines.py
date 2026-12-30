@@ -125,6 +125,15 @@ def list_disks(
             return apfs_drive.list_disks(volume, resolved_endpoints, run=run)
 
 
+def volumes_on(engine: DriveEngineName, disk: AttachedDisk) -> tuple[BlockDevice, ...]:
+    """Return what *disk* holds that *engine* could mount as a volume."""
+    match engine:
+        case "udisks":
+            return udisks_drive.volumes_on(disk)
+        case "apfs":
+            return apfs_drive.volumes_on(disk)
+
+
 def holds_volume(device: BlockDevice, mount: MountConfig) -> bool:
     """Return whether *device* is the one of a drive that *mount* is found by."""
     match mount:

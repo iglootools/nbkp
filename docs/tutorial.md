@@ -206,10 +206,13 @@ walkthrough. Then let nbkp describe yours. It asks the Pi over SSH, and needs
 nothing installed there yet:
 
 ```bash
-nbkp disks list --host raspberry-pi4-lan
+nbkp disks status --host raspberry-pi4-lan
 ```
 
 ```text
+No volumes found.
+
+Disks that no volume of the config uses:
 raspberry-pi4-lan
   mmc-SD32G_0x1234 (/dev/mmcblk0, 31.9 GB)
     the system of this host
@@ -270,9 +273,9 @@ before `syncs init` writes anything, nbkp compares the drive with all that you
 give there. When something differs, such as after a drive was swapped, cloned or
 formatted again, it writes nothing to that drive and says what differs.
 
-**The labels also help you:** `lsblk` and `nbkp disks list` then say which drive
-is which, without unlocking anything. The filesystem label is also the
-mountpoint: udisks mounts this drive at `/run/media/ubuntu/seagate8tb-btrfs`.
+**The labels also help you:** `lsblk` then says which drive is which, without
+unlocking anything. The filesystem label is also the mountpoint: udisks mounts
+this drive at `/run/media/ubuntu/seagate8tb-btrfs`.
 [How nbkp names a drive](./internals.md#how-nbkp-names-a-drive) says why it
 prefers that name of the disk, why each label is different, and which commands
 it runs to find all this.

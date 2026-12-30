@@ -16,7 +16,10 @@ def describe_refusal(addition: Addition) -> str:
         case AdditionKind.EXISTING | AdditionKind.NEW:
             return ""
         case AdditionKind.NOT_ATTACHED:
-            return "there is no such disk. `nbkp disks list` shows those that are there"
+            return (
+                "there is no such disk. `nbkp disks status` shows those that no volume"
+                " uses"
+            )
         case AdditionKind.HOLDS_SYSTEM:
             return "the host runs from this disk"
         case AdditionKind.ALREADY_DESCRIBED:
