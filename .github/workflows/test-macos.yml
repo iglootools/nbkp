@@ -3,8 +3,9 @@ name: test-macos
 # Runs the filesystem tests on macOS each Tuesday: nbkp clones files, detects filesystems and
 # checks rsync with macOS's own commands there, which no Linux runner has. Scheduled rather
 # than run on pull requests, because GitHub is often short of Macs with Apple silicon: a job
-# can wait 15 minutes and then fail without having started. A run started by hand takes an
-# Intel Mac instead, which is there at once.
+# can wait 15 minutes and then fail without having started. retry-scheduled-workflows.yml runs
+# it again until there is one. A run started by hand takes an Intel Mac instead, which is there
+# at once.
 
 on:
   # Manually trigger the workflow using
