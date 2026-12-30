@@ -1760,6 +1760,9 @@ volumes:
 - **`on-volume` names what the image is on,** next to `image`: `on-volume: usb`.
   You need it only when that volume has no `path`, for `--mount-deps` and
   `nbkp snapshots create` to know what to mount before anything is.
+- **Unmount before you unplug the drive.** If you pulled it out while the image
+  was attached, run `nbkp disks umount --volume docs`, which closes what is left
+  of it. At the end of a run, nbkp does so itself.
 - **A folder that nbkp may not search is an error,** as nobody can then tell
   whether the image is there.
 

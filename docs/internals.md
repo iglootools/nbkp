@@ -1038,6 +1038,30 @@ its UUID, as it does a drive. Detaching comes last, after the lock.
   the partition table when it attaches a file, so each partition gets a device
   (`/dev/loop0p1`) and its links. This needs no other permission.
 
+##### A drive pulled out with an image on it attached
+
+An image can be on a drive that comes and goes. When that drive is pulled out
+while the image is attached, the system keeps what the image holds open: on
+Linux until somebody closes it, on macOS for a moment. Its files can no longer
+be relied on, but its sentinel can often still be read, from memory.
+
+- **The image counts as absent,** whatever is still mounted. Preflight does not
+  accept the sentinel then, and the syncs are skipped.
+- **nbkp still closes it,** at the end of the run or with `disks umount`:
+  unmount, lock and detach, as for an image that is there.
+- **On Linux, the path alone does not find it.** Once the drive is unmounted,
+  the kernel gives the path of the file from the root of that drive: `/docs.img`
+  for `/mnt/usb/docs.img`. nbkp then takes the loop device that has the
+  configured UUID, when its file does not exist and the path in the config ends
+  with that path. A copy of the image that is attached does exist, so it is left
+  alone.
+- **A VeraCrypt volume, or LVM, right in an image on Linux is not found this
+  way,** as neither has a UUID. Detach its loop device by hand.
+- **Plugging the drive in again does not repair it.** The old loop device has
+  the UUID, so mounting stops with `image-mismatch` until it is closed.
+- **On macOS, the system may close the volume first.** A command that fails is
+  then no failure, as long as nothing is left open.
+
 #### Partitions inside a volume
 
 A volume with a `volume-uuid` is on a partition inside an encrypted one. The

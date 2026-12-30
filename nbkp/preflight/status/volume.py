@@ -209,6 +209,11 @@ def _usability_errors(
     match (diag.capabilities, volume.mount):
         case _ if diag.sentinel_unreadable is not None:
             return [VolumeErrorKind.SENTINEL_UNREADABLE]
+        case (
+            VolumeCapabilities(sentinel_exists=True, mount=MountCapabilities() as caps),
+            BaseMountConfig() as mount,
+        ) if _is_left_over(caps, mount):
+            return [_mount_sentinel_error(caps, mount, volume.path)]
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
         case (
@@ -218,6 +223,19 @@ def _usability_errors(
             return [_mount_sentinel_error(caps, mount, volume.path)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
+
+
+def _is_left_over(caps: MountCapabilities, mount: MountConfig) -> bool:
+    """
+    Return whether what is mounted is not the disk image of the config.
+
+    Once its drive was pulled out, an image can stay mounted. Its sentinel can still be
+    read then, though its files cannot be relied on.
+    """
+    return image_of(mount) is not None and (
+        caps.device_present is False
+        or caps.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH
+    )
 
 
 def _mount_sentinel_error(

@@ -1104,13 +1104,13 @@ def _umount_volume_inner(
                 _umount_drive(
                     volume,
                     mount_config,
-                    container_device(mount_config, state.loops),
+                    container_device(mount_config, state.open_loops),
                     resolved_endpoints,
                     goal=goal,
                     run=run,
                     sleep=sleep,
                 )
-                if state.kind is ImageStateKind.ATTACHED
+                if state.is_open
                 else None
             )
             return failed or (
@@ -1122,7 +1122,7 @@ def _umount_volume_inner(
                     run=run,
                     sleep=sleep,
                 )
-                if goal.detach and state.loops
+                if goal.detach and state.open_loops
                 else done
             )
 
@@ -1177,12 +1177,12 @@ def _detach(
     """
     results = [
         run(build_detach_command(loop), volume, resolved_endpoints)
-        for loop in state.loops
+        for loop in state.open_loops
     ]
     refused = next((r for r in results if r.returncode != 0), None)
     left = wait_for_image(
         # A refusal is final: only a device that is being released is worth a wait.
-        lambda now: not now.loops or refused is not None,
+        lambda now: not now.open_loops or refused is not None,
         volume,
         image,
         device,
@@ -1190,7 +1190,7 @@ def _detach(
         run=run,
         sleep=sleep,
     )
-    if not left.loops:
+    if not left.open_loops:
         return None
     reason, failure = (
         _classify_udisks_failure(

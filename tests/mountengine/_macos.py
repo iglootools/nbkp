@@ -55,7 +55,7 @@ class FakeMac:
         return [
             cmd
             for cmd in self.commands.commands
-            if cmd[0] not in {"test", "hdiutil"}
+            if cmd[0] not in {"test", "sh", "hdiutil"}
             and cmd[:2] != ["diskutil", "info"]
             and "--list" not in cmd
         ]

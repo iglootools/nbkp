@@ -391,6 +391,15 @@ def read_image_absence(image: str, run: RunFn) -> TargetState | None:
     )
 
 
+def left_open(state: TargetState, absence: TargetState) -> TargetState:
+    """
+    Return the state of a volume that is open, though its image is not there.
+
+    There is nothing to open or mount, only what the drive that was pulled out left.
+    """
+    return replace(state, present=False, opening=None, problem=absence.problem)
+
+
 def _elsewhere(volume: Volume, mountpoint: str | None) -> bool:
     return (
         volume.path is not None
@@ -889,7 +898,10 @@ class MacosEngine:
             and state.device is not None
             else None
         )
-        if unmount_failure is not None:
+        # macOS closes by itself what was on a drive that was pulled out, maybe now.
+        if unmount_failure is not None and (
+            state.present or self.target.read(run).mountpoint is not None
+        ):
             return _failed_umount(
                 volume,
                 UmountFailureKind.UNMOUNT_FAILED,
@@ -990,7 +1002,9 @@ class MacosEngine:
             mounted=state.mountpoint is not None,
             effective_path=state.mountpoint,
             image_mountpoints=state.image_mountpoints,
-            mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE
+            mount_failure_reason=None
+            if not state.present
+            else MountFailureKind.MOUNTED_ELSEWHERE
             if _elsewhere(volume, state.mountpoint)
             else state.problem.reason
             if state.problem is not None
