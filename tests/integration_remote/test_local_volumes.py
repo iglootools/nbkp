@@ -7,6 +7,7 @@ import pytest
 from tests._runtimes import StorageHosts, selected_runtime
 from tests._runtimes.capabilities import LOCAL_VOLUME_TESTS
 from tests._runtimes.not_run import LACKING, read_not_run
+from tests._runtimes.scope import scope_arguments
 
 
 @pytest.mark.slow
@@ -21,6 +22,7 @@ def test_the_tests_of_local_volumes_pass(
         "-rs",
         "--beside-volumes",
         f"--test-runtime={selected_runtime(pytestconfig)}",
+        *scope_arguments(pytestconfig),
     )
     assert result.returncode == 0, result.stdout + result.stderr
     # Nobody sees that output otherwise, nor which tests it could not run.

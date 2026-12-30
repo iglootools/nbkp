@@ -16,7 +16,7 @@ from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions
 from tests._runtimes import Capability
 
-pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS)
+pytestmark = [pytest.mark.needs(Capability.THROWAWAY_DISKS), pytest.mark.weekly]
 
 _NEEDS = {
     Layout.PLAIN: [],

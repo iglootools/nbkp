@@ -26,8 +26,10 @@ env:
   UV_LOCKED: 1
   # mise asks GitHub for its tools, which limits anonymous requests.
   GITHUB_TOKEN: ${{ github.token }}
+  # The tests that no pull request runs too.
+  PYTEST_ADDOPTS: --weekly
   # What of the above the distribution sees.
-  WSLENV: MISE_EXPERIMENTAL:UV_LOCKED:GITHUB_TOKEN
+  WSLENV: MISE_EXPERIMENTAL:UV_LOCKED:GITHUB_TOKEN:PYTEST_ADDOPTS
   # wsl.exe prints UTF-16 otherwise, which the log shows with a space after each letter.
   WSL_UTF8: 1
 

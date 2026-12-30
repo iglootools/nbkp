@@ -51,7 +51,7 @@ def collect_tests(root: Path) -> list[CollectedTest]:
     with contextlib.redirect_stdout(output):
         status = pytest.main(
             [
-                *("--collect-only", "-q", "-p", "no:cacheprovider"),
+                *("--collect-only", "-q", "-p", "no:cacheprovider", "--weekly"),
                 *("--rootdir", str(root), str(root / "tests")),
             ],
             plugins=[collector],

@@ -213,6 +213,7 @@ combine-as-imports = true
 filterwarnings = ["error::ResourceWarning", "error::pytest.PytestUnraisableExceptionWarning"]
 markers = [
   "slow: takes seconds more than most, so the slow suites start it first",
+  "weekly: left to the weekly run, unless --weekly is given (docs/guidelines/testing.md)",
   "needs(*capabilities): runs only where they are provided (docs/test-runtimes.md)",
 ]
 

@@ -169,17 +169,39 @@ def test_a_drive_is_created_as_the_config_says(
     assert found.uuid == (mount.device_uuid or mount.partition_uuid)
 
 
-@pytest.mark.parametrize("replan", [False, True], ids=["same-script", "new-script"])
+# Partitioned, and then encrypted, formatted and given to the backup user.
+_STOPS = [
+    ("encrypted", "    printf '%s' "),
+    ("encrypted", "    mkfs.btrfs "),
+    ("encrypted", "    give_to "),
+    ("encrypted", "    finish "),
+    ("exfat", "    mkfs.exfat "),
+    ("ext4", "    give_to "),
+]
+_SAME_SCRIPT, _NEW_SCRIPT = False, True
+
+# One for each layout, both ways to run it again, and the stop with the most left open.
+_NOT_ONLY_WEEKLY = {
+    ("encrypted", "    give_to ", _SAME_SCRIPT),
+    ("exfat", "    mkfs.exfat ", _NEW_SCRIPT),
+    ("ext4", "    give_to ", _NEW_SCRIPT),
+}
+
+
 @pytest.mark.parametrize(
-    ("layout", "before"),
+    ("layout", "before", "replan"),
     [
-        # Partitioned, and then encrypted, formatted and given to the backup user.
-        ("encrypted", "    printf '%s' "),
-        ("encrypted", "    mkfs.btrfs "),
-        ("encrypted", "    give_to "),
-        ("encrypted", "    finish "),
-        ("exfat", "    mkfs.exfat "),
-        ("ext4", "    give_to "),
+        pytest.param(
+            layout,
+            before,
+            replan,
+            id=f"{layout}-{before.split()[0]}-{'new' if replan else 'same'}-script",
+            marks=()
+            if (layout, before, replan) in _NOT_ONLY_WEEKLY
+            else pytest.mark.weekly,
+        )
+        for layout, before in _STOPS
+        for replan in (_SAME_SCRIPT, _NEW_SCRIPT)
     ],
 )
 def test_a_script_that_was_stopped_can_be_run_again(

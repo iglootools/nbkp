@@ -12,6 +12,7 @@ and how to run each suite is in
 **On this page**
 
 - [Suites](#suites)
+  - [What runs when](#what-runs-when)
   - [Test runtimes](#test-runtimes)
   - [Local volumes](#local-volumes)
   - [macOS](#macos)
@@ -22,6 +23,8 @@ and how to run each suite is in
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
   - [Do not leave a feature out because one runtime cannot test it](#do-not-leave-a-feature-out-because-one-runtime-cannot-test-it)
+  - [Run the weekly tests on a branch that can break them](#run-the-weekly-tests-on-a-branch-that-can-break-them)
+  - [Leave a test to the weekly run only when others would notice](#leave-a-test-to-the-weekly-run-only-when-others-would-notice)
   - [Keep the btrfs test image's Python on the dockerfile manager](#keep-the-btrfs-test-images-python-on-the-dockerfile-manager)
 - [Patches](#patches)
 - [Known gaps](#known-gaps)
@@ -39,11 +42,47 @@ and how to run each suite is in
 | End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
 
 `mise run preflight` runs every suite on one
-[test runtime](../test-runtimes.md).
-[Its matrix](../test-runtimes.md#the-matrix) says which tests run on which.
+[test runtime](../test-runtimes.md), less the
+[weekly tests](#what-runs-when).
+[Its matrix](../test-runtimes.md#the-matrix) says which tests can run on which.
 
 Without Docker, the Docker runtimes fail rather than skip: a skip would let a
 run that tested nothing pass.
+
+### What runs when
+
+A merge waits for what is likely to break and is tested nowhere else. The rest
+runs each week, on `main`:
+
+| Tests | Each pull request | Weekly |
+|---|---|---|
+| Unit, and filesystem integration on Linux | all | |
+| Integration and end-to-end on `docker-systemd` | all but those marked `weekly` | all, in `test-weekly.yml` |
+| Integration on `machine` | what `docker-systemd` cannot run, such as ZFS, LVM and VeraCrypt | all, in `test-weekly.yml` |
+| End-to-end on `machine` | none: `docker-systemd` runs the same | all, in `test-weekly.yml` |
+| Integration and end-to-end on `docker-nosystemd` | none: `docker-systemd` runs the same | all, in `test-weekly.yml` |
+| Every suite on `wsl2` | none | all, in `test-wsl2.yml` |
+| Filesystem integration on macOS | none | all, in `test-macos.yml` |
+
+The tests marked `weekly` are those of
+[test_chaos.py](../../tests/integration_remote/test_chaos.py), and most of the
+places where
+[test_drive_scripts.py](../../tests/integration_remote/test_drive_scripts.py)
+stops a script.
+
+Two options of pytest select them, which `PYTEST_ADDOPTS` passes on:
+
+- **`--weekly`** runs the tests marked `weekly` too. They are left out
+  otherwise, also when named.
+- **`--not-on docker-systemd`** leaves out what that runtime can run.
+
+```sh
+PYTEST_ADDOPTS=--weekly mise run test-integration-remote
+uv run --no-sync pytest --weekly tests/integration_remote/test_chaos.py
+```
+
+[Some changes](#run-the-weekly-tests-on-a-branch-that-can-break-them) need the
+weekly tests before they merge.
 
 ### Test runtimes
 
@@ -248,6 +287,54 @@ When no runtime provides that, add one beside the others.
 says little about what nbkp's users can run.
 
 **Not checked:** judgement.
+
+### Run the weekly tests on a branch that can break them
+
+Before asking for review of a change to one of these, run the workflow on its
+branch, with `gh workflow run <workflow> --ref <branch>`, and link the run in
+the pull request:
+
+| A change to | Workflow | For |
+|---|---|---|
+| `nbkp/mountengine/udisks/`, `nbkp/disks/`, or how a run mounts, unmounts or gives up on a drive | `test-weekly.yml` | the chaos tests: each fault, on each layout of a drive |
+| `nbkp/chaos/` | `test-weekly.yml` | the same tests, which are its own |
+| the script of `disks create-script` | `test-weekly.yml` | each place where it can be stopped |
+| `nbkp/remote/testkit/dockerbuild/`, `tests/_runtimes/`, `tests/_storage_fixtures/` | `test-weekly.yml` | the runtimes that no pull request runs whole |
+| `nbkp/snapshotengine/`, or a command that nbkp runs on a host | `test-weekly.yml` | hosts without systemd, and with a kernel of their own |
+| `nbkp/mountengine/macos.py`, or what nbkp does on macOS | [`test-macos.yml`](../continuous-integration.md#the-macos-tests) | the only tests on macOS |
+| `tests/_runtimes/wsl2/`, or what nbkp does in WSL2 | [`test-wsl2.yml`](../continuous-integration.md#the-wsl2-tests) | the only tests in WSL2 |
+
+**Why:** no check of the pull request says that these tests did not run. The
+weekly run finds the break days later, among the other changes of that week.
+
+**Not checked:** process.
+
+- **While working, run the ones that matter** on this computer, such as
+  `uv run --no-sync pytest --weekly tests/integration_remote/test_chaos.py`.
+  Docker has two of the seven layouts, and
+  [`--test-runtime machine`](../test-runtimes.md) all of them.
+- **A failed weekly run is a bug on `main`**: fix it before other work, or the
+  next one hides behind it.
+
+### Leave a test to the weekly run only when others would notice
+
+A new test runs on each pull request. Mark it `weekly` when it is slow and one
+of these holds:
+
+- it varies a case that a pull request still tests, such as another place to
+  stop the same script;
+- it combines parts that each have their own tests, as the chaos tests do.
+
+**Why:** a test left to the weekly run no longer keeps a bug out of `main`.
+
+**Not checked:** judgement.
+
+- **Make it faster first.** A test that waits for something that never comes can
+  be given a shorter wait, as `mount_impatiently` in
+  [waits.py](../../tests/_storage_fixtures/waits.py) does.
+- **Keep one case of each kind on pull requests**, and mark the others.
+- **Add what it covers** to
+  [the table above](#run-the-weekly-tests-on-a-branch-that-can-break-them).
 
 ### Keep the btrfs test image's Python on the dockerfile manager
 

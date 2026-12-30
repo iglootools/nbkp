@@ -105,7 +105,9 @@ fails on the user's machine, in the middle of a backup.
 | Remote volume | `tests/integration_remote/test_in_place_snapshots.py` | the in-place snapshots through SSH, when the engine can take them |
 | Remote volume | `test_destination_full.py`, `test_drive_pulled_out.py` | a volume that fills up, and a drive that goes away. Every engine runs both: say on which filesystem, and how it fails |
 
-The end-to-end tests need nothing: they test how syncs combine.
+The end-to-end tests need nothing: they test how syncs combine. Some runtimes
+are only tested weekly, so
+[run those tests on the branch](testing.md#run-the-weekly-tests-on-a-branch-that-can-break-them).
 
 **Why:** the local and the remote runs do not build their commands the same way.
 For a while, nothing ran the ZFS engine over SSH, and nobody noticed.
