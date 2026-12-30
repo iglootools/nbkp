@@ -582,3 +582,63 @@ class TestDryRun:
         assert plan["probe_failed"] is True
         assert plan["reason"] == "unreachable"
         assert plan["detail"] == "unreachable: timed out"
+
+
+@pytest.mark.parametrize(
+    ("path", "args", "acted_on"),
+    [
+        ("/mnt/enc", ["mount", "-v", "docs"], ["docs"]),
+        ("/mnt/enc", ["mount", "-v", "docs", "--mount-deps"], ["enc", "docs"]),
+        ("/mnt/enc", ["mount", "-v", "enc", "--mount-deps"], ["enc"]),
+        ("/mnt/enc", ["umount", "-v", "enc"], ["docs", "enc"]),
+        ("/mnt/enc", ["umount", "-v", "docs"], ["docs"]),
+        (None, ["umount", "-v", "enc"], ["docs", "enc"]),
+    ],
+)
+def test_a_drive_and_the_images_on_it(
+    tmp_path: Path,
+    path: str | None,
+    args: list[str],
+    acted_on: list[str],
+) -> None:
+    drive = encrypted_volume().model_copy(update={"path": path})
+    image = UdisksMountConfig(image="/mnt/enc/docs.img", device_uuid=UUID)
+    docs = LocalVolume(slug="docs", mount=image)
+    volumes: dict[VolumeSlug, Volume] = {docs.slug: docs, drive.slug: drive}
+    write_config(tmp_path, _config().model_copy(update={"volumes": volumes}))
+
+    mounted = FakeCommandRunner().on("lsblk", returns=_UNLOCKED)
+    mounted.on("findmnt", "--source", returns=_MOUNTED)
+    _, output = _invoke(mounted, *args, "--dry-run", "-o", "json")
+
+    assert [plan["volume"] for plan in json.loads(output)["volumes"]] == acted_on
+
+
+@pytest.mark.parametrize(
+    ("path", "on", "hint"),
+    [
+        ("/mnt/enc", None, "--volume docs --mount-deps"),
+        (None, "enc", "--volume docs --mount-deps"),
+        (None, None, "can be on 'enc'"),
+    ],
+)
+def test_a_missing_image_says_what_to_mount_first(
+    tmp_path: Path,
+    path: str | None,
+    on: str | None,
+    hint: str,
+) -> None:
+    drive = encrypted_volume().model_copy(update={"path": path})
+    image = UdisksMountConfig(image="/mnt/enc/docs.img", device_uuid=UUID, on_volume=on)
+    docs = LocalVolume(slug="docs", mount=image)
+    volumes: dict[VolumeSlug, Volume] = {docs.slug: docs, drive.slug: drive}
+    write_config(tmp_path, _config().model_copy(update={"volumes": volumes}))
+    missing = completed(stdout="missing\n")
+
+    code, output = _invoke(
+        FakeCommandRunner().on("sh", returns=missing),
+        *("mount", "-v", "docs"),
+    )
+
+    assert code == 1
+    assert hint in " ".join(output.split())

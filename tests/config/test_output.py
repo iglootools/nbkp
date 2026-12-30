@@ -160,6 +160,27 @@ class TestFormatValidationProblem:
                 ),
             ),
             (
+                _K.ON_VOLUME_WITHOUT_IMAGE,
+                {},
+                "on-volume says where a disk image is: it needs `image`",
+            ),
+            (
+                _K.ON_VOLUME_OF_OTHER_HOST,
+                {"volume": "a", "holder": "b"},
+                (
+                    "the disk image of volume 'a' cannot be on volume 'b', which is on"
+                    " another host"
+                ),
+            ),
+            (
+                _K.CIRCULAR_IMAGES,
+                {"cycle": ["a", "b", "a"]},
+                (
+                    "none of these volumes can be mounted first, as the disk image of"
+                    " each is on another: a -> b -> a"
+                ),
+            ),
+            (
                 _K.CYCLIC_DEPENDENCY,
                 {"cycle": ["a", "b", "a"]},
                 "Cyclic sync dependency: a -> b -> a",

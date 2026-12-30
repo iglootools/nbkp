@@ -70,6 +70,9 @@ class ConfigValidationErrorKind(StrEnum):
     ENCRYPTION_TYPE_REQUIRED = auto()
     MACOS_ENGINE_ON_REMOTE = auto()
     SAME_IMAGE_VOLUME = auto()
+    CIRCULAR_IMAGES = auto()
+    ON_VOLUME_WITHOUT_IMAGE = auto()
+    ON_VOLUME_OF_OTHER_HOST = auto()
     LOGICAL_VOLUME_LOCATION = auto()
     INNER_VOLUME_LOCATION = auto()
     RELATIVE_DISK = auto()
@@ -92,6 +95,8 @@ class ReferenceKind(StrEnum):
     """A remote volume's SSH endpoint."""
     VOLUME = auto()
     """A sync endpoint's volume."""
+    ON_VOLUME = auto()
+    """The volume that a disk image is on."""
     SERVICE = auto()
     """The service a sync talks to."""
     SOURCE = auto()

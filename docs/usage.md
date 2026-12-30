@@ -1718,10 +1718,48 @@ For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
 - **Never attach a copy at the same time.** A copy has the same UUID, so nothing
   tells the two apart. nbkp mounts nothing when that UUID is on another device
   than the image, and preflight says so.
-- **An image on a drive that nbkp mounts goes after it.** List the volume of the
-  drive first: nbkp mounts in the order of the config, and unmounts in reverse.
+- **An image can be [on a drive that nbkp mounts](#a-disk-image-on-a-drive).**
 - **An image you attached yourself stays attached,** unless the volume says
   `umount: always`.
+
+#### A disk image on a drive
+
+An image can be on a drive that comes and goes, on Linux and on macOS. While the
+drive is not there, the image is not either: nbkp skips the syncs of its volume,
+as it does those of the drive.
+
+When nbkp mounts the drive too, it mounts it before the image, and unmounts it
+after. So it does for an image inside another image, at any depth. There is
+nothing to declare:
+
+```yaml
+volumes:
+  docs:
+    type: local
+    mount:
+      engine: udisks
+      image: /mnt/usb/docs.img
+      device-uuid: a1862f30-605e-4e91-b252-64ea7076eb86
+  usb:
+    type: local
+    path: /mnt/usb
+    mount:
+      engine: udisks
+      device-uuid: 8a3b2c1d-1111-2222-3333-444455556666
+```
+
+- **The order of the volumes in the config means nothing.** nbkp may mount them
+  in any order, or several at once, as long as an image comes after its drive.
+- **It tells what an image is on from its path,** when that volume has a `path`.
+  Without one, nbkp finds out while mounting: the image waits until its file is
+  there.
+- **`disks umount --volume usb` first unmounts the images on the drive.**
+- **`disks mount --volume docs` mounts that volume alone.** When its image is
+  missing, nbkp names what to mount first. With `--mount-deps`, it mounts all
+  that the image is on, down to the drive.
+- **`on-volume` names what the image is on,** next to `image`: `on-volume: usb`.
+  You need it only when that volume has no `path`, for `--mount-deps` and
+  `nbkp snapshots create` to know what to mount before anything is.
 
 #### Several partitions
 
@@ -2053,6 +2091,8 @@ volumes:
 A `.sparseimage` works only without encryption. Convert an encrypted one with
 `hdiutil convert old.sparseimage -format UDSB -o new.sparsebundle`, which asks
 for the passphrase of the old one. Add `-encryption` to encrypt the new one.
+
+The image can be [on a drive](#a-disk-image-on-a-drive) that comes and goes.
 
 #### Several volumes in an image
 

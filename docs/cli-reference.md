@@ -592,6 +592,7 @@ $ nbkp disks fix-script [OPTIONS]
 Unlock and mount volumes.
 
 Mounts all volumes with mount config, or specific ones via --volume.
+A disk image needs the volume it is on: --mount-deps mounts that one first.
 
 **Usage**:
 
@@ -607,6 +608,7 @@ $ nbkp disks mount [OPTIONS]
 * `-l, --location <list[str]>`: Prefer endpoints at these locations (`nbkp config show` lists them)
 * `-L, --exclude-location <list[str]>`: Exclude endpoints at these locations (`nbkp config show` lists them)
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
+* `--mount-deps`: With --volume, first mount the volumes that the disk image is on, down to the drive.
 * `-n, --dry-run`: Report what would be unlocked and mounted without changing anything (no passphrase retrieval, no udisksctl unlock/mount).
 * `--help`: Show this message and exit.
 
@@ -615,6 +617,7 @@ $ nbkp disks mount [OPTIONS]
 Umount and lock volumes.
 
 Umounts all volumes with mount config, or specific ones via --volume.
+The disk images on a drive are then unmounted before it.
 
 **Usage**:
 

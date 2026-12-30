@@ -6,7 +6,14 @@ from rich.console import Console
 from rich.text import Text
 
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.mountengine.results import MountResult, UmountResult, refused_by_polkit
+from nbkp.config import Config, VolumeSlug, image_of, possible_holders, with_holders
+from nbkp.disks.mount_order import in_mount_order
+from nbkp.mountengine.results import (
+    MountFailureKind,
+    MountResult,
+    UmountResult,
+    refused_by_polkit,
+)
 
 
 def print_auth_hint(
@@ -28,3 +35,57 @@ def print_auth_hint(
             ),
             soft_wrap=True,
         )
+
+
+def print_deps_hint(
+    config: Config,
+    results: Sequence[MountResult],
+    invocation: Invocation,
+) -> None:
+    """Say which volumes to mount first, when a disk image is missing without them."""
+    tried = {result.volume_slug for result in results}
+    console = Console()
+    for slug in (r.volume_slug for r in results if _lacks_image(config, r)):
+        known = [
+            holder
+            for holder in in_mount_order(config.volumes)
+            if holder in with_holders(config.volumes, [slug])
+            and holder not in tried
+            and config.volumes[holder].mount is not None
+        ]
+        possible = [h for h in possible_holders(config.volumes)[slug] if h not in tried]
+        if known:
+            console.print(
+                Text(
+                    f"The disk image of '{slug}' is on {_joined(known, 'and')}. Mount"
+                    " that first, or all of it with:",
+                ),
+            )
+            command = ("disks", "mount", "--volume", slug, "--mount-deps")
+            # soft_wrap: the command must stay on one line to copy-paste.
+            console.print(
+                Text(invocation.command(*command), style="bold"),
+                soft_wrap=True,
+            )
+        elif possible:
+            console.print(
+                Text(
+                    f"The disk image of '{slug}' can be on"
+                    f" {_joined(possible, 'or')}, which this did not mount. Mount the"
+                    " right one first, or name it in the config of"
+                    f" '{slug}' with on-volume, for --mount-deps to do so.",
+                ),
+            )
+
+
+def _lacks_image(config: Config, result: MountResult) -> bool:
+    mount = config.volumes[result.volume_slug].mount
+    return (
+        result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
+        and mount is not None
+        and image_of(mount) is not None
+    )
+
+
+def _joined(slugs: Sequence[VolumeSlug], word: str) -> str:
+    return f" {word} ".join(f"'{slug}'" for slug in slugs)

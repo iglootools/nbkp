@@ -106,6 +106,14 @@ _LVM_NAME = r"[a-zA-Z0-9+_.][a-zA-Z0-9+_.-]*"
 _LOGICAL_VOLUME_PATTERN = rf"^{_LVM_NAME}/{_LVM_NAME}$"
 
 
+_ON_VOLUME = (
+    "Slug of the volume that the disk image is on. nbkp can tell from `image` when that"
+    " volume has a `path`, and finds out while mounting otherwise. It is only needed"
+    " when that volume has none, for `nbkp disks mount --mount-deps` and"
+    " `nbkp snapshots create` to know what to mount."
+)
+
+
 def _expand_image(v: str) -> str:
     image = Path(v).expanduser()
     if not image.is_absolute():
@@ -258,6 +266,7 @@ class UdisksMountConfig(BaseMountConfig):
             " Omit for a drive."
         ),
     )
+    on_volume: VolumeSlug | None = Field(default=None, description=_ON_VOLUME)
     encryption: EncryptionConfig | None = Field(
         default=None,
         description="Encryption config. Omit for unencrypted volumes.",
@@ -349,6 +358,12 @@ class UdisksMountConfig(BaseMountConfig):
         return self
 
     @model_validator(mode="after")
+    def _require_image_on_volume(self) -> Self:
+        if self.on_volume is not None and self.image is None:
+            raise config_error(ConfigValidationErrorKind.ON_VOLUME_WITHOUT_IMAGE)
+        return self
+
+    @model_validator(mode="after")
     def _require_a_drive_to_describe(self) -> Self:
         if (
             self.drive is not None
@@ -435,6 +450,7 @@ class DiskImageMountConfig(BaseMountConfig):
             " `~` is expanded to the user's home directory."
         ),
     )
+    on_volume: VolumeSlug | None = Field(default=None, description=_ON_VOLUME)
     passphrase_id: CredentialId | None = Field(
         default=None,
         min_length=1,
@@ -508,6 +524,7 @@ class VeraCryptMountConfig(BaseMountConfig):
             " `~` is expanded to the user's home directory."
         ),
     )
+    on_volume: VolumeSlug | None = Field(default=None, description=_ON_VOLUME)
     passphrase_id: CredentialId = Field(
         ...,
         min_length=1,
@@ -758,7 +775,16 @@ def volume_uuid_of(mount: MountConfig) -> str | None:
 def image_location(volume: Volume) -> ImageLocation | None:
     """Return the disk image *volume* is in, ``None`` for one that is not in any."""
     image = image_of(volume.mount) if volume.mount is not None else None
-    return ImageLocation(_endpoint_of(volume), image) if image is not None else None
+    return ImageLocation(endpoint_of(volume), image) if image is not None else None
+
+
+def on_volume_of(volume: Volume) -> VolumeSlug | None:
+    """Return the volume that the config says the disk image of *volume* is on."""
+    match volume.mount:
+        case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
+            return volume.mount.on_volume
+        case ApfsMountConfig() | None:
+            return None
 
 
 def container_location(volume: Volume) -> ContainerLocation | None:
@@ -767,12 +793,13 @@ def container_location(volume: Volume) -> ContainerLocation | None:
         case UdisksMountConfig(inner_volume=str(), encryption=e) as mount if e:
             uuid = mount.device_uuid or mount.partition_uuid
             device = uuid.lower() if uuid is not None else mount.image
-            return ContainerLocation(_endpoint_of(volume), device or "")
+            return ContainerLocation(endpoint_of(volume), device or "")
         case _:
             return None
 
 
-def _endpoint_of(volume: Volume) -> SshEndpointSlug | None:
+def endpoint_of(volume: Volume) -> SshEndpointSlug | None:
+    """Return the host of *volume*, ``None`` for this one."""
     return volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
 
 

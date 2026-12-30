@@ -9,10 +9,21 @@ from collections.abc import Callable, Collection
 from functools import partial
 from types import MappingProxyType
 
-from nbkp.config import Config, MountConfig, Volume, VolumeSlug
+from nbkp.config import (
+    Config,
+    MountConfig,
+    SshEndpointSlug,
+    Volume,
+    VolumeSlug,
+    endpoint_of,
+    possible_holders,
+)
 from nbkp.credentials import CredentialFn
+from nbkp.disks.mount_order import next_to_mount
 from nbkp.disks.selection import lifecycle_volumes
+from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.engines import engine_of
+from nbkp.mountengine.observation import MountObservation, apply_effective_paths
 from nbkp.mountengine.restore import (
     UMOUNT_AND_LOCK,
     FoundState,
@@ -26,6 +37,7 @@ from nbkp.mountengine.results import (
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.remote.errors import ssh_connection_errors
 
 
 def mount_volumes(
@@ -41,6 +53,9 @@ def mount_volumes(
 ) -> list[MountResult]:
     """
     Mount all volumes with mount config. Idempotent: skips already mounted.
+
+    A disk image is mounted after the volume it is on. When only mounting tells which
+    one that is, the image waits until its file is there, or nothing else is left.
 
     *on_found* gets each volume's state as its engine reports it.
     """
@@ -65,10 +80,66 @@ def mount_volumes(
             on_mount_end(slug, result)
         return result
 
-    return [
-        _mount_one(slug, vol, mount_cfg)
-        for slug, vol, mount_cfg in lifecycle_volumes(config, resolved_endpoints, names)
-    ]
+    pending = lifecycle_volumes(config, resolved_endpoints, names)
+    results: list[MountResult] = []
+    # A loop: what is mounted tells what can be mounted next.
+    while pending:
+        silent = {
+            endpoint_of(config.volumes[result.volume_slug])
+            for result in results
+            if not result.host_answered
+        }
+        chosen = next_to_mount(
+            pending,
+            config.volumes,
+            lambda vol, image, silent=silent: (
+                endpoint_of(vol) in silent
+                or _is_there(vol, image, resolved_endpoints, run)
+            ),
+        )
+        results.append(_mount_one(*chosen))
+        pending = [volume for volume in pending if volume[0] != chosen[0]]
+    return results
+
+
+def _is_there(
+    vol: Volume,
+    image: str,
+    resolved_endpoints: ResolvedEndpoints,
+    run: VolumeCommandRunner,
+) -> bool:
+    try:
+        found = run(["test", "-e", image], vol, resolved_endpoints, idempotent=True)
+    except ssh_connection_errors():
+        # Mounting it tells why.
+        return True
+    return found.returncode == 0
+
+
+def find_mounted(
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> Config:
+    """
+    Return *config* with where the volumes that could hold a disk image are mounted now.
+
+    Only those without a ``path`` are looked for. One on a host that does not answer is
+    left as it is, and that host is not asked again.
+    """
+    wanted = set[VolumeSlug]().union(*possible_holders(config.volumes).values())
+    found: dict[VolumeSlug, MountObservation] = {}
+    silent: set[SshEndpointSlug | None] = set()
+    for slug, vol, mount in lifecycle_volumes(config, resolved_endpoints):
+        if slug in wanted and endpoint_of(vol) not in silent:
+            try:
+                state = check_mount_status(vol, mount, resolved_endpoints, run=run)
+            except ssh_connection_errors():
+                silent.add(endpoint_of(vol))
+            else:
+                found[slug] = MountObservation(effective_path=state.effective_path)
+    return apply_effective_paths(config, found)
 
 
 def umount_volumes(
@@ -76,6 +147,7 @@ def umount_volumes(
     resolved_endpoints: ResolvedEndpoints,
     *,
     names: list[VolumeSlug] | None = None,
+    mounted: Config | None = None,
     goals: UmountGoals = MappingProxyType({}),
     unreached: Collection[VolumeSlug] = (),
     on_umount_start: Callable[[VolumeSlug], None] | None = None,
@@ -87,7 +159,10 @@ def umount_volumes(
 
     *goals* says what to undo on each volume (see
     :func:`mountengine.restore.plan_umount`). One it does not name is unmounted and
-    locked, whoever mounted it.  Umounts in reverse order.
+    locked, whoever mounted it.
+
+    The disk images on a volume are unmounted before it. *mounted* tells which ones
+    are, for a volume without a ``path``: see :func:`find_mounted`.
 
     *unreached* are the volumes whose host never answered while mounting. Asking it
     again would only wait for the same timeout, so they are reported as
@@ -127,5 +202,6 @@ def umount_volumes(
             resolved_endpoints,
             names,
             mounting=False,
+            mounted=mounted,
         )
     ]

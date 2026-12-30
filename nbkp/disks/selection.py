@@ -8,11 +8,10 @@ share, so they cannot drift.
 from nbkp.config import (
     Config,
     LocalVolume,
-    MountConfig,
     RemoteVolume,
-    Volume,
     VolumeSlug,
 )
+from nbkp.disks.mount_order import ManagedVolume, in_mount_order
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 
 
@@ -22,18 +21,25 @@ def lifecycle_volumes(
     names: list[VolumeSlug] | None = None,
     *,
     mounting: bool = True,
-) -> list[tuple[VolumeSlug, Volume, MountConfig]]:
+    mounted: Config | None = None,
+) -> list[ManagedVolume]:
     """
     Return the mount-managed volumes a mount (or umount) acts on, in that order.
 
-    Umount walks the mount order backwards. The one selection shared by the
-    lifecycle, its dry-run plan and ``disks status``, so they cannot drift.
+    A disk image comes after the volume it is known to be on, whatever the order of the
+    config, and umount walks the mount order backwards. *mounted* is the
+    config with the mountpoints found on the hosts filled in, for the images that are on
+    a volume without a ``path``.
+
+    The one selection shared by the lifecycle, its dry-run plan and ``disks status``,
+    so they cannot drift.
     A remote volume excluded by location has no endpoint to reach it through,
     so it is left out, as endpoint resolution promises.
     """
     volumes = [
         (slug, vol, vol.mount)
-        for slug, vol in config.volumes.items()
+        for slug in in_mount_order((mounted or config).volumes)
+        for vol in [config.volumes[slug]]
         if vol.mount is not None
         and (names is None or slug in names)
         and not location_excluded(vol, resolved_endpoints)

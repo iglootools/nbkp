@@ -603,6 +603,20 @@ reads the same on every computer. The paragraphs below up to
 **Credential providers** are about `udisks`.
 [Mounting on macOS](#mounting-on-macos) is about the two others.
 
+**Mount order** — The order of the volumes in the config means nothing. nbkp
+promises only that what a volume depends on is mounted before it, and unmounted
+after it. What does not depend on each other may be mounted in any order, or in
+parallel, so no code may count on more. `config/protocol/image_holders.py` tells
+what a disk image is on, at any depth: the volume that `on-volume` names, or
+those whose `path` it is under. A cycle is a config error.
+`disks/mount_order.py` makes an order of it.
+
+A volume without a `path` has a mountpoint that only mounting it tells: it comes
+from a label, which encryption hides until it is unlocked. So nbkp finds out as
+it goes. An image that could be on such a volume waits until its file is there,
+or nothing else is left to mount. Unmounting goes by where the volumes really
+are mounted, which `disks umount` asks each host first.
+
 **Mount config** — With `udisks`, the `mount` section specifies a `device-uuid`
 for drive detection (via `/dev/disk/by-uuid/`) and an optional `encryption`
 block for LUKS-encrypted volumes. The `device-uuid` is the LUKS container UUID

@@ -25,9 +25,9 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime, runtime_of
-from nbkp.config import Config, SyncsFile, VolumeSlug
+from nbkp.config import Config, SyncsFile, VolumeSlug, with_holders
 from nbkp.disks.cli.common import print_plan, print_volume_statuses
-from nbkp.disks.cli.hints import print_auth_hint
+from nbkp.disks.cli.hints import print_auth_hint, print_deps_hint
 from nbkp.disks.output import mount_result_json
 from nbkp.disks.plan import plan_lifecycle
 from nbkp.disks.session import mount_phase
@@ -49,6 +49,16 @@ def mount_cmd(
     *,
     exclude_location: EXCLUDE_LOCATION_OPTION = None,
     network: NETWORK_OPTION = None,
+    mount_deps: Annotated[
+        bool,
+        typer.Option(
+            "--mount-deps",
+            help=(
+                "With --volume, first mount the volumes that the disk image is on, down"
+                " to the drive."
+            ),
+        ),
+    ] = False,
     dry_run: Annotated[
         bool,
         typer.Option(
@@ -65,10 +75,16 @@ def mount_cmd(
     Unlock and mount volumes.
 
     Mounts all volumes with mount config, or specific ones via --volume.
+    A disk image needs the volume it is on: --mount-deps mounts that one first.
     """
     runtime = runtime_of(ctx)
     cfg = load_config_or_exit(runtime, config, output, syncs=SyncsFile.IGNORED)
-    names = require_known_volumes(cfg, volume, output)
+    named = require_known_volumes(cfg, volume, output)
+    names = (
+        list(with_holders(cfg.volumes, named))
+        if named is not None and mount_deps
+        else named
+    )
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -97,6 +113,7 @@ def mount_cmd(
     invocation = Invocation.of(config, location, exclude_location, network)
     if output is OutputFormat.HUMAN:
         print_auth_hint(results, invocation)
+        print_deps_hint(cfg, results, invocation)
     if any_failed(results):
         if output is OutputFormat.HUMAN:
             Console(stderr=True).print(

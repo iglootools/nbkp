@@ -301,9 +301,14 @@ def plan_lifecycle(
     *,
     mounting: bool,
     names: list[VolumeSlug] | None = None,
+    mounted: Config | None = None,
     probe: MountProbeFn = check_mount_status,
 ) -> list[VolumePlan]:
-    """Plan mount (``mounting=True``) or umount steps for mount-managed volumes."""
+    """
+    Plan mount (``mounting=True``) or umount steps for mount-managed volumes.
+
+    *mounted* orders them as :func:`~nbkp.disks.selection.lifecycle_volumes` does.
+    """
     plans: list[VolumePlan] = []
     done: dict[ImageLocation | ContainerLocation, _EarlierSteps] = {}
     # A loop: each plan depends on what the ones before did to what they share.
@@ -312,6 +317,7 @@ def plan_lifecycle(
         resolved,
         names,
         mounting=mounting,
+        mounted=mounted,
     ):
         image, container = image_location(volume), container_location(volume)
         plan, now = _plan_one(
