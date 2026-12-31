@@ -3,7 +3,11 @@
 import fcntl
 import os
 import subprocess
+import time
 from pathlib import Path
+
+BUILD_SECONDS = list[float]()
+"""How long this process took to build each image, rather than load it."""
 
 
 def provide_image(tag: str, *build_args: str | Path, cwd: Path | None = None) -> None:
@@ -21,6 +25,7 @@ def provide_image(tag: str, *build_args: str | Path, cwd: Path | None = None) ->
     if archive is not None and archive.exists():
         _docker("load", "--input", archive)
     else:
+        started = time.monotonic()
         # The docker command, not the SDK, whose legacy builder neither sets TARGETARCH
         # nor supports `ADD --checksum`, both of which a Dockerfile here uses.
         _docker("build", "--tag", tag, *build_args, cwd=cwd)
@@ -32,6 +37,7 @@ def provide_image(tag: str, *build_args: str | Path, cwd: Path | None = None) ->
                 f"type=docker,dest={archive},compression=zstd,force-compression=true"
             )
             _docker("build", "--tag", tag, "--output", output, *build_args, cwd=cwd)
+        BUILD_SECONDS.append(time.monotonic() - started)
 
 
 def provide_image_once(

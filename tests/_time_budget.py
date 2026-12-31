@@ -7,11 +7,16 @@ within its time budget".
 
 import time
 from collections.abc import Iterable
+from typing import Any
 
 import pytest
 
+from tests._runtimes.shared.docker_images import BUILD_SECONDS
+
 _SHOWN = 10
+_BUILDING = "image_build_seconds"
 _STARTED = pytest.StashKey[float]()
+_BUILT = pytest.StashKey[float]()
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
@@ -27,10 +32,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Note when the tests start."""
     session.config.stash[_STARTED] = time.monotonic()
+    session.config.stash[_BUILT] = 0.0
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any) -> None:  # noqa: ANN401 -- xdist has no types for it
+    """Note how long a worker of pytest-xdist built images, while the others waited."""
+    stash = node.config.stash
+    seconds = getattr(node, "workeroutput", {}).get(_BUILDING, 0.0)
+    stash[_BUILT] = max(stash[_BUILT], seconds)
 
 
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Fail a run that passed, but over its budget."""
+    output = getattr(session.config, "workeroutput", None)
+    if output is not None:
+        output[_BUILDING] = sum(BUILD_SECONDS)
     if (
         is_over_budget(_elapsed(session.config), _budget(session.config))
         and session.exitstatus == pytest.ExitCode.OK
@@ -86,4 +103,7 @@ def _budget(config: pytest.Config) -> int | None:
 
 
 def _elapsed(config: pytest.Config) -> float:
-    return time.monotonic() - config.stash[_STARTED]
+    # An image is only built when its files change. CI then has none in its cache, and
+    # does not keep the one of a job that fails.
+    built = max(config.stash[_BUILT], sum(BUILD_SECONDS))
+    return time.monotonic() - config.stash[_STARTED] - built
