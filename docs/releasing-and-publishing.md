@@ -18,11 +18,11 @@ that cannot see the repository history has no version to report.
 `[tool.uv-dynamic-versioning] fallback-version` makes that case produce `0.0.0`
 instead of failing — which is required, since Renovate builds the project
 without git context — so a build from a shallow checkout or an exported archive
-succeeds while producing a mis-versioned artifact. `iglootools python build`
-therefore inspects the metadata of the wheel it built and fails on `0.0.0`,
-because PyPI does not allow a version to be re-uploaded once taken. That is also
-why the publish workflows check out with `fetch-depth: 0` and
-`fetch-tags: true`.
+succeeds while producing a mis-versioned artifact.
+`iglootools repo python build` therefore inspects the metadata of the wheel it
+built and fails on `0.0.0`, because PyPI does not allow a version to be
+re-uploaded once taken. That is also why the publish workflows check out with
+`fetch-depth: 0` and `fetch-tags: true`.
 
 Three workflows release: `release.yml`, started by hand, tags the next version
 from the conventional commits and creates the GitHub release; `publish.yml` and

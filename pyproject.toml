@@ -68,7 +68,7 @@ dev = [
   "deadcode>=2.7.0,<3.0",
   # The shared build, docs and check commands (guidelines/project-setup/iglootools-cli.md in
   # iglootools/common). Pinned to the release tag; uv.lock records the commit it resolved to.
-  "iglootools @ git+https://github.com/iglootools/common@v7.0.0",
+  "iglootools @ git+https://github.com/iglootools/common@v8.0.0",
   # The commands of nbkp's developers, in tools/iglootools-nbkp/.
   "iglootools-nbkp",
 ]
@@ -80,7 +80,7 @@ build-backend = "hatchling.build"
 [tool.hatch.version]
 source = "uv-dynamic-versioning"
 
-# `iglootools python build` fails on it (python-tooling.md, "Guard against a `0.0.0` release").
+# `iglootools repo python build` fails on it (python-tooling.md, "Guard against a `0.0.0` release").
 [tool.uv-dynamic-versioning]
 fallback-version = "0.0.0"
 
@@ -603,8 +603,8 @@ on-runtime = true
 paths = ["tests/e2e/"]
 on-runtime = true
 
-# What only nbkp has, in tools/iglootools-nbkp/. `iglootools repo lint` checks what the gen
-# commands write, and `iglootools clean --computer` runs the clean one.
+# What only nbkp has, in tools/iglootools-nbkp/. `iglootools repo checks lint` checks what the gen
+# commands write, and `iglootools repo project clean --computer` runs the clean one.
 [tool.iglootools.commands.gen.configdocs]
 run = "iglootools-nbkp docs config-reference"
 description = "Regenerate the config reference tables in docs/config-reference.md"

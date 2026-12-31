@@ -16,7 +16,7 @@ code-blocks = false
 headings = false
 
 [global]
-# Generated whole by `iglootools docs cli` (mise run clidocs). Reformatting it would fail
+# Generated whole by `iglootools repo docs cli` (mise run clidocs). Reformatting it would fail
 # lint-clidocs on the next regeneration; its generator owns its format. Generated sections
 # inside hand-written documents are fenced with <!-- rumdl-disable --> / <!-- rumdl-enable -->
 # outside their markers instead.

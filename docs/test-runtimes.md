@@ -202,8 +202,8 @@ so. Each runtime says what it provides in its `RUNTIME`, and
 - **A test that no runtime can run is an error**, reported when the tests are
   collected.
 - **After changing a need or what a runtime provides**,
-  `iglootools repo gen testmatrix` updates the matrix, and the lint of that name
-  checks it.
+  `iglootools repo checks gen testmatrix` updates the matrix, and the lint of
+  that name checks it.
 
 **To add a capability**, add a member to `Capability` with a value that says
 what is needed, then name it in `provides` of each `RUNTIME` that has it.

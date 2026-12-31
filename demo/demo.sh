@@ -6,7 +6,7 @@
 # an asciinema recording session, which this records after
 # checking every requirement (demo/preflight.sh):
 #
-#   mise exec -- uv run --no-sync iglootools demo record
+#   mise exec -- uv run --no-sync iglootools repo demo record
 #
 # Requirements:
 #   uv tool install nbkp  # or: mise run install (dev)
