@@ -23,6 +23,7 @@ and how to run each suite is in
 - [Rules](#rules)
   - [Keep real rsync, ssh and btrfs out of the unit tests](#keep-real-rsync-ssh-and-btrfs-out-of-the-unit-tests)
   - [Do not leave a feature out because one runtime cannot test it](#do-not-leave-a-feature-out-because-one-runtime-cannot-test-it)
+  - [Wait in nbkp, not in the test](#wait-in-nbkp-not-in-the-test)
   - [Run the weekly tests on a branch that can break them](#run-the-weekly-tests-on-a-branch-that-can-break-them)
   - [Leave a test to the weekly run only when others would notice](#leave-a-test-to-the-weekly-run-only-when-others-would-notice)
   - [Keep each CI job within its time budget](#keep-each-ci-job-within-its-time-budget)
@@ -288,6 +289,29 @@ When no runtime provides that, add one beside the others.
 
 **Why:** a container shares its host's kernel and udev, so what Docker supports
 says little about what nbkp's users can run.
+
+**Not checked:** judgement.
+
+### Wait in nbkp, not in the test
+
+When a test only passes with a `sleep`, a loop or `udevadm settle`, find out
+what it waits for before adding it:
+
+- **Something that nbkp or its script changed:** nbkp has to wait, before it
+  says that it is done. The test then checks once, without waiting.
+- **A state that nbkp reads too:** the wait goes in the mount engine, with
+  [`read_until`](../../nbkp/mountengine/readings.py), `settle_udev` or
+  `find_attached_image`, and the test calls the engine.
+- **Something that the test did itself,** outside nbkp: the wait stays in the
+  fixture that did it. Use what nbkp has where you can, as
+  [by_hand.py](../../tests/_storage_fixtures/by_hand.py) does.
+- **Another time for a name:** pass the time in.
+
+Add what nbkp waits for to [Retries](../internals.md#retries).
+
+**Why:** users have the same drives and the same udev. A test on macOS polled
+because an attached image was sometimes not listed. nbkp did not, and could
+eject an image that the user had open.
 
 **Not checked:** judgement.
 
