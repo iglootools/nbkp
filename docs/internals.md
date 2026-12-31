@@ -46,6 +46,7 @@ graph, see [Architecture](./architecture.md).
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
   - [Mount management](#mount-management)
+  - [Scripts for drives](#scripts-for-drives)
   - [SSH transport](#ssh-transport)
 <!-- tocstop -->
 
@@ -2703,6 +2704,46 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 | `/bin/dd if=/dev/rdisk<n> of=/dev/null bs=4096 count=1` | Tell whether the disk of an image that is attached still works, as [it does not](#a-drive-pulled-out-with-an-image-on-it-attached) once its drive was pulled out |
 | `VeraCrypt --stdin --filesystem=none --pim=<pim> --keyfiles= --protect-hidden=no --mount <image>` | Open it without mounting it (password on stdin) |
 | `VeraCrypt --dismount <image>` | Close it, once unmounted |
+
+### Scripts for drives
+
+nbkp runs none of these itself. They are in the scripts that `disks` commands
+write, for you to read and run as root. What every Unix system has, such as
+`mktemp` or `chown`, is left out.
+
+`disks create-script`
+[partitions, encrypts and formats](usage.md#create-the-drives) new drives:
+
+| Command | Purpose |
+|---|---|
+| `lsblk`, `wipefs --noheadings --output TYPE <disk>`, `head -c 1048576 <disk>` | Check that the disk is a whole one, not in use, and blank |
+| `blkid -p -o value -s PART_ENTRY_NAME <partition>` | Tell a drive that the script was stopped in the middle of |
+| `vgs <group>` | Check that no other volume group has the name |
+| `flock --timeout 60` | Keep udev away from the disk while its partitions change |
+| `wipefs --all --quiet <device>` | Erase what the disk held |
+| `sgdisk --new=… --typecode=… --partition-guid=… --change-name=… <disk>` | Create the partitions, and name them once all is done |
+| `blockdev --rereadpt <disk>`, `blockdev --flushbufs <partition>`, `partx --update <disk>` | Have the kernel read the new partitions |
+| `cryptsetup luksFormat --batch-mode --type=luks2 --uuid=<uuid> --label=<label> --key-file=- <partition>` | Encrypt a partition with LUKS (passphrase on stdin) |
+| `cryptsetup open --key-file=- <partition> <name>`, `cryptsetup close <name>` | Unlock it to format it, and lock it again |
+| `veracrypt --text --non-interactive --stdin --create --quick --volume-type=normal --encryption=AES --hash=SHA-512 --filesystem=none … <partition>` | Encrypt a partition with VeraCrypt (password on stdin) |
+| `cryptsetup open --type=tcrypt --veracrypt [--veracrypt-pim=<pim>] <partition> <name> -` | Unlock that one to format it |
+| `vgcreate <group> <device>`, `lvcreate --size <size> --name <volume> <group>`, `vgchange -an <group>` | Create the logical volumes in an encrypted volume, and close them |
+| `losetup --find --show --partscan --sector-size <size> <device>`, `losetup --detach <loop>` | Show the partitions inside an encrypted volume, to format them |
+| `mkfs.btrfs -q -U <uuid> -L <label> <device>` | Format as btrfs |
+| `mkfs.ext4 -q -U <uuid> -L <label> <device>` | Format as ext4 |
+| `mkfs.xfs -q -m uuid=<uuid> -L <label> <device>` | Format as XFS |
+| `mkfs.exfat -L <label> <device>` | Format as exFAT |
+| `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
+| `udevadm trigger --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
+
+`disks fix-script` [corrects the labels](usage.md#fix-the-labels-of-a-drive):
+
+| Command | Purpose |
+|---|---|
+| `sgdisk --backup=<file> <disk>`, `cryptsetup luksHeaderBackup <partition> --header-backup-file <file>` | Keep a copy of what it changes |
+| `sgdisk --change-name=<number>:<label> <disk>`, `partx --update <disk>` | Name a partition |
+| `cryptsetup isLuks --type luks2 <partition>`, `cryptsetup config <partition> --label <label>` | Label a LUKS container |
+| `btrfs filesystem label`, `e2label`, `xfs_admin -L`, `exfatlabel` | Label a filesystem |
 
 ### SSH transport
 

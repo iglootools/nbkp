@@ -1,6 +1,7 @@
 """Tests for `disks create-script`. The script itself runs in the integration tests."""
 
 import json
+import re
 import subprocess
 import uuid
 from pathlib import Path
@@ -480,3 +481,27 @@ def test_the_drives_that_are_there_stay_out_of_the_script(tmp_path: Path) -> Non
     assert LOCKED not in result.stdout
     assert VERACRYPT not in result.stdout
     assert _NEW in result.stdout
+
+
+def test_the_documents_name_every_program_of_the_script(tmp_path: Path) -> None:
+    filesystems = ("btrfs", "ext4", "xfs", "exfat")
+    config = _on_one_disk(
+        **{
+            f"on-{name}": _mount(
+                device_uuid=None if name == "exfat" else str(uuid.uuid4()),
+                partition_uuid=str(uuid.uuid4()) if name == "exfat" else None,
+                drive={"filesystem": name, "size": "10GiB"},
+            )
+            for name in filesystems
+        },
+        logical=_mount(encryption=LUKS, logical_volume="group/logical"),
+    )
+    result = _invoke(tmp_path, config)
+    assert result.exit_code == 0, result.output
+    [tools] = re.findall(r"for tool in (.*); do", result.stdout)
+    document = (Path(__file__).parents[3] / "docs/internals.md").read_text()
+    section = document.partition("\n### Scripts for drives\n")[2].partition("\n### ")[0]
+
+    named = {part.split()[0] for part in re.findall(r"`([^`]+)`", section)}
+
+    assert set(tools.split()) - named == set()
