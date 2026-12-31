@@ -781,17 +781,9 @@ def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
             for name in names:
                 assert mounted.volumes[name].path == f"/Volumes/{name}"
 
-        assert not any(str(image) in line for line in _open_veracrypt_volumes())
+        assert str(image) not in _open_veracrypt_volumes()
     finally:
         _close(image)
-
-
-def _open_veracrypt_volumes() -> list[str]:
-    # It fails when none is open.
-    try:
-        return _veracrypt("--list").splitlines()
-    except subprocess.CalledProcessError:
-        return []
 
 
 def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> None:
