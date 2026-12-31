@@ -1197,7 +1197,8 @@ def _detach_unless_in_use(
     done = UmountResult(volume_slug=volume.slug, success=True)
     if state.in_use:
         return replace(done, kept=KeepReason.IMAGE_IN_USE)
-    failed = _detach(
+    detach = partial(
+        _detach,
         volume,
         image,
         container_device(mount_config),
@@ -1207,7 +1208,33 @@ def _detach_unless_in_use(
         run=run,
         sleep=sleep,
     )
-    return failed or done
+    failed = detach()
+    logical_volume = LogicalVolumeDevice.of(mount_config)
+    if failed is None or logical_volume is None or mount_config.encryption is not None:
+        return failed or done
+    # See `_close_lvm`: its logical volumes can have been activated since.
+    device = container_device(mount_config, state.open_loops)
+    container = (
+        read_lvm_container(volume, device, resolved_endpoints, run=run)
+        if device is not None
+        else None
+    )
+    if device is None or container is None or not container.logical_volumes:
+        return failed
+    return (
+        _close_lvm(
+            volume,
+            device,
+            logical_volume,
+            container,
+            resolved_endpoints,
+            encrypted=False,
+            run=run,
+            sleep=sleep,
+        )
+        or detach()
+        or done
+    )
 
 
 def _detach(
@@ -1318,21 +1345,24 @@ def _umount_drive(
 
     if logical_volume is not None and container is not None:
         encrypted = mount_config.encryption is not None
-        return (
-            _close_lvm(
-                volume,
-                device,
-                logical_volume,
-                container,
-                resolved_endpoints,
-                encrypted=encrypted,
-                run=run,
-                sleep=sleep,
-            )
-            # Without encryption, it is the disk image that they keep open.
-            if (goal.lock if encrypted else goal.detach)
-            else None
+        # Without encryption, it is the disk image that they keep open.
+        if not (goal.lock if encrypted else goal.detach):
+            return None
+        close = partial(
+            _close_lvm,
+            volume,
+            device,
+            logical_volume,
+            resolved_endpoints=resolved_endpoints,
+            encrypted=encrypted,
+            run=run,
+            sleep=sleep,
         )
+        closed = close(container)
+        if closed is None or closed.failure_reason is not UmountFailureKind.LOCK_FAILED:
+            return closed
+        now = read_lvm_container(volume, device, resolved_endpoints, run=run)
+        return close(now) if now.logical_volumes else closed
     partition = InnerPartition.of(mount_config)
     if goal.lock and partition is not None and mount_config.encryption is not None:
         return _lock_partitions(
@@ -1454,6 +1484,9 @@ def _close_lvm(
 
     Its logical volumes keep it open, all of them, whoever activated them: each is
     deactivated first. *container* is the state before *logical_volume* was unmounted.
+
+    The host activates what it finds in a new device by itself, and can do so after they
+    were deactivated here. The caller then does this again.
     """
     if encrypted and not container.unlocked:
         return None

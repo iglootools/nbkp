@@ -1130,6 +1130,10 @@ LVM has its own step: a logical volume has a device only while it is active.
   activated it. nbkp does so in the reverse order of `lsblk`, which lists a thin
   volume after its pool. It leaves out what LVM makes for its own use, such as
   `pool_tmeta`: that goes with the volume it is a part of.
+- **The host can activate them late,** in the background, after nbkp has
+  deactivated them. A run with nothing to copy is quick enough for that. When
+  the container or the image is still in use, nbkp therefore looks once more,
+  and deactivates those that are active again.
 - **Volumes share the container as they share an image.** It is unlocked for the
   first one, and locked after the last. While something else in it is mounted,
   it stays unlocked (`container-in-use`). As with an image, how the first volume

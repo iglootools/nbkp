@@ -266,6 +266,16 @@ class TestUmount:
         assert result.failure is not None
         assert result.failure.step is LifecycleStep.LOCK
 
+    def test_one_that_the_host_activates_late_is_deactivated_again(self) -> None:
+        busy = completed(1, stderr="resource busy")
+        run = _host(container=_ACTIVE)
+        run.on("udisksctl", "lock", returns=[busy, completed()])
+        assert _umount(run).success
+        assert _actions(run) == [
+            *("EnableModule", "Deactivate", "lock"),
+            *("EnableModule", "Deactivate", "lock"),
+        ]
+
 
 class TestWithoutEncryption:
     """In a disk image, where the logical volumes keep it attached."""
@@ -319,6 +329,24 @@ class TestWithoutEncryption:
         detached = completed(0, "image\n")
         run = self._host(self._LVM, image=[_ATTACHED, _ATTACHED, detached])
         assert self._umount(run, UMOUNT_AND_LOCK).success
+        assert _actions(run) == ["EnableModule", "Deactivate", "loop-delete"]
+
+    def test_one_that_the_host_activates_late_is_deactivated_again(self) -> None:
+        """The host does so in the background, some time after the image is attached."""
+        detached = completed(0, "image\n")
+        # Read twice before it is detached, then for as long as nbkp waits.
+        still_attached = [_ATTACHED] * 22
+        run = self._host(self._LVM, image=[*still_attached, detached])
+        assert self._umount(run, UMOUNT_AND_LOCK).success
+        assert _actions(run) == [
+            *("EnableModule", "Deactivate", "loop-delete"),
+            *("EnableModule", "Deactivate", "loop-delete"),
+        ]
+
+    def test_an_image_that_something_else_uses_is_tried_once(self) -> None:
+        run = self._host(self._LVM, self._LVM, "loop0 loop\n")
+        result = self._umount(run, UMOUNT_AND_LOCK)
+        assert result.failure_reason is UmountFailureKind.DETACH_FAILED
         assert _actions(run) == ["EnableModule", "Deactivate", "loop-delete"]
 
     def test_stays_active_in_an_image_that_stays_attached(self) -> None:
