@@ -2281,19 +2281,22 @@ What to give for each kind of volume:
 |---|---|
 | a disk image, encrypted | as above. `image` ends in `.sparsebundle` or `.dmg` |
 | a disk image, not encrypted | no `passphrase-id`. `image` can also end in `.sparseimage` |
-| [several volumes in an image](#several-volumes-in-an-image) | one volume for each, with the same `image`, and a `drive` in each. The sizes add up |
+| [several volumes in an image](#several-volumes-in-an-image) | one volume for each, with the same `image`, and a `drive` in each, with a `filesystem` of its own if you want |
 | an encrypted volume in an image | `volume-passphrase-id`, with or without `passphrase-id` |
 | a [VeraCrypt volume](#veracrypt-volumes-on-macos) | `engine: veracrypt`, `image`, `passphrase-id` and, if you want one, `pim` |
 | an [APFS volume](#an-apfs-volume) on a drive | `engine: apfs` and `drive: {}`, with a `passphrase-id` to encrypt it. No `size`: it shares the space of the drive |
 
 - **The filesystem is APFS** unless `drive` has `filesystem: hfs+`, which is Mac
-  OS Extended, or `filesystem: exfat`, to use the volume on Linux too. Volumes
-  that share an image, or have a `volume-passphrase-id`, are always APFS.
+  OS Extended, or `filesystem: exfat`, to use the volume on Linux too. One with
+  a `volume-passphrase-id` is always APFS.
+- **In an image with several volumes,** those that are APFS share the space of
+  all their sizes. Any other gets a partition of its own size.
 - **The volume gets the name it has in the config.** To choose another, add
   `filesystem-label` to `drive`. For exFAT, it has at most 11 characters.
-- **Copy the UUID that the script prints.** macOS chooses the UUID of an APFS
-  volume on a drive, of one that shares an image and of an encrypted one in an
-  image. Add it as `volume-uuid`, or nbkp does not know which volume to mount.
+- **Copy the UUID that the script prints.** It is chosen as the volume is made,
+  for an APFS volume on a drive, one that shares an image and an encrypted one
+  in an image. Add it as `volume-uuid`, or nbkp does not know which volume to
+  mount.
 - **For a volume on a drive, the script asks which one,** and lists those that
   are plugged in, as macOS numbers them anew each time. It refuses a disk inside
   the Mac.

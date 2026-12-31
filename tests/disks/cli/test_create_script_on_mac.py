@@ -7,6 +7,7 @@ The script itself runs in tests/integration_fs/macos.
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -84,6 +85,9 @@ _ALL: dict[str, _Mount] = {
     "old": _image(f"{_FOLDER}/old.sparseimage", drive={"filesystem": "hfs+"}),
     "one": _image(f"{_FOLDER}/both.dmg"),
     "two": _image(f"{_FOLDER}/both.dmg", volume_passphrase_id="two"),
+    "mac": _image(f"{_FOLDER}/mixed.dmg", drive={"filesystem": "hfs+"}),
+    "stick": _image(f"{_FOLDER}/mixed.dmg", drive={"filesystem": "exfat"}),
+    "third": _image(f"{_FOLDER}/mixed.dmg"),
     "photos": _veracrypt(pim=3),
     "ssd": _apfs(passphrase_id="ssd"),
 }
@@ -99,7 +103,7 @@ def test_the_script_is_valid_shell_that_takes_no_root(tmp_path: Path) -> None:
     # Not one is created under its own name, so none that is not whole is ever used.
     assert result.stdout.count("    new_image=") - result.stdout.count(
         "    new_image=\n",
-    ) == len({"docs", "old", "both", "photos"})
+    ) == len({"docs", "old", "both", "mixed", "photos"})
 
 
 def test_says_what_the_script_does(tmp_path: Path) -> None:
@@ -146,13 +150,17 @@ def test_warns_before_it_erases_a_drive(tmp_path: Path, args: tuple[str, ...]) -
             {"docs": _image(volume_passphrase_id="x", drive={"filesystem": "exfat"})},
             (_FOLDER,),
             "incomplete",
-            "only APFS volumes",
+            "only an APFS volume",
         ),
         (
-            {"docs": _veracrypt(), "photos": _veracrypt()},
+            # The size of the APFS volume says nothing of that of the partition.
+            {
+                "docs": _image(),
+                "photos": _image(drive={"size": None, "filesystem": "exfat"}),
+            },
             (_FOLDER,),
             "incomplete",
-            "VeraCrypt",
+            "`size: ",
         ),
     ],
 )
@@ -185,6 +193,33 @@ def test_an_image_is_created_as_a_whole(tmp_path: Path) -> None:
 
     assert result.exit_code == 1
     assert "also holds photos" in result.stderr
+
+
+@pytest.mark.parametrize("mount", [_image, _veracrypt])
+def test_volumes_that_are_not_apfs_get_a_partition(
+    tmp_path: Path,
+    mount: Callable[..., _Mount],
+) -> None:
+    result = _run(
+        tmp_path,
+        {
+            "first": mount(),
+            "stick": mount(drive={"size": "1000MiB", "filesystem": "exfat"}),
+            "second": mount(),
+            "mac": mount(drive={"size": "2GiB", "filesystem": "hfs+"}),
+        },
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "add the exFAT partition stick" in result.stderr
+    assert "add the APFS volume first" in result.stderr
+    # The APFS volumes share the last one. macOS keeps 128 MiB of a large HFS+ one.
+    assert (
+        "'%Microsoft Basic Data%' %noformat% 1000MiB"
+        " %Apple_HFS% %noformat% 2176MiB %Apple_HFS% %noformat% R"
+    ) in result.stdout
+    size = 1000 + 2176 + 2176 + 4 + 200
+    assert f"={size}M" in result.stdout or f" {size * 1024 * 1024} " in result.stdout
 
 
 def test_the_documents_name_every_program_of_the_script(tmp_path: Path) -> None:

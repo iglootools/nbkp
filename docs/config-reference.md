@@ -309,8 +309,8 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `filesystem-label` | string | `null` | Name of the volume. macOS mounts it at ``/Volumes/<name>``. The default is the name that the volume has in the config. |
-| `size` | string | `null` | Size of the image, such as ``100GiB``. The sizes of several volumes in it add up, and they share the space. |
-| `filesystem` | `"apfs"` \| `"hfs+"` \| `"exfat"` | `"apfs"` | Filesystem of the image: ``apfs``, ``hfs+`` (Mac OS Extended) or ``exfat``. An image with several volumes is ``apfs``. |
+| `size` | string | `null` | Size of the volume, such as ``100GiB``. The APFS volumes in an image share the space of all of them, and any other has its own. |
+| `filesystem` | `"apfs"` \| `"hfs+"` \| `"exfat"` | `"apfs"` | Filesystem of the volume: ``apfs``, ``hfs+`` (Mac OS Extended) or ``exfat``. One with a ``volume-passphrase-id`` is ``apfs``. |
 
 #### `mount` with `engine: gocryptfs`
 

@@ -6,12 +6,10 @@ test may need a drive. The tests of VeraCrypt are skipped where it is not
 installed.
 """
 
-import fcntl
 import plistlib
 import secrets
 import subprocess
 import sys
-import tempfile
 import time
 from collections.abc import Iterator
 from contextlib import suppress
@@ -408,54 +406,6 @@ def _devices(image: Path) -> list[str]:
     ]
 
 
-def _attached_devices(image: Path) -> list[str]:
-    """Return the devices of an image just attached, once macOS lists them."""
-    # Under load, it can take a moment after `diskutil image attach` returned.
-    devices = read_until(
-        lambda: _devices(image),
-        bool,
-        attempts=20,
-        delay_s=0.25,
-        sleep=time.sleep,
-    )
-    assert devices, f"{image} was attached, and has no device"
-    return devices
-
-
-def _info(device: str) -> dict[str, object]:
-    # It describes an error in a property list too.
-    described = subprocess.run(
-        ["diskutil", "info", "-plist", device],
-        capture_output=True,
-        check=False,
-    )
-    return dict(plistlib.loads(described.stdout))
-
-
-def _uuids(devices: list[str]) -> dict[VolumeSlug, str]:
-    """Return the UUIDs of the volumes among *devices*, by name, their slug here."""
-    return {
-        VolumeSlug(str(info["VolumeName"])): str(info["VolumeUUID"])
-        for info in map(_info, devices)
-        if "VolumeUUID" in info
-    }
-
-
-def _partition(disk: str, *names: str) -> None:
-    """Give *disk* an HFS+ volume and an exFAT one, and leave neither mounted."""
-    hfs, exfat = names
-    # The UUID of an exFAT volume comes from the time it is formatted. Tests that format
-    # one in the same second would get the same, and mount that of another.
-    with (Path(tempfile.gettempdir()) / "nbkp-tests-exfat.lock").open("w") as turn:
-        fcntl.flock(turn, fcntl.LOCK_EX)
-        time.sleep(1)
-        _run(
-            *("diskutil", "partitionDisk", disk, "GPT"),
-            *("JHFS+", hfs, "50%", "ExFAT", exfat, "50%"),
-        )
-    _run("diskutil", "unmountDisk", disk)
-
-
 def _size(image: Path) -> int:
     return sum(f.stat().st_blocks * 512 for f in image.rglob("*"))
 
@@ -555,16 +505,13 @@ def partitioned(
     image = tmp_path / "partitioned.dmg"
     encrypted = request.param == "encrypted"
     try:
-        _run(
-            *("hdiutil", "create", "-quiet", "-size", "60m", "-layout", "NONE"),
-            *(("-encryption", "AES-256", "-stdinpass") if encrypted else ()),
-            str(image),
+        uuids = create(
+            {
+                name: new_image(image, "30MiB", filesystem, encrypted=encrypted)
+                for name, filesystem in zip(names, ("hfs+", "exfat"), strict=True)
+            },
+            *(typed() if encrypted else ()),
         )
-        attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
-        _run(*attach, str(image))
-        _partition(_attached_devices(image)[0], *names)
-        uuids = _uuids(_devices(image))
-        _eject(image)
         outer = {"passphrase-id": "outer"} if encrypted else {}
         yield SharedImage(image, uuids, dict.fromkeys(uuids, outer))
     finally:
@@ -751,18 +698,19 @@ def test_volumes_that_share_a_drive(partitioned: SharedImage) -> None:
 
 
 def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
+    if not Path(VERACRYPT).exists():
+        pytest.skip("needs VeraCrypt")
     image = tmp_path / "shared.hc"
-    names = [VolumeSlug(f"nt{secrets.token_hex(3)}{kind}") for kind in ("hfs", "fat")]
+    filesystems = ("hfs+", "exfat", "apfs")
+    names = [VolumeSlug(f"nt{secrets.token_hex(3)}{n}") for n in range(3)]
     try:
-        _veracrypt_volume(image, names[0])
-        options = ["--stdin", "--pim=0", "--keyfiles=", "--filesystem=none"]
-        _veracrypt(*options, "--protect-hidden=no", "--mount", str(image))
-        [listed] = [x for x in _veracrypt("--list").splitlines() if str(image) in x]
-        disk = next(p for p in listed.split() if p.startswith("/dev/"))
-        _partition(disk, *names)
-        number = disk.removeprefix("/dev/")
-        uuids = _uuids([f"/dev/{number}s{n}" for n in range(1, 4)])
-        _veracrypt("--dismount", str(image))
+        uuids = create(
+            {
+                name: new_veracrypt(image, filesystem)
+                for name, filesystem in zip(names, filesystems, strict=True)
+            },
+            *typed(),
+        )
         config = Config(
             volumes={
                 name: LocalVolume(
@@ -781,17 +729,9 @@ def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
             for name in names:
                 assert mounted.volumes[name].path == f"/Volumes/{name}"
 
-        assert not any(str(image) in line for line in _open_veracrypt_volumes())
+        assert str(image) not in _open_veracrypt_volumes()
     finally:
         _close(image)
-
-
-def _open_veracrypt_volumes() -> list[str]:
-    # It fails when none is open.
-    try:
-        return _veracrypt("--list").splitlines()
-    except subprocess.CalledProcessError:
-        return []
 
 
 def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> None:

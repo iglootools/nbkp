@@ -2380,6 +2380,9 @@ What is retried, and when:
 | Reading the state of a volume that macOS has just mounted | It has no mountpoint yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just unmounted, locked or detached | It still shows as open, or as closed fewer than 3 times in a row: macOS can leave out an image that is attached | 5 in all, 0.5 s apart, and up to 2 more to complete a row |
 | Closing an encrypted folder | A program still has something open in it ("busy") | 5 in all, 2 s apart |
+| Closing a volume on macOS | A program still has something open in it ("busy", "Volume failed to eject") | 5 in all, 2 s apart |
+| Closing a new image, in the script of `disks create-script` on macOS | It fails, such as while another program asks `diskutil` about its partitions. That held one for 138 s on a slow Mac | 30 in all, 2 s apart, saying so from the third |
+| Reading the UUID of a new APFS volume, in the same script | macOS does not list the volume yet | 10 in all, 1 s apart |
 | Unmounting a volume on macOS | It still shows as open after that | 2 in all, from the state |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 
@@ -2822,13 +2825,14 @@ On a Mac, it writes another script, which
 | `diskutil list -plist <disk>`, `diskutil info -plist <disk>`, `diskutil apfs list -plist <container>` | Read what a disk holds, whether it is inside the Mac, and the UUID of a new volume |
 | `plutil -extract <key> raw -o - -` | Read one value of what these answer |
 | `diskutil image create blank [--encrypt --stdinpassphrase] --size <bytes> --fs <APFS, ExFAT or None> [--volumeName <name>] <image>` | Create a `.dmg` or a `.sparsebundle` (passphrase on stdin) |
-| `hdiutil create -type <type> [-encryption AES-256 -stdinpass] -size <size>m -fs <filesystem> -volname <name> <image>` | Create a `.sparseimage`, or an image with Mac OS Extended, which `diskutil` cannot make. With `-layout NONE`, it is left without a filesystem |
-| `diskutil image attach --noMount [--stdinpassphrase] --plist <image>`, `diskutil eject <disk>` | Attach an image to add volumes to it, and detach it |
-| `diskutil partitionDisk <disk> GPT %Apple_HFS% %noformat% 100%`, `diskutil apfs createContainer <partition>` | Erase a drive, or the inside of a new image, and make an APFS container without a volume |
+| `hdiutil create -type <type> [-encryption AES-256 -stdinpass] -size <size>m -layout NONE <image>` | Create a `.sparseimage`, which `diskutil` cannot make, without a filesystem |
+| `diskutil image attach --noMount [--stdinpassphrase] --plist <image>`, `diskutil eject <disk>` | Attach an image to format it or to add volumes to it, and detach it. It is attached twice when it has partitions, as macOS reads their UUIDs only then |
+| `diskutil partitionDisk <disk> GPT [<type> %noformat% <size>MiB]… <type> %noformat% R` | Erase a drive, or the inside of a new image, and make its partitions: one for each volume that is not APFS, and one for all that are |
+| `diskutil apfs createContainer <partition>` | Make an APFS container without a volume |
 | `diskutil apfs addVolume <container> APFS <name> [-stdinpassphrase] -nomount` | Add an APFS volume, encrypted or not (passphrase on stdin) |
 | `veracrypt --text --non-interactive --create <file> --stdin --size=<size>M --volume-type=normal --encryption=AES --hash=SHA-512 --filesystem=none …` | Create a VeraCrypt volume (password on stdin) |
 | `veracrypt --text --non-interactive --stdin --filesystem=none --mount <file>`, `veracrypt --text --list`, `veracrypt --text --dismount <file>` | Open it to format it, and close it |
-| `newfs_apfs -v <name> <disk>`, `newfs_hfs -J -v <name> <disk>`, `newfs_exfat -v <name> <disk>` | Format it |
+| `newfs_apfs -v <name> <disk>`, `newfs_hfs -J -v <name> <disk>`, `newfs_exfat -I <serial> -v <name> <disk>` | Format it, a blank image or a partition of an image. The random serial number gives each exFAT volume its own UUID |
 
 `disks fix-script` [corrects the labels](usage.md#fix-the-labels-of-a-drive):
 

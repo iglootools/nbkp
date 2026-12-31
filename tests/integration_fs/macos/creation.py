@@ -34,8 +34,8 @@ def config_of[S: str](mounts: Mapping[S, MacMount]) -> Config:
     )
 
 
-def creation_script(
-    mounts: Mapping[str, MacMount],
+def creation_script[S: str](
+    mounts: Mapping[S, MacMount],
     destroy_data: Collection[str] = (),
 ) -> str:
     config = config_of(mounts)
@@ -63,8 +63,8 @@ def run_creation(
     return done.returncode, done.stdout + done.stderr
 
 
-def create(
-    mounts: Mapping[str, MacMount],
+def create[S: str](
+    mounts: Mapping[S, MacMount],
     *answers: str,
     destroy_data: Collection[str] = (),
 ) -> dict[VolumeSlug, str]:

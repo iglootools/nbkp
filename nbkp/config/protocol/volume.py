@@ -428,15 +428,15 @@ class NewImageConfig(NewVolumeConfig):
         default=None,
         pattern=_SIZE_PATTERN,
         description=(
-            "Size of the image, such as ``100GiB``. The sizes of several volumes in it"
-            " add up, and they share the space."
+            "Size of the volume, such as ``100GiB``. The APFS volumes in an image share"
+            " the space of all of them, and any other has its own."
         ),
     )
     filesystem: Literal["apfs", "hfs+", "exfat"] = Field(
         default="apfs",
         description=(
-            "Filesystem of the image: ``apfs``, ``hfs+`` (Mac OS Extended) or"
-            " ``exfat``. An image with several volumes is ``apfs``."
+            "Filesystem of the volume: ``apfs``, ``hfs+`` (Mac OS Extended) or"
+            " ``exfat``. One with a ``volume-passphrase-id`` is ``apfs``."
         ),
     )
 

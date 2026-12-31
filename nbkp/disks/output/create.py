@@ -192,15 +192,10 @@ def _problem(problem: CreationProblem) -> str:
             )
         case CreationProblemKind.UNSUPPORTED_IMAGE:
             return f"nbkp creates images whose name ends in one of {problem.value}"
-        case CreationProblemKind.SHARED_NOT_APFS:
+        case CreationProblemKind.ENCRYPTED_NOT_APFS:
             return (
-                "only APFS volumes can share an image, or have a"
-                f" `volume-passphrase-id`, and its filesystem is {problem.value}"
-            )
-        case CreationProblemKind.SEVERAL_IN_VERACRYPT:
-            return (
-                "nbkp creates a VeraCrypt volume with a single volume in it. Create it"
-                " with one, then partition it yourself"
+                "only an APFS volume can have a `volume-passphrase-id`, and its"
+                f" filesystem is {problem.value}"
             )
         case CreationProblemKind.NO_FILESYSTEM:
             return (

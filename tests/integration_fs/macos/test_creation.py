@@ -78,9 +78,8 @@ def _blank(image: Path) -> str:
     return _plug_in(image)
 
 
-def _filesystem(path: str) -> str:
-    info = plistlib.loads(_run("diskutil", "info", "-plist", path))
-    return str(info["FilesystemType"])
+def _info(path: str) -> dict[str, object]:
+    return dict(plistlib.loads(_run("diskutil", "info", "-plist", path)))
 
 
 # The tests of the mount engines cover the most common ones.
@@ -123,7 +122,47 @@ def test_creates_each_kind_of_image(
     config = config_of({label: mount})
     with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen):
         assert mounted.volumes[label].path == f"/Volumes/{label}", seen
-        assert _filesystem(f"/Volumes/{label}") == found
+        assert _info(f"/Volumes/{label}")["FilesystemType"] == found
+
+
+@pytest.mark.parametrize("file", ["a.sparsebundle", "a.sparseimage"])
+def test_creates_each_filesystem_in_one_image(tmp_path: Path, file: str) -> None:
+    # Large enough for what macOS takes of a disk: EFI, and the end of an HFS+ one. Two
+    # are exFAT, which get the same UUID when they are formatted in the same second.
+    wanted = {
+        "hfs": ("1100MiB", "hfs+"),
+        "fat1": ("500MiB", "exfat"),
+        "fat2": ("40MiB", "exfat"),
+        "apfs1": ("1200MiB", "apfs"),
+        "apfs2": ("40MiB", "apfs"),
+    }
+    unique = secrets.token_hex(3)
+    mounts = {
+        VolumeSlug(f"{unique}{kind}"): new_image(tmp_path / file, size, filesystem)
+        for kind, (size, filesystem) in wanted.items()
+    }
+
+    uuids = create(mounts)
+
+    assert len(set(uuids.values())) == len(wanted)
+    config = config_of(
+        {
+            slug: mount.model_copy(update={"volume_uuid": uuids[slug]})
+            for slug, mount in mounts.items()
+        },
+    )
+    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen):
+        paths = {slug: mounted.volumes[slug].path for slug in mounts}
+        assert paths == {slug: f"/Volumes/{slug}" for slug in mounts}, seen
+        found = {slug: _info(f"/Volumes/{slug}") for slug in mounts}
+    for slug, mount in mounts.items():
+        assert mount.drive is not None
+        assert found[slug]["FilesystemType"] == mount.drive.filesystem.strip("+")
+        # What the APFS volumes share is that of both, less what APFS keeps.
+        if mount.drive.filesystem != "apfs":
+            size = found[slug]["Size"]
+            assert isinstance(size, int)
+            assert size >= (mount.drive.size_mib or 0) * 1024 * 1024
 
 
 def test_leaves_an_image_that_is_there(tmp_path: Path, name: str) -> None:
@@ -164,6 +203,21 @@ def test_leaves_nothing_behind_when_it_fails(tmp_path: Path, name: str) -> None:
     assert code != 0
     assert list(tmp_path.iterdir()) == []
     assert _disks_of(Path(new_path_of(str(image)))) == []
+
+
+def test_a_new_disk_that_is_busy_is_waited_for(tmp_path: Path, name: str) -> None:
+    """Something else has it open when the script is to eject it."""
+    image = tmp_path / f"{name}.sparsebundle"
+    volumes = dict.fromkeys((f"{name}-1", f"{name}-2"), new_image(image, "300MiB"))
+    before, eject, after = creation_script(volumes).rpartition("    eject_image\n")
+    assert eject
+
+    code, said = run_creation(
+        f'{before}    sleep 3 <"/dev/${{disk#/dev/}}" & sleep 0.5\n{eject}{after}',
+    )
+
+    assert code == 0, said
+    assert [path.name for path in tmp_path.iterdir()] == [image.name]
 
 
 def test_passphrases_that_differ_create_nothing(tmp_path: Path, name: str) -> None:
