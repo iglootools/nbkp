@@ -86,6 +86,9 @@ _BUSY_SIGNATURES = (
     "dissent",
     "couldn't be unmounted",
 )
+# What diskutil fails with when macOS unmounted the volume first, such as one on a drive
+# that was pulled out. The state read after the last step tells whether it is true.
+_ALREADY_UNMOUNTED = "already unmounted"
 _BUSY_ATTEMPTS = 5
 _BUSY_DELAY_S = 2.0
 
@@ -1049,10 +1052,12 @@ class MacosEngine:
 
         By force when it *is_left_over* and that is what it takes: macOS refuses to
         unmount a volume whose last changes it cannot write, and never will. Not while
-        a program has a file of it open.
+        a program has a file of it open. One that macOS unmounted first is no failure.
         """
         step = LifecycleStep.UMOUNT
         failure = self._run_unless_busy(["diskutil", "unmount", device], step, run)
+        if failure is not None and _ALREADY_UNMOUNTED in (failure.message or ""):
+            return None
         return (
             self._run_unless_busy(["diskutil", "unmount", "force", device], step, run)
             if is_left_over

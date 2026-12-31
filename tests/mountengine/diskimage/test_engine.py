@@ -513,6 +513,23 @@ class TestUmount:
         assert umount(_volume(), mac).success
         assert mac.changes() == [_UNMOUNT, _UNMOUNT, _UNMOUNT, _EJECT]
 
+    def test_goes_on_when_macos_unmounted_it_first(self) -> None:
+        gone = completed(1, stderr="disk4s2 was already unmounted")
+        mac = _mac(_MOUNTED, _DETACHED)
+        mac.commands.on("diskutil", "unmount", returns=gone)
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT]
+
+    def test_reports_one_said_to_be_unmounted_that_stays_mounted(self) -> None:
+        gone = completed(1, stderr="disk4s2 was already unmounted")
+        mac = _mac(_MOUNTED)
+        mac.commands.on("diskutil", "unmount", returns=gone)
+
+        result = umount(_volume(), mac)
+
+        assert result.failure_reason == UmountFailureKind.UNMOUNT_FAILED
+
     def test_reports_a_volume_that_stays_busy(self) -> None:
         mac = _mac(_MOUNTED)
         mac.commands.on("diskutil", "unmount", returns=completed(1, "in use by zsh"))
