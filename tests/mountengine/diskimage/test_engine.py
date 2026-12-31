@@ -530,6 +530,15 @@ class TestUmount:
 
         assert result.failure_reason == UmountFailureKind.UNMOUNT_FAILED
 
+    def test_waits_for_a_disk_that_a_program_has_open(self) -> None:
+        # What diskutil says then, on macOS 27.3.
+        busy = completed(1, stderr="Volume failed to eject")
+        mac = _mac(_MOUNTED, _ATTACHED, _DETACHED)
+        mac.commands.on("diskutil", "eject", returns=[busy, completed()])
+
+        assert umount(_volume(), mac).success
+        assert mac.changes() == [_UNMOUNT, _EJECT, _EJECT]
+
     def test_reports_a_volume_that_stays_busy(self) -> None:
         mac = _mac(_MOUNTED)
         mac.commands.on("diskutil", "unmount", returns=completed(1, "in use by zsh"))

@@ -2380,6 +2380,7 @@ What is retried, and when:
 | Reading the state of a volume that macOS has just mounted | It has no mountpoint yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just unmounted, locked or detached | It still shows as open, or as closed fewer than 3 times in a row: macOS can leave out an image that is attached | 5 in all, 0.5 s apart, and up to 2 more to complete a row |
 | Closing an encrypted folder | A program still has something open in it ("busy") | 5 in all, 2 s apart |
+| Closing a volume on macOS, or a new image in the script of `disks create-script` | A program still has something open in it ("busy", "Volume failed to eject") | 5 in all, 2 s apart |
 | Unmounting a volume on macOS | It still shows as open after that | 2 in all, from the state |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 

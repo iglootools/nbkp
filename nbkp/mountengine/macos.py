@@ -85,6 +85,7 @@ _BUSY_SIGNATURES = (
     "in use",
     "dissent",
     "couldn't be unmounted",
+    "failed to eject",
 )
 # What diskutil fails with when macOS unmounted the volume first, such as one on a drive
 # that was pulled out. The state read after the last step tells whether it is true.
