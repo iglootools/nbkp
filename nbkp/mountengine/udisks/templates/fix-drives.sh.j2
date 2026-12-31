@@ -14,9 +14,10 @@ leave() {
     left=1
 }
 
+<% include "show-to-udev.sh.j2" %>
+
 changed() {
-    udevadm trigger --action=change "$1"
-    udevadm settle
+    show_to_udev "$1"
     echo "  changed: $2: ${3:-none} is now $4"
 }
 
@@ -124,8 +125,7 @@ main() {
         filesystem_label "$filesystem" ${{ drive.filesystem_label | quote }}
 <% endif %>
 <# Also when nothing differs: the script can have been stopped right before this. #>
-        udevadm trigger --action=change "$device"
-        udevadm settle
+        show_to_udev "$device"
     fi
 
 <% endfor %>

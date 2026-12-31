@@ -1,0 +1,5 @@
+<# Included in the scripts that write to drives. #>
+# Have udev read a device again, and wait until it did. It misses what is written while it
+# handles the device. A failure does not matter here: it is no reason to stop halfway, and
+# what was written is there.
+show_to_udev() { udevadm trigger --settle --action=change "$1" || :; }

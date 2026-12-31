@@ -57,9 +57,19 @@ clean_up() {
     fi
     if [ -n "$loop" ]; then losetup --detach "$loop"; loop=; fi
     lock || echo "${group:-$mapper} is in use." >&2
-    if [ -n "$image_loop" ]; then losetup --detach "$image_loop"; image_loop=; fi
+    if [ -n "$image_loop" ]; then detach_image; fi
     if [ -n "$new_image" ]; then rm -f "$new_image"; new_image=; fi
     if [ -n "$new_folder" ]; then drop_folder "$new_folder"; new_folder=; fi
+}
+# Detach the new image, and wait until it is: it stays attached while udev still reads it.
+detach_image() {
+    attached=$(losetup --noheadings --output BACK-FILE "$image_loop")
+    losetup --detach "$image_loop"
+    image_loop=
+    for _ in $(seq 40); do
+        [ -n "$(losetup --noheadings --output NAME --associated "$attached")" ] || break
+        sleep 0.25
+    done
 }
 # Remove an encrypted folder that was not finished, and only what gocryptfs puts there.
 drop_folder() {
@@ -307,15 +317,15 @@ finish() {
     exec 9<&-
 }
 
-# udev misses a filesystem that is made while it still reads the partition, and the
-# drive then has no link to find it by. The volumes, the partition, then the link.
+<% include "show-to-udev.sh.j2" %>
+
+# Without its link, nbkp does not find the drive. The volumes, the partition, then the link.
 show() {
     use_partition "$2"
     # Whether they fail does not matter, only whether the link is there.
     udevadm settle || :
     for _ in 1 2 3 4 5; do
-        udevadm trigger --action=change "$partition" || :
-        udevadm settle || :
+        show_to_udev "$partition"
         if [ -e "$3" ]; then
             echo "$1: created."
             return
@@ -362,13 +372,7 @@ start_image() {
 # Its volumes, its path, then the user of nbkp, who can only attach what they can write.
 finish_image() {
     blockdev --flushbufs "$image_loop"
-    losetup --detach "$image_loop"
-    image_loop=
-    # It stays attached while udev still reads it.
-    for _ in $(seq 40); do
-        [ -n "$(losetup --noheadings --output NAME --associated "$new_image")" ] || break
-        sleep 0.25
-    done
+    detach_image
     chown "$3:" "$new_image"
     sync "$new_image"
     mv "$new_image" "$2"

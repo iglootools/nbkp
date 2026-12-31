@@ -2810,7 +2810,7 @@ disk images, and creates [encrypted folders](usage.md#encrypted-folders):
 | `mkfs.xfs -q -m uuid=<uuid> -L <label> <device>` | Format as XFS |
 | `mkfs.exfat -L <label> <device>` | Format as exFAT |
 | `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
-| `udevadm trigger --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
+| `udevadm trigger --settle --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
 | `runuser -u <user> -- gocryptfs -init -q -- <encrypted-dir>.nbkp-new` | Create an encrypted folder as the backup user, which takes its name once all of it is there (passphrase on stdin) |
 | `findmnt --noheadings --output <SOURCE, TARGET or FSTYPE> --target <directory>` | Find the filesystem that a folder for fscrypt is to be on |
 | `tune2fs -l <device>`, `tune2fs -O encrypt <device>` | Turn on encryption in an ext4 |
