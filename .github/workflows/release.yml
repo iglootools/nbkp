@@ -36,6 +36,6 @@ jobs:
       contents: write
     # The job lives in iglootools/common (shared-workflows.md there). Keep this workflow named
     # `release`: publish.yml and demo.yml start on its completion.
-    uses: iglootools/common/.github/workflows/reusable-release.yml@e0a5807050cbb3b328b20cce0e03712b268ec6f3 # v9.0.0
+    uses: iglootools/common/.github/workflows/reusable-release.yml@cb06d1ff34ff79197ca16cd04c4f402996cef96a # v9.1.0
     with:
       dry-run: ${{ inputs.dry-run == true }}
