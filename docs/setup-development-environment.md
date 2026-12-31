@@ -34,12 +34,11 @@ and [CONTRIBUTING.md](../CONTRIBUTING.md) for every other contributor document.
    # through the postinstall hook in mise.toml. mise activates it from then on.
    mise install
 
-   # Usually unnecessary: [deps.uv] in mise.toml runs `uv sync --all-extras` automatically
-   # before any `mise run` when uv.lock or pyproject.toml changed, or .venv is missing.
-   mise run install
+   # After pulling a change to uv.lock or pyproject.toml, bring .venv up to date
+   mise deps install
 
    # To recreate the virtualenv from scratch
-   mise run reinstall
+   uv run --no-sync iglootools repo python reinstall
    ```
 
    Add and remove dependencies with `uv add` / `uv remove`, which update
@@ -78,7 +77,7 @@ There are two ways to run the Docker suites and `nbkp demo seed --docker` on it:
 - **`DOCKER_HOST`, for one command.** Everything else stays on Docker Desktop:
 
   ```bash
-  DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" mise run test-integration-remote
+  DOCKER_HOST="unix://$HOME/.colima/nbkp/docker.sock" uv run --no-sync iglootools repo checks test integration-remote
   ```
 
 - **`docker context use`, for every command from now on.** It is simpler day to
@@ -99,7 +98,7 @@ the tests would use two engines at once.
 
 `colima stop nbkp` stops the VM, and `colima delete nbkp --data` deletes it with
 its images, as does
-[`mise run clean --computer`](building-and-testing.md#clean-up-after-development)
+[`iglootools repo project clean --computer`](building-and-testing.md#clean-up-after-development)
 once it is stopped.
 
 ## Editor and Claude Code Setup

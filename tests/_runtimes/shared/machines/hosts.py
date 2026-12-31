@@ -20,7 +20,7 @@ class MachineNotStartedError(RuntimeError):
     def __init__(self, machine: int) -> None:
         super().__init__(
             f"no machine {machine}: start one per worker, with"
-            f" `mise run start-test-machines {machine + 1}`",
+            f" `uv run --no-sync iglootools-nbkp test-runtime start {machine + 1}`",
         )
 
 

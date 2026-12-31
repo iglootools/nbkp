@@ -235,7 +235,7 @@ respect-type-ignore-comments = false
 [tool.ty.terminal]
 error-on-warning = true
 
-# Module layering rules, enforced by `mise run lint-boundaries` (part of `lint`).
+# Module layering rules, enforced by `iglootools repo checks lint boundaries`.
 # The rationale for each rule is in docs/architecture.md#layering.
 [tool.importlinter]
 root_packages = ["nbkp", "iglootools_nbkp"]
@@ -538,7 +538,7 @@ ignore_imports = [
   "nbkp.theme -> nbkp.theme.**", # its __init__ re-exports its submodules
 ]
 
-# Unused code, enforced by `mise run lint-dead-code` (part of `lint`). Each entry is code
+# Unused code, enforced by `iglootools repo checks lint dead-code`. Each entry is code
 # that runs without being named in the project, so the scan cannot see it used.
 [tool.deadcode]
 ignore-names-if-decorated-with = [

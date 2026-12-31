@@ -48,8 +48,9 @@ NILFS2 and LVM fail the first two.
 ### Update every place a snapshot engine reaches
 
 Add the engine's name to `SnapshotEngine`, in
-`nbkp/config/protocol/sync_endpoint.py`, then run `mise run lint-types`: it
-fails in each place that has to know the engine. The main ones:
+`nbkp/config/protocol/sync_endpoint.py`, then run
+`iglootools repo checks lint types`: it fails in each place that has to know the
+engine. The main ones:
 
 | What | Where |
 |---|---|
@@ -159,7 +160,7 @@ fails only when a test needs a capability that no runtime provides.
 | [architecture.md](../architecture.md) | its package, under `snapshotengine/` |
 | `README.md` | the list of engines |
 
-`mise run gen` updates the config reference.
+`iglootools repo checks gen` updates the config reference.
 
 **Why:** the user picks an engine by its filesystem, and often has to prepare
 the destination as root before the first run.

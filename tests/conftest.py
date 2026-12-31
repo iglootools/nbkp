@@ -26,11 +26,11 @@ def _raise_fd_soft_limit(target: int = 8192) -> None:
     The Docker test suites (testcontainers' docker-py client + containers +
     SSH connections + the generated backup script's subprocess pipes) need far
     more than macOS's default soft ``RLIMIT_NOFILE`` of 256.  When ``pytest``
-    is launched from a plain login shell (e.g. via ``mise run preflight``) it
-    inherits that 256 and the e2e session exhausts it mid-run — the test fails
-    and even pytest's tmp-dir ``cleanup_dead_symlinks`` can't ``scandir``,
-    raising ``OSError: [Errno 24] Too many open files``.  A process may always
-    raise its *soft* limit up to the *hard* limit, so do that here at import
+    is launched from a plain login shell (e.g. via ``iglootools repo checks
+    preflight``) it inherits that 256 and the e2e session exhausts it mid-run —
+    the test fails and even pytest's tmp-dir ``cleanup_dead_symlinks`` can't
+    ``scandir``, raising ``OSError: [Errno 24] Too many open files``.  A process may
+    always raise its *soft* limit up to the *hard* limit, so do that here at import
     time (before any container starts) rather than depending on the ambient
     shell's ``ulimit``.
     """

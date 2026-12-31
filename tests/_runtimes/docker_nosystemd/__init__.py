@@ -63,7 +63,7 @@ def open_docker_nosystemd_hosts(
     Build the image and create a network, for as long as the block.
 
     *shared_dir* is common to the workers of this run, and to no other run. Without a
-    Docker daemon this fails, never skips: the suites run through their own mise tasks,
+    Docker daemon this fails, never skips: each suite is a check of its own,
     where a skip would pass a run that tested nothing.
     """
     check_docker()

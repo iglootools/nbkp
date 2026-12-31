@@ -80,8 +80,8 @@ reports it with the command that grants it.
 ### Update every place a mount engine reaches
 
 Add a `MountConfig` model with its `engine` to `nbkp/config/protocol/volume.py`,
-then run `mise run lint-types`: it fails in each place that has to know the
-engine. The main ones:
+then run `iglootools repo checks lint types`: it fails in each place that has to
+know the engine. The main ones:
 
 | What | Where |
 |---|---|
@@ -194,7 +194,7 @@ and run them once on Ubuntu, with
 When it does not work on a system where users would expect it, such as gocryptfs
 on macOS, [usage.md](../usage.md) says so, why, and what to use there.
 
-`mise run gen` updates the config reference.
+`iglootools repo checks gen` updates the config reference.
 
 **Why:** the user picks an engine by what holds the volume, and has to find its
 UUID or its path first.

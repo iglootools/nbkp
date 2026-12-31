@@ -75,9 +75,9 @@ LUKS and udisks, behind a bastion, and reach both over SSH. A runtime is what
 serves as those hosts.
 
 ```sh
-mise run preflight                                    # docker-systemd, the default
-mise run preflight --test-runtime docker-nosystemd
-mise run test-e2e --test-runtime machine              # one suite
+uv run --no-sync iglootools repo checks preflight                             # docker-systemd, the default
+uv run --no-sync iglootools repo checks preflight --test-runtime docker-nosystemd
+uv run --no-sync iglootools repo checks test e2e --test-runtime machine        # one suite
 ```
 
 | | `docker-systemd` (default) | `docker-nosystemd` | `machine` | [`wsl2`](#wsl2) |
@@ -96,12 +96,12 @@ mise run test-e2e --test-runtime machine              # one suite
 
 **To reproduce a CI failure**, run its suite with the runtime its job names:
 `integration-remote (docker-systemd)` is
-`mise run test-integration-remote --test-runtime docker-systemd`. A job whose
-name ends with a shard, such as `integration-remote (machine, 1/3)`, runs a
-third of the tests:
+`iglootools repo checks test integration-remote --test-runtime docker-systemd`.
+A job whose name ends with a shard, such as `integration-remote (machine, 1/3)`,
+runs a third of the tests:
 
 ```sh
-PYTEST_ADDOPTS='--shard 1/3' mise run test-integration-remote --test-runtime machine
+PYTEST_ADDOPTS='--shard 1/3' uv run --no-sync iglootools repo checks test integration-remote --test-runtime machine
 ```
 
 **The Docker engine is not a runtime.** The `docker` command's current context
@@ -111,10 +111,10 @@ decides whether Docker Desktop, Colima or another engine runs the containers
 **The first `machine` run starts
 [as many VMs as the computer takes](#how-many-workers)**, in a minute or two,
 and leaves them running for the next one, which sets them up again when their
-scripts changed. `mise run start-test-machines 4` starts four instead.
+scripts changed. `iglootools-nbkp test-runtime start 4` starts four instead.
 `limactl stop nbkp-test-machine-0` stops the first, and
 `limactl delete --force nbkp-test-machine-0` removes it.
-[`mise run clean --computer`](building-and-testing.md#clean-up-after-development)
+[`iglootools repo project clean --computer`](building-and-testing.md#clean-up-after-development)
 removes every one that is stopped.
 
 ### WSL2
@@ -156,7 +156,7 @@ wsl --install --distribution Ubuntu-26.04 --no-launch
 wsl --distribution Ubuntu-26.04 --user root -- bash tests/_runtimes/wsl2/set-up-distribution.sh <mise version>
 wsl --terminate Ubuntu-26.04
 wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise install
-wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise run test --test-runtime wsl2
+wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise exec -- uv run --no-sync iglootools repo checks test --test-runtime wsl2
 ```
 
 It tests a clone of the checkout, so commit first. The mise version is the one
@@ -179,7 +179,7 @@ The tests start containers in two ways, on purpose:
 
 So a killed run of `docker-systemd` leaves its containers behind.
 `docker ps --filter name=nbkp-test-` lists them. Once they are stopped,
-[`mise run clean --computer`](building-and-testing.md#clean-up-after-development)
+[`iglootools repo project clean --computer`](building-and-testing.md#clean-up-after-development)
 removes them.
 
 ## Axis 2: the scope

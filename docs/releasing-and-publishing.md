@@ -51,7 +51,7 @@ the demo. What each one runs is in
   - include additional demo scenarios in `demo/demo.sh` (before triggering the
     release, so the recording shows them)
   - once the release's `demo` workflow has succeeded, run
-    `mise run demo-upload-latest`: it downloads the cast CI recorded, uploads it
+    `iglootools repo demo upload`: it downloads the cast CI recorded, uploads it
     to asciinema.org, and repoints and commits the README's asciicast embed. It
     is [a fallback](#why-the-demo-is-uploaded-by-hand)
 
