@@ -358,7 +358,9 @@ of these holds:
 
 - **Make it faster first.** A test that waits for something that never comes can
   be given a shorter wait, as `mount_impatiently` in
-  [waits.py](../../tests/_storage_fixtures/waits.py) does.
+  [waits.py](../../tests/_storage_fixtures/waits.py) does. A passphrase of a
+  test can be hashed cheaply: LUKS and fscrypt otherwise take seconds, on
+  purpose.
 - **Keep one case of each kind on pull requests**, and mark the others.
 - **Add what it covers** to
   [the table above](#run-the-weekly-tests-on-a-branch-that-can-break-them).
