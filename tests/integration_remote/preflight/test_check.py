@@ -44,6 +44,7 @@ from tests._storage_fixtures import (
     resolved_endpoints_for,
     ssh_exec,
     ssh_run,
+    udisks_mount,
 )
 from tests.fixtures.preflight import destination_status
 
@@ -533,8 +534,7 @@ class TestMountCapabilities:
     ) -> None:
         """Mount capabilities are probed for an encrypted volume after mounting."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         # Mount the volume so sentinel can be created on the btrfs filesystem
         result = mount_volume(

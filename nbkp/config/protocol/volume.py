@@ -619,11 +619,63 @@ class VeraCryptMountConfig(BaseMountConfig):
         return (self.passphrase_id,)
 
 
-type MountEngineName = Literal["udisks", "apfs", "disk-image", "veracrypt"]
+class GocryptfsMountConfig(BaseMountConfig):
+    """A folder of a Linux host that gocryptfs encrypts, file by file."""
+
+    engine: Literal["gocryptfs"] = Field(
+        default="gocryptfs",
+        description="Decrypts a folder with gocryptfs, on Linux",
+    )
+    encrypted_dir: str = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Absolute path of the folder with the encrypted files, on the host of the"
+            " volume. The ``path`` of the volume is where they show decrypted."
+        ),
+    )
+    on_volume: VolumeSlug | None = Field(
+        default=None,
+        description=(
+            "Slug of the volume that the encrypted folder is on. It is only needed"
+            " when that volume has no ``path``, as for a disk image."
+        ),
+    )
+    passphrase_id: CredentialId = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the passphrase",
+    )
+
+    @field_validator("encrypted_dir")
+    @classmethod
+    def _require_absolute_dir(cls, v: str) -> str:
+        # Not even ``~``: on a remote host, nothing would expand it.
+        if not v.startswith("/"):
+            raise config_error(ConfigValidationErrorKind.RELATIVE_FOLDER, folder=v)
+        return v.rstrip("/") or "/"
+
+    @property
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
+        """Return the ids of the passphrases that unlock it: always one."""
+        return (self.passphrase_id,)
+
+
+type MountEngineName = Literal[
+    "udisks",
+    "apfs",
+    "disk-image",
+    "veracrypt",
+    "gocryptfs",
+]
 """The way nbkp mounts a volume: the ``engine`` of its mount config."""
 
 MountConfig = (
-    UdisksMountConfig | ApfsMountConfig | DiskImageMountConfig | VeraCryptMountConfig
+    UdisksMountConfig
+    | ApfsMountConfig
+    | DiskImageMountConfig
+    | VeraCryptMountConfig
+    | GocryptfsMountConfig
 )
 """How nbkp mounts a volume: one model per mount engine."""
 
@@ -633,7 +685,7 @@ def image_of(mount: MountConfig) -> str | None:
     match mount:
         case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
             return mount.image
-        case ApfsMountConfig():
+        case ApfsMountConfig() | GocryptfsMountConfig():
             return None
 
 
@@ -735,8 +787,9 @@ class RemoteVolume(ConfigModel):
             " discovered at runtime. Required when ``mount`` is not set."
         ),
     )
-    mount: UdisksMountConfig | None = Field(
+    mount: UdisksMountConfig | GocryptfsMountConfig | None = Field(
         default=None,
+        discriminator="engine",
         description=(
             "Mount management config."
             " When set, nbkp manages the volume's mount lifecycle."
@@ -752,13 +805,16 @@ class RemoteVolume(ConfigModel):
 
     @field_validator("mount", mode="before")
     @classmethod
-    def _refuse_macos_engine(cls, v: object) -> object:
+    def _choose_engine(cls, v: object) -> object:
+        """Refuse an engine of a Mac, and take udisks when none is given."""
         match v:
             case {"engine": "apfs" | "disk-image" | "veracrypt" as engine}:
                 raise config_error(
                     ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
                     engine=engine,
                 )
+            case dict() if "engine" not in v:
+                return {**v, "engine": "udisks"}
             case _:
                 return v
 
@@ -809,8 +865,17 @@ def _validate_path_requirement(volume: LocalVolume | RemoteVolume) -> None:
     Mount-managed volumes may omit ``path`` (the mountpoint is discovered at runtime).
     Externally-mounted volumes must declare ``path``: it is their only locator.
     """
-    if volume.mount is None and volume.path is None:
-        raise config_error(ConfigValidationErrorKind.PATH_REQUIRED, volume=volume.slug)
+    if volume.path is not None:
+        return
+    match volume.mount:
+        case None:
+            kind = ConfigValidationErrorKind.PATH_REQUIRED
+        case GocryptfsMountConfig():
+            # Nothing chooses a mountpoint for it.
+            kind = ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE
+        case _:
+            return
+    raise config_error(kind, volume=volume.slug)
 
 
 Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]
@@ -818,7 +883,11 @@ Volume = Annotated[LocalVolume | RemoteVolume, Field(discriminator="type")]
 
 @dataclass(frozen=True)
 class ImageLocation:
-    """Where a disk image is: the volumes of one share it, and so its attachment."""
+    """
+    Where the disk image or the encrypted folder that holds a volume is.
+
+    The volumes of a disk image share it, and so its attachment.
+    """
 
     ssh_endpoint: SshEndpointSlug | None
     """The host it is on, ``None`` for this one."""
@@ -846,18 +915,35 @@ def volume_uuid_of(mount: MountConfig) -> str | None:
             return mount.device_uuid or mount.partition_uuid
         case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             return mount.volume_uuid
+        case GocryptfsMountConfig():
+            return None
+
+
+def folder_of(volume: Volume) -> str | None:
+    """Return the encrypted folder that *volume* shows, ``None`` for any other."""
+    match volume.mount:
+        case GocryptfsMountConfig(encrypted_dir=folder):
+            return folder
+        case _:
+            return None
 
 
 def image_location(volume: Volume) -> ImageLocation | None:
-    """Return the disk image *volume* is in, ``None`` for one that is not in any."""
+    """Return what *volume* is in, ``None`` for a drive and one nbkp does not mount."""
     image = image_of(volume.mount) if volume.mount is not None else None
-    return ImageLocation(endpoint_of(volume), image) if image is not None else None
+    path = image if image is not None else folder_of(volume)
+    return ImageLocation(endpoint_of(volume), path) if path is not None else None
 
 
 def on_volume_of(volume: Volume) -> VolumeSlug | None:
-    """Return the volume that the config says the disk image of *volume* is on."""
+    """Return the volume that the config says *volume* is stored on."""
     match volume.mount:
-        case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
+        case (
+            DiskImageMountConfig()
+            | UdisksMountConfig()
+            | VeraCryptMountConfig()
+            | GocryptfsMountConfig()
+        ):
             return volume.mount.on_volume
         case ApfsMountConfig() | None:
             return None

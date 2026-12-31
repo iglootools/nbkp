@@ -38,11 +38,13 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.DRIVE_NOT_SET_UP: "drive not set up yet: its config has no UUID",
     VolumeErrorKind.DRIVE_MISMATCH: "drive is not what the config says",
     VolumeErrorKind.DRIVE_UNREADABLE: "cannot read the drives, to compare this one",
-    VolumeErrorKind.IMAGE_NOT_FOUND: "disk image not found",
+    VolumeErrorKind.IMAGE_NOT_FOUND: "disk image or encrypted folder not found",
     VolumeErrorKind.IMAGE_NOT_ON_VOLUME: (
-        "disk image is gone from its volume, which is mounted"
+        "disk image or encrypted folder is gone from its volume, which is mounted"
     ),
-    VolumeErrorKind.IMAGE_UNREADABLE: "cannot tell whether the disk image exists",
+    VolumeErrorKind.IMAGE_UNREADABLE: (
+        "cannot tell whether the disk image or encrypted folder exists"
+    ),
     VolumeErrorKind.ATTACH_FAILED: "failed to attach disk image",
     VolumeErrorKind.IMAGE_LEFT_OPEN: (
         "disk image is still open from before its drive was pulled out"
@@ -98,6 +100,8 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
         "diskutil not found: the volume's mount engine needs macOS"
     ),
     SshEndpointErrorKind.MACOS_TOO_OLD: "macOS too old for the volume's mount engine",
+    SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND: "gocryptfs not found",
+    SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND: "fusermount3 not found",
     SshEndpointErrorKind.VERACRYPT_NOT_FOUND: "VeraCrypt not found",
     SshEndpointErrorKind.VERACRYPT_WITHOUT_FUSE_T: "VeraCrypt does not use FUSE-T",
     SshEndpointErrorKind.VERACRYPT_TOO_OLD: "VeraCrypt too old",

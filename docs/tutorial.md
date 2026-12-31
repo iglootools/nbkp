@@ -380,6 +380,10 @@ mounts each drive.
 > `device-uuid` of the config, and refuses a disk that is not blank. For drives
 > that are already encrypted, skip to [B3](#b3-check-the-drives).
 
+This tutorial uses LUKS.
+[Create encrypted volumes](./usage.md#create-encrypted-volumes) lists the other
+kinds that nbkp creates, on Linux and on a Mac.
+
 As in B1, a script does it. Look at it first, then copy it to the Pi:
 
 ```bash

@@ -23,7 +23,7 @@ from nbkp.config import (
     SyncSlug,
     UdisksMountConfig,
     VolumeSlug,
-    image_of,
+    image_location,
     resolve_endpoint_path,
 )
 from nbkp.disks import (
@@ -419,9 +419,9 @@ def _find_nearest_directories(
     run: VolumeCommandRunner,
 ) -> dict[VolumeSlug, NearestDirectory]:
     found = {
-        vol.slug: _find_nearest_directory(vol, image, resolved_endpoints, run=run)
+        vol.slug: _find_nearest_directory(vol, image.path, resolved_endpoints, run=run)
         for vol in volumes
-        if vol.mount is not None and (image := image_of(vol.mount)) is not None
+        if (image := image_location(vol)) is not None
     }
     return {slug: path for slug, path in found.items() if path is not None}
 

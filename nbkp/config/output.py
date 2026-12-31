@@ -41,6 +41,7 @@ from nbkp.config import (
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
+    GocryptfsMountConfig,
     MountConfig,
     UdisksMountConfig,
     VeraCryptMountConfig,
@@ -166,6 +167,8 @@ def format_mount_summary(mount: MountConfig | None) -> str:
             return f"image:{PurePath(mount.image).name}"
         case VeraCryptMountConfig():
             return f"image:{PurePath(mount.image).name} veracrypt"
+        case GocryptfsMountConfig():
+            return f"folder:{PurePath(mount.encrypted_dir).name} gocryptfs"
 
 
 def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
@@ -703,6 +706,7 @@ def _duplicate_endpoint_location(ctx: Mapping[str, Any]) -> str:
 
 type _MountProblem = Literal[
     ConfigValidationErrorKind.RELATIVE_IMAGE,
+    ConfigValidationErrorKind.RELATIVE_FOLDER,
     ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
     ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
@@ -726,6 +730,8 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
     match kind:
         case ConfigValidationErrorKind.RELATIVE_IMAGE:
             return f"image must be an absolute path, got {ctx['image']!r}"
+        case ConfigValidationErrorKind.RELATIVE_FOLDER:
+            return f"encrypted-dir must be an absolute path, got {ctx['folder']!r}"
         case ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE:
             return (
                 f"macOS cannot attach the encrypted image {ctx['image']!r}: convert it"
@@ -776,20 +782,20 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
         case ConfigValidationErrorKind.SAME_IMAGE_VOLUME:
             return (
                 f"volumes {' and '.join(f"'{v}'" for v in ctx['volumes'])} are the same"
-                f" one in the disk image {ctx['image']!r}: give each the UUID of its"
-                " own, or remove one"
+                f" one in {ctx['image']!r}: remove one or, in a disk image, give each"
+                " the UUID of its own"
             )
         case ConfigValidationErrorKind.ON_VOLUME_WITHOUT_IMAGE:
             return "on-volume says where a disk image is: it needs `image`"
         case ConfigValidationErrorKind.ON_VOLUME_OF_OTHER_HOST:
             return (
-                f"the disk image of volume '{ctx['volume']}' cannot be on volume"
+                f"volume '{ctx['volume']}' cannot be stored on volume"
                 f" '{ctx['holder']}', which is on another host"
             )
         case ConfigValidationErrorKind.CIRCULAR_IMAGES:
             return (
-                "none of these volumes can be mounted first, as the disk image of each"
-                f" is on another: {' -> '.join(ctx['cycle'])}"
+                "none of these volumes can be mounted first, as each is stored"
+                f" on another: {' -> '.join(ctx['cycle'])}"
             )
         case ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED:
             return "encryption needs a type: 'luks' or 'veracrypt'"
@@ -966,10 +972,16 @@ def format_validation_problem(
                 f"volume '{ctx['volume']}': 'path' is required for volumes without a"
                 " 'mount' section"
             )
+        case ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE:
+            return (
+                f"volume '{ctx['volume']}': 'path' is required with this 'mount'"
+                " engine, for where the decrypted files are to show"
+            )
         case ConfigValidationErrorKind.RELATIVE_PATH:
             return f"path must be absolute (or start with ~), got {ctx['path']!r}"
         case (
             ConfigValidationErrorKind.RELATIVE_IMAGE
+            | ConfigValidationErrorKind.RELATIVE_FOLDER
             | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
             | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED

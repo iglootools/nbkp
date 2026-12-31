@@ -30,13 +30,10 @@ from nbkp.cliwiring.scripts import (
 )
 from nbkp.config import LOCAL_HOST_SLUG, SyncsFile
 from nbkp.disks.cli.scripts import CHOOSE_WITH, host_scripts
-from nbkp.disks.create import (
-    CREATABLE,
-    CreationKind,
-    creation_scripts,
-    plan_creation,
-)
+from nbkp.disks.create import creation_scripts, plan_creation
+from nbkp.disks.create_folders import plan_folder_creation
 from nbkp.disks.create_on_mac import mac_creation_script, plan_mac_creation
+from nbkp.disks.creation import CREATABLE, CreationKind
 from nbkp.disks.output import creation_json, format_creation
 from nbkp.disks.selection import format_volume_name
 
@@ -67,10 +64,11 @@ def create_script_cmd(
     clipboard: CLIPBOARD_OPTION = False,
 ) -> None:
     """
-    Write a script that creates the new drives and disk images of the config.
+    Write a script that creates the new volumes of the config.
 
-    It partitions, encrypts and formats them. nbkp only reads the drives, and says what
-    the script would do. You run it: as root on Linux, and as yourself on a Mac.
+    It partitions, encrypts and formats drives and disk images, and creates encrypted
+    folders. nbkp only reads what is there, and says what the script would do.
+    You run it: as root on Linux, and as yourself on a Mac.
     It ERASES each disk, after asking for the name of its drive, and refuses one that is
     not blank unless --destroy-data names its volume.
 
@@ -92,7 +90,10 @@ def create_script_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    linux = plan_creation(cfg, resolved, names, erasable or (), run=runtime.run)
+    linux = [
+        *plan_creation(cfg, resolved, names, erasable or (), run=runtime.run),
+        *plan_folder_creation(cfg, resolved, names, run=runtime.run),
+    ]
     mac = plan_mac_creation(cfg, resolved, names, erasable or (), run=runtime.run)
     plan = [*linux, *mac]
     mac_script = mac_creation_script(cfg, resolved, mac)
@@ -143,6 +144,6 @@ def create_script_cmd(
                     soft_wrap=True,
                 )
             if not plan:
-                console.print("No drives to create.")
+                console.print("Nothing to create.")
     if any(c.kind not in {*CREATABLE, CreationKind.EXISTS} for c in plan):
         raise typer.Exit(1)

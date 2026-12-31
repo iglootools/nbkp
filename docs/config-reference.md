@@ -213,7 +213,7 @@ manages the mount/umount lifecycle automatically during `run`, and by default le
 volume as it found it. [After a run](usage.md#after-a-run) says when to change `umount`.
 
 `engine` says how the volume is mounted. A local volume must have one. A remote volume
-can only have `udisks`, its default:
+can have `udisks`, its default, or `gocryptfs`:
 
 | `engine` | Mounts | On |
 |---|---|---|
@@ -221,6 +221,7 @@ can only have `udisks`, its default:
 | `apfs` | an APFS volume of a drive, encrypted or not | macOS |
 | `disk-image` | a disk image, encrypted or not | macOS |
 | `veracrypt` | a VeraCrypt volume in a file | macOS |
+| `gocryptfs` | a folder that gocryptfs encrypts, file by file | Linux |
 
 On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
 [VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two.
@@ -309,6 +310,16 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `filesystem-label` | string | `null` | Name of the volume. macOS mounts it at ``/Volumes/<name>``. The default is the name that the volume has in the config. |
 | `size` | string | `null` | Size of the image, such as ``100GiB``. The sizes of several volumes in it add up, and they share the space. |
 | `filesystem` | `"apfs"` \| `"hfs+"` \| `"exfat"` | `"apfs"` | Filesystem of the image: ``apfs``, ``hfs+`` (Mac OS Extended) or ``exfat``. An image with several volumes is ``apfs``. |
+
+#### `mount` with `engine: gocryptfs`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
+| `engine` | `"gocryptfs"` | `"gocryptfs"` | Decrypts a folder with gocryptfs, on Linux |
+| `encrypted-dir` | string | **required** | Absolute path of the folder with the encrypted files, on the host of the volume. The ``path`` of the volume is where they show decrypted. |
+| `on-volume` | string | `null` | Slug of the volume that the encrypted folder is on. It is only needed when that volume has no ``path``, as for a disk image. |
+| `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
 
 #### `encryption` — LUKS Encryption Config
 

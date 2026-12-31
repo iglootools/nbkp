@@ -155,8 +155,8 @@ class TestFormatValidationProblem:
                 _K.SAME_IMAGE_VOLUME,
                 {"volumes": ["a", "b"], "image": "/srv/a.img"},
                 (
-                    "volumes 'a' and 'b' are the same one in the disk image"
-                    " '/srv/a.img': give each the UUID of its own, or remove one"
+                    "volumes 'a' and 'b' are the same one in '/srv/a.img': remove one"
+                    " or, in a disk image, give each the UUID of its own"
                 ),
             ),
             (
@@ -167,17 +167,14 @@ class TestFormatValidationProblem:
             (
                 _K.ON_VOLUME_OF_OTHER_HOST,
                 {"volume": "a", "holder": "b"},
-                (
-                    "the disk image of volume 'a' cannot be on volume 'b', which is on"
-                    " another host"
-                ),
+                ("volume 'a' cannot be stored on volume 'b', which is on another host"),
             ),
             (
                 _K.CIRCULAR_IMAGES,
                 {"cycle": ["a", "b", "a"]},
                 (
-                    "none of these volumes can be mounted first, as the disk image of"
-                    " each is on another: a -> b -> a"
+                    "none of these volumes can be mounted first, as each is stored on"
+                    " another: a -> b -> a"
                 ),
             ),
             (

@@ -1,6 +1,8 @@
 """
 Which volume holds the disk image of which, as far as the config tells.
 
+Or the encrypted folder, which is on another volume in the same way.
+
 A holder is known from ``on-volume``, or from the ``path`` that the image is under. An
 image can be on a volume that is in an image itself, so this goes down to any depth.
 """

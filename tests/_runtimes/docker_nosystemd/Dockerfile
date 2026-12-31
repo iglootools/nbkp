@@ -31,6 +31,8 @@ RUN apt-get update && \
     fdisk \
     gdisk \
     exfatprogs \
+    fuse3 \
+    gocryptfs \
     udisks2 \
     udisks2-btrfs \
     polkitd \

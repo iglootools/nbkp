@@ -6,7 +6,14 @@ from rich.console import Console
 from rich.text import Text
 
 from nbkp.cliwiring.invocation import Invocation
-from nbkp.config import Config, VolumeSlug, image_of, possible_holders, with_holders
+from nbkp.config import (
+    Config,
+    VolumeSlug,
+    folder_of,
+    image_location,
+    possible_holders,
+    with_holders,
+)
 from nbkp.disks.mount_order import in_mount_order
 from nbkp.mountengine.results import (
     MountFailureKind,
@@ -42,10 +49,12 @@ def print_deps_hint(
     results: Sequence[MountResult],
     invocation: Invocation,
 ) -> None:
-    """Say which volumes to mount first, when a disk image is missing without them."""
+    """Say which volumes to mount first, when an image or a folder needs them."""
     tried = {result.volume_slug for result in results}
     console = Console()
     for slug in (r.volume_slug for r in results if _lacks_image(config, r)):
+        is_folder = folder_of(config.volumes[slug]) is not None
+        what = "encrypted folder" if is_folder else "disk image"
         known = [
             holder
             for holder in in_mount_order(config.volumes)
@@ -57,7 +66,7 @@ def print_deps_hint(
         if known:
             console.print(
                 Text(
-                    f"The disk image of '{slug}' is on {_joined(known, 'and')}. Mount"
+                    f"The {what} of '{slug}' is on {_joined(known, 'and')}. Mount"
                     " that first, or all of it with:",
                 ),
             )
@@ -70,7 +79,7 @@ def print_deps_hint(
         elif possible:
             console.print(
                 Text(
-                    f"The disk image of '{slug}' can be on"
+                    f"The {what} of '{slug}' can be on"
                     f" {_joined(possible, 'or')}, which this did not mount. Mount the"
                     " right one first, or name it in the config of"
                     f" '{slug}' with on-volume, for --mount-deps to do so.",
@@ -79,11 +88,9 @@ def print_deps_hint(
 
 
 def _lacks_image(config: Config, result: MountResult) -> bool:
-    mount = config.volumes[result.volume_slug].mount
     return (
         result.failure_reason is MountFailureKind.DEVICE_NOT_PRESENT
-        and mount is not None
-        and image_of(mount) is not None
+        and image_location(config.volumes[result.volume_slug]) is not None
     )
 
 

@@ -253,6 +253,24 @@ class TestSshEndpointErrors:
         )
         assert status.errors == errors
 
+    def test_the_gocryptfs_engine_needs_what_opens_and_closes_a_folder(self) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities(
+                    has_gocryptfs=False,
+                    has_fusermount=False,
+                    has_findmnt=False,
+                ),
+            ),
+            SshEndpointToolNeeds(mount_engines=frozenset({"gocryptfs"})),
+        )
+        assert status.errors == [
+            SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND,
+            SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND,
+            SshEndpointErrorKind.FINDMNT_NOT_FOUND,
+        ]
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(

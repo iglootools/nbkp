@@ -8,6 +8,7 @@ from nbkp.config import (
     DatabaseService,
     DatabaseSyncConfig,
     GitSyncConfig,
+    GocryptfsMountConfig,
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
@@ -68,6 +69,13 @@ def test_each_engine_brings_its_tools() -> None:
     assert tools.apt == ("rsync", "btrfs-progs", "git", "openssh-client", "rclone")
     assert tools.dnf == ("rsync", "btrfs-progs", "git", "openssh-clients", "rclone")
     assert tools.unpackaged == ()
+
+
+def test_an_encrypted_folder_needs_gocryptfs_and_fuse() -> None:
+    folder = GocryptfsMountConfig(encrypted_dir="/srv/docs", passphrase_id="docs")
+    docs = LocalVolume(slug="docs", path="/mnt/docs", mount=folder)
+    tools = backup_tools_on(Config(volumes={"docs": docs}), [docs.slug])
+    assert tools.apt == tools.dnf == ("rsync", "gocryptfs", "fuse3")
 
 
 def test_a_disabled_sync_needs_nothing() -> None:

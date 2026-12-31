@@ -147,6 +147,8 @@ class LifecycleFailure:
     image: str | None = None
     """The disk image that does not exist (``DEVICE_NOT_PRESENT``), or that lacks the
     configured UUID (``IMAGE_MISMATCH``)."""
+    folder: str | None = None
+    """The encrypted folder that does not exist, or that nobody can tell of."""
     directory: str | None = None
     """The one that cannot be searched (``IMAGE_UNREADABLE``)."""
     other_device: str | None = None

@@ -212,12 +212,12 @@ def _install_packages(
         title=(
             "Install what the volumes and the syncs need"
             if host.uses_udisks
-            else "Install what the syncs need"
+            else "Install what nbkp runs"
         ),
         why=(
             "udisks mounts the volumes, and polkit decides who may ask it to."
             if host.uses_udisks
-            else "nbkp runs these tools there. It mounts no drive."
+            else "nbkp mounts no drive there, so it needs no permission."
         ),
         snippets=snippets,
     )

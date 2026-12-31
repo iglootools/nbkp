@@ -20,6 +20,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     SshEndpoint,
     UdisksMountConfig,
+    Volume,
 )
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.pool import connection_scope
@@ -63,6 +64,12 @@ from tests._runtimes.shards import (
     parse_shard,
     tests_in_shard,
 )
+
+
+def udisks_mount(volume: Volume) -> UdisksMountConfig:
+    """Return how udisks mounts *volume*, which is one that it does."""
+    assert isinstance(volume.mount, UdisksMountConfig)
+    return volume.mount
 
 
 def assert_sentinels_after_sync(
@@ -362,7 +369,7 @@ def udisks_diagnostics(
     """
     if volume.mount is None:
         return f"{failure}\n(no udisks state: {volume.slug} has no mount config)"
-    link = shlex.quote(f"/dev/disk/by-uuid/{volume.mount.device_uuid}")
+    link = shlex.quote(f"/dev/disk/by-uuid/{udisks_mount(volume).device_uuid}")
     script = f"""
         date +%T.%N
         echo "$(ls /dev/disk/by-uuid | wc -l) links in /dev/disk/by-uuid"

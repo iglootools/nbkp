@@ -1,7 +1,8 @@
 """
 The script that partitions, encrypts and formats disks as the config describes them.
 
-It creates disk images too, each under another name until it is done.
+It creates disk images and encrypted folders too, each under another name until it is
+done.
 
 It takes root and destroys what the disks hold, so nbkp never runs it: somebody reads
 it, runs it, and types the name of each drive.
@@ -16,6 +17,12 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from nbkp.config import VeraCryptEncryptionConfig
+from nbkp.mountengine.folder_create import (
+    GOCRYPTFS,
+    GOCRYPTFS_CONFIG_FILE,
+    NEW_FOLDER_SUFFIX,
+    NewFolder,
+)
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
 from nbkp.mountengine.udisks.drive import UNFINISHED
 from nbkp.mountengine.udisks.drive_layout import (
@@ -63,9 +70,12 @@ _LEAST_PIM, _LEAST_PASSWORD = 485, 20
 _TOOLS = ("blkid", "blockdev", "flock", "lsblk", "partx", "sgdisk", "wipefs")
 
 
-def generate_create_script(drives: Sequence[NewDrive]) -> str:
+def generate_create_script(
+    drives: Sequence[NewDrive],
+    folders: Sequence[NewFolder] = (),
+) -> str:
     """
-    Return the script that creates *drives*, all of one host.
+    Return the script that creates *drives* and *folders*, all of one host.
 
     It can be run again: it leaves alone the drives that are there, and starts over one
     that it did not finish.
@@ -76,12 +86,19 @@ def generate_create_script(drives: Sequence[NewDrive]) -> str:
         "create-drives.sh.j2",
         unfinished=UNFINISHED,
         drives=drives,
+        folders=folders,
+        folder_config=GOCRYPTFS_CONFIG_FILE,
+        new_folder_suffix=NEW_FOLDER_SUFFIX,
+        folder_tools=[GOCRYPTFS, "runuser"] if folders else [],
         new_image_suffix=NEW_IMAGE_SUFFIX,
-        tools=_tools(drives),
+        tools=_tools(drives) if drives else [],
         uses_veracrypt=any(
             isinstance(p.encryption, VeraCryptEncryptionConfig) for p in partitions
         ),
-        owners=sorted({v.owner for p in partitions for v in p.volumes}),
+        owners=sorted(
+            {v.owner for p in partitions for v in p.volumes}
+            | {folder.owner for folder in folders},
+        ),
         least_pim=_LEAST_PIM,
         least_password=_LEAST_PASSWORD,
         needs_long_password=_needs_long_password,
