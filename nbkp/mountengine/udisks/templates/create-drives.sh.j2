@@ -30,6 +30,16 @@ lock() {
     return 1
 }
 
+# Unmount a directory, trying again for 5 seconds: a system can look at what was mounted
+# a moment ago, which is busy meanwhile.
+unmount() {
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        if umount "$1" 2>/dev/null; then return; fi
+        sleep 0.5
+    done
+    umount "$1"
+}
+
 # Whatever happens, leave nothing mounted nor unlocked.
 mapper=nbkp-new-$(cat /proc/sys/kernel/random/uuid)
 root=
@@ -40,7 +50,7 @@ image_loop=
 clean_up() {
     [ ! -t 0 ] || stty echo
     if [ -n "$root" ]; then
-        if mountpoint -q "$root"; then umount "$root"; fi
+        if mountpoint -q "$root"; then unmount "$root"; fi
         rmdir "$root"
         root=
     fi
@@ -270,7 +280,7 @@ give_to() {
     root=$(mktemp -d)
     mount "$1" "$root"
     chown "$2:" "$root"
-    umount "$root"
+    unmount "$root"
     rmdir "$root"
     root=
 }

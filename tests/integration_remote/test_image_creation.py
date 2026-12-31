@@ -237,6 +237,29 @@ def test_a_script_that_was_stopped_starts_the_image_over(
     _use(storage_endpoint, config)
 
 
+def test_a_new_filesystem_that_is_busy_is_waited_for(
+    image: str,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    """Something else looks at it as soon as it is mounted."""
+    config = image_config(
+        storage_endpoint,
+        image,
+        _alone("ext4", "16MiB", device_uuid=_new()),
+    )
+    script = creation_script(config)
+    before, mounted, after = script.partition('    chown "$2:" "$root"\n')
+    assert mounted
+
+    code, said = run_image_creation(
+        storage_endpoint,
+        f'{before}{mounted}    (cd "$root" && exec sleep 2) & sleep 0.5\n{after}',
+    )
+
+    assert code == 0, said
+    assert _kinds(config) == {CreationKind.EXISTS}
+
+
 def test_a_script_that_fails_leaves_nothing(
     image: str,
     storage_endpoint: SshEndpoint,
