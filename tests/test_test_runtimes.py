@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 import yaml
-from iglootools.project import load_settings
+from iglootools.api import load_settings
 
 from tests._runtimes import DEFAULT_RUNTIME, Capability, RuntimeKind
 from tests._runtimes.capabilities import (

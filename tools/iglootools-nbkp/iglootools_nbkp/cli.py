@@ -132,8 +132,8 @@ def clean_cmd(
 
     The virtual machines of the tests and of Colima, what the tests and the demo left
     in Docker, their temporary directories, and the downloads of the machines. What
-    runs is left alone, as every checkout shares it. `iglootools clean --computer`
-    runs this after cleaning the checkouts.
+    runs is left alone, as every checkout shares it.
+    `iglootools clean --computer` runs this after cleaning the checkouts.
     """
     inventory = take_inventory(
         Computer(
