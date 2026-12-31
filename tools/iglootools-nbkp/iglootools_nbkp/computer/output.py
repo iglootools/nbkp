@@ -6,7 +6,7 @@ from collections.abc import Sequence
 
 from iglootools.api import format_size
 
-from iglootools_nbkp.clean.found import Found, FoundKind, KeepReason
+from iglootools_nbkp.computer.found import Found, FoundKind, KeepReason
 
 _NOUNS = {
     FoundKind.CONTAINER: "container",

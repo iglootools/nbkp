@@ -320,11 +320,16 @@ protected_modules = ["nbkp.**.testkit"]
 allowed_importers = ["nbkp.chaos", "nbkp.demo", "nbkp.**.testkit", "iglootools_nbkp"]
 
 [[tool.importlinter.contracts]]
-name = "Only the CLI of iglootools-nbkp depends on CLI frameworks"
+name = "Only the CLI modules of iglootools-nbkp depend on CLI frameworks"
 type = "forbidden"
 source_modules = ["iglootools_nbkp"]
 forbidden_modules = ["rich", "typer"]
-ignore_imports = ["iglootools_nbkp.cli -> **"]
+ignore_imports = ["iglootools_nbkp.cli -> **", "iglootools_nbkp.*.cli -> **"]
+
+[[tool.importlinter.contracts]]
+name = "The command groups of iglootools-nbkp are independent"
+type = "independence"
+modules = ["iglootools_nbkp.computer", "iglootools_nbkp.docs", "iglootools_nbkp.testruntime"]
 
 [[tool.importlinter.contracts]]
 name = "Command wiring sits below the CLI sub-apps"
@@ -614,7 +619,7 @@ run = "iglootools-nbkp docs test-matrix"
 description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
 
 [tool.iglootools.commands.clean.computer]
-run = "iglootools-nbkp clean"
+run = "iglootools-nbkp computer clean"
 description = "Delete what development left on this computer: VMs, Docker images, downloads"
 
 # The recording reports only that its session failed, and a missing tool shows up only in the

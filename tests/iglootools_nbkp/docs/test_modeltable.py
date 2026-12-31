@@ -2,7 +2,7 @@
 
 from typing import Literal, NewType
 
-from iglootools_nbkp.configdocs import generate_table
+from iglootools_nbkp.docs.modeltable import generate_table
 from pydantic import Field
 
 from nbkp.config import LocalVolume, LuksEncryptionConfig

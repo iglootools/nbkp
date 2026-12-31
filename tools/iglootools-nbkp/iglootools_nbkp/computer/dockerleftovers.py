@@ -9,7 +9,7 @@ from typing import Any
 import docker as dockerlib
 from docker.errors import ContainerError, DockerException
 
-from iglootools_nbkp.clean.found import Found, FoundKind, KeepReason, is_recent
+from iglootools_nbkp.computer.found import Found, FoundKind, KeepReason, is_recent
 from nbkp.remote.testkit.constants import (
     BASTION_CONTAINER_NAME,
     NETWORK_NAME,

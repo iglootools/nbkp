@@ -1,6 +1,10 @@
 import pytest
 from iglootools.api import Suite
-from iglootools_nbkp.testmatrix import CollectedTest, CollectionError, format_matrix
+from iglootools_nbkp.docs.testmatrix import (
+    CollectedTest,
+    CollectionError,
+    format_matrix,
+)
 
 from tests._runtimes import Capability
 
