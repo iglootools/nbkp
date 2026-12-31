@@ -17,10 +17,11 @@ from nbkp.config import (
 from nbkp.credentials import CredentialFn
 from nbkp.mountengine.engines import engine_of
 from nbkp.mountengine.macos import MacosEngine, limited_command
+from nbkp.mountengine.macos_images import READS_TO_MISS
 from nbkp.mountengine.restore import UMOUNT_AND_LOCK, FoundState, UmountGoal
 from nbkp.mountengine.results import MountResult, UmountResult
 from nbkp.remote.endpoints import ResolvedEndpoints
-from tests.fakes import FakeCommandRunner, completed
+from tests.fakes import FakeCommandRunner, Response, completed
 
 _PREFIX_LENGTH = len(limited_command([], 0))
 
@@ -84,6 +85,32 @@ def plist(
     content: Mapping[str, object] | list[Mapping[str, object]],
 ) -> subprocess.CompletedProcess[str]:
     return completed(stdout=plistlib.dumps(content).decode())
+
+
+def readings(
+    image: str,
+    *states: subprocess.CompletedProcess[str],
+) -> list[Response]:
+    """
+    Return what `hdiutil info` answers while *image* goes through *states*.
+
+    One that lacks the image is read several times, as nbkp does not believe it at once.
+    """
+    return [
+        state
+        for state in states
+        for _ in range(1 if _lists(state, image) else READS_TO_MISS)
+    ]
+
+
+def _lists(state: subprocess.CompletedProcess[str], image: str) -> bool:
+    listed = plistlib.loads(state.stdout.encode()) if state.returncode == 0 else {}
+    return any(
+        entity.get("dev-entry")
+        for found in listed.get("images", [])
+        if found.get("image-path") == image
+        for entity in found.get("system-entities", [])
+    )
 
 
 def holding(

@@ -22,6 +22,7 @@ from nbkp.mountengine.macos import (
 from nbkp.mountengine.macos_images import (
     AttachedImage,
     compare_uuid,
+    find_attached_image,
     find_volume,
     read_attached_images,
 )
@@ -126,7 +127,13 @@ class VeraCryptVolume:
         if listed.returncode != 0 and not none_open:
             raise _unreadable(listed)
         device = self._device_in(listed.stdout)
-        return device, next((i for i in images if device in i.devices), None)
+        if device is None:
+            return None, None
+        known = next((i for i in images if device in i.devices), None)
+        return device, known or find_attached_image(
+            lambda image: device in image.devices,
+            run,
+        )
 
     def _device_in(self, listed: str) -> str | None:
         """Return the device of this volume in what VeraCrypt listed, if it is open."""

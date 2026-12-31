@@ -24,8 +24,8 @@ from nbkp.mountengine.macos_images import (
     AttachedImage,
     AttachedVolume,
     compare_uuid,
+    find_attached_image,
     find_volume,
-    read_attached_images,
 )
 from nbkp.mountengine.results import LifecycleFailure, LifecycleStep
 
@@ -102,13 +102,9 @@ class DiskImage:
         )
 
     def _find_attached(self, run: RunFn) -> AttachedImage | None:
-        return next(
-            (
-                image
-                for image in read_attached_images(run)
-                if same_place(image.path, self.config.image)
-            ),
-            None,
+        return find_attached_image(
+            lambda image: same_place(image.path, self.config.image),
+            run,
         )
 
     @property

@@ -19,7 +19,7 @@ from nbkp.mountengine.macos import (
     same_place,
     step_failure,
 )
-from nbkp.mountengine.macos_images import read_attached_images
+from nbkp.mountengine.macos_images import find_attached_image
 from nbkp.mountengine.results import (
     CompactFailureKind,
     CompactResult,
@@ -43,7 +43,10 @@ def find_obstacle(config: DiskImageMountConfig, run: RunFn) -> CompactResult | N
     if run(["test", "-e", config.image]).returncode != 0:
         return _failed(config, CompactFailureKind.IMAGE_NOT_FOUND)
     try:
-        attached = read_attached_images(run)
+        attached = find_attached_image(
+            lambda image: same_place(image.path, config.image),
+            run,
+        )
     except DeviceProbeError as e:
         failure = probe_failure(e)
         return _failed(
@@ -53,7 +56,7 @@ def find_obstacle(config: DiskImageMountConfig, run: RunFn) -> CompactResult | N
             else CompactFailureKind.TOOL_NOT_AVAILABLE,
             failure,
         )
-    if any(same_place(image.path, config.image) for image in attached):
+    if attached is not None:
         return _failed(config, CompactFailureKind.ATTACHED)
     return (
         _failed(config, CompactFailureKind.ON_BATTERY)

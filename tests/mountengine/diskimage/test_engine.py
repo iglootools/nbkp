@@ -31,6 +31,7 @@ from tests.mountengine._macos import (
     macos_volume,
     mount,
     plist,
+    readings,
     umount,
 )
 
@@ -87,7 +88,7 @@ def _volume(path: str | None = "/Volumes/docs") -> LocalVolume:
 def _mac(*states: subprocess.CompletedProcess[str]) -> FakeMac:
     """Build a Mac whose attached images are *states*, one read after the other."""
     commands = holding({"/dev/disk4s2": {"VolumeUUID": _UUID, "VolumeName": "docs"}})
-    return FakeMac(commands.on("hdiutil", returns=list(states)))
+    return FakeMac(commands.on("hdiutil", returns=readings(_IMAGE, *states)))
 
 
 def _without_image(*states: subprocess.CompletedProcess[str]) -> FakeMac:
@@ -309,6 +310,17 @@ class TestMount:
 
     def test_leaves_a_mounted_one_alone(self) -> None:
         mac = _mac(_MOUNTED)
+
+        result, found = mount(_volume(), mac)
+
+        assert result.success
+        assert mac.changes() == []
+        assert [(f.unlocked, f.mounted) for f in found] == [(True, True)]
+
+    def test_one_that_macos_leaves_out_for_a_moment_is_found_open(self) -> None:
+        """Regression: it was taken for closed, and closed after the run."""
+        commands = holding({"/dev/disk4s2": {"VolumeUUID": _UUID}})
+        mac = FakeMac(commands.on("hdiutil", returns=[_DETACHED, _MOUNTED]))
 
         result, found = mount(_volume(), mac)
 
@@ -754,7 +766,7 @@ def test_a_formatted_efi_partition_is_no_volume_of_the_image() -> None:
             },
             "/dev/disk4s2": {"VolumeUUID": _UUID, "VolumeName": "docs"},
         },
-    ).on("hdiutil", returns=[_DETACHED, _ATTACHED, _MOUNTED])
+    ).on("hdiutil", returns=readings(_IMAGE, _DETACHED, _ATTACHED, _MOUNTED))
 
     result, _ = mount(_volume(), FakeMac(commands))
 
@@ -791,7 +803,7 @@ def _mac_with_two(
             "11111111-1111-1111-1111-111111111111": {"DeviceNode": "/dev/disk7s1"},
         },
     )
-    return FakeMac(commands.on("hdiutil", returns=list(states)))
+    return FakeMac(commands.on("hdiutil", returns=readings(_IMAGE, *states)))
 
 
 class TestSeveralVolumes:

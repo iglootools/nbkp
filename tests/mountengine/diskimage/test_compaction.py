@@ -15,7 +15,14 @@ from nbkp.mountengine.results import (
     MountFailureKind,
 )
 from tests.fakes import FakeCommandRunner, completed
-from tests.mountengine._macos import FakeMac, holding, macos_volume, mount, plist
+from tests.mountengine._macos import (
+    FakeMac,
+    holding,
+    macos_volume,
+    mount,
+    plist,
+    readings,
+)
 
 _IMAGE = "/Users/me/docs.sparsebundle"
 _COMPACT = ["hdiutil", "compact", "-stdinpass", _IMAGE]
@@ -52,7 +59,7 @@ def _mac(
 ) -> FakeMac:
     commands = holding({"/dev/disk4s1": {"VolumeUUID": "A", "VolumeName": "docs"}})
     return FakeMac(
-        commands.on("hdiutil", "info", returns=list(states))
+        commands.on("hdiutil", "info", returns=readings(_IMAGE, *states))
         .on("hdiutil", "compact", returns=compact)
         .on("pmset", returns=completed(stdout=power)),
     )
