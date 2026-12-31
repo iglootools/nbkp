@@ -696,7 +696,7 @@ $ nbkp hosts setup [OPTIONS]
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
 * `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
 * `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
-* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, xfsprogs, exfatprogs
 * `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--help`: Show this message and exit.
@@ -722,7 +722,7 @@ $ nbkp hosts setup-script [OPTIONS]
 * `--distro <debian|ubuntu|fedora>`: Linux distribution of the host, or the one it derives from. Default: show the commands of each, and let the script find out on the host
 * `--install-apps / --no-install-apps`: Install the packages: udisks, and the tools that the syncs of the host run, such as rsync  [default: install-apps]
 * `--write-conf / --no-write-conf`: Write the configuration: the polkit rule, and what udisks needs for some volumes  [default: write-conf]
-* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, exfatprogs
+* `--with-drive-tools`: Also install what partitioning, encrypting and formatting a new drive takes: cryptsetup, gdisk, btrfs-progs, xfsprogs, exfatprogs
 * `--with-console-helpers`: Also install what makes working on the host easier, which nbkp does not use: tmux, htop, ncdu
 * `--copy`: Copy the script to its host over SSH, and print the command that runs it there
 * `--clipboard`: Copy the script to the clipboard of this machine, for one host

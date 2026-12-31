@@ -94,7 +94,7 @@ inside timeout 600 cloud-init status --wait --long || [ $? -eq 2 ] || fail "clou
 
 step "Check what it set up"
 inside test -e /run/imager-ran || fail "what Raspberry Pi Imager wrote was lost"
-for tool in rsync udisksctl btrfs cryptsetup sgdisk mkfs.exfat tmux; do
+for tool in rsync udisksctl btrfs cryptsetup sgdisk mkfs.xfs mkfs.exfat tmux; do
     inside sh -c "command -v $tool" || fail "$tool is not installed"
 done
 inside systemctl is-active polkit udisks2 || fail "the services do not run"

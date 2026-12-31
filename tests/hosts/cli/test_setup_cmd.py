@@ -156,7 +156,7 @@ class TestParts:
         result = invoke_hosts(tmp_path, self._config(), "setup", *args)
 
         assert result.exit_code == 0, result.output
-        drive_tools = "cryptsetup gdisk btrfs-progs exfatprogs"
+        drive_tools = "cryptsetup gdisk btrfs-progs xfsprogs exfatprogs"
         assert f"sqlite3 {drive_tools} tmux htop ncdu\n" in result.stdout
         assert "50-nbkp.rules" in result.stdout
 

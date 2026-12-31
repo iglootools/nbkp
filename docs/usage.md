@@ -1232,7 +1232,7 @@ take the options:
 
 | Option | Installs | For |
 |---|---|---|
-| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `exfatprogs` | [preparing a new drive](tutorial.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
+| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `xfsprogs`, `exfatprogs` | [preparing a new drive](tutorial.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
 | `--with-console-helpers` | `tmux`, `htop`, `ncdu` | working on the host: keeping a long command alive when SSH disconnects, seeing what runs, finding what fills a drive |
 
 #### Set up a Raspberry Pi at its first start
