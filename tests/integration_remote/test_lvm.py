@@ -43,6 +43,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root
 from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures.by_hand import unlock_image
 from tests._storage_fixtures.drives import assert_all_match
 from tests._storage_fixtures.layouts import (
     LUKS,
@@ -298,21 +299,7 @@ def test_the_polkit_rule_does_not_allow_deleting_a_volume(
 
 def test_an_inactive_volume_is_activated(storage_endpoint: SshEndpoint) -> None:
     config = _config(storage_endpoint)
-    ssh_run(
-        storage_endpoint,
-        [
-            "udisksctl",
-            "loop-setup",
-            "--file",
-            _LUKS.image(storage_endpoint),
-            "--no-user-interaction",
-        ],
-    )
-    ssh_exec(
-        storage_endpoint,
-        f"udevadm settle && printf '{PASSPHRASE}' | udisksctl unlock"
-        f" -b /dev/disk/by-uuid/{_UUID} --key-file /dev/stdin --no-user-interaction",
-    )
+    unlock_image(config, PASSPHRASE)
     ssh_run(storage_endpoint, build_enable_lvm_command())
     # Until the host has activated it, and udisks knows it.
     deactivate = build_deactivate_command(LogicalVolumeDevice(_LUKS.group, "my-docs"))
