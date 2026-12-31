@@ -24,7 +24,7 @@ jobs:
       # Must be granted here: `permissions` in the called workflow is a ceiling on what the
       # caller allowed, not a grant of its own, so without it the job cannot push the lock.
       contents: write
-    uses: iglootools/common/.github/workflows/reusable-renovate-mise-lock.yml@950b3b4f3eacc8c2fcff134bd7fff4748859cf12 # v8.0.0
+    uses: iglootools/common/.github/workflows/reusable-renovate-mise-lock.yml@e0a5807050cbb3b328b20cce0e03712b268ec6f3 # v9.0.0
     # The iglootools GitHub App the lock is pushed as, so the preflight it triggers starts
     # without waiting for approval (shared-workflows.md in iglootools/common). Named rather than
     # `secrets: inherit`, which would hand the called workflow every secret the repository can
