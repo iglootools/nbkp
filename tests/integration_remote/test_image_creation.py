@@ -4,6 +4,7 @@ Integration tests: the disk images that ``disks create-script`` makes.
 Each of its volumes is mounted, written to and checked, and nothing is left open.
 """
 
+import shlex
 import uuid
 from collections.abc import Generator
 from pathlib import Path
@@ -166,10 +167,23 @@ def _use(endpoint: SshEndpoint, config: Config) -> None:
 
 
 def _assert_is_detached(endpoint: SshEndpoint, image: str) -> None:
-    """Fail when a loop device has the image, under either of its names."""
+    """
+    Fail when a loop device keeps the image, under either of its names.
+
+    The kernel only lets go of it once nobody reads the device, and the udev of any
+    container can still do so for a moment. One that is left attached stays so.
+    """
     files = ssh_exec(
         endpoint,
-        "udevadm settle; /usr/sbin/losetup --noheadings -O BACK-FILE",
+        f"""
+        attached() {{ /usr/sbin/losetup --noheadings -O BACK-FILE; }}
+        for _ in $(seq 40); do
+            udevadm settle
+            attached | grep -qF {shlex.quote(image)} || break
+            sleep 0.25
+        done
+        attached
+        """,
     )
     assert image not in files.stdout
 
