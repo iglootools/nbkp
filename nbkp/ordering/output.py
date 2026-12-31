@@ -17,6 +17,7 @@ from nbkp.config import (
     ApfsMountConfig,
     Config,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     MountConfig,
     RemoteVolume,
@@ -258,7 +259,7 @@ def _is_encrypted(mount: MountConfig | None) -> bool:
             return mount.encryption is not None
         case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             return mount.passphrase_id is not None
-        case GocryptfsMountConfig():
+        case GocryptfsMountConfig() | FscryptMountConfig():
             return True
 
 

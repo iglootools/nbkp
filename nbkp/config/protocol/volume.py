@@ -661,12 +661,41 @@ class GocryptfsMountConfig(BaseMountConfig):
         return (self.passphrase_id,)
 
 
+class FscryptMountConfig(BaseMountConfig):
+    """A folder of a Linux host that its filesystem encrypts, with fscrypt."""
+
+    engine: Literal["fscrypt"] = Field(
+        default="fscrypt",
+        description=(
+            "Unlocks the folder at the ``path`` of the volume with fscrypt, on Linux"
+        ),
+    )
+    on_volume: VolumeSlug | None = Field(
+        default=None,
+        description=(
+            "Slug of the volume that the folder is on. It is only needed when that"
+            " volume has no ``path``, as for a disk image."
+        ),
+    )
+    passphrase_id: CredentialId = Field(
+        ...,
+        min_length=1,
+        description="Credential lookup key for the passphrase",
+    )
+
+    @property
+    def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
+        """Return the ids of the passphrases that unlock it: always one."""
+        return (self.passphrase_id,)
+
+
 type MountEngineName = Literal[
     "udisks",
     "apfs",
     "disk-image",
     "veracrypt",
     "gocryptfs",
+    "fscrypt",
 ]
 """The way nbkp mounts a volume: the ``engine`` of its mount config."""
 
@@ -676,6 +705,7 @@ MountConfig = (
     | DiskImageMountConfig
     | VeraCryptMountConfig
     | GocryptfsMountConfig
+    | FscryptMountConfig
 )
 """How nbkp mounts a volume: one model per mount engine."""
 
@@ -685,7 +715,7 @@ def image_of(mount: MountConfig) -> str | None:
     match mount:
         case DiskImageMountConfig() | UdisksMountConfig() | VeraCryptMountConfig():
             return mount.image
-        case ApfsMountConfig() | GocryptfsMountConfig():
+        case ApfsMountConfig() | GocryptfsMountConfig() | FscryptMountConfig():
             return None
 
 
@@ -787,7 +817,7 @@ class RemoteVolume(ConfigModel):
             " discovered at runtime. Required when ``mount`` is not set."
         ),
     )
-    mount: UdisksMountConfig | GocryptfsMountConfig | None = Field(
+    mount: UdisksMountConfig | GocryptfsMountConfig | FscryptMountConfig | None = Field(
         default=None,
         discriminator="engine",
         description=(
@@ -870,7 +900,7 @@ def _validate_path_requirement(volume: LocalVolume | RemoteVolume) -> None:
     match volume.mount:
         case None:
             kind = ConfigValidationErrorKind.PATH_REQUIRED
-        case GocryptfsMountConfig():
+        case GocryptfsMountConfig() | FscryptMountConfig():
             # Nothing chooses a mountpoint for it.
             kind = ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE
         case _:
@@ -915,7 +945,7 @@ def volume_uuid_of(mount: MountConfig) -> str | None:
             return mount.device_uuid or mount.partition_uuid
         case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             return mount.volume_uuid
-        case GocryptfsMountConfig():
+        case GocryptfsMountConfig() | FscryptMountConfig():
             return None
 
 
@@ -924,6 +954,8 @@ def folder_of(volume: Volume) -> str | None:
     match volume.mount:
         case GocryptfsMountConfig(encrypted_dir=folder):
             return folder
+        case FscryptMountConfig():
+            return volume.path
         case _:
             return None
 
@@ -943,6 +975,7 @@ def on_volume_of(volume: Volume) -> VolumeSlug | None:
             | UdisksMountConfig()
             | VeraCryptMountConfig()
             | GocryptfsMountConfig()
+            | FscryptMountConfig()
         ):
             return volume.mount.on_volume
         case ApfsMountConfig() | None:

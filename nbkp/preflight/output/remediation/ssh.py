@@ -17,6 +17,7 @@ from nbkp.preflight.output.remediation.common import (
     BTRFS_INSTALL,
     COREUTILS_INSTALL,
     FIX,
+    FSCRYPT_DETAILS,
     GOCRYPTFS_DETAILS,
     LSBLK_DETAILS,
     PYTHON_DETAILS,
@@ -301,6 +302,21 @@ def format_ssh_endpoint_error_fix(
                 Text.assemble("python3 not found on ", slug, "."),
                 PYTHON_DETAILS,
             )
+        case SshEndpointErrorKind.FSCRYPT_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("fscrypt not found on ", slug, "."),
+                FSCRYPT_DETAILS,
+            )
+        case SshEndpointErrorKind.FSCRYPT_NOT_SET_UP:
+            return [
+                format_line(
+                    FIX,
+                    "fscrypt has no settings on ",
+                    slug,
+                    ", as after its installation. This writes them:",
+                ),
+                format_command("sudo fscrypt setup", STEP),
+            ]
         case SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND:
             return titled_lines(
                 Text.assemble("gocryptfs not found on ", slug, "."),

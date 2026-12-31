@@ -31,6 +31,7 @@ RUN apt-get update && \
     fdisk \
     gdisk \
     exfatprogs \
+    fscrypt \
     fuse3 \
     gocryptfs \
     udisks2 \

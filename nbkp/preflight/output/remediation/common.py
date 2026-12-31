@@ -25,6 +25,7 @@ from nbkp.config import (
     Config,
     CredentialId,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     RemoteVolume,
@@ -194,6 +195,12 @@ GOCRYPTFS_DETAILS = dedent("""\
     Fedora/RHEL:   sudo dnf install gocryptfs fuse3
     nbkp opens them on Linux only. On a Mac, gocryptfs needs macFUSE, a kernel
     extension, which nbkp does not use.""")
+
+FSCRYPT_DETAILS = dedent("""\
+    Needed to unlock the folders that fscrypt encrypts, on Linux only.
+    Ubuntu/Debian: sudo apt install fscrypt
+    Fedora/RHEL:   sudo dnf install fscrypt
+    Then set it up: sudo fscrypt setup""")
 
 UDISKS_LVM_DETAILS = dedent("""\
     Needed to open and close LVM logical volumes through udisks.
@@ -552,6 +559,9 @@ def _user_subvol_rm_persistence(
             return []
         case GocryptfsMountConfig():
             # Nor does gocryptfs show one, even of a folder on btrfs.
+            return []
+        case FscryptMountConfig():
+            # Nor does btrfs have what fscrypt needs.
             return []
         case _:
             assert_never(vol.mount)

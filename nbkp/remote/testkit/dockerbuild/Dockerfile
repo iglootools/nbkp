@@ -13,7 +13,7 @@ LABEL io.github.iglootools.project=nbkp
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    btrfs-progs cryptsetup dbus e2fsprogs exfatprogs fdisk fuse3 gdisk git gocryptfs \
+    btrfs-progs cryptsetup dbus e2fsprogs exfatprogs fdisk fscrypt fuse3 gdisk git gocryptfs \
     mariadb-server \
     openssh-server \
     polkitd postgresql rclone rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \

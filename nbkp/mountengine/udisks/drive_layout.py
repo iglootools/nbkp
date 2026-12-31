@@ -53,6 +53,8 @@ class CreationProblemKind(StrEnum):
     """On a Mac, only volumes of APFS can share an image or have a passphrase."""
     SEVERAL_IN_VERACRYPT = auto()
     """On a Mac, nbkp creates VeraCrypt volumes with a single volume in them."""
+    FSCRYPT_FILESYSTEM = auto()
+    """nbkp creates folders for fscrypt on one kind of filesystem."""
     OTHER_VOLUME = auto()
     """Another volume on the disk cannot be created."""
 

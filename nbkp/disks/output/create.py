@@ -8,6 +8,7 @@ from rich.text import Text
 
 from nbkp.config import (
     DriveConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     MountConfig,
     UdisksMountConfig,
@@ -114,14 +115,14 @@ def _steps_of(creation: Creation, volume: Volume, mount: MountConfig) -> list[st
     match mount:
         case UdisksMountConfig():
             return _steps(mount, has_others=has_others)
-        case GocryptfsMountConfig():
-            return folder_steps(volume)
+        case GocryptfsMountConfig() | FscryptMountConfig():
+            return folder_steps(volume, mount)
         case _:
             return mac_steps(volume, mount, has_others=has_others)
 
 
 def _summary(creation: Creation, volume: Volume, mount: MountConfig) -> str:
-    if isinstance(mount, GocryptfsMountConfig):
+    if isinstance(mount, GocryptfsMountConfig | FscryptMountConfig):
         return folder_summary(creation, volume, mount) or _other_summary(creation, None)
     image = image_of(mount)
     particular = (
@@ -239,6 +240,12 @@ def _problem(problem: CreationProblem) -> str:
                 f"{problem.value} are in the same partition: give them the same"
                 " encryption, partition-label and encryption-label, and either a"
                 " logical-volume of the same group or a volume-uuid each"
+            )
+        case CreationProblemKind.FSCRYPT_FILESYSTEM:
+            return (
+                f"nbkp creates a folder for fscrypt on ext4, and this one is to be on"
+                f" {problem.value}. Use engine gocryptfs there, or an encrypted disk"
+                " image"
             )
         case CreationProblemKind.OTHER_VOLUME:
             return f"{problem.value}, on the same disk, cannot be created"

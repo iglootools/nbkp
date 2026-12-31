@@ -100,6 +100,10 @@ _SSH_ENDPOINT: dict[SshEndpointErrorKind, str] = {
         "diskutil not found: the volume's mount engine needs macOS"
     ),
     SshEndpointErrorKind.MACOS_TOO_OLD: "macOS too old for the volume's mount engine",
+    SshEndpointErrorKind.FSCRYPT_NOT_FOUND: "fscrypt not found",
+    SshEndpointErrorKind.FSCRYPT_NOT_SET_UP: (
+        "fscrypt is not set up: /etc/fscrypt.conf does not exist"
+    ),
     SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND: "gocryptfs not found",
     SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND: "fusermount3 not found",
     SshEndpointErrorKind.VERACRYPT_NOT_FOUND: "VeraCrypt not found",

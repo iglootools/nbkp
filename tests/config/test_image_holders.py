@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from nbkp.config import (
     Config,
     ConfigValidationErrorKind,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     RemoteVolume,
@@ -83,6 +84,16 @@ def test_an_encrypted_folder_is_on_a_volume_as_an_image_is(on: str | None) -> No
             on_volume=on,
             passphrase_id="docs",
         ),
+    )
+    assert _needs(docs, _USB) == {"usb"}
+
+
+@pytest.mark.parametrize("on", [None, "usb"])
+def test_a_folder_of_fscrypt_is_on_a_volume_too(on: str | None) -> None:
+    docs = LocalVolume(
+        slug="docs",
+        path="/mnt/usb/docs" if on is None else "/run/media/me/usb/docs",
+        mount=FscryptMountConfig(on_volume=on, passphrase_id="docs"),
     )
     assert _needs(docs, _USB) == {"usb"}
 

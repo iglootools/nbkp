@@ -271,6 +271,31 @@ class TestSshEndpointErrors:
             SshEndpointErrorKind.FINDMNT_NOT_FOUND,
         ]
 
+    @pytest.mark.parametrize(
+        ("tools", "errors"),
+        [
+            ({"has_fscrypt": False}, [SshEndpointErrorKind.FSCRYPT_NOT_FOUND]),
+            (
+                {"has_fscrypt": True, "fscrypt_set_up": False},
+                [SshEndpointErrorKind.FSCRYPT_NOT_SET_UP],
+            ),
+            ({"has_fscrypt": True, "fscrypt_set_up": True}, []),
+        ],
+    )
+    def test_the_fscrypt_engine_needs_it_set_up(
+        self,
+        tools: dict[str, bool],
+        errors: list[SshEndpointErrorKind],
+    ) -> None:
+        status = _ssh(
+            SshEndpointDiagnostics(
+                host_tools=_TOOLS,
+                mount_tools=MountToolCapabilities.model_validate(tools),
+            ),
+            SshEndpointToolNeeds(mount_engines=frozenset({"fscrypt"})),
+        )
+        assert status.errors == errors
+
     def test_btrfs_module_is_a_warning_not_an_error(self) -> None:
         status = _ssh(
             SshEndpointDiagnostics(

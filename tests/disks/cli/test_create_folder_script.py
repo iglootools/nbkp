@@ -15,6 +15,7 @@ from nbkp.cli import app
 from nbkp.config import (
     Config,
     DriveConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     UdisksMountConfig,
@@ -113,13 +114,76 @@ def test_one_script_creates_the_drives_and_the_folders_of_a_host(
     assert "create_folder docs" in script["script"]
 
 
+def _run_fscrypt(tmp_path: Path, run: FakeCommandRunner) -> Result:
+    volume = LocalVolume(
+        slug="docs",
+        path=_FOLDER,
+        mount=FscryptMountConfig(passphrase_id="docs"),
+    )
+    write_config(tmp_path, Config(volumes={"docs": volume}))
+    args = ["disks", "create-script", "-c", str(tmp_path)]
+    return runner.invoke(app, args, obj=fake_runtime(run=run))
+
+
+def _on(filesystem: str, *there: str, encrypted: bool = False) -> FakeCommandRunner:
+    """Return a host with the paths *there*, on *filesystem*."""
+    target = ("--output", "FSTYPE", "--target", "/srv/it's mine")
+    return (
+        _files("/srv/it's mine", *there)
+        .on("findmnt", "--noheadings", *target, returns=completed(stdout=filesystem))
+        .on("sh", returns=completed(0 if encrypted else 1))
+    )
+
+
+def test_a_folder_for_fscrypt(tmp_path: Path) -> None:
+    result = _run_fscrypt(tmp_path, _on("ext4\n"))
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr.splitlines() == [
+        "docs",
+        f"  ✓ would create the encrypted folder {_FOLDER}:",
+        "    turn on encryption in the filesystem around it, if it is not",
+        "    have the filesystem encrypt what is put in it, with fscrypt",
+    ]
+    assert "create_fscrypt_folder docs '/srv/it'\"'\"'s mine/docs'" in result.stdout
+    assert "for tool in findmnt fscrypt runuser tune2fs; do" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("run", "exit_code", "says"),
+    [
+        (_on("ext4\n", _FOLDER, encrypted=True), 0, "already there"),
+        (_on("btrfs\n"), 1, "on ext4, and this one is to be on btrfs"),
+    ],
+    ids=["there already", "another filesystem"],
+)
+def test_no_folder_for_fscrypt(
+    tmp_path: Path,
+    run: FakeCommandRunner,
+    exit_code: int,
+    says: str,
+) -> None:
+    result = _run_fscrypt(tmp_path, run)
+
+    assert result.exit_code == exit_code
+    # The terminal wraps it.
+    assert says in " ".join(result.stderr.split())
+    assert "create_fscrypt_folder docs" not in result.stdout
+
+
 def test_the_documents_name_every_program_of_the_script(tmp_path: Path) -> None:
-    script = _run(tmp_path, _files("/srv/it's mine")).stdout
-    [tools] = re.findall(r"for tool in (.*); do", script)
     document = (Path(__file__).parents[3] / "docs/internals.md").read_text()
     section = document.partition("\n### Scripts for drives\n")[2].partition("\n### ")[0]
-
-    assert [tool for tool in tools.split() if f"{tool} -" not in section] == []
+    for result in (
+        _run(tmp_path, _files("/srv/it's mine")),
+        _run_fscrypt(tmp_path, _on("ext4\n")),
+    ):
+        [tools] = re.findall(r"for tool in (.*); do", result.stdout)
+        assert [
+            tool
+            for tool in tools.split()
+            if not re.search(rf"\b{tool} (-|setup|/)", section)
+        ] == []
 
 
 @pytest.mark.parametrize(

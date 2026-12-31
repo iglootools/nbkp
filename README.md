@@ -132,11 +132,12 @@ It replaces the shell scripts you'd normally maintain, adding:
 - **Structured output** — human-readable for convenience and JSON output for
   scripting and automation
 - **Encrypted drives unlocked and mounted for you** — on Linux, drives and disk
-  images encrypted with LUKS or VeraCrypt, and folders encrypted with gocryptfs.
-  On macOS, encrypted APFS volumes, encrypted disk images and VeraCrypt files.
-  nbkp unlocks and mounts them before the syncs, with passphrases from the
-  keyring of your laptop, and afterward leaves them as it found them. Drives and
-  images without encryption are mounted too. nbkp encrypts nothing itself — see
+  images encrypted with LUKS or VeraCrypt, and folders encrypted with gocryptfs
+  or fscrypt. On macOS, encrypted APFS volumes, encrypted disk images and
+  VeraCrypt files. nbkp unlocks and mounts them before the syncs, with
+  passphrases from the keyring of your laptop, and afterward leaves them as it
+  found them. Drives and images without encryption are mounted too. nbkp
+  encrypts nothing itself — see
   [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption).
 - **Easy setup** — run everything from your laptop. A server needs only the
   standard tools its syncs use, such as `rsync` and `btrfs`
@@ -184,10 +185,10 @@ If you need server-to-server replication:
 - A remote host has to run Linux -- preflight asks it, and fails for any other
   system, such as macOS or FreeBSD. nbkp itself runs on macOS too, so the files
   of a Mac are backed up from that Mac. A bastion host can run anything.
-- Folders encrypted with gocryptfs on Linux only -- on a Mac, gocryptfs does not
-  work with FUSE-T. It needs macFUSE, which nbkp avoids: it is a kernel
-  extension, and allowing one lowers the security of the Mac. Encrypted disk
-  images do the same there.
+- Encrypted folders on Linux only -- fscrypt is for filesystems of Linux, and on
+  a Mac, gocryptfs does not work with FUSE-T. It needs macFUSE, which nbkp
+  avoids: it is a kernel extension, and allowing one lowers the security of the
+  Mac. Encrypted disk images do the same there.
 - Snapshots are for volumes only -- a copy in cloud storage is the latest one,
   unless the provider keeps versions itself.
 - Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
@@ -236,8 +237,9 @@ together:
   hard links, such as ext4, but less efficient and more fragile
 - **LUKS, VeraCrypt and macOS's own encryption (optional)** — encryption at
   rest, for whole drives or disk images. nbkp unlocks and locks them through
-  udisks2 on Linux, and through `diskutil` or VeraCrypt on macOS. gocryptfs
-  encrypts a folder on Linux. Data in transit to a server is protected by SSH
+  udisks2 on Linux, and through `diskutil` or VeraCrypt on macOS. gocryptfs and
+  fscrypt encrypt a folder on Linux. Data in transit to a server is protected by
+  SSH
 
 ### Nomad backup metaphor
 
@@ -278,6 +280,8 @@ for development setup, guidelines, and the documentation of the code.
   them on macOS
 - [gocryptfs](https://nuetzlich.net/gocryptfs/) — to create encrypted folders on
   Linux hosts, and to open them
+- [fscrypt](https://github.com/google/fscrypt) — to create folders on Linux
+  hosts that their filesystem encrypts, and to unlock them
 - [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) — to unlock,
   mount, unmount and lock drives and disk images on Linux hosts, with LUKS,
   VeraCrypt or no encryption

@@ -71,6 +71,8 @@ class FolderState:
     opened_at: str | None = None
     """Where its decrypted files show, ``None`` while it is closed. It is the path of
     the config as that writes it, when they show there."""
+    is_half_closed: bool = False
+    """Whether it was closed while a program had a file open, which stays readable."""
 
 
 class FolderTarget(Protocol):
@@ -247,10 +249,10 @@ class FolderEngine:
         try:
             # Also of a folder whose drive was pulled out: what shows its files is still
             # there.
-            opened_at = target.read(bound).opened_at
-            if opened_at is None:
+            state = target.read(bound)
+            if state.opened_at is None and not state.is_half_closed:
                 return done
-            result = self._close(target, opened_at, bound)
+            result = self._close(target, state.opened_at or target.path, bound)
             return (
                 done
                 if result.returncode == 0
@@ -475,7 +477,7 @@ def _observe(target: FolderTarget, run: RunFn) -> MountObservation:
     is_open = state.opened_at is not None
     return MountObservation(
         device_present=state.present,
-        unlocked=is_open,
+        unlocked=is_open or state.is_half_closed,
         mounted=is_open,
         effective_path=state.opened_at,
         mount_failure_reason=MountFailureKind.MOUNTED_ELSEWHERE

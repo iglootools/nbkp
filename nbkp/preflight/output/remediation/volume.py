@@ -15,6 +15,7 @@ from nbkp.config import (
     ApfsMountConfig,
     CredentialId,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     MountConfig,
@@ -226,7 +227,12 @@ def _device_not_present_fix(
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
-        case DiskImageMountConfig() | VeraCryptMountConfig() | GocryptfsMountConfig():
+        case (
+            DiskImageMountConfig()
+            | VeraCryptMountConfig()
+            | GocryptfsMountConfig()
+            | FscryptMountConfig()
+        ):
             return _image_not_found_fix(vol, ctx)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
@@ -278,8 +284,9 @@ def _image_not_found_fix(
             [
                 format_line(
                     FIX,
-                    "Otherwise, correct the volume's encrypted-dir, or restore the"
-                    " folder. To create a new one:",
+                    "Otherwise, correct the volume's"
+                    f" {_folder_setting(vol)}, or restore the folder. To create a new"
+                    " one:",
                 ),
                 format_command(
                     ctx.invocation.command("disks", "create-script", "-v", vol.slug),
@@ -295,6 +302,10 @@ def _image_not_found_fix(
             ]
         ),
     ]
+
+
+def _folder_setting(vol: LocalVolume | RemoteVolume) -> str:
+    return "path" if isinstance(vol.mount, FscryptMountConfig) else "encrypted-dir"
 
 
 def _what_holds(vol: LocalVolume | RemoteVolume) -> str:
@@ -933,6 +944,8 @@ def _unlock_by_hand(
             ]
         case GocryptfsMountConfig():
             return [by_hand, _gocryptfs_by_hand(vol, mount, ctx)]
+        case FscryptMountConfig():
+            return [by_hand, _fscrypt_by_hand(vol, ctx)]
         case _:
             assert_never(mount)
 
@@ -1115,10 +1128,26 @@ def _mount_failed_fix(
             return _macos_mount_failed_fix(vol, _veracrypt_by_hand(mount))
         case GocryptfsMountConfig():
             return _gocryptfs_mount_failed_fix(vol, mount, ctx)
+        case FscryptMountConfig():
+            return [
+                format_line(
+                    FIX,
+                    "fscrypt failed to unlock the folder. Try it manually to see the"
+                    " error:",
+                ),
+                _fscrypt_by_hand(vol, ctx),
+            ]
         case None:
             return [format_line(FIX, "The volume could not be mounted.")]
         case _:
             assert_never(mount)
+
+
+def _fscrypt_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> RenderableType:
+    return volume_command(["fscrypt", "unlock", vol.path or "<volume-path>"], vol, ctx)
 
 
 def _gocryptfs_by_hand(

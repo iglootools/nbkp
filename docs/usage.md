@@ -51,6 +51,8 @@ Some features are still experimental: before choosing one, look up its level in
   - [What is not supported](#what-is-not-supported)
 - [Create encrypted volumes](#create-encrypted-volumes)
 - [Encrypted folders](#encrypted-folders)
+  - [Folders with fscrypt](#folders-with-fscrypt)
+  - [Encrypted folders on a Mac](#encrypted-folders-on-a-mac)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Describe a drive that is plugged in](#describe-a-drive-that-is-plugged-in)
@@ -1059,7 +1061,7 @@ nbkp then backs up to its `path` like to any other directory.
 ## Create encrypted volumes
 
 nbkp writes the script that creates each of these, from what the config says. It
-makes them without encryption too, except for the last one:
+makes them without encryption too, except for the folders:
 
 | To create | On | `engine` | See |
 |---|---|---|---|
@@ -1069,6 +1071,7 @@ makes them without encryption too, except for the last one:
 | An encrypted `.dmg` or `.sparsebundle` | macOS | `disk-image` | [Create images and volumes](#create-images-and-volumes) |
 | A VeraCrypt volume in a file | macOS | `veracrypt` | [Create images and volumes](#create-images-and-volumes) |
 | A folder that gocryptfs encrypts | Linux | `gocryptfs` | [Encrypted folders](#encrypted-folders) |
+| A folder that ext4 encrypts | Linux | `fscrypt` | [Folders with fscrypt](#folders-with-fscrypt) |
 
 `disks create-script` writes a script for each host, which creates all that is
 new there. [Store each passphrase](#store-a-secret) under the `passphrase-id` of
@@ -1076,7 +1079,8 @@ its volume, for nbkp to unlock it.
 
 **A drive or a folder?** LUKS and VeraCrypt encrypt a whole filesystem, and show
 nothing of what is in it. nbkp can take every kind of snapshot there. gocryptfs
-encrypts each file by itself, in a folder of a filesystem that you have already.
+and fscrypt encrypt each file by itself, in a folder of a filesystem that you
+have already.
 
 ## Encrypted folders
 
@@ -1140,10 +1144,53 @@ volume.
   [a disk image](#a-disk-image-on-a-drive). To create such a folder, mount the
   drive with `nbkp disks mount`, then write the script.
 
-**Not on a Mac.** gocryptfs mounts nothing with FUSE-T there, only with macFUSE,
-and nbkp avoids macFUSE: it is a kernel extension, which takes a lower security
-setting and a restart to allow. Use [an encrypted disk image](#a-disk-image)
-instead: it grows as it fills up too.
+### Folders with fscrypt
+
+With [fscrypt](https://github.com/google/fscrypt), the filesystem encrypts the
+folder itself. There is no second folder, and it is faster than gocryptfs, but
+the filesystem has to know how. nbkp creates such folders on ext4, the only one
+that it is tested with.
+
+The steps are those for gocryptfs, with this in `disks.yaml`. The files are at
+`path`, locked or not:
+
+```yaml
+volumes:
+  docs:
+    type: remote
+    ssh-endpoint: raspberry-pi4-lan
+    path: /srv/docs
+    mount:
+      engine: fscrypt
+      passphrase-id: docs
+```
+
+`nbkp disks create-script` also writes the settings of fscrypt,
+`/etc/fscrypt.conf`, and sets up the filesystem, where they are missing:
+
+- **It turns on the `encrypt` feature of the ext4.** Linux before 4.1 cannot
+  mount it anymore, nor GRUB before 2.04 start from it.
+- **It lets every user encrypt folders there,** as nbkp is not root. fscrypt
+  keeps the keys in `.fscrypt`, at the top of that filesystem. When you set it
+  up for root only, the script stops.
+
+What differs from gocryptfs:
+
+- **The keys are in `.fscrypt`,** and not in the folder. Copy that somewhere
+  else too: without it, the passphrase opens nothing.
+- **While it is unlocked, permissions alone protect it,** as for any folder. It
+  belongs to the user nbkp connects as, and root can read it too.
+- **Locking it fails while a file in it is open.** What is open stays readable,
+  and nbkp reports it. `nbkp disks umount` locks the rest later.
+- **Restoring the encrypted files needs the same filesystem.** They cannot be
+  copied elsewhere while locked, as those of gocryptfs can.
+
+### Encrypted folders on a Mac
+
+nbkp opens none. fscrypt is for filesystems of Linux. gocryptfs mounts nothing
+with FUSE-T, only with macFUSE, and nbkp avoids macFUSE: it is a kernel
+extension, which takes a lower security setting and a restart to allow. Use
+[an encrypted disk image](#a-disk-image) instead: it grows as it fills up too.
 
 ## Mount management with udisks2
 

@@ -18,6 +18,9 @@ from dataclasses import dataclass
 
 from nbkp.config import VeraCryptEncryptionConfig
 from nbkp.mountengine.folder_create import (
+    FSCRYPT,
+    FSCRYPT_CONF,
+    FSCRYPT_FILESYSTEM,
     GOCRYPTFS,
     GOCRYPTFS_CONFIG_FILE,
     NEW_FOLDER_SUFFIX,
@@ -89,7 +92,10 @@ def generate_create_script(
         folders=folders,
         folder_config=GOCRYPTFS_CONFIG_FILE,
         new_folder_suffix=NEW_FOLDER_SUFFIX,
-        folder_tools=[GOCRYPTFS, "runuser"] if folders else [],
+        folder_tools=_folder_tools(folders),
+        fscrypt=FSCRYPT,
+        fscrypt_conf=FSCRYPT_CONF,
+        fscrypt_filesystem=FSCRYPT_FILESYSTEM,
         new_image_suffix=NEW_IMAGE_SUFFIX,
         tools=_tools(drives) if drives else [],
         uses_veracrypt=any(
@@ -108,6 +114,17 @@ def generate_create_script(
         luks_options=_luks_options,
         inner_partitions=_inner_partitions,
         filesystems=_filesystems,
+    )
+
+
+def _folder_tools(folders: Sequence[NewFolder]) -> list[str]:
+    used = {folder.tool for folder in folders}
+    return sorted(
+        {
+            *(["runuser"] if folders else []),
+            *([GOCRYPTFS] if GOCRYPTFS in used else []),
+            *([FSCRYPT, "findmnt", "tune2fs"] if FSCRYPT in used else []),
+        },
     )
 
 

@@ -24,6 +24,7 @@ _MARIADB = _Package("mariadb-client", "mariadb")
 # to install: Debian in contrib, and Fedora not at all.
 _PACKAGES: Mapping[str, _Package] = {
     "btrfs": _Package("btrfs-progs", "btrfs-progs"),
+    "fscrypt": _Package("fscrypt", "fscrypt"),
     "fusermount3": _Package("fuse3", "fuse3"),
     "git": _Package("git", "git"),
     "gocryptfs": _Package("gocryptfs", "gocryptfs"),
@@ -58,6 +59,7 @@ def backup_tools_on(config: Config, volumes: list[VolumeSlug]) -> BackupTools:
                 if "gocryptfs" in needs.mount_engines
                 else []
             ),
+            *(["fscrypt"] if "fscrypt" in needs.mount_engines else []),
             *(name for name in ("btrfs", "zfs") if name in needs.snapshot_engines),
             *programs_on(config, volumes, config.syncs),
         ],
