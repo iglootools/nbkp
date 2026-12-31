@@ -18,7 +18,6 @@ from nbkp.disks.probing import ProbeProblem, probe_drive
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.mountengine.macos_create import (
     APFS,
-    HFS,
     IMAGE_TYPES,
     NewMacImage,
     NewMacVolume,
@@ -181,25 +180,23 @@ def _plan_image(
 
 def _problem(image: list[_InImage]) -> CreationProblem | None:
     mounts = [mount for _, mount in image]
-    shares = len(image) > 1 or any(_encrypts_volume(mount) for mount in mounts)
     suffix = PurePath(mounts[0].image).suffix
-    others = {m.drive.filesystem for m in mounts if m.drive is not None} - {APFS}
-    first = mounts[0]
-    if _size_mib(mounts) is None:
+    not_apfs = {
+        _filesystem(mount)
+        for mount in mounts
+        if _encrypts_volume(mount) and _filesystem(mount) != APFS
+    }
+    if not _has_sizes(mounts):
         return CreationProblem(CreationProblemKind.NO_SIZE)
-    elif isinstance(first, VeraCryptMountConfig):
-        return (
-            CreationProblem(CreationProblemKind.SEVERAL_IN_VERACRYPT)
-            if len(image) > 1
-            else None
-        )
+    elif isinstance(mounts[0], VeraCryptMountConfig):
+        return None
     elif suffix not in IMAGE_TYPES:
         return CreationProblem(
             CreationProblemKind.UNSUPPORTED_IMAGE,
             ", ".join(IMAGE_TYPES),
         )
-    elif shares and others:
-        return CreationProblem(CreationProblemKind.SHARED_NOT_APFS, min(others))
+    elif not_apfs:
+        return CreationProblem(CreationProblemKind.ENCRYPTED_NOT_APFS, min(not_apfs))
     else:
         return None
 
@@ -209,10 +206,14 @@ def _new_image(image: list[_InImage]) -> NewMacImage:
     first = mounts[0]
     return NewMacImage(
         path=first.image,
-        size_mib=_size_mib(mounts) or 0,
-        filesystem=next((m.drive.filesystem for m in mounts if m.drive), HFS),
         volumes=tuple(
-            NewMacVolume(volume.slug, _label(volume, mount), _encrypts_volume(mount))
+            NewMacVolume(
+                volume.slug,
+                _label(volume, mount),
+                _encrypts_volume(mount),
+                filesystem=_filesystem(mount),
+                size_mib=_size_mib(mount) or 0,
+            )
             for volume, mount in image
         ),
         is_encrypted=first.passphrase_id is not None,
@@ -221,10 +222,19 @@ def _new_image(image: list[_InImage]) -> NewMacImage:
     )
 
 
-def _size_mib(mounts: Sequence[_ImageMount]) -> int | None:
-    sizes = [m.drive.size_mib for m in mounts if m.drive is not None]
-    given = [size for size in sizes if size is not None]
-    return sum(given) if given else None
+def _filesystem(mount: _ImageMount) -> str:
+    return mount.drive.filesystem if mount.drive is not None else APFS
+
+
+def _size_mib(mount: _ImageMount) -> int | None:
+    return mount.drive.size_mib if mount.drive is not None else None
+
+
+def _has_sizes(mounts: Sequence[_ImageMount]) -> bool:
+    """Return whether each partition has a size. One will do for all of the APFS."""
+    shared = [_size_mib(m) for m in mounts if _filesystem(m) == APFS]
+    own = [_size_mib(m) for m in mounts if _filesystem(m) != APFS]
+    return None not in own and (not shared or any(shared))
 
 
 def _encrypts_volume(mount: _ImageMount) -> bool:

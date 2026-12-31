@@ -27,14 +27,30 @@ APFS = "apfs"
 HFS = "hfs+"
 
 # What diskutil and hdiutil call each filesystem, and what makes it in a VeraCrypt
-# volume.
+# volume or a partition. The serial number becomes the UUID of an exFAT volume. Left to
+# newfs_exfat, it is the time, so two volumes made in the same second share theirs.
 _DISKUTIL_NAMES = {APFS: "APFS", "exfat": "ExFAT"}
 _HDIUTIL_NAMES = {APFS: "APFS", HFS: "Journaled HFS+", "exfat": "ExFAT"}
 _NEWFS = {
     APFS: "newfs_apfs -v",
     HFS: "newfs_hfs -J -v",
-    "exfat": "newfs_exfat -v",
+    "exfat": 'newfs_exfat -I "$(new_serial)" -v',
 }
+
+# The type of the partition that each is on. That of APFS becomes a container.
+_PARTITION_TYPES = {
+    APFS: "%Apple_HFS%",
+    HFS: "%Apple_HFS%",
+    "exfat": "%Microsoft Basic Data%",
+}
+
+# What diskutil takes of a disk: a little at both ends, a partition for EFI on one of
+# more than 2 GiB, and the end of each Apple_HFS partition of more than 1 GiB.
+_ENDS_MIB = 4
+_EFI_MIB = 200
+_EFI_FROM_MIB = 2048
+_GAP_MIB = 128
+_GAP_FROM_MIB = 1024
 
 
 @dataclass(frozen=True)
@@ -48,6 +64,23 @@ class NewMacVolume:
     """Whether the volume itself is, whatever its image is."""
     destroy_data: bool = False
     """Whether to erase the drive that it is to be on."""
+    filesystem: str = APFS
+    size_mib: int = 0
+    """The size of its partition, or what it adds to that of the APFS volumes."""
+
+
+@dataclass(frozen=True)
+class _Partition:
+    filesystem: str
+    size_mib: int
+
+    @property
+    def taken_mib(self) -> int:
+        """Return what to ask diskutil for, to get at least the size."""
+        loses = "HFS" in _PARTITION_TYPES[self.filesystem]
+        return self.size_mib + (
+            _GAP_MIB if loses and self.size_mib >= _GAP_FROM_MIB else 0
+        )
 
 
 @dataclass(frozen=True)
@@ -55,8 +88,6 @@ class NewMacImage:
     """A disk image or a VeraCrypt volume to create, with all that it is to hold."""
 
     path: str
-    size_mib: int
-    filesystem: str
     volumes: tuple[NewMacVolume, ...]
     is_encrypted: bool
     is_veracrypt: bool = False
@@ -73,27 +104,77 @@ class NewMacImage:
         return new_path_of(self.path)
 
     @property
-    def has_container(self) -> bool:
-        """Return whether its volumes are added one by one to an APFS container."""
+    def has_partitions(self) -> bool:
+        """Return whether it holds partitions, and not one filesystem alone."""
         return len(self.volumes) > 1 or self.volumes[0].is_encrypted
 
     @property
-    def newfs(self) -> str:  # noqa: DC08 -- read by the template
-        """Return what formats a VeraCrypt volume, before its name and its disk."""
-        return _NEWFS[self.filesystem]
+    def on_partitions(self) -> tuple[NewMacVolume, ...]:
+        """Return the volumes that have a partition of their own, in its order."""
+        return tuple(v for v in self.volumes if v.filesystem != APFS)
+
+    @property
+    def in_container(self) -> tuple[NewMacVolume, ...]:
+        """Return the volumes that share an APFS container, on the last partition."""
+        return tuple(v for v in self.volumes if v.filesystem == APFS)
+
+    @property
+    def _partitions(self) -> tuple[_Partition, ...]:
+        own = tuple(_Partition(v.filesystem, v.size_mib) for v in self.on_partitions)
+        shared = sum(volume.size_mib for volume in self.in_container)
+        return (*own, _Partition(APFS, shared)) if self.in_container else own
+
+    @property
+    def partition_count(self) -> int:  # noqa: DC08 -- read by the template
+        """Return how many partitions the script asks for."""
+        return len(self._partitions)
+
+    @property
+    def partitions(self) -> str:  # noqa: DC08 -- read by the template
+        """Return the partitions, as ``diskutil partitionDisk`` takes them."""
+        *first, last = self._partitions
+        return shlex.join(
+            [
+                *(
+                    argument
+                    for partition in first
+                    for argument in (
+                        _PARTITION_TYPES[partition.filesystem],
+                        "%noformat%",
+                        f"{partition.taken_mib}MiB",
+                    )
+                ),
+                # The last one takes the rest.
+                *(_PARTITION_TYPES[last.filesystem], "%noformat%", "R"),
+            ],
+        )
+
+    @property
+    def size_mib(self) -> int:
+        """Return its size, with room for what diskutil takes of it."""
+        if not self.on_partitions or not self.has_partitions:
+            return sum(volume.size_mib for volume in self.volumes)
+        size = _ENDS_MIB + sum(p.taken_mib for p in self._partitions)
+        return size + (_EFI_MIB if size >= _EFI_FROM_MIB else 0)
+
+    def newfs(self, volume: NewMacVolume) -> str:  # noqa: DC04 -- called by the template
+        """Return what formats *volume*, before its name and its disk."""
+        return _NEWFS[volume.filesystem]
 
     @property
     def create(self) -> str:
         """Return the command that creates it, before its path."""
         suffix = PurePath(self.path).suffix
-        name = self.volumes[0].label
+        first = self.volumes[0]
         # diskutil makes neither that kind of image nor that filesystem. hdiutil is
         # deprecated for the rest.
-        if suffix == _SPARSE_IMAGE or self.filesystem == HFS:
+        if suffix == _SPARSE_IMAGE or (
+            first.filesystem == HFS and not self.has_partitions
+        ):
             content = (
                 ["-layout", "NONE"]
-                if self.has_container
-                else ["-fs", _HDIUTIL_NAMES[self.filesystem], "-volname", name]
+                if self.has_partitions
+                else ["-fs", _HDIUTIL_NAMES[first.filesystem], "-volname", first.label]
             )
             return shlex.join(
                 [
@@ -108,8 +189,11 @@ class NewMacImage:
             )
         content = (
             ["--fs", "None"]
-            if self.has_container
-            else ["--fs", _DISKUTIL_NAMES[self.filesystem], "--volumeName", name]
+            if self.has_partitions
+            else [
+                *("--fs", _DISKUTIL_NAMES[first.filesystem]),
+                *("--volumeName", first.label),
+            ]
         )
         return shlex.join(
             [

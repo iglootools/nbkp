@@ -15,15 +15,26 @@ stop() {
     exit 1
 }
 
+# Run a command that closes something, again while a program such as Spotlight still looks
+# at what is new there.
+close() {
+    for _ in 1 2 3 4; do
+        if "$@" >/dev/null 2>&1; then return; fi
+        sleep 2
+    done
+    # Once more, for its error to show.
+    "$@" >/dev/null
+}
+
 # Whatever happens, leave nothing attached, nor half an image.
 attached=
 opened=
 new_image=
 clean_up() {
     [ ! -t 0 ] || stty echo
-    if [ -n "$attached" ]; then diskutil eject "$attached" >/dev/null || :; attached=; fi
+    if [ -n "$attached" ]; then close diskutil eject "$attached" || :; attached=; fi
 <% if uses_veracrypt %>
-    if [ -n "$opened" ]; then run_veracrypt --dismount "$opened" || :; opened=; fi
+    if [ -n "$opened" ]; then close run_veracrypt --dismount "$opened" || :; opened=; fi
 <% endif %>
     if [ -n "$new_image" ]; then rm -rf "$new_image"; new_image=; fi
 }
@@ -67,11 +78,9 @@ container_of() {
     done
 }
 
-# Erase a disk, and leave an APFS container without a volume on it.
+# Make an APFS container without a volume, on the last partition of a disk. diskutil
+# refuses one that is of the type of APFS already.
 make_container() {
-    # diskutil refuses to make one on a partition that is of the type of APFS already.
-    diskutil partitionDisk "$1" GPT %Apple_HFS% %noformat% 100% >/dev/null
-    # After the EFI partition, if macOS made one.
     diskutil apfs createContainer "$(partitions_of "$1" | tail -n 1)" >/dev/null
     container=$(container_of "$1")
     [ -n "$container" ] || stop "$1 has no APFS container after it was created."
@@ -106,6 +115,18 @@ add_volume() {
     show_uuid "$1" "$uuid"
 }
 
+# The disk, how many partitions the script made on it, and which of these. macOS can have
+# put one for EFI before them.
+partition_of() { partitions_of "$1" | tail -n "$2" | sed -n "$3p"; }
+
+# A volume of the config, then its partition as above.
+show_uuid_of_partition() {
+    part=$(partition_of "$2" "$3" "$4")
+    uuid=$(diskutil info -plist "$part" | value_of VolumeUUID)
+    [ -n "$uuid" ] || stop "$1: $part has no UUID after it was formatted."
+    show_uuid "$1" "$uuid"
+}
+
 show_uuid() { echo "$1: created. Add this to its mount: volume-uuid: $2"; }
 
 <% if images %>
@@ -119,6 +140,29 @@ is_missing_image() {
         stop "$1: there is no folder $(dirname "$2"). If it is on a drive, mount it."
 }
 
+# What tells an exFAT volume from the others.
+new_serial() { echo "0x$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"; }
+
+# Open the new image without mounting anything, and set disk to what macOS sees it as.
+# Its passphrase, or nothing.
+attach_image() {
+    if [ -n "$1" ]; then
+        attached=$(printf '%s' "$1" |
+            diskutil image attach --noMount --stdinpassphrase --plist "$new_image" |
+            value_of system-entities.0.dev-entry)
+    else
+        attached=$(diskutil image attach --noMount --plist "$new_image" |
+            value_of system-entities.0.dev-entry)
+    fi
+    [ -n "$attached" ] || stop "$new_image cannot be attached."
+    disk=$attached
+}
+
+eject_image() {
+    close diskutil eject "$attached"
+    attached=
+}
+
 <% endif %>
 <% if uses_veracrypt %>
 run_veracrypt() { ${{ veracrypt | quote }} --text --non-interactive "$@"; }
@@ -126,6 +170,21 @@ run_veracrypt() { ${{ veracrypt | quote }} --text --non-interactive "$@"; }
 # The disk that macOS sees an open volume as, by the path of its file.
 disk_of_veracrypt() {
     run_veracrypt --list | grep -F "$1" | sed -n 's|.* \(/dev/disk[0-9]*\).*|\1|p'
+}
+
+# As attach_image. The password, then the PIM.
+open_veracrypt() {
+    opened=$new_image
+    printf '%s' "$1" |
+        run_veracrypt --stdin --pim="$2" --keyfiles= --filesystem=none \
+            --protect-hidden=no --mount "$new_image" >/dev/null
+    disk=$(disk_of_veracrypt "$new_image")
+    [ -n "$disk" ] || stop "VeraCrypt does not show the disk of $new_image."
+}
+
+close_veracrypt() {
+    close run_veracrypt --dismount "$new_image"
+    opened=
 }
 
 <% endif %>
@@ -160,6 +219,7 @@ create_apfs() {
         printf 'Type %s to go on: ' "$1"
         IFS= read -r typed
         [ "$typed" = "$1" ] || stop "Nothing was changed."
+        diskutil partitionDisk "$disk" GPT %Apple_HFS% %noformat% R >/dev/null
         make_container "$disk"
     fi
     uuid=$(uuid_of "$container" "$2")
@@ -185,38 +245,34 @@ create_${{ loop.index }}() {
     # Left there when the power was cut.
     rm -rf "$new_image"
 <% if image.is_veracrypt %>
-<% set options = "--stdin --pim=" ~ image.pim ~ " --keyfiles= --filesystem=none" %>
+<% set open = 'open_veracrypt "$image_passphrase" ' ~ image.pim %>
+<% set close = "close_veracrypt" %>
     printf '%s' "$image_passphrase" |
         run_veracrypt --create "$new_image" --size=${{ image.size_mib }}M \
             --volume-type=normal --encryption=AES --hash=SHA-512 \
-            --random-source=/dev/urandom ${{ options }} >/dev/null
-    opened=$new_image
-    printf '%s' "$image_passphrase" |
-        run_veracrypt ${{ options }} --protect-hidden=no --mount "$new_image" >/dev/null
-    disk=$(disk_of_veracrypt "$new_image")
-    [ -n "$disk" ] || stop "VeraCrypt does not show the disk of $new_image."
-    ${{ image.newfs }} ${{ image.volumes[0].label | quote }} "$disk" >/dev/null
-    run_veracrypt --dismount "$new_image" >/dev/null
-    opened=
-<% else %>
-<% if image.is_encrypted %>
+            --random-source=/dev/urandom --stdin --pim=${{ image.pim }} --keyfiles= \
+            --filesystem=none >/dev/null
+<% elif image.is_encrypted %>
+<% set open = 'attach_image "$image_passphrase"' %>
+<% set close = "eject_image" %>
     printf '%s' "$image_passphrase" |
         ${{ image.create }} "$new_image" >/dev/null
 <% else %>
+<% set open = 'attach_image ""' %>
+<% set close = "eject_image" %>
     ${{ image.create }} "$new_image" >/dev/null
 <% endif %>
-<% if image.has_container %>
-<% if image.is_encrypted %>
-    attached=$(printf '%s' "$image_passphrase" |
-        diskutil image attach --noMount --stdinpassphrase --plist "$new_image" |
-        value_of system-entities.0.dev-entry)
-<% else %>
-    attached=$(diskutil image attach --noMount --plist "$new_image" |
-        value_of system-entities.0.dev-entry)
-<% endif %>
-    [ -n "$attached" ] || stop "$new_image cannot be attached."
-    make_container "$attached"
-<% for volume in image.volumes %>
+<% if image.has_partitions %>
+    ${{ open }}
+    diskutil partitionDisk "$disk" GPT \
+        ${{ image.partitions }} >/dev/null
+<% for volume in image.on_partitions %>
+    ${{ image.newfs(volume) }} ${{ volume.label | quote }} \
+        "/dev/$(partition_of "$disk" ${{ image.partition_count }} ${{ loop.index }})" >/dev/null
+<% endfor %>
+<% if image.in_container %>
+    make_container "$disk"
+<% for volume in image.in_container %>
     add_volume ${{ volume.name | quote }} "$container" ${{ volume.label | quote }} \
 <% if volume.is_encrypted %>
         "$passphrase_${{ image.passphrase_number(volume) }}"
@@ -224,9 +280,20 @@ create_${{ loop.index }}() {
         ""
 <% endif %>
 <% endfor %>
-    diskutil eject "$attached" >/dev/null
-    attached=
 <% endif %>
+<% if image.on_partitions %>
+    # macOS reads the UUID of a new filesystem only once its disk is there anew.
+    ${{ close }}
+    ${{ open }}
+<% for volume in image.on_partitions %>
+    show_uuid_of_partition ${{ volume.name | quote }} "$disk" ${{ image.partition_count }} ${{ loop.index }}
+<% endfor %>
+<% endif %>
+    ${{ close }}
+<% elif image.is_veracrypt %>
+    ${{ open }}
+    ${{ image.newfs(image.volumes[0]) }} ${{ image.volumes[0].label | quote }} "$disk" >/dev/null
+    ${{ close }}
 <% endif %>
     mv "$new_image" ${{ image.path | quote }}
     new_image=

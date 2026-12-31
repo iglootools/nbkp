@@ -34,16 +34,16 @@ def mac_steps(volume: Volume, mount: MacMountConfig, *, has_others: bool) -> lis
             encrypted = " encrypted" if mount.passphrase_id is not None else ""
             return [f"add the{encrypted} APFS volume {name}", _PRINT_UUID]
         case VeraCryptMountConfig():
-            return ["encrypt it with VeraCrypt", _format(mount, name)]
+            return [
+                "encrypt it with VeraCrypt",
+                *(_add(mount, name) if has_others else [_format(mount, name)]),
+            ]
         case DiskImageMountConfig():
             inner = mount.volume_passphrase_id is not None
             return [
                 *(["encrypt it"] if mount.passphrase_id is not None else []),
                 *(
-                    [
-                        f"add the{' encrypted' if inner else ''} APFS volume {name}",
-                        _PRINT_UUID,
-                    ]
+                    _add(mount, name, encrypted=inner)
                     if inner or has_others
                     else [_format(mount, name)]
                 ),
@@ -55,6 +55,20 @@ _PRINT_UUID = "print its UUID, for you to add to the config as `volume-uuid`"
 _FILESYSTEMS = {"apfs": "APFS", "hfs+": "Mac OS Extended", "exfat": "exFAT"}
 
 
-def _format(mount: DiskImageMountConfig | VeraCryptMountConfig, name: str) -> str:
-    filesystem = mount.drive.filesystem if mount.drive is not None else "apfs"
-    return f"format it as {_FILESYSTEMS[filesystem]}, named {name}"
+type _ImageMount = DiskImageMountConfig | VeraCryptMountConfig
+
+
+def _add(mount: _ImageMount, name: str, *, encrypted: bool = False) -> list[str]:
+    """Return how the volume is put beside others, or in an image that is open."""
+    filesystem = _filesystem(mount)
+    kind = f"{'encrypted ' if encrypted else ''}{_FILESYSTEMS[filesystem]}"
+    what = "volume" if filesystem == "apfs" else "partition"
+    return [f"add the {kind} {what} {name}", _PRINT_UUID]
+
+
+def _format(mount: _ImageMount, name: str) -> str:
+    return f"format it as {_FILESYSTEMS[_filesystem(mount)]}, named {name}"
+
+
+def _filesystem(mount: _ImageMount) -> str:
+    return mount.drive.filesystem if mount.drive is not None else "apfs"

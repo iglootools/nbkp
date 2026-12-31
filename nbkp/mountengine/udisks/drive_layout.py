@@ -49,10 +49,8 @@ class CreationProblemKind(StrEnum):
     """Volumes in the same partition describe it differently."""
     UNSUPPORTED_IMAGE = auto()
     """On a Mac, the suffix of the image says none of the kinds that nbkp creates."""
-    SHARED_NOT_APFS = auto()
-    """On a Mac, only volumes of APFS can share an image or have a passphrase."""
-    SEVERAL_IN_VERACRYPT = auto()
-    """On a Mac, nbkp creates VeraCrypt volumes with a single volume in them."""
+    ENCRYPTED_NOT_APFS = auto()
+    """On a Mac, only volumes of APFS can have a passphrase of their own."""
     FSCRYPT_FILESYSTEM = auto()
     """nbkp creates folders for fscrypt on one kind of filesystem."""
     OTHER_VOLUME = auto()

@@ -2823,12 +2823,13 @@ On a Mac, it writes another script, which
 | `plutil -extract <key> raw -o - -` | Read one value of what these answer |
 | `diskutil image create blank [--encrypt --stdinpassphrase] --size <bytes> --fs <APFS, ExFAT or None> [--volumeName <name>] <image>` | Create a `.dmg` or a `.sparsebundle` (passphrase on stdin) |
 | `hdiutil create -type <type> [-encryption AES-256 -stdinpass] -size <size>m -fs <filesystem> -volname <name> <image>` | Create a `.sparseimage`, or an image with Mac OS Extended, which `diskutil` cannot make. With `-layout NONE`, it is left without a filesystem |
-| `diskutil image attach --noMount [--stdinpassphrase] --plist <image>`, `diskutil eject <disk>` | Attach an image to add volumes to it, and detach it |
-| `diskutil partitionDisk <disk> GPT %Apple_HFS% %noformat% 100%`, `diskutil apfs createContainer <partition>` | Erase a drive, or the inside of a new image, and make an APFS container without a volume |
+| `diskutil image attach --noMount [--stdinpassphrase] --plist <image>`, `diskutil eject <disk>` | Attach an image to add volumes to it, and detach it. It is attached twice when it has partitions, as macOS reads their UUIDs only then |
+| `diskutil partitionDisk <disk> GPT [<type> %noformat% <size>MiB]… <type> %noformat% R` | Erase a drive, or the inside of a new image, and make its partitions: one for each volume that is not APFS, and one for all that are |
+| `diskutil apfs createContainer <partition>` | Make an APFS container without a volume |
 | `diskutil apfs addVolume <container> APFS <name> [-stdinpassphrase] -nomount` | Add an APFS volume, encrypted or not (passphrase on stdin) |
 | `veracrypt --text --non-interactive --create <file> --stdin --size=<size>M --volume-type=normal --encryption=AES --hash=SHA-512 --filesystem=none …` | Create a VeraCrypt volume (password on stdin) |
 | `veracrypt --text --non-interactive --stdin --filesystem=none --mount <file>`, `veracrypt --text --list`, `veracrypt --text --dismount <file>` | Open it to format it, and close it |
-| `newfs_apfs -v <name> <disk>`, `newfs_hfs -J -v <name> <disk>`, `newfs_exfat -v <name> <disk>` | Format it |
+| `newfs_apfs -v <name> <disk>`, `newfs_hfs -J -v <name> <disk>`, `newfs_exfat -I <serial> -v <name> <disk>` | Format it, or a partition of an image. The random serial number gives each exFAT volume its own UUID |
 
 `disks fix-script` [corrects the labels](usage.md#fix-the-labels-of-a-drive):
 
