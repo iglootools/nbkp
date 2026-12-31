@@ -6,6 +6,7 @@ made with the storage host, and one of its two volumes is a thin one, whose pool
 shows as several devices.
 """
 
+import shlex
 import uuid
 from collections.abc import Generator
 from contextlib import AbstractContextManager, nullcontext
@@ -39,6 +40,7 @@ from nbkp.mountengine.udisks.commands import (
 )
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.throwaway import run_as_root
 from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._storage_fixtures.drives import assert_all_match
@@ -224,6 +226,33 @@ def test_both_volumes_are_mounted_and_all_is_left_closed(
     assert set(_state(config).values()) == {_states(config)[0]}
     left = ssh_run(storage_endpoint, ["lsblk", "-lno", "NAME"]).stdout
     assert "nbkp--test" not in left
+
+
+def test_volumes_that_the_host_activates_late_are_closed_too(
+    storage_endpoint: SshEndpoint,
+    config: Config,
+) -> None:
+    """As udev does in the background, on a host that is slow."""
+    resolved = resolve_all_endpoints(config)
+    [group] = {
+        volume.mount.logical_volume.partition("/")[0]
+        for volume in config.volumes.values()
+        if isinstance(volume.mount, UdisksMountConfig)
+        and volume.mount.logical_volume is not None
+    }
+    for result in mount_volumes(config, resolved, _passphrase):
+        assert result.success, mount_failure_detail(result)
+    # During the unmount: from 0.2 s to 0.8 s, it left an image attached.
+    late = f"sleep 0.5; vgchange --activate ay {shlex.quote(group)}"
+    run_as_root(
+        storage_endpoint,
+        shlex.join(["systemd-run", "--no-block", "sh", "-c", late]),
+    )
+
+    ends = umount_volumes(config, resolved)
+
+    assert [umount_failure_detail(end) for end in ends if not end.success] == []
+    assert set(_state(config).values()) == {_states(config)[0]}
 
 
 def test_unmounting_one_leaves_the_other(storage_endpoint: SshEndpoint) -> None:
