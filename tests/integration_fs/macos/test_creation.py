@@ -125,6 +125,16 @@ def test_creates_each_kind_of_image(
         assert _info(f"/Volumes/{label}")["FilesystemType"] == found
 
 
+@pytest.mark.parametrize("count", [2, 3, 5])
+def test_creates_many_small_apfs_volumes(tmp_path: Path, name: str, count: int) -> None:
+    """The image is made as large as macOS wants it for that many."""
+    image = new_image(tmp_path / "a.sparsebundle", "20MiB")
+
+    uuids = create({f"{name}-{i}": image for i in range(count)})
+
+    assert len(set(uuids.values())) == count
+
+
 @pytest.mark.parametrize("file", ["a.sparsebundle", "a.sparseimage"])
 def test_creates_each_filesystem_in_one_image(tmp_path: Path, file: str) -> None:
     # Large enough for what macOS takes of a disk: EFI, and the end of an HFS+ one. Two
@@ -193,11 +203,13 @@ def test_starts_over_what_it_was_stopped_in_the_middle_of(
 
 
 def test_leaves_nothing_behind_when_it_fails(tmp_path: Path, name: str) -> None:
-    # Too small for two volumes, which shows only after one is created.
     image = tmp_path / f"{name}.sparsebundle"
-    volumes = dict.fromkeys((f"{name}-1", f"{name}-2"), new_image(image, "1MiB"))
+    volumes = dict.fromkeys((f"{name}-1", f"{name}-2"), new_image(image, "20MiB"))
+    # Fails once its volumes are created, with the image still attached.
+    before, eject, after = creation_script(volumes).rpartition("    eject_image\n")
+    assert eject
 
-    code, said = run_creation(creation_script(volumes))
+    code, said = run_creation(f"{before}    false\n{eject}{after}")
 
     assert f"{name}-1: created." in said
     assert code != 0

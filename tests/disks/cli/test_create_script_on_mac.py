@@ -222,6 +222,31 @@ def test_volumes_that_are_not_apfs_get_a_partition(
     assert f"={size}M" in result.stdout or f" {size * 1024 * 1024} " in result.stdout
 
 
+@pytest.mark.parametrize(
+    ("count", "size", "expected"),
+    [
+        (1, "20MiB", 20),
+        # macOS puts a second one only in a container of more than 512 MiB.
+        (2, "20MiB", 513 + 4),
+        # It takes 128 MiB of a large partition, and 200 for EFI on a large disk.
+        (3, "20MiB", 1025 + 128 + 4),
+        (5, "20MiB", 2049 + 128 + 4 + 200),
+        (2, "1GiB", 2048),
+    ],
+)
+def test_an_image_has_room_for_all_of_its_apfs_volumes(
+    tmp_path: Path,
+    count: int,
+    size: str,
+    expected: int,
+) -> None:
+    mounts = {f"v{i}": _image(drive={"size": size}) for i in range(count)}
+
+    result = _run(tmp_path, dict(mounts))
+
+    assert f" --size {expected * 1024 * 1024} " in result.stdout
+
+
 def test_the_documents_name_every_program_of_the_script(tmp_path: Path) -> None:
     result = _run(
         tmp_path,

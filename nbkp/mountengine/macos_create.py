@@ -52,6 +52,9 @@ _EFI_FROM_MIB = 2048
 _GAP_MIB = 128
 _GAP_FROM_MIB = 1024
 
+# An APFS container takes one volume for each 512 MiB, the last of which can be partial.
+_APFS_VOLUME_MIB = 512
+
 
 @dataclass(frozen=True)
 class NewMacVolume:
@@ -140,8 +143,16 @@ class NewMacImage:
     @property
     def _partitions(self) -> tuple[_Partition, ...]:
         own = tuple(_Partition(v.filesystem, v.size_mib) for v in self.on_partitions)
+        if not self.in_container:
+            return own
         shared = sum(volume.size_mib for volume in self.in_container)
-        return (*own, _Partition(APFS, shared)) if self.in_container else own
+        return (*own, _Partition(APFS, max(shared, self._least_container_mib)))
+
+    @property
+    def _least_container_mib(self) -> int:
+        """Return what macOS needs to put all the APFS volumes in one container."""
+        others = len(self.in_container) - 1
+        return others * _APFS_VOLUME_MIB + 1 if others > 0 else 0
 
     @property
     def partition_count(self) -> int:  # noqa: DC08 -- read by the template
@@ -171,10 +182,12 @@ class NewMacImage:
     @property
     def size_mib(self) -> int:
         """Return its size, with room for what diskutil takes of it."""
-        if not self.on_partitions or not self.has_partitions:
-            return sum(volume.size_mib for volume in self.volumes)
-        size = _ENDS_MIB + sum(p.taken_mib for p in self._partitions)
-        return size + (_EFI_MIB if size >= _EFI_FROM_MIB else 0)
+        if self.on_partitions and self.has_partitions:
+            return _with_overhead(self._partitions)
+        # APFS volumes alone share what they ask for, and lose what diskutil takes.
+        asked = sum(volume.size_mib for volume in self.volumes)
+        least = self._least_container_mib
+        return max(asked, _with_overhead([_Partition(APFS, least)]) if least else 0)
 
     def newfs(self, volume: NewMacVolume) -> str:  # noqa: DC04 -- called by the template
         """Return what formats *volume*, before its name and its disk."""
@@ -218,6 +231,12 @@ class NewMacImage:
     ) -> int:
         """Return which of the passphrases of its volumes is that of *volume*."""
         return [v for v in self.volumes if v.is_encrypted].index(volume) + 1
+
+
+def _with_overhead(partitions: Sequence[_Partition]) -> int:
+    """Return the size of a disk that has room for *partitions*."""
+    size = _ENDS_MIB + sum(partition.taken_mib for partition in partitions)
+    return size + (_EFI_MIB if size >= _EFI_FROM_MIB else 0)
 
 
 def new_path_of(image: str) -> str:

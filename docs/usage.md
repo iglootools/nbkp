@@ -2290,7 +2290,9 @@ What to give for each kind of volume:
   OS Extended, or `filesystem: exfat`, to use the volume on Linux too. One with
   a `volume-passphrase-id` is always APFS.
 - **In an image with several volumes,** those that are APFS share the space of
-  all their sizes. Any other gets a partition of its own size.
+  all their sizes. Any other gets a partition of its own size. macOS wants more
+  than 512 MiB for each APFS volume after the first, so the script makes the
+  image larger if their sizes add up to less.
 - **The volume gets the name it has in the config.** To choose another, add
   `filesystem-label` to `drive`. For exFAT, it has at most 11 characters.
 - **Copy the UUID that the script prints.** It is chosen as the volume is made,
