@@ -72,7 +72,7 @@ from nbkp.config.protocol.volume import (
 
 
 class CredentialProvider(enum.StrEnum):
-    """Where nbkp gets the secrets it uses, LUKS passphrases among them."""
+    """Where nbkp gets the secrets it uses, the passphrases of volumes among them."""
 
     KEYRING = enum.auto()
     PROMPT = enum.auto()
@@ -315,7 +315,7 @@ class Config(ConfigModel):
     credential_provider: CredentialProvider = Field(
         default=CredentialProvider.KEYRING,
         description=(
-            "How the LUKS passphrases, and the credentials of syncs, are"
+            "How the passphrases of volumes, and the credentials of syncs, are"
             " retrieved."
             " Options: keyring, prompt, env, command."
         ),
