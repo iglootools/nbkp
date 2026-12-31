@@ -18,6 +18,8 @@ existing one runs. How the existing ones work is in
   - [Have preflight check all that an engine needs of its host](#have-preflight-check-all-that-an-engine-needs-of-its-host)
 - [Tests](#tests)
   - [Test an engine on a real volume](#test-an-engine-on-a-real-volume)
+  - [Create the volumes of the tests with nbkp](#create-the-volumes-of-the-tests-with-nbkp)
+  - [Install the tool where the tests run](#install-the-tool-where-the-tests-run)
 - [Documents](#documents)
   - [Document an engine where users choose one](#document-an-engine-where-users-choose-one)
 <!-- tocstop -->
@@ -85,21 +87,26 @@ engine. The main ones:
 |---|---|
 | Unlocking, mounting, unmounting, locking and reading the state | a `MountEngine`, in the engine's package in `nbkp/mountengine/` |
 | Which package serves which name, and how to probe its tools | `nbkp/mountengine/engines.py` |
-| Creating its volumes, for `disks create-script` | `nbkp/disks/create.py`, or a `create_….py` beside it, and the script's template |
+| Creating its volumes, for `disks create-script` | `nbkp/disks/create.py`, or a `create_….py` beside it, what it says it would do in `nbkp/disks/output/`, and [the script's template](generated-script.md) |
 | Listing the drives of a host, for an engine that mounts drives | a `drive.py` in its package, and `nbkp/mountengine/engines.py` |
 | Its line in `config show` | `nbkp/config/output.py` |
 | The tools a host must have | `nbkp/preflight/status/ssh.py` |
 | How to fix what preflight found | `nbkp/preflight/output/remediation/` |
 | Its table in the config reference | `tools/iglootools-nbkp/iglootools_nbkp/configdocs.py` |
 
-Add its package to the import contract of the engines, in `pyproject.toml`. Each
-new preflight error follows
+Two things stay **silent**: the packages that bring its programs, in
+`nbkp/preflight/packages.py`, without which `hosts setup` leaves installing them
+to the user, and the package of the engine itself in the import contract of the
+engines, in `pyproject.toml`. Each new preflight error follows
 [its own checklist](../../nbkp/preflight/guidelines.md).
 
 **Why:** an engine that preflight does not know fails in the middle of a backup
 instead of before it.
 
-**Checked by:** `lint-types`, less the import contract and the config reference.
+**Checked by:** `lint-types`, less the two silent ones and the config reference.
+
+- **Every kind of volume it mounts, `disks create-script` creates.** When it
+  cannot, it says why, and [usage.md](../usage.md) says what to do instead.
 
 ### Have preflight check all that an engine needs of its host
 
@@ -138,6 +145,37 @@ volume itself once unmounted came out of such a test.
 
 **Not checked:** judgement.
 
+### Create the volumes of the tests with nbkp
+
+A test creates its volumes with the script of `disks create-script`, through
+[encrypted_folders.py](../../tests/integration_remote/encrypted_folders.py) for
+folders and [creation.py](../../tests/integration_fs/macos/creation.py) on
+macOS. Test the script itself too: every kind that it creates, running it a
+second time, and stopping it halfway.
+
+**Why:** the test then also shows that what nbkp creates, nbkp can mount.
+
+**Not checked:** judgement.
+
+**Exceptions:** a volume that nbkp does not create, but that users can have,
+such as an image with an EFI partition, or a blank disk that stands in for a
+drive. A comment says which it is.
+
+### Install the tool where the tests run
+
+Follow
+[the steps for a sync engine](sync-engines.md#install-the-tool-where-the-tests-run),
+less `mise.toml`. For macOS, install it in
+[test-macos.yml](../../.github/workflows/test-macos.yml). Check in
+[the matrix](../test-runtimes.md#the-matrix) that a runtime runs the new tests,
+and run them once on Ubuntu, with
+[`--test-runtime machine`](../test-runtimes.md).
+
+**Why:** the containers have no AppArmor. Ubuntu's refused to mount gocryptfs in
+`/srv`, where every test on Docker passed.
+
+**Not checked:** judgement.
+
 ## Documents
 
 ### Document an engine where users choose one
@@ -147,13 +185,20 @@ volume itself once unmounted came out of such a test.
 | [features.md](../features.md#mount-management) | its row in the table of engines, and its support level |
 | [domain.md](../domain.md#mount-managed-volumes) | what it mounts |
 | [usage.md](../usage.md) | how to set up a volume, and its surprises |
-| [internals.md](../internals.md#volume-mount-management) | its row, the commands it runs, and what is not obvious about it |
+| [usage.md › Create encrypted volumes](../usage.md#create-encrypted-volumes) | a row for each kind of volume that nbkp creates, with a link to the steps |
+| [internals.md](../internals.md#volume-mount-management) | its row, and what is not obvious about it |
+| [internals.md › External Commands Reference](../internals.md#external-commands-reference) | every command it runs, those of preflight, and those of the script, under [Scripts for drives](../internals.md#scripts-for-drives) |
+| [architecture.md](../architecture.md) | its package, under `mountengine/` |
 | `README.md` | what nbkp can unlock |
+
+When it does not work on a system where users would expect it, such as gocryptfs
+on macOS, [usage.md](../usage.md) says so, why, and what to use there.
 
 `mise run gen` updates the config reference.
 
 **Why:** the user picks an engine by what holds the volume, and has to find its
 UUID or its path first.
 
-**Checked by:** `test-unit`, that each document but `README.md` names the
-engine. **Not checked:** judgement.
+**Checked by:** `test-unit`, that `domain.md`, `features.md`, `usage.md` and
+`internals.md` name the engine, and that the reference has the programs of the
+scripts. **Not checked:** judgement.
