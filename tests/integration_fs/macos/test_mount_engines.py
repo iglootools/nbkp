@@ -44,13 +44,19 @@ from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import CompactFailureKind, MountFailureKind, MountResult
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
+from tests.integration_fs.macos.creation import (
+    PASSPHRASE,
+    create,
+    new_apfs,
+    new_image,
+    new_veracrypt,
+    typed,
+)
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
 
-_PASSPHRASE = "a passphrase, with spaces"
 
-
-def _run(*cmd: str, passphrase: str = _PASSPHRASE) -> str:
+def _run(*cmd: str | Path, passphrase: str = PASSPHRASE) -> str:
     completed = subprocess.run(
         cmd,
         input=passphrase,
@@ -129,93 +135,54 @@ def _close(image: Path) -> None:
 
 def _sparse_bundle(tmp_path: Path, name: str, *, encrypted: bool = True) -> Path:
     image = tmp_path / f"{name}.sparsebundle"
-    _run(
-        *("diskutil", "image", "create", "blank"),
-        *(("--encrypt", "--stdinpassphrase") if encrypted else ()),
-        *("--size", "200m", "--volumeName", name, "--fs", "APFS", str(image)),
-    )
+    mount = new_image(image, "200MiB", encrypted=encrypted)
+    create({name: mount}, *(typed() if encrypted else ()))
     return image
 
 
 def _dmg(tmp_path: Path, name: str, *, encrypted: bool = True) -> Path:
     image = tmp_path / f"{name}.dmg"
-    _run(
-        *("hdiutil", "create", "-quiet"),
-        *(("-encryption", "AES-256", "-stdinpass") if encrypted else ()),
-        *("-size", "20m", "-fs", "Case-sensitive Journaled HFS+"),
-        *("-volname", name, str(image)),
-    )
+    mount = new_image(image, "20MiB", "hfs+", encrypted=encrypted)
+    create({name: mount}, *(typed() if encrypted else ()))
     return image
 
 
 def _sparse_image(tmp_path: Path, name: str) -> Path:
     image = tmp_path / f"{name}.sparseimage"
-    _run(
-        *("hdiutil", "create", "-quiet", "-type", "SPARSE", "-size", "20m"),
-        *("-fs", "HFS+", "-volname", name, str(image)),
-    )
+    create({name: new_image(image, "20MiB", "hfs+")})
     return image
 
 
+def _blank_drive(image: Path) -> str:
+    """Attach a blank disk, whose content is in *image*, and return its name."""
+    # The script would create an image that has a volume, and this is to be a drive.
+    _run("diskutil", "image", "create", "blank", "--size", "3g", "--fs", "None", image)
+    _run("diskutil", "image", "attach", "--noMount", image)
+    [disk] = _attached_disks(image)
+    return disk.removeprefix("/dev/")
+
+
 def _apfs_volume(image: Path, name: str, *, encrypted: bool = True) -> str:
-    """Add a volume to a new container in *image*, and return its UUID."""
-    _run(
-        *("diskutil", "image", "create", "blank", "--size", "3g"),
-        *("--volumeName", f"{name}-container", "--fs", "APFS", str(image)),
+    """Create a volume on a new drive, and return its UUID."""
+    disk = _blank_drive(image)
+    created = create(
+        {name: new_apfs(encrypted=encrypted)},
+        *(typed() if encrypted else ()),
+        *(disk, name),
     )
-    attached = plistlib.loads(
-        _run(
-            "diskutil",
-            "image",
-            "attach",
-            "--noMount",
-            "--plist",
-            str(image),
-        ).encode(),
-    )
-    container = next(
-        entity["dev-entry"]
-        for entity in attached["system-entities"]
-        if entity["content-hint"] == "Apple_APFS_Container"
-    )
-    _run(
-        *("diskutil", "apfs", "addVolume", container, "APFS", name),
-        *(("-stdinpassphrase",) if encrypted else ()),
-        "-nomount",
-    )
-    listed = plistlib.loads(
-        _run("diskutil", "apfs", "list", "-plist", container).encode(),
-    )
-    uuid: str = next(
-        volume["APFSVolumeUUID"]
-        for volume in listed["Containers"][0]["Volumes"]
-        if volume["Name"] == name
-    )
-    return uuid
+    return created[VolumeSlug(name)]
 
 
 def _veracrypt_volume(
     image: Path,
     name: str,
     *,
-    newfs: str = "newfs_hfs",
+    filesystem: str = "hfs+",
     pim: int = 0,
 ) -> None:
-    """Create a volume at *image*, whose filesystem *newfs* makes, and close it."""
     if not Path(VERACRYPT).exists():
         pytest.skip("needs VeraCrypt")
-    options = ["--stdin", f"--pim={pim}", "--keyfiles=", "--filesystem=none"]
-    _veracrypt(
-        *("--create", str(image), "--size=40M", "--volume-type=normal"),
-        *("--encryption=AES", "--hash=SHA-512", "--random-source=/dev/urandom"),
-        *options,
-    )
-    _veracrypt(*options, "--protect-hidden=no", "--mount", str(image))
-    [listed] = [
-        line for line in _veracrypt("--list").splitlines() if str(image) in line
-    ]
-    _run(newfs, "-v", name, next(p for p in listed.split() if p.startswith("/dev/")))
-    _veracrypt("--dismount", str(image))
+    create({name: new_veracrypt(image, filesystem, pim)}, *typed())
 
 
 @pytest.fixture(params=["sparsebundle", "dmg", "apfs", "veracrypt"])
@@ -235,8 +202,8 @@ def encrypted(
                 _veracrypt_volume(image, name)
                 mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
             case kind:
-                create = _dmg if kind == "dmg" else _sparse_bundle
-                image = create(tmp_path, name)
+                make = _dmg if kind == "dmg" else _sparse_bundle
+                image = make(tmp_path, name)
                 mount = DiskImageMountConfig(image=str(image), passphrase_id="outer")
         yield ClosedVolume(name, mount)
     finally:
@@ -267,7 +234,7 @@ def _no_passphrase(passphrase_id: str) -> SecretStr:
     raise AssertionError(passphrase_id)
 
 
-def _mount(config: Config, passphrase: str = _PASSPHRASE) -> MountResult:
+def _mount(config: Config, passphrase: str = PASSPHRASE) -> MountResult:
     [result] = mount_volumes(config, {}, lambda _: SecretStr(passphrase))
     return result
 
@@ -323,7 +290,7 @@ def test_a_volume_already_mounted_is_left_mounted(encrypted: ClosedVolume) -> No
     config = encrypted.config()
     assert _mount(config).success
 
-    with managed_mount(config, {}, lambda _: SecretStr(_PASSPHRASE)):
+    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)):
         pass
 
     assert _state(encrypted.status()) == (True, True, True)
@@ -366,7 +333,7 @@ def test_an_image_that_should_be_encrypted_and_is_not(
     mount = plain_image.mount.model_copy(update={"passphrase_id": "test"})
     config = ClosedVolume(plain_image.name, mount).config()
 
-    with managed_mount(config, {}, lambda _: SecretStr(_PASSPHRASE)):
+    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)):
         [check] = check_drives(config, {})
 
     wrong = [f.field for f in check.fields if f.outcome is not CheckOutcome.OK]
@@ -558,7 +525,7 @@ class SharedImage:
 _ONLY_PLAIN = pytest.mark.parametrize("partitioned", ["plain"], indirect=True)
 _ONLY_ENCRYPTED = pytest.mark.parametrize("nested", ["encrypted"], indirect=True)
 
-_PASSPHRASES = {"outer": _PASSPHRASE, "inner": "the one of the volume"}
+_PASSPHRASES = {"outer": PASSPHRASE, "inner": "the one of the volume"}
 
 
 def _passphrase_of(id_: CredentialId) -> SecretStr:
@@ -673,21 +640,15 @@ def nested(
     image = tmp_path / "nested.sparsebundle"
     encrypted = request.param == "encrypted"
     try:
-        _run(
-            *("diskutil", "image", "create", "blank"),
-            *(("--encrypt", "--stdinpassphrase") if encrypted else ()),
-            *("--size", "3g", "--volumeName", open_name, "--fs", "APFS", str(image)),
+        opened = new_image(image, "3GiB", encrypted=encrypted)
+        inner = opened.model_copy(
+            update={"volume_passphrase_id": CredentialId("inner")},
         )
-        attach = ("diskutil", "image", "attach", "--stdinpassphrase", "--noMount")
-        _run(*attach, str(image))
-        [volume] = [d for d in _attached_devices(image) if "VolumeUUID" in _info(d)]
-        _run(
-            *("diskutil", "apfs", "addVolume", volume.rpartition("s")[0], "APFS"),
-            *(secret, "-stdinpassphrase", "-nomount"),
-            passphrase=_PASSPHRASES["inner"],
+        uuids = create(
+            {open_name: opened, secret: inner},
+            *(typed() if encrypted else ()),
+            *typed(_PASSPHRASES["inner"]),
         )
-        uuids = _uuids(_devices(image))
-        _eject(image)
         outer = {"passphrase-id": "outer"} if encrypted else {}
         yield SharedImage(
             image,
@@ -824,11 +785,11 @@ def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> 
     name = f"nbkp-test-{secrets.token_hex(4)}"
     image = tmp_path / f"my {name}.hc"
     try:
-        _veracrypt_volume(image, name, newfs="newfs_apfs", pim=1)
+        _veracrypt_volume(image, name, filesystem="apfs", pim=1)
         mount = VeraCryptMountConfig(image=str(image), passphrase_id="test", pim=1)
         volume = ClosedVolume(name, mount)
 
-        with managed_mount(volume.config(), {}, lambda _: SecretStr(_PASSPHRASE)) as (
+        with managed_mount(volume.config(), {}, lambda _: SecretStr(PASSPHRASE)) as (
             mounted,
             _,
         ):
@@ -899,8 +860,8 @@ def on_drive(request: pytest.FixtureRequest, drive: _Drive) -> Iterator[ClosedVo
                 _veracrypt_volume(image, name)
                 mount = VeraCryptMountConfig(image=str(image), passphrase_id="test")
             case kind:
-                create = _dmg if kind == "dmg" else _sparse_bundle
-                image = create(drive.path, name)
+                make = _dmg if kind == "dmg" else _sparse_bundle
+                image = make(drive.path, name)
                 mount = DiskImageMountConfig(image=str(image), passphrase_id="test")
         yield ClosedVolume(name, mount)
     finally:

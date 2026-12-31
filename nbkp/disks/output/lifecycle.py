@@ -38,7 +38,7 @@ type MountStatusLabel = str | Text
 # How hdiutil says that there was nothing to give back.
 _NOTHING_RECLAIMED = "0 bytes"
 
-_NOT_SET_UP = "drive not set up yet: its config has no device-uuid"
+_NOT_SET_UP = "drive not set up yet: its config has no UUID"
 
 
 def mount_state_icon(

@@ -445,9 +445,9 @@ $ nbkp disks add [OPTIONS] {name}
 * `--host <str>`: SSH endpoint of the host, or localhost. Needed when there are several, this machine included
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
-* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new. Only for a Linux host
-* `--filesystem <Filesystem>`: For a new drive  [default: btrfs]
-* `--encryption / --no-encryption`: Whether a new drive is encrypted, with LUKS  [default: encryption]
+* `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
+* `--filesystem <Filesystem>`: For a new drive of a Linux host. A Mac makes it APFS  [default: btrfs]
+* `--encryption / --no-encryption`: Whether a new drive is encrypted: with LUKS, or by APFS on a Mac  [default: encryption]
 * `--write`: Add the volume to the config, in a new file of disks.d/
 * `--help`: Show this message and exit.
 
@@ -482,7 +482,7 @@ $ nbkp disks detect [OPTIONS]
 Write a script that creates the new drives and disk images of the config.
 
 It partitions, encrypts and formats them. nbkp only reads the drives, and says what
-the script would do. You run it, as root.
+the script would do. You run it: as root on Linux, and as yourself on a Mac.
 It ERASES each disk, after asking for the name of its drive, and refuses one that is
 not blank unless --destroy-data names its volume.
 

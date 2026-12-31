@@ -447,17 +447,20 @@ unlocked by hand. What this protects against, and what it doesn't:
     without nbkp.
   - `preflight` makes the same checks before each run, and a drive that is not
     the one described is an error.
-- **Setup of the drives**, with a script to read and run, as it takes root:
-  - `disks create-script` partitions, encrypts and formats a new drive, or a
-    disk image on Linux, as the config describes it: one or several volumes,
-    with LUKS, VeraCrypt or neither, and with LVM or partitions inside the
-    encryption. It refuses a disk that is not blank unless told otherwise.
+- **Setup of the drives**, with a script to read and run:
+  - `disks create-script` creates what the config describes. It refuses a disk
+    that is not blank unless told otherwise.
+    - On Linux, it partitions, encrypts and formats a new drive or a disk image:
+      one or several volumes, with LUKS, VeraCrypt or neither, and with LVM or
+      partitions inside the encryption.
+    - On a Mac, it creates disk images, VeraCrypt volumes in a file, and APFS
+      volumes on a drive, encrypted or not. It takes no root there.
   - `disks fix-script` corrects the labels.
 - **Drives described for you**:
   - `disks status` shows the disks that are plugged into each host and that no
     volume uses, with what they hold.
-  - `disks add` turns one into a volume of the config: as it is or, on a Linux
-    host, with a new UUID and labels for a drive to create.
+  - `disks add` turns one into a volume of the config: as it is or, for a drive
+    to create, as `disks create-script` is to make it.
   - `disks detect` adds what the config leaves out of a drive of a Linux host.
 - **Setup of the volumes**: `syncs init` creates the sentinels, the folders and
   the snapshot layout, only on the right drive

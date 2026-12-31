@@ -35,7 +35,7 @@ _VOLUME: dict[VolumeErrorKind, str] = {
         f"cannot tell whether the {VOLUME_SENTINEL} volume sentinel exists"
     ),
     VolumeErrorKind.DEVICE_NOT_PRESENT: "device not plugged in",
-    VolumeErrorKind.DRIVE_NOT_SET_UP: "drive not set up yet: it has no device-uuid",
+    VolumeErrorKind.DRIVE_NOT_SET_UP: "drive not set up yet: its config has no UUID",
     VolumeErrorKind.DRIVE_MISMATCH: "drive is not what the config says",
     VolumeErrorKind.DRIVE_UNREADABLE: "cannot read the drives, to compare this one",
     VolumeErrorKind.IMAGE_NOT_FOUND: "disk image not found",

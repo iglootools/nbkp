@@ -48,11 +48,6 @@ def describe_refusal(addition: Addition) -> str:
                 " drive. To back up to this one, give a volume its `path` and leave out"
                 " `mount`"
             )
-        case AdditionKind.CREATED_ON_LINUX_ONLY:
-            return (
-                "nbkp only creates drives on Linux hosts. Erase it as APFS in Disk"
-                " Utility, then run this again without --new"
-            )
 
 
 def _add_the_rest(engine: DriveEngineName) -> str:

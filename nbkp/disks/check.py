@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 
 from nbkp.config import (
+    ApfsMountConfig,
     Config,
     MountConfig,
     SshEndpointSlug,
@@ -135,7 +136,7 @@ def _check(
 
 
 def _is_set_up(mount: MountConfig) -> bool:
-    return not isinstance(mount, UdisksMountConfig) or mount.is_set_up
+    return not isinstance(mount, UdisksMountConfig | ApfsMountConfig) or mount.is_set_up
 
 
 def _compared(volume: Volume, fields: tuple[FieldCheck, ...] | None) -> DriveCheck:

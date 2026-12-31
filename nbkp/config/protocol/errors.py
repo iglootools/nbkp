@@ -77,6 +77,7 @@ class ConfigValidationErrorKind(StrEnum):
     INNER_VOLUME_LOCATION = auto()
     RELATIVE_DISK = auto()
     DRIVE_OF_IMAGE = auto()
+    APFS_VOLUME_UUID_REQUIRED = auto()
     ENCRYPTION_LABEL_UNUSED = auto()
     INVALID_FILTER = auto()
     CLEARING_FILTER = auto()

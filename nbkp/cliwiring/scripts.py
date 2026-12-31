@@ -53,6 +53,13 @@ class HostScript:
     content: str
     reached_by: Volume
     """A volume of the host, which says how to connect to it."""
+    as_root: bool = True
+    """Whether it has to run as root. On a Mac, that would only get in the way."""
+
+    @property
+    def shell(self) -> str:
+        """Return what runs a file with it."""
+        return "sudo sh" if self.as_root else "sh"
 
 
 def require_one_way(**options: bool) -> None:
@@ -181,7 +188,7 @@ def _to_clipboard(
             " second:",
             err=True,
         )
-        typer.echo(f"cat >{file_name}\nsudo sh {file_name}")
+        typer.echo(f"cat >{file_name}\n{script.shell} {file_name}")
 
 
 def _copy_scripts(
@@ -241,8 +248,8 @@ def _copy_script(
         raise _CopyError(result.stderr.strip() or f"exit code {result.returncode}")
     match resolved_endpoints.get(script.reached_by.slug):
         case None:
-            return f"sudo sh ~/{file_name}"
+            return f"{script.shell} ~/{file_name}"
         case endpoint:
             # A terminal, for sudo and the script to ask for a password.
             [ssh, *args] = ssh_prefix(endpoint.server, endpoint.proxy_chain)
-            return shlex.join([ssh, "-t", *args, f"sudo sh {file_name}"])
+            return shlex.join([ssh, "-t", *args, f"{script.shell} {file_name}"])

@@ -16,6 +16,7 @@ from nbkp.config import (
     CredentialId,
     DriveConfig,
     LuksEncryptionConfig,
+    NewVolumeConfig,
     SshEndpointSlug,
     UdisksMountConfig,
     VolumeSlug,
@@ -51,8 +52,6 @@ class AdditionKind(StrEnum):
     NO_UUID = auto()
     NO_APFS_VOLUME = auto()
     """It holds none, and nbkp mounts no other volume of a drive on a Mac."""
-    CREATED_ON_LINUX_ONLY = auto()
-    """It is blank or to be erased, and nbkp has no script for that on a Mac."""
 
 
 @dataclass(frozen=True)
@@ -116,13 +115,24 @@ def describe_disk(
                 new_uuid=new_uuid,
             )
         case "apfs":
-            return _describe_apfs(name, disk, erase=erase)
+            return _describe_apfs(name, disk, new=new, erase=erase)
 
 
-def _describe_apfs(name: VolumeSlug, disk: AttachedDisk, *, erase: bool) -> Addition:
+def _describe_apfs(
+    name: VolumeSlug,
+    disk: AttachedDisk,
+    *,
+    new: NewDrive,
+    erase: bool,
+) -> Addition:
     contents = disk.contents
     if erase or not contents:
-        return Addition(AdditionKind.CREATED_ON_LINUX_ONLY, "apfs", contents=contents)
+        # The script asks for the drive, as macOS numbers them anew each time.
+        mount = ApfsMountConfig(
+            passphrase_id=CredentialId(name) if new.encrypted else None,
+            drive=NewVolumeConfig(),
+        )
+        return Addition(AdditionKind.NEW, "apfs", mount, contents=contents)
     match apfs_drive.volumes_on(disk):
         case [BlockDevice(uuid=str() as uuid) as device]:
             passphrase_id = CredentialId(name) if device.encrypted else None

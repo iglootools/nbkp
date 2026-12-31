@@ -64,6 +64,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [After a run](#after-a-run)
   - [Consequences and gotchas](#consequences-and-gotchas)
 - [Mount management on macOS](#mount-management-on-macos)
+  - [Create images and volumes](#create-images-and-volumes)
   - [A disk image](#a-disk-image)
   - [An APFS volume](#an-apfs-volume)
   - [VeraCrypt volumes on macOS](#veracrypt-volumes-on-macos)
@@ -1319,8 +1320,9 @@ nbkp disks add ssd --host localhost --disk /dev/disk5 --write
 ```
 
 - **It takes a drive with one APFS volume,** encrypted or not.
-- **It does not describe a drive to create.** Erase a new one as APFS in Disk
-  Utility first.
+- **For a blank disk, or with `--new`, it describes a volume to create,**
+  encrypted unless you add `--no-encryption`. macOS chooses its UUID when
+  [`disks create-script`](#create-images-and-volumes) creates it.
 
 For a volume of a Linux host that is in the config already, `disks detect` reads
 what is left out there: the disk and the labels of a drive with a `device-uuid`,
@@ -1429,7 +1431,8 @@ nbkp disks create-script --copy       # copies it to each host, and prints how t
 nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
 ```
 
-It creates [disk images](#disk-images) too.
+It creates [disk images](#disk-images) too. On the Mac that runs nbkp, it
+creates [images and APFS volumes](#create-images-and-volumes), without `sudo`.
 
 [`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to
 create. By hand, it takes the `disk` and the `filesystem` under `drive`, and a
@@ -2101,6 +2104,72 @@ something installed. `nbkp preflight check` says what is missing.
 `umount`, `--umount`, `--no-mount`, `disks mount` and `disks umount` work as on
 Linux: see [Running](#running) and [After a run](#after-a-run).
 
+### Create images and volumes
+
+`disks create-script` creates what the config describes and is not there yet: a
+disk image, a VeraCrypt volume, or an APFS volume on a drive. It writes a script
+for you to read and run, as yourself and not with `sudo`. This example makes an
+encrypted disk image:
+
+1. **Describe it** in `disks.yaml`. What it is to be goes under `drive`:
+
+   ```yaml
+   volumes:
+     docs:
+       type: local
+       mount:
+         engine: disk-image
+         image: ~/Documents/docs.sparsebundle
+         passphrase-id: docs
+         drive:
+           size: 100GiB
+   ```
+
+2. **Create it.** The script asks for the passphrase, which nbkp never sees:
+
+   ```bash
+   nbkp disks create-script >create.sh
+   less create.sh
+   sh create.sh
+   ```
+
+3. **[Set it up](#set-it-up):** store the passphrase, and create the sentinel.
+
+What to give for each kind of volume:
+
+| Kind | Under `mount` |
+|---|---|
+| a disk image, encrypted | as above. `image` ends in `.sparsebundle` or `.dmg` |
+| a disk image, not encrypted | no `passphrase-id`. `image` can also end in `.sparseimage` |
+| [several volumes in an image](#several-volumes-in-an-image) | one volume for each, with the same `image`, and a `drive` in each. The sizes add up |
+| an encrypted volume in an image | `volume-passphrase-id`, with or without `passphrase-id` |
+| a [VeraCrypt volume](#veracrypt-volumes-on-macos) | `engine: veracrypt`, `image`, `passphrase-id` and, if you want one, `pim` |
+| an [APFS volume](#an-apfs-volume) on a drive | `engine: apfs` and `drive: {}`, with a `passphrase-id` to encrypt it. No `size`: it shares the space of the drive |
+
+- **The filesystem is APFS** unless `drive` has `filesystem: hfs+`, which is Mac
+  OS Extended, or `filesystem: exfat`, to use the volume on Linux too. Volumes
+  that share an image, or have a `volume-passphrase-id`, are always APFS.
+- **The volume gets the name it has in the config.** To choose another, add
+  `filesystem-label` to `drive`. For exFAT, it has at most 11 characters.
+- **Copy the UUID that the script prints.** macOS chooses the UUID of an APFS
+  volume on a drive, of one that shares an image and of an encrypted one in an
+  image. Add it as `volume-uuid`, or nbkp does not know which volume to mount.
+- **For a volume on a drive, the script asks which one,** and lists those that
+  are plugged in, as macOS numbers them anew each time. It refuses a disk inside
+  the Mac.
+  - **A drive that has APFS volumes keeps them.** The new one is added beside
+    them.
+  - **A blank drive is erased,** after you type the name of the volume. macOS
+    cannot tell a blank drive from one that is encrypted whole, with VeraCrypt
+    for example, so read what the script shows first.
+  - **To erase one that holds something else,** name the volume:
+    `nbkp disks create-script --destroy-data backup`.
+- **An image grows as it fills up,** except a `.dmg` with `hfs+` and a VeraCrypt
+  volume, which take all of their size at once.
+- **The script is safe to run again.** It never replaces a file, and starts over
+  an image that it was stopped in the middle of.
+- **The folder has to exist,** and the drive it is on has to be mounted.
+
 ### A disk image
 
 Give the path of the image, a `.dmg` or a `.sparsebundle`. Leave out
@@ -2196,7 +2265,9 @@ still compacts the image.
 ### An APFS volume
 
 Give the UUID of the volume, not of its drive or its container. Leave out
-`passphrase-id` when it is not encrypted. With the volume mounted:
+`passphrase-id` when it is not encrypted.
+[`disks add`](#describe-a-drive-that-is-plugged-in) does it for you. By hand,
+with the volume mounted:
 
 ```bash
 diskutil info /Volumes/backup | grep "Volume UUID"
@@ -2239,8 +2310,10 @@ volumes:
 
 - **If you gave the volume a PIM,** add it as `pim`. A wrong one gives the same
   error as a wrong password.
-- **Choose a filesystem that macOS can write to** when you create the volume,
-  such as APFS or Mac OS Extended. To use it on Linux too, choose exFAT.
+- **To create one,** see
+  [Create images and volumes](#create-images-and-volumes). When you create it
+  with VeraCrypt itself, choose a filesystem that macOS can write to, such as
+  APFS or Mac OS Extended. To use it on Linux too, choose exFAT.
 - **Allow VeraCrypt to access network volumes** when macOS asks. It does so
   once, usually at the first [scheduled run](#scheduled-runs), because FUSE-T
   shows the volume to it as one. Start that first run while you are there.

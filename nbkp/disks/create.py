@@ -177,7 +177,14 @@ def _plan_disk(
             volume,
             partial(read_disk, volume, mount, resolved, run=run)
             if mount.image is None
-            else partial(_read_image, volume, mount.image, resolved, run=run),
+            else partial(
+                read_image,
+                volume,
+                mount.image,
+                f"{mount.image}{NEW_IMAGE_SUFFIX}",
+                resolved,
+                run=run,
+            ),
         )
         for volume, mount in disk
     ]
@@ -233,15 +240,18 @@ def _plan_disk(
     ]
 
 
-def _read_image(
+def read_image(
     volume: Volume,
     image: str,
+    new_image: str,
     resolved: ResolvedEndpoints,
     *,
     run: VolumeCommandRunner,
 ) -> DiskState:
     """
     Return the state of a disk image, as if its folder were the disk it is on.
+
+    *new_image* is where the script has it until it is done.
 
     Raises :class:`DeviceProbeError` when a probe fails.
     """
@@ -258,7 +268,7 @@ def _read_image(
     return DiskState(
         exists=exists,
         attached=exists or test("-d", str(PurePosixPath(image).parent)),
-        unfinished=not exists and test("-e", f"{image}{NEW_IMAGE_SUFFIX}"),
+        unfinished=not exists and test("-e", new_image),
     )
 
 

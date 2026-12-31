@@ -55,7 +55,11 @@ def volumes_on(disk: AttachedDisk) -> tuple[BlockDevice, ...]:
 
 def holds_volume(device: BlockDevice, mount: ApfsMountConfig) -> bool:
     """Return whether *device* has the UUID that *mount* is found by."""
-    return device.uuid is not None and device.uuid.lower() == mount.volume_uuid.lower()
+    return (
+        device.uuid is not None
+        and mount.volume_uuid is not None
+        and device.uuid.lower() == mount.volume_uuid.lower()
+    )
 
 
 def _read_list(run: RunFn, *which: str) -> list[_Raw]:
