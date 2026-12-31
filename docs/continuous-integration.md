@@ -66,8 +66,8 @@ fail with it.
   the same commit and the weekly one is not over.
 - **Run it on a branch that changes what nbkp does on macOS**, such as how it
   clones files: `gh workflow run test-macos.yml --ref <branch>`. On a Mac,
-  `mise run test-integration-fs` runs the same tests, and `mise run preflight`
-  includes them.
+  `iglootools repo checks test integration-fs` runs the same tests, and
+  `iglootools repo checks preflight` includes them.
 
 ### The WSL2 tests
 
@@ -119,7 +119,7 @@ The project's own:
     [iglootools/common](https://github.com/iglootools/common). It records the
     demo and keeps the cast as an artifact, but never publishes it:
     [why, and how to check whether that can change](releasing-and-publishing.md#why-the-demo-is-uploaded-by-hand).
-  - **Uploads go through `mise run demo-upload-latest`** from a developer's
+  - **Uploads go through `iglootools repo demo upload`** from a developer's
     machine instead.
   - **The secret stays set** so uploads from a workflow can be re-enabled.
 

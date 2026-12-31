@@ -36,14 +36,14 @@ and how to run each suite is in
 
 ## Suites
 
-| Suite | Task | Paths | Holds | Needs |
+| Suite | Check | Paths | Holds | Needs |
 |---|---|---|---|---|
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [btrfs or ZFS](#local-volumes) for some |
 | Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | a [test runtime](#test-runtimes): Docker by default |
 | End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
 
-`mise run preflight` runs every suite on one
+`iglootools repo checks preflight` runs every suite on one
 [test runtime](../test-runtimes.md), less the
 [weekly tests](#what-runs-when).
 [Its matrix](../test-runtimes.md#the-matrix) says which tests can run on which.
@@ -79,7 +79,7 @@ Two options of pytest select them, which `PYTEST_ADDOPTS` passes on:
 - **`--not-on docker-systemd`** leaves out what that runtime can run.
 
 ```sh
-PYTEST_ADDOPTS=--weekly mise run test-integration-remote
+PYTEST_ADDOPTS=--weekly uv run --no-sync iglootools repo checks test integration-remote
 uv run --no-sync pytest --weekly tests/integration_remote/test_chaos.py
 ```
 
@@ -112,8 +112,8 @@ what each runtime provides.
 The tests of [macos/](../../tests/integration_fs/macos/) unlock and mount real
 disk images and APFS volumes, and only run on a Mac.
 [test-macos.yml](../../.github/workflows/test-macos.yml) runs them each week,
-not on pull requests, so run `mise run test-integration-fs` on a Mac before
-changing an engine for macOS.
+not on pull requests, so run `iglootools repo checks test integration-fs` on a
+Mac before changing an engine for macOS.
 
 - **Create every image the test uses**
   [with nbkp](mount-engines.md#create-the-volumes-of-the-tests-with-nbkp), in
@@ -188,7 +188,7 @@ follow these too:
   Startup detaches only the loops whose backing file is `(deleted)`, left by
   removed containers. With containerd's image store, the default of new
   installs, they are not shown as deleted, and stay until
-  [`mise run clean --computer`](../building-and-testing.md#clean-up-after-development).
+  [`iglootools repo project clean --computer`](../building-and-testing.md#clean-up-after-development).
 - **Bind-mount the host's `/dev`, and nothing else of its state.** With a
   private `/dev`, udisks sometimes refuses to mount an unlocked device
   (`is not a mountable filesystem`). With a shared `/run/udev`, the containers'
@@ -248,12 +248,12 @@ Two choices look wrong but are deliberate:
 ### ZFS
 
 ZFS needs its module in the kernel, which neither macOS nor Docker Desktop has.
-So **the default `mise run preflight` does not test a change to the ZFS engine
-or to its preflight checks**: run the integration suite on the `machine`
-[runtime](../test-runtimes.md), or wait for CI. The tests create a pool in a
-file, as root through `sudo`, and destroy it at the end. nbkp itself runs as a
-normal user there, with the permissions [usage.md](../usage.md#quick-start)
-tells users to give.
+So **the default `iglootools repo checks preflight` does not test a change to
+the ZFS engine or to its preflight checks**: run the integration suite on the
+`machine` [runtime](../test-runtimes.md), or wait for CI. The tests create a
+pool in a file, as root through `sudo`, and destroy it at the end. nbkp itself
+runs as a normal user there, with the permissions
+[usage.md](../usage.md#quick-start) tells users to give.
 
 ## Building blocks
 
@@ -470,5 +470,5 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
   volumes that copy to each other. Then watch the video of `-o mp4 -f`, whose
   tests have a program in place of the browser.
 - **To check the output's formatting**, run `uv run --no-sync nbkp demo output`.
-- **To run the main scenarios in one go**, run `mise run demo-record`. It goes
-  through the same udisks and polkit setup as production.
+- **To run the main scenarios in one go**, run `iglootools repo demo record`. It
+  goes through the same udisks and polkit setup as production.

@@ -321,8 +321,9 @@ Each domain module (`disks/`, `preflight/`, `backup/`, …) keeps three parts si
 by side: its core logic, its presentation (`output.py` / `output/`), and its
 Typer sub-app (`cli/`). The rules below keep them decoupled.
 
-`mise run lint-boundaries` (part of `mise run lint`) enforces the rules through
-the [import-linter](https://import-linter.readthedocs.io/) contracts in
+`iglootools repo checks lint boundaries` (part of `iglootools repo checks lint`)
+enforces the rules through the
+[import-linter](https://import-linter.readthedocs.io/) contracts in
 `pyproject.toml` (`[tool.importlinter]`). The generated graph above only *shows*
 dependencies. The contracts are what reject a new import that breaks a rule:
 

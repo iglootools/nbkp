@@ -51,9 +51,9 @@ has to follow.
 
 ### Update every place a sync engine reaches
 
-Start with the first row, then run `mise run lint-types`: it fails in every
-place marked so below. It says nothing about the others, and the unit tests pass
-without any of them.
+Start with the first row, then run `iglootools repo checks lint types`: it fails
+in every place marked so below. It says nothing about the others, and the unit
+tests pass without any of them.
 
 | What | Where | When it is forgotten |
 |---|---|---|
@@ -141,7 +141,7 @@ tool fails there only.
 | [architecture.md](../architecture.md) | its package, under `syncengine/` |
 | `README.md` | the tool, where it lists the others |
 
-`mise run gen` updates the config reference.
+`iglootools repo checks gen` updates the config reference.
 
 **Why:** an engine is one `type` in a config file. Someone who does not read
 about it does not know it exists.

@@ -58,7 +58,10 @@ def provide_machines(demand: SuiteDemand) -> int:
         count = [str(len(machines))] if machines else []
         # Through mise, which fetches Lima.
         subprocess.run(
-            ["mise", "run", "start-test-machines", *count],
+            [
+                *("mise", "exec", "--", "uv", "run", "--no-sync"),
+                *("iglootools-nbkp", "test-runtime", "start", *count),
+            ],
             cwd=PROJECT_ROOT,
             check=True,
         )
