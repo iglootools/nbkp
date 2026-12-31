@@ -6,7 +6,6 @@ test may need a drive. The tests of VeraCrypt are skipped where it is not
 installed.
 """
 
-import plistlib
 import secrets
 import subprocess
 import sys
@@ -38,10 +37,10 @@ from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
-from nbkp.mountengine.readings import read_until
 from nbkp.mountengine.restore import KeepReason
 from nbkp.mountengine.results import CompactFailureKind, MountFailureKind, MountResult
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
+from tests.integration_fs.macos.attached import devices_of
 from tests.integration_fs.macos.creation import (
     PASSPHRASE,
     create,
@@ -71,17 +70,8 @@ def _run(*cmd: str | Path, passphrase: str = PASSPHRASE) -> str:
     return completed.stdout
 
 
-def _attached_disks(image: Path) -> list[str]:
-    listed = plistlib.loads(_run("hdiutil", "info", "-plist").encode())
-    return [
-        attached["system-entities"][0]["dev-entry"]
-        for attached in listed["images"]
-        if Path(attached["image-path"]).resolve() == image.resolve()
-    ]
-
-
 def _eject(image: Path) -> None:
-    for disk in _attached_disks(image):
+    for disk in devices_of(image)[:1]:
         with suppress(subprocess.CalledProcessError):
             _run("diskutil", "eject", disk)
 
@@ -157,7 +147,7 @@ def _blank_drive(image: Path) -> str:
     # The script would create an image that has a volume, and this is to be a drive.
     _run("diskutil", "image", "create", "blank", "--size", "3g", "--fs", "None", image)
     _run("diskutil", "image", "attach", "--noMount", image)
-    [disk] = _attached_disks(image)
+    disk, *_ = devices_of(image)
     return disk.removeprefix("/dev/")
 
 
@@ -339,30 +329,19 @@ def test_an_image_that_should_be_encrypted_and_is_not(
     assert wrong == [DriveField.ENCRYPTION]
 
 
-def _attached_state(volume: ClosedVolume) -> tuple[bool | None, bool | None]:
-    """Return whether *volume* is attached and mounted, once macOS lists it."""
-    status = read_until(
-        volume.status,
-        # macOS can leave out an image that is attached, though not for long.
-        lambda status: status.attached is True,
-        attempts=5,
-        delay_s=0.5,
-        sleep=time.sleep,
-    )
-    return status.attached, status.mounted
-
-
 def test_an_unencrypted_image_found_attached_is_left_attached(
     plain_image: ClosedVolume,
 ) -> None:
     assert isinstance(plain_image.mount, DiskImageMountConfig)
     _run("diskutil", "image", "attach", "--noMount", plain_image.mount.image)
-    assert _attached_state(plain_image) == (True, False)
+    before = plain_image.status()
+    assert (before.attached, before.mounted) == (True, False)
 
     with managed_mount(plain_image.config(), {}, _no_passphrase):
         assert plain_image.status().mounted is True
 
-    assert _attached_state(plain_image) == (True, False)
+    after = plain_image.status()
+    assert (after.attached, after.mounted) == (True, False)
 
 
 def test_mounts_and_unmounts_an_unencrypted_apfs_volume(tmp_path: Path) -> None:
@@ -394,16 +373,6 @@ def test_an_encrypted_volume_without_a_passphrase_id_opens_no_dialog(
 
     assert result.failure_reason == MountFailureKind.PASSPHRASE_ID_MISSING
     assert _state(encrypted.status()) == (True, False, False)
-
-
-def _devices(image: Path) -> list[str]:
-    listed = plistlib.loads(_run("hdiutil", "info", "-plist").encode())
-    return [
-        entity["dev-entry"]
-        for attached in listed["images"]
-        if Path(attached["image-path"]).resolve() == image.resolve()
-        for entity in attached["system-entities"]
-    ]
 
 
 def _size(image: Path) -> int:
@@ -527,7 +496,7 @@ def test_volumes_that_share_an_image(partitioned: SharedImage) -> None:
             Path(f"/Volumes/{name}/file").write_text(name, encoding="utf-8")
         assert all(mounted for _, _, mounted in partitioned.states().values())
 
-    assert _devices(partitioned.image) == []
+    assert devices_of(partitioned.image) == ()
 
 
 @_ONLY_PLAIN
@@ -544,7 +513,7 @@ def test_unmounting_one_of_an_image_leaves_the_other(partitioned: SharedImage) -
     assert (states[first][2], states[second][2]) == (False, True)
     [ended] = umount_volumes(config, {}, names=[second])
     assert ended.success, ended
-    assert _devices(partitioned.image) == []
+    assert devices_of(partitioned.image) == ()
 
 
 @_ONLY_PLAIN
@@ -557,7 +526,7 @@ def test_an_image_with_several_volumes_needs_a_uuid(partitioned: SharedImage) ->
         [observed] = seen.values()
 
     assert observed.mount_failure_reason is MountFailureKind.VOLUME_UUID_MISSING
-    assert _devices(partitioned.image) == []
+    assert devices_of(partitioned.image) == ()
 
 
 @_ONLY_PLAIN
@@ -569,7 +538,7 @@ def test_a_uuid_that_the_image_does_not_hold(partitioned: SharedImage) -> None:
         [observed] = seen.values()
 
     assert observed.mount_failure_reason is MountFailureKind.IMAGE_MISMATCH
-    assert _devices(partitioned.image) == []
+    assert devices_of(partitioned.image) == ()
 
 
 def test_an_image_with_an_efi_partition_needs_no_uuid(tmp_path: Path) -> None:
@@ -644,7 +613,7 @@ def test_an_encrypted_volume_beside_another_in_an_image(nested: SharedImage) -> 
     with managed_mount(config, {}, _passphrase_of):
         assert all(mounted for _, _, mounted in nested.states().values())
 
-    assert _devices(nested.image) == []
+    assert devices_of(nested.image) == ()
 
 
 @_ONLY_ENCRYPTED
@@ -656,7 +625,7 @@ def test_a_wrong_passphrase_of_a_volume_in_an_image(nested: SharedImage) -> None
         [observed] = seen.values()
 
     assert observed.mount_failure_reason is MountFailureKind.UNLOCK_FAILED
-    assert _devices(nested.image) == []
+    assert devices_of(nested.image) == ()
 
 
 @_ONLY_ENCRYPTED
@@ -671,7 +640,7 @@ def test_an_encrypted_volume_in_an_image_whose_config_names_no_passphrase(
         [observed] = seen.values()
 
     assert observed.mount_failure_reason is MountFailureKind.PASSPHRASE_ID_MISSING
-    assert _devices(nested.image) == []
+    assert devices_of(nested.image) == ()
 
 
 @_ONLY_PLAIN
@@ -761,7 +730,7 @@ def test_the_disks_of_this_mac_are_listed_without_its_images(tmp_path: Path) -> 
     hosts = with_hosts_as_volumes(Config(), engines)
     try:
         _run("diskutil", "image", "attach", "--noMount", str(image))
-        attached = _attached_disks(image)
+        attached = devices_of(image)
 
         [host] = attached_disks(hosts, engines, {})
     finally:
@@ -789,9 +758,9 @@ class _Drive:
         # On a busy Mac, one attempt can leave the drive there.
         for _ in range(20):
             # What is open on the drive keeps it busy, so eject would refuse.
-            for disk in _attached_disks(self.image):
+            for disk in devices_of(self.image)[:1]:
                 _run("hdiutil", "detach", "-force", disk)
-            if not self.path.is_mount() and not _attached_disks(self.image):
+            if not self.path.is_mount() and not devices_of(self.image):
                 return
             time.sleep(0.5)
         message = f"{self.path} is still there after it was detached"
@@ -834,7 +803,7 @@ def _umount_and_check(volume: ClosedVolume) -> None:
     [umounted] = umount_volumes(volume.config(), {})
     assert umounted.success, umounted
     assert not (Path("/Volumes") / volume.name).exists()
-    assert _attached_disks(Path(volume.mount.image)) == []
+    assert devices_of(Path(volume.mount.image)) == ()
     if isinstance(volume.mount, VeraCryptMountConfig):
         assert volume.mount.image not in _open_veracrypt_volumes()
 

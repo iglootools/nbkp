@@ -20,6 +20,7 @@ from nbkp.config import VolumeSlug
 from nbkp.disks.session import managed_mount
 from nbkp.mountengine.macos_create import new_path_of
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
+from tests.integration_fs.macos.attached import devices_of
 from tests.integration_fs.macos.creation import (
     PASSPHRASE,
     MacMount,
@@ -41,15 +42,6 @@ def _run(*cmd: str | Path) -> bytes:
     return subprocess.run(cmd, capture_output=True, check=True).stdout
 
 
-def _disks_of(image: Path) -> list[str]:
-    """Return the disks of *image* alone, whatever else is attached to this Mac."""
-    return [
-        attached["system-entities"][0]["dev-entry"].removeprefix("/dev/")
-        for attached in plistlib.loads(_run("hdiutil", "info", "-plist"))["images"]
-        if Path(attached["image-path"]).resolve() == image.resolve()
-    ]
-
-
 @pytest.fixture
 def name() -> str:
     # Tests run at the same time, and /Volumes is shared by all of them.
@@ -63,14 +55,14 @@ def drive(tmp_path: Path) -> Iterator[Path]:
     try:
         yield image
     finally:
-        for disk in _disks_of(image):
+        for disk in devices_of(image)[:1]:
             _run("diskutil", "eject", disk)
 
 
 def _plug_in(image: Path) -> str:
     _run("diskutil", "image", "attach", "--noMount", image)
-    [disk] = _disks_of(image)
-    return disk
+    disk, *_ = devices_of(image)
+    return disk.removeprefix("/dev/")
 
 
 def _blank(image: Path) -> str:
@@ -214,7 +206,7 @@ def test_leaves_nothing_behind_when_it_fails(tmp_path: Path, name: str) -> None:
     assert f"{name}-1: created." in said
     assert code != 0
     assert list(tmp_path.iterdir()) == []
-    assert _disks_of(Path(new_path_of(str(image)))) == []
+    assert devices_of(Path(new_path_of(str(image)))) == ()
 
 
 def test_a_new_disk_that_is_busy_is_waited_for(tmp_path: Path, name: str) -> None:

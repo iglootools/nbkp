@@ -4,7 +4,7 @@ The disk images that macOS has attached, and the volumes they hold.
 macOS sees an open VeraCrypt volume as one of them.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from nbkp.mountengine.comparison import DriveField, FieldCheck, same
@@ -19,6 +19,9 @@ from nbkp.mountengine.results import ImageVolume, LifecycleFailure, MountFailure
 
 _EFI_PARTITION = "EFI"
 """The ``Content`` that ``diskutil`` gives of an EFI system partition."""
+
+READS_TO_MISS = 4
+"""How often an image has to be left out of the list to count as not attached."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,8 @@ def read_attached_images(run: RunFn) -> list[AttachedImage]:
     Never from ``diskutil image info``, which opens the image it describes, and so asks
     for its passphrase in a dialog. Raises :class:`DeviceProbeError` when they cannot be
     read.
+
+    To look for one image, use :func:`find_attached_image`: the list can lack it.
     """
     listed = read_plist(["hdiutil", "info", "-plist"], run)
     # An entity has no device while its image is being attached or detached, which
@@ -84,6 +89,29 @@ def read_attached_images(run: RunFn) -> list[AttachedImage]:
         for path, (encrypted, entities) in entities_by_path.items()
         if entities
     ]
+
+
+def find_attached_image(
+    wanted: Callable[[AttachedImage], bool],
+    run: RunFn,
+) -> AttachedImage | None:
+    """
+    Return the attached image that is *wanted*, ``None`` when there is none.
+
+    macOS leaves out images that are attached, without an error, while another one is
+    being attached or detached. The next reading has them again, so there is no need to
+    wait in between. See "Retries" in docs/internals.md. Raises
+    :class:`DeviceProbeError` when they cannot be read.
+    """
+    return next(
+        (
+            image
+            for _ in range(READS_TO_MISS)
+            for image in read_attached_images(run)
+            if wanted(image)
+        ),
+        None,
+    )
 
 
 def find_volume(
