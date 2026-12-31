@@ -383,7 +383,7 @@ $ nbkp disks [OPTIONS] COMMAND [ARGS]...
 * `status`: Show the volumes of the config, then the...
 * `add`: Describe a disk that is plugged in as a...
 * `detect`: Read from each drive what the config...
-* `create-script`: Write a script that partitions, encrypts...
+* `create-script`: Write a script that creates the new drives...
 * `check`: Check that each drive is what the config...
 * `check-script`: Write a script that makes the checks of...
 * `fix-script`: Write a script that gives the drives the...
@@ -479,16 +479,17 @@ $ nbkp disks detect [OPTIONS]
 
 ### `nbkp disks create-script`
 
-Write a script that partitions, encrypts and formats the new drives of the config.
+Write a script that creates the new drives and disk images of the config.
 
-nbkp only reads the drives, and says what the script would do. You run it, as root.
+It partitions, encrypts and formats them. nbkp only reads the drives, and says what
+the script would do. You run it, as root.
 It ERASES each disk, after asking for the name of its drive, and refuses one that is
 not blank unless --destroy-data names its volume.
 
-The script is safe to run again: it leaves alone the drives that are there already,
-and starts over one that it was stopped in the middle of.
+The script is safe to run again: it leaves alone what is there already, and
+starts over what it was stopped in the middle of.
 
-Exits with code 1 when a drive that is still to be created cannot be.
+Exits with code 1 when something that is still to be created cannot be.
 
 **Usage**:
 

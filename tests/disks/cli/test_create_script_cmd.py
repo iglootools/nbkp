@@ -404,6 +404,128 @@ def test_a_host_that_cannot_be_read_blocks(tmp_path: Path) -> None:
     assert "broken" in result.stderr
 
 
+_IMAGE = "/srv/images/it's mine.img"
+
+
+def _image(**fields: Any) -> UdisksMountConfig:  # noqa: ANN401 -- any field
+    drive = {"filesystem": "ext4", "size": "1GiB", **fields.pop("drive", {})}
+    return UdisksMountConfig.model_validate(
+        {"image": _IMAGE, "device_uuid": _NEW, "drive": drive, **fields},
+    )
+
+
+def _files(*there: str) -> FakeCommandRunner:
+    """Return a host that has only these files and folders."""
+    run = host()
+    for path in there:
+        for option in ("-e", "-d"):
+            run.on("test", option, path, returns=completed())
+    return run.on("test", returns=completed(1))
+
+
+def test_an_image_is_created_without_a_partition(tmp_path: Path) -> None:
+    config = _on_one_disk(docs=_image(encryption=LUKS))
+
+    result = _invoke(tmp_path, config, run=_files("/srv/images"))
+
+    assert result.exit_code == 0, result.output
+    assert result.stderr.splitlines()[:5] == [
+        "docs",
+        f"  ✓ would create the image {_IMAGE}, then:",
+        "    make it large enough for 1GiB",
+        "    encrypt it with LUKS",
+        "    format it as ext4",
+    ]
+    created = result.stdout.split("create_1() {")[1].split("\n}\n")[0]
+    assert "start_image '/srv/images/it'\"'\"'s mine.img' 1024" in created
+    # Nothing is erased, so nothing is confirmed.
+    assert "    confirm " not in created
+    assert "    partition " not in created
+    checked = subprocess.run(["sh", "-n"], input=result.stdout, text=True, check=False)
+    assert checked.returncode == 0
+
+
+def test_the_volumes_of_an_image_are_partitions_of_it(tmp_path: Path) -> None:
+    config = _on_one_disk(docs=_image(), photos=_image(device_uuid=_OTHER_NEW))
+
+    result = _invoke(tmp_path, config, run=_files("/srv/images"))
+
+    assert result.exit_code == 0, result.output
+    # More than both, for the partition tables.
+    assert " 2112\n" in result.stdout
+    assert '    partition "$disk" ' in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("mount", "there", "status", "said"),
+    [
+        (_image(), ("/srv/images", _IMAGE), "exists", "already there"),
+        (_image(), (), "not-attached", "there is no folder /srv/images"),
+        (_image(drive={"size": None}), ("/srv/images",), "incomplete", "`size: "),
+        (
+            _image(encryption=LUKS, logical_volume="vg/a", drive={"size": None}),
+            ("/srv/images",),
+            "incomplete",
+            "`size: ",
+        ),
+    ],
+)
+def test_says_why_an_image_is_not_created(
+    tmp_path: Path,
+    mount: UdisksMountConfig,
+    there: tuple[str, ...],
+    status: str,
+    said: str,
+) -> None:
+    config = _on_one_disk(docs=mount)
+
+    human = _invoke(tmp_path, config, run=_files(*there))
+    as_json = _invoke(tmp_path, config, "-o", "json", run=_files(*there))
+
+    assert said in human.stderr
+    assert human.exit_code == as_json.exit_code == int(status != "exists")
+    answer = json.loads(as_json.stdout)
+    assert [v["status"] for v in answer["volumes"]] == [status]
+    assert answer["scripts"] == []
+
+
+def test_an_image_that_is_not_finished_is_started_over(tmp_path: Path) -> None:
+    run = _files("/srv/images", f"{_IMAGE}.nbkp-new")
+
+    result = _invoke(tmp_path, _on_one_disk(docs=_image()), run=run)
+
+    assert result.exit_code == 0, result.output
+    assert f"It would start {_IMAGE} over:" in result.stderr
+
+
+def test_an_image_is_never_erased(tmp_path: Path) -> None:
+    run = _files("/srv/images", _IMAGE)
+    config = _on_one_disk(docs=_image())
+
+    result = _invoke(tmp_path, config, "--destroy-data", "docs", run=run)
+
+    assert "already there" in result.stderr
+    assert result.stdout == ""
+
+
+def test_an_image_is_created_as_a_whole(tmp_path: Path) -> None:
+    config = _on_one_disk(docs=_image(), photos=_image(device_uuid=_OTHER_NEW))
+
+    result = _invoke(tmp_path, config, "--volume", "docs", run=_files("/srv/images"))
+
+    assert result.exit_code == 1
+    assert "also holds photos" in result.stderr
+
+
+def test_an_image_on_a_host_that_does_not_answer_blocks(tmp_path: Path) -> None:
+    run = host().on("test", returns=completed(255, stderr="Connection refused"))
+
+    result = _invoke(tmp_path, _on_one_disk(docs=_image()), run=run)
+
+    assert result.exit_code == 1
+    assert "Connection refused" in result.stderr
+
+
 def _two_hosts() -> Config:
     nas = SshEndpoint(slug="nas", host="nas", user="bob")
     return Config(
@@ -495,8 +617,9 @@ def test_the_documents_name_every_program_of_the_script(tmp_path: Path) -> None:
             for name in filesystems
         },
         logical=_mount(encryption=LUKS, logical_volume="group/logical"),
+        image=_image(device_uuid=str(uuid.uuid4())),
     )
-    result = _invoke(tmp_path, config)
+    result = _invoke(tmp_path, config, run=_files("/srv/images"))
     assert result.exit_code == 0, result.output
     [tools] = re.findall(r"for tool in (.*); do", result.stdout)
     document = (Path(__file__).parents[3] / "docs/internals.md").read_text()

@@ -1,6 +1,7 @@
 """Render what ``disks create-script`` would do, as text and JSON."""
 
 from dataclasses import asdict
+from pathlib import PurePosixPath
 from uuid import uuid4
 
 from rich.text import Text
@@ -34,7 +35,10 @@ def format_creation(creation: Creation, volume: Volume, name: str) -> Text:
         ),
     ]
     if creation.kind in CREATABLE:
-        lines += [Text(f"    {step}") for step in _steps(mount)]
+        lines += [
+            Text(f"    {step}")
+            for step in _steps(mount, has_others=bool(creation.others))
+        ]
         if is_quick_to_guess(mount):
             style = severity_style(Severity.WARNING)
             lines.append(Text(f"    {_WEAK}", style))
@@ -71,7 +75,37 @@ _WEAK = (
 )
 
 
+def _image_summary(creation: Creation, image: str) -> str | None:
+    """Return what is particular to a disk image, ``None`` for the rest."""
+    others = ", ".join(creation.others)
+    then = f"then, along with {others}:" if creation.others else "then:"
+    match creation.kind:
+        case CreationKind.READY:
+            return f"would create the image {image}, {then}"
+        case CreationKind.UNFINISHED:
+            return (
+                "the script was stopped before the image was done. It would start"
+                f" {image} over:"
+            )
+        case CreationKind.NOT_ALL_CHOSEN:
+            return (
+                f"{image} also holds {others}. nbkp creates an image as a whole:"
+                f" choose {'it' if len(creation.others) == 1 else 'them'} too"
+            )
+        case CreationKind.NOT_ATTACHED:
+            return (
+                f"there is no folder {PurePosixPath(image).parent} to put the image in."
+                " Create it or, if it is on a drive, mount that first"
+            )
+        case _:
+            return None
+
+
 def _summary(creation: Creation, mount: UdisksMountConfig) -> str:
+    if mount.image is not None:
+        summary = _image_summary(creation, mount.image)
+        if summary is not None:
+            return summary
     disk = mount.drive.disk if mount.drive is not None else None
     others = ", ".join(creation.others)
     then = f"then, along with {others}:" if creation.others else "then:"
@@ -119,6 +153,11 @@ def _problem(problem: CreationProblem) -> str:
     match problem.kind:
         case CreationProblemKind.NO_DISK:
             return "its config does not say which disk to use: add it under `drive`"
+        case CreationProblemKind.NO_SIZE:
+            return (
+                "its config does not say how large it is to be: add a size under"
+                " `drive`, such as `size: 100GiB`"
+            )
         case CreationProblemKind.NO_FILESYSTEM:
             return (
                 "its config does not say how to format it: add a filesystem under"
@@ -138,8 +177,9 @@ def _problem(problem: CreationProblem) -> str:
             )
         case CreationProblemKind.NEEDS_FILESYSTEM_UUID:
             return (
-                f"{problem.value} has no full UUID, which a partition in an encrypted"
-                " volume is found by: choose another filesystem"
+                f"{problem.value} has no full UUID, which a volume in an image, or a"
+                " partition in an encrypted volume, is found by: choose another"
+                " filesystem"
             )
         case CreationProblemKind.PARTITION_UUID_OF_MBR:
             return (
@@ -163,15 +203,23 @@ def _problem(problem: CreationProblem) -> str:
             return f"the label {problem.value!r} is longer than {problem.limit} bytes"
 
 
-def _steps(mount: UdisksMountConfig) -> list[str]:
+def _steps(mount: UdisksMountConfig, *, has_others: bool) -> list[str]:
     drive = mount.drive
     if drive is None:
         return []
     size = f" of {drive.size}" if drive.size is not None else ""
     partition = f"create one partition{size if mount.inner_volume is None else ''}"
     inner = LogicalVolumeDevice.of(mount)
+    has_partition = (
+        mount.image is None
+        or mount.partition_uuid is not None
+        or drive.partition_label is not None
+        or (has_others and mount.inner_volume is None)
+    )
     return [
-        f"{partition}{_named(drive.partition_label)}",
+        f"{partition}{_named(drive.partition_label)}"
+        if has_partition
+        else f"make it large enough for {drive.size}",
         *(
             [f"encrypt it with {_encryption(mount)}{_named(drive.encryption_label)}"]
             if mount.encryption is not None

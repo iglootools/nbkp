@@ -47,11 +47,11 @@ from tests._storage_fixtures import (
     udisks_diagnostics,
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
+from tests._storage_fixtures.layouts import create_image_file
 from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
 from tests._storage_fixtures.waits import mount_impatiently
 
 _HOME = "/home/testuser"
-_BLKID = "/usr/sbin/blkid -s UUID -o value"
 
 
 class _Host:
@@ -130,13 +130,8 @@ def encrypted(storage_endpoint: SshEndpoint, image: str) -> Generator[_Host]:
 @pytest.fixture
 def unencrypted(storage_endpoint: SshEndpoint, image_prefix: str) -> Generator[_Host]:
     path = f"{image_prefix}plain-{uuid.uuid4().hex}.img"
-    ssh_exec(
-        storage_endpoint,
-        f"truncate -s 16M {path} && /usr/sbin/mkfs.ext4 -q -E"
-        f" root_owner=$(id -u):$(id -g) {path}",
-    )
-    fs_uuid = ssh_exec(storage_endpoint, f"{_BLKID} {path}").stdout.strip()
-    host = _Host(storage_endpoint, _volume(path, fs_uuid, encrypted=False))
+    volume = _new_image(storage_endpoint, path, "docs", "16MiB")
+    host = _Host(storage_endpoint, volume)
     yield host
     host.umount()
     ssh_run(storage_endpoint, ["rm", path])
@@ -402,7 +397,7 @@ def test_an_image_in_an_image_on_a_drive(
     volumes = [pulled_drive]
     host = image_prefix.rpartition("/")[2]
     # A loop: each image is made in what the ones before it mount.
-    for slug, size in (("outer", "12M"), ("inner", "4M")):
+    for slug, size in (("outer", "12MiB"), ("inner", "4MiB")):
         with managed_mount(_of(drive, volumes), resolved, _passphrase) as mounted:
             folder = mounted[0].volumes[volumes[-1].slug].path
             assert folder is not None, mounted[1]
@@ -428,11 +423,8 @@ def _of(config: Config, volumes: list[RemoteVolume]) -> Config:
 
 
 def _new_image(endpoint: SshEndpoint, path: str, slug: str, size: str) -> RemoteVolume:
-    ssh_exec(
-        endpoint,
-        f"truncate -s {size} '{path}' && /usr/sbin/mkfs.ext4 -q -L nbkp-{slug} -E"
-        f" root_owner=$(id -u):$(id -g) '{path}'",
-    )
-    fs_uuid = ssh_exec(endpoint, f"{_BLKID} '{path}'").stdout.strip()
-    volume = _volume(path, fs_uuid, encrypted=False)
-    return volume.model_copy(update={"slug": VolumeSlug(slug)})
+    drive = {"filesystem": "ext4", "filesystem_label": f"nbkp-{slug}", "size": size}
+    mounts = {slug: {"device_uuid": str(uuid.uuid4()), "drive": drive}}
+    volume = create_image_file(endpoint, path, mounts).volumes[VolumeSlug(slug)]
+    assert isinstance(volume, RemoteVolume)
+    return volume

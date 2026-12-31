@@ -65,16 +65,17 @@ def create_script_cmd(
     clipboard: CLIPBOARD_OPTION = False,
 ) -> None:
     """
-    Write a script that partitions, encrypts and formats the new drives of the config.
+    Write a script that creates the new drives and disk images of the config.
 
-    nbkp only reads the drives, and says what the script would do. You run it, as root.
+    It partitions, encrypts and formats them. nbkp only reads the drives, and says what
+    the script would do. You run it, as root.
     It ERASES each disk, after asking for the name of its drive, and refuses one that is
     not blank unless --destroy-data names its volume.
 
-    The script is safe to run again: it leaves alone the drives that are there already,
-    and starts over one that it was stopped in the middle of.
+    The script is safe to run again: it leaves alone what is there already, and
+    starts over what it was stopped in the middle of.
 
-    Exits with code 1 when a drive that is still to be created cannot be.
+    Exits with code 1 when something that is still to be created cannot be.
     """
     require_one_way(copy=copy, clipboard=clipboard)
     runtime = runtime_of(ctx)

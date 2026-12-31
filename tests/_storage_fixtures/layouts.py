@@ -79,6 +79,36 @@ def created_disk(
         yield disk
 
 
+def image_config(endpoint: SshEndpoint, image: str, mounts: Mounts) -> Config:
+    """Return a config that has *mounts* in the disk image at *image*."""
+    return Config(
+        ssh_endpoints={endpoint.slug: endpoint},
+        volumes={
+            slug: RemoteVolume(
+                slug=slug,
+                ssh_endpoint=endpoint.slug,
+                mount=UdisksMountConfig.model_validate({**mount, "image": image}),
+            )
+            for slug, mount in mounts.items()
+        },
+    )
+
+
+def run_image_creation(endpoint: SshEndpoint, script: str) -> tuple[int, str]:
+    """Run *script*, which only asks for passphrases."""
+    # More than any image has encrypted partitions. Each is typed twice.
+    done = run_as_root(endpoint, script, f"{PASSPHRASE}\n" * 8)
+    return done.returncode, done.stdout + done.stderr
+
+
+def create_image_file(endpoint: SshEndpoint, image: str, mounts: Mounts) -> Config:
+    """Create a disk image at *image*, and return a config that has *mounts* in it."""
+    config = image_config(endpoint, image, mounts)
+    code, said = run_image_creation(endpoint, creation_script(config))
+    assert code == 0, said
+    return config
+
+
 def image_path(endpoint: SshEndpoint, name: str) -> str:
     """Return where throwaway-disk.sh has the image of a disk."""
     hostname = ssh_run(endpoint, ["hostname"]).stdout.strip()

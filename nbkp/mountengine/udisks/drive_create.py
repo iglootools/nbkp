@@ -1,6 +1,8 @@
 """
 The script that partitions, encrypts and formats disks as the config describes them.
 
+It creates disk images too, each under another name until it is done.
+
 It takes root and destroys what the disks hold, so nbkp never runs it: somebody reads
 it, runs it, and types the name of each drive.
 
@@ -29,17 +31,25 @@ from nbkp.shelltemplate import render
 
 @dataclass(frozen=True)
 class NewDrive:
-    """A drive to create."""
+    """A drive, or a disk image, to create."""
 
     layout: DiskLayout
     destroy_data: bool = False
     """Whether its disk can hold something."""
 
     @property
+    def owner(self) -> str:
+        """Return the user who attaches it, and who a disk image has to belong to."""
+        return self.layout.volumes[0].owner
+
+    @property
     def name(self) -> str:
         """Return the names of its volumes, which are typed to confirm."""
         return " ".join(volume.name for volume in self.layout.volumes)
 
+
+NEW_IMAGE_SUFFIX = ".nbkp-new"
+"""What the name of a disk image ends with until all of it is there."""
 
 _DEFAULT_PARTITION_LABEL = "nbkp"
 """The name of a partition when the config gives none."""
@@ -66,7 +76,8 @@ def generate_create_script(drives: Sequence[NewDrive]) -> str:
         "create-drives.sh.j2",
         unfinished=UNFINISHED,
         drives=drives,
-        tools=_tools(partitions),
+        new_image_suffix=NEW_IMAGE_SUFFIX,
+        tools=_tools(drives),
         uses_veracrypt=any(
             isinstance(p.encryption, VeraCryptEncryptionConfig) for p in partitions
         ),
@@ -83,7 +94,8 @@ def generate_create_script(drives: Sequence[NewDrive]) -> str:
     )
 
 
-def _tools(partitions: Sequence[PartitionLayout]) -> list[str]:
+def _tools(drives: Sequence[NewDrive]) -> list[str]:
+    partitions = [p for drive in drives for p in drive.layout.partitions]
     return sorted(
         {
             *_TOOLS,
@@ -92,6 +104,7 @@ def _tools(partitions: Sequence[PartitionLayout]) -> list[str]:
                 for partition in partitions
                 for volume in partition.volumes
             ),
+            *(["losetup"] if any(d.layout.image is not None for d in drives) else []),
             *(["cryptsetup"] if any(p.encryption for p in partitions) else []),
             *(
                 ["lvcreate", "vgchange", "vgcreate", "vgs"]

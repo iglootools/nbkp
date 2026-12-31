@@ -2712,7 +2712,8 @@ write, for you to read and run as root. What every Unix system has, such as
 `mktemp` or `chown`, is left out.
 
 `disks create-script`
-[partitions, encrypts and formats](usage.md#create-the-drives) new drives:
+[partitions, encrypts and formats](usage.md#create-the-drives) new drives and
+disk images:
 
 | Command | Purpose |
 |---|---|
@@ -2727,8 +2728,10 @@ write, for you to read and run as root. What every Unix system has, such as
 | `cryptsetup open --key-file=- <partition> <name>`, `cryptsetup close <name>` | Unlock it to format it, and lock it again |
 | `veracrypt --text --non-interactive --stdin --create --quick --volume-type=normal --encryption=AES --hash=SHA-512 --filesystem=none … <partition>` | Encrypt a partition with VeraCrypt (password on stdin) |
 | `cryptsetup open --type=tcrypt --veracrypt [--veracrypt-pim=<pim>] <partition> <name> -` | Unlock that one to format it |
-| `vgcreate <group> <device>`, `lvcreate --size <size> --name <volume> <group>`, `vgchange -an <group>` | Create the logical volumes in an encrypted volume, and close them |
+| `vgcreate <group> <device>`, `lvcreate --size <size> --name <volume> <group>`, `vgchange -an <group>` | Create the logical volumes in an encrypted volume or an image, and close them |
 | `losetup --find --show --partscan --sector-size <size> <device>`, `losetup --detach <loop>` | Show the partitions inside an encrypted volume, to format them |
+| `truncate -s <size>M <image>.nbkp-new`, `sync <image>.nbkp-new` | Create a disk image, which takes its name once all of it is there |
+| `losetup --find --show --partscan <image>.nbkp-new`, `losetup --noheadings --output NAME --associated <image>.nbkp-new` | Attach the image, and wait until it is detached |
 | `mkfs.btrfs -q -U <uuid> -L <label> <device>` | Format as btrfs |
 | `mkfs.ext4 -q -U <uuid> -L <label> <device>` | Format as ext4 |
 | `mkfs.xfs -q -m uuid=<uuid> -L <label> <device>` | Format as XFS |

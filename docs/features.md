@@ -448,10 +448,10 @@ unlocked by hand. What this protects against, and what it doesn't:
   - `preflight` makes the same checks before each run, and a drive that is not
     the one described is an error.
 - **Setup of the drives**, with a script to read and run, as it takes root:
-  - `disks create-script` partitions, encrypts and formats a new drive as the
-    config describes it: one or several volumes, with LUKS, VeraCrypt or
-    neither, and with LVM or partitions inside the encryption. It refuses a disk
-    that is not blank unless told otherwise.
+  - `disks create-script` partitions, encrypts and formats a new drive, or a
+    disk image on Linux, as the config describes it: one or several volumes,
+    with LUKS, VeraCrypt or neither, and with LVM or partitions inside the
+    encryption. It refuses a disk that is not blank unless told otherwise.
   - `disks fix-script` corrects the labels.
 - **Drives described for you**:
   - `disks status` shows the disks that are plugged into each host and that no
