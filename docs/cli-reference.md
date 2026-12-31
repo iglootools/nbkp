@@ -347,9 +347,10 @@ $ nbkp credentials [OPTIONS] COMMAND [ARGS]...
 
 Check whether the secrets nbkp needs are available in the credential store.
 
-They are LUKS passphrases and the credentials of syncs. A GitHub token may be
-the one that `gh` uses instead. Exits 1 when one the provider was asked for is
-missing, so a setup script can check the store before scheduling a run.
+They are the passphrases of volumes and the credentials of syncs. A GitHub
+token may be the one that `gh` uses instead. Exits 1 when one the provider was
+asked for is missing, so a setup script can check the store before scheduling a
+run.
 
 **Usage**:
 

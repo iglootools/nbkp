@@ -320,7 +320,7 @@ nbkp credentials keyring-status     # one row per passphrase-id, found or missin
 
 Passphrases never live in the config. Other providers (`prompt`, `env`,
 `command`) are described in
-[config-reference.md](./config-reference.md#encryption--luks-encryption-config).
+[config-reference.md](./config-reference.md#credentials).
 
 ---
 

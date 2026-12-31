@@ -59,11 +59,15 @@ to each for the hard parts:
 - **D-Bus** (`jeepney`, `systemd-stdio-bridge`) — the one call to udisks that
   `udisksctl` cannot make, unlocking a VeraCrypt volume:
   [VeraCrypt on Linux](./internals.md#veracrypt-on-linux).
-- **LUKS / dm-crypt** (`cryptsetup`) — full-volume encryption at rest for backup
-  destinations. nbkp has no encryption of its own
-  ([Encryption](./domain.md#encryption)). The operator only uses `cryptsetup`
-  once, to create the LUKS volume. At runtime nbkp never calls it directly:
-  udisks unlocks/locks the container and nbkp discovers the cleartext device:
+- **VeraCrypt** — opens and closes VeraCrypt volumes in files on the Mac that
+  runs nbkp, as macOS cannot. On Linux udisks does it, without VeraCrypt:
+  [Mounting on macOS](./internals.md#mounting-on-macos).
+- **LUKS / dm-crypt** (`cryptsetup`) — encryption at rest for drives and disk
+  images on Linux, one of the kinds that nbkp unlocks. nbkp has no encryption of
+  its own ([Encryption](./domain.md#encryption)). The operator only uses
+  `cryptsetup` once, to create the LUKS volume. At runtime nbkp never calls it
+  directly: udisks unlocks/locks the container and nbkp discovers the cleartext
+  device:
   [Volume Mount Management → Encrypted volumes](./internals.md#volume-mount-management),
   [Why no `dm-crypt` kernel module check](./internals.md#why-no-dm-crypt-kernel-module-check).
 
@@ -106,10 +110,10 @@ to each for the hard parts:
 ### Credentials
 
 - **keyring** (OS secret stores: macOS Keychain, Linux SecretService, …) — the
-  default source for LUKS passphrases and the credentials of syncs. They stay on
-  the operator's machine. A passphrase is delivered to the server only
-  transiently at unlock time, never stored server-side, and a sync's credential
-  only when the sync allows it:
+  default source for the passphrases of volumes and the credentials of syncs.
+  They stay on the operator's machine. A passphrase is delivered to the server
+  only transiently at unlock time, never stored server-side, and a sync's
+  credential only when the sync allows it:
   [Why keyring as the default credential provider](./internals.md#why-keyring-as-the-default-credential-provider).
 
 <!-- rumdl-disable -->

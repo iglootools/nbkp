@@ -317,6 +317,8 @@ during a single run.
 
 ---
 
+#### Credentials
+
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
 encrypted volume, the `credential-id` of a service or a git sync,
 or a value of a command sync's `credentials`. [Set up
