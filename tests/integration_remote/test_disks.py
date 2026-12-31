@@ -39,6 +39,7 @@ from tests._storage_fixtures import (
     resolved_endpoints_for,
     ssh_exec,
     udisks_diagnostics,
+    udisks_mount,
 )
 from tests.fakes import BodyError
 
@@ -72,8 +73,7 @@ def _cleanup(
     luks_uuid: str,
 ) -> None:
     """Idempotent cleanup: umount + lock via udisksctl (ignore errors)."""
-    assert volume.mount is not None
-    device = resolve_target_device(volume, volume.mount, resolved)
+    device = resolve_target_device(volume, udisks_mount(volume), resolved)
     if device is not None:
         run_on_volume(build_unmount_command(device.path), volume, resolved)
     _lock_luks(volume, resolved, luks_uuid)
@@ -174,8 +174,7 @@ class TestLuksLifecycle:
     ) -> None:
         """Full LUKS lifecycle via production mount_volume/umount_volume."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         result = mount_volume(
             remote_encrypted_volume,
@@ -226,8 +225,7 @@ class TestLuksLifecycle:
     ) -> None:
         """Data written to encrypted volume survives umount/remount."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         try:
             result = mount_volume(
@@ -290,8 +288,7 @@ class TestFindMountpoint:
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
         # While locked there is no cleartext device, so target resolves to None.
         device = resolve_target_device(remote_encrypted_volume, mount_config, resolved)
         assert (
@@ -306,8 +303,7 @@ class TestFindMountpoint:
         luks_uuid: str,
     ) -> None:
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         result = mount_volume(
             remote_encrypted_volume,
@@ -343,8 +339,7 @@ class TestMountVolumeIdempotency:
     ) -> None:
         """Mounting an already-mounted volume succeeds (skip logic)."""
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         result1 = mount_volume(
             remote_encrypted_volume,
@@ -388,8 +383,7 @@ class TestMountVolumeIdempotency:
             ),
         )
         resolved = resolved_endpoints_for(storage_endpoint, volume)
-        mount_config = volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(volume)
 
         result = mount_volume(
             volume,
@@ -408,8 +402,7 @@ class TestUmountVolumeIdempotency:
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         resolved = resolved_endpoints_for(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         result = umount_volume(remote_encrypted_volume, mount_config, resolved)
         assert result.success
@@ -571,8 +564,7 @@ class TestManagedMount:
         ):
             raise BodyError
 
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
         device = resolve_target_device(remote_encrypted_volume, mount_config, resolved)
         assert (
             device is None
@@ -586,8 +578,7 @@ class TestManagedMount:
         remote_encrypted_volume: RemoteVolume,
     ) -> None:
         config, resolved = _make_config(storage_endpoint, remote_encrypted_volume)
-        mount_config = remote_encrypted_volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(remote_encrypted_volume)
 
         def mountpoint() -> str | None:
             device = resolve_target_device(
@@ -626,8 +617,7 @@ class TestUnencryptedMount:
         """
         volume = remote_unencrypted_volume
         resolved = resolved_endpoints_for(storage_endpoint, volume)
-        mount_config = volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(volume)
         assert mount_config.encryption is None
 
         try:
@@ -665,8 +655,7 @@ class TestMultiDeviceBtrfs:
     ) -> None:
         volume = remote_multi_device_volume
         resolved = resolved_endpoints_for(storage_endpoint, volume)
-        mount_config = volume.mount
-        assert mount_config is not None
+        mount_config = udisks_mount(volume)
 
         def kernel_mounts() -> list[str]:
             """Return the filesystem's mountpoints, wherever udisks put them."""

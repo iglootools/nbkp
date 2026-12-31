@@ -6,6 +6,7 @@ from nbkp.config import (
     CredentialId,
     DiskImageMountConfig,
     DriveConfig,
+    GocryptfsMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
     NewVolumeConfig,
@@ -51,6 +52,8 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
 from nbkp.preflight.testkit.troubleshoot.ssh import (
     BTRFS_HOST_TOOLS,
     DISK_IMAGE_NEEDS,
+    GOCRYPTFS_NEEDS,
+    GOCRYPTFS_TOOLS,
     MACOS_TOOLS,
     MOUNT_NEEDS,
     UDISKS_TOOLS,
@@ -913,4 +916,48 @@ VERACRYPT_IMAGE_UNLOCK_FAILED = _unmounted_volume_scenario(
     localhost_status(mount_tools=MACOS_TOOLS, needs=VERACRYPT_NEEDS),
     _failed_mount_caps("/Volumes/photos", MountFailureKind.UNLOCK_FAILED),
     VolumeErrorKind.UNLOCK_FAILED,
+)
+
+
+def _gocryptfs_folder(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        path=f"/mnt/{slug}",
+        mount=GocryptfsMountConfig(
+            encrypted_dir=f"/srv/{slug}.encrypted",
+            passphrase_id="gocryptfs",  # noqa: S106 -- an id, not a passphrase
+        ),
+    )
+
+
+# Neither gocryptfs nor what closes its folders is installed.
+GOCRYPTFS_MISSING = _unmounted_volume_scenario(
+    SyncSlug("gocryptfs-missing"),
+    _gocryptfs_folder("gocryptfs-missing"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(
+            has_gocryptfs=False,
+            has_fusermount=False,
+            has_findmnt=True,
+        ),
+        needs=GOCRYPTFS_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+GOCRYPTFS_FOLDER_NOT_FOUND = _unmounted_volume_scenario(
+    SyncSlug("gocryptfs-not-found"),
+    _gocryptfs_folder("gocryptfs-not-found"),
+    localhost_status(mount_tools=GOCRYPTFS_TOOLS, needs=GOCRYPTFS_NEEDS),
+    _mount_caps(MountCapabilities(device_present=False), sentinel_exists=False),
+    VolumeErrorKind.IMAGE_NOT_FOUND,
+)
+
+GOCRYPTFS_MOUNT_FAILED = _unmounted_volume_scenario(
+    SyncSlug("gocryptfs-mount-failed"),
+    _gocryptfs_folder("gocryptfs-mount-failed"),
+    localhost_status(mount_tools=GOCRYPTFS_TOOLS, needs=GOCRYPTFS_NEEDS),
+    _failed_mount_caps("/mnt/gocryptfs-mount-failed", MountFailureKind.MOUNT_FAILED),
+    VolumeErrorKind.MOUNT_FAILED,
 )

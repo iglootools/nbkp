@@ -81,7 +81,7 @@ def test_a_missing_image_can_be_on_a_drive_that_is_not_there() -> None:
 def test_says_which_part_of_the_path_is_missing() -> None:
     assert "only /mnt" in _fix(_config(_DOCS), NearestDirectory("/mnt"))
     folder = NearestDirectory("/mnt/usb/images")
-    assert "Its folder exists" in _fix(_config(_DOCS), folder)
+    assert "The folder around it exists" in _fix(_config(_DOCS), folder)
 
 
 @pytest.mark.parametrize("mountpoint", ["/", "/System/Volumes/Data"])
@@ -92,7 +92,7 @@ def test_says_that_no_drive_is_mounted_there(mountpoint: str) -> None:
 
 def test_says_which_filesystem_is_mounted_there() -> None:
     fix = _fix(_config(_DOCS), NearestDirectory("/mnt/usb", "/mnt/usb"))
-    assert "mounted at /mnt/usb, but the image is not on it" in fix
+    assert "mounted at /mnt/usb, but the disk image is not on it" in fix
 
 
 def test_an_image_gone_from_a_mounted_volume_is_looked_for_there() -> None:

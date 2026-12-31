@@ -8,14 +8,16 @@ from rich.text import Text
 
 from nbkp.config import (
     DriveConfig,
+    GocryptfsMountConfig,
     MountConfig,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     Volume,
     image_of,
 )
-from nbkp.disks.create import CREATABLE, Creation, CreationKind
+from nbkp.disks.creation import CREATABLE, Creation, CreationKind
 from nbkp.disks.output.check import describe_contents, describe_problem
+from nbkp.disks.output.create_folders import folder_steps, folder_summary
 from nbkp.disks.output.create_on_mac import mac_steps, mac_summary
 from nbkp.disks.probing import ProbeProblem
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
@@ -39,18 +41,11 @@ def format_creation(creation: Creation, volume: Volume, name: str) -> Text:
         Text.assemble(
             "  ",
             (severity_symbol(severity), severity_style(severity)),
-            f" {_summary(creation, mount)}",
+            f" {_summary(creation, volume, mount)}",
         ),
     ]
     if creation.kind in CREATABLE:
-        lines += [
-            Text(f"    {step}")
-            for step in (
-                _steps(mount, has_others=bool(creation.others))
-                if isinstance(mount, UdisksMountConfig)
-                else mac_steps(volume, mount, has_others=bool(creation.others))
-            )
-        ]
+        lines += [Text(f"    {step}") for step in (_steps_of(creation, volume, mount))]
         if isinstance(mount, UdisksMountConfig) and is_quick_to_guess(mount):
             style = severity_style(Severity.WARNING)
             lines.append(Text(f"    {_WEAK}", style))
@@ -78,6 +73,7 @@ _SEVERITY = {
     CreationKind.PARTLY_THERE: Severity.ERROR,
     CreationKind.INCOMPLETE: Severity.ERROR,
     CreationKind.NOT_ATTACHED: Severity.ERROR,
+    CreationKind.NOT_EMPTY: Severity.ERROR,
     CreationKind.NOT_READ: Severity.ERROR,
 }
 
@@ -113,7 +109,20 @@ def _image_summary(creation: Creation, image: str) -> str | None:
             return None
 
 
-def _summary(creation: Creation, mount: MountConfig) -> str:
+def _steps_of(creation: Creation, volume: Volume, mount: MountConfig) -> list[str]:
+    has_others = bool(creation.others)
+    match mount:
+        case UdisksMountConfig():
+            return _steps(mount, has_others=has_others)
+        case GocryptfsMountConfig():
+            return folder_steps(volume)
+        case _:
+            return mac_steps(volume, mount, has_others=has_others)
+
+
+def _summary(creation: Creation, volume: Volume, mount: MountConfig) -> str:
+    if isinstance(mount, GocryptfsMountConfig):
+        return folder_summary(creation, volume, mount) or _other_summary(creation, None)
     image = image_of(mount)
     particular = (
         _image_summary(creation, image)
@@ -125,6 +134,10 @@ def _summary(creation: Creation, mount: MountConfig) -> str:
     if particular is not None:
         return particular
     disk = mount.drive.disk if isinstance(mount.drive, DriveConfig) else None
+    return _other_summary(creation, disk)
+
+
+def _other_summary(creation: Creation, disk: str | None) -> str:
     others = ", ".join(creation.others)
     then = f"then, along with {others}:" if creation.others else "then:"
     match creation.kind:
@@ -157,7 +170,7 @@ def _summary(creation: Creation, mount: MountConfig) -> str:
             )
         case CreationKind.NOT_ATTACHED:
             return f"{disk} is not attached"
-        case CreationKind.INCOMPLETE | CreationKind.NOT_READ:
+        case CreationKind.INCOMPLETE | CreationKind.NOT_READ | CreationKind.NOT_EMPTY:
             match creation.problem:
                 case ProbeProblem() as problem:
                     return describe_problem(problem)

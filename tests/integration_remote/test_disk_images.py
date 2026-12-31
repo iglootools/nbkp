@@ -45,6 +45,7 @@ from tests._storage_fixtures import (
     ssh_exec,
     ssh_run,
     udisks_diagnostics,
+    udisks_mount,
 )
 from tests._storage_fixtures.drives import assert_all_match, check_both_ways, outcomes
 from tests._storage_fixtures.layouts import create_image_file
@@ -65,10 +66,9 @@ class _Host:
             volumes={volume.slug: volume},
         )
         self.resolved = resolved_endpoints_for(endpoint, volume)
-        assert volume.mount is not None
-        assert volume.mount.image is not None
-        self.mount = volume.mount
-        self.image = volume.mount.image
+        self.mount = udisks_mount(volume)
+        assert self.mount.image is not None
+        self.image = self.mount.image
 
     def state(self) -> tuple[bool | None, bool | None, bool | None]:
         """Return whether the volume is attached, unlocked and mounted."""

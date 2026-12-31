@@ -399,7 +399,9 @@ containers = ["nbkp.mountengine"]
 layers = [
   "engines",
   "macos_create",
-  "udisks | apfs | diskimage | veracrypt",
+  "udisks | apfs | diskimage | veracrypt | gocryptfs",
+  "folder_create",
+  "folders",
   "macos_images",
   "macos",
   "engine",
@@ -513,6 +515,8 @@ forbidden_modules = [
   "nbkp.mountengine.apfs",
   "nbkp.mountengine.diskimage",
   "nbkp.mountengine.veracrypt",
+  "nbkp.mountengine.folders",
+  "nbkp.mountengine.gocryptfs",
 ]
 
 [[tool.importlinter.contracts]]

@@ -24,7 +24,9 @@ _MARIADB = _Package("mariadb-client", "mariadb")
 # to install: Debian in contrib, and Fedora not at all.
 _PACKAGES: Mapping[str, _Package] = {
     "btrfs": _Package("btrfs-progs", "btrfs-progs"),
+    "fusermount3": _Package("fuse3", "fuse3"),
     "git": _Package("git", "git"),
+    "gocryptfs": _Package("gocryptfs", "gocryptfs"),
     "mariadb": _MARIADB,
     "mariadb-dump": _MARIADB,
     "mysql": _MARIADB,
@@ -46,11 +48,16 @@ def has_package(program: str) -> bool:
 
 
 def backup_tools_on(config: Config, volumes: list[VolumeSlug]) -> BackupTools:
-    """Return what the enabled syncs need on the host that has *volumes*."""
+    """Return what the syncs and encrypted folders of *volumes* need on their host."""
     needs = tool_needs_on(config, volumes, config.syncs)
     programs = dict.fromkeys(
         [
             *(["rsync"] if needs.has_rsync_syncs else []),
+            *(
+                ["gocryptfs", "fusermount3"]
+                if "gocryptfs" in needs.mount_engines
+                else []
+            ),
             *(name for name in ("btrfs", "zfs") if name in needs.snapshot_engines),
             *programs_on(config, volumes, config.syncs),
         ],

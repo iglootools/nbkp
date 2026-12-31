@@ -57,6 +57,10 @@ class SshEndpointErrorKind(enum.StrEnum):
     UDISKS_LVM_MODULE_MISSING = enum.auto()
     PYTHON_NOT_FOUND = enum.auto()
 
+    # Needed when any volume on this host uses the gocryptfs mount engine
+    GOCRYPTFS_NOT_FOUND = enum.auto()
+    FUSERMOUNT_NOT_FOUND = enum.auto()
+
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
@@ -353,6 +357,8 @@ def _ssh_mount_tool_errors(
                 *_macos_tool_errors(mount_tools),
                 *_veracrypt_errors(mount_tools),
             ]
+        case "gocryptfs":
+            return _gocryptfs_errors(mount_tools)
         case _:
             assert_never(engine)
 
@@ -388,6 +394,18 @@ def _veracrypt_errors(
             else []
         ),
     ]
+
+
+def _gocryptfs_errors(
+    mount_tools: MountToolCapabilities,
+) -> list[SshEndpointErrorKind]:
+    """Return why the folders of gocryptfs cannot be opened on the host."""
+    needed = {
+        SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND: mount_tools.has_gocryptfs,
+        SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND: mount_tools.has_fusermount,
+        SshEndpointErrorKind.FINDMNT_NOT_FOUND: mount_tools.has_findmnt,
+    }
+    return [error for error, found in needed.items() if found is False]
 
 
 def _udisks_tool_errors(

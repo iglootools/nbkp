@@ -62,6 +62,9 @@ to each for the hard parts:
 - **VeraCrypt** — opens and closes VeraCrypt volumes in files on the Mac that
   runs nbkp, as macOS cannot. On Linux udisks does it, without VeraCrypt:
   [Mounting on macOS](./internals.md#mounting-on-macos).
+- **gocryptfs** — encryption at rest for a folder of a Linux host. The operator
+  creates it once, and nbkp opens and closes it, through FUSE and without a
+  permission: [Encrypted folders](./internals.md#encrypted-folders).
 - **LUKS / dm-crypt** (`cryptsetup`) — encryption at rest for drives and disk
   images on Linux, one of the kinds that nbkp unlocks. nbkp has no encryption of
   its own ([Encryption](./domain.md#encryption)). The operator only uses
@@ -460,9 +463,9 @@ Domain cores:
 
 - **`mountengine/`** — the engines that unlock, mount, unmount and lock a
   volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`,
-  `veracrypt/`). Engines do not import each other: what they share sits beside
-  them. That is the interface each one implements (`engine.py`), the results and
-  failure kinds (`results.py`), the probed state (`capabilities.py`,
+  `veracrypt/`, `gocryptfs/`). Engines do not import each other: what they share
+  sits beside them. That is the interface each one implements (`engine.py`), the
+  results and failure kinds (`results.py`), the probed state (`capabilities.py`,
   `observation.py`), what to undo after a run (`restore.py`) and the errors
   (`errors.py`). `engines.py` sits above them and picks the engine of a volume's
   `mount` config. The modules that only hold data never import an engine, a rule
@@ -479,6 +482,9 @@ Domain cores:
   `apfs/`, `diskimage/` and `veracrypt/` only say how to find, unlock and lock
   their kind of volume on macOS. `macos.py`, beside them, does the rest for all
   three. VeraCrypt volumes on Linux are the work of `udisks/`.
+
+  `gocryptfs/` only says how to find, open and close its folders. `folders.py`,
+  beside it, does the rest for any tool that encrypts a folder.
 
 - **`hosts/`** — setting up a host. `mountengine/udisks/` works out the steps
   and the script.

@@ -259,13 +259,23 @@ def _mount_failure_detail(reason: MountFailureKind, failure: LifecycleFailure) -
                 if failure.left_over is not None
                 else ""
             )
+        case (
+            MountFailureKind.DEVICE_NOT_PRESENT,
+            LifecycleFailure(folder=str() as path),
+        ):
+            return f"no encrypted folder at {path}"
         case MountFailureKind.DEVICE_NOT_PRESENT, _:
             uuid = failure.device_uuid or failure.partition_uuid
             return f"device not plugged in (UUID: {uuid})"
         case MountFailureKind.DRIVE_NOT_SET_UP, _:
             return _NOT_SET_UP
         case MountFailureKind.IMAGE_UNREADABLE, _:
-            return f"cannot tell whether there is a disk image at {failure.image}" + (
+            what = (
+                f"an encrypted folder at {failure.folder}"
+                if failure.folder is not None
+                else f"a disk image at {failure.image}"
+            )
+            return f"cannot tell whether there is {what}" + (
                 f": {failure.directory} is not searchable"
                 if failure.directory is not None
                 else ""
@@ -625,6 +635,8 @@ def plan_reason_text(reason: PlanReason) -> str:
             return "device not plugged in"
         case PlanReasonKind.IMAGE_NOT_FOUND:
             return "no disk image"
+        case PlanReasonKind.FOLDER_NOT_FOUND:
+            return "no encrypted folder"
         case PlanReasonKind.IMAGE_LEFT_OPEN:
             return "still open from before its drive was pulled out"
         case PlanReasonKind.IMAGE_MISMATCH:

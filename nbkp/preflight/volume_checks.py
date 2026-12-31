@@ -346,6 +346,8 @@ def _has_drive_tools(volume: Volume, tools: MountToolCapabilities | None) -> boo
             needed = (tools.has_diskutil,)
         case "veracrypt":
             needed = (tools.has_diskutil, tools.has_veracrypt)
+        case "gocryptfs":
+            needed = (tools.has_gocryptfs, tools.has_findmnt)
         case _:
             assert_never(volume.mount)
     return False not in needed

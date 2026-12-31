@@ -41,6 +41,8 @@ _HOST_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
         SshEndpointErrorKind.TCRYPT_NOT_ENABLED,
         SshEndpointErrorKind.UDISKS_LVM_MODULE_MISSING,
         SshEndpointErrorKind.PYTHON_NOT_FOUND,
+        SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND,
+        SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND,
         SshEndpointWarningKind.UDISKS_BTRFS_MODULE_MISSING,
         VolumeErrorKind.POLKIT_RULES_MISSING,
     },
