@@ -357,7 +357,7 @@ reasonable test at a time, and nothing said so.
 
 - **A budget is about half as much again as the tests take**, since runners
   differ. It starts once the runtime is set up, so a slow download does not
-  count.
+  count, nor does building a Docker image whose files changed.
 - **The 6 minutes include the setup**, about 90 seconds on `machine`, so no
   budget there goes over 270 seconds.
 
