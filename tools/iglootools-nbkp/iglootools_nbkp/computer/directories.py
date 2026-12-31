@@ -7,7 +7,7 @@ from pathlib import Path
 
 from iglootools.api import disk_usage
 
-from iglootools_nbkp.clean.found import Found, FoundKind, KeepReason, is_recent
+from iglootools_nbkp.computer.found import Found, FoundKind, KeepReason, is_recent
 
 # demo.sh makes the second, and the first is `nbkp-demo`'s.
 _DEMO_DIRS = ("nbkp-demo-*", "nbkp-demo.*")

@@ -6,23 +6,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from iglootools_nbkp.clean.directories import (
+from iglootools_nbkp.computer.directories import (
     delete_directory,
     find_temporary_directories,
 )
-from iglootools_nbkp.clean.dockerleftovers import (
+from iglootools_nbkp.computer.dockerleftovers import (
     DockerException,
     delete_from_docker,
     find_docker_leftovers,
 )
-from iglootools_nbkp.clean.found import (
+from iglootools_nbkp.computer.found import (
     Found,
     FoundKind,
     Inventory,
     KeepReason,
     Unchecked,
 )
-from iglootools_nbkp.clean.machines import (
+from iglootools_nbkp.computer.machines import (
     MachineDirs,
     classify_colima_machines,
     classify_test_machines,

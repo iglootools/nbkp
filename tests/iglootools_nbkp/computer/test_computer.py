@@ -1,4 +1,4 @@
-"""Tests for `iglootools-nbkp clean`: what is found, and what is left alone."""
+"""Tests for `iglootools-nbkp computer clean`: what is found, and what is left alone."""
 
 import json
 import os
@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from iglootools_nbkp.clean.directories import find_temporary_directories
-from iglootools_nbkp.clean.dockerleftovers import (
+from iglootools_nbkp.computer.directories import find_temporary_directories
+from iglootools_nbkp.computer.dockerleftovers import (
     LABEL,
     classify_containers,
     classify_images,
@@ -18,9 +18,9 @@ from iglootools_nbkp.clean.dockerleftovers import (
     classify_networks,
     images_in_use,
 )
-from iglootools_nbkp.clean.everything import Deletion, delete_all
-from iglootools_nbkp.clean.found import Found, FoundKind, Inventory, KeepReason
-from iglootools_nbkp.clean.machines import (
+from iglootools_nbkp.computer.everything import Deletion, delete_all
+from iglootools_nbkp.computer.found import Found, FoundKind, Inventory, KeepReason
+from iglootools_nbkp.computer.machines import (
     Machine,
     MachineDirs,
     classify_colima_machines,
@@ -29,9 +29,9 @@ from iglootools_nbkp.clean.machines import (
     list_machines,
     resolve_machine_dirs,
 )
-from iglootools_nbkp.clean.output import describe, format_kept
+from iglootools_nbkp.computer.output import describe, format_kept
 
-_ROOT = Path(__file__).resolve().parents[2]
+_ROOT = Path(__file__).resolve().parents[3]
 _NOW = datetime(2026, 12, 26, 12, tzinfo=UTC)
 _OLD = _NOW - timedelta(days=1)
 _LABELS: dict[str, str] = {LABEL.partition("=")[0]: LABEL.partition("=")[2]}

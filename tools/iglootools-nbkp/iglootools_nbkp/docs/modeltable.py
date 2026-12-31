@@ -1,0 +1,186 @@
+"""
+The table of a config model's fields: their config keys, types and defaults.
+
+Why hand-rolled instead of a library?
+    Existing Pydantic doc-gen tools (docdantic, mdantic, settings-doc,
+    pydantic-settings-export) are MkDocs/Sphinx plugins designed to run inside
+    a documentation build pipeline. They can't be invoked as a standalone
+    function to produce a .md file with a --check mode. Our requirements
+    (kebab-case aliases, hidden fields, discriminator overrides, interleaved
+    prose sections) are too specific for any of them. The introspection code
+    is ~120 lines and unlikely to need changes unless the model structure
+    fundamentally changes.
+"""
+
+import builtins
+import types
+import typing
+from typing import Any, TypeIs, get_args, get_origin
+
+from iglootools.api import render_table
+from pydantic import BaseModel
+from pydantic.fields import FieldInfo
+
+from nbkp.config.protocol.volume import LocalVolume, RemoteVolume
+
+# Fields auto-injected by validators, not part of the user-facing config
+_HIDDEN_FIELDS = {"slug"}
+
+# The volume union's discriminator: required in the YAML although each model
+# gives it a default, since pydantic picks the model from it. Keyed by model as
+# well as field, so another model's `type` (the encryption backend) keeps its
+# own default and description.
+_VOLUME_DISCRIMINATOR = ("**required**", "Volume type discriminator")
+_DISCRIMINATOR_OVERRIDES: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
+    (LocalVolume, "type"): _VOLUME_DISCRIMINATOR,
+    (RemoteVolume, "type"): _VOLUME_DISCRIMINATOR,
+}
+
+
+def _constraints_str(info: FieldInfo) -> str:
+    """Extract constraint annotations (ge, le) from field metadata."""
+    constraints = [
+        f"{operator} {bound}"
+        for m in info.metadata
+        for operator, bound in (
+            (">=", getattr(m, "ge", None)),
+            ("<=", getattr(m, "le", None)),
+        )
+        if bound is not None
+    ]
+    return f" ({', '.join(constraints)})" if constraints else ""
+
+
+# Plain bool and a TypeIs to a known type: an inline isinstance() check would
+# narrow the value to list[Unknown] or type[Unknown] wherever the value is used
+# next.
+def _is_empty_list(value: object) -> bool:
+    return isinstance(value, list) and not value
+
+
+def _is_model_class(annotation: object) -> TypeIs[type[BaseModel]]:
+    return isinstance(annotation, type) and issubclass(annotation, BaseModel)
+
+
+_SCALAR_TYPES: dict[object, str] = {
+    str: "string",
+    int: "integer",
+    float: "float",
+    bool: "boolean",
+}
+
+
+def _keeping_constraints(info: FieldInfo, annotation: type[Any] | None) -> FieldInfo:
+    """Return *info* narrowed to *annotation*, with its constraints kept."""
+    inner = FieldInfo(annotation=annotation)
+    inner.metadata = info.metadata
+    return inner
+
+
+def _literal_str(value: object) -> str:
+    return f"`{str(value).lower()}`" if isinstance(value, bool) else f'`"{value}"`'
+
+
+def _type_str(info: FieldInfo) -> str:
+    annotation = info.annotation
+    args = get_args(annotation)
+    # Since 3.14, typing.Union is types.UnionType, so X | None also covers
+    # Optional[X] and Union[...]: it shows as X, with X's constraints.
+    non_none = [a for a in args if a is not type(None)]
+    match (annotation, get_origin(annotation)):
+        case (None, _):
+            return "any"
+        case (_, typing.Annotated):
+            return _type_str(_keeping_constraints(info, args[0]))
+        case (_, types.UnionType) if len(non_none) == 1:
+            return _type_str(_keeping_constraints(info, non_none[0]))
+        case (_, types.UnionType) if all(map(_is_model_class, non_none)):
+            return "object"
+        case (typing.NewType(__supertype__=type() as base), _):
+            return _type_str(_keeping_constraints(info, base))
+        case (_, typing.Literal):
+            return " | ".join(_literal_str(value) for value in args)
+        case (_, types.UnionType):
+            return " | ".join(
+                _type_str(_keeping_constraints(info, member)) for member in non_none
+            )
+        case (_, builtins.list):
+            return (
+                f"list of {_type_str(FieldInfo(annotation=args[0]))}s"
+                if args
+                else "list"
+            )
+        case (_, builtins.dict):
+            return "object"
+        case _ if _is_model_class(annotation):
+            return "object"
+        case _ if annotation in _SCALAR_TYPES:
+            return _SCALAR_TYPES[annotation] + _constraints_str(info)
+        case _:
+            return str(annotation)
+
+
+def _factory_default_str(info: FieldInfo) -> str:
+    factory_result = info.get_default(call_default_factory=True)
+    match factory_result:
+        case BaseModel():
+            return "see below"
+        case _ if _is_empty_list(factory_result):
+            return "`[]`"
+        case list():
+            return f"`[{', '.join(factory_result)}]`"
+        case _:
+            return str(factory_result)
+
+
+def _default_str(info: FieldInfo) -> str:
+    default = info.default
+    # bool before int: a bool is an int, and renders as true/false.
+    match default:
+        case _ if info.is_required():
+            return "**required**"
+        case None:
+            return "`null`"
+        case bool():
+            return f"`{str(default).lower()}`"
+        case int() | float():
+            return f"`{default}`"
+        case str():
+            return f'`"{default}"`'
+        case _ if _is_empty_list(default):
+            return "`[]`"
+        case _ if info.default_factory is not None:
+            return _factory_default_str(info)
+        case _:
+            return str(default)
+
+
+def _table_row(
+    model: type[BaseModel],
+    name: str,
+    info: FieldInfo,
+) -> tuple[str, ...]:
+    """Return the row documenting *model*'s field *name*, under its config key."""
+    default, description = _DISCRIMINATOR_OVERRIDES.get((model, name)) or (
+        _default_str(info),
+        info.description or "",
+    )
+    return f"`{info.alias or name}`", _type_str(info), default, description
+
+
+def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:
+    """Return *model*'s fields, starting with the one that says what the entry is."""
+    return sorted(model.model_fields.items(), key=lambda field: field[0] != "type")
+
+
+def generate_table(model: type[BaseModel]) -> str:
+    """Generate a markdown table from a Pydantic model's fields."""
+    return render_table(
+        ("Field", "Type", "Default", "Description"),
+        (
+            _table_row(model, name, info)
+            for name, info in _type_first(model)
+            # A field that only takes null is one this type does without
+            if name not in _HIDDEN_FIELDS and info.annotation is not type(None)
+        ),
+    )

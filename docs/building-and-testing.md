@@ -190,7 +190,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 | `iglootools-nbkp docs config-reference` | regenerates the tables and notes of [the configuration reference](config-reference.md) | `configdocs` |
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines` |
-| `iglootools-nbkp clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer` |
+| `iglootools-nbkp computer clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer` |
 
 `[tool.iglootools.commands]` in `pyproject.toml` has
 `iglootools repo checks gen` run the first two, `iglootools repo checks lint`

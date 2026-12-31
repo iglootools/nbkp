@@ -64,7 +64,7 @@ run = "uv run --no-sync iglootools repo project clean"
 
 [tasks.clean-computer]
 description = "Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it)"
-run = "uv run --no-sync iglootools-nbkp clean"
+run = "uv run --no-sync iglootools-nbkp computer clean"
 
 [tasks.reinstall]
 description = "Delete .venv and reinstall dependencies from scratch"

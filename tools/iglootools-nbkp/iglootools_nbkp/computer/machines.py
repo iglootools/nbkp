@@ -10,7 +10,7 @@ from pathlib import Path
 
 from iglootools.api import disk_usage
 
-from iglootools_nbkp.clean.found import Found, FoundKind, KeepReason
+from iglootools_nbkp.computer.found import Found, FoundKind, KeepReason
 from nbkp.remote.testkit.lima import UBUNTU
 from tests._runtimes.machine.vms import VM_PREFIX
 from tests._runtimes.shared.machines.state import STATES_DIR
