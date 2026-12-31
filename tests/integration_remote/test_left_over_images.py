@@ -254,4 +254,5 @@ def test_lvm_is_closed_later(
     if plugged_in_again:
         [reopened] = _mount(config)
         assert reopened.success, reopened
-        assert all(r.success for r in _umount(config))
+        for end in _umount(config):
+            assert end.success, umount_failure_detail(end)
