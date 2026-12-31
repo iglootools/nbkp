@@ -46,6 +46,7 @@ from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
     DriveConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
@@ -98,7 +99,7 @@ manages the mount/umount lifecycle automatically during `run`, and by default le
 volume as it found it. [After a run](usage.md#after-a-run) says when to change `umount`.
 
 `engine` says how the volume is mounted. A local volume must have one. A remote volume
-can have `udisks`, its default, or `gocryptfs`:
+can have `udisks`, its default, `gocryptfs` or `fscrypt`:
 
 | `engine` | Mounts | On |
 |---|---|---|
@@ -107,6 +108,7 @@ can have `udisks`, its default, or `gocryptfs`:
 | `disk-image` | a disk image, encrypted or not | macOS |
 | `veracrypt` | a VeraCrypt volume in a file | macOS |
 | `gocryptfs` | a folder that gocryptfs encrypts, file by file | Linux |
+| `fscrypt` | a folder that its filesystem encrypts, with fscrypt | Linux |
 
 On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracrypt`.
 [VeraCrypt volumes](usage.md#veracrypt-volumes) compares the two."""
@@ -905,6 +907,7 @@ def _volumes_section() -> str:
             NewImageConfig,
         ),
         _table_section("`mount` with `engine: gocryptfs`", GocryptfsMountConfig),
+        _table_section("`mount` with `engine: fscrypt`", FscryptMountConfig),
         _table_section(
             "`encryption` — LUKS Encryption Config",
             LuksEncryptionConfig,

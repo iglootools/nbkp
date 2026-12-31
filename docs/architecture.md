@@ -65,6 +65,9 @@ to each for the hard parts:
 - **gocryptfs** — encryption at rest for a folder of a Linux host. The operator
   creates it once, and nbkp opens and closes it, through FUSE and without a
   permission: [Encrypted folders](./internals.md#encrypted-folders).
+- **fscrypt** — the same with the encryption that ext4 has of its own. It needs
+  neither FUSE nor a permission to unlock a folder, and root once to set up the
+  filesystem.
 - **LUKS / dm-crypt** (`cryptsetup`) — encryption at rest for drives and disk
   images on Linux, one of the kinds that nbkp unlocks. nbkp has no encryption of
   its own ([Encryption](./domain.md#encryption)). The operator only uses
@@ -463,13 +466,13 @@ Domain cores:
 
 - **`mountengine/`** — the engines that unlock, mount, unmount and lock a
   volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`,
-  `veracrypt/`, `gocryptfs/`). Engines do not import each other: what they share
-  sits beside them. That is the interface each one implements (`engine.py`), the
-  results and failure kinds (`results.py`), the probed state (`capabilities.py`,
-  `observation.py`), what to undo after a run (`restore.py`) and the errors
-  (`errors.py`). `engines.py` sits above them and picks the engine of a volume's
-  `mount` config. The modules that only hold data never import an engine, a rule
-  an import-linter contract holds.
+  `veracrypt/`, `gocryptfs/`, `fscrypt/`). Engines do not import each other:
+  what they share sits beside them. That is the interface each one implements
+  (`engine.py`), the results and failure kinds (`results.py`), the probed state
+  (`capabilities.py`, `observation.py`), what to undo after a run (`restore.py`)
+  and the errors (`errors.py`). `engines.py` sits above them and picks the
+  engine of a volume's `mount` config. The modules that only hold data never
+  import an engine, a rule an import-linter contract holds.
 
   `udisks/` builds the `udisksctl` commands (`commands.py`), reads the device
   state (`detection.py`), runs the steps and their retries (`lifecycle.py`),
@@ -483,8 +486,9 @@ Domain cores:
   their kind of volume on macOS. `macos.py`, beside them, does the rest for all
   three. VeraCrypt volumes on Linux are the work of `udisks/`.
 
-  `gocryptfs/` only says how to find, open and close its folders. `folders.py`,
-  beside it, does the rest for any tool that encrypts a folder.
+  `gocryptfs/` and `fscrypt/` only say how to find, open and close their
+  folders. `folders.py`, beside them, does the rest for any tool that encrypts a
+  folder.
 
 - **`hosts/`** — setting up a host. `mountengine/udisks/` works out the steps
   and the script.

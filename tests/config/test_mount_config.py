@@ -1,7 +1,7 @@
 """Tests for mount and encryption config models."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from pydantic import ValidationError
@@ -12,6 +12,7 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     CredentialProvider,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
@@ -452,6 +453,29 @@ def test_a_remote_volume_uses_udisks_when_it_names_no_engine() -> None:
         {"slug": "v", "ssh-endpoint": "server", "mount": mount},
     )
     assert isinstance(volume.mount, UdisksMountConfig)
+
+
+class TestFscrypt:
+    _MOUNT: ClassVar = {"engine": "fscrypt", "passphrase-id": "docs"}
+
+    def test_the_folder_is_the_path_of_the_volume(self) -> None:
+        volume = RemoteVolume.model_validate(
+            {
+                "slug": "docs",
+                "ssh-endpoint": "server",
+                "path": "/srv/docs",
+                "mount": self._MOUNT,
+            },
+        )
+        assert isinstance(volume.mount, FscryptMountConfig)
+        assert volume.mount.unlock_passphrase_ids == ("docs",)
+
+    def test_needs_a_path(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            LocalVolume.model_validate({"slug": "docs", "mount": self._MOUNT})
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE,
+        }
 
 
 class TestGocryptfs:

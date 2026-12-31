@@ -391,24 +391,27 @@ after it. The `engine` of a volume says how:
 | `disk-image` | a disk image, encrypted or not: `.dmg`, `.sparsebundle` or `.sparseimage` | the Mac that runs nbkp | [Mount management on macOS](./usage.md#mount-management-on-macos) |
 | `veracrypt` | a VeraCrypt volume in a file | the Mac that runs nbkp | [VeraCrypt volumes](./usage.md#veracrypt-volumes) |
 | `gocryptfs` | a folder that gocryptfs encrypts, file by file | a Linux host, local or remote | [Encrypted folders](./usage.md#encrypted-folders) |
+| `fscrypt` | a folder that its filesystem encrypts, with fscrypt | a Linux host, local or remote | [Folders with fscrypt](./usage.md#folders-with-fscrypt) |
 
 A VeraCrypt volume has engine `udisks` on Linux and `veracrypt` on macOS:
 [VeraCrypt volumes](./usage.md#veracrypt-volumes) compares the two, and says
 what is not supported.
 
-`gocryptfs` is for Linux only. On a Mac it needs macFUSE, a kernel extension
-that takes a lower security setting, and does not work with FUSE-T, which nbkp
-uses [instead](./usage.md#encrypted-folders).
+`gocryptfs` and `fscrypt` are for Linux only. fscrypt is for filesystems that
+macOS does not have. gocryptfs needs macFUSE there, a kernel extension that
+takes a lower security setting, and does not work with FUSE-T, which nbkp uses
+[instead](./usage.md#encrypted-folders).
 
 A drive or an image can hold several volumes, each encrypted or not. nbkp mounts
 the ones that the config names, each by its UUID. On Linux, an encrypted volume
 can hold several too, [with LVM](./usage.md#logical-volumes-lvm) or
 [partitions of its own](./usage.md#partitions-inside-an-encrypted-volume).
 
-nbkp does not encrypt anything itself. LUKS, VeraCrypt, gocryptfs or macOS
-provides encryption at rest and SSH protection in transit. Mount management only
-automates the unlock/lock routine: encrypted volumes work without it too,
-unlocked by hand. What this protects against, and what it doesn't:
+nbkp does not encrypt anything itself. LUKS, VeraCrypt, gocryptfs, fscrypt or
+macOS provides encryption at rest and SSH protection in transit. Mount
+management only automates the unlock/lock routine: encrypted volumes work
+without it too, unlocked by hand. What this protects against, and what it
+doesn't:
 [Encryption](./domain.md#encryption).
 
 - **No `sudo`**: every engine runs as a normal user. On Linux, one polkit rule
@@ -654,6 +657,7 @@ backup.
 | Mounting APFS volumes and disk images on macOS, encrypted or not | `disks` | Experimental |
 | Unlocking VeraCrypt volumes on macOS | `disks` | Experimental |
 | Opening gocryptfs folders on Linux | `disks` | Experimental |
+| Unlocking fscrypt folders on Linux | `disks` | Experimental |
 | Secrets from the system keyring | `credentials` | Production-ready |
 | Secrets from a prompt, an environment variable or a command | `credentials` | Experimental |
 | `run`, with its ordering, preflight checks and pruning | `backup`, `ordering`, `preflight`, `sync` | Production-ready |

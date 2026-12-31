@@ -7,6 +7,7 @@ from nbkp.config import (
     Config,
     DatabaseService,
     DatabaseSyncConfig,
+    FscryptMountConfig,
     GitSyncConfig,
     GocryptfsMountConfig,
     LocalVolume,
@@ -76,6 +77,13 @@ def test_an_encrypted_folder_needs_gocryptfs_and_fuse() -> None:
     docs = LocalVolume(slug="docs", path="/mnt/docs", mount=folder)
     tools = backup_tools_on(Config(volumes={"docs": docs}), [docs.slug])
     assert tools.apt == tools.dnf == ("rsync", "gocryptfs", "fuse3")
+
+
+def test_a_folder_that_its_filesystem_encrypts_needs_fscrypt() -> None:
+    folder = FscryptMountConfig(passphrase_id="docs")
+    docs = LocalVolume(slug="docs", path="/srv/docs", mount=folder)
+    tools = backup_tools_on(Config(volumes={"docs": docs}), [docs.slug])
+    assert tools.apt == tools.dnf == ("rsync", "fscrypt")
 
 
 def test_a_disabled_sync_needs_nothing() -> None:

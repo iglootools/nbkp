@@ -61,6 +61,10 @@ class SshEndpointErrorKind(enum.StrEnum):
     GOCRYPTFS_NOT_FOUND = enum.auto()
     FUSERMOUNT_NOT_FOUND = enum.auto()
 
+    # Needed when any volume on this host uses the fscrypt mount engine
+    FSCRYPT_NOT_FOUND = enum.auto()
+    FSCRYPT_NOT_SET_UP = enum.auto()
+
     # Needed when any volume on this Mac uses a macOS mount engine
     DISKUTIL_NOT_FOUND = enum.auto()
     MACOS_TOO_OLD = enum.auto()
@@ -359,6 +363,8 @@ def _ssh_mount_tool_errors(
             ]
         case "gocryptfs":
             return _gocryptfs_errors(mount_tools)
+        case "fscrypt":
+            return _fscrypt_errors(mount_tools)
         case _:
             assert_never(engine)
 
@@ -404,6 +410,17 @@ def _gocryptfs_errors(
         SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND: mount_tools.has_gocryptfs,
         SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND: mount_tools.has_fusermount,
         SshEndpointErrorKind.FINDMNT_NOT_FOUND: mount_tools.has_findmnt,
+    }
+    return [error for error, found in needed.items() if found is False]
+
+
+def _fscrypt_errors(
+    mount_tools: MountToolCapabilities,
+) -> list[SshEndpointErrorKind]:
+    """Return why the folders of fscrypt cannot be unlocked on the host."""
+    needed = {
+        SshEndpointErrorKind.FSCRYPT_NOT_FOUND: mount_tools.has_fscrypt,
+        SshEndpointErrorKind.FSCRYPT_NOT_SET_UP: mount_tools.fscrypt_set_up,
     }
     return [error for error, found in needed.items() if found is False]
 

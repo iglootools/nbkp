@@ -41,6 +41,7 @@ from nbkp.config import (
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     MountConfig,
     UdisksMountConfig,
@@ -169,6 +170,8 @@ def format_mount_summary(mount: MountConfig | None) -> str:
             return f"image:{PurePath(mount.image).name} veracrypt"
         case GocryptfsMountConfig():
             return f"folder:{PurePath(mount.encrypted_dir).name} gocryptfs"
+        case FscryptMountConfig():
+            return "folder fscrypt"
 
 
 def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
@@ -975,7 +978,7 @@ def format_validation_problem(
         case ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE:
             return (
                 f"volume '{ctx['volume']}': 'path' is required with this 'mount'"
-                " engine, for where the decrypted files are to show"
+                " engine, for where the decrypted files are"
             )
         case ConfigValidationErrorKind.RELATIVE_PATH:
             return f"path must be absolute (or start with ~), got {ctx['path']!r}"

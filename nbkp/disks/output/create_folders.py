@@ -2,17 +2,21 @@
 
 from pathlib import PurePosixPath
 
-from nbkp.config import GocryptfsMountConfig, Volume
+from nbkp.config import FscryptMountConfig, GocryptfsMountConfig, Volume
 from nbkp.disks.creation import Creation, CreationKind
+
+type FolderMount = GocryptfsMountConfig | FscryptMountConfig
+"""The engines that open an encrypted folder."""
 
 
 def folder_summary(
     creation: Creation,
     volume: Volume,
-    mount: GocryptfsMountConfig,
+    mount: FolderMount,
 ) -> str | None:
     """Return what is particular to an encrypted folder, ``None`` for the rest."""
-    folder = mount.encrypted_dir
+    path = volume.path or ""
+    folder = mount.encrypted_dir if isinstance(mount, GocryptfsMountConfig) else path
     match creation.kind:
         case CreationKind.READY:
             return f"would create the encrypted folder {folder}:"
@@ -22,10 +26,14 @@ def folder_summary(
                 f" {folder} over:"
             )
         case CreationKind.NOT_EMPTY:
+            held = (
+                f"{folder} holds files"
+                if folder == path
+                else f"{folder} or {path} holds files, and both have to be empty"
+            )
             return (
-                f"{folder} and {volume.path} have to be empty, or not there, and one"
-                " of them holds files. nbkp encrypts no file that is there already:"
-                " move them away, then into the volume once it is mounted"
+                f"{held}. Those that are there already cannot be encrypted: move them"
+                " away, then into the volume once it is mounted"
             )
         case CreationKind.NOT_ATTACHED:
             return (
@@ -36,8 +44,13 @@ def folder_summary(
             return None
 
 
-def folder_steps(volume: Volume) -> list[str]:
+def folder_steps(volume: Volume, mount: FolderMount) -> list[str]:
     """Return what the script does to create the folder of *volume*."""
+    if isinstance(mount, FscryptMountConfig):
+        return [
+            "turn on encryption in the filesystem around it, if it is not",
+            "have the filesystem encrypt what is put in it, with fscrypt",
+        ]
     return [
         "have gocryptfs encrypt what is put in it",
         f"create {volume.path}, where the files show decrypted",

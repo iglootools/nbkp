@@ -36,6 +36,7 @@ UDISKS_TOOLS = MountToolCapabilities(
 _NO_NEEDS = SshEndpointToolNeeds()
 MOUNT_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"udisks"}))
 DISK_IMAGE_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"disk-image"}))
+FSCRYPT_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"fscrypt"}))
 GOCRYPTFS_NEEDS = SshEndpointToolNeeds(mount_engines=frozenset({"gocryptfs"}))
 GOCRYPTFS_TOOLS = MountToolCapabilities(
     has_gocryptfs=True,

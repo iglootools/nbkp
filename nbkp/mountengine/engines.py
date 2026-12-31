@@ -7,6 +7,7 @@ from typing import Literal, Protocol, assert_never
 from nbkp.config import (
     ApfsMountConfig,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     MountConfig,
     MountEngineName,
@@ -21,6 +22,8 @@ from nbkp.mountengine.capabilities import MountToolCapabilities
 from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.diskimage.engine import disk_image_engine
 from nbkp.mountengine.engine import MountEngine
+from nbkp.mountengine.fscrypt.checks import probe_fscrypt_tools
+from nbkp.mountengine.fscrypt.engine import fscrypt_engine
 from nbkp.mountengine.gocryptfs.checks import probe_gocryptfs_tools
 from nbkp.mountengine.gocryptfs.engine import gocryptfs_engine
 from nbkp.mountengine.macos import probe_macos_tools
@@ -62,6 +65,8 @@ def engine_of(mount: MountConfig) -> MountEngine:
             return veracrypt_engine(mount)
         case GocryptfsMountConfig():
             return gocryptfs_engine(mount)
+        case FscryptMountConfig():
+            return fscrypt_engine(mount)
         case _:
             assert_never(mount)
 
@@ -98,6 +103,8 @@ def _probe_of(engine: MountEngineName) -> _ProbeToolsFn:
             return probe_veracrypt_tools
         case "gocryptfs":
             return probe_gocryptfs_tools
+        case "fscrypt":
+            return probe_fscrypt_tools
         case _:
             assert_never(engine)
 
@@ -148,5 +155,10 @@ def holds_volume(device: BlockDevice, mount: MountConfig) -> bool:
             return udisks_drive.holds_volume(device, mount)
         case ApfsMountConfig():
             return apfs_drive.holds_volume(device, mount)
-        case DiskImageMountConfig() | VeraCryptMountConfig() | GocryptfsMountConfig():
+        case (
+            DiskImageMountConfig()
+            | VeraCryptMountConfig()
+            | GocryptfsMountConfig()
+            | FscryptMountConfig()
+        ):
             return False

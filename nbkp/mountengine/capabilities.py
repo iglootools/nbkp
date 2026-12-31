@@ -36,6 +36,10 @@ class MountToolCapabilities(BaseModel):
     has_fusermount: bool | None = None
     """Whether a normal user can unmount what a FUSE program shows."""
 
+    has_fscrypt: bool | None = None
+    fscrypt_set_up: bool | None = None
+    """Whether fscrypt has its settings, without which it does nothing."""
+
     has_diskutil: bool | None = None
     macos_version: str | None = None
     """As ``sw_vers`` prints it."""

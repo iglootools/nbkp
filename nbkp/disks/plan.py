@@ -15,6 +15,7 @@ from nbkp.config import (
     Config,
     ContainerLocation,
     DiskImageMountConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     ImageLocation,
     MountConfig,
@@ -155,7 +156,7 @@ def _mount_actions(
                 PlanReasonKind.IMAGE_NOT_FOUND
                 if image_of(mount) is not None
                 else PlanReasonKind.FOLDER_NOT_FOUND
-                if isinstance(mount, GocryptfsMountConfig)
+                if isinstance(mount, GocryptfsMountConfig | FscryptMountConfig)
                 else PlanReasonKind.DEVICE_NOT_PRESENT,
             )
         case _ if caps.mount_failure_reason is MountFailureKind.IMAGE_LEFT_OPEN:

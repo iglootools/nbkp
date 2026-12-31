@@ -130,13 +130,9 @@ is_missing_image() {
         stop "$1: there is no folder $(dirname "$2"). If it is on a drive, mount it."
 }
 
-# Whether an encrypted folder is still to be created. Its volume, its path, then where
-# its files are to show.
-is_missing_folder() {
-    if [ -e "$2/${{ folder_config }}" ]; then
-        echo "$1: already there, left as it is."
-        return 1
-    fi
+# Stop unless an encrypted folder can be created. Its volume, its path, then where its
+# files are to show.
+check_folder() {
     [ -d "$(dirname "$2")" ] ||
         stop "$1: there is no folder $(dirname "$2"). If it is on a drive, mount it."
     for folder in "$2" "$3"; do
@@ -148,6 +144,60 @@ is_missing_folder() {
             stop "$1: $folder holds files already."
         fi
     done
+}
+
+# Whether a folder is still to be created for gocryptfs. As check_folder().
+is_missing_folder() {
+    if [ -e "$2/${{ folder_config }}" ]; then
+        echo "$1: already there, left as it is."
+        return 1
+    fi
+    check_folder "$1" "$2" "$3"
+}
+
+# The same for fscrypt. Its volume, then its path.
+is_missing_fscrypt_folder() {
+    if [ -d "$2" ] && fscrypt status "$2" >/dev/null 2>&1; then
+        echo "$1: already there, left as it is."
+        return 1
+    fi
+    check_folder "$1" "$2" "$2"
+    type=$(findmnt --noheadings --output FSTYPE --target "$(dirname "$2")")
+    [ "$type" = ${{ fscrypt_filesystem }} ] ||
+        stop "$1: it is to be on ${{ fscrypt_filesystem }}, and $(dirname "$2") is on $type."
+}
+
+# Its volume, its path, then the user of nbkp, who unlocks it. The last step encrypts it,
+# so there is nothing to undo when the script is stopped.
+create_fscrypt_folder() {
+    around=$(dirname "$2")
+    device=$(findmnt --noheadings --nofsroot --output SOURCE --target "$around")
+    filesystem=$(findmnt --noheadings --output TARGET --target "$around")
+    # Everybody has to read what these create.
+    (
+        umask 022
+        # This sets up the root filesystem too, for the users who can encrypt there.
+        if [ -e ${{ fscrypt_conf }} ]; then
+            :
+        elif [ "$filesystem" = / ]; then
+            fscrypt setup --quiet --all-users
+        else
+            fscrypt setup --quiet
+        fi
+        tune2fs -l "$device" | grep -q '^Filesystem features:.* encrypt' ||
+            tune2fs -O encrypt "$device" >/dev/null
+        [ -d "$filesystem/.fscrypt" ] || fscrypt setup "$filesystem" --quiet --all-users
+    )
+    runuser -u "$3" -- test -w "$filesystem/.fscrypt/protectors" ||
+        stop "$1: fscrypt is set up on $filesystem for root only, and $3 is to use it."
+    install -d -m 700 -o "$3" "$2"
+    # No other may have the same name, not even one that a stopped script left.
+    name="nbkp $1 $(cut -c1-8 /proc/sys/kernel/random/uuid)"
+    printf '%s\n' "$passphrase" | runuser -u "$3" -- \
+        fscrypt encrypt "$2" --quiet --source=custom_passphrase --name="$name"
+    runuser -u "$3" -- fscrypt lock "$2" --quiet
+    sync -f "$2"
+    echo "$1: created."
 }
 
 # Its volume, its path, where its files are to show, then the user of nbkp, who alone
@@ -419,8 +469,13 @@ create_${{ loop.index }}() {
 <% for folder in folders %>
 create_folder_${{ loop.index }}() {
     read_passphrase ${{ folder.name | quote }}
+<% if folder.tool == fscrypt %>
+    create_fscrypt_folder ${{ folder.name | quote }} ${{ folder.path | quote }} \
+        ${{ folder.owner | quote }}
+<% else %>
     create_folder ${{ folder.name | quote }} ${{ folder.encrypted_dir | quote }} \
         ${{ folder.path | quote }} ${{ folder.owner | quote }}
+<% endif %>
 }
 
 <% endfor %>
@@ -464,8 +519,13 @@ main() {
 <% endfor %>
 <% for folder in folders %>
     new_folder_${{ loop.index }}=
+<% if folder.tool == fscrypt %>
+    if is_missing_fscrypt_folder ${{ folder.name | quote }} \
+        ${{ folder.path | quote }}; then
+<% else %>
     if is_missing_folder ${{ folder.name | quote }} ${{ folder.encrypted_dir | quote }} \
         ${{ folder.path | quote }}; then
+<% endif %>
         new_folder_${{ loop.index }}=yes
     fi
 <% endfor %>

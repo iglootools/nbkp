@@ -6,6 +6,7 @@ from nbkp.config import (
     CredentialId,
     DiskImageMountConfig,
     DriveConfig,
+    FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
@@ -52,6 +53,7 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
 from nbkp.preflight.testkit.troubleshoot.ssh import (
     BTRFS_HOST_TOOLS,
     DISK_IMAGE_NEEDS,
+    FSCRYPT_NEEDS,
     GOCRYPTFS_NEEDS,
     GOCRYPTFS_TOOLS,
     MACOS_TOOLS,
@@ -959,5 +961,50 @@ GOCRYPTFS_MOUNT_FAILED = _unmounted_volume_scenario(
     _gocryptfs_folder("gocryptfs-mount-failed"),
     localhost_status(mount_tools=GOCRYPTFS_TOOLS, needs=GOCRYPTFS_NEEDS),
     _failed_mount_caps("/mnt/gocryptfs-mount-failed", MountFailureKind.MOUNT_FAILED),
+    VolumeErrorKind.MOUNT_FAILED,
+)
+
+
+def _fscrypt_folder(slug: str) -> LocalVolume:
+    return LocalVolume(
+        slug=slug,
+        path=f"/srv/{slug}",
+        mount=FscryptMountConfig(
+            passphrase_id="fscrypt",  # noqa: S106 -- an id, not a passphrase
+        ),
+    )
+
+
+FSCRYPT_MISSING = _unmounted_volume_scenario(
+    SyncSlug("fscrypt-missing"),
+    _fscrypt_folder("fscrypt-missing"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(has_fscrypt=False),
+        needs=FSCRYPT_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+# Installed, and never set up.
+FSCRYPT_NOT_SET_UP = _unmounted_volume_scenario(
+    SyncSlug("fscrypt-not-set-up"),
+    _fscrypt_folder("fscrypt-not-set-up"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(has_fscrypt=True, fscrypt_set_up=False),
+        needs=FSCRYPT_NEEDS,
+    ),
+    _mount_caps(MountCapabilities(), sentinel_exists=False),
+    VolumeErrorKind.SENTINEL_NOT_FOUND,
+)
+
+FSCRYPT_MOUNT_FAILED = _unmounted_volume_scenario(
+    SyncSlug("fscrypt-mount-failed"),
+    _fscrypt_folder("fscrypt-mount-failed"),
+    localhost_status(
+        mount_tools=MountToolCapabilities(has_fscrypt=True, fscrypt_set_up=True),
+        needs=FSCRYPT_NEEDS,
+    ),
+    _failed_mount_caps("/srv/fscrypt-mount-failed", MountFailureKind.MOUNT_FAILED),
     VolumeErrorKind.MOUNT_FAILED,
 )

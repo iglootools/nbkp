@@ -598,12 +598,13 @@ is particular to a system stays in the engine for it:
 | `disk-image` | a disk image, encrypted or not, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
 | `veracrypt` | a VeraCrypt volume in a file, on the Mac that runs nbkp | VeraCrypt, then `diskutil` and `hdiutil` |
 | `gocryptfs` | a folder of a Linux host that gocryptfs encrypts | gocryptfs, and `fusermount3` to close it |
+| `fscrypt` | a folder of a Linux host that its filesystem encrypts | fscrypt |
 
 None of them uses `sudo`. The user names the engine, rather than nbkp guessing
 it from the system: the engines do not take the same fields, and a config then
 reads the same on every computer. The paragraphs below up to
 **Credential providers** are about `udisks`.
-[Encrypted folders](#encrypted-folders) is about `gocryptfs`, and
+[Encrypted folders](#encrypted-folders) is about `gocryptfs` and `fscrypt`, and
 [Mounting on macOS](#mounting-on-macos) about the others.
 
 **Mount order** — The order of the volumes in the config means nothing. nbkp
@@ -1190,7 +1191,10 @@ differs comes before that:
 
 `mountengine/folders.py` opens and closes a folder, and an engine for a tool
 only gives it the commands. One command decrypts such a folder and shows its
-files at `path`, so it is never unlocked but not mounted.
+files at `path`, so it is never unlocked but not mounted. The exception is a
+folder of fscrypt that was locked in part.
+
+With gocryptfs:
 
 - **It is there when its `gocryptfs.conf` is,** and open when `findmnt` lists it
   as a source. The list has a `_` for each comma in its name, which would
@@ -1205,9 +1209,26 @@ files at `path`, so it is never unlocked but not mounted.
   neither root nor polkit. nbkp closes one whose drive was pulled out too: what
   shows its files outlives them.
 
-**Why not on macOS:** gocryptfs works with macFUSE only.
-[As for VeraCrypt](#veracrypt-on-macos), nbkp avoids it. With FUSE-T, gocryptfs
-fails to mount.
+With fscrypt:
+
+- **`fscrypt status` tells its state,** from the filesystem. A folder that is
+  not encrypted counts as one that is not there, so nothing is ever written to
+  it.
+- **It is unlocked and locked by the same user,** who needs no permission. The
+  kernel keeps the key for that user, until the folder is locked.
+- **It can be locked in part,** when a file in it is still open. The key is
+  gone, so nothing else can be read, and fscrypt reports an error. nbkp takes
+  the folder as unlocked then, and not mounted: a run unlocks it again, and
+  `disks umount` locks the rest.
+- **Every error has exit code 1,** so nbkp reads the message to tell a wrong
+  passphrase or an open file from the rest. fscrypt is not translated.
+- **The last step of the script encrypts the folder,** so one that was stopped
+  leaves an empty folder at most, and can run again. Each time, the key gets
+  another name, as fscrypt refuses one it has already.
+
+**Why not on macOS:** fscrypt is for Linux, and gocryptfs works with macFUSE
+only. [As for VeraCrypt](#veracrypt-on-macos), nbkp avoids it. With FUSE-T,
+gocryptfs fails to mount.
 
 #### Mounting on macOS
 
@@ -2709,6 +2730,15 @@ With `gocryptfs`:
 | `gocryptfs -q -- <encrypted-dir> <path>` | Open it (passphrase on stdin) |
 | `fusermount3 -u -- <path>`, or `fusermount` without FUSE 3 | Close it |
 
+With `fscrypt`:
+
+| Command | Purpose |
+|---|---|
+| `test -e /etc/fscrypt.conf` | Tell whether fscrypt is set up |
+| `test -d <path>`, `fscrypt status <path>` | Tell whether the folder is there, encrypted and unlocked |
+| `fscrypt unlock --quiet <path>` | Unlock it (passphrase on stdin) |
+| `fscrypt lock --quiet <path>` | Lock it |
+
 With `apfs`, `disk-image` and `veracrypt`, on macOS, each command runs through a
 small `sh` script that [stops it](#macos-never-asks-for-a-passphrase) when it
 takes too long:
@@ -2774,6 +2804,10 @@ disk images, and creates [encrypted folders](usage.md#encrypted-folders):
 | `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
 | `udevadm trigger --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
 | `runuser -u <user> -- gocryptfs -init -q -- <encrypted-dir>.nbkp-new` | Create an encrypted folder as the backup user, which takes its name once all of it is there (passphrase on stdin) |
+| `findmnt --noheadings --output <SOURCE, TARGET or FSTYPE> --target <directory>` | Find the filesystem that a folder for fscrypt is to be on |
+| `tune2fs -l <device>`, `tune2fs -O encrypt <device>` | Turn on encryption in an ext4 |
+| `fscrypt setup --quiet`, `fscrypt setup <filesystem> --quiet --all-users` | Write `/etc/fscrypt.conf`, and set up a filesystem for every user, unless that was done |
+| `runuser -u <user> -- fscrypt encrypt <path> --quiet --source=custom_passphrase --name=<name>`, `fscrypt lock <path> --quiet` | Have the filesystem encrypt a folder, as the backup user (passphrase on stdin), and lock it |
 
 On a Mac, it writes another script, which
 [creates images and APFS volumes](usage.md#create-images-and-volumes):
