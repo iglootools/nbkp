@@ -871,9 +871,16 @@ class _Drive:
         _run(*attach, str(self.image))
 
     def pull_out(self) -> None:
-        # What is open on the drive keeps it busy, so eject would refuse.
-        for disk in _attached_disks(self.image):
-            _run("hdiutil", "detach", "-force", disk)
+        # On a busy Mac, one attempt can leave the drive there.
+        for _ in range(20):
+            # What is open on the drive keeps it busy, so eject would refuse.
+            for disk in _attached_disks(self.image):
+                _run("hdiutil", "detach", "-force", disk)
+            if not self.path.is_mount() and not _attached_disks(self.image):
+                return
+            time.sleep(0.5)
+        message = f"{self.path} is still there after it was detached"
+        raise AssertionError(message)
 
 
 @pytest.fixture
