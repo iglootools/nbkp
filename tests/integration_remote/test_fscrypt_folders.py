@@ -40,6 +40,9 @@ from tests.integration_remote.encrypted_folders import (
 
 pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS)
 
+# fscrypt otherwise measures the host for seconds, to make each passphrase take 1 s.
+_CHEAP_SETUP = "fscrypt setup --quiet --time=1ms"
+
 
 def _on_image(
     endpoint: SshEndpoint,
@@ -90,6 +93,8 @@ def folder(
     image_prefix: str,
 ) -> Generator[EncryptedFolder]:
     """Return a folder that is still to be created, on an ext4 of its own."""
+    done = run_as_root(storage_endpoint, f"umask 022; {_CHEAP_SETUP} --force")
+    assert done.returncode == 0, done.stderr
     image = f"{image_prefix}{uuid.uuid4().hex}.img"
     yield from _on_image(storage_endpoint, image, "ext4", "40MiB")
 
@@ -124,6 +129,18 @@ def test_a_folder_is_created_used_and_locked(folder: EncryptedFolder) -> None:
     done = run_as_root(folder.endpoint, script)
     assert done.returncode == 0, done.stderr
     assert "already there" in done.stdout
+    assert folder.back_up().success
+
+
+def test_fscrypt_is_set_up_when_it_never_was(folder: EncryptedFolder) -> None:
+    script = folder.script()
+    setup = "            fscrypt setup --quiet\n"
+    assert script.count(setup) == 1
+    run_as_root(folder.endpoint, "rm /etc/fscrypt.conf")
+
+    code, said = folder.run(script.replace(setup, f"            {_CHEAP_SETUP}\n"))
+
+    assert code == 0, said
     assert folder.back_up().success
 
 
@@ -174,7 +191,6 @@ def test_a_filesystem_set_up_for_root_only_is_refused(folder: EncryptedFolder) -
     around = shlex.quote(folder.path.rpartition("/")[0])
     script = folder.script()
     set_up = (
-        "[ -e /etc/fscrypt.conf ] || fscrypt setup --quiet\n"
         f"device=$(findmnt --noheadings --output SOURCE --target {around})\n"
         f'tune2fs -O encrypt "$device" && fscrypt setup {around} --quiet'
     )
