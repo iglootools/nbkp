@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Check that everything `iglootools demo record` needs is installed, and say how to fix
+# Check that everything `iglootools repo demo record` needs is installed, and say how to fix
 # what is not. Every check runs, so one run lists every problem.
 #
 # The demo (demo/demo.sh) runs inside an asciinema session, which reports only that the

@@ -23,19 +23,19 @@ a command of `iglootools` or a shared workflow from
 
 | Workflow | Runs on | What it runs |
 |---|---|---|
-| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `iglootools repo preflight --quick` (every lint and the unit tests, after installing graphviz), then `iglootools repo test integration-fs`; job `test`: `iglootools repo test <suite>`, for each suite on `docker-systemd`, and for what only the `machine` [test runtime](test-runtimes.md) can run, split between [three jobs](test-runtimes.md#how-many-workers); job `build`: `iglootools python build`, which verifies the version of the wheel; job `preflight`: passes only when all the others have |
-| `test-weekly.yml` | weekly, Monday 06:00 UTC | job `test`: `iglootools repo test <suite>`, every test of each suite on each Linux [test runtime](test-runtimes.md), which [no merge waits on](guidelines/testing.md#what-runs-when) |
-| `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `iglootools repo test integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
+| `preflight.yml` | every pull request, pushes to `main`, every tag | job `preflight-quick`: `iglootools repo checks preflight --quick` (every lint and the unit tests, after installing graphviz), then `iglootools repo checks test integration-fs`; job `test`: `iglootools repo checks test <suite>`, for each suite on `docker-systemd`, and for what only the `machine` [test runtime](test-runtimes.md) can run, split between [three jobs](test-runtimes.md#how-many-workers); job `build`: `iglootools repo python build`, which verifies the version of the wheel; job `preflight`: passes only when all the others have |
+| `test-weekly.yml` | weekly, Monday 06:00 UTC | job `test`: `iglootools repo checks test <suite>`, every test of each suite on each Linux [test runtime](test-runtimes.md), which [no merge waits on](guidelines/testing.md#what-runs-when) |
+| `test-macos.yml` | weekly, Tuesday 06:00 UTC | job `test-integration-fs`: `iglootools repo checks test integration-fs`, the filesystem tests on macOS, which [no merge waits on](#the-macos-tests) |
 | `retry-scheduled-workflows.yml` | every 3 hours | the shared retry workflow, which runs the weekly `test-macos.yml` again if [it got no Mac](#the-macos-tests) |
-| `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `iglootools repo test --test-runtime wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
+| `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `iglootools repo checks test --test-runtime wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
 | `test-raspberry-pi-cloudinit.yml` | weekly, Thursday 06:00 UTC, and pull requests that change the setup of a host | job `raspberry-pi-cloudinit`: `tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh`, the first start of a Raspberry Pi with Ubuntu, which [no merge waits on](#the-first-start-of-a-raspberry-pi) |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
 | `release.yml` | by hand | the shared release workflow, which tags the next version from the conventional commits and creates the GitHub release |
-| `publish.yml` | `release.yml` completing, a pushed `v*` tag | job `pypi-publish`: `iglootools python build` on the release tag, then uploads the package to PyPI |
-| `publish-test.yml` | by hand | job `pypi-publish`: `iglootools python build` with a `.dev` version derived from the latest tag, then uploads the package to Test PyPI |
-| `demo.yml` | `release.yml` completing, a pushed `v*` tag | the shared demo workflow, which runs `iglootools demo record` on the release tag and keeps the cast as a workflow artifact |
+| `publish.yml` | `release.yml` completing, a pushed `v*` tag | job `pypi-publish`: `iglootools repo python build` on the release tag, then uploads the package to PyPI |
+| `publish-test.yml` | by hand | job `pypi-publish`: `iglootools repo python build` with a `.dev` version derived from the latest tag, then uploads the package to Test PyPI |
+| `demo.yml` | `release.yml` completing, a pushed `v*` tag | the shared demo workflow, which runs `iglootools repo demo record` on the release tag and keeps the cast as a workflow artifact |
 
 How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
 [Releasing and Publishing](releasing-and-publishing.md#release-process).
@@ -106,8 +106,8 @@ The settings every iglootools repository shares, explained in
 [repository.md](https://github.com/iglootools/common/blob/main/guidelines/project-setup/repository.md#apply-the-shared-github-settings-with-iglootools):
 
 ```text
-uv run --no-sync iglootools repo github-settings -n   # what differs
-uv run --no-sync iglootools repo github-settings      # set it
+uv run --no-sync iglootools repo github-settings apply -n   # what differs
+uv run --no-sync iglootools repo github-settings apply      # set it
 ```
 
 The project's own:
@@ -141,4 +141,4 @@ The project's own:
 
 - **Renovate reaches the repository** through the iglootools organization's
   account on [developer.mend.io](https://developer.mend.io/);
-  `iglootools repo github-settings -n` checks that its apps are installed.
+  `iglootools repo github-settings apply -n` checks that its apps are installed.

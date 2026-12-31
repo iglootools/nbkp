@@ -80,7 +80,7 @@ def test_every_test_runs_in_ci_each_week() -> None:
     assert "--weekly" in job["env"]["PYTEST_ADDOPTS"]
     assert "--not-on" not in job["env"]["PYTEST_ADDOPTS"]
     assert wsl2["jobs"]["test-wsl2"]["steps"][-1]["run"].endswith(
-        "iglootools repo test --test-runtime wsl2",
+        "iglootools repo checks test --test-runtime wsl2",
     )
     assert wsl2["env"]["PYTEST_ADDOPTS"] == "--weekly"
     assert "PYTEST_ADDOPTS" in wsl2["env"]["WSLENV"].split(":")

@@ -29,7 +29,7 @@ env:
 
 jobs:
   test:
-    # What to run to reproduce a failure: `iglootools repo test <suite> --test-runtime <runtime>`,
+    # What to run to reproduce a failure: `iglootools repo checks test <suite> --test-runtime <runtime>`,
     # with PYTEST_ADDOPTS='--weekly' in front, and the shard if it has one.
     name: ${{ matrix.suite }} (${{ matrix.runtime }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
@@ -71,5 +71,5 @@ jobs:
           path: /tmp/nbkp-test-images
           key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker_nosystemd/**', 'tests/_runtimes/shared/**') }}
       - run: mise deps install
-      - run: uv run --no-sync iglootools repo test "$SUITE" --test-runtime "$TEST_RUNTIME"
+      - run: uv run --no-sync iglootools repo checks test "$SUITE" --test-runtime "$TEST_RUNTIME"
       - run: uv cache prune --ci

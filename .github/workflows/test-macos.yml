@@ -69,4 +69,4 @@ jobs:
           EOF
           mise install
       - run: mise deps install
-      - run: mise exec -- uv run --no-sync iglootools repo test integration-fs
+      - run: mise exec -- uv run --no-sync iglootools repo checks test integration-fs

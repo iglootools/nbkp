@@ -7,13 +7,13 @@ Python, uv, Typer; mise installs the tools.
 
 ## Commands
 
-- `uv run --no-sync iglootools repo preflight --quick`: every lint and the unit
-  tests, before each commit.
-- `uv run --no-sync iglootools repo preflight`: every lint, and the tests of a
-  pull request that Docker can run, before review and after a change it might
-  break. CI runs the others weekly, and
+- `uv run --no-sync iglootools repo checks preflight --quick`: every lint and
+  the unit tests, before each commit.
+- `uv run --no-sync iglootools repo checks preflight`: every lint, and the tests
+  of a pull request that Docker can run, before review and after a change it
+  might break. CI runs the others weekly, and
   [some changes need them before review](docs/guidelines/testing.md#run-the-weekly-tests-on-a-branch-that-can-break-them).
-- `uv run --no-sync iglootools repo fmt` after editing any file.
+- `uv run --no-sync iglootools repo checks fmt` after editing any file.
 - `mise deps install` in a new clone or worktree, before any of them.
 - `uv run --no-sync iglootools --help` lists the shared commands for the jobs
   every iglootools project has, such as merging a pull request once green or
@@ -24,9 +24,9 @@ Python, uv, Typer; mise installs the tools.
   tool in the project's environment, and `mise exec -- <tool>` for one mise
   installs
   ([why](https://github.com/iglootools/common/blob/main/guidelines/project-setup/python-tooling.md#invoke-tools-through-uv-run---no-sync-tool-in-mise-tasks-not-bare)).
-- `uv run --no-sync iglootools repo gen` regenerates every generated file and
-  section: the CLI reference, the config tables, the Module Overview, the task
-  reference, the tables of contents and the iglootools tasks in mise.toml.
+- `uv run --no-sync iglootools repo checks gen` regenerates every generated file
+  and section: the CLI reference, the config tables, the Module Overview, the
+  task reference, the tables of contents and the iglootools tasks in mise.toml.
 
 ## Guidelines
 

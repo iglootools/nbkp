@@ -83,13 +83,13 @@ jobs:
         id: release
         env:
           REQUESTED: ${{ inputs.tag || github.event.client_payload.tag }}
-        run: uv run iglootools github-workflows checkout-release --tag "$REQUESTED"
+        run: uv run iglootools repo github-workflows checkout-release --tag "$REQUESTED"
       - name: Install the project's tools
         if: steps.release.outputs.skip != 'true'
         run: mise install --locked
       - run: mise deps install
         if: steps.release.outputs.skip != 'true'
-      - run: uv run --no-sync iglootools python build
+      - run: uv run --no-sync iglootools repo python build
         if: steps.release.outputs.skip != 'true'
       - name: Publish package distributions to PyPI
         if: steps.release.outputs.skip != 'true'

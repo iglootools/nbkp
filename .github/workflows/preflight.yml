@@ -36,7 +36,7 @@ env:
 
 jobs:
   # In parallel: `preflight-quick`, and the `test` job for each suite. Together they are what
-  # `iglootools repo preflight` runs, and what it cannot run on Docker. The `build` job runs
+  # `iglootools repo checks preflight` runs, and what it cannot run on Docker. The `build` job runs
   # beside them, and the `preflight` job at the end gathers them all under the one check name
   # the main ruleset requires.
   preflight-quick:
@@ -88,14 +88,14 @@ jobs:
         env:
           PYTEST_ADDOPTS: --time-budget 30
         run: |
-          uv run --no-sync iglootools repo preflight --quick
-          uv run --no-sync iglootools repo test integration-fs
+          uv run --no-sync iglootools repo checks preflight --quick
+          uv run --no-sync iglootools repo checks test integration-fs
       - if: github.job == 'test'
-        run: uv run --no-sync iglootools repo test "$SUITE" --test-runtime "$TEST_RUNTIME"
+        run: uv run --no-sync iglootools repo checks test "$SUITE" --test-runtime "$TEST_RUNTIME"
       - run: uv cache prune --ci
 
   test:
-    # What to run to reproduce a failure: `iglootools repo test <suite> --test-runtime <runtime>`.
+    # What to run to reproduce a failure: `iglootools repo checks test <suite> --test-runtime <runtime>`.
     # With PYTEST_ADDOPTS in front, as below, for one shard or for what Docker cannot run.
     name: ${{ matrix.suite }} (${{ matrix.runtime }}${{ matrix.shard && format(', {0}', matrix.shard) }})
     strategy:
@@ -168,7 +168,7 @@ jobs:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
       - run: mise deps install
-      - run: uv run --no-sync iglootools python build
+      - run: uv run --no-sync iglootools repo python build
       - run: uv cache prune --ci
 
   preflight:
