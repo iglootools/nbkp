@@ -99,9 +99,10 @@ def _close_veracrypt(image: Path) -> None:
     with suppress(subprocess.CalledProcessError):
         for listed in _veracrypt("--list").splitlines():
             if str(image) in listed:
-                device = next(p for p in listed.split() if p.startswith("/dev/"))
-                with suppress(subprocess.CalledProcessError):
-                    _run("diskutil", "unmount", device)
+                # It has none once its drive was pulled out.
+                for device in (p for p in listed.split() if p.startswith("/dev/")):
+                    with suppress(subprocess.CalledProcessError):
+                        _run("diskutil", "unmount", device)
         _veracrypt("--dismount", str(image))
 
 
