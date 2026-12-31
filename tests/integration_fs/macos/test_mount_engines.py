@@ -374,17 +374,30 @@ def test_an_image_that_should_be_encrypted_and_is_not(
     assert wrong == [DriveField.ENCRYPTION]
 
 
+def _attached_state(volume: ClosedVolume) -> tuple[bool | None, bool | None]:
+    """Return whether *volume* is attached and mounted, once macOS lists it."""
+    status = read_until(
+        volume.status,
+        # macOS can leave out an image that is attached, though not for long.
+        lambda status: status.attached is True,
+        attempts=5,
+        delay_s=0.5,
+        sleep=time.sleep,
+    )
+    return status.attached, status.mounted
+
+
 def test_an_unencrypted_image_found_attached_is_left_attached(
     plain_image: ClosedVolume,
 ) -> None:
     assert isinstance(plain_image.mount, DiskImageMountConfig)
     _run("diskutil", "image", "attach", "--noMount", plain_image.mount.image)
+    assert _attached_state(plain_image) == (True, False)
 
     with managed_mount(plain_image.config(), {}, _no_passphrase):
         assert plain_image.status().mounted is True
 
-    status = plain_image.status()
-    assert (status.attached, status.mounted) == (True, False)
+    assert _attached_state(plain_image) == (True, False)
 
 
 def test_mounts_and_unmounts_an_unencrypted_apfs_volume(tmp_path: Path) -> None:
