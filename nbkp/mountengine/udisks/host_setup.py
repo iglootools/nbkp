@@ -45,7 +45,7 @@ class SetupPart(StrEnum):
 ALL_PARTS = frozenset(SetupPart)
 
 # What preparing a drive takes. Their names are the same with apt and dnf.
-DRIVE_TOOLS = ("cryptsetup", "gdisk", "btrfs-progs", "exfatprogs")
+DRIVE_TOOLS = ("cryptsetup", "gdisk", "btrfs-progs", "xfsprogs", "exfatprogs")
 # What makes working on the host easier. nbkp uses none of them.
 CONSOLE_HELPERS = ("tmux", "htop", "ncdu")
 
