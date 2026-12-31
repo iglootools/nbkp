@@ -1,7 +1,7 @@
 [tools]
 python = "3.15.3"
-uv = "0.13.16"
-github-cli = "2.107.0"
+uv = "0.13.17"
+github-cli = "2.108.0"
 "aqua:asciinema/asciinema" = "3.2.1"
 "aqua:asciinema/agg" = "1.9.0"
 # demo-magic's simulated typing (demo-record). conda-forge is the only mise source with
@@ -16,14 +16,14 @@ rumdl = "0.4.2"
 # release, published by hand without provenance. Drop the exclusion once Renovate no longer
 # resolves to @yarnpkg/libzip@3.2.2; reviewed in iglootools/common's mise.toml. allow_builds lets
 # re2 build its native module, so the validator checks regexes with RE2, the engine Renovate runs.
-"npm:renovate" = { version = "45.39.1", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"], allow_builds = ["re2"] }
+"npm:renovate" = { version = "45.39.2", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"], allow_builds = ["re2"] }
 # The engine of rclone syncs, for its tests. The test container has the older one of its
 # distribution, so both are covered.
 rclone = "1.76.1"
 # The VMs of the machine test runtime and of `nbkp chaos --on vm`. Only on a Mac: a runner is
 # itself the machine, so CI would download it for nothing.
 lima = { version = "2.3.1", os = ["macos"] }
-node = "26.15.0"
+node = "26.15.1"
 
 [env]
 # Pin uv to mise's interpreter by absolute path (guidelines/project-setup/python-tooling.md in
