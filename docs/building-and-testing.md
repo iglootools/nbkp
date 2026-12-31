@@ -35,8 +35,8 @@ fail without writing, and `lint` runs every one of them.
 |---|---|
 | `mise run build` | Build the sdist and wheel into an emptied dist/ |
 | `mise run clean` | Delete build artifacts, caches and bytecode; with --computer, also VMs, images and other worktrees' caches |
-| `mise run clean-computer` | Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it) |
 | `mise run clidocs` | Regenerate the CLI reference |
+| `mise run computer-clean` | Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it) |
 | `mise run configdocs` | Regenerate the config reference tables in docs/config-reference.md |
 | `mise run demo` | Record the demo and upload to asciinema.org |
 | `mise run demo-record` | Record the demo to demo/demo.cast |
@@ -173,7 +173,7 @@ On the computer, it deletes:
 - **Untagged images and the containers of build steps are recognized by a
   label**, `io.github.iglootools.project=nbkp`, which each of our Dockerfiles
   sets first. Those built before the label existed are not found, unless you run
-  `mise run clean-computer --unlabeled`. It takes every untagged image that no
+  `mise run computer-clean --unlabeled`. It takes every untagged image that no
   container uses, and every stopped build container, so other projects' too, but
   nothing less than an hour old. Add `--dry-run` to look first.
 - **`.venv` stays**: `mise run reinstall` recreates it. So do merged branches
@@ -190,7 +190,7 @@ needs. The ones every iglootools project shares are in `iglootools`.
 | `iglootools-nbkp docs config-reference` | regenerates the tables and notes of [the configuration reference](config-reference.md) | `configdocs` |
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | `start-test-machines` |
-| `iglootools-nbkp computer clean` | deletes [what development left on this computer](#clean-up-after-development) | `clean-computer` |
+| `iglootools-nbkp computer clean` | deletes [what development left on this computer](#clean-up-after-development) | `computer-clean` |
 
 `[tool.iglootools.commands]` in `pyproject.toml` has
 `iglootools repo checks gen` run the first two, `iglootools repo checks lint`

@@ -62,7 +62,7 @@ run = "uv run --no-sync iglootools repo python build"
 description = "Delete build artifacts, caches and bytecode; with --computer, also VMs, images and other worktrees' caches"
 run = "uv run --no-sync iglootools repo project clean"
 
-[tasks.clean-computer]
+[tasks.computer-clean]
 description = "Delete what development left on this computer: VMs, Docker images, downloads (clean --computer runs it)"
 run = "uv run --no-sync iglootools-nbkp computer clean"
 
