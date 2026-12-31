@@ -1429,6 +1429,8 @@ nbkp disks create-script --copy       # copies it to each host, and prints how t
 nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
 ```
 
+It creates [disk images](#disk-images) too.
+
 [`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to
 create. By hand, it takes the `disk` and the `filesystem` under `drive`, and a
 UUID that you choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the
@@ -1654,36 +1656,10 @@ UUID=8a3b2c1d-1111-2222-3333-444455556666  /mnt/usb-plain  ext4  noauto,nofail  
 
 A volume can also be in a file that holds a filesystem, encrypted or not. Give
 its path as `image`, and nbkp attaches it before the run and detaches it
-afterwards. This example creates an encrypted one for `testuser`, the user nbkp
-runs as on the host:
+afterwards. This example creates an encrypted one:
 
-1. **Create the image,** as that user, who must be able to write to it:
-
-   ```bash
-   truncate -s 100G /srv/images/docs.img
-   /usr/sbin/cryptsetup luksFormat /srv/images/docs.img
-   ```
-
-   `truncate` reserves no space: the image grows as it fills up. If the disk
-   that holds it is then full, writing to the volume fails. Use
-   `fallocate -l 100G` instead to reserve all of it now.
-
-2. **Put a filesystem in it,** which takes root once:
-
-   ```bash
-   sudo cryptsetup open /srv/images/docs.img docs-setup
-   sudo mkfs.ext4 -L docs -E root_owner=$(id -u):$(id -g) /dev/mapper/docs-setup
-   sudo cryptsetup close docs-setup
-   ```
-
-3. **Read the UUID** of what the image holds:
-
-   ```bash
-   /usr/sbin/blkid /srv/images/docs.img
-   # /srv/images/docs.img: UUID="a1862f30-605e-4e91-b252-64ea7076eb86" TYPE="crypto_LUKS"
-   ```
-
-4. **Add the volume:**
+1. **Describe the image** in `disks.yaml`. Choose its UUID, with
+   `uuidgen | tr A-Z a-z`:
 
    ```yaml
    volumes:
@@ -1697,13 +1673,25 @@ runs as on the host:
          encryption:
            type: luks
            passphrase-id: docs
+         drive:
+           size: 100GiB
+           filesystem: ext4
+           filesystem-label: docs
    ```
 
-5. **Install the polkit rule again,** as in [Prerequisites](#prerequisites). The
+2. **Create it** with the script of [`disks create-script`](#create-the-drives),
+   which asks for the passphrase:
+
+   ```bash
+   nbkp disks create-script --volume docs --copy
+   ssh -t testuser@raspberry-pi4 'sudo sh nbkp-create-drives.sh'
+   ```
+
+3. **Install the polkit rule again,** as in [Prerequisites](#prerequisites). The
    rule for a host without an image does not allow attaching one.
 
-6. **Mount it and create its sentinel.** udisks names the directory after the
-   label given to `mkfs.ext4`:
+4. **Mount it and create its sentinel.** udisks names the directory after the
+   `filesystem-label`:
 
    ```bash
    nbkp disks mount --volume docs
@@ -1711,8 +1699,30 @@ runs as on the host:
    nbkp disks umount --volume docs
    ```
 
-For an image that is not encrypted, run `mkfs.ext4` on the file itself, without
-`sudo`, and leave out `encryption`.
+What changes from one kind of image to another:
+
+| Kind | Under `mount` |
+|---|---|
+| encrypted with LUKS | as above |
+| encrypted with VeraCrypt | `encryption` with `type: veracrypt`, and no `device-uuid` |
+| not encrypted | no `encryption`. The filesystem is btrfs, ext4 or xfs |
+| [several partitions](#several-partitions) | one volume for each, with the same `image` |
+| [LVM](#logical-volumes-lvm), encrypted or not | one volume for each logical volume, with the same `image` |
+| [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume) | one volume for each, with the same `image` |
+
+What to know about the script:
+
+- **Each volume needs a `size`.** An image has no size of its own to take the
+  rest of. The file is slightly larger than its volumes when it holds several.
+- **It reserves no space:** the image grows as it fills up. If the disk that
+  holds it is then full, writing to the volume fails. To reserve all of it now,
+  run `fallocate -l <size of the file> <image>` once it is created.
+- **The image belongs to the user nbkp runs as** on the host, who has to be able
+  to write to it.
+- **It never replaces a file.** To start again, delete the image yourself.
+- **The folder has to exist,** and the drive it is on has to be mounted.
+
+What to know about images:
 
 - **`image` is an absolute path** on the host of the volume. `~` is refused.
 - **Never attach a copy at the same time.** A copy has the same UUID, so nothing
@@ -1927,12 +1937,10 @@ What to know:
 ### VeraCrypt volumes on Linux
 
 udisks also unlocks [VeraCrypt volumes](#veracrypt-volumes), in a file or on a
-partition of a drive. VeraCrypt itself does not have to be on the host.
+partition of a drive. VeraCrypt itself does not have to be on the host, except
+to create one.
 
-1. **Create the volume with VeraCrypt,** if you have none yet. Choose SHA-512,
-   its default, as the hash algorithm.
-
-2. **Add it to the config.** A volume in a file is named by its path:
+1. **Add the volume to the config.** A volume in a file is named by its path:
 
    ```yaml
    volumes:
@@ -1957,6 +1965,13 @@ partition of a drive. VeraCrypt itself does not have to be on the host.
    ```
 
    For a partition [in a disk image](#several-partitions), give both.
+
+2. **Create it,** if you have none yet. Under `drive`, say what it is to be,
+   such as `filesystem: ext4`, with `size: 100GiB` for a file, or the `disk` for
+   a drive, whose `partition-uuid` you then choose. The script of
+   [`disks create-script`](#create-the-drives) makes both, and needs
+   [VeraCrypt](https://veracrypt.io) on the host. When you create one with
+   VeraCrypt itself, choose SHA-512, its default, as the hash algorithm.
 
 3. **Store the password** under its `passphrase-id`: `keyring set nbkp photos`.
 

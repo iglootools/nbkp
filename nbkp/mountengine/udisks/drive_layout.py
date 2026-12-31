@@ -1,6 +1,8 @@
 """
 What a disk is to hold, put together from all the volumes that the config has on it.
 
+A disk image is one too, though it needs no partition when all of it is one volume.
+
 A disk has partitions. One holds a filesystem, or is encrypted, and then holds one, LVM
 volumes, or partitions of its own. Each filesystem is a volume of the config.
 """
@@ -25,16 +27,19 @@ from nbkp.mountengine.udisks.device import (
 
 
 class CreationProblemKind(StrEnum):
-    """Why the config is not enough to create a drive."""
+    """Why the config is not enough to create a drive or a disk image."""
 
     NO_DISK = auto()
+    NO_SIZE = auto()
+    """It is in a disk image, which has no size of its own to take the rest of."""
     NO_FILESYSTEM = auto()
     UNSUPPORTED_FILESYSTEM = auto()
     NO_UUID = auto()
     NEEDS_PARTITION_UUID = auto()
     """Its filesystem has no full UUID, and no encryption gives it one."""
     NEEDS_FILESYSTEM_UUID = auto()
-    """It is a partition in an encrypted volume, and its filesystem has no full UUID."""
+    """It is in an image, or a partition in an encrypted volume, and its filesystem has
+    no full UUID."""
     PARTITION_UUID_OF_MBR = auto()
     """The partition has a UUID as on an MBR disk, and nbkp creates a GPT."""
     LABEL_TOO_LONG = auto()
@@ -139,9 +144,13 @@ class PartitionLayout:
         return None if self.is_shared else self.drive.size_mib
 
 
+# For the partition tables, the header of LUKS, and what LVM keeps for itself.
+_IMAGE_OVERHEAD_MIB = 64
+
+
 @dataclass(frozen=True)
 class DiskLayout:
-    """All that a disk is to hold."""
+    """All that a disk, or a disk image, is to hold."""
 
     partitions: tuple[PartitionLayout, ...]
     """The one without a size is last."""
@@ -152,9 +161,38 @@ class DiskLayout:
         return self.partitions[0].drive.disk or ""
 
     @property
+    def image(self) -> str | None:
+        """Return the path of the disk image, ``None`` for a disk."""
+        return self.partitions[0].volumes[0].mount.image
+
+    @property
+    def is_partitioned(self) -> bool:
+        """Return whether it has partitions, as every disk that nbkp creates."""
+        return (
+            self.image is None
+            or len(self.partitions) > 1
+            or any(
+                p.drive.partition_label is not None
+                or p.volumes[0].mount.partition_uuid is not None
+                for p in self.partitions
+            )
+        )
+
+    @property
+    def image_size_mib(self) -> int:  # noqa: DC08 -- read by the template
+        """Return how large a disk image has to be for all its volumes to fit."""
+        sizes = sum(volume.drive.size_mib or 0 for volume in self.volumes)
+        is_one_volume = not self.is_partitioned and not self.partitions[0].is_shared
+        return sizes if is_one_volume else sizes + _IMAGE_OVERHEAD_MIB
+
+    @property
     def volumes(self) -> tuple[NewVolume, ...]:
         """Return all the volumes on it."""
         return tuple(v for partition in self.partitions for v in partition.volumes)
+
+
+NO_DEVICE = PartitionDevice("")
+"""That of a VeraCrypt volume, or of LVM, which is all that a disk image holds."""
 
 
 def device_of(mount: UdisksMountConfig) -> VolumeDevice:
@@ -162,7 +200,9 @@ def device_of(mount: UdisksMountConfig) -> VolumeDevice:
     return (
         UuidDevice(mount.device_uuid.lower())
         if mount.device_uuid is not None
-        else PartitionDevice(mount.partition_uuid or "")
+        else PartitionDevice(mount.partition_uuid)
+        if mount.partition_uuid is not None
+        else NO_DEVICE
     )
 
 
@@ -179,6 +219,12 @@ def lay_out(volumes: Sequence[NewVolume]) -> DiskLayout | CreationProblem:
         PartitionLayout(tuple(sorted(there, key=lambda v: v.drive.size_mib is None)))
         for there in by_partition.values()
     ]
+    if len(partitions) > 1 and any(p.device.path == NO_DEVICE.path for p in partitions):
+        # On its own, it is found by the image. Next to others, by its partition.
+        return CreationProblem(
+            CreationProblemKind.NEEDS_PARTITION_UUID,
+            "a VeraCrypt volume or LVM",
+        )
     for partition in partitions:
         if len({_partition_of(volume) for volume in partition.volumes}) > 1:
             return CreationProblem(
@@ -215,7 +261,7 @@ def creation_problem(mount: UdisksMountConfig) -> CreationProblem | None:
     drive = mount.drive or DriveConfig()
     format_ = FORMATS.get(drive.filesystem or "")
     match drive:
-        case DriveConfig(disk=None):
+        case DriveConfig(disk=None) if mount.image is None:
             return CreationProblem(CreationProblemKind.NO_DISK)
         case DriveConfig(filesystem=None):
             return CreationProblem(CreationProblemKind.NO_FILESYSTEM)
@@ -224,8 +270,21 @@ def creation_problem(mount: UdisksMountConfig) -> CreationProblem | None:
                 CreationProblemKind.UNSUPPORTED_FILESYSTEM,
                 drive.filesystem,
             )
+        case DriveConfig(size=None) if mount.image is not None:
+            return CreationProblem(CreationProblemKind.NO_SIZE)
         case _ if (
-            mount.encryption is None
+            mount.image is not None
+            and mount.encryption is None
+            and mount.logical_volume is None
+            and format_.uuid is None
+        ):
+            return CreationProblem(
+                CreationProblemKind.NEEDS_FILESYSTEM_UUID,
+                drive.filesystem,
+            )
+        case _ if (
+            mount.image is None
+            and mount.encryption is None
             and format_.uuid is None
             and mount.partition_uuid is None
         ):

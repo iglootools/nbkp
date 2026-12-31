@@ -257,7 +257,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `encryption-label` | string | `null` | Label of the LUKS container. For LUKS volumes only. |
 | `filesystem` | string | `null` | Type of the filesystem, as ``lsblk`` names it: ``btrfs``, ``ext4``, ``xfs``, ``exfat``. |
 | `filesystem-label` | string | `null` | Label of the filesystem. |
-| `size` | string | `null` | Size of what holds this volume alone, such as ``500GiB``: its partition, its logical volume, or its partition in the encrypted volume. ``nbkp disks create-script`` gives it the rest of the disk without one, so of the volumes that share a disk, only one can leave it out. |
+| `size` | string | `null` | Size of what holds this volume alone, such as ``500GiB``: its partition, its logical volume, or its partition in the encrypted volume. ``nbkp disks create-script`` gives it the rest of the disk without one, so of the volumes that share a disk, only one can leave it out. To create a disk image, each of its volumes needs one. |
 
 #### `mount` with `engine: apfs`
 

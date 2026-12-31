@@ -1,21 +1,27 @@
-"""Which drives of the config are still to be created, and the scripts that do it."""
+"""Which drives and images of the config are to be created, and the scripts for it."""
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from enum import StrEnum, auto
 from functools import partial
+from pathlib import PurePosixPath
 
 from nbkp.config import Config, SshEndpointSlug, UdisksMountConfig, Volume, VolumeSlug
 from nbkp.disks.probing import (
     ProbeProblem,
     by_host,
     host_of,
-    linux_drives,
+    linux_volumes,
     probe_drive,
 )
 from nbkp.mountengine.comparison import BlockDevice
+from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.drive import DiskState, read_disk
-from nbkp.mountengine.udisks.drive_create import NewDrive, generate_create_script
+from nbkp.mountengine.udisks.drive_create import (
+    NEW_IMAGE_SUFFIX,
+    NewDrive,
+    generate_create_script,
+)
 from nbkp.mountengine.udisks.drive_layout import (
     CreationProblem,
     CreationProblemKind,
@@ -47,6 +53,7 @@ class CreationKind(StrEnum):
     INCOMPLETE = auto()
     """The config does not say all it takes."""
     NOT_ATTACHED = auto()
+    """There is no such disk, or no folder to put the disk image in."""
     NOT_READ = auto()
 
 
@@ -81,12 +88,12 @@ def plan_creation(
     *,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[Creation]:
-    """Return what can be created of the drives, changing nothing."""
-    chosen = linux_drives(config, resolved, names)
+    """Return what can be created of the drives and images, changing nothing."""
+    chosen = linux_volumes(config, resolved, names)
     slugs = {volume.slug for volume, _ in chosen}
     return [
         creation
-        for disk in _by_disk(linux_drives(config, resolved), resolved)
+        for disk in _by_disk(linux_volumes(config, resolved), resolved)
         if any(volume.slug in slugs for volume, _ in disk)
         for creation in _plan_disk(disk, slugs, resolved, destroy_data, run=run)
         if creation.volume_slug in slugs
@@ -109,7 +116,7 @@ def creation_scripts(
                 destroy_data=kinds[disk[0][0].slug] is CreationKind.HOLDS_DATA,
             ),
         )
-        for disk in _by_disk(linux_drives(config, resolved, list(kinds)), resolved)
+        for disk in _by_disk(linux_volumes(config, resolved, list(kinds)), resolved)
         if isinstance(layout := _lay_out(disk, resolved, local_user), DiskLayout)
     ]
     return {
@@ -122,10 +129,15 @@ def _by_disk(
     drives: Sequence[_Drive],
     resolved: ResolvedEndpoints,
 ) -> list[list[_Drive]]:
-    """Group the volumes that the config says are on the same disk of the same host."""
+    """
+    Group the volumes that the config says are on the same disk of the same host.
+
+    Or in the same disk image.
+    """
     disks = dict[tuple[str, str], list[_Drive]]()
     for volume, mount in drives:
-        disk = mount.drive.disk if mount.drive is not None else None
+        drive_disk = mount.drive.disk if mount.drive is not None else None
+        disk = mount.image if mount.image is not None else drive_disk
         # Without its disk, a volume shares none that is known. No link has its slug.
         key = (host_of(volume, resolved), disk if disk is not None else volume.slug)
         disks.setdefault(key, []).append((volume, mount))
@@ -161,7 +173,12 @@ def _plan_disk(
     """Return what can be created of the volumes of one disk, all or none of them."""
     slugs = [volume.slug for volume, _ in disk]
     states = [
-        probe_drive(volume, partial(read_disk, volume, mount, resolved, run=run))
+        probe_drive(
+            volume,
+            partial(read_disk, volume, mount, resolved, run=run)
+            if mount.image is None
+            else partial(_read_image, volume, mount.image, resolved, run=run),
+        )
         for volume, mount in disk
     ]
     problems = [creation_problem(mount) for _, mount in disk]
@@ -171,6 +188,8 @@ def _plan_disk(
         if isinstance(state, DiskState) and state.exists and not state.unfinished
     ]
     together = _layout_problem(disk, problems, resolved)
+    # The script never replaces an image.
+    may_erase = disk[0][1].image is None and set(slugs) <= set(destroy_data)
 
     def plan(
         slug: VolumeSlug,
@@ -203,7 +222,7 @@ def _plan_disk(
             case _:
                 return Creation(
                     slug,
-                    _kind_of(state, may_erase=set(slugs) <= set(destroy_data)),
+                    _kind_of(state, may_erase=may_erase),
                     contents=state.contents,
                     others=tuple(s for s in slugs if s != slug),
                 )
@@ -212,6 +231,35 @@ def _plan_disk(
         plan(slug, state, problem)
         for slug, state, problem in zip(slugs, states, problems, strict=True)
     ]
+
+
+def _read_image(
+    volume: Volume,
+    image: str,
+    resolved: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner,
+) -> DiskState:
+    """
+    Return the state of a disk image, as if its folder were the disk it is on.
+
+    Raises :class:`DeviceProbeError` when a probe fails.
+    """
+
+    def test(option: str, path: str) -> bool:
+        result = run(["test", option, path], volume, resolved, idempotent=True)
+        # It exits with 1 for what is not there, and ssh with 255 without a connection.
+        if result.returncode not in {0, 1}:
+            command = "test"
+            raise DeviceProbeError(command, result.returncode, result.stderr)
+        return result.returncode == 0
+
+    exists = test("-e", image)
+    return DiskState(
+        exists=exists,
+        attached=exists or test("-d", str(PurePosixPath(image).parent)),
+        unfinished=not exists and test("-e", f"{image}{NEW_IMAGE_SUFFIX}"),
+    )
 
 
 def _kind_of(state: DiskState, *, may_erase: bool) -> CreationKind:

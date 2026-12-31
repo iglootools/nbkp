@@ -197,7 +197,8 @@ class DriveConfig(ConfigModel):
             "Size of what holds this volume alone, such as ``500GiB``: its partition,"
             " its logical volume, or its partition in the encrypted volume."
             " ``nbkp disks create-script`` gives it the rest of the disk without one,"
-            " so of the volumes that share a disk, only one can leave it out."
+            " so of the volumes that share a disk, only one can leave it out. To create"
+            " a disk image, each of its volumes needs one."
         ),
     )
 
