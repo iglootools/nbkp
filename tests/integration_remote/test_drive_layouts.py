@@ -166,7 +166,7 @@ def _use(endpoint: SshEndpoint, config: Config) -> None:
 
 
 def _assert_all_is_closed(endpoint: SshEndpoint, disk: str) -> None:
-    left = ssh_exec(endpoint, f"udevadm settle; lsblk -nro TYPE $(readlink -f {disk})")
+    left = ssh_exec(endpoint, f"lsblk -nro TYPE $(readlink -f {disk})")
     assert set(left.stdout.split()) <= {"loop", "part"}, left.stdout
 
 

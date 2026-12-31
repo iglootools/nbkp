@@ -4,7 +4,6 @@ Integration tests: the disk images that ``disks create-script`` makes.
 Each of its volumes is mounted, written to and checked, and nothing is left open.
 """
 
-import shlex
 import uuid
 from collections.abc import Generator
 from pathlib import Path
@@ -20,7 +19,7 @@ from nbkp.mountengine.udisks.drive_create import NEW_IMAGE_SUFFIX
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root
 from tests._runtimes import Capability
-from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures import ssh_run
 from tests._storage_fixtures.drives import assert_all_match
 from tests._storage_fixtures.layouts import (
     LUKS,
@@ -167,25 +166,10 @@ def _use(endpoint: SshEndpoint, config: Config) -> None:
 
 
 def _assert_is_detached(endpoint: SshEndpoint, image: str) -> None:
-    """
-    Fail when a loop device keeps the image, under either of its names.
-
-    The kernel only lets go of it once nobody reads the device, and the udev of any
-    container can still do so for a moment. One that is left attached stays so.
-    """
-    files = ssh_exec(
-        endpoint,
-        f"""
-        attached() {{ /usr/sbin/losetup --noheadings -O BACK-FILE; }}
-        for _ in $(seq 40); do
-            udevadm settle
-            attached | grep -qF {shlex.quote(image)} || break
-            sleep 0.25
-        done
-        attached
-        """,
-    )
-    assert image not in files.stdout
+    """Fail when a loop device keeps the image, under either of its names."""
+    # Without waiting: the script and nbkp do that before they say that they are done.
+    listed = ["/usr/sbin/losetup", "--noheadings", "-O", "BACK-FILE"]
+    assert image not in ssh_run(endpoint, listed).stdout
 
 
 @pytest.mark.parametrize("mounts", _LAYOUTS)

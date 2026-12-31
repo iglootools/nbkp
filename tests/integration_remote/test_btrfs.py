@@ -6,8 +6,7 @@ sync-flow tests (rsync into staging → snapshot → verify).
 """
 
 import sys
-import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -306,9 +305,6 @@ class TestBtrfsSnapshots:
         first_snapshot = Snapshot.from_path(first_snap_path)
         update_latest_symlink(sync, config, first_snapshot, resolved_endpoints=resolved)
 
-        # Small delay to ensure distinct timestamp
-        time.sleep(0.1)
-
         # Second sync should use link-dest from first snapshot
         latest_snap = list_snapshots(sync, config, resolved)[-1]
 
@@ -397,18 +393,19 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
     ) -> list[str]:
         """Create multiple snapshots with latest symlink updates."""
         paths: list[str] = []
-        for _ in range(count):
+        started = datetime.now(UTC)
+        for n in range(count):
             path = create_snapshot(
                 sync,
                 config,
-                now=datetime.now(UTC),
+                # Snapshots are named after it.
+                now=started + timedelta(seconds=n),
                 platform=sys.platform,
                 resolved_endpoints=resolved,
             )
             snapshot = Snapshot.from_path(path)
             update_latest_symlink(sync, config, snapshot, resolved_endpoints=resolved)
             paths.append(path)
-            time.sleep(0.1)  # distinct timestamps
         return paths
 
     def test_prune_deletes_oldest_snapshots(

@@ -35,6 +35,7 @@ from nbkp.mountengine.udisks.commands import UDISKS, UDISKS_PATH, object_name
 from nbkp.remote.resolution import resolve_all_endpoints
 from tests._runtimes import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
+from tests._storage_fixtures.by_hand import unlock_image
 from tests._storage_fixtures.drives import assert_all_match
 from tests._storage_fixtures.layouts import (
     LUKS,
@@ -248,22 +249,7 @@ def test_unmounting_one_leaves_the_other(storage_endpoint: SshEndpoint) -> None:
 
 def test_a_container_found_unlocked_stays_so(storage_endpoint: SshEndpoint) -> None:
     config = _config(storage_endpoint)
-    ssh_run(
-        storage_endpoint,
-        [
-            "udisksctl",
-            "loop-setup",
-            "--file",
-            str(_LUKS.image(storage_endpoint)),
-            "--no-user-interaction",
-        ],
-    )
-    ssh_exec(
-        storage_endpoint,
-        f"udevadm settle && printf '{PASSPHRASE}' | udisksctl unlock"
-        f" -b /dev/disk/by-uuid/{_LUKS.device_uuid} --key-file /dev/stdin"
-        " --no-user-interaction",
-    )
+    unlock_image(config, PASSPHRASE)
 
     ends = _back_up(storage_endpoint, config)
 
