@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from nbkp.config import (
+    ApfsMountConfig,
     Config,
     ConfigValidationErrorKind,
     CredentialProvider,
@@ -225,6 +226,17 @@ class TestDiskImageMountConfig:
         }
 
 
+class TestApfsMountConfig:
+    def test_a_uuid_can_be_left_out_of_one_to_create(self) -> None:
+        assert not ApfsMountConfig.model_validate({"drive": {}}).is_set_up
+        assert ApfsMountConfig(volume_uuid=_UUID).is_set_up
+        with pytest.raises(ValidationError) as excinfo:
+            ApfsMountConfig()
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.APFS_VOLUME_UUID_REQUIRED,
+        }
+
+
 class TestVeraCryptMountConfig:
     def test_expands_the_home_directory(self) -> None:
         mount = VeraCryptMountConfig(image="~/photos.hc", passphrase_id="photos")
@@ -438,7 +450,10 @@ class TestSameImage:
 
     _OTHER_UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b7"
 
-    def _config(self, *mounts: UdisksMountConfig | VeraCryptMountConfig) -> Config:
+    def _config(
+        self,
+        *mounts: UdisksMountConfig | VeraCryptMountConfig | DiskImageMountConfig,
+    ) -> Config:
         return Config(
             volumes={
                 f"vol-{n}": LocalVolume(slug=f"vol-{n}", mount=mount)
@@ -495,6 +510,20 @@ class TestSameImage:
         for other in (one.upper(), None):
             with pytest.raises(ValidationError) as excinfo:
                 self._config(volume(one), volume(other))
+            assert _error_types(excinfo.value) == {
+                ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+            }
+
+    def test_volumes_still_to_be_created_share_an_image(self) -> None:
+        def volume(**fields: object) -> DiskImageMountConfig:
+            return DiskImageMountConfig.model_validate({"image": "/a.dmg", **fields})
+
+        new, known = {"drive": {}}, {"volume_uuid": _UUID}
+        assert len(self._config(volume(**new), volume(**new)).volumes) == 2
+        # Nothing says which volume of the image each is, once one of them is there.
+        for other in (volume(**new, **known), volume(**known), volume()):
+            with pytest.raises(ValidationError) as excinfo:
+                self._config(volume(**new), other)
             assert _error_types(excinfo.value) == {
                 ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
             }

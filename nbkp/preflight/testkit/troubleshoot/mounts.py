@@ -8,6 +8,7 @@ from nbkp.config import (
     DriveConfig,
     LocalVolume,
     LuksEncryptionConfig,
+    NewVolumeConfig,
     SnapshotsConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -767,6 +768,24 @@ IMAGE_VOLUME_UNLOCK_FAILED = _unmounted_volume_scenario(
         sentinel_exists=False,
     ),
     VolumeErrorKind.UNLOCK_FAILED,
+)
+
+# Described for `disks create-script`, which has not created it yet.
+APFS_NOT_SET_UP = _unmounted_volume_scenario(
+    SyncSlug("apfs-not-set-up"),
+    LocalVolume(
+        slug="apfs-not-set-up",
+        mount=ApfsMountConfig(drive=NewVolumeConfig()),
+    ),
+    _LOCALHOST_MACOS_SSH,
+    _mount_caps(
+        MountCapabilities(
+            device_present=False,
+            mount_failure_reason=MountFailureKind.DRIVE_NOT_SET_UP,
+        ),
+        sentinel_exists=False,
+    ),
+    VolumeErrorKind.DRIVE_NOT_SET_UP,
 )
 
 # Encrypted, although its config names no passphrase.

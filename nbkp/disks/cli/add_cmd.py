@@ -77,20 +77,22 @@ def add_cmd(
             "--new",
             help=(
                 "Describe the drive that `disks create-script` is to make of the disk,"
-                " and not what the disk holds. A blank one is always new. Only for a"
-                " Linux host"
+                " and not what the disk holds. A blank one is always new"
             ),
         ),
     ] = False,
     filesystem: Annotated[
         Filesystem,
-        typer.Option("--filesystem", help="For a new drive"),
+        typer.Option(
+            "--filesystem",
+            help="For a new drive of a Linux host. A Mac makes it APFS",
+        ),
     ] = "btrfs",
     encryption: Annotated[
         bool,
         typer.Option(
             "--encryption/--no-encryption",
-            help="Whether a new drive is encrypted, with LUKS",
+            help="Whether a new drive is encrypted: with LUKS, or by APFS on a Mac",
         ),
     ] = True,
     write: Annotated[

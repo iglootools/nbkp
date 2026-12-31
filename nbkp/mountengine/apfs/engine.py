@@ -10,13 +10,14 @@ from nbkp.mountengine.macos import (
     MacosEngine,
     RunFn,
     TargetState,
+    VolumeProblem,
     compare_encryption,
     is_encrypted,
     lock_apfs_step,
     read_plist,
     unlock_apfs_step,
 )
-from nbkp.mountengine.results import LifecycleFailure
+from nbkp.mountengine.results import LifecycleFailure, MountFailureKind
 
 _INFO = "diskutil info"
 
@@ -42,7 +43,16 @@ class ApfsVolume:
 
     def read(self, run: RunFn) -> TargetState:
         """Return its state, from ``diskutil info``."""
-        info = self._read_info(run)
+        uuid = self.config.volume_uuid
+        if uuid is None:
+            return TargetState(
+                present=False,
+                problem=VolumeProblem(
+                    MountFailureKind.DRIVE_NOT_SET_UP,
+                    LifecycleFailure(),
+                ),
+            )
+        info = self._read_info(uuid, run)
         if info is None:
             return TargetState(present=False)
         locked = info.get("Locked") is True
@@ -54,7 +64,7 @@ class ApfsVolume:
             device=device,
             # Empty when it is not mounted.
             mountpoint=str(info.get("MountPoint") or "") or None,
-            opening=unlock_apfs_step(self.config.volume_uuid, self.config.passphrase_id)
+            opening=unlock_apfs_step(uuid, self.config.passphrase_id)
             if locked
             else None,
             closings=(lock_apfs_step(device),)
@@ -64,10 +74,10 @@ class ApfsVolume:
 
     def compare(self, run: RunFn) -> tuple[FieldCheck, ...] | None:
         """Compare what ``diskutil info`` says with the config."""
-        info = self._read_info(run)
-        if info is None:
-            return None
         uuid = self.config.volume_uuid
+        info = self._read_info(uuid, run) if uuid is not None else None
+        if uuid is None or info is None:
+            return None
         return (
             same(DriveField.VOLUME_UUID, uuid, uuid),
             # Without a passphrase, the config says nothing of an encryption.
@@ -78,9 +88,9 @@ class ApfsVolume:
             ),
         )
 
-    def _read_info(self, run: RunFn) -> dict[str, Any] | None:
+    def _read_info(self, uuid: str, run: RunFn) -> dict[str, Any] | None:
         """Return what ``diskutil`` says of it, ``None`` when no drive has it."""
-        info = read_plist(["diskutil", "info", "-plist", self.config.volume_uuid], run)
+        info = read_plist(["diskutil", "info", "-plist", uuid], run)
         if not info.get("Error"):
             return info
         message = str(info.get("ErrorMessage", ""))

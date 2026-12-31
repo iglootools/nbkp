@@ -152,6 +152,16 @@ def _require_absolute_disk(v: str) -> str:
     return v
 
 
+_SIZE_PATTERN = r"^[1-9][0-9]*(MiB|GiB|TiB)$"
+
+
+def _mib(size: str | None) -> int | None:
+    if size is None:
+        return None
+    factors = {"MiB": 1, "GiB": 1024, "TiB": 1024 * 1024}
+    return int(size[:-3]) * factors[size[-3:]]
+
+
 class DriveConfig(ConfigModel):
     """
     What a drive is expected to be, for ``disks check`` to compare it with.
@@ -192,7 +202,7 @@ class DriveConfig(ConfigModel):
 
     size: str | None = Field(
         default=None,
-        pattern=r"^[1-9][0-9]*(MiB|GiB|TiB)$",
+        pattern=_SIZE_PATTERN,
         description=(
             "Size of what holds this volume alone, such as ``500GiB``: its partition,"
             " its logical volume, or its partition in the encrypted volume."
@@ -205,10 +215,7 @@ class DriveConfig(ConfigModel):
     @property
     def size_mib(self) -> int | None:
         """Return the size in MiB."""
-        if self.size is None:
-            return None
-        factors = {"MiB": 1, "GiB": 1024, "TiB": 1024 * 1024}
-        return int(self.size[:-3]) * factors[self.size[-3:]]
+        return _mib(self.size)
 
     @property
     def locates(self) -> bool:
@@ -400,6 +407,45 @@ class UdisksMountConfig(BaseMountConfig):
         return (self.encryption.passphrase_id,) if self.encryption is not None else ()
 
 
+class NewVolumeConfig(ConfigModel):
+    """A volume for ``disks create-script`` to create on this Mac."""
+
+    filesystem_label: str | None = Field(
+        default=None,
+        min_length=1,
+        pattern=r"^[^/:]+$",
+        description=(
+            "Name of the volume. macOS mounts it at ``/Volumes/<name>``. The default is"
+            " the name that the volume has in the config."
+        ),
+    )
+
+
+class NewImageConfig(NewVolumeConfig):
+    """An image for ``disks create-script`` to create on this Mac."""
+
+    size: str | None = Field(
+        default=None,
+        pattern=_SIZE_PATTERN,
+        description=(
+            "Size of the image, such as ``100GiB``. The sizes of several volumes in it"
+            " add up, and they share the space."
+        ),
+    )
+    filesystem: Literal["apfs", "hfs+", "exfat"] = Field(
+        default="apfs",
+        description=(
+            "Filesystem of the image: ``apfs``, ``hfs+`` (Mac OS Extended) or"
+            " ``exfat``. An image with several volumes is ``apfs``."
+        ),
+    )
+
+    @property
+    def size_mib(self) -> int | None:
+        """Return the size in MiB."""
+        return _mib(self.size)
+
+
 class ApfsMountConfig(BaseMountConfig):
     """An APFS volume of a drive plugged into this Mac, encrypted or not."""
 
@@ -407,10 +453,21 @@ class ApfsMountConfig(BaseMountConfig):
         default="apfs",
         description="Mounts an APFS volume of a drive, on macOS",
     )
-    volume_uuid: str = Field(
-        ...,
+    volume_uuid: str | None = Field(
+        default=None,
         pattern=_UUID_PATTERN,
-        description="UUID of the APFS volume, from `diskutil info /Volumes/<name>`",
+        description=(
+            "UUID of the APFS volume, from `diskutil info /Volumes/<name>`. It can be"
+            " left out until `nbkp disks create-script` has created the volume, which"
+            " `drive` then describes."
+        ),
+    )
+    drive: NewVolumeConfig | None = Field(
+        default=None,
+        description=(
+            "The volume to create, while there is no ``volume-uuid``. It can be empty:"
+            " ``drive: {}``."
+        ),
     )
     passphrase_id: CredentialId | None = Field(
         default=None,
@@ -425,10 +482,24 @@ class ApfsMountConfig(BaseMountConfig):
         """Return the ids of the passphrases that unlock it, none without encryption."""
         return (self.passphrase_id,) if self.passphrase_id is not None else ()
 
+    @property
+    def is_set_up(self) -> bool:
+        """Return whether the config says what to find the volume by."""
+        return self.volume_uuid is not None
+
+    @model_validator(mode="after")
+    def _require_uuid_or_drive(self) -> Self:
+        if self.volume_uuid is None and self.drive is None:
+            raise config_error(ConfigValidationErrorKind.APFS_VOLUME_UUID_REQUIRED)
+        return self
+
 
 _IMAGE_VOLUME_UUID = (
     "UUID of the volume, from `diskutil info`. Required when the image holds several."
 )
+
+
+_NEW_IMAGE = "What ``nbkp disks create-script`` creates. Used for nothing else."
 
 
 _SPARSE_BUNDLE = ".sparsebundle"
@@ -482,6 +553,8 @@ class DiskImageMountConfig(BaseMountConfig):
             " `.sparseimage`."
         ),
     )
+
+    drive: NewImageConfig | None = Field(default=None, description=_NEW_IMAGE)
 
     @property
     def compacts_before_mount(self) -> bool:
@@ -537,6 +610,8 @@ class VeraCryptMountConfig(BaseMountConfig):
         pattern=_UUID_PATTERN,
         description=_IMAGE_VOLUME_UUID,
     )
+
+    drive: NewImageConfig | None = Field(default=None, description=_NEW_IMAGE)
 
     @property
     def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:
@@ -804,8 +879,20 @@ def endpoint_of(volume: Volume) -> SshEndpointSlug | None:
     return volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
 
 
+def _are_both_new(mount: MountConfig, other: MountConfig) -> bool:
+    """Return whether both are still to be created, and then get their UUIDs."""
+    return all(
+        isinstance(m, DiskImageMountConfig | VeraCryptMountConfig)
+        and m.volume_uuid is None
+        and m.drive is not None
+        for m in (mount, other)
+    )
+
+
 def in_same_place(mount: MountConfig, other: MountConfig) -> bool:
     """Return whether two volumes of one disk image could be the same one."""
+    if _are_both_new(mount, other):
+        return False
     uuids = [volume_uuid_of(m) for m in (mount, other)]
     volumes = [
         m.inner_volume if isinstance(m, UdisksMountConfig) else None

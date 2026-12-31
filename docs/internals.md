@@ -2708,8 +2708,8 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 ### Scripts for drives
 
 nbkp runs none of these itself. They are in the scripts that `disks` commands
-write, for you to read and run as root. What every Unix system has, such as
-`mktemp` or `chown`, is left out.
+write, for you to read and run: as root on Linux, and as yourself on a Mac. What
+every Unix system has, such as `mktemp` or `chown`, is left out.
 
 `disks create-script`
 [partitions, encrypts and formats](usage.md#create-the-drives) new drives and
@@ -2738,6 +2738,23 @@ disk images:
 | `mkfs.exfat -L <label> <device>` | Format as exFAT |
 | `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
 | `udevadm trigger --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
+
+On a Mac, it writes another script, which
+[creates images and APFS volumes](usage.md#create-images-and-volumes):
+
+| Command | Purpose |
+|---|---|
+| `diskutil list external physical` | Show the drives to choose from |
+| `diskutil list -plist <disk>`, `diskutil info -plist <disk>`, `diskutil apfs list -plist <container>` | Read what a disk holds, whether it is inside the Mac, and the UUID of a new volume |
+| `plutil -extract <key> raw -o - -` | Read one value of what these answer |
+| `diskutil image create blank [--encrypt --stdinpassphrase] --size <bytes> --fs <APFS, ExFAT or None> [--volumeName <name>] <image>` | Create a `.dmg` or a `.sparsebundle` (passphrase on stdin) |
+| `hdiutil create -type <type> [-encryption AES-256 -stdinpass] -size <size>m -fs <filesystem> -volname <name> <image>` | Create a `.sparseimage`, or an image with Mac OS Extended, which `diskutil` cannot make. With `-layout NONE`, it is left without a filesystem |
+| `diskutil image attach --noMount [--stdinpassphrase] --plist <image>`, `diskutil eject <disk>` | Attach an image to add volumes to it, and detach it |
+| `diskutil partitionDisk <disk> GPT %Apple_HFS% %noformat% 100%`, `diskutil apfs createContainer <partition>` | Erase a drive, or the inside of a new image, and make an APFS container without a volume |
+| `diskutil apfs addVolume <container> APFS <name> [-stdinpassphrase] -nomount` | Add an APFS volume, encrypted or not (passphrase on stdin) |
+| `veracrypt --text --non-interactive --create <file> --stdin --size=<size>M --volume-type=normal --encryption=AES --hash=SHA-512 --filesystem=none …` | Create a VeraCrypt volume (password on stdin) |
+| `veracrypt --text --non-interactive --stdin --filesystem=none --mount <file>`, `veracrypt --text --list`, `veracrypt --text --dismount <file>` | Open it to format it, and close it |
+| `newfs_apfs -v <name> <disk>`, `newfs_hfs -J -v <name> <disk>`, `newfs_exfat -v <name> <disk>` | Format it |
 
 `disks fix-script` [corrects the labels](usage.md#fix-the-labels-of-a-drive):
 

@@ -6,9 +6,17 @@ from uuid import uuid4
 
 from rich.text import Text
 
-from nbkp.config import UdisksMountConfig, VeraCryptEncryptionConfig, Volume
+from nbkp.config import (
+    DriveConfig,
+    MountConfig,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    Volume,
+    image_of,
+)
 from nbkp.disks.create import CREATABLE, Creation, CreationKind
 from nbkp.disks.output.check import describe_contents, describe_problem
+from nbkp.disks.output.create_on_mac import mac_steps, mac_summary
 from nbkp.disks.probing import ProbeProblem
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
 from nbkp.mountengine.udisks.drive_layout import (
@@ -24,7 +32,7 @@ from nbkp.theme import severity_style, severity_symbol
 def format_creation(creation: Creation, volume: Volume, name: str) -> Text:
     """Return the lines for one *volume*: its *name*, then what would be done."""
     mount = volume.mount
-    assert isinstance(mount, UdisksMountConfig)  # noqa: S101 -- what is planned
+    assert mount is not None  # noqa: S101 -- what is planned
     severity = _SEVERITY[creation.kind]
     lines = [
         Text(name, "bold"),
@@ -37,9 +45,13 @@ def format_creation(creation: Creation, volume: Volume, name: str) -> Text:
     if creation.kind in CREATABLE:
         lines += [
             Text(f"    {step}")
-            for step in _steps(mount, has_others=bool(creation.others))
+            for step in (
+                _steps(mount, has_others=bool(creation.others))
+                if isinstance(mount, UdisksMountConfig)
+                else mac_steps(volume, mount, has_others=bool(creation.others))
+            )
         ]
-        if is_quick_to_guess(mount):
+        if isinstance(mount, UdisksMountConfig) and is_quick_to_guess(mount):
             style = severity_style(Severity.WARNING)
             lines.append(Text(f"    {_WEAK}", style))
     return Text("\n").join(lines)
@@ -101,12 +113,18 @@ def _image_summary(creation: Creation, image: str) -> str | None:
             return None
 
 
-def _summary(creation: Creation, mount: UdisksMountConfig) -> str:
-    if mount.image is not None:
-        summary = _image_summary(creation, mount.image)
-        if summary is not None:
-            return summary
-    disk = mount.drive.disk if mount.drive is not None else None
+def _summary(creation: Creation, mount: MountConfig) -> str:
+    image = image_of(mount)
+    particular = (
+        _image_summary(creation, image)
+        if image is not None
+        else mac_summary(creation, mount)
+        if not isinstance(mount, UdisksMountConfig)
+        else None
+    )
+    if particular is not None:
+        return particular
+    disk = mount.drive.disk if isinstance(mount.drive, DriveConfig) else None
     others = ", ".join(creation.others)
     then = f"then, along with {others}:" if creation.others else "then:"
     match creation.kind:
@@ -157,6 +175,18 @@ def _problem(problem: CreationProblem) -> str:
             return (
                 "its config does not say how large it is to be: add a size under"
                 " `drive`, such as `size: 100GiB`"
+            )
+        case CreationProblemKind.UNSUPPORTED_IMAGE:
+            return f"nbkp creates images whose name ends in one of {problem.value}"
+        case CreationProblemKind.SHARED_NOT_APFS:
+            return (
+                "only APFS volumes can share an image, or have a"
+                f" `volume-passphrase-id`, and its filesystem is {problem.value}"
+            )
+        case CreationProblemKind.SEVERAL_IN_VERACRYPT:
+            return (
+                "nbkp creates a VeraCrypt volume with a single volume in it. Create it"
+                " with one, then partition it yourself"
             )
         case CreationProblemKind.NO_FILESYSTEM:
             return (

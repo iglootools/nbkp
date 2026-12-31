@@ -47,6 +47,12 @@ class CreationProblemKind(StrEnum):
     """Only one of the volumes that share a disk can take what the others leave."""
     PARTITION_DIFFERS = auto()
     """Volumes in the same partition describe it differently."""
+    UNSUPPORTED_IMAGE = auto()
+    """On a Mac, the suffix of the image says none of the kinds that nbkp creates."""
+    SHARED_NOT_APFS = auto()
+    """On a Mac, only volumes of APFS can share an image or have a passphrase."""
+    SEVERAL_IN_VERACRYPT = auto()
+    """On a Mac, nbkp creates VeraCrypt volumes with a single volume in them."""
     OTHER_VOLUME = auto()
     """Another volume on the disk cannot be created."""
 

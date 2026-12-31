@@ -157,7 +157,11 @@ def format_mount_summary(mount: MountConfig | None) -> str:
             ]
             return " ".join(part for part in parts if part is not None)
         case ApfsMountConfig():
-            return f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
+            return (
+                f"uuid:{mount.volume_uuid[:8]}\u2026 apfs"
+                if mount.volume_uuid is not None
+                else "not set up apfs"
+            )
         case DiskImageMountConfig():
             return f"image:{PurePath(mount.image).name}"
         case VeraCryptMountConfig():
@@ -706,6 +710,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
     ConfigValidationErrorKind.RELATIVE_DISK,
     ConfigValidationErrorKind.DRIVE_OF_IMAGE,
+    ConfigValidationErrorKind.APFS_VOLUME_UUID_REQUIRED,
     ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED,
     ConfigValidationErrorKind.VERACRYPT_LOCATION,
     ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED,
@@ -756,6 +761,11 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
             )
         case ConfigValidationErrorKind.DRIVE_OF_IMAGE:
             return "disk is for a drive: leave it out when the volume has an image"
+        case ConfigValidationErrorKind.APFS_VOLUME_UUID_REQUIRED:
+            return (
+                "volume-uuid is required. For a volume that is still to be created,"
+                " give `drive: {}` instead"
+            )
         case ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED:
             return "encryption-label is for LUKS volumes: remove it"
         case ConfigValidationErrorKind.VERACRYPT_LOCATION:
@@ -967,6 +977,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INNER_VOLUME_LOCATION
             | ConfigValidationErrorKind.RELATIVE_DISK
             | ConfigValidationErrorKind.DRIVE_OF_IMAGE
+            | ConfigValidationErrorKind.APFS_VOLUME_UUID_REQUIRED
             | ConfigValidationErrorKind.ENCRYPTION_LABEL_UNUSED
             | ConfigValidationErrorKind.VERACRYPT_LOCATION
             | ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED

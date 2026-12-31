@@ -14,6 +14,7 @@ from nbkp.config import (
     Config,
     CredentialId,
     LocalVolume,
+    NewVolumeConfig,
     SyncsFile,
     VolumeSlug,
     load_config,
@@ -187,26 +188,50 @@ def _holding(*volumes: _Raw) -> FakeMac:
 
 
 @pytest.mark.parametrize(
-    ("mac", "args", "status", "said"),
+    ("mac", "args", "encrypted"),
     [
-        (_mac((_disk("disk4"),)), (), "created-on-linux-only", "Disk Utility"),
-        (_holding(_ONE), ("--new",), "created-on-linux-only", "Linux"),
+        (_mac((_disk("disk4"),)), (), True),
+        (_holding(_ONE), ("--new",), True),
+        (_holding(_ONE), ("--new", "--no-encryption"), False),
+    ],
+)
+def test_a_new_apfs_volume_is_described_for_the_script(
+    tmp_path: Path,
+    mac: FakeMac,
+    args: tuple[str, ...],
+    *,
+    encrypted: bool,
+) -> None:
+    command = ("add", "ssd", "--disk", "/dev/disk4", "--write", *args)
+
+    result = _run(tmp_path, mac, *command)
+
+    assert result.exit_code == 0, result.output
+    assert "disks create-script" in result.stdout
+    loaded = load_config(tmp_path, syncs=SyncsFile.IGNORED)
+    mount = loaded.volumes[VolumeSlug("ssd")].mount
+    assert mount == ApfsMountConfig(
+        passphrase_id=CredentialId("ssd") if encrypted else None,
+        drive=NewVolumeConfig(),
+    )
+
+
+@pytest.mark.parametrize(
+    ("mac", "status", "said"),
+    [
         (
             _mac((_disk("disk4", _part("disk4s1")),)),
-            (),
             "no-apfs-volume",
             "only mounts the APFS",
         ),
         (
             _holding(_ONE, _apfs("disk5s2", "two", _OTHER)),
-            (),
             "several",
             "`volume-uuid`",
         ),
-        (_holding(_apfs("disk5s1", "one", None)), (), "no-uuid", "no UUID"),
+        (_holding(_apfs("disk5s1", "one", None)), "no-uuid", "no UUID"),
         (
             _holding(_apfs("disk5s1", "one", _KNOWN)),
-            (),
             "already-described",
             "the drive of known already.",
         ),
@@ -215,11 +240,10 @@ def _holding(*volumes: _Raw) -> FakeMac:
 def test_says_why_a_disk_of_a_mac_cannot_be_described(
     tmp_path: Path,
     mac: FakeMac,
-    args: tuple[str, ...],
     status: str,
     said: str,
 ) -> None:
-    command = ("add", "ssd", "--disk", "/dev/disk4", *args)
+    command = ("add", "ssd", "--disk", "/dev/disk4")
 
     human = _run(tmp_path, mac, *command)
     machine = _run(tmp_path, mac, *command, "-o", "json")

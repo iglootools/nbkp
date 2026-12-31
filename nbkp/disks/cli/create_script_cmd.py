@@ -23,11 +23,12 @@ from nbkp.cliwiring.runtime import runtime_of
 from nbkp.cliwiring.scripts import (
     CLIPBOARD_OPTION,
     COPY_OPTION,
+    HostScript,
     emit_scripts,
     require_one_way,
     scripts_json,
 )
-from nbkp.config import SyncsFile
+from nbkp.config import LOCAL_HOST_SLUG, SyncsFile
 from nbkp.disks.cli.scripts import CHOOSE_WITH, host_scripts
 from nbkp.disks.create import (
     CREATABLE,
@@ -35,6 +36,7 @@ from nbkp.disks.create import (
     creation_scripts,
     plan_creation,
 )
+from nbkp.disks.create_on_mac import mac_creation_script, plan_mac_creation
 from nbkp.disks.output import creation_json, format_creation
 from nbkp.disks.selection import format_volume_name
 
@@ -68,7 +70,7 @@ def create_script_cmd(
     Write a script that creates the new drives and disk images of the config.
 
     It partitions, encrypts and formats them. nbkp only reads the drives, and says what
-    the script would do. You run it, as root.
+    the script would do. You run it: as root on Linux, and as yourself on a Mac.
     It ERASES each disk, after asking for the name of its drive, and refuses one that is
     not blank unless --destroy-data names its volume.
 
@@ -90,12 +92,29 @@ def create_script_cmd(
         output,
         ssh_config_path=runtime.ssh_config_path(),
     )
-    plan = plan_creation(cfg, resolved, names, erasable or (), run=runtime.run)
-    scripts = host_scripts(
-        creation_scripts(cfg, resolved, plan, runtime.local_user()),
-        cfg,
-        resolved,
-    )
+    linux = plan_creation(cfg, resolved, names, erasable or (), run=runtime.run)
+    mac = plan_mac_creation(cfg, resolved, names, erasable or (), run=runtime.run)
+    plan = [*linux, *mac]
+    mac_script = mac_creation_script(cfg, resolved, mac)
+    scripts = [
+        *host_scripts(
+            creation_scripts(cfg, resolved, linux, runtime.local_user()),
+            cfg,
+            resolved,
+        ),
+        *(
+            [
+                HostScript(
+                    LOCAL_HOST_SLUG,
+                    mac_script,
+                    cfg.volumes[mac[0].volume_slug],
+                    as_root=False,
+                ),
+            ]
+            if mac_script is not None
+            else []
+        ),
+    ]
     commands = emit_scripts(
         scripts,
         FILE_NAME,

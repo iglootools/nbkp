@@ -35,6 +35,7 @@ from nbkp.preflight.testkit.troubleshoot.in_place_snapshots import (
 )
 from nbkp.preflight.testkit.troubleshoot.mounts import (
     APFS_MOUNT_FAILED,
+    APFS_NOT_SET_UP,
     APFS_PASSPHRASE_ID_MISSING,
     IMAGE_ATTACH_FAILED,
     IMAGE_MOUNTED_ELSEWHERE,
@@ -173,6 +174,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     IMAGE_UNLOCK_FAILED,
     APFS_PASSPHRASE_ID_MISSING,
     APFS_MOUNT_FAILED,
+    APFS_NOT_SET_UP,
     DST_LATEST_MISSING,
     DST_LATEST_INVALID,
     SRC_LATEST_INVALID,

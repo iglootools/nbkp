@@ -94,7 +94,7 @@ def format_volume_error_fix(
         case VolumeErrorKind.DEVICE_NOT_PRESENT:
             return _device_not_present_fix(vol, ctx)
         case VolumeErrorKind.DRIVE_NOT_SET_UP:
-            return _drive_not_set_up_fix(vol_status, ctx)
+            return _drive_not_set_up_fix(vol, ctx)
         case VolumeErrorKind.DRIVE_MISMATCH:
             return _drive_mismatch_fix(vol_status, ctx)
         case VolumeErrorKind.DRIVE_UNREADABLE:
@@ -219,7 +219,7 @@ def _device_not_present_fix(
         case ApfsMountConfig(volume_uuid=uuid):
             return [
                 format_line(FIX, "Plug in the drive and verify:"),
-                format_command(shlex.join(["diskutil", "info", uuid])),
+                format_command(shlex.join(["diskutil", "info", uuid or _NO_UUID])),
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
@@ -231,13 +231,29 @@ def _device_not_present_fix(
             assert_never(mount)
 
 
-def _drive_not_set_up_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
+# For a command to copy when the config has none. A volume without one is reported as
+# not set up, before anything that would name it.
+_NO_UUID = "<volume-uuid>"
+
+
+def _drive_not_set_up_fix(
+    vol: LocalVolume | RemoteVolume,
+    ctx: TroubleshootContext,
+) -> Lines:
     def command(name: str) -> RenderableType:
         return format_command(
-            ctx.invocation.command("disks", name, "-v", vol_status.slug),
+            ctx.invocation.command("disks", name, "-v", vol.slug),
             STEP,
         )
 
+    if isinstance(vol.mount, ApfsMountConfig):
+        return [
+            format_line(FIX, "If the volume exists already, find its UUID with:"),
+            format_command("diskutil apfs list", STEP),
+            format_line(FIX, "For a new one, create it with:"),
+            command("create-script"),
+            format_line(FIX, "Then add its UUID to its `mount`, as `volume-uuid`."),
+        ]
     return [
         format_line(FIX, "If the drive is formatted already, find its UUID with:"),
         command("detect"),
@@ -836,7 +852,7 @@ def _unlock_by_hand(
             return [
                 by_hand,
                 format_command(
-                    shlex.join(["diskutil", "apfs", "unlockVolume", uuid]),
+                    shlex.join(["diskutil", "apfs", "unlockVolume", uuid or _NO_UUID]),
                     STEP,
                 ),
             ]
@@ -1050,7 +1066,7 @@ def _mount_failed_fix(
         case UdisksMountConfig():
             return _udisks_mount_failed_fix(vol, mount, ctx)
         case ApfsMountConfig(volume_uuid=uuid):
-            return _macos_mount_failed_fix(vol, ["diskutil", "mount", uuid])
+            return _macos_mount_failed_fix(vol, ["diskutil", "mount", uuid or _NO_UUID])
         case DiskImageMountConfig(image=image):
             return _macos_mount_failed_fix(vol, ["diskutil", "image", "attach", image])
         case VeraCryptMountConfig():

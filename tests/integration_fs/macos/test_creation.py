@@ -1,0 +1,284 @@
+"""
+The script of `disks create-script` on a Mac.
+
+The tests of the mount engines create their images with it too. These are about what it
+creates, and what it leaves alone.
+"""
+
+import plistlib
+import secrets
+import stat
+import subprocess
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr
+
+from nbkp.config import VolumeSlug
+from nbkp.disks.session import managed_mount
+from nbkp.mountengine.macos_create import new_path_of
+from nbkp.mountengine.veracrypt.checks import VERACRYPT
+from tests.integration_fs.macos.creation import (
+    PASSPHRASE,
+    MacMount,
+    config_of,
+    create,
+    creation_script,
+    new_apfs,
+    new_image,
+    new_veracrypt,
+    run_creation,
+    typed,
+    uuids_in,
+)
+
+pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
+
+
+def _run(*cmd: str | Path) -> bytes:
+    return subprocess.run(cmd, capture_output=True, check=True).stdout
+
+
+def _disks_of(image: Path) -> list[str]:
+    """Return the disks of *image* alone, whatever else is attached to this Mac."""
+    return [
+        attached["system-entities"][0]["dev-entry"].removeprefix("/dev/")
+        for attached in plistlib.loads(_run("hdiutil", "info", "-plist"))["images"]
+        if Path(attached["image-path"]).resolve() == image.resolve()
+    ]
+
+
+@pytest.fixture
+def name() -> str:
+    # Tests run at the same time, and /Volumes is shared by all of them.
+    return f"nbkp-test-{secrets.token_hex(4)}"
+
+
+@pytest.fixture
+def drive(tmp_path: Path) -> Iterator[Path]:
+    """Return the image of a disk that stands in for a drive, still to be attached."""
+    image = tmp_path / "drive.sparsebundle"
+    try:
+        yield image
+    finally:
+        for disk in _disks_of(image):
+            _run("diskutil", "eject", disk)
+
+
+def _plug_in(image: Path) -> str:
+    _run("diskutil", "image", "attach", "--noMount", image)
+    [disk] = _disks_of(image)
+    return disk
+
+
+def _blank(image: Path) -> str:
+    _run("diskutil", "image", "create", "blank", "--size", "3g", "--fs", "None", image)
+    return _plug_in(image)
+
+
+def _filesystem(path: str) -> str:
+    info = plistlib.loads(_run("diskutil", "info", "-plist", path))
+    return str(info["FilesystemType"])
+
+
+# The tests of the mount engines cover the most common ones.
+@pytest.mark.parametrize(
+    ("file", "filesystem", "encrypted", "found"),
+    [
+        ("a.dmg", "apfs", True, "apfs"),
+        ("a.dmg", "exfat", False, "exfat"),
+        ("a.sparsebundle", "hfs+", True, "hfs"),
+        ("a.sparseimage", "apfs", False, "apfs"),
+        ("a.sparseimage", "exfat", False, "exfat"),
+        ("a.hc", "exfat", True, "exfat"),
+    ],
+)
+def test_creates_each_kind_of_image(
+    tmp_path: Path,
+    file: str,
+    filesystem: str,
+    found: str,
+    *,
+    encrypted: bool,
+) -> None:
+    # Short, as exFAT takes 11 characters. A path with a space has to work too.
+    label = VolumeSlug(f"nt{secrets.token_hex(3)}")
+    (tmp_path / "my images").mkdir()
+    image = tmp_path / "my images" / file
+    if image.suffix == ".hc" and not Path(VERACRYPT).exists():
+        pytest.skip("needs VeraCrypt")
+    mount: MacMount = (
+        new_veracrypt(image, filesystem)
+        if image.suffix == ".hc"
+        else new_image(image, "40MiB", filesystem, encrypted=encrypted)
+    )
+
+    create({label: mount}, *(typed() if encrypted else ()))
+
+    assert [path.name for path in image.parent.iterdir()] == [file]
+    # Only its owner may read it, as it holds a backup.
+    assert stat.S_IMODE(image.stat().st_mode) & 0o077 == 0
+    config = config_of({label: mount})
+    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen):
+        assert mounted.volumes[label].path == f"/Volumes/{label}", seen
+        assert _filesystem(f"/Volumes/{label}") == found
+
+
+def test_leaves_an_image_that_is_there(tmp_path: Path, name: str) -> None:
+    image = tmp_path / f"{name}.dmg"
+    script = creation_script({name: new_image(image, "20MiB", "hfs+")})
+    assert run_creation(script)[0] == 0
+    before = image.read_bytes()
+
+    code, said = run_creation(script)
+
+    assert code == 0, said
+    assert "already there, left as it is" in said
+    assert image.read_bytes() == before
+
+
+def test_starts_over_what_it_was_stopped_in_the_middle_of(
+    tmp_path: Path,
+    name: str,
+) -> None:
+    image = tmp_path / f"{name}.sparsebundle"
+    half = Path(new_path_of(str(image)))
+    half.mkdir()
+    (half / "token").write_text("half")
+
+    create({name: new_image(image, "40MiB")})
+
+    assert [path.name for path in tmp_path.iterdir()] == [image.name]
+
+
+def test_leaves_nothing_behind_when_it_fails(tmp_path: Path, name: str) -> None:
+    # Too small for two volumes, which shows only after one is created.
+    image = tmp_path / f"{name}.sparsebundle"
+    volumes = dict.fromkeys((f"{name}-1", f"{name}-2"), new_image(image, "1MiB"))
+
+    code, said = run_creation(creation_script(volumes))
+
+    assert f"{name}-1: created." in said
+    assert code != 0
+    assert list(tmp_path.iterdir()) == []
+    assert _disks_of(Path(new_path_of(str(image)))) == []
+
+
+def test_passphrases_that_differ_create_nothing(tmp_path: Path, name: str) -> None:
+    image = tmp_path / f"{name}.dmg"
+    script = creation_script({name: new_image(image, "20MiB", encrypted=True)})
+
+    code, said = run_creation(script, "one", "another")
+
+    assert code != 0
+    assert "the passphrases differ" in said
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_adds_to_a_drive_that_has_an_apfs_container(drive: Path, name: str) -> None:
+    disk = _blank(drive)
+    first, second = f"{name}-1", f"{name}-2"
+    uuids = create({first: new_apfs(encrypted=False)}, disk, first)
+    script = creation_script({second: new_apfs(encrypted=True)})
+
+    # It asks for no confirmation, as nothing is erased.
+    code, said = run_creation(script, *typed(), disk)
+    again, said_again = run_creation(script, *typed(), disk)
+
+    assert (code, again) == (0, 0), said + said_again
+    assert "ERASES" not in said
+    [uuid] = uuids_in(said).values()
+    assert f"left as it is. Its UUID is {uuid}" in said_again
+    mounts = {
+        VolumeSlug(slug): mount.model_copy(update={"volume_uuid": found})
+        for slug, mount, found in (
+            (first, new_apfs(encrypted=False), uuids[VolumeSlug(first)]),
+            (second, new_apfs(encrypted=True), uuid),
+        )
+    }
+    config = config_of(mounts)
+    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen):
+        paths = {slug: mounted.volumes[slug].path for slug in mounts}
+    assert paths == {slug: f"/Volumes/{slug}" for slug in mounts}, seen
+
+
+def test_erases_a_drive_that_holds_something_only_when_told(
+    drive: Path,
+    name: str,
+) -> None:
+    _run(
+        *("hdiutil", "create", "-quiet", "-type", "SPARSEBUNDLE", "-size", "3g"),
+        *("-layout", "GPTSPUD", "-fs", "HFS+", "-volname", f"{name}-old", drive),
+    )
+    disk = _plug_in(drive)
+    before = _run("diskutil", "list", "-plist", disk)
+    volume = {name: new_apfs(encrypted=False)}
+    destroys = creation_script(volume, destroy_data=[name])
+
+    refused, said = run_creation(creation_script(volume), disk, name)
+    declined, _ = run_creation(destroys, disk, "no")
+
+    assert (refused != 0, declined != 0) == (True, True)
+    assert f"--destroy-data {name}" in said
+    assert _run("diskutil", "list", "-plist", disk) == before
+
+    code, said = run_creation(destroys, disk, name)
+
+    assert code == 0, said
+    assert VolumeSlug(name) in uuids_in(said)
+
+
+# The answers come from here and not from this Mac, which has to be safe from the test.
+_FAKE_DISKUTIL = """\
+#!/bin/sh
+echo "$*" >>"$NBKP_TEST_LOG"
+case "$*" in
+"list external physical") ;;
+"info -plist "*) cat "$NBKP_TEST_INFO" ;;
+*) exit 1 ;;
+esac
+"""
+
+_EXTERNAL = {"WholeDisk": True, "Internal": False}
+
+
+@pytest.mark.parametrize(
+    ("answer", "info", "said"),
+    [
+        ("disk0", {**_EXTERNAL, "Internal": True}, "is inside this Mac"),
+        ("disk4s2", {**_EXTERNAL, "WholeDisk": False}, "is not a whole disk"),
+        (
+            "disk5",
+            {**_EXTERNAL, "APFSContainerReference": "disk5"},
+            "is an APFS container",
+        ),
+        ("/Volumes/x", _EXTERNAL, "is not the name of a disk"),
+        ("", _EXTERNAL, "is not the name of a disk"),
+    ],
+)
+def test_refuses_a_disk_that_is_no_drive(
+    tmp_path: Path,
+    name: str,
+    answer: str,
+    info: dict[str, object],
+    said: str,
+) -> None:
+    script = creation_script({name: new_apfs(encrypted=False)}, destroy_data=[name])
+    diskutil, log, answers = (tmp_path / n for n in ("diskutil", "log", "info"))
+    diskutil.write_text(_FAKE_DISKUTIL)
+    diskutil.chmod(0o755)
+    answers.write_bytes(plistlib.dumps(info))
+    env = {
+        "PATH": f"{tmp_path}:/usr/bin:/bin:/usr/sbin:/sbin",
+        "NBKP_TEST_LOG": str(log),
+        "NBKP_TEST_INFO": str(answers),
+    }
+
+    code, output = run_creation(script, answer, name, env=env)
+
+    assert code != 0
+    assert said in output
+    commands = log.read_text().splitlines()
+    assert all(c.startswith(("list external", "info ")) for c in commands), commands

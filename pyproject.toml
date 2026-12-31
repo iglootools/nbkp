@@ -398,6 +398,7 @@ type = "layers"
 containers = ["nbkp.mountengine"]
 layers = [
   "engines",
+  "macos_create",
   "udisks | apfs | diskimage | veracrypt",
   "macos_images",
   "macos",

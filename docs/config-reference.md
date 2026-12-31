@@ -265,8 +265,15 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
 | `engine` | `"apfs"` | `"apfs"` | Mounts an APFS volume of a drive, on macOS |
-| `volume-uuid` | string | **required** | UUID of the APFS volume, from `diskutil info /Volumes/<name>` |
+| `volume-uuid` | string | `null` | UUID of the APFS volume, from `diskutil info /Volumes/<name>`. It can be left out until `nbkp disks create-script` has created the volume, which `drive` then describes. |
+| `drive` | object | `null` | The volume to create, while there is no ``volume-uuid``. It can be empty: ``drive: {}``. |
 | `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted volumes. |
+
+#### `drive` with `engine: apfs`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `filesystem-label` | string | `null` | Name of the volume. macOS mounts it at ``/Volumes/<name>``. The default is the name that the volume has in the config. |
 
 #### `mount` with `engine: disk-image`
 
@@ -280,6 +287,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `volume-uuid` | string | `null` | UUID of the volume, from `diskutil info`. Required when the image holds several. |
 | `volume-passphrase-id` | string | `null` | Credential lookup key for the passphrase of the volume in the image, when that is an encrypted APFS volume. The image can be encrypted or not. |
 | `compact` | boolean | `true` | Give the space that deleted files used in a `.sparsebundle` back to the drive it is on, each time before nbkp attaches it. Other images are left alone: a `.dmg` cannot shrink, and `nbkp disks compact` does a `.sparseimage`. |
+| `drive` | object | `null` | What ``nbkp disks create-script`` creates. Used for nothing else. |
 
 #### `mount` with `engine: veracrypt`
 
@@ -292,6 +300,15 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | `passphrase-id` | string | **required** | Credential lookup key for the password |
 | `pim` | integer (>= 1, <= 2147468) | `null` | The PIM the volume was created with. Omit it when none was given: VeraCrypt then used its default. |
 | `volume-uuid` | string | `null` | UUID of the volume, from `diskutil info`. Required when the image holds several. |
+| `drive` | object | `null` | What ``nbkp disks create-script`` creates. Used for nothing else. |
+
+#### `drive` with `engine: disk-image` or `veracrypt`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `filesystem-label` | string | `null` | Name of the volume. macOS mounts it at ``/Volumes/<name>``. The default is the name that the volume has in the config. |
+| `size` | string | `null` | Size of the image, such as ``100GiB``. The sizes of several volumes in it add up, and they share the space. |
+| `filesystem` | `"apfs"` \| `"hfs+"` \| `"exfat"` | `"apfs"` | Filesystem of the image: ``apfs``, ``hfs+`` (Mac OS Extended) or ``exfat``. An image with several volumes is ``apfs``. |
 
 #### `encryption` — LUKS Encryption Config
 

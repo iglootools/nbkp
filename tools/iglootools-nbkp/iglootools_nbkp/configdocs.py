@@ -48,6 +48,8 @@ from nbkp.config.protocol.volume import (
     DriveConfig,
     LocalVolume,
     LuksEncryptionConfig,
+    NewImageConfig,
+    NewVolumeConfig,
     RemoteVolume,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
@@ -893,8 +895,13 @@ def _volumes_section() -> str:
         ),
         _table_section("`drive` — Drive Description", DriveConfig),
         _table_section("`mount` with `engine: apfs`", ApfsMountConfig),
+        _table_section("`drive` with `engine: apfs`", NewVolumeConfig),
         _table_section("`mount` with `engine: disk-image`", DiskImageMountConfig),
         _table_section("`mount` with `engine: veracrypt`", VeraCryptMountConfig),
+        _table_section(
+            "`drive` with `engine: disk-image` or `veracrypt`",
+            NewImageConfig,
+        ),
         _table_section(
             "`encryption` — LUKS Encryption Config",
             LuksEncryptionConfig,
