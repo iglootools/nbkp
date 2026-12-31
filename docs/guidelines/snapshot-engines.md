@@ -65,14 +65,24 @@ fails in each place that has to know the engine. The main ones:
 | Which filesystem it is the best engine of, so that weaker ones are pointed to it | `supported_in_place_engines`, in `nbkp/preflight/suggestions.py`, and the table of [Switch to a stronger engine](../usage.md#switch-to-a-stronger-engine) |
 | Creating a destination for the tests and the demo | `nbkp/sync/testkit/seed.py` |
 
-Two things stay **silent**: a question about the filesystem that preflight does
-not ask yet (`nbkp/preflight/snapshot_checks.py`), and the list of preflight
-checks in the header of the script (`nbkp/sh/templates/backup.sh.j2`).
+These stay **silent**:
+
+- A question about the filesystem that preflight does not ask yet, in
+  `nbkp/preflight/snapshot_checks.py`.
+- The list of preflight checks in the header of the script, in
+  `nbkp/sh/templates/backup.sh.j2`.
+- The packages that bring its programs, in `nbkp/preflight/packages.py`. Without
+  them, `hosts setup` leaves installing them to the user.
+- Formatting a new drive with its filesystem, for `disks create-script`, in
+  `FORMATS` of `nbkp/mountengine/udisks/drive_layout.py`.
+- A mount option that the snapshots need, for a drive that nbkp mounts, in
+  `nbkp/mountengine/udisks/host_setup.py`, as `user_subvol_rm_allowed` is for
+  btrfs.
 
 **Why:** an engine that nbkp runs and the script or preflight does not know
 fails on the user's machine, in the middle of a backup.
 
-**Checked by:** `lint-types`, less the two silent ones.
+**Checked by:** `lint-types`, less the silent ones.
 
 - **Decide by engine with a `match` that names every engine,** rather than with
   `== "zfs"` or a `case _`: those are what `lint-types` cannot see.
@@ -145,6 +155,8 @@ fails only when a test needs a capability that no runtime provides.
 | [installation.md](../installation.md) | the programs it needs on the host |
 | [usage.md](../usage.md) | how to set up a destination, with the commands that take root |
 | [internals.md](../internals.md#which-engine-for-which-filesystem) | which filesystem it is for, how it works, and what is not obvious about it |
+| [internals.md › External Commands Reference](../internals.md#external-commands-reference) | every command it runs, those of preflight included |
+| [architecture.md](../architecture.md) | its package, under `snapshotengine/` |
 | `README.md` | the list of engines |
 
 `mise run gen` updates the config reference.

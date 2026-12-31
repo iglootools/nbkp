@@ -114,8 +114,10 @@ disk images and APFS volumes, and only run on a Mac.
 not on pull requests, so run `mise run test-integration-fs` on a Mac before
 changing an engine for macOS.
 
-- **Create every image the test uses,** in its own temporary directory, and
-  eject it even when the test fails. Never name a volume of the developer.
+- **Create every image the test uses**
+  [with nbkp](mount-engines.md#create-the-volumes-of-the-tests-with-nbkp), in
+  its own temporary directory, and eject it even when the test fails. Never name
+  a volume of the developer.
 - **Install VeraCrypt for its tests,** as
   [Usage](../usage.md#veracrypt-volumes-on-macos) says. They are skipped without
   it.

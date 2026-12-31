@@ -137,6 +137,7 @@ tool fails there only.
 | [installation.md](../installation.md) | the program it needs, and its minimum version |
 | [domain.md](../domain.md) | the kind of service, when it is a new one |
 | [internals.md](../internals.md) | a section: what it does, and why it does what is not obvious |
+| [internals.md › External Commands Reference](../internals.md#external-commands-reference) | every command it runs, those of preflight included |
 | [architecture.md](../architecture.md) | its package, under `syncengine/` |
 | `README.md` | the tool, where it lists the others |
 
