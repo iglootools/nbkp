@@ -50,6 +50,7 @@ Some features are still experimental: before choosing one, look up its level in
 - [VeraCrypt volumes](#veracrypt-volumes)
   - [What is not supported](#what-is-not-supported)
 - [Create encrypted volumes](#create-encrypted-volumes)
+  - [Create a volume yourself](#create-a-volume-yourself)
 - [Encrypted folders](#encrypted-folders)
   - [Folders with fscrypt](#folders-with-fscrypt)
   - [Encrypted folders on a Mac](#encrypted-folders-on-a-mac)
@@ -1081,6 +1082,38 @@ its volume, for nbkp to unlock it.
 nothing of what is in it. nbkp can take every kind of snapshot there. gocryptfs
 and fscrypt encrypt each file by itself, in a folder of a filesystem that you
 have already.
+
+### Create a volume yourself
+
+The script is a convenience. nbkp opens any volume of these kinds, whatever
+created it: Disk Utility, VeraCrypt, `cryptsetup` or `gocryptfs`, for example.
+
+1. **Create the volume.** To do what the script does, look up its commands in
+   [Scripts for drives](./internals.md#scripts-for-drives). Unlike the script,
+   these commands do not check first that a disk is blank.
+
+2. **Add it to the config,** as the section in the table above shows. Leave out
+   `drive`: that is for a volume to create. For a drive that is plugged in,
+   [`disks add`](#describe-a-drive-that-is-plugged-in) does it for you, except
+   for one with VeraCrypt.
+
+3. **Store its passphrase,** then check that nbkp opens it:
+
+   ```bash
+   keyring set nbkp docs
+   nbkp disks mount --volume docs
+   nbkp disks umount --volume docs
+   ```
+
+What nbkp needs of it:
+
+- **A UUID,** for a volume on a drive, one that shares an image, and any image
+  on Linux but a VeraCrypt one. nbkp never finds a drive by its name, such as
+  `/dev/sdb`, which can change.
+- **A passphrase, and no key file.** With VeraCrypt, some
+  [other choices](#what-is-not-supported) do not work either.
+- **For an encrypted folder, the user that nbkp connects as.** Create it as that
+  user, not as root.
 
 ## Encrypted folders
 
