@@ -831,7 +831,7 @@ To replace a secret, such as a token that expired, run `keyring set` again. To
 delete one, run `keyring del nbkp app-db`.
 
 **On a machine without a credential store**, such as a server, choose another
-[`credential-provider`](config-reference.md#encryption--luks-encryption-config):
+[`credential-provider`](config-reference.md#credentials):
 
 - `command` runs your password manager, with
   `credential-command: ["pass", "show", "nbkp/{id}"]` for example.
