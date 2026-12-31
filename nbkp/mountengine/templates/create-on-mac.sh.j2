@@ -15,11 +15,14 @@ stop() {
     exit 1
 }
 
-# Run a command that closes something, again while a program such as Spotlight still looks
-# at what is new there.
+# Run a command that closes something, again while macOS or a program still looks at what
+# is new there.
 close() {
-    for _ in 1 2 3 4; do
+    tries=1
+    while [ $tries -lt 30 ]; do
         if "$@" >/dev/null 2>&1; then return; fi
+        [ $tries -ne 3 ] || echo "Waiting for macOS to let go of the new image."
+        tries=$((tries + 1))
         sleep 2
     done
     # Once more, for its error to show.
@@ -81,8 +84,9 @@ container_of() {
 # Make an APFS container without a volume, on the last partition of a disk. diskutil
 # refuses one that is of the type of APFS already.
 make_container() {
-    diskutil apfs createContainer "$(partitions_of "$1" | tail -n 1)" >/dev/null
-    container=$(container_of "$1")
+    part=$(partitions_of "$1" | tail -n 1)
+    diskutil apfs createContainer "$part" >/dev/null
+    container=$(diskutil info -plist "$part" | value_of APFSContainerReference)
     [ -n "$container" ] || stop "$1 has no APFS container after it was created."
 }
 
@@ -110,7 +114,12 @@ add_volume() {
     else
         diskutil apfs addVolume "$2" APFS "$3" -nomount >/dev/null
     fi
-    uuid=$(uuid_of "$2" "$3")
+    # macOS may list it a moment later.
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        uuid=$(uuid_of "$2" "$3")
+        [ -z "$uuid" ] || break
+        sleep 1
+    done
     [ -n "$uuid" ] || stop "$1: $2 has no volume $3 after it was created."
     show_uuid "$1" "$uuid"
 }
@@ -290,7 +299,7 @@ create_${{ loop.index }}() {
 <% endfor %>
 <% endif %>
     ${{ close }}
-<% elif image.is_veracrypt %>
+<% elif image.is_created_blank %>
     ${{ open }}
     ${{ image.newfs(image.volumes[0]) }} ${{ image.volumes[0].label | quote }} "$disk" >/dev/null
     ${{ close }}

@@ -26,11 +26,11 @@ IMAGE_TYPES = {".dmg": "UDIF", ".sparsebundle": "SPARSEBUNDLE", _SPARSE_IMAGE: "
 APFS = "apfs"
 HFS = "hfs+"
 
-# What diskutil and hdiutil call each filesystem, and what makes it in a VeraCrypt
-# volume or a partition. The serial number becomes the UUID of an exFAT volume. Left to
-# newfs_exfat, it is the time, so two volumes made in the same second share theirs.
+# What diskutil calls each filesystem that it makes in a new image, and what makes it in
+# a partition, a VeraCrypt volume or a blank image. The serial number becomes the UUID
+# of an exFAT volume. Left to newfs_exfat, it is the time, so two volumes made in the
+# same second share theirs.
 _DISKUTIL_NAMES = {APFS: "APFS", "exfat": "ExFAT"}
-_HDIUTIL_NAMES = {APFS: "APFS", HFS: "Journaled HFS+", "exfat": "ExFAT"}
 _NEWFS = {
     APFS: "newfs_apfs -v",
     HFS: "newfs_hfs -J -v",
@@ -109,6 +109,25 @@ class NewMacImage:
         return len(self.volumes) > 1 or self.volumes[0].is_encrypted
 
     @property
+    def _is_sparse_image(self) -> bool:
+        return PurePath(self.path).suffix == _SPARSE_IMAGE
+
+    @property
+    def is_created_blank(self) -> bool:
+        """
+        Return whether the script formats it, once it is created.
+
+        diskutil formats the others as it creates them. hdiutil could too, but closes
+        the image itself then, and fails when something still looks at it.
+        """
+        return (
+            self.has_partitions
+            or self.is_veracrypt
+            or self._is_sparse_image
+            or self.volumes[0].filesystem not in _DISKUTIL_NAMES
+        )
+
+    @property
     def on_partitions(self) -> tuple[NewMacVolume, ...]:
         """Return the volumes that have a partition of their own, in its order."""
         return tuple(v for v in self.volumes if v.filesystem != APFS)
@@ -164,35 +183,25 @@ class NewMacImage:
     @property
     def create(self) -> str:
         """Return the command that creates it, before its path."""
-        suffix = PurePath(self.path).suffix
-        first = self.volumes[0]
-        # diskutil makes neither that kind of image nor that filesystem. hdiutil is
-        # deprecated for the rest.
-        if suffix == _SPARSE_IMAGE or (
-            first.filesystem == HFS and not self.has_partitions
-        ):
-            content = (
-                ["-layout", "NONE"]
-                if self.has_partitions
-                else ["-fs", _HDIUTIL_NAMES[first.filesystem], "-volname", first.label]
-            )
+        # diskutil does not make that kind of image. hdiutil is deprecated for the rest.
+        if self._is_sparse_image:
             return shlex.join(
                 [
-                    *("hdiutil", "create", "-type", IMAGE_TYPES[suffix]),
+                    *("hdiutil", "create", "-type", IMAGE_TYPES[_SPARSE_IMAGE]),
                     *(
                         ["-encryption", "AES-256", "-stdinpass"]
                         if self.is_encrypted
                         else []
                     ),
-                    *("-size", f"{self.size_mib}m", *content),
+                    *("-size", f"{self.size_mib}m", "-layout", "NONE"),
                 ],
             )
         content = (
             ["--fs", "None"]
-            if self.has_partitions
+            if self.is_created_blank
             else [
-                *("--fs", _DISKUTIL_NAMES[first.filesystem]),
-                *("--volumeName", first.label),
+                *("--fs", _DISKUTIL_NAMES[self.volumes[0].filesystem]),
+                *("--volumeName", self.volumes[0].label),
             ]
         )
         return shlex.join(
