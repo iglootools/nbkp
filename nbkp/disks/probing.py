@@ -82,6 +82,12 @@ def host_of(volume: Volume, resolved: ResolvedEndpoints) -> SshEndpointSlug:
     return endpoint.server.slug if endpoint is not None else LOCAL_HOST_SLUG
 
 
+def user_on(volume: Volume, resolved: ResolvedEndpoints) -> str | None:
+    """Return who nbkp is on the host of *volume*, ``None`` for this host."""
+    endpoint = resolved.get(volume.slug)
+    return endpoint.server.user if endpoint is not None else None
+
+
 def volume_on(
     host: SshEndpointSlug,
     config: Config,
@@ -90,7 +96,7 @@ def volume_on(
     """Return a volume on *host*, to run commands there with."""
     return next(
         volume
-        for volume, _ in linux_volumes(config, resolved)
+        for _, volume, _ in lifecycle_volumes(config, resolved)
         if host_of(volume, resolved) == host
     )
 

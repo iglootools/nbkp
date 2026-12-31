@@ -12,6 +12,7 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     CredentialProvider,
     DiskImageMountConfig,
+    GocryptfsMountConfig,
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
@@ -443,6 +444,64 @@ def test_a_remote_volume_refuses_the_engines_of_macos(engine: str) -> None:
     assert _error_types(excinfo.value) == {
         ConfigValidationErrorKind.MACOS_ENGINE_ON_REMOTE,
     }
+
+
+def test_a_remote_volume_uses_udisks_when_it_names_no_engine() -> None:
+    mount = {"device-uuid": "5941f273-f73c-44c5-a3ef-fae7248db1b6"}
+    volume = RemoteVolume.model_validate(
+        {"slug": "v", "ssh-endpoint": "server", "mount": mount},
+    )
+    assert isinstance(volume.mount, UdisksMountConfig)
+
+
+class TestGocryptfs:
+    def _volume(self, **fields: object) -> RemoteVolume:
+        return RemoteVolume.model_validate(
+            {
+                "slug": "docs",
+                "ssh-endpoint": "server",
+                "path": "/mnt/docs",
+                "mount": {
+                    "engine": "gocryptfs",
+                    "encrypted-dir": "/srv/docs.encrypted/",
+                    "passphrase-id": "docs",
+                },
+                **fields,
+            },
+        )
+
+    def test_a_remote_volume_can_be_an_encrypted_folder(self) -> None:
+        mount = self._volume().mount
+        assert isinstance(mount, GocryptfsMountConfig)
+        assert mount.encrypted_dir == "/srv/docs.encrypted"
+        assert mount.unlock_passphrase_ids == ("docs",)
+
+    def test_needs_a_path_to_show_its_files_at(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            self._volume(path=None)
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.PATH_REQUIRED_BY_ENGINE,
+        }
+
+    def test_the_folder_is_an_absolute_path(self) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            GocryptfsMountConfig(encrypted_dir="~/docs", passphrase_id="docs")
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.RELATIVE_FOLDER,
+        }
+
+    def test_two_volumes_cannot_be_the_same_folder(self) -> None:
+        mount = GocryptfsMountConfig(encrypted_dir="/srv/docs", passphrase_id="docs")
+        with pytest.raises(ValidationError) as excinfo:
+            Config(
+                volumes={
+                    slug: LocalVolume(slug=slug, path=f"/mnt/{slug}", mount=mount)
+                    for slug in ("a", "b")
+                },
+            )
+        assert _error_types(excinfo.value) == {
+            ConfigValidationErrorKind.SAME_IMAGE_VOLUME,
+        }
 
 
 class TestSameImage:

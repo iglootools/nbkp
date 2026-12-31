@@ -12,12 +12,8 @@ from nbkp.config import (
     Volume,
     VolumeSlug,
 )
-from nbkp.disks.create import (
-    CREATABLE,
-    Creation,
-    CreationKind,
-    read_image,
-)
+from nbkp.disks.create import read_image
+from nbkp.disks.creation import CREATABLE, Creation, CreationKind
 from nbkp.disks.probing import ProbeProblem, probe_drive
 from nbkp.disks.selection import lifecycle_volumes
 from nbkp.mountengine.macos_create import (

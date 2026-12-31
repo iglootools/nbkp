@@ -1,6 +1,8 @@
 """
 In which order to mount volumes, for each disk image to come after what it is on.
 
+The same goes for an encrypted folder.
+
 That is all nbkp promises. The order in which a config lists its volumes means nothing,
 so those that do not depend on each other can be mounted in any order, or in parallel.
 """
@@ -12,7 +14,7 @@ from nbkp.config import (
     Volume,
     VolumeSlug,
     holders,
-    image_of,
+    image_location,
     possible_holders,
     with_holders,
 )
@@ -74,6 +76,7 @@ def next_to_mount(
     found = (
         volume
         for volume in free
-        if (image := image_of(volume[2])) is not None and is_there(volume[1], image)
+        if (image := image_location(volume[1])) is not None
+        and is_there(volume[1], image.path)
     )
     return next(sure, None) or next(found, None) or free[0]

@@ -6,11 +6,10 @@ from pydantic import BaseModel, ConfigDict, computed_field
 
 from nbkp.config import (
     BaseMountConfig,
-    MountConfig,
     RemoteVolume,
     Volume,
     VolumeSlug,
-    image_of,
+    image_location,
 )
 from nbkp.disks import (
     DriveCheck,
@@ -216,28 +215,28 @@ def _usability_errors(
             return [VolumeErrorKind.SENTINEL_UNREADABLE]
         case (
             VolumeCapabilities(sentinel_exists=True, mount=MountCapabilities() as caps),
-            BaseMountConfig() as mount,
-        ) if _is_left_over(caps, mount):
-            return [_mount_sentinel_error(caps, mount, volume.path)]
+            BaseMountConfig(),
+        ) if _is_left_over(caps, volume):
+            return [_mount_sentinel_error(caps, volume)]
         case (None | VolumeCapabilities(sentinel_exists=True), _):
             return []
         case (
             VolumeCapabilities(mount=MountCapabilities() as caps),
-            BaseMountConfig() as mount,
+            BaseMountConfig(),
         ):
-            return [_mount_sentinel_error(caps, mount, volume.path)]
+            return [_mount_sentinel_error(caps, volume)]
         case _:
             return [VolumeErrorKind.SENTINEL_NOT_FOUND]
 
 
-def _is_left_over(caps: MountCapabilities, mount: MountConfig) -> bool:
+def _is_left_over(caps: MountCapabilities, volume: Volume) -> bool:
     """
-    Return whether what is mounted is not the disk image of the config.
+    Return whether what is mounted is not the disk image or folder of the config.
 
-    Once its drive was pulled out, an image can stay mounted. Its sentinel can still be
+    Once its drive was pulled out, it can stay mounted. Its sentinel can still be
     read then, though its files cannot be relied on.
     """
-    return image_of(mount) is not None and (
+    return image_location(volume) is not None and (
         caps.device_present is False
         or caps.mount_failure_reason
         in {MountFailureKind.IMAGE_LEFT_OPEN, MountFailureKind.IMAGE_MISMATCH}
@@ -246,8 +245,7 @@ def _is_left_over(caps: MountCapabilities, mount: MountConfig) -> bool:
 
 def _mount_sentinel_error(
     mount_caps: MountCapabilities,
-    mount: MountConfig,
-    path: str | None,
+    volume: Volume,
 ) -> VolumeErrorKind:
     """
     Most specific reason a mount-managed volume's sentinel is missing.
@@ -256,13 +254,14 @@ def _mount_sentinel_error(
     POLKIT_RULES_MISSING) wins, so troubleshoot points at the real fix.
     A missing fstab entry matters because udisks would then mount at
     /run/media rather than at the declared path. It explains nothing once the
-    drive is mounted at *path*, which a run fills in when none is declared.
+    drive is mounted at the path, which a run fills in when none is declared.
     """
+    path = volume.path
     specific = _mount_lifecycle_failure_error(mount_caps)
     match mount_caps:
         case _ if specific is not None:
             return specific
-        case MountCapabilities(device_present=False) if image_of(mount) is not None:
+        case MountCapabilities(device_present=False) if image_location(volume):
             return VolumeErrorKind.IMAGE_NOT_FOUND
         case MountCapabilities(device_present=False):
             return VolumeErrorKind.DEVICE_NOT_PRESENT

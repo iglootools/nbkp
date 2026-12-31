@@ -32,6 +32,10 @@ class MountToolCapabilities(BaseModel):
     tcrypt_enabled: bool | None = None
     """Whether udisks was told to unlock VeraCrypt volumes."""
 
+    has_gocryptfs: bool | None = None
+    has_fusermount: bool | None = None
+    """Whether a normal user can unmount what a FUSE program shows."""
+
     has_diskutil: bool | None = None
     macos_version: str | None = None
     """As ``sw_vers`` prints it."""

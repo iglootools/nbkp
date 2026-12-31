@@ -49,6 +49,8 @@ Some features are still experimental: before choosing one, look up its level in
   - [Commands of your own](#commands-of-your-own)
 - [VeraCrypt volumes](#veracrypt-volumes)
   - [What is not supported](#what-is-not-supported)
+- [Create encrypted volumes](#create-encrypted-volumes)
+- [Encrypted folders](#encrypted-folders)
 - [Mount management with udisks2](#mount-management-with-udisks2)
   - [Prerequisites](#prerequisites)
   - [Describe a drive that is plugged in](#describe-a-drive-that-is-plugged-in)
@@ -204,7 +206,7 @@ you do once, with a script that nbkp writes and you read, then run:
 | What | Root | Why |
 |---|---|---|
 | The script of [`hosts setup-script`](#set-up-a-host-with-a-script) | Yes | It installs packages, and lets the backup user mount the drives |
-| The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks |
+| The script of [`disks create-script`](#create-the-drives) | Yes | It partitions and formats disks, and creates the directories to mount folders at |
 | The script of [`disks fix-script`](#fix-the-labels-of-a-drive) | Yes | It writes to partition tables and LUKS headers |
 | The script of [`disks check-script`](#check-the-drives) | Optional | As root it reads the drives themselves. Otherwise, what the system remembers of them |
 | [`disks status`, `disks add` and `disks detect`](#describe-a-drive-that-is-plugged-in) | No | They only read what the system knows of each disk |
@@ -385,7 +387,8 @@ drives via udisks2.
 
 See
 [config-examples/encrypted-removable-drives/](config-examples/encrypted-removable-drives/).
-For VeraCrypt volumes, on Linux and on a Mac, see
+[Create encrypted volumes](#create-encrypted-volumes) lists the other kinds. For
+VeraCrypt volumes, on Linux and on a Mac, see
 [config-examples/veracrypt-volumes/](config-examples/veracrypt-volumes/).
 
 System setup (one-time, on the target host):
@@ -1053,6 +1056,95 @@ has both.
 Open such a volume yourself before the run, and leave out its `mount` section:
 nbkp then backs up to its `path` like to any other directory.
 
+## Create encrypted volumes
+
+nbkp writes the script that creates each of these, from what the config says. It
+makes them without encryption too, except for the last one:
+
+| To create | On | `engine` | See |
+|---|---|---|---|
+| A drive with LUKS or VeraCrypt | Linux | `udisks` | [Create the drives](#create-the-drives) |
+| A disk image with LUKS or VeraCrypt | Linux | `udisks` | [Disk images](#disk-images) |
+| An encrypted APFS volume on a drive | macOS | `apfs` | [Create images and volumes](#create-images-and-volumes) |
+| An encrypted `.dmg` or `.sparsebundle` | macOS | `disk-image` | [Create images and volumes](#create-images-and-volumes) |
+| A VeraCrypt volume in a file | macOS | `veracrypt` | [Create images and volumes](#create-images-and-volumes) |
+| A folder that gocryptfs encrypts | Linux | `gocryptfs` | [Encrypted folders](#encrypted-folders) |
+
+`disks create-script` writes a script for each host, which creates all that is
+new there. [Store each passphrase](#store-a-secret) under the `passphrase-id` of
+its volume, for nbkp to unlock it.
+
+**A drive or a folder?** LUKS and VeraCrypt encrypt a whole filesystem, and show
+nothing of what is in it. nbkp can take every kind of snapshot there. gocryptfs
+encrypts each file by itself, in a folder of a filesystem that you have already.
+
+## Encrypted folders
+
+On a Linux host, nbkp opens a folder that
+[gocryptfs](https://nuetzlich.net/gocryptfs/) encrypts before a run, and closes
+it afterwards. Such a folder needs no drive or partition of its own, and no size
+to choose. This example creates one:
+
+1. **Describe the folder** in `disks.yaml`. `encrypted-dir` holds the encrypted
+   files, and `path` is where they show decrypted:
+
+   ```yaml
+   volumes:
+     docs:
+       type: remote
+       ssh-endpoint: raspberry-pi4-lan
+       path: /mnt/docs
+       mount:
+         engine: gocryptfs
+         encrypted-dir: /srv/docs.encrypted
+         passphrase-id: docs
+   ```
+
+2. **Install gocryptfs** on the host. `nbkp hosts setup` shows how, along with
+   the rest that the host needs.
+
+3. **Create the folder** with the script that nbkp writes, which asks for its
+   passphrase. It also creates `path`, which takes root:
+
+   ```bash
+   nbkp disks create-script --volume docs --copy
+   ```
+
+4. **Store the passphrase** for nbkp, then check that it opens:
+
+   ```bash
+   keyring set nbkp docs
+   nbkp disks mount --volume docs
+   nbkp disks umount --volume docs
+   ```
+
+[Prepare it for its syncs](#prepare-the-volumes-for-their-syncs) like any other
+volume.
+
+- **Keep a copy of `gocryptfs.conf`** from the encrypted folder, somewhere else.
+  It holds the key, itself encrypted with the passphrase. Without that file, the
+  passphrase opens nothing.
+- **Only the user nbkp connects as can read `path`,** not even root. Another
+  program that needs the files has to run as that user.
+- **On Ubuntu, `path` has to be below `/mnt`, `/media` or a home folder.** Its
+  AppArmor rules let `fusermount3` mount in few other places, and gocryptfs says
+  `Permission denied` there. The encrypted folder can be anywhere.
+- **Whoever can read the encrypted folder sees** how many files there are, their
+  sizes, dates and folders, but neither their names nor their content.
+- **Snapshots are `hard-link` ones.** gocryptfs shows a filesystem of its own,
+  without the snapshots of the one below.
+- **A folder that holds files already is left alone.** gocryptfs encrypts what
+  is written through `path`, so move them there once it is open.
+- **When the folder is on a drive that nbkp mounts,** nbkp mounts the drive
+  first. Name that volume in `on-volume` if it has no `path`, as for
+  [a disk image](#a-disk-image-on-a-drive). To create such a folder, mount the
+  drive with `nbkp disks mount`, then write the script.
+
+**Not on a Mac.** gocryptfs mounts nothing with FUSE-T there, only with macFUSE,
+and nbkp avoids macFUSE: it is a kernel extension, which takes a lower security
+setting and a restart to allow. Use [an encrypted disk image](#a-disk-image)
+instead: it grows as it fills up too.
+
 ## Mount management with udisks2
 
 nbkp can manage the mount/umount lifecycle of removable drives (encrypted or
@@ -1431,7 +1523,8 @@ nbkp disks create-script --copy       # copies it to each host, and prints how t
 nbkp disks create-script --clipboard  # copies it to the clipboard, and prints how to paste it
 ```
 
-It creates [disk images](#disk-images) too. On the Mac that runs nbkp, it
+It creates [disk images](#disk-images) and
+[encrypted folders](#encrypted-folders) too. On the Mac that runs nbkp, it
 creates [images and APFS volumes](#create-images-and-volumes), without `sudo`.
 
 [`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to

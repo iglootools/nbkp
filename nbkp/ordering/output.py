@@ -17,6 +17,7 @@ from nbkp.config import (
     ApfsMountConfig,
     Config,
     DiskImageMountConfig,
+    GocryptfsMountConfig,
     MountConfig,
     RemoteVolume,
     ServiceSlug,
@@ -257,6 +258,8 @@ def _is_encrypted(mount: MountConfig | None) -> bool:
             return mount.encryption is not None
         case ApfsMountConfig() | DiskImageMountConfig() | VeraCryptMountConfig():
             return mount.passphrase_id is not None
+        case GocryptfsMountConfig():
+            return True
 
 
 def _volume_json(volume: Volume) -> dict[str, object]:

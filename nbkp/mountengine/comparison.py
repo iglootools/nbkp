@@ -5,11 +5,12 @@ from enum import StrEnum, auto
 
 
 class DriveField(StrEnum):
-    """Something the config says of a drive or a disk image."""
+    """Something the config says of a drive, a disk image or an encrypted folder."""
 
     DEVICE_UUID = auto()
     PARTITION_UUID = auto()
     IMAGE = auto()
+    FOLDER = auto()
     DISK = auto()
     PARTITION_LABEL = auto()
     SIZE = auto()

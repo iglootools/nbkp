@@ -597,12 +597,14 @@ is particular to a system stays in the engine for it:
 | `apfs` | an APFS volume, encrypted or not, on the Mac that runs nbkp | `diskutil` |
 | `disk-image` | a disk image, encrypted or not, on the Mac that runs nbkp | `diskutil`, and `hdiutil` to list the images |
 | `veracrypt` | a VeraCrypt volume in a file, on the Mac that runs nbkp | VeraCrypt, then `diskutil` and `hdiutil` |
+| `gocryptfs` | a folder of a Linux host that gocryptfs encrypts | gocryptfs, and `fusermount3` to close it |
 
 None of them uses `sudo`. The user names the engine, rather than nbkp guessing
 it from the system: the engines do not take the same fields, and a config then
 reads the same on every computer. The paragraphs below up to
 **Credential providers** are about `udisks`.
-[Mounting on macOS](#mounting-on-macos) is about the two others.
+[Encrypted folders](#encrypted-folders) is about `gocryptfs`, and
+[Mounting on macOS](#mounting-on-macos) about the others.
 
 **Mount order** — The order of the volumes in the config means nothing. nbkp
 promises only that what a volume depends on is mounted before it, and unmounted
@@ -1183,6 +1185,29 @@ differs comes before that:
   top of the one before, and nbkp mounts the last.
 
 **Why not cryptsetup:** it needs root to unlock a volume, and nbkp never has it.
+
+#### Encrypted folders
+
+`mountengine/folders.py` opens and closes a folder, and an engine for a tool
+only gives it the commands. One command decrypts such a folder and shows its
+files at `path`, so it is never unlocked but not mounted.
+
+- **It is there when its `gocryptfs.conf` is,** and open when `findmnt` lists it
+  as a source. The list has a `_` for each comma in its name, which would
+  otherwise end it.
+- **It is never opened twice.** gocryptfs would show the same folder at a second
+  path. nbkp reports one that is open elsewhere instead, as it does on macOS.
+- **The passphrase goes to stdin,** which gocryptfs reads by itself when that is
+  no terminal. It cannot be told to read `/dev/stdin`: that is a socket under
+  sshd, which cannot be opened by name.
+- **A wrong passphrase has an exit code of its own,** 12, so no message is read.
+- **It is closed by the user who opened it,** with `fusermount3`, which needs
+  neither root nor polkit. nbkp closes one whose drive was pulled out too: what
+  shows its files outlives them.
+
+**Why not on macOS:** gocryptfs works with macFUSE only.
+[As for VeraCrypt](#veracrypt-on-macos), nbkp avoids it. With FUSE-T, gocryptfs
+fails to mount.
 
 #### Mounting on macOS
 
@@ -2329,6 +2354,7 @@ What is retried, and when:
 | Reading the state of a volume that macOS has just attached or unlocked | It still asks for a step already taken, or has no device yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just mounted | It has no mountpoint yet | 5 in all, 0.5 s apart |
 | Reading the state of a volume that macOS has just unmounted, locked or detached | It still shows as open, or as closed fewer than 3 times in a row: macOS can leave out an image that is attached | 5 in all, 0.5 s apart, and up to 2 more to complete a row |
+| Closing an encrypted folder | A program still has something open in it ("busy") | 5 in all, 2 s apart |
 | Unmounting a volume on macOS | It still shows as open after that | 2 in all, from the state |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 
@@ -2674,6 +2700,15 @@ A VeraCrypt volume is unlocked with these instead of `udisksctl unlock`:
 | `readlink -f <device>` | Find the kernel's name of the device, which udisks names it by |
 | `sh -c <script> sh 180` | Send the D-Bus messages given on stdin, one of which holds the passphrase, to udisks through `systemd-stdio-bridge`, and print the answer |
 
+With `gocryptfs`:
+
+| Command | Purpose |
+|---|---|
+| `test -e <encrypted-dir>/gocryptfs.conf` | Tell whether the folder is there. When it is not, a script checks that its directory can be searched |
+| `readlink -f -- <directory>`, then `findmnt --json --list --output SOURCE,TARGET --type fuse.gocryptfs` | Find where it is open |
+| `gocryptfs -q -- <encrypted-dir> <path>` | Open it (passphrase on stdin) |
+| `fusermount3 -u -- <path>`, or `fusermount` without FUSE 3 | Close it |
+
 With `apfs`, `disk-image` and `veracrypt`, on macOS, each command runs through a
 small `sh` script that [stops it](#macos-never-asks-for-a-passphrase) when it
 takes too long:
@@ -2713,7 +2748,7 @@ every Unix system has, such as `mktemp` or `chown`, is left out.
 
 `disks create-script`
 [partitions, encrypts and formats](usage.md#create-the-drives) new drives and
-disk images:
+disk images, and creates [encrypted folders](usage.md#encrypted-folders):
 
 | Command | Purpose |
 |---|---|
@@ -2738,6 +2773,7 @@ disk images:
 | `mkfs.exfat -L <label> <device>` | Format as exFAT |
 | `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
 | `udevadm trigger --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
+| `runuser -u <user> -- gocryptfs -init -q -- <encrypted-dir>.nbkp-new` | Create an encrypted folder as the backup user, which takes its name once all of it is there (passphrase on stdin) |
 
 On a Mac, it writes another script, which
 [creates images and APFS volumes](usage.md#create-images-and-volumes):

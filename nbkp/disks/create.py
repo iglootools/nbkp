@@ -1,20 +1,20 @@
 """Which drives and images of the config are to be created, and the scripts for it."""
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
-from enum import StrEnum, auto
 from functools import partial
 from pathlib import PurePosixPath
 
 from nbkp.config import Config, SshEndpointSlug, UdisksMountConfig, Volume, VolumeSlug
+from nbkp.disks.create_folders import new_folders
+from nbkp.disks.creation import CREATABLE, Creation, CreationKind
 from nbkp.disks.probing import (
     ProbeProblem,
     by_host,
     host_of,
     linux_volumes,
     probe_drive,
+    user_on,
 )
-from nbkp.mountengine.comparison import BlockDevice
 from nbkp.mountengine.errors import DeviceProbeError
 from nbkp.mountengine.udisks.drive import DiskState, read_disk
 from nbkp.mountengine.udisks.drive_create import (
@@ -32,50 +32,6 @@ from nbkp.mountengine.udisks.drive_layout import (
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-
-
-class CreationKind(StrEnum):
-    """Whether a drive can be created and, if not, why."""
-
-    EXISTS = auto()
-    READY = auto()
-    """Its disk is attached, and holds nothing that is recognized."""
-    UNFINISHED = auto()
-    """The script was stopped before the drive was done, and starts it over."""
-    HOLDS_DATA = auto()
-    """Its disk holds something, and may be erased."""
-    WOULD_DESTROY_DATA = auto()
-    """Its disk holds something, and nobody said that it may be erased."""
-    NOT_ALL_CHOSEN = auto()
-    """Other volumes are on the same disk, and are to be created with it."""
-    PARTLY_THERE = auto()
-    """Other volumes on the same disk are there already."""
-    INCOMPLETE = auto()
-    """The config does not say all it takes."""
-    NOT_ATTACHED = auto()
-    """There is no such disk, or no folder to put the disk image in."""
-    NOT_READ = auto()
-
-
-CREATABLE = frozenset(
-    {CreationKind.READY, CreationKind.UNFINISHED, CreationKind.HOLDS_DATA},
-)
-"""The drives that the script creates."""
-
-
-@dataclass(frozen=True)
-class Creation:
-    """What ``disks create-script`` would do about one volume."""
-
-    volume_slug: VolumeSlug
-    kind: CreationKind
-    problem: CreationProblem | ProbeProblem | None = None
-    """Why not, for ``INCOMPLETE`` and ``NOT_READ``."""
-    contents: tuple[BlockDevice, ...] = ()
-    """What the disk holds that is recognized."""
-    others: tuple[str, ...] = ()
-    """The other volumes on the same disk. For ``PARTLY_THERE``, those that are."""
-
 
 type _Drive = tuple[Volume, UdisksMountConfig]
 
@@ -106,7 +62,7 @@ def creation_scripts(
     plan: Sequence[Creation],
     local_user: str,
 ) -> dict[SshEndpointSlug, str]:
-    """Return, by host, the script that creates the drives of *plan* that can be."""
+    """Return, by host, the script that creates what *plan* says can be."""
     kinds = {c.volume_slug: c.kind for c in plan if c.kind in CREATABLE}
     drives = [
         (
@@ -119,9 +75,11 @@ def creation_scripts(
         for disk in _by_disk(linux_volumes(config, resolved, list(kinds)), resolved)
         if isinstance(layout := _lay_out(disk, resolved, local_user), DiskLayout)
     ]
+    drives_on = by_host(drives, resolved)
+    folders_on = new_folders(config, resolved, plan, local_user)
     return {
-        host: generate_create_script(there)
-        for host, there in by_host(drives, resolved).items()
+        host: generate_create_script(drives_on.get(host, []), folders_on.get(host, []))
+        for host in {**drives_on, **folders_on}
     }
 
 
@@ -151,15 +109,10 @@ def _lay_out(
 ) -> DiskLayout | CreationProblem:
     return lay_out(
         [
-            NewVolume(volume.slug, mount, _user_on(volume, resolved) or local_user)
+            NewVolume(volume.slug, mount, user_on(volume, resolved) or local_user)
             for volume, mount in disk
         ],
     )
-
-
-def _user_on(volume: Volume, resolved: ResolvedEndpoints) -> str | None:
-    endpoint = resolved.get(volume.slug)
-    return endpoint.server.user if endpoint is not None else None
 
 
 def _plan_disk(

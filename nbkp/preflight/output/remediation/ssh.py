@@ -17,6 +17,7 @@ from nbkp.preflight.output.remediation.common import (
     BTRFS_INSTALL,
     COREUTILS_INSTALL,
     FIX,
+    GOCRYPTFS_DETAILS,
     LSBLK_DETAILS,
     PYTHON_DETAILS,
     RSYNC_INSTALL,
@@ -299,6 +300,16 @@ def format_ssh_endpoint_error_fix(
             return titled_lines(
                 Text.assemble("python3 not found on ", slug, "."),
                 PYTHON_DETAILS,
+            )
+        case SshEndpointErrorKind.GOCRYPTFS_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("gocryptfs not found on ", slug, "."),
+                GOCRYPTFS_DETAILS,
+            )
+        case SshEndpointErrorKind.FUSERMOUNT_NOT_FOUND:
+            return titled_lines(
+                Text.assemble("fusermount3 not found on ", slug, "."),
+                GOCRYPTFS_DETAILS,
             )
         case SshEndpointErrorKind.DISKUTIL_NOT_FOUND:
             return [

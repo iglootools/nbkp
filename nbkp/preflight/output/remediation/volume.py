@@ -15,13 +15,16 @@ from nbkp.config import (
     ApfsMountConfig,
     CredentialId,
     DiskImageMountConfig,
+    GocryptfsMountConfig,
     LocalVolume,
     MountConfig,
     RemoteVolume,
     UdisksMountConfig,
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
+    folder_of,
     holders,
+    image_location,
     image_of,
     possible_holders,
 )
@@ -223,7 +226,7 @@ def _device_not_present_fix(
                 format_line(FIX, "List the APFS volumes and their UUIDs with:"),
                 format_command("diskutil apfs list"),
             ]
-        case DiskImageMountConfig() | VeraCryptMountConfig():
+        case DiskImageMountConfig() | VeraCryptMountConfig() | GocryptfsMountConfig():
             return _image_not_found_fix(vol, ctx)
         case None:
             return [format_line(FIX, "Plug in the drive.")]
@@ -271,8 +274,31 @@ def _image_not_found_fix(
         *_left_over(vol, ctx),
         *_mounted_there(vol, ctx),
         *_mount_holder_fix(vol, ctx),
-        format_line(FIX, "Otherwise, correct the volume's image, or restore the file."),
+        *(
+            [
+                format_line(
+                    FIX,
+                    "Otherwise, correct the volume's encrypted-dir, or restore the"
+                    " folder. To create a new one:",
+                ),
+                format_command(
+                    ctx.invocation.command("disks", "create-script", "-v", vol.slug),
+                    STEP,
+                ),
+            ]
+            if folder_of(vol) is not None
+            else [
+                format_line(
+                    FIX,
+                    "Otherwise, correct the volume's image, or restore the file.",
+                ),
+            ]
+        ),
     ]
+
+
+def _what_holds(vol: LocalVolume | RemoteVolume) -> str:
+    return "encrypted folder" if folder_of(vol) is not None else "disk image"
 
 
 def _image_not_on_volume_fix(
@@ -287,11 +313,11 @@ def _image_not_on_volume_fix(
         format_line(
             FIX,
             f"{holder} is mounted,"
-            " so plugging in a drive does not help: the image was moved, renamed or"
-            " deleted. Look for it:",
+            f" so plugging in a drive does not help: the {_what_holds(vol)} was moved,"
+            " renamed or deleted. Look for it:",
         ),
         volume_command(["ls", "-la", _nearest_directory(vol, ctx)], vol, ctx),
-        format_line(FIX, "Then correct the volume's image, or restore the file."),
+        format_line(FIX, "Then correct the config of the volume, or restore it."),
     ]
 
 
@@ -358,7 +384,7 @@ def _nearest_directory(
     return (
         nearest.path
         if nearest is not None
-        else str(PurePosixPath(_image_path(vol.mount)).parent)
+        else str(PurePosixPath(_image_path(vol)).parent)
     )
 
 
@@ -367,14 +393,14 @@ def _where_it_is_missing(
     ctx: TroubleshootContext,
 ) -> Lines:
     """Return which part of the path of the disk image does not exist."""
-    image = _image_path(vol.mount)
+    image = _image_path(vol)
     folder = str(PurePosixPath(image).parent)
     match ctx.facts.nearest_directories.get(vol.slug):
         case None:
             detail = []
         case nearest if nearest.path == folder:
             detail = [
-                format_line(FIX, "Its folder exists, but the image is not in it."),
+                format_line(FIX, "The folder around it exists, but it is not there."),
             ]
         case nearest:
             detail = [
@@ -383,7 +409,10 @@ def _where_it_is_missing(
                     *("Nor is there a folder ", folder, ", only ", nearest.path),
                 ),
             ]
-    return [format_line(FIX, "There is no disk image at ", image, "."), *detail]
+    return [
+        format_line(FIX, f"There is no {_what_holds(vol)} at ", image, "."),
+        *detail,
+    ]
 
 
 def _mounted_there(
@@ -407,8 +436,8 @@ def _mounted_there(
             format_line(
                 FIX,
                 *("A filesystem is mounted at ", nearest.mountpoint),
-                ", but the image is not on it. If that is the drive it should be on,"
-                " the image was moved, renamed or deleted.",
+                f", but the {_what_holds(vol)} is not on it. If that is the drive it"
+                " should be on, it was moved, renamed or deleted.",
             ),
         ]
 
@@ -459,11 +488,12 @@ def _image_unreadable_fix(
     vol: LocalVolume | RemoteVolume,
     ctx: TroubleshootContext,
 ) -> Lines:
-    image = _image_path(vol.mount)
+    image = _image_path(vol)
+    what = "an encrypted folder" if folder_of(vol) is not None else "a disk image"
     return [
         format_line(
             FIX,
-            "Cannot tell whether there is a disk image at ",
+            f"Cannot tell whether there is {what} at ",
             image,
             ": a directory on its path is not searchable by the user nbkp runs as."
             " Find it with:",
@@ -471,15 +501,15 @@ def _image_unreadable_fix(
         volume_command(["ls", "-ld", str(PurePosixPath(image).parent)], vol, ctx),
         format_line(
             FIX,
-            "Then give that user access to it, or move the image to a directory it"
-            " can search.",
+            "Then give that user access to it, or move what it hides to a directory"
+            " the user can search.",
         ),
     ]
 
 
-def _image_path(mount: MountConfig | None) -> str:
-    image = image_of(mount) if mount is not None else None
-    return image or "<image>"
+def _image_path(vol: LocalVolume | RemoteVolume) -> str:
+    image = image_location(vol)
+    return image.path if image is not None else "<image>"
 
 
 def _attach_by_hand(
@@ -641,6 +671,7 @@ def _mount_key(vol_status: VolumeStatus, key: str, value: str) -> Lines:
 
 def _mounted_elsewhere_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -> Lines:
     vol = vol_status.config
+    is_folder = folder_of(vol) is not None
     caps = vol_status.diagnostics.capabilities if vol_status.diagnostics else None
     found = caps.mount.effective_path if caps and caps.mount else None
     return [
@@ -653,17 +684,26 @@ def _mounted_elsewhere_fix(vol_status: VolumeStatus, ctx: TroubleshootContext) -
         ),
         format_line(
             FIX,
-            "Remove 'path' from the volume config to use the volume wherever macOS"
+            "Close it, for nbkp to open it at its path:"
+            if is_folder
+            else "Remove 'path' from the volume config to use the volume wherever macOS"
             " mounts it. Or unmount it, for nbkp to mount it at its path:",
         ),
         format_command(
             ctx.invocation.command("disks", "umount", "-v", vol_status.slug),
             STEP,
         ),
-        format_line(
-            STEP,
-            "In /Volumes, macOS names the directory after the volume, and adds a number"
-            " when another one has that name. Elsewhere, the directory must exist.",
+        *(
+            []
+            if is_folder
+            else [
+                format_line(
+                    STEP,
+                    "In /Volumes, macOS names the directory after the volume, and adds"
+                    " a number when another one has that name. Elsewhere, the"
+                    " directory must exist.",
+                ),
+            ]
         ),
     ]
 
@@ -891,6 +931,8 @@ def _unlock_by_hand(
                 by_hand,
                 format_command(shlex.join(_veracrypt_by_hand(mount)), STEP),
             ]
+        case GocryptfsMountConfig():
+            return [by_hand, _gocryptfs_by_hand(vol, mount, ctx)]
         case _:
             assert_never(mount)
 
@@ -1071,10 +1113,46 @@ def _mount_failed_fix(
             return _macos_mount_failed_fix(vol, ["diskutil", "image", "attach", image])
         case VeraCryptMountConfig():
             return _macos_mount_failed_fix(vol, _veracrypt_by_hand(mount))
+        case GocryptfsMountConfig():
+            return _gocryptfs_mount_failed_fix(vol, mount, ctx)
         case None:
             return [format_line(FIX, "The volume could not be mounted.")]
         case _:
             assert_never(mount)
+
+
+def _gocryptfs_by_hand(
+    vol: LocalVolume | RemoteVolume,
+    mount: GocryptfsMountConfig,
+    ctx: TroubleshootContext,
+) -> RenderableType:
+    return volume_command(
+        ["gocryptfs", "--", mount.encrypted_dir, vol.path or "<volume-path>"],
+        vol,
+        ctx,
+    )
+
+
+def _gocryptfs_mount_failed_fix(
+    vol: LocalVolume | RemoteVolume,
+    mount: GocryptfsMountConfig,
+    ctx: TroubleshootContext,
+) -> Lines:
+    return [
+        format_line(
+            FIX,
+            "gocryptfs failed to open the folder. The volume's path must be an empty"
+            " directory that belongs to the user nbkp runs as:",
+        ),
+        volume_command(["ls", "-la", vol.path or "<volume-path>"], vol, ctx),
+        format_line(FIX, "Try opening it manually to see the error:"),
+        _gocryptfs_by_hand(vol, mount, ctx),
+        format_line(
+            FIX,
+            "If it says 'Permission denied', move the volume's path: Ubuntu only lets"
+            " gocryptfs show files in /mnt, /media and home folders.",
+        ),
+    ]
 
 
 def _macos_mount_failed_fix(
