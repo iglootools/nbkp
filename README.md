@@ -131,11 +131,12 @@ It replaces the shell scripts you'd normally maintain, adding:
   and sends those of a service to another host only where you allow it
 - **Structured output** — human-readable for convenience and JSON output for
   scripting and automation
-- **Drives unlocked and mounted for you** — LUKS, VeraCrypt and plain drives and
-  disk images on Linux, APFS volumes, disk images and VeraCrypt files on macOS,
-  encrypted or not. nbkp unlocks and mounts them before the syncs, with
-  passphrases from the keyring of your laptop, and afterward leaves them as it
-  found them. It encrypts nothing itself — see
+- **Encrypted drives unlocked and mounted for you** — on Linux, drives and disk
+  images encrypted with LUKS or VeraCrypt. On macOS, encrypted APFS volumes,
+  encrypted disk images and VeraCrypt files. nbkp unlocks and mounts them before
+  the syncs, with passphrases from the keyring of your laptop, and afterward
+  leaves them as it found them. Drives and images without encryption are mounted
+  too. nbkp encrypts nothing itself — see
   [Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption).
 - **Easy setup** — run everything from your laptop. A server needs only the
   standard tools its syncs use, such as `rsync` and `btrfs`
@@ -229,9 +230,10 @@ together:
   files share their data with the previous ones
 - **Hard-link snapshots (optional)** — for any other filesystem that supports
   hard links, such as ext4, but less efficient and more fragile
-- **LUKS (optional)** — full-volume encryption at rest for backup destinations,
-  created once with `cryptsetup`; nbkp unlocks and locks it through udisks2.
-  Data in transit is protected by SSH
+- **LUKS, VeraCrypt and macOS's own encryption (optional)** — encryption at
+  rest, for whole drives or disk images. nbkp unlocks and locks them through
+  udisks2 on Linux, and through `diskutil` or VeraCrypt on macOS. Data in
+  transit to a server is protected by SSH
 
 ### Nomad backup metaphor
 
@@ -268,8 +270,13 @@ for development setup, guidelines, and the documentation of the code.
   space-efficient point-in-time copies via copy-on-write
 - [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup) — to create LUKS
   volumes for full-volume encryption
+- [VeraCrypt](https://veracrypt.io) — to create VeraCrypt volumes, and to open
+  them on macOS
 - [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) — to unlock,
-  mount, unmount and lock drives on Linux hosts
+  mount, unmount and lock drives and disk images on Linux hosts, with LUKS,
+  VeraCrypt or no encryption
+- `diskutil`, part of macOS — to do the same there for APFS volumes and disk
+  images
 - [typer](https://typer.tiangolo.com/) — for building the CLI interface
 - [pydantic](https://pydantic.dev/) — for data modeling and validation
 
