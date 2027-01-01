@@ -1327,7 +1327,7 @@ syncs:
 | `service` | string | **required** | Slug of the `services` entry that is the repository |
 | `source-subdir` | string | `null` | Directory of `source` to back up, rather than all of it. The snapshots hold what is in it, without its path, and `exclude` starts from it |
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
-| `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is backed up, and one with `!` brings files back |
+| `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is backed up, any other for anything in it, and one with `!` brings files back |
 | `retention-rules` | object | `null` | Which snapshots to keep, of those this sync made (`null` = all of them). After each backup, restic deletes the others and the data only they use |
 | `options` | list of strings | `[]` | More options for `restic backup`, one an item, such as `["--limit-upload=2048", "--compression=max"]` |
 

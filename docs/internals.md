@@ -2464,8 +2464,12 @@ wrong password. Why nbkp runs restic itself is in
 - **`--ignore-inode` for a source with snapshots.** Each snapshot is made of new
   files, or of files whose links changed, and restic would read all of them
   again. Size and modification time still tell a changed file.
-- **Patterns that start with `/`** are made absolute by the script, as restic
-  matches them against the whole path, which the config does not know.
+- **Every pattern of `exclude` is made absolute** by the script, as restic
+  matches it against the whole path, which the config does not know: `/cache`
+  becomes `<source>/cache`, and `*.tmp` becomes `<source>/**/*.tmp`. Otherwise,
+  a pattern could match a directory above the source and leave everything out.
+  So did nbkp's own `.nbkp-*` with in-place snapshots, which are in
+  `.nbkp-snapshots`.
 - **A backup that missed files deletes nothing.** restic exits with 3 when it
   could not read some. The snapshot is kept, the sync fails, and `forget` does
   not run, so that the last complete snapshot stays.

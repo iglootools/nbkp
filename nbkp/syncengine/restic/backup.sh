@@ -6,7 +6,8 @@
 #
 # <rules> are the options of `restic forget` that say what to keep, or empty to keep
 # all. The secrets are in the variables that restic reads.
-# An --exclude that starts with a slash is for the top of <directory>.
+# An --exclude that starts with a slash is for the top of <directory>, and any other for
+# what is in it.
 #
 # Kept free of the tilde, of two backslashes in a row and of a backslash before a single
 # quote: script.py says why.
@@ -35,12 +36,17 @@ PWD=$(pwd -L)
 export PWD
 
 backslash=$(printf "\134")
+# restic compares a pattern with the whole path. On its own, one without a slash in front
+# would also match the directories above <directory>, and so leave everything out. The
+# in-place snapshots, for one, are in .nbkp-snapshots, and every sync excludes .nbkp-*.
 here=$(printf "%s" "${PWD%/}" | sed "s/[][*?$backslash$backslash]/$backslash$backslash&/g")
 for option; do
   shift
   case $option in
   --exclude=/*) option="--exclude=$here${option#--exclude=}" ;;
   --exclude=!/*) option="--exclude=!$here${option#--exclude=!}" ;;
+  --exclude=!*) option="--exclude=!$here/**/${option#--exclude=!}" ;;
+  --exclude=*) option="--exclude=$here/**/${option#--exclude=}" ;;
   esac
   set -- "$@" "$option"
 done

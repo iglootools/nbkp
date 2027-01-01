@@ -132,7 +132,8 @@ class ResticSyncConfig(ServiceSyncConfig):
             "What to leave out, as [restic's patterns]"
             "(https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files),"
             ' such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of'
-            " what is backed up, and one with `!` brings files back"
+            " what is backed up, any other for anything in it, and one with `!` brings"
+            " files back"
         ),
     )
     retention_rules: ResticRetentionConfig | None = Field(
