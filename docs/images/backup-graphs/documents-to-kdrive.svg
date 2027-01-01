@@ -1,0 +1,26 @@
+<svg id="graph" role="group" aria-label="Backup graph" viewBox="-30 -84.5 790 143" xmlns="http://www.w3.org/2000/svg" width="790" height="143"><rect x="-30" y="-84.5" width="790" height="143" fill="#f9f9f9"/><style>
+  text { font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; fill: #191919; }
+  .card &gt; rect { fill: #ffffff; stroke: #c2c2c2; }
+  .name { font-weight: 600; font-size: 14px; }
+  .sub, .badge text { fill: #666666; font-size: 11px; }
+  .rule { stroke: #e7e7e7; }
+  .row &gt; rect { fill: transparent; }
+  .row, .dot { cursor: pointer; outline: none; }
+  .row:hover &gt; rect, .row:focus-visible &gt; rect { fill: rgba(37, 125, 224, 0.12); }
+  .link { fill: none; stroke-width: 1.8; stroke-linecap: round; opacity: 0.75; }
+  .link.many { stroke-width: 5; opacity: 0.55; }
+  .link.off { stroke: #c2c2c2 !important; stroke-dasharray: 4 5; }
+  .hit { fill: none; stroke: transparent; stroke-width: 13; cursor: pointer; }
+  .count { font-size: 11px; font-weight: 600; paint-order: stroke; stroke: #f9f9f9; stroke-width: 5px; }
+  .dot { stroke-width: 1.5; }
+  .dot.off { fill: #ffffff !important; stroke: #c2c2c2 !important; }
+  .icon { fill: none; stroke: #666666; stroke-width: 1.3; }
+  .faded { opacity: 0.1 !important; }
+  .waiting { opacity: 0.3; }
+  .link.waiting { opacity: 0.14; }
+  .dot.waiting { opacity: 0.2; }
+  .reached &gt; rect { fill: rgba(37, 125, 224, 0.12); }
+  .selected &gt; rect { fill: rgba(37, 125, 224, 0.12); stroke: #257de0; }
+  .dot.selected { stroke: #191919 !important; stroke-width: 2.5; }
+  .comet { fill: none; stroke-width: 5; stroke-linecap: round; }
+</style><g><path d="M290,9C365,9 365,9 440,9" class="link" style="stroke:#f47230"/></g><g/><g class="card" transform="translate(0,-54.5)"><rect width="290" height="83" rx="12"/><text class="name" x="14" y="22">laptop</text><text class="sub" x="14" y="38">this computer</text><path class="rule" d="M0,47h290"/><g class="row" transform="translate(0,50)" tabindex="0" role="button" aria-label="laptop, Documents"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">Documents</text></g></g><g class="card" transform="translate(440,-54.5)"><rect width="290" height="83" rx="12"/><text class="name" x="14" y="22">rclone</text><text class="sub" x="14" y="38">1 service</text><path class="rule" d="M0,47h290"/><g class="row" transform="translate(0,50)" tabindex="0" role="button" aria-label="rclone, kdrive-documents"><rect x="5" width="280" height="26" rx="6"/><text x="14" y="18">kdrive-documents</text></g></g></svg>

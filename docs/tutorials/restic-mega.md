@@ -61,6 +61,16 @@ older versions.
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
+<!-- BEGIN BACKUP GRAPH: documents-to-mega-restic (config: f42010ff6e634004, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of documents-to-mega-restic](../images/backup-graphs/documents-to-mega-restic.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/d6cb0ea8-f9a0-4a0a-93b5-cd9efa445f3a>
+
+<!-- END BACKUP GRAPH: documents-to-mega-restic -->
+
 ## Know the limits
 
 | | What to expect |

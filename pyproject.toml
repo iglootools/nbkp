@@ -325,7 +325,12 @@ ignore_imports = ["iglootools_nbkp.cli -> **", "iglootools_nbkp.*.cli -> **"]
 [[tool.importlinter.contracts]]
 name = "The command groups of iglootools-nbkp are independent"
 type = "independence"
-modules = ["iglootools_nbkp.computer", "iglootools_nbkp.docs", "iglootools_nbkp.testruntime"]
+modules = [
+  "iglootools_nbkp.computer",
+  "iglootools_nbkp.docs",
+  "iglootools_nbkp.testruntime",
+  "iglootools_nbkp.tutorialgraphs",
+]
 
 [[tool.importlinter.contracts]]
 name = "Command wiring sits below the CLI sub-apps"
@@ -637,6 +642,11 @@ description = "Regenerate the config of the demo in docs/config-examples/demo/"
 [tool.iglootools.commands.gen.testmatrix]
 run = "iglootools-nbkp docs test-matrix"
 description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"
+
+# Only the check: making a graph takes a browser, and an upload that nobody can take back.
+[tool.iglootools.commands.lint.tutorialgraphs]
+run = "iglootools-nbkp tutorial-graphs check"
+description = "Check that the backup graphs of the tutorials show their configs as they are"
 
 [tool.iglootools.commands.clean.computer]
 run = "iglootools-nbkp computer clean"

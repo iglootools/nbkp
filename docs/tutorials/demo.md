@@ -54,6 +54,16 @@ dst-local-bare ◄────────────────────�
 | `upload-files-to-s3`, `upload-databases-to-s3` | the latest snapshot, copied to cloud storage with rclone |
 | `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
 
+<!-- BEGIN BACKUP GRAPH: demo (config: be3b65f70e548cdd, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of demo](../images/backup-graphs/demo.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/366fcaa9-7796-4956-8e47-3e45df4af163>
+
+<!-- END BACKUP GRAPH: demo -->
+
 ## Run it
 
 ### 1. Install the tools

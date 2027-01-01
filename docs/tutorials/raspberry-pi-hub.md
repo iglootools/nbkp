@@ -141,6 +141,16 @@ Every arrow above is a `sync` in
 sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
 below start from its two files rather than have you retype them.
 
+<!-- BEGIN BACKUP GRAPH: home-hub (config: e0cdf0cd1081a61e, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of home-hub](../images/backup-graphs/home-hub.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/e0b69204-711d-476b-b0c7-67a7457aa720>
+
+<!-- END BACKUP GRAPH: home-hub -->
+
 Two things make this more than a star of independent copies:
 
 - **③ chains off ②.** A fan-out sync only runs once the matching collect sync

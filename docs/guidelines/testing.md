@@ -528,7 +528,8 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
   long config too, both themes, a replay to its end, each export, and two
   volumes that copy to each other. Then look at the picture of `-o svg` and
   watch the video of `-o mp4 -f`, whose tests have a program in place of the
-  browser.
+  browser. The tutorials still show the graphs of before:
+  [make them again](../building-and-testing.md#the-backup-graphs-of-the-tutorials).
 - **To check the output's formatting**, run `uv run --no-sync nbkp demo output`.
 - **To run the main scenarios in one go**, run `iglootools repo demo record`. It
   goes through the same udisks and polkit setup as production.
