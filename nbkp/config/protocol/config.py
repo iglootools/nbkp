@@ -912,8 +912,10 @@ class Config(ConfigModel):
         )
 
     def _shared_rclone_path_errors(self) -> Iterator[ValueError]:
-        # Each run deletes what its source lacks, so two exports into one folder, or
-        # into one below the other, would keep deleting each other's files.
+        # Each run deletes what its source lacks, so two exports, one into a folder
+        # below that of the other, would keep deleting each other's files. Whether two
+        # can be in the same folder is found out when it is checked, as two remotes can
+        # lead to one folder too.
         exports = [
             (sync, self.service_of(sync, RcloneService))
             for sync in self.syncs.values()
@@ -928,6 +930,7 @@ class Config(ConfigModel):
             for (sync_a, service_a), (sync_b, service_b) in combinations(exports, 2)
             if service_a.remote == service_b.remote
             and service_a.config_file == service_b.config_file
+            and sync_a.path_segments != sync_b.path_segments
             and _is_nested(
                 "/".join(sync_a.path_segments),
                 "/".join(sync_b.path_segments),

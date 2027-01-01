@@ -128,6 +128,7 @@ _UPLOAD = RcloneSyncConfig(slug="upload", service="cloud", source="to", path="")
             ["nbkp syncs init -v backups --apply -l home"],
         ),
         (RefusalKind.SENTINEL_OF_ANOTHER_SYNC, []),
+        (RefusalKind.SENTINEL_SHARED_UNSAFELY, []),
         (RefusalKind.SENTINEL_UNREADABLE, []),
     ],
 )

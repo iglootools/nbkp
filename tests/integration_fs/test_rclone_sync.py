@@ -1,6 +1,7 @@
 """Integration tests: rclone syncs with the real rclone, on local directories."""
 
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -27,6 +28,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
     Volume,
 )
 from nbkp.credentials import no_credential_fn
@@ -42,6 +44,7 @@ from nbkp.syncengine.process import (
 )
 from nbkp.syncengine.rclone.check import check_folder, check_service, mark_folder
 from nbkp.syncengine.rclone.engine import describe_transfer, transfer
+from nbkp.syncengine.rclone.filters import FilterRules, find_common_file
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, encrypt, mark, sentinel_of, write_config
@@ -98,7 +101,7 @@ def _config(
                 snapshots=SnapshotsConfig(engine="hard-link") if snapshots else None,
             ),
         },
-        syncs={"s": sync},
+        syncs={sync.slug: sync},
     )
 
 
@@ -522,7 +525,7 @@ def test_an_export_to_the_folder_of_another_sync_is_not_ready(
     )
 
 
-@pytest.mark.parametrize("content", ["", "photos", "version: 2\nsync: s\n"])
+@pytest.mark.parametrize("content", ["", "photos", "version: 1\nsync: s\n"])
 def test_a_sentinel_that_nbkp_does_not_understand_is_not_ready(
     tmp_path: Path,
     cloud: Path,
@@ -632,6 +635,86 @@ def test_the_sentinel_survives_its_sync(
 
     assert result.returncode == 0, result.stdout
     assert _tree(cloud) == [".nbkp-dst", "a"]
+
+
+def test_two_syncs_share_a_folder_and_leave_the_files_of_the_other(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    photos = _EXPORT.model_copy(update={"filters": ["- /albums/**"]})
+    albums = _EXPORT.model_copy(
+        update={"slug": SyncSlug("albums"), "filters": ["+ /albums/**", "- **"]},
+    )
+    (data / "albums").mkdir()
+    for name in ("a.jpg", "albums/b.json"):
+        (data / name).touch()
+    for name in ("old.jpg", "albums/old.json"):
+        (cloud / name).parent.mkdir(parents=True, exist_ok=True)
+        (cloud / name).touch()
+    mark(cloud, "s", "albums")
+
+    assert _run(tmp_path, photos).returncode == 0
+    assert _tree(cloud) == [".nbkp-dst", "a.jpg", "albums", "albums/old.json"]
+
+    assert _run(tmp_path, albums).returncode == 0
+    assert _tree(cloud) == [".nbkp-dst", "a.jpg", "albums", "albums/b.json"]
+
+
+_NAMES = (
+    *("a", "B.jpg", "c.JPG", ".c", "é", "d/a", "d/B.jpg", "d/.e/f", "d/e/a"),
+    *("x y", "[z]", "d.e/a"),
+)
+
+
+@pytest.mark.parametrize("ignores_case", [False, True])
+@pytest.mark.parametrize(
+    "rules",
+    [
+        ("- *.jpg",),
+        ("+ *.{jpg,c}", "- *"),
+        ("- /d/",),
+        ("- d/", "+ a", "- *"),
+        ("+ /d/**/a", "- **"),
+        ("+ /d/*", "- *"),
+        ("- .*", "- .*/**"),
+        ("+ [a-c]*", "+ ?", "- **"),
+        ("- {d,x*}{/**,}", "+ **"),
+        ("+ \\[z\\]", "+ d.e/**", "- *"),
+        ("- é", "- d?e/**"),
+    ],
+)
+def test_filters_are_read_as_rclone_does(
+    tmp_path: Path,
+    rules: tuple[str, ...],
+    *,
+    ignores_case: bool,
+) -> None:
+    """Else two syncs in one folder could be called separate when they are not."""
+    for name in _NAMES:
+        (path := tmp_path / "files" / name).parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    listed = subprocess.run(
+        [
+            *("rclone", "lsf", "-R", "--files-only", "--config", "/dev/null"),
+            *(f"--filter={rule}" for rule in rules),
+            *(["--ignore-case"] if ignores_case else []),
+            str(tmp_path / "files"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    filters = FilterRules(rules, ignores_case)
+    assert sorted(name for name in _NAMES if _lets_through(filters, name)) == sorted(
+        listed.stdout.splitlines(),
+    )
+
+
+def _lets_through(filters: FilterRules, name: str) -> bool:
+    pattern = re.sub(r"([][{}*?])", r"\\\1", name)
+    only = FilterRules((f"+ /{pattern}", "- **"))
+    return find_common_file(filters, only) == (name, name)
 
 
 def test_an_import_needs_its_folder_and_no_sentinel(

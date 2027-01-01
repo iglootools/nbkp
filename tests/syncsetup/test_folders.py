@@ -78,7 +78,11 @@ class _Cloud:
         return self.folders.get(folder, {}).get(".nbkp-dst")
 
 
-def _config(*slugs: str, credential_id: str | None = None) -> Config:
+def _config(
+    *slugs: str,
+    credential_id: str | None = None,
+    filters: dict[str, list[str]] | None = None,
+) -> Config:
     return Config(
         volumes={
             slug: LocalVolume(slug=slug, path="/nowhere") for slug in ("laptop", "usb")
@@ -101,8 +105,9 @@ def _config(*slugs: str, credential_id: str | None = None) -> Config:
                     slug=slug,
                     service="cloud",
                     source="photos",
-                    path=slug,
-                    enabled=slug != "disabled",
+                    path=slug if filters is None else "shared",
+                    filters=(filters or {}).get(slug, []),
+                    enabled=slug not in {"disabled", "rest"},
                 )
                 for slug in slugs
             },
@@ -187,10 +192,55 @@ def test_says_what_is_there_and_what_to_do(tmp_path: Path) -> None:
 
     assert "new: would mark cloud:new" in text
     assert "belong to this sync: 0.jpg, 1.jpg, 2.jpg, 3.jpg, 4.jpg and 2 more" in text
-    assert "other: cloud:other belongs to the sync gone" in text
+    assert "other: cloud:other belongs to gone, and gone is no sync of this" in text
     assert "If it replaces gone, add --adopt other" in text
     assert "add --adopt-all" in text
     assert "To do it, add --apply" in text
+
+
+_RAW = ["+ *.raw", "- *"]
+_REST = ["- *.[rR][aA][wW]"]
+
+
+@pytest.mark.parametrize(
+    ("owners", "filters", "args", "expected"),
+    [
+        (["rest"], _REST, (), ("can-be-shared", ["rest"])),
+        (["rest"], _REST, ("--adopt-all",), ("marked", ["raw", "rest"])),
+        (["rest"], _REST, ("--adopt", "raw"), ("marked", ["raw", "rest"])),
+        (["gone", "rest"], _REST, ("--adopt", "raw"), ("marked", ["raw", "rest"])),
+        (["rest"], [], ("--adopt-all",), ("of-another-sync", ["rest"])),
+        (["rest"], [], ("--adopt", "raw"), ("marked", ["raw"])),
+        (["raw", "rest"], _REST, (), ("there", ["raw", "rest"])),
+        (["raw", "rest"], [], ("--adopt-all",), ("shared-unsafely", ["raw", "rest"])),
+        (["raw", "rest"], [], ("--adopt", "raw"), ("marked", ["raw"])),
+    ],
+)
+def test_a_folder_is_shared_only_by_syncs_whose_files_differ(
+    tmp_path: Path,
+    owners: list[str],
+    filters: list[str],
+    args: tuple[str, ...],
+    expected: tuple[str, list[str]],
+) -> None:
+    status, after = expected
+    config = _config("raw", "rest", filters={"raw": _RAW, "rest": filters})
+    cloud = _Cloud({"shared": {".nbkp-dst": sentinel_of(*owners), "a.raw": ""}})
+
+    result = _invoke(tmp_path, config, cloud, "-o", "json", "--apply", *args)
+
+    assert _folders(result) == {"raw": status}
+    assert cloud.owner("shared") == sentinel_of(*after)
+
+
+def test_says_who_shares_a_folder_and_who_loses_it(tmp_path: Path) -> None:
+    config = _config("raw", "rest", filters={"raw": _RAW, "rest": _REST})
+    cloud = _Cloud({"shared": {".nbkp-dst": sentinel_of("gone", "rest")}})
+
+    shown = _invoke(tmp_path, config, cloud, "--adopt", "raw")
+    text = " ".join(shown.output.split())
+
+    assert "would mark cloud:shared, shared with rest, taken from gone, which" in text
 
 
 def test_a_service_that_does_not_answer_is_skipped(tmp_path: Path) -> None:
@@ -246,8 +296,8 @@ def _unmarked(*names: str, hides_names: bool = False) -> FolderCheck:
             ServiceState.FOLDER_NOT_MARKED,
             refusal=RefusalKind.SENTINEL_MISSING,
         ),
-        names,
-        hides_names,
+        names=names,
+        hides_names=hides_names,
     )
 
 
@@ -264,6 +314,7 @@ def test_names_that_do_not_decrypt_need_the_sync_to_be_named(
     kind = folder_init_kind(
         _unmarked(hides_names=True),
         has_files=False,
+        shares=True,
         adopts=adopts,
         adopts_files=True,
     )
@@ -285,6 +336,7 @@ def test_nobody_adopts_what_could_not_be_looked_at(
     kind = folder_init_kind(
         FolderCheck(ServiceAnswer(state)),
         has_files=False,
+        shares=True,
         adopts=True,
         adopts_files=True,
     )

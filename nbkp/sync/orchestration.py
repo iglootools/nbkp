@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from nbkp.config import Config, SyncSlug, sync_predecessors
+from nbkp.config import Config, RcloneSyncConfig, SyncSlug, sync_predecessors
 from nbkp.credentials import (
     CredentialError,
     CredentialFn,
@@ -35,6 +35,7 @@ from nbkp.sync.results import (
 )
 from nbkp.syncengine.engines import check_service, has_service_check
 from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.rclone.sharing import declared_overlaps
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
 from nbkp.syncengine.service import RefusalKind
 
@@ -127,7 +128,7 @@ def _execute_or_skip(
             plans[current.slug],
             ctx,
             dry_run=dry_run,
-        ).with_warnings(_folder_warnings(current))
+        ).with_warnings(_folder_warnings(current, ctx.config))
     else:
         # With cascade errors, the errors are self-describing: sync-level
         # errors plus pointers to the inactive lower layers.
@@ -140,12 +141,33 @@ def _execute_or_skip(
         )
 
 
-def _folder_warnings(status: SyncStatus) -> tuple[SyncWarning, ...]:
+def _folder_warnings(status: SyncStatus, config: Config) -> tuple[SyncWarning, ...]:
+    """Return what to say of a folder on a service, though the sync wrote to it."""
+    sync = status.config
+    overlaps = (
+        declared_overlaps(sync, config) if isinstance(sync, RcloneSyncConfig) else ()
+    )
+    return (
+        *_not_marked_warnings(status),
+        *(
+            SyncWarning(
+                kind=SyncWarningKind.FOLDER_OVERLAP,
+                other_sync=slug,
+                path=sharing.detail,
+                other_path=sharing.same_as or None,
+            )
+            for slug, sharing in overlaps
+        ),
+    )
+
+
+def _not_marked_warnings(status: SyncStatus) -> tuple[SyncWarning, ...]:
     """Return what a dry run says of a folder that a run would not write to."""
     match status.refusal_kind:
         case (
             RefusalKind.SENTINEL_MISSING
             | RefusalKind.SENTINEL_OF_ANOTHER_SYNC
+            | RefusalKind.SENTINEL_SHARED_UNSAFELY
             | RefusalKind.SENTINEL_UNREADABLE
         ):
             return (SyncWarning(kind=SyncWarningKind.FOLDER_NOT_MARKED),)

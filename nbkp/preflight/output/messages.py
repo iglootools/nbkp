@@ -136,7 +136,7 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
     SyncErrorKind.SERVICE_REFUSED: "the service it talks to refuses access",
     SyncErrorKind.SERVICE_FOLDER_NOT_MARKED: (
-        "its folder on the service is not marked as its own"
+        "its folder on the service is not marked for it, or is shared unsafely"
     ),
     SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED: (
         "the config does not give the id of the repository at its address"

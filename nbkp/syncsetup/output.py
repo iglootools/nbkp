@@ -5,6 +5,7 @@ from rich.text import Text
 from nbkp.credentials.output import credential_error_message
 from nbkp.fsprotocol import DESTINATION_SENTINEL
 from nbkp.policy import Severity
+from nbkp.syncengine.rclone.output import sharing_reason
 from nbkp.syncsetup.folders import FolderInit, FolderInitKind
 from nbkp.syncsetup.init import AWAY, StepResult, VolumeInit, VolumeInitKind
 from nbkp.syncsetup.script import StepKind, StepOutcome
@@ -65,9 +66,9 @@ def _folder(result: FolderInit) -> str:
         case FolderInitKind.THERE:
             return f"{folder} is marked already"
         case FolderInitKind.NOT_MARKED:
-            return f"would mark {folder}"
+            return f"would mark {folder}{_with_whom(result)}"
         case FolderInitKind.MARKED:
-            return f"marked {folder}"
+            return f"marked {folder}{_with_whom(result)}"
         case FolderInitKind.HAS_FILES:
             return (
                 f"{folder} has files, and nothing says that they belong to this sync:"
@@ -81,8 +82,18 @@ def _folder(result: FolderInit) -> str:
             )
         case FolderInitKind.OF_ANOTHER_SYNC:
             return (
-                f"{folder} belongs to the sync {result.detail}: correct the path of"
-                f" this one. If it replaces {result.detail}, add {adopt}"
+                f"{folder} belongs to {result.detail}, and {_why_not(result)}. Correct"
+                f" the path of this one. If it replaces {result.detail}, add {adopt}"
+            )
+        case FolderInitKind.CAN_BE_SHARED:
+            return (
+                f"{folder} belongs to {result.detail}, and this sync can share it."
+                f" If it is the right folder, add {adopt}"
+            )
+        case FolderInitKind.SHARED_UNSAFELY:
+            return (
+                f"{folder} also belongs to {result.detail}, and {_why_not(result)}."
+                f" Correct the filters, or take it from {result.detail} with {adopt}"
             )
         case FolderInitKind.UNREADABLE:
             return (
@@ -99,6 +110,19 @@ def _folder(result: FolderInit) -> str:
                 f" {result.detail or 'no reason was given'}. `nbkp preflight"
                 " troubleshoot` shows how to fix it"
             )
+
+
+def _why_not(result: FolderInit) -> str:
+    return "; ".join(sharing_reason(why, sync) for sync, why in result.unshareable)
+
+
+def _with_whom(result: FolderInit) -> str:
+    shared = ", ".join(result.shared_with)
+    lost = ", ".join(sync for sync, _ in result.unshareable)
+    return (
+        f"{f', shared with {shared}' if shared else ''}"
+        f"{f', taken from {lost}, which stops ({_why_not(result)})' if lost else ''}"
+    )
 
 
 def _detail(result: FolderInit) -> str:
@@ -123,6 +147,16 @@ def folder_init_json(result: FolderInit) -> dict[str, object]:
         "status": result.kind,
         "detail": _detail(result) or None,
         "names": list(result.names),
+        "shared_with": list(result.shared_with),
+        "cannot_share": [
+            {
+                "sync": sync,
+                "why": why.kind,
+                "detail": why.detail or None,
+                "same_as": why.same_as or None,
+            }
+            for sync, why in result.unshareable
+        ],
     }
 
 

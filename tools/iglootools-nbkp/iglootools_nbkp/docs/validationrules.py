@@ -184,7 +184,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.RCLONE_SEND_INCOMPLETE: (
             "`send-config-file` comes with a `config-file` and a `credential-id`"
         ),
-        Kind.RCLONE_SHARED_PATH: "No two exports have folders that overlap",
+        Kind.RCLONE_SHARED_PATH: "No export writes to a folder below that of another",
+        Kind.RCLONE_SHARES_NO_FOLDER: (
+            "`unsafe-share-folder-with` names other syncs, and is only for an export"
+        ),
         Kind.INVALID_RCLONE_PATH: (
             "A path has no `.` or `..` segment, and no character that cannot be shown"
         ),

@@ -19,6 +19,7 @@ from nbkp.config import (
     RemoteVolume,
     ResticService,
     ResticSyncConfig,
+    SyncSlug,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import DESTINATION_SENTINEL, LATEST_LINK
@@ -45,6 +46,8 @@ from nbkp.syncengine.rclone.engine import (
     sends_config_file,
 )
 from nbkp.syncengine.rclone.mega import reach_command
+from nbkp.syncengine.rclone.output import sharing_reason
+from nbkp.syncengine.rclone.sharing import compare_syncs
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
@@ -205,11 +208,13 @@ def _folder_not_marked_fix(
     match kind:
         case RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
             problem = (
-                f" belongs to the sync {owner}. Two syncs that write to one folder"
-                " delete each other's files, so correct the `path` of this one. If it"
-                f" replaces {owner}, or is {owner} renamed, give it the folder:"
+                f" belongs to {owner}. Correct the `path` of this sync. If it replaces"
+                f" {owner}, is {owner} renamed, or can share the folder, give it the"
+                " folder:"
             )
             adopt = ("--adopt", sync.slug)
+        case RefusalKind.SENTINEL_SHARED_UNSAFELY if isinstance(sync, RcloneSyncConfig):
+            return _shared_unsafely_fix(sync, SyncSlug(owner), folder, ctx)
         case RefusalKind.SENTINEL_UNREADABLE:
             problem = (
                 f" has a {DESTINATION_SENTINEL} that nbkp does not understand: somebody"
@@ -228,17 +233,7 @@ def _folder_not_marked_fix(
     return [
         format_line(FIX, folder, problem),
         format_command(
-            ctx.invocation.command(
-                "syncs",
-                "init",
-                *(
-                    arg
-                    for endpoint in ctx.config.endpoints_of(sync)
-                    for arg in ("-v", endpoint.volume)
-                ),
-                *adopt,
-                *(["--apply"] if adopt else []),
-            ),
+            _init_command(sync, ctx, *adopt, *(["--apply"] if adopt else [])),
         ),
     ]
 
@@ -278,6 +273,44 @@ def _repository_not_confirmed_fix(
 def _repository_id_line(repository_id: str) -> str:
     """Return the line of the config for *repository_id*, as short as restic has it."""
     return f'repository-id: "{repository_id[:_SHORT_ID_LENGTH]}"'
+
+
+def _shared_unsafely_fix(
+    sync: RcloneSyncConfig,
+    other: SyncSlug,
+    folder: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    reason = sharing_reason(compare_syncs(sync, other, ctx.config), other)
+    return [
+        format_line(FIX, folder, f" also belongs to {other}, and {reason}."),
+        format_line(
+            FIX,
+            "Change the `filters` so that no file passes those of both, or give each a"
+            f" folder of its own. If {other} no longer writes there, take the folder:",
+        ),
+        format_command(_init_command(sync, ctx, "--adopt", sync.slug, "--apply")),
+        format_line(
+            FIX,
+            "Only if you can guarantee that they never write the same file, add to this"
+            " sync:",
+        ),
+        format_line(STEP, f"unsafe-share-folder-with: [{other}]"),
+    ]
+
+
+def _init_command(sync: BaseSyncConfig, ctx: TroubleshootContext, *args: str) -> str:
+    """Return the command that looks at the folder of *sync*, with *args*."""
+    return ctx.invocation.command(
+        "syncs",
+        "init",
+        *(
+            arg
+            for endpoint in ctx.config.endpoints_of(sync)
+            for arg in ("-v", endpoint.volume)
+        ),
+        *args,
+    )
 
 
 def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:

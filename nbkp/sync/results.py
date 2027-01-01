@@ -172,6 +172,9 @@ class SyncWarningKind(StrEnum):
     FOLDER_NOT_MARKED = auto()
     """Dry run: a run would not write to the folder on the service, as no sentinel
     gives it to the sync."""
+    FOLDER_OVERLAP = auto()
+    """The sync shares its folder on the service with *other_sync*, as the config asks,
+    and both write *path*."""
 
 
 class SyncWarning(BaseModel):
@@ -181,8 +184,10 @@ class SyncWarning(BaseModel):
     A best-effort snapshot step sets *op*, *path* and *stderr* from the
     :class:`SnapshotOperationError` it caught; ``VANISHED_FILES`` sets *exit_code*,
     rsync's, ``MIRROR_KEPT``, ``LFS_NOT_INSTALLED`` and ``LFS_FILES_GONE`` the *mirrors*
-    they are about, and ``DUMP_INCONSISTENT`` the *databases*. The message users see is
-    rendered by ``nbkp.sync.output``.
+    they are about, ``DUMP_INCONSISTENT`` the *databases*, and ``FOLDER_OVERLAP``
+    *other_sync*, the *path* that both write and, if it is the same only where the
+    storage ignores case or how accents are encoded, its *other_path* for that sync. The
+    message users see is rendered by ``nbkp.sync.output``.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -194,6 +199,8 @@ class SyncWarning(BaseModel):
     exit_code: int | None = None
     mirrors: tuple[str, ...] | None = None
     databases: tuple[str, ...] | None = None
+    other_sync: SyncSlug | None = None
+    other_path: str | None = None
 
     @classmethod
     def snapshot_failed(
