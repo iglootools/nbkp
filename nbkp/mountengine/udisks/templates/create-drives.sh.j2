@@ -14,16 +14,15 @@ stop() {
 }
 
 # Close what is open in a volume, then lock it if it is unlocked. udev opens what is new
-# in it, such as a volume group, for a moment. Waiting for udev takes forever here: it
-# waits for partition()'s lock.
+# in it, such as a volume group, for a moment, and again once it was closed. Waiting for
+# udev takes forever here: it waits for partition()'s lock.
 lock() {
     for _ in $(seq 40); do
-        if [ -n "$group" ] && vgchange --quiet -an "$group" >/dev/null 2>&1; then
-            group=
-        fi
-        if [ -z "$group" ]; then
-            if [ ! -e "/dev/mapper/$mapper" ]; then return; fi
-            if cryptsetup close "$mapper" 2>/dev/null; then return; fi
+        if [ -z "$group" ] || vgchange --quiet -an "$group" >/dev/null 2>&1; then
+            if [ ! -e "/dev/mapper/$mapper" ] || cryptsetup close "$mapper" 2>/dev/null; then
+                group=
+                return
+            fi
         fi
         sleep 0.25
     done
@@ -45,6 +44,7 @@ mapper=nbkp-new-$(cat /proc/sys/kernel/random/uuid)
 root=
 loop=
 group=
+groups=
 new_image=
 image_loop=
 new_folder=
@@ -61,13 +61,17 @@ clean_up() {
     if [ -n "$new_image" ]; then rm -f "$new_image"; new_image=; fi
     if [ -n "$new_folder" ]; then drop_folder "$new_folder"; new_folder=; fi
 }
-# Detach the new image, and wait until it is: it stays attached while udev still reads it.
+# Detach the new image, and wait until it is: it stays attached while udev still reads it,
+# or has a volume group of it open, which is closed again.
 detach_image() {
     attached=$(losetup --noheadings --output BACK-FILE "$image_loop")
     losetup --detach "$image_loop"
     image_loop=
     for _ in $(seq 40); do
         [ -n "$(losetup --noheadings --output NAME --associated "$attached")" ] || break
+        for opened in $groups; do
+            vgchange --quiet -an "$opened" >/dev/null 2>&1 || :
+        done
         sleep 0.25
     done
 }
@@ -445,6 +449,7 @@ create_${{ loop.index }}() {
 <% if partition.volume_group %>
     vgcreate --quiet ${{ partition.volume_group | quote }} ${{ opened }} >/dev/null
     group=${{ partition.volume_group | quote }}
+    groups="$groups $group"
 <% elif partition.is_shared %>
     partition_inside ${{ opened }} \
         ${{ inner_partitions(partition) | join(" \\\n        ") }}

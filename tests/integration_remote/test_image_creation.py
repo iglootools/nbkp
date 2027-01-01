@@ -260,3 +260,45 @@ def test_a_script_that_fails_leaves_nothing(
     assert code == 1, said
     _assert_is_detached(storage_endpoint, image)
     assert _kinds(config) == {CreationKind.READY}
+
+
+@_needs_lvm
+@pytest.mark.parametrize(
+    ("mounts", "closing"),
+    [
+        pytest.param(_logical_volumes("plain"), "losetup --detach", id="plain"),
+        pytest.param(
+            _logical_volumes("luks", device_uuid=_new(), encryption=LUKS),
+            "cryptsetup close",
+            id="luks",
+        ),
+    ],
+)
+def test_volumes_that_the_host_activates_late_are_closed_too(
+    mounts: Mounts,
+    closing: str,
+    image: str,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    """As udev does between the two steps that close them, on a host that is slow."""
+    config = image_config(storage_endpoint, image, mounts)
+    group = mounts["docs"]["logical_volume"].partition("/")[0]
+    tool, argument = closing.split()
+    # Once, just before the script closes what the group is on.
+    late = f"""late=
+{tool}() {{
+    if [ "$1" = {argument} ] && [ -z "$late" ]; then
+        late=yes
+        vgchange --quiet --activate ay {group} >/dev/null
+    fi
+    command {tool} "$@"
+}}
+"""
+    before, trap, after = creation_script(config).partition("trap clean_up EXIT\n")
+    assert trap
+
+    code, said = run_image_creation(storage_endpoint, f"{before}{late}{trap}{after}")
+
+    assert code == 0, said
+    _assert_is_detached(storage_endpoint, image)
+    assert _kinds(config) == {CreationKind.EXISTS}
