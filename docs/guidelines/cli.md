@@ -32,6 +32,8 @@ describes, not only the commands that print a report.
 
 **Why:** a script parses any command's result without scraping the human report.
 
+**Not checked:** not written yet.
+
 #### Exception — `sh` writes its script with `-o/--output-file`
 
 Overrides
@@ -86,6 +88,8 @@ explains.
 **Why:** `Text` keeps the label apart from the user text beside it, which Rich
 would otherwise parse as markup.
 
+**Not checked:** not written yet.
+
 - `snapshots prune` shows the shared form of a dry run whose JSON is a list.
 
 #### Exception — the label in the script `sh` generates
@@ -108,6 +112,8 @@ asks, is in `cliwiring/options.py`, or in the sub-app's `cli/options.py` when
 only that sub-app shares it.
 
 **Why:** an option only one sub-app uses then stays inside it.
+
+**Not checked:** judgement.
 
 #### Exception — options whose help is per command
 
