@@ -1,7 +1,16 @@
 """What a service said when preflight asked whether a sync can use it."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum, auto
+
+NO_ANSWER = re.compile(
+    r"dial tcp|no such host|i/o timeout|connection re(fused|set)|no route to host"
+    r"|network is unreachable|TLS handshake timeout|deadline exceeded"
+    r"|timeout awaiting response headers"
+    r"|Client\.Timeout|Bad Gateway|Service Unavailable|Gateway Timeout",
+)
+"""How rclone, or the Go library under it, words that nobody answered."""
 
 
 class ServiceState(StrEnum):

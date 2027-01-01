@@ -1,6 +1,5 @@
 """Asking whether MEGA can be reached, when rclone's answer does not tell."""
 
-import re
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -8,16 +7,9 @@ from dataclasses import dataclass, field
 from nbkp.config import RemoteVolume, Volume
 from nbkp.remote.dispatch import VolumeCommandRunner
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.service import NO_ANSWER
 
 _MEGA_URL = "https://g.api.mega.co.nz/cs"
-
-NO_ANSWER = re.compile(
-    r"dial tcp|no such host|i/o timeout|connection re(fused|set)|no route to host"
-    r"|network is unreachable|TLS handshake timeout|deadline exceeded"
-    r"|timeout awaiting response headers"
-    r"|Client\.Timeout|Bad Gateway|Service Unavailable|Gateway Timeout",
-)
-"""How rclone, or the Go library under it, words that nobody answered."""
 
 
 def reach_command(url: str = _MEGA_URL) -> list[str]:

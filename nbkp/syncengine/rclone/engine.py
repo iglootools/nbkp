@@ -32,11 +32,11 @@ from nbkp.syncengine.process import (
 )
 from nbkp.syncengine.rclone.mega import (
     HEALTH_CHECK_FOLDER,
-    NO_ANSWER,
     MegaReachability,
 )
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
+    NO_ANSWER,
     SERVICE_READY,
     RefusalKind,
     ServiceAnswer,
