@@ -126,7 +126,8 @@ It replaces the shell scripts you'd normally maintain, adding:
   deleted or changed by mistake can be taken back from the same drive, with or
   without a backup. Backups then copy a snapshot, not files that change
   meanwhile
-- **Declarative config** — one YAML file describes the whole graph
+- **Declarative config** — two YAML files describe the whole graph: your disks,
+  and what to back up between them
 - **Credentials in your keyring** — nbkp writes no password or token to a file,
   and sends those of a service to another host only where you allow it
 - **Structured output** — human-readable for convenience and JSON output for

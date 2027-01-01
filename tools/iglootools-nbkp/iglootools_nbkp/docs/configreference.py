@@ -316,8 +316,9 @@ The token comes from the first of these that has one:
 2. the environment variables that the `gh` command reads: `GH_TOKEN` then `GITHUB_TOKEN`
    for github.com, or `GH_ENTERPRISE_TOKEN` then `GITHUB_ENTERPRISE_TOKEN` for a GitHub
    Enterprise Server
+3. `gh auth token`, so the account that `gh` is signed in to on the orchestrator
 
-When neither has one, a service with a `credential-id` blocks its syncs. A service
+When none has one, a service with a `credential-id` blocks its syncs. A service
 without one sees public repositories only, and may make 60 requests an hour."""
 
 _GITHUB_SYNC_NOTES = """\
@@ -645,7 +646,7 @@ filters:
   # Raw rsync filter strings (for advanced modifiers like ,e or ,n)
   - "H .git"                  # hide .git from transfer
   - "- __pycache__/"          # exclude __pycache__
-  - "dir-merge,e /.rsync-filter"  # dir-merge with word-splitting
+  - "dir-merge,e /.rsync-filter"  # dir-merge, minus the filter file itself
 ```
 
 **`merge`** reads a file of filter rules once and applies them at the point where they

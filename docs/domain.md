@@ -70,8 +70,10 @@ own tools for its dumps. nbkp has no storage format of its own to decode.
 
 ## The Model at a Glance
 
-A config is a single YAML file declaring five kinds of entities, each defined
-once under a slug and referenced by slug elsewhere:
+A config declares five kinds of entities, each defined once under a slug and
+referenced by slug elsewhere. It is two YAML files, one for the disks and the
+hosts, one for the syncs, and each can be split into several
+([Configuration Reference](./config-reference.md)):
 
 ```mermaid
 graph LR
