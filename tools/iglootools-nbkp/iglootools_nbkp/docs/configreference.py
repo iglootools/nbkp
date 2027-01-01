@@ -645,7 +645,7 @@ filters:
   # Raw rsync filter strings (for advanced modifiers like ,e or ,n)
   - "H .git"                  # hide .git from transfer
   - "- __pycache__/"          # exclude __pycache__
-  - "dir-merge,e /.rsync-filter"  # dir-merge with word-splitting
+  - "dir-merge,e /.rsync-filter"  # dir-merge, minus the filter file itself
 ```
 
 **`merge`** reads a file of filter rules once and applies them at the point where they
