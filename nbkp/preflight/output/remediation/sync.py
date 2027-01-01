@@ -168,7 +168,7 @@ def format_sync_error_fix(
 
 
 def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:
-    """Return the fix for a file that is not sent: *detail* is its path, or remotes."""
+    """Return the fix for a file that is not used: *detail* is its path, or remotes."""
     match kind:
         case RefusalKind.FILE_NOT_ENCRYPTED:
             return [
@@ -204,9 +204,9 @@ def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:
         case RefusalKind.FILE_MISSING:
             problem = " does not exist on this machine."
         case _:
-            problem = " cannot be read, or is not a text file."
+            problem = " cannot be read, or is to be sent and is not text."
     return [
-        format_line(FIX, "The configuration file to send, ", detail, f",{problem}"),
+        format_line(FIX, "The configuration file ", detail, problem),
     ]
 
 

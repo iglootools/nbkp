@@ -1,22 +1,31 @@
 """Building and running the command of a sync, local or over SSH."""
 
 import re
+import shlex
 import subprocess
 from collections.abc import Callable
+from pathlib import Path
 
 from nbkp.config import (
     DESTINATION_PLACEHOLDER,
     SOURCE_PLACEHOLDER,
     CommandSyncConfig,
     Config,
+    RemoteVolume,
     resolve_endpoint_path,
 )
 from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.fsprotocol import STAGING_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.configfile import check_config_file, read_config_file
 from nbkp.syncengine.host import host_command, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_source_path
-from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.process import (
+    NO_FILES,
+    ProcessRunner,
+    SentFiles,
+    run_local_process,
+)
 
 _PLACEHOLDER = re.compile(
     "|".join(re.escape(p) for p in (SOURCE_PLACEHOLDER, DESTINATION_PLACEHOLDER)),
@@ -93,6 +102,60 @@ def build_command(
     )
 
 
+def describe_command(
+    sync: CommandSyncConfig,
+    config: Config,
+    *,
+    resolved_endpoints: ResolvedEndpoints,
+) -> tuple[str, ...]:
+    """Return the command and its files, for a person; nothing when it has no file."""
+    of = "a copy of " if _sends_files(sync, config) else ""
+    return (
+        (
+            shlex.join(
+                build_command(sync, config, resolved_endpoints=resolved_endpoints),
+            ),
+            *(
+                f"with the path of {of}{path} in {name}"
+                for name, path in sync.config_files.items()
+            ),
+        )
+        if sync.config_files
+        else ()
+    )
+
+
+def _sends_files(sync: CommandSyncConfig, config: Config) -> bool:
+    return isinstance(host_volume(sync, config), RemoteVolume)
+
+
+def check_config_files(sync: CommandSyncConfig, config: Config) -> None:
+    """
+    Check that the command can get each of its ``config-files``.
+
+    Raises the :class:`~nbkp.syncengine.configfile.ConfigFileError` of the first that it
+    cannot.
+    """
+    check = read_config_file if _sends_files(sync, config) else check_config_file
+    for path in sync.config_files.values():
+        check(path)
+
+
+def _config_files(
+    sync: CommandSyncConfig,
+    config: Config,
+) -> tuple[list[str], SentFiles]:
+    """Return what gives the command its files: a prefix here, copies on a host."""
+    if _sends_files(sync, config):
+        return [], {
+            name: read_config_file(path) for name, path in sync.config_files.items()
+        }
+    paths = {name: Path(path).expanduser() for name, path in sync.config_files.items()}
+    return (
+        ["env", *(f"{name}={path}" for name, path in paths.items())] if paths else []
+    ), NO_FILES
+
+
 def run_command(
     sync: CommandSyncConfig,
     config: Config,
@@ -108,11 +171,14 @@ def run_command(
 
     *dry_run* appends the sync's ``dry-run-args``. *credential_fn* gives the secrets of
     its ``credentials``. Raises the :class:`~nbkp.credentials.CredentialError` of one
-    that cannot be retrieved, before anything runs.
+    that cannot be retrieved, and the
+    :class:`~nbkp.syncengine.configfile.ConfigFileError` of a file that cannot be sent,
+    before anything runs.
     """
+    prefix, files = _config_files(sync, config)
     args = [*sync.command, *(sync.dry_run_args if dry_run else [])]
     return run_on_host(
-        fill_placeholders(args, sync, config),
+        [*prefix, *fill_placeholders(args, sync, config)],
         host_volume(sync, config),
         on_output=on_output,
         resolved_endpoints=resolved_endpoints,
@@ -120,6 +186,7 @@ def run_command(
             name: credential_fn(credential_id)
             for name, credential_id in sync.credentials.items()
         },
+        files=files,
         run_process=run_process,
     )
 

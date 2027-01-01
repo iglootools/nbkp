@@ -147,6 +147,12 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.REMOTE_MERGE_FILTER: "A remote-to-remote sync reads no filter file",
     },
     "Command syncs": {
+        Kind.COMMAND_SHARED_VARIABLE: (
+            "`credentials` and `config-files` have no variable in common"
+        ),
+        Kind.CONFIG_FILES_ON_REMOTE: (
+            "A sync that sends `config-files` to a remote host has `allow-remote: true`"
+        ),
         Kind.SYNC_WITHOUT_ENDPOINT: "The sync has a source, a destination or both",
         Kind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT: (
             "`{source}` and `{destination}` are for endpoints that the sync has"

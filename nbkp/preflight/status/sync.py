@@ -58,8 +58,8 @@ class SyncErrorKind(enum.StrEnum):
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
     CONFIG_FILE_REFUSED = enum.auto()
-    """nbkp does not send the configuration file this sync's tool needs to the host: it
-    is missing, or not safe to send. The other syncs can still run."""
+    """A configuration file of this machine that the sync's tool needs is missing, or
+    not safe to send to the host. The other syncs can still run."""
     ENGINE_EXTRA_MISSING = enum.auto()
     """nbkp was installed without the optional package this sync's engine needs. The
     other syncs can still run."""
@@ -154,7 +154,7 @@ class SyncStatus(BaseModel):
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused, or what is wrong with the
-    configuration file that is not sent: its path, or remotes in it."""
+    configuration file it cannot use: its path, or remotes in it."""
     refusal_kind: RefusalKind = RefusalKind.OTHER
     """Why it refused, when nbkp can tell."""
 

@@ -51,7 +51,7 @@ from nbkp.snapshotengine.common import (
 from nbkp.snapshotengine.directories import build_mkdir_snapshot_args
 from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
-from nbkp.syncengine.command.command import build_command
+from nbkp.syncengine.command.command import build_command, describe_command
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.git import mirror as git
 from nbkp.syncengine.github import engine as github
@@ -323,6 +323,12 @@ def _transfer_summary(
 ) -> tuple[str, ...]:
     """Return what the sync's engine does; nothing when its command line tells."""
     match sync:
+        case CommandSyncConfig():
+            return describe_command(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+            )
         case GitSyncConfig():
             return git.describe_mirroring(
                 sync,

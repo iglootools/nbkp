@@ -61,8 +61,9 @@ class HostSyncConfig(BaseSyncConfig):
     allow_remote: bool = Field(
         default=False,
         description=(
-            "Allow the sync's credentials to be sent to a remote host, when that is"
-            " where its volumes are. Without it, such a sync is refused"
+            "Allow the sync's credentials and configuration files to be sent to a"
+            " remote host, when that is where its volumes are. Without it, such a sync"
+            " is refused"
         ),
     )
 

@@ -781,7 +781,8 @@ sync uses another one.
 password. Give each host a file of its own, with only the remotes its syncs use.
 Addresses in it are those the host sees: `localhost` is that host.
 
-Only rclone services can send a file. For a database, `~/.pgpass` and `~/.my.cnf` hold
+[A command sync](#which-files-a-command-can-be-sent) can send files too. No other sync
+can. For a database, `~/.pgpass` and `~/.my.cnf` hold
 passwords in clear: use `credential-id`. For git, set up keys and credential helpers on
 the host.
 
@@ -999,7 +1000,7 @@ A name that ends in `/` is a directory.
 | `source` | string | `null` | Sync endpoint whose repositories are mirrored, wherever they are below it. Give this or `repositories` |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
 | `exclude` | list of strings | `[]` | Folders below `source` to leave out, with every repository in them, as patterns such as `["vendor", "*-archive", "work/old"]` |
 | `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
@@ -1065,7 +1066,7 @@ syncs:
 | `type` | `"github"` | **required** | What moves the data: git, once GitHub has listed the repositories |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | **required** | Slug of the `services` entry to read from |
 | `owners` | list of strings | `[]` | Users and organizations whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
@@ -1130,7 +1131,7 @@ syncs:
 | `source` | string | `null` | Sync endpoint to copy to the service. Give this or `destination` |
 | `destination` | string | `null` | Sync endpoint to copy the service's files into |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | **required** | Slug of the `services` entry to write to or read from |
 | `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The service gets what is in it, without its path, and `filters` start from it |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
@@ -1194,7 +1195,7 @@ syncs:
 | `source` | string | `null` | Sync endpoint that holds SQLite files |
 | `destination` | string | **required** | Sync endpoint the dumps go into |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | `null` | Slug of the `services` entry of the server. Give this or `source` |
 | `databases` | list of strings | `[]` | Names of the databases to dump. Without any, every one the user may connect to, except those of the server itself. For SQLite, the paths of the files below `source`, which must be listed |
 | `roles` | boolean | `true` | PostgreSQL only: also dump the roles and tablespaces, which are in no database. It takes a superuser, or a user with `pg_read_all_data` |
@@ -1254,11 +1255,12 @@ syncs:
 | `source` | string | `null` | Sync endpoint the command reads. Optional, but the sync needs a source or a destination |
 | `destination` | string | `null` | Sync endpoint the command writes. Optional, as `source` is |
 | `enabled` | boolean | `true` | Whether this sync is active |
-| `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `command` | list of strings | **required** | Program and arguments, run without a shell on the host that holds the endpoints. `{source}` and `{destination}` are replaced by the directories to read and write |
 | `requires` | list of strings | `[]` | Other programs the command needs. Preflight checks that they, and the programs of `command` and `available-when`, are installed on the host |
 | `available-when` | list of strings | `[]` | Program and arguments that succeed when what `command` talks to can be reached, such as `[nc, -z, dav.example.com, "443"]`. When it fails, or takes over 30 seconds, the sync is inactive, as when a drive is absent |
 | `credentials` | object | {} | Secrets `command` gets as environment variables: the name of each variable, and the id its secret has in the `credential-provider`, such as `{DAV_PASSWORD: dav-password}` |
+| `config-files` | object | {} | Files of the machine that runs nbkp that `command` needs: the name of the environment variable that gets the path, and the file, such as `{VDIRSYNCER_CONFIG: ~/.config/vdirsyncer/config}`. A remote host gets a copy of each, deleted afterwards, which takes `allow-remote`. nbkp cannot tell whether a file [holds secrets](#which-files-a-command-can-be-sent) |
 | `dry-run-args` | list of strings | `[]` | Arguments appended to `command` by `run --dry-run`, so that the tool previews its own work, such as `[--dry-run]`. Without them a dry run shows the command and does not run it |
 
 A command sync has `type: command`, and runs a program of yours where nbkp has no
@@ -1308,8 +1310,42 @@ syncs:
 - **A secret does not leave this machine** unless the sync has `allow-remote: true`:
   on a remote host, whoever controls the host could read it. Prefer a token that can
   only read what is backed up. `available-when` never gets the secrets.
+- **`config-files` gives the command files of the machine that runs nbkp**, each by its
+  path in an environment variable. For a local volume, that is the file itself. A remote
+  host gets [a copy](#which-files-a-command-can-be-sent). When a file is missing,
+  the sync is not run, and the others are. `available-when` does not get them.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has
   an enabled one.
+
+##### Which files a command can be sent
+
+```yaml
+syncs:
+  calendar:
+    type: command
+    destination: nas-calendar
+    command: [vdirsyncer, sync]
+    config-files:
+      VDIRSYNCER_CONFIG: ~/.config/vdirsyncer/config
+    credentials:
+      DAV_PASSWORD: dav-password
+    allow-remote: true
+```
+
+Send only a file that holds no secret, or that is encrypted, such as rclone's own
+configuration. **nbkp cannot tell, and does not check.** Keep the secrets in
+`credentials`, and have the file take them from there if the tool can: here, with
+`password.fetch = ["command", "printenv", "DAV_PASSWORD"]`. A program that wants the
+path as an argument can be wrapped: `[sh, -c, 'exec tool --config "$CONF"']`.
+
+- **The copy is deleted when the command ends**, also when the run is interrupted. If
+  the host crashes meanwhile, it stays behind in the directory for temporary files,
+  where only your user and root can read it.
+- **What the command writes to the copy is lost.** Do not send a file that the tool
+  changes, such as one where it saves a renewed sign-in.
+- **Only text files can be sent**, and paths in them are those of the remote host. A
+  file that one includes is not sent along.
+- **The sync needs `allow-remote: true`**, as for a credential.
 
 <!-- END CONFIGREF:SYNCS -->
 <!-- rumdl-enable -->
@@ -1484,6 +1520,8 @@ Each failure nbkp reports itself carries a stable error code:
 
 | Code | Rule |
 |---|---|
+| `command-shared-variable` | `credentials` and `config-files` have no variable in common |
+| `config-files-on-remote` | A sync that sends `config-files` to a remote host has `allow-remote: true` |
 | `sync-without-endpoint` | The sync has a source, a destination or both |
 | `command-placeholder-without-endpoint` | `{source}` and `{destination}` are for endpoints that the sync has |
 

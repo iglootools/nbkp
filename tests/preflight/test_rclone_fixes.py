@@ -139,8 +139,8 @@ def test_a_configuration_that_is_sent_is_changed_where_it_is(
 @pytest.mark.parametrize(
     ("kind", "expected"),
     [
-        (RefusalKind.FILE_MISSING, "a.conf, does not exist on this machine"),
-        (RefusalKind.FILE_UNREADABLE, "a.conf, cannot be read"),
+        (RefusalKind.FILE_MISSING, "a.conf does not exist on this machine"),
+        (RefusalKind.FILE_UNREADABLE, "a.conf cannot be read"),
         (RefusalKind.FILE_NOT_ENCRYPTED, "encryption set --config a.conf"),
         (RefusalKind.FILE_RENEWS_SIGN_IN, "lost with the copy: a.conf"),
     ],

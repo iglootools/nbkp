@@ -701,6 +701,7 @@ class Config(ConfigModel):
                 self._sync_across_hosts_errors,
                 self._hard_link_destination_errors,
                 self._credentials_on_remote_errors,
+                self._config_files_on_remote_errors,
                 self._remote_merge_filter_errors,
                 self._credential_errors,
                 self._passphrase_env_var_errors,
@@ -1006,6 +1007,22 @@ class Config(ConfigModel):
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, HostSyncConfig)
             and self.host_credential_ids_of(sync)
+            and not sync.allow_remote
+            and any(self._host_key(ep) for ep in self.endpoints_of(sync))
+        )
+
+    def _config_files_on_remote_errors(self) -> Iterator[ValueError]:
+        # Nothing tells whether a file holds a secret, so sending one is accepted as
+        # sending a secret is.
+        return (
+            config_error(
+                ConfigValidationErrorKind.CONFIG_FILES_ON_REMOTE,
+                sync=sync_slug,
+                files=sorted(sync.config_files.values()),
+            )
+            for sync_slug, sync in self.syncs.items()
+            if isinstance(sync, CommandSyncConfig)
+            and sync.config_files
             and not sync.allow_remote
             and any(self._host_key(ep) for ep in self.endpoints_of(sync))
         )

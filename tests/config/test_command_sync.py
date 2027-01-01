@@ -148,3 +148,37 @@ def test_credentials_that_share_a_variable_of_the_env_provider_are_refused() -> 
     [(kind, message)] = _problems({"credential-provider": "env", **raw})
     assert kind == ConfigValidationErrorKind.PASSPHRASE_ENV_VAR_COLLISION
     assert "NBKP_PASSPHRASE_A_TOKEN" in message
+
+
+_FILES = {"config-files": {"CONF": "~/tool.conf"}}
+
+
+def test_files_are_refused_on_a_remote_host() -> None:
+    """Nothing tells whether they hold a secret."""
+    [(kind, message)] = _problems(_raw({"source": "nas-in", **_FILES}))
+    assert kind == ConfigValidationErrorKind.CONFIG_FILES_ON_REMOTE
+    assert "'~/tool.conf'" in message
+    assert "'allow-remote: true'" in message
+
+
+@pytest.mark.parametrize(
+    "sync",
+    [{"source": "in"}, {"source": "nas-in", "allow-remote": True}],
+)
+def test_files_are_accepted_here_or_when_allowed(sync: dict[str, Any]) -> None:
+    sync_config = Config.model_validate(_raw({**sync, **_FILES})).syncs[SyncSlug("s")]
+    assert isinstance(sync_config, CommandSyncConfig)
+    assert sync_config.config_files == {"CONF": "~/tool.conf"}
+
+
+def test_a_variable_has_one_value() -> None:
+    sync = {"source": "in", "credentials": {"CONF": "a-token"}, **_FILES}
+    [(kind, message)] = _problems(_raw(sync))
+    assert kind == ConfigValidationErrorKind.COMMAND_SHARED_VARIABLE
+    assert "CONF" in message
+
+
+@pytest.mark.parametrize("path", ["", "tool.conf", "~me/tool.conf", "/etc/"])
+def test_a_file_has_an_absolute_path(path: str) -> None:
+    with pytest.raises(pydantic.ValidationError):
+        Config.model_validate(_raw({"source": "in", "config-files": {"CONF": path}}))

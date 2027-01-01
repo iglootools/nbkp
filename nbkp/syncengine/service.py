@@ -15,7 +15,7 @@ class ServiceState(StrEnum):
     EXTRA_MISSING = auto()
     """nbkp lacks the optional package it talks to the service with."""
     FILE_REFUSED = auto()
-    """Nobody was asked: nbkp does not send the configuration file the sync needs."""
+    """Nobody was asked: the sync cannot use a configuration file it needs."""
 
 
 class RefusalKind(StrEnum):
@@ -30,9 +30,9 @@ class RefusalKind(StrEnum):
     GATEWAY_CUT_OFF = auto()
     """The gateway answers, and the storage behind it does not answer the gateway."""
     FILE_MISSING = auto()
-    """The configuration file to send is not on this machine."""
+    """The configuration file is not on this machine."""
     FILE_UNREADABLE = auto()
-    """It is there, and cannot be read, or is not text."""
+    """It is there, and cannot be read, or is to be sent and not text."""
     FILE_NOT_ENCRYPTED = auto()
     """It would be sent with its secrets in clear."""
     FILE_RENEWS_SIGN_IN = auto()
