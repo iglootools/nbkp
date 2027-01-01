@@ -107,7 +107,10 @@ made hard to read at a glance. So give nbkp a file of its own, and encrypt it:
    rclone lsf mega:     # lists the three folders
    ```
 
-rclone asks for the file's password each time you use it by hand. nbkp does not.
+rclone asks for the file's password each time you use it by hand. nbkp does not,
+and once the next step has described the service, it can
+[set up a terminal](usage.md#use-a-service-by-hand) so that rclone does not
+either.
 
 The separate file and its encryption are optional: nbkp also works with rclone's
 usual file, encrypted or not. Without encryption, whoever gets a copy of the

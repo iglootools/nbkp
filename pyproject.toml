@@ -349,7 +349,7 @@ layers = [
   "nbkp.backup | nbkp.sh",
   "nbkp.sync",
   "nbkp.preflight | nbkp.syncsetup",
-  "nbkp.disks | nbkp.hosts | nbkp.snapshotengine | nbkp.syncengine",
+  "nbkp.disks | nbkp.hosts | nbkp.services | nbkp.snapshotengine | nbkp.syncengine",
   "nbkp.mountengine",
   "nbkp.credentials | nbkp.ordering",
   "nbkp.remote",

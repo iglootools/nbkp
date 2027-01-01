@@ -21,10 +21,11 @@ import getpass
 import os
 import shutil
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NoReturn
 
 import typer
 from platformdirs import site_config_dir, user_config_dir
@@ -32,13 +33,20 @@ from platformdirs import site_config_dir, user_config_dir
 from nbkp.clipboard import ClipboardFn, copy_to_clipboard
 from nbkp.cliwiring.credentials import prompt_credential
 from nbkp.config import (
+    Config,
     ConfigDirFn,
     LoadedConfig,
     SyncsFile,
     find_config_dir,
     load_config_files,
 )
-from nbkp.credentials import CommandFn, PromptFn, run_captured
+from nbkp.credentials import (
+    CommandFn,
+    CredentialFn,
+    PromptFn,
+    build_credential_fn,
+    run_captured,
+)
 from nbkp.ordering.video import RecordRunFn, record_run
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
@@ -55,6 +63,34 @@ def utc_now() -> datetime:
 def stdout_is_terminal() -> bool:
     """Return whether stdout is a terminal, at the time of the call."""
     return bool(sys.stdout.isatty())
+
+
+def find_own_program() -> str:
+    """
+    Return the command that starts nbkp again, as an absolute path when there is one.
+
+    Another program runs it later, maybe from elsewhere or with another ``PATH``.
+    """
+    started_as = Path(sys.argv[0]).absolute()
+    return str(started_as) if started_as.is_file() else "nbkp"
+
+
+type BecomeFn = Callable[[Sequence[str], Mapping[str, str]], NoReturn]
+"""Runs a command with an environment, in the place of nbkp: it does not return.
+
+Raises ``OSError`` when the command cannot be started."""
+
+
+def become_command(command: Sequence[str], environ: Mapping[str, str]) -> NoReturn:
+    """
+    Run *command* in the place of nbkp.
+
+    The command then has the terminal and the signals to itself, and its exit code is
+    the one the caller sees.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execvpe(command[0], [*command], {**environ})  # noqa: S606 -- what the user typed
 
 
 @dataclass(frozen=True)
@@ -94,6 +130,10 @@ class Runtime:
     """Replaces the user's clipboard, for ``--clipboard``."""
     record_run: RecordRunFn = record_run
     """Records the replay of the backup graph, for ``ordering graph -o mp4``."""
+    own_program: Callable[[], str] = find_own_program
+    """The command that starts this nbkp, for a program that calls it back."""
+    become: BecomeFn = become_command
+    """Runs the command of ``services exec`` in the place of nbkp."""
     run_lock: RunLockFn = hold_run_lock
     """Holds the lock that keeps two commands touching the drives and
     destinations apart (``run``, ``disks mount``, …), at the path
@@ -102,6 +142,26 @@ class Runtime:
     def run_lock_path(self) -> Path:
         """Return the run lock under this runtime's ``XDG_STATE_HOME`` or home."""
         return resolve_run_lock_path(self.environ, self.home())
+
+    def credential_fn(
+        self,
+        config: Config,
+        environ: Mapping[str, str] | None = None,
+    ) -> CredentialFn:
+        """
+        Return what retrieves the secrets of *config*, for a command without mounts.
+
+        *environ* is where to look for them instead of this runtime's environment.
+        """
+        credential_fn, _ = build_credential_fn(
+            config.credential_provider,
+            config.credential_command,
+            prompt=self.prompt_credential,
+            environ=self.environ if environ is None else environ,
+            run=self.run_credential_command,
+            fallbacks=config.secret_fallbacks(),
+        )
+        return credential_fn
 
     def ssh_config_path(self) -> Path:
         """Return the OpenSSH client config under this runtime's home."""

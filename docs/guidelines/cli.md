@@ -48,6 +48,29 @@ break existing invocations and cron entries.
 `-f/--file`, leaving `-o/--output` to select a format if `sh` gains a structured
 report (such as the list of generated syncs).
 
+#### Exception — the commands that hand their output to another program
+
+`credentials get`, `services env` and `services exec` have no `-o/--output`.
+
+**Why:** their output already has the one form that its reader takes: a secret
+for a tool, lines for a shell to evaluate, or the output of the command that
+`exec` runs.
+
+**Retires when:** a script needs the variables of a service as data, which would
+give `services env` a `json` format.
+
+#### Exception — `credentials get` prints a secret
+
+Overrides
+[security.md › Keep secrets out of logs, output and history](https://github.com/iglootools/common/blob/main/guidelines/cross-cutting-concerns/security.md#keep-secrets-out-of-logs-output-and-history):
+`credentials get` writes a secret to standard output.
+
+**Why:** rclone takes the password of its configuration from the output of a
+command, which keeps it out of the terminal's environment. The command refuses
+to print to a terminal, and no other command prints a secret.
+
+**Retires when:** never: tools read a secret from a command in this way only.
+
 ### End the name of a command that writes a script in `-script`
 
 A command whose result is a script that nbkp does not run, mostly as it takes

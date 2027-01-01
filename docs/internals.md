@@ -27,6 +27,7 @@ graph, see [Architecture](./architecture.md).
   - [GitHub Syncs](#github-syncs)
   - [rclone Syncs](#rclone-syncs)
   - [Database Syncs](#database-syncs)
+  - [Using a Service by Hand](#using-a-service-by-hand)
   - [Rsync Defaults](#rsync-defaults)
   - [How the SSH key is chosen](#how-the-ssh-key-is-chosen)
   - [Retries](#retries)
@@ -2284,6 +2285,40 @@ host that holds its destination, through a script (`dump.sh`).
   it was lost. A `pg_dump` older than the server is a refusal too.
 - **Generated scripts** do not support database syncs yet.
 
+### Using a Service by Hand
+
+`services env` and `services exec` give a service's own tool what nbkp knows of
+it, as environment variables (`nbkp/services/environment.py`). How to use them
+is in [Usage](./usage.md#use-a-service-by-hand).
+
+- **The output holds no secret.** It may end up in a log, a history or the
+  transcript of an agent. Where a secret belongs, it calls
+  `nbkp credentials get`, which the shell runs, or rclone itself each time it
+  needs the password. That command refuses to print to a terminal.
+- **rclone splits `RCLONE_PASSWORD_COMMAND` itself,** as CSV with spaces between
+  the fields, and no shell reads it. So it is quoted for that
+  (`format_rclone_command`), then again for the shell that evaluates it.
+- **nbkp calls itself by its absolute path,** with the same `--config`. The
+  terminal may move to a directory with another nbkp, and macOS lets a program
+  read a secret without asking only when it is the one that was allowed.
+- **Each secret is retrieved once before anything is printed.** A shell goes on
+  after a `$(...)` that failed, and would leave an empty password in place. The
+  `prompt` provider is left out, as it would ask twice.
+- **`NBKP_SERVICE_VARIABLES` names what was set.** The next `services env`, and
+  `--unset`, remove these and no other. Without it, a database without a `host`
+  would be looked for at the address of the previous one. Only names of
+  variables are taken from it, since a shell evaluates the result.
+- **MySQL gets its password only.** `mysql` reads `MYSQL_HOST` and `mysqldump`
+  does not, so the second would dump another server. No variable gives the user.
+  nbkp names the options on stderr.
+- **`services exec` becomes the command** (`execvpe`) rather than starting it.
+  The command has the terminal and Ctrl-C to itself, and its exit code is the
+  one the caller sees.
+- **What belongs to a remote host is refused.** An rclone configuration is on
+  the host that runs the sync, and the address of a database is as seen from
+  there. Here, either could lead elsewhere without an error. `find_only_host`
+  decides it.
+
 ### Rsync Defaults
 
 #### Why `--hard-links` is not enabled by default
@@ -2553,6 +2588,7 @@ store:
 | Command | Purpose |
 |---|---|
 | your `credential-command` | Retrieve a passphrase or a credential, with `{id}` replaced by its id, when `credential-provider` is `command` |
+| `nbkp credentials get -- <id>` | Print a secret for the tool of a service [used by hand](#using-a-service-by-hand). The shell or rclone runs it, not nbkp |
 | `gh auth token --hostname <host>` | Find [the token of a GitHub service](#github-syncs) that neither the provider nor the environment has |
 
 ### Preflight checks
