@@ -22,7 +22,7 @@ the job makes each copy: rsync, git, rclone, restic, `pg_dump` or a command of
 yours. nbkp adds what they lack together: knowing what is present, ordering,
 snapshots, and passwords kept in your keyring.
 
-[![asciicast](https://asciinema.org/a/849UKcGs6WqqAe6i.svg)](https://asciinema.org/a/849UKcGs6WqqAe6i)
+[![asciicast](https://asciinema.org/a/9TfDFADSMmG0TsjX.svg)](https://asciinema.org/a/9TfDFADSMmG0TsjX)
 
 <!-- toc -->
 **On this page**
