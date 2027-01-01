@@ -12,13 +12,12 @@ a file, and its size stays the same: rclone takes it for unchanged, and MEGA
 keeps the old version, without an error. This tutorial adds a third remote,
 `hasher`, which remembers the checksums. Do not leave it out.
 
-**For most people,
-[restic is the better choice for MEGA](tutorial-restic-mega.md)**: it needs no
-checksums to remember, and keeps older versions. Follow this one if you want a
-mirror, with each document as a file of its own that rclone can read.
+**For most people, [restic is the better choice for MEGA](restic-mega.md)**: it
+needs no checksums to remember, and keeps older versions. Follow this one if you
+want a mirror, with each document as a file of its own that rclone can read.
 
 For photos that you want to open and share on MEGA, follow
-[the other MEGA tutorial](tutorial-mega.md), which does not encrypt them.
+[the other MEGA tutorial](mega.md), which does not encrypt them.
 
 The commands are for a Mac. What differs on Linux is said along the way.
 
@@ -241,7 +240,7 @@ lost, the next run downloads everything once, and misses no change.
 ### 7. Describe the backup
 
 Download the two files of
-[config-examples/documents-to-mega/](config-examples/documents-to-mega/):
+[config-examples/documents-to-mega/](../config-examples/documents-to-mega/):
 
 ```bash
 mkdir -p ~/.config/nbkp
@@ -371,9 +370,8 @@ empty the copy too.
 
 ## Where to go next
 
-- **Run it by itself:** [scheduled runs](usage.md#scheduled-runs).
+- **Run it by itself:** [scheduled runs](../usage.md#scheduled-runs).
 - **Keep older versions**, which a mirror does not have, with restic:
-  [on MEGA](tutorial-restic-mega.md) or
-  [on Backblaze B2](tutorial-restic-b2.md).
+  [on MEGA](restic-mega.md) or [on Backblaze B2](restic-b2.md).
 - **Use another provider:**
-  [encrypted copies with rclone](usage.md#encrypted-copies-with-rclone-crypt).
+  [encrypted copies with rclone](../usage.md#encrypted-copies-with-rclone-crypt).

@@ -65,22 +65,22 @@ For a complete end-to-end walkthrough — backing up a laptop to a Raspberry Pi
 *backup hub* with LUKS-encrypted btrfs drives, a *relay* drive that fans data
 out to the rest of them, snapshots, automatic mount management, and
 keyring-stored passphrases — see
-[docs/tutorial.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorial.md).
+[docs/tutorials/raspberry-pi-hub.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/raspberry-pi-hub.md).
 
 For photos that go to a second drive and to MEGA, one folder for each group of
 people, with rclone and snapshots, see
-[docs/tutorial-mega.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-mega.md).
+[docs/tutorials/mega.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/mega.md).
 
 For documents in the cloud, encrypted before they leave your computer, in the
 free storage of:
 
-- [Backblaze B2](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-restic-b2.md),
+- [Backblaze B2](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/restic-b2.md),
   with restic
-- [Infomaniak kDrive](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-rclone-crypt-kdrive.md),
+- [Infomaniak kDrive](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/rclone-crypt-kdrive.md),
   with rclone `crypt`
-- [MEGA](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-restic-mega.md),
+- [MEGA](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/restic-mega.md),
   with restic through rclone, or
-  [with rclone `crypt`](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-rclone-crypt-mega.md)
+  [with rclone `crypt`](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/rclone-crypt-mega.md)
 
 ## Main Use Cases
 

@@ -9,7 +9,7 @@ know MEGA, so it goes through [rclone](https://rclone.org/), which does. nbkp
 runs them, and gives them their passwords.
 
 For photos that you want to open and share on MEGA, follow
-[the other MEGA tutorial](tutorial-mega.md), which does not encrypt them.
+[the other MEGA tutorial](mega.md), which does not encrypt them.
 
 The commands are for a Mac. What differs on Linux is said along the way.
 
@@ -49,8 +49,8 @@ into your MEGA account still cannot read your documents.
 date nor a checksum of a file. A document that changes and keeps its size would
 look the same, and its new version would never be uploaded. restic compares with
 its own record of each file, and does not have to ask MEGA. rclone's `crypt` can
-be made to work too, with [one more remote](tutorial-rclone-crypt-mega.md), but
-keeps no older versions.
+be made to work too, with [one more remote](rclone-crypt-mega.md), but keeps no
+older versions.
 
 | Secret | Comes from | Where it ends up |
 |---|---|---|
@@ -162,7 +162,7 @@ It prints how much storage the account has, and how much is free.
 ### 5. Describe the backup
 
 Download the two files of
-[config-examples/documents-to-mega-restic/](config-examples/documents-to-mega-restic/):
+[config-examples/documents-to-mega-restic/](../config-examples/documents-to-mega-restic/):
 
 ```bash
 mkdir -p ~/.config/nbkp
@@ -305,9 +305,8 @@ restore as above.
 
 ## Where to go next
 
-- **Run it by itself:** [scheduled runs](usage.md#scheduled-runs).
+- **Run it by itself:** [scheduled runs](../usage.md#scheduled-runs).
 - **Keep fewer versions, or leave folders out:**
-  [the reference of restic syncs](config-reference.md#syncsslug--restic-sync).
-- **Keep a second copy with another provider:**
-  [on Backblaze B2](tutorial-restic-b2.md) or
-  [on kDrive](tutorial-rclone-crypt-kdrive.md).
+  [the reference of restic syncs](../config-reference.md#syncsslug--restic-sync).
+- **Keep a second copy with another provider:** [on Backblaze B2](restic-b2.md)
+  or [on kDrive](rclone-crypt-kdrive.md).

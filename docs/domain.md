@@ -241,7 +241,7 @@ endpoint of sync A is the source endpoint of sync B, B depends on A: A is
 **upstream**, B is **downstream**. This is how **chained** backups are expressed
 — e.g. laptop → server drive (A), then server drive → second server drive (B). A
 drive that receives data and then fans it out to others is called a **relay** in
-the [tutorial](./tutorial.md#the-topology-were-building).
+the [tutorial](tutorials/raspberry-pi-hub.md#the-topology-were-building).
 
 The syncs of one graph can use different engines: GitHub → drive with git, then
 drive → server with rsync and drive → cloud with rclone.

@@ -72,7 +72,7 @@ needs only rsync.
 
 **The gain is largest when the tools work together.** Take photos that go from a
 drive to a server with snapshots, and to several cloud accounts, one for each
-year or each group of people, as in the [MEGA tutorial](tutorial-mega.md):
+year or each group of people, as in the [MEGA tutorial](tutorials/mega.md):
 
 - **One command runs all of it**, `nbkp run`, and
   [one graph](features.md#the-backup-graph) shows it. With the tools alone, that

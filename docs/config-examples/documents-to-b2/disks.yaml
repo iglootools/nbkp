@@ -1,5 +1,5 @@
 # The documents of a laptop, which go to a bucket of Backblaze B2, encrypted by restic.
-# docs/tutorial-restic-b2.md builds this step by step.
+# docs/tutorials/restic-b2.md builds this step by step.
 
 credential-provider: keyring
 

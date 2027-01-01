@@ -1,7 +1,7 @@
 # An invented household: a macOS laptop, two local USB SSDs, and a Raspberry Pi
 # "backup hub" holding three LUKS-encrypted btrfs drives. Copies go to the cloud too.
 #
-# Diagram and full walkthrough: docs/tutorial.md, "The topology we're building".
+# Diagram and full walkthrough: docs/tutorials/raspberry-pi-hub.md, "The topology we're building".
 
 credential-provider: keyring
 
