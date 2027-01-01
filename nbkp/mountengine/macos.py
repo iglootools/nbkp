@@ -430,12 +430,19 @@ class _ImageDisk(enum.Enum):
     """macOS closed it since it was listed."""
 
 
-def _inspect_disk(image: str, disk: str, run: RunFn) -> _ImageDisk:
+def _inspect_disk(
+    image: str,
+    disk: str,
+    before: Mapping[str, int],
+    run: RunFn,
+) -> _ImageDisk:
     """
     Return whether the *disk* that *image* is attached as still works.
 
     One that was there before the drive of the image was attached before that drive was
-    last plugged in: macOS numbers what it registers in order. Raises
+    last plugged in: macOS numbers what it registers in order. *before* has the numbers
+    from before the image was listed: another one since then is of another image, which
+    got the name of the disk once macOS closed this one. Raises
     :class:`DeviceProbeError`.
     """
     drive = run(["/usr/bin/stat", "-L", "-f", "%Sd", image]).stdout.strip()
@@ -443,7 +450,7 @@ def _inspect_disk(image: str, disk: str, run: RunFn) -> _ImageDisk:
     attached = numbers.get(PurePath(disk).name)
     # A network share has none.
     plugged_in = numbers.get(drive)
-    if attached is None:
+    if attached is None or attached != before.get(PurePath(disk).name):
         return _ImageDisk.GONE
     is_older = plugged_in is not None and attached < plugged_in
     return (
@@ -731,10 +738,12 @@ class MacosEngine:
 
     def _read_with_disk(self, run: RunFn) -> tuple[TargetState, _ImageDisk | None]:
         """Return the state, and that of the disk of an image that is there and open."""
+        image = self.target.absent.image
+        before = _read_registry_numbers(run) if image is not None else {}
         state = self.target.read(run)
-        image, disk = self.target.absent.image, state.image_disk
+        disk = state.image_disk
         return state, (
-            _inspect_disk(image, disk, run)
+            _inspect_disk(image, disk, before, run)
             if state.present and image is not None and disk is not None
             else None
         )
