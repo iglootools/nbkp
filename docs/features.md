@@ -1,6 +1,7 @@
 # Features
 
-This section provides a high-level overview of nbkp's core capabilities.
+For someone deciding whether nbkp fits: everything it can do, and what it leaves
+out on purpose.
 
 To understand how to use these features, refer to the [Usage](./usage.md)
 documentation. To understand how these features are implemented, refer to the

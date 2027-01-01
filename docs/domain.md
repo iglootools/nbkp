@@ -35,6 +35,7 @@ organized, see [Architecture](./architecture.md).
   - [Sync Outcomes](#sync-outcomes)
 - [Beyond `run`](#beyond-run)
 - [Glossary](#glossary)
+  - [Abbreviations in the code](#abbreviations-in-the-code)
 <!-- tocstop -->
 
 ## The Problem Space
@@ -571,29 +572,42 @@ See the [CLI Reference](./cli-reference.md).
 
 ## Glossary
 
-| Term | Meaning |
+| Term | Definition |
 |---|---|
-| **Orchestrator** | The machine running nbkp; holds SSH keys and passphrases, initiates every sync |
-| **Volume** | A named local or remote filesystem location, usually a drive or data root |
-| **Mount-managed volume** | A volume nbkp unlocks/mounts before a run and unmounts/locks after |
-| **SSH endpoint** | One route to a remote host, optionally tagged with a location |
-| **Location** | A network-context tag on an SSH endpoint (`home`, `travel`, …) |
-| **Sync endpoint** | A `(volume, subdir)` pair with an optional snapshot mode; a node of the backup graph |
-| **Sync** | A one-way transfer between two sync endpoints, or between one and the outside; an edge of the backup graph |
-| **Backup graph** | The sync endpoints and the syncs that connect them |
-| **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
-| **Upstream / downstream** | Sync A is upstream of B when A's destination is B's source |
-| **Relay** | A destination that also serves as the source of further syncs |
-| **Dual-role volume** | A volume holding both sources and destinations |
-| **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
 | **Active / inactive** | Whether a sync's sentinels and hosts are all present and reachable |
-| **Snapshot** | A complete, point-in-time copy of a destination, kept under `snapshots/` |
+| **Backup graph** | The sync endpoints and the syncs that connect them |
+| **Bastion** | A host that SSH connections to another host go through (`proxy-jump`) |
+| **Credential provider** | Where the passphrases of volumes and the credentials of syncs come from (keyring, env, command, prompt) |
+| **Dual-role volume** | A volume holding both sources and destinations |
+| **Encryption** | Left to the layers below nbkp: SSH in transit, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
+| **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
+| **Gateway** | A program that stands between a sync's tool and the storage of a service, such as MEGAcmd |
 | **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
 | **`latest`** | Symlink to the newest complete snapshot (`/dev/null` before the first) |
-| **Encryption** | Left to the layers below nbkp: SSH in transit, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
-| **Credential provider** | Where the passphrases of volumes come from (keyring, env, command, prompt) |
+| **Location** | A network-context tag on an SSH endpoint (`home`, `travel`, …) |
+| **Mount-managed volume** | A volume nbkp unlocks/mounts before a run and unmounts/locks after |
+| **Orchestrator** | The machine running nbkp; holds SSH keys and passphrases, initiates every sync |
+| **Orphan** | A snapshot newer than `latest`, which a run that failed left incomplete. The next run removes it |
+| **Passphrase id** | The name that a credential provider knows the passphrase of a volume by |
+| **Pruning** | Deleting the oldest snapshots beyond `max-snapshots` |
+| **Relay** | A destination that also serves as the source of further syncs |
+| **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
+| **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a database server |
+| **Snapshot** | A complete, point-in-time copy of a destination, kept under `snapshots/` |
+| **SSH endpoint** | One route to a remote host, optionally tagged with a location |
+| **Staging** | The directory `staging/` of a destination, which a sync writes into before a snapshot of it is taken. Hard-link snapshots do without |
 | **Strictness** | Policy deciding whether inactive and infrastructure findings abort a run |
+| **Sync** | A one-way transfer between two sync endpoints, or between one and the outside; an edge of the backup graph |
+| **Sync endpoint** | A `(volume, subdir)` pair with an optional snapshot mode; a node of the backup graph |
+| **Upstream / downstream** | Sync A is upstream of B when A's destination is B's source |
+| **Volume** | A named local or remote filesystem location, usually a drive or data root |
 
-The code abbreviates four of these terms throughout: `vol` for a volume, `ep`
-(`eps`) for an endpoint (SSH or sync, as the type says), `src` and `dst` for a
-sync's source and destination endpoints, and `cfg` for the loaded configuration.
+### Abbreviations in the code
+
+| Abbreviation | Term |
+|---|---|
+| `cfg` | the loaded config |
+| `dst` | the destination endpoint of a sync |
+| `ep`, `eps` | an endpoint, SSH or sync as the type says |
+| `src` | the source endpoint of a sync |
+| `vol` | a volume |

@@ -182,7 +182,7 @@ If you need server-to-server replication:
 
 - Windows only through WSL2, and experimental -- the maintainer does not use
   Windows, so nbkp is tested there in CI only, never in real life. See
-  [Windows, in WSL2](docs/installation.md#windows-in-wsl2).
+  [Windows, in WSL2](https://github.com/iglootools/nbkp/blob/main/docs/installation.md#windows-in-wsl2).
 - A remote host has to run Linux -- preflight asks it, and fails for any other
   system, such as macOS or FreeBSD. nbkp itself runs on macOS too, so the files
   of a Mac are backed up from that Mac. A bastion host can run anything.
