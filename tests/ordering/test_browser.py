@@ -23,12 +23,18 @@ import base64, json, os, sys
 
 ANSWERS = {answers}
 received = b""
+opened = "about:blank"
 while chunk := os.read(3, 65536):
     received += chunk
     while b"\\0" in received:
         message, received = received.split(b"\\0", 1)
         message = json.loads(message)
         asked = message["params"].get("expression", message["method"])
+        if asked == "Page.navigate":
+            opened = message["params"]["url"]
+        # The empty page that a tab starts as has none of the graph's functions.
+        if asked.endswith("()") and not opened.startswith("file:"):
+            sys.exit("the graph is not open")
         # Whether the page is loaded is the one expression that is no call by name.
         if asked.startswith("new Promise"):
             ANSWERS[asked] = {{"result": {{"result": {{}}}}}}
@@ -53,6 +59,7 @@ def _browser(tmp_path: Path, **evaluated: object) -> WhichFn:
     answers = {
         "Target.createTarget": {"result": {"targetId": "T"}},
         "Target.attachToTarget": {"result": {"sessionId": "S"}},
+        "Page.navigate": {"result": {}},
         **{f"{name}()": _value(value) for name, value in evaluated.items()},
     }
     script = _BROWSER.format(python=sys.executable, answers=repr(answers))
