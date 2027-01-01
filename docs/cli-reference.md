@@ -446,7 +446,7 @@ $ nbkp disks add [OPTIONS] {name}
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `-o, --output <human|json>`: Output format  [default: human]
 * `--new`: Describe the drive that `disks create-script` is to make of the disk, and not what the disk holds. A blank one is always new
-* `--filesystem <Filesystem>`: For a new drive of a Linux host. A Mac makes it APFS  [default: btrfs]
+* `--filesystem <btrfs|ext4|xfs|exfat>`: For a new drive of a Linux host. A Mac makes it APFS  [default: btrfs]
 * `--encryption / --no-encryption`: Whether a new drive is encrypted: with LUKS, or by APFS on a Mac  [default: encryption]
 * `--write`: Add the volume to the config, in a new file of disks.d/
 * `--help`: Show this message and exit.
