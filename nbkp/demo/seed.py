@@ -23,6 +23,7 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     LocalVolume,
+    RetentionConfig,
     RsyncOptions,
     SshEndpoint,
     VolumeSlug,
@@ -89,7 +90,7 @@ lazy from nbkp.remote.testkit.docker import (
     wait_for_ssh,
 )
 
-_MAX_SNAPSHOTS = 5
+_RETENTION_RULES = RetentionConfig(last=5)
 
 _HAS_DOCKER = find_spec("docker") is not None
 
@@ -521,7 +522,7 @@ def _seed(
         else build_local_chain_config(
             base_dir,
             rsync_options=rsync_opts,
-            max_snapshots=_MAX_SNAPSHOTS,
+            retention_rules=_RETENTION_RULES,
             snapshot_source=snapshot_source,
         )
     )
@@ -531,7 +532,7 @@ def _seed(
             parts,
             drives=_start_services(containers.storage, parts, steps),
             rsync_options=rsync_opts,
-            max_snapshots=_MAX_SNAPSHOTS,
+            retention_rules=_RETENTION_RULES,
         )
         if containers is not None
         else chain
@@ -691,7 +692,7 @@ def docker_demo_config(
         proxied,
         luks_uuid=luks_uuid,
         rsync_options=rsync_options,
-        max_snapshots=_MAX_SNAPSHOTS,
+        retention_rules=_RETENTION_RULES,
         snapshot_source=snapshot_source,
         credential_provider=credential_provider,
         credential_command=(

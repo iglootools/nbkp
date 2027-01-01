@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from iglootools_nbkp.docs.modeltable import generate_table
 from iglootools_nbkp.docs.validationrules import generate_rules
 from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
+from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
@@ -198,6 +199,35 @@ syncs:
     destination: drive-files-history
 ```"""
 
+_RETENTION_NOTES = """\
+The `retention-rules` of `in-place-snapshots` is the same. It needs at least one rule:
+
+```yaml
+sync-endpoints:
+  photos:
+    volume: nas
+    subdir: photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        within: 2d
+        last: 10
+        weekly: 8
+        monthly: 12
+        yearly: all
+```
+
+- **A snapshot is kept when any rule keeps it,** and deleted otherwise
+  [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
+- **`all` has no end:** `yearly: all` keeps one snapshot of each year forever.
+- **`within` counts from the latest snapshot,** not from now, so a drive that was away
+  for a month keeps the last days that it has.
+- **There are never more than the sum of the rules,** unless `within` or `all` is one
+  of them, and mostly fewer, as one snapshot can count for several rules.
+- **Only periods that have a snapshot count.** `monthly: 12` keeps 12 snapshots even
+  when the drive was away for half of the year.
+- **Periods are in UTC,** as the names of the snapshots are."""
+
 _IN_PLACE_SNAPSHOTS_NOTES = """\
 nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
 that read a folder then read its last snapshot. Look up what each engine needs in
@@ -211,7 +241,8 @@ volumes:
     path: /Volumes/photos
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 ```
 
 - **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
@@ -765,6 +796,12 @@ def _sync_endpoints_section() -> str:
             "`sync-endpoints.<slug>.snapshots`",
             SnapshotsConfig,
             _SNAPSHOT_NOTES.replace("{staging}", _staging_engines()),
+        ),
+        "---",
+        _table_section(
+            "`sync-endpoints.<slug>.snapshots.retention-rules`",
+            RetentionConfig,
+            _RETENTION_NOTES,
         ),
         "---",
         _table_section(

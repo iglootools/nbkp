@@ -143,7 +143,8 @@ photos-drive:
   path: /Volumes/photos
   in-place-snapshots:
     engine: reflink # APFS on a Mac. On Linux, btrfs or zfs
-    max-snapshots: 10
+    retention-rules:
+      last: 10
 ```
 
 `syncs.yaml` starts with the MEGA account, and where to find it:

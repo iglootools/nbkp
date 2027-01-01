@@ -10,6 +10,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -48,7 +49,10 @@ def config(
             "ep-zfs": SyncEndpoint(
                 slug="ep-zfs",
                 volume="zfs",
-                snapshots=SnapshotsConfig(engine="zfs", max_snapshots=2),
+                snapshots=SnapshotsConfig(
+                    engine="zfs",
+                    retention_rules=RetentionConfig(last=2),
+                ),
             ),
         },
         syncs={"s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-zfs")},
@@ -76,8 +80,8 @@ def test_each_run_keeps_its_own_version(
     storage_endpoint: SshEndpoint,
     zfs_destination: ZfsDestination,
 ) -> None:
-    # One more run than max-snapshots keeps, so that the last one prunes. rsync skips
-    # a file of the same size and time, hence the different sizes.
+    # One more run than `retention-rules` keeps, so that the last one prunes. rsync
+    # skips a file of the same size and time, hence the different sizes.
     for day, content in enumerate(["one", "three", "fifteen"]):
         (tmp_path / "src" / "data").write_text(content)
         assert run(config, resolved, tmp_path, _T0 + timedelta(days=day)) is None

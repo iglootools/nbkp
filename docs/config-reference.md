@@ -173,7 +173,7 @@ and the setup guides for [udisks2](./usage.md#mount-management-with-udisks2) and
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
-| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `retention-rules` | object | `null` | Which snapshots to keep (`null` = all of them) |
 | `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 | `directory` | string | `".nbkp-snapshots"` | Directory of the volume that holds them, each sync endpoint's below its own `subdir`. A sync endpoint that is the whole volume needs a name that starts with `.nbkp-`, which every sync leaves out |
 
@@ -189,7 +189,8 @@ volumes:
     path: /Volumes/photos
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 ```
 
 - **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
@@ -553,7 +554,7 @@ instead of the endpoint's own directory.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"hard-link"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots |
-| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `retention-rules` | object | `null` | Which snapshots to keep (`null` = all of them) |
 | `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 
 Each engine has its own requirements: see [Snapshots](features.md#snapshots).
@@ -601,12 +602,55 @@ syncs:
 
 ---
 
+#### `sync-endpoints.<slug>.snapshots.retention-rules`
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `within` | string | `null` | Keep every snapshot of this long before the latest one, in hours, days or weeks: `36h`, `2d`, `1w` |
+| `last` | integer (>= 1) | `null` | Keep this many of the newest snapshots |
+| `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many hours |
+| `daily` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many days |
+| `weekly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many weeks, which start on Monday |
+| `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many months |
+| `quarterly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many quarters, which start in January, April, July and October |
+| `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many years |
+
+The `retention-rules` of `in-place-snapshots` is the same. It needs at least one rule:
+
+```yaml
+sync-endpoints:
+  photos:
+    volume: nas
+    subdir: photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        within: 2d
+        last: 10
+        weekly: 8
+        monthly: 12
+        yearly: all
+```
+
+- **A snapshot is kept when any rule keeps it,** and deleted otherwise
+  [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
+- **`all` has no end:** `yearly: all` keeps one snapshot of each year forever.
+- **`within` counts from the latest snapshot,** not from now, so a drive that was away
+  for a month keeps the last days that it has.
+- **There are never more than the sum of the rules,** unless `within` or `all` is one
+  of them, and mostly fewer, as one snapshot can count for several rules.
+- **Only periods that have a snapshot count.** `monthly: 12` keeps 12 snapshots even
+  when the drive was away for half of the year.
+- **Periods are in UTC,** as the names of the snapshots are.
+
+---
+
 #### `sync-endpoints.<slug>.in-place-snapshots`
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `engine` | `"btrfs"` \| `"reflink"` \| `"zfs"` | **required** | What takes the snapshots, on the filesystem of the folder |
-| `max-snapshots` | integer (>= 1) | `null` | Maximum snapshots to keep (`null` = unlimited) |
+| `retention-rules` | object | `null` | Which snapshots to keep (`null` = all of them) |
 | `suggest-stronger-engine` | boolean | `true` | Whether `preflight check` may suggest a stronger engine that the filesystem has. `false` keeps this one without a word |
 
 Replaces the [settings of the volume](#volumesslugin-place-snapshots) for this endpoint,
@@ -1351,6 +1395,8 @@ Each failure nbkp reports itself carries a stable error code:
 | `duplicate-endpoint-location` | Each sync endpoint has a `(volume, subdir)` of its own |
 | `nested-endpoint` | No sync endpoint is inside another one |
 | `invalid-subdir` | A `subdir` has no `..` segment |
+| `max-snapshots-replaced` | `retention-rules: {last: N}` says how many snapshots to keep, not the former `max-snapshots: N` |
+| `retention-without-rule` | `retention-rules` has at least one rule |
 | `two-kinds-of-snapshots` | A sync endpoint has one of `snapshots` and `in-place-snapshots` |
 | `in-place-snapshots-slug-taken` | No entry has the name that nbkp gives to the in-place snapshots of an endpoint |
 | `in-place-snapshots-not-hidden` | For an endpoint that is a whole volume, the `directory` of its in-place snapshots starts with `.nbkp-` |

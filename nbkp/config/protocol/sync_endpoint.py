@@ -2,9 +2,10 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.retention import RetentionConfig, refuse_max_snapshots
 from nbkp.config.protocol.slugs import SLUG_RULE, SyncEndpointSlug, VolumeSlug
 from nbkp.config.protocol.subdir import Subdir
 
@@ -19,13 +20,12 @@ itself, so editing it in place would change the snapshot too."""
 
 
 class SnapshotsConfig(ConfigModel):
-    """The engine that takes a sync endpoint's snapshots, and how many to keep."""
+    """The engine that takes a sync endpoint's snapshots, and which to keep."""
 
     engine: SnapshotEngine = Field(..., description="What takes the snapshots")
-    max_snapshots: int | None = Field(
+    retention_rules: RetentionConfig | None = Field(
         default=None,
-        ge=1,
-        description="Maximum snapshots to keep (`null` = unlimited)",
+        description="Which snapshots to keep (`null` = all of them)",
     )
     suggest_stronger_engine: bool = Field(
         default=True,
@@ -35,18 +35,19 @@ class SnapshotsConfig(ConfigModel):
         ),
     )
 
+    _refuse_max_snapshots = model_validator(mode="before")(refuse_max_snapshots)
+
 
 class InPlaceSnapshotsConfig(ConfigModel):
-    """What takes the in-place snapshots of a folder, and how many to keep."""
+    """What takes the in-place snapshots of a folder, and which to keep."""
 
     engine: InPlaceSnapshotEngine = Field(
         ...,
         description="What takes the snapshots, on the filesystem of the folder",
     )
-    max_snapshots: int | None = Field(
+    retention_rules: RetentionConfig | None = Field(
         default=None,
-        ge=1,
-        description="Maximum snapshots to keep (`null` = unlimited)",
+        description="Which snapshots to keep (`null` = all of them)",
     )
     suggest_stronger_engine: bool = Field(
         default=True,
@@ -55,6 +56,8 @@ class InPlaceSnapshotsConfig(ConfigModel):
             " filesystem has. `false` keeps this one without a word"
         ),
     )
+
+    _refuse_max_snapshots = model_validator(mode="before")(refuse_max_snapshots)
 
 
 class SyncEndpoint(ConfigModel):
@@ -118,10 +121,10 @@ class SyncEndpoint(ConfigModel):
         return self.has_staging
 
     @property
-    def max_snapshots(self) -> int | None:
+    def retention_rules(self) -> RetentionConfig | None:
         """
-        How many snapshots to keep.
+        Which snapshots to keep.
 
-        ``None``: unlimited or no snapshots.
+        ``None``: all of them, or no snapshots.
         """
-        return None if self.snapshots is None else self.snapshots.max_snapshots
+        return None if self.snapshots is None else self.snapshots.retention_rules

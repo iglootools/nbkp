@@ -17,6 +17,7 @@ from nbkp.config import (
     LocalVolume,
     LuksEncryptionConfig,
     RemoteVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SnapshotsConfig,
@@ -324,7 +325,7 @@ def seed_volume(
 
 def _source_volume(
     local_dir: Path,
-    max_snapshots: int | None,
+    retention_rules: RetentionConfig | None,
     *,
     snapshot_source: bool,
 ) -> LocalVolume:
@@ -333,7 +334,10 @@ def _source_volume(
         slug="src-local-bare",
         path=str(local_dir / "src-local-bare"),
         in_place_snapshots=(
-            VolumeInPlaceSnapshotsConfig(engine="reflink", max_snapshots=max_snapshots)
+            VolumeInPlaceSnapshotsConfig(
+                engine="reflink",
+                retention_rules=retention_rules,
+            )
             if snapshot_source
             else None
         ),
@@ -344,7 +348,7 @@ def build_local_chain_config(
     local_dir: Path,
     *,
     rsync_options: RsyncOptions | None = None,
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
     snapshot_source: bool = False,
 ) -> Config:
     """
@@ -359,14 +363,14 @@ def build_local_chain_config(
     Optional parameters:
 
     - *rsync_options*: applied to every sync (e.g. bandwidth limiting).
-    - *max_snapshots*: applied to every snapshot config.
+    - *retention_rules*: applied to every snapshot config.
     - *snapshot_source*: take reflink in-place snapshots of the chain origin, which
       its filesystem must support.
 
     The config is as a file has it: ``Config.with_in_place_snapshots`` adds the syncs
     that take the in-place snapshots.
     """
-    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", retention_rules=retention_rules)
     rsync_opts = rsync_options if rsync_options is not None else RsyncOptions()
 
     return Config(
@@ -374,7 +378,7 @@ def build_local_chain_config(
         volumes={
             "src-local-bare": _source_volume(
                 local_dir,
-                max_snapshots,
+                retention_rules,
                 snapshot_source=snapshot_source,
             ),
             "stage-local-hl-snapshots": LocalVolume(
@@ -427,7 +431,7 @@ def build_chain_config(
     *,
     luks_uuid: str | None = None,
     rsync_options: RsyncOptions | None = None,
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
     snapshot_source: bool = False,
     credential_provider: CredentialProvider = CredentialProvider.KEYRING,
     credential_command: list[str] | None = None,
@@ -453,7 +457,7 @@ def build_chain_config(
     Optional parameters:
 
     - *rsync_options*: applied to every sync (e.g. bandwidth limiting).
-    - *max_snapshots*: applied to every snapshot config.
+    - *retention_rules*: applied to every snapshot config.
     - *snapshot_source*: take reflink in-place snapshots of the chain origin, which
       its filesystem must support.
     - *credential_command*: required by the ``command`` *credential_provider*.
@@ -464,7 +468,7 @@ def build_chain_config(
     volumes: dict[VolumeSlug, LocalVolume | RemoteVolume] = {
         VolumeSlug("src-local-bare"): _source_volume(
             local_dir,
-            max_snapshots,
+            retention_rules,
             snapshot_source=snapshot_source,
         ),
         VolumeSlug("stage-local-hl-snapshots"): LocalVolume(
@@ -501,7 +505,7 @@ def build_chain_config(
             path=f"{REMOTE_BTRFS_PATH}/bare",
             in_place_snapshots=VolumeInPlaceSnapshotsConfig(
                 engine="btrfs",
-                max_snapshots=max_snapshots,
+                retention_rules=retention_rules,
             ),
         ),
         VolumeSlug("stage-remote-hl-snapshots"): RemoteVolume(
@@ -515,8 +519,8 @@ def build_chain_config(
         ),
     }
 
-    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
-    btrfs = SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", retention_rules=retention_rules)
+    btrfs = SnapshotsConfig(engine="btrfs", retention_rules=retention_rules)
 
     sync_endpoints: dict[SyncEndpointSlug, SyncEndpoint] = {
         SyncEndpointSlug("ep-src-local-bare"): SyncEndpoint(

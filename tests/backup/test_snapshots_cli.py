@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from nbkp.cli import app
-from nbkp.config import CommandSyncConfig, Config
+from nbkp.config import CommandSyncConfig, Config, RetentionConfig
 from nbkp.config.testkit import write_config
 from nbkp.runlock import hold_run_lock
 from nbkp.syncengine.bounded import bounded_command
@@ -46,7 +46,11 @@ def in_tmp_path(tmp_path: Path, chdir: Callable[[Path], None]) -> None:
 
 
 def _write(tmp_path: Path, config: Config | None = None) -> None:
-    write_config(tmp_path, config or nas_config(snapshots="btrfs", max_snapshots=2))
+    write_config(
+        tmp_path,
+        config
+        or nas_config(snapshots="btrfs", retention_rules=RetentionConfig(last=2)),
+    )
 
 
 def _nas(
@@ -232,7 +236,7 @@ class TestRunLock:
         locked: bool,
         tmp_path: Path,
     ) -> None:
-        config = nas_config(snapshots="btrfs", max_snapshots=2)
+        config = nas_config(snapshots="btrfs", retention_rules=RetentionConfig(last=2))
         _write(tmp_path, with_encrypted_volume(config) if drive else config)
         lock = FakeRunLock()
         drive_host = mounted_drive_host(completed())
@@ -327,7 +331,7 @@ class TestMountStrictness:
         icon: str,
         tmp_path: Path,
     ) -> None:
-        config = nas_config(snapshots="btrfs", max_snapshots=2)
+        config = nas_config(snapshots="btrfs", retention_rules=RetentionConfig(last=2))
         _write(
             tmp_path,
             config.model_copy(
@@ -366,7 +370,11 @@ class TestSyncFilter:
     ) -> None:
         _write(
             tmp_path,
-            nas_config(snapshots="btrfs", max_snapshots=2, syncs=("a", "b")),
+            nas_config(
+                snapshots="btrfs",
+                retention_rules=RetentionConfig(last=2),
+                syncs=("a", "b"),
+            ),
         )
         run = healthy_nas()
 

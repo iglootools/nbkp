@@ -15,7 +15,8 @@ sync-endpoints:
     subdir: photos
     snapshots:
       engine: reflink
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
 syncs:
   photos-to-backup-drive:

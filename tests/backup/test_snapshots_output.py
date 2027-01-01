@@ -19,7 +19,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.config import SyncSlug
+from nbkp.config import RetentionConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import SyncErrorKind
 from nbkp.snapshotengine.errors import SnapshotOp
@@ -60,14 +60,14 @@ class TestShowOutput:
                     snapshot_mode="hard-link",
                     snapshots=(_SNAP,),
                     latest=_SNAP,
-                    max_snapshots=3,
+                    retention_rules=RetentionConfig(last=3),
                 ),
                 ShowResult(
                     sync_slug=SyncSlug("off-sync"),
                     snapshot_mode="none",
                     snapshots=(),
                     latest=None,
-                    max_snapshots=None,
+                    retention_rules=None,
                     skip_reason=SnapshotSkipReason.NO_SNAPSHOTS,
                 ),
                 ShowResult(
@@ -75,7 +75,7 @@ class TestShowOutput:
                     snapshot_mode="btrfs",
                     snapshots=(),
                     latest=None,
-                    max_snapshots=None,
+                    retention_rules=None,
                     error=_ERROR,
                 ),
             ],
@@ -102,7 +102,7 @@ class TestShowOutput:
                     in_place=True,
                     snapshots=(_SNAP,),
                     latest=_SNAP,
-                    max_snapshots=3,
+                    retention_rules=RetentionConfig(last=3),
                 ),
             ],
         )

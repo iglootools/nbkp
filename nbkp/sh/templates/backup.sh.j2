@@ -73,7 +73,7 @@ ${{ line }}
 #   - Stopping rsync on the host when a remote→remote sync is interrupted → nbkp run
 #     does it through an open standard input, which a script lacks under cron: that
 #     rsync runs to its end on the host, so stop it there before running again
-#   - Preflight probes of the orchestrator's own coreutils (date, sort, grep, wc) →
+#   - Preflight probes of the orchestrator's own tools (date, sort, grep, wc, awk) →
 #     the script itself cannot run without them
 #   - Volume mount management (udisks LUKS unlock/lock, mount/umount) → credential
 #     retrieval depends on keyring/prompt/command backends that don't translate to shell.
@@ -217,6 +217,74 @@ nbkp_snapshot_names() {
 # each uses.
 nbkp_snapshot_after() {
     [ "${1//:/-}" \> "${2//:/-}" ]
+}
+# Filter snapshot names on stdin, oldest first, to those to delete: the ones that no
+# rule of $2 keeps ("within=3600 last=10 weekly=all", in seconds). Never $1, the latest one, nor those after it,
+# which failed syncs left. nbkp run makes the same choice, in select_kept.
+nbkp_prunable_snapshots() {
+    awk -v latest="$1" -v rules="$2" '
+        # The period of snapshot i: a rule keeps the first snapshot of each.
+        function period(rule, i,    time, year, month, day) {
+            time = times[i]
+            year = substr(time, 1, 4) + 0
+            month = substr(time, 6, 2) + 0
+            day = substr(time, 9, 2) + 0
+            if (rule == "last") return "snapshot " i
+            if (rule == "hourly") return substr(time, 1, 13)
+            if (rule == "daily") return substr(time, 1, 10)
+            if (rule == "weekly") return "week " week(year, month, day)
+            if (rule == "monthly") return substr(time, 1, 7)
+            if (rule == "quarterly") return year " " int((month + 2) / 3)
+            if (rule == "yearly") return "year " year
+            exit 1
+        }
+        # The number of the week, from Monday, since the first one of the calendar.
+        function week(year, month, day) {
+            return int((days(year, month, day) + 1) / 7)
+        }
+        # The number of the day since the first one of the calendar. It counts years
+        # from March, so that February 29 is the last day of one.
+        function days(year, month, day,    count) {
+            if (month < 3) { year--; month += 12 }
+            count = 365 * year + int(year / 4) - int(year / 100) + int(year / 400)
+            return count + int((153 * (month - 3) + 2) / 5) + day
+        }
+        # When snapshot i was taken, in milliseconds.
+        function instant(i,    time, minutes) {
+            time = times[i]
+            minutes = days(substr(time, 1, 4) + 0, substr(time, 6, 2) + 0, substr(time, 9, 2) + 0) * 1440
+            minutes += substr(time, 12, 2) * 60 + substr(time, 15, 2)
+            return minutes * 60000 + substr(time, 18, 2) * 1000 + substr(time, 21, 3)
+        }
+        BEGIN { gsub(":", "-", latest) }
+        $0 != "" {
+            time = $0
+            gsub(":", "-", time)
+            if (latest == "" || time "" <= latest "") {
+                count++
+                names[count] = $0
+                times[count] = time
+            }
+        }
+        END {
+            rule_count = split(rules, each_rule, " ")
+            for (r = 1; r <= rule_count; r++) {
+                split(each_rule[r], rule, "=")
+                if (rule[1] == "within") {
+                    for (i = count; i >= 1 && instant(count) - instant(i) <= rule[2] * 1000; i--)
+                        kept[i] = 1
+                    continue
+                }
+                left = rule[2] == "all" ? count : rule[2] + 0
+                for (i = count; i >= 1 && left > 0; i--)
+                    if (i == 1 || period(rule[1], i) != period(rule[1], i - 1)) {
+                        kept[i] = 1
+                        left--
+                    }
+            }
+            for (i = 1; i <= count; i++)
+                if (!(i in kept) && times[i] != latest) print names[i]
+        }'
 }
 # Whether latest target $1 names a snapshot in the snapshots dir $2, as nbkp
 # writes it: a timestamp-named entry directly under it, not a lookalike

@@ -5,6 +5,7 @@ import pytest
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SnapshotsConfig,
@@ -289,7 +290,7 @@ class TestFailurePropagation:
 class TestPruneFailureDoesNotAbortRun:
     def test_later_syncs_still_run(self) -> None:
         config = make_snapshot_config(
-            SnapshotsConfig(engine="btrfs", max_snapshots=1),
+            SnapshotsConfig(engine="btrfs", retention_rules=RetentionConfig(last=1)),
         )
         config = config.model_copy(
             update={

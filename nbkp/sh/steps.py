@@ -18,6 +18,7 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
 )
 from nbkp.fsprotocol import (
@@ -130,12 +131,12 @@ def _transfer_steps(spec: SyncSpec, dest_suffix: str | None) -> tuple[Step, ...]
 
 
 def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
-    match spec.max_snapshots:
+    match spec.retention_rules:
         case None:
             return ()
-        case max_snaps:
-            title = f"Prune old snapshots (max: {max_snaps})"
-            return (Step(title, _prune_block(spec, max_snaps)),)
+        case retention_rules:
+            title = f"Prune old snapshots ({format_rules(retention_rules)})"
+            return (Step(title, _prune_block(spec, retention_rules)),)
 
 
 def _on_dst(spec: SyncSpec, args: list[str]) -> str:
@@ -537,24 +538,26 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
             return [_rm_snapshot(spec, SNAP)]
 
 
-# Whether $snap is newer than the snapshot `latest` designates (never while
-# `latest` points to /dev/null), read by _prune_block.
-_AFTER_LATEST = (
-    '{ [ -n "$NBKP_LATEST_NAME" ] && nbkp_snapshot_after "$snap" "$NBKP_LATEST_NAME"; }'
-)
+def format_rules(retention_rules: RetentionConfig) -> str:
+    """Return what ``nbkp_prunable_snapshots`` reads, e.g. ``within=3600 last=4``."""
+    duration = retention_rules.within_duration
+    return " ".join(
+        (
+            *(() if duration is None else (f"within={int(duration.total_seconds())}",)),
+            *(f"{rule}={count}" for rule, count in retention_rules.rules.items()),
+        ),
+    )
 
 
-def _prune_block(spec: SyncSpec, max_snapshots: int) -> str:
+def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
     """
-    Delete the oldest snapshots beyond *max_snapshots*, never ``latest``.
+    Delete the snapshots that *retention_rules* does not keep, never ``latest``.
 
-    Same selection as ``plan_prune``: leave out the snapshots newer
-    than ``latest`` (failed syncs' leftovers, possibly incomplete) from both
-    the count and the candidates, drop the latest target from the candidates,
-    then take the oldest ``excess`` of the rest. As there, a ``latest`` that
-    cannot be read, or a listing that fails, stops the pruning (a warning)
-    rather than pruning without that protection.
+    ``nbkp_prunable_snapshots`` selects them as ``plan_prune`` does. As there, a
+    ``latest`` that cannot be read, or a listing that fails, stops the pruning (a
+    warning) rather than pruning without that protection.
     """
+    rules = format_rules(retention_rules)
     selection = dedent(f"""\
         NBKP_SNAPS={_list_snapshots(spec)}
         NBKP_LATEST_LINK={_readlink_latest(spec, strict=True)}
@@ -563,24 +566,13 @@ def _prune_block(spec: SyncSpec, max_snapshots: int) -> str:
         else
             NBKP_LATEST_NAME="${{NBKP_LATEST_LINK##*/}}"
         fi
-        NBKP_COUNT=0
-        for snap in $NBKP_SNAPS; do
-            {_AFTER_LATEST} || NBKP_COUNT=$((NBKP_COUNT + 1))
-        done
-        NBKP_EXCESS=$((NBKP_COUNT - {max_snapshots}))
-        NBKP_PRUNED=0""")
+        NBKP_PRUNABLE=$(printf '%s\\n' "$NBKP_SNAPS" \\
+            | nbkp_prunable_snapshots "$NBKP_LATEST_NAME" "{rules}")""")
     loop_body = "\n".join(
-        [
-            '[ "$NBKP_PRUNED" -lt "$NBKP_EXCESS" ] || break',
-            f"! {_AFTER_LATEST} || continue",
-            '[ "$snap" != "$NBKP_LATEST_NAME" ] || continue',
-            'nbkp_log "Pruning snapshot: $snap"',
-            *_delete_snapshot_cmds(spec),
-            "NBKP_PRUNED=$((NBKP_PRUNED + 1))",
-        ],
+        ['nbkp_log "Pruning snapshot: $snap"', *_delete_snapshot_cmds(spec)],
     )
     body = "\n".join(
-        [selection, "for snap in $NBKP_SNAPS; do", _indent(loop_body, 1), "done"],
+        [selection, "for snap in $NBKP_PRUNABLE; do", _indent(loop_body, 1), "done"],
     )
     return "\n".join(
         ['if [ "$NBKP_DRY_RUN" = false ]; then', _indent(_best_effort(body), 1), "fi"],

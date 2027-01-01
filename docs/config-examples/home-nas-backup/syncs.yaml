@@ -12,7 +12,10 @@ sync-endpoints:
     subdir: photos
     snapshots:
       engine: hard-link
-      max-snapshots: 30
+      retention-rules:
+        last: 30
+        monthly: 12
+        yearly: 5
 
   nas-documents:
     volume: nas-backups
@@ -22,7 +25,8 @@ sync-endpoints:
     volume: usb-drive
     snapshots:
       engine: hard-link
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 
 syncs:
   photos-to-nas:

@@ -8,7 +8,8 @@ sync-endpoints:
     volume: stage-local
     snapshots:
       engine: hard-link
-      max-snapshots: 7
+      retention-rules:
+        last: 7
 
   ep-remote-bare:
     volume: stage-remote-bare
@@ -19,7 +20,8 @@ sync-endpoints:
     volume: stage-remote-btrfs
     snapshots:
       engine: btrfs
-      max-snapshots: 14
+      retention-rules:
+        last: 14
 
   ep-remote-btrfs-bare:
     volume: stage-remote-btrfs-bare
@@ -30,7 +32,8 @@ sync-endpoints:
     volume: stage-remote-hl
     snapshots:
       engine: hard-link
-      max-snapshots: 5
+      retention-rules:
+        last: 5
 
   ep-dst:
     volume: dst-local

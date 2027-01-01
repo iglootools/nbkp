@@ -18,6 +18,7 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     Service,
@@ -100,20 +101,20 @@ def extend_chain_config(
     *,
     drives: DriveUuids | None = None,
     rsync_options: RsyncOptions | None = None,
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
 ) -> Config:
     """
     Return *chain*, of ``build_chain_config``, with what each of *parts* backs up.
 
     The parts meet: the drive gets the mirrors of the git repositories, and the S3
     server the dumps of the database, when both are there. *drives* is for the drives
-    part, which is left out without it. *rsync_options* and *max_snapshots* are those
+    part, which is left out without it. *rsync_options* and *retention_rules* are those
     of the chain.
     """
     options = rsync_options if rsync_options is not None else RsyncOptions()
     fragments = [
         *([_received()] if {GraphPart.GIT, GraphPart.DATABASE} & {*parts} else []),
-        *([_git(max_snapshots)] if GraphPart.GIT in parts else []),
+        *([_git(retention_rules)] if GraphPart.GIT in parts else []),
         *([_database()] if GraphPart.DATABASE in parts else []),
         *(
             [_drives(drives, options, mirrors=GraphPart.GIT in parts)]
@@ -176,7 +177,7 @@ def _received() -> _Fragment:
     )
 
 
-def _git(max_snapshots: int | None) -> _Fragment:
+def _git(retention_rules: RetentionConfig | None) -> _Fragment:
     return _Fragment(
         sync_endpoints={
             _MIRRORS: SyncEndpoint(
@@ -185,7 +186,7 @@ def _git(max_snapshots: int | None) -> _Fragment:
                 subdir="repositories",
                 snapshots=SnapshotsConfig(
                     engine="hard-link",
-                    max_snapshots=max_snapshots,
+                    retention_rules=retention_rules,
                 ),
             ),
         },

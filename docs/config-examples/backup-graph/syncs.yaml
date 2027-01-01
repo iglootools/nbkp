@@ -25,7 +25,8 @@ sync-endpoints:
     subdir: documents
     snapshots:
       engine: hard-link
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # What comes from services stays in ordinary folders. Their versions are in the
   # in-place snapshots of the drive

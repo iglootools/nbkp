@@ -9,6 +9,7 @@ from rich.console import Console, RenderableType
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     SnapshotsConfig,
     SyncSlug,
     VolumeSlug,
@@ -70,7 +71,10 @@ class TestRunPreviewRsyncCommandDisplay:
 
     def test_hard_link_shows_snapshots_timestamp_suffix(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=10),
+            ),
         )
         vol_s = local_vol_statuses(config)
         sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
@@ -82,7 +86,10 @@ class TestRunPreviewRsyncCommandDisplay:
 
     def test_hard_link_creates_the_snapshot_directory_without_p(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=10),
+            ),
         )
         vol_s = local_vol_statuses(config)
         sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
@@ -96,7 +103,10 @@ class TestRunPreviewRsyncCommandDisplay:
         """Each path copies as one word, as in the run's argument list."""
         _, config = two_volume_config(
             dst=LocalVolume(slug="dst", path="/mnt/back ups"),
-            dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
+            dst_snapshots=SnapshotsConfig(
+                engine="btrfs",
+                retention_rules=RetentionConfig(last=3),
+            ),
         )
         vol_s = local_vol_statuses(config)
         sync_s = {SyncSlug("s1"): sync_status(config, vol_s, SyncSlug("s1"))}
@@ -110,7 +120,10 @@ class TestRunPreviewRsyncCommandDisplay:
 
     def test_hard_link_shows_link_dest_when_previous_exists(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=10),
+            ),
         )
         vol_s = local_vol_statuses(config)
         sync_s = {

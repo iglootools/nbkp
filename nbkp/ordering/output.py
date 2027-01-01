@@ -30,6 +30,7 @@ from nbkp.config import (
     VeraCryptMountConfig,
     Volume,
 )
+from nbkp.config.output import format_retention
 from nbkp.ordering.graph import (
     build_adjacency,
     destination_node,
@@ -42,13 +43,13 @@ from nbkp.theme import severity_icon
 
 
 def _endpoint_annotation(ep: SyncEndpoint) -> str:
-    match (ep.snapshot_mode, ep.max_snapshots):
+    match (ep.snapshot_mode, ep.retention_rules):
         case ("none", _):
             return ""
         case (mode, None):
             return mode
-        case (mode, max_s):
-            return f"{mode}, max: {max_s}"
+        case (mode, retention_rules):
+            return f"{mode}, {format_retention(retention_rules)}"
 
 
 @dataclass(frozen=True)
@@ -228,7 +229,9 @@ def build_graph_json(config: Config) -> GraphJson:
                 "volume": ep.volume,
                 "subdir": ep.subdir,
                 "snapshot_mode": ep.snapshot_mode,
-                "max_snapshots": ep.max_snapshots,
+                "retention_rules": None
+                if ep.retention_rules is None
+                else ep.retention_rules.model_dump(),
             }
             for ep in nodes
         ],

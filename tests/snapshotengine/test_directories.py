@@ -10,12 +10,13 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
 )
 from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
-    prune_oldest_snapshots,
+    prune_snapshots,
 )
 from nbkp.snapshotengine.directories import (
     cleanup_orphaned_snapshots,
@@ -206,7 +207,7 @@ class TestPruneSnapshots:
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
             dst_snapshots=SnapshotsConfig(
                 engine="hard-link",
-                max_snapshots=2,
+                retention_rules=RetentionConfig(last=2),
             ),
         )
 
@@ -217,10 +218,10 @@ class TestPruneSnapshots:
         latest = tmp_path / "latest"
         latest.symlink_to(f"snapshots/{_S3}")
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            2,
+            RetentionConfig(last=2),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -233,7 +234,7 @@ class TestPruneSnapshots:
             dst=LocalVolume(slug="dst", path=str(tmp_path)),
             dst_snapshots=SnapshotsConfig(
                 engine="hard-link",
-                max_snapshots=1,
+                retention_rules=RetentionConfig(last=1),
             ),
         )
 
@@ -246,10 +247,10 @@ class TestPruneSnapshots:
 
         # _S3, newer than latest, is a failed sync's leftover: neither counted
         # nor pruned, so _S1 goes and _S2 (latest) stays.
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            1,
+            RetentionConfig(last=1),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -274,10 +275,10 @@ class TestPruneSnapshots:
             (snaps / name).mkdir()
         (tmp_path / "latest").symlink_to(f"snapshots/{_S2}")
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            2,
+            RetentionConfig(last=2),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -302,7 +303,12 @@ class TestPruneSnapshots:
         latest = tmp_path / "latest"
         latest.symlink_to(f"snapshots/{_S3}")
 
-        deleted = find_prunable_snapshots(sync, config, 1, resolved_endpoints={})
+        deleted = find_prunable_snapshots(
+            sync,
+            config,
+            RetentionConfig(last=1),
+            resolved_endpoints={},
+        )
         assert len(deleted) == 2
         assert (snaps / _S1).exists()
         assert (snaps / _S2).exists()
@@ -315,10 +321,10 @@ class TestPruneSnapshots:
         )
         (tmp_path / "snapshots" / _S1).mkdir(parents=True)
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            5,
+            RetentionConfig(last=5),
             delete_snapshot,
             resolved_endpoints={},
         )

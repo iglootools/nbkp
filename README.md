@@ -368,12 +368,16 @@ this section.
   for browsing snapshots. Proprietary repository format; no rsync, btrfs, or
   removable-drive support.
 
-#### Btrfs / snapshot-focused
+#### Btrfs, ZFS / snapshot-focused
 
 - **[btrbk](https://github.com/digint/btrbk)** — btrfs-native snapshot
-  management with send/receive for remote transfers. Btrfs-only (no rsync); more
-  sophisticated retention policies (hourly/daily/weekly/monthly); no non-btrfs
-  filesystem support.
+  management with send/receive for remote transfers. Keeps hourly to yearly
+  snapshots, as `retention-rules` does in nbkp. Btrfs-only (no rsync); no
+  non-btrfs filesystem support.
+- **[Sanoid and Syncoid](https://github.com/jimsalterjrs/sanoid)** — the same
+  for ZFS: Sanoid takes, prunes and monitors snapshots by policy, from hourly to
+  yearly, and Syncoid replicates them with send/receive. ZFS-only (no rsync):
+  both ends need a ZFS pool.
 - **[Snapper](http://snapper.io/)** — automated btrfs snapshot creation with
   timeline-based retention and rollback. Local snapshot management only; no
   rsync or remote transfer; no external backup targets.

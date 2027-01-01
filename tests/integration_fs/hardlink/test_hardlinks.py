@@ -9,6 +9,7 @@ import pytest
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
@@ -19,7 +20,7 @@ from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     find_prunable_snapshots,
     list_snapshots,
-    prune_oldest_snapshots,
+    prune_snapshots,
     update_latest_symlink,
 )
 from nbkp.snapshotengine.directories import (
@@ -34,7 +35,7 @@ from nbkp.syncengine.rsync.command import run_rsync
 def _make_config(
     src_path: str,
     dst_path: str,
-    max_snapshots: int | None = 5,
+    retention_rules: RetentionConfig | None = RetentionConfig(last=5),  # noqa: B008 -- immutable
 ) -> tuple[RsyncSyncConfig, Config]:
     """Build local hard-link config with sentinels."""
     src_vol = LocalVolume(slug="src", path=src_path)
@@ -53,7 +54,7 @@ def _make_config(
                 volume="dst",
                 snapshots=SnapshotsConfig(
                     engine="hard-link",
-                    max_snapshots=max_snapshots,
+                    retention_rules=retention_rules,
                 ),
             ),
         },
@@ -71,7 +72,7 @@ def _make_config(
 def _do_sync(
     src: Path,
     dst: Path,
-    max_snapshots: int | None = 5,
+    retention_rules: RetentionConfig | None = RetentionConfig(last=5),  # noqa: B008 -- immutable
     now: datetime | None = None,
 ) -> tuple[RsyncSyncConfig, Config, str]:
     """
@@ -79,7 +80,7 @@ def _do_sync(
 
     Returns (sync, config, snapshot_name).
     """
-    sync, config = _make_config(str(src), str(dst), max_snapshots)
+    sync, config = _make_config(str(src), str(dst), retention_rules)
     snapshot_path = create_snapshot_dir(
         sync,
         config,
@@ -241,7 +242,7 @@ class TestPruneSnapshots:
         src: Path,
         dst: Path,
         count: int,
-        max_snapshots: int | None = None,
+        retention_rules: RetentionConfig | None = None,
     ) -> tuple[RsyncSyncConfig, Config, list[str]]:
         """Create multiple snapshots with distinct timestamps."""
         names: list[str] = []
@@ -253,7 +254,7 @@ class TestPruneSnapshots:
             sync, config, snap_name = _do_sync(
                 src,
                 dst,
-                max_snapshots=max_snapshots,
+                retention_rules=retention_rules,
                 now=now,
             )
             names.append(snap_name)
@@ -269,12 +270,17 @@ class TestPruneSnapshots:
         dst.mkdir()
         (src / "data.txt").write_text("prune test")
 
-        sync, config, names = self._create_snapshots(src, dst, 5, max_snapshots=3)
+        sync, config, names = self._create_snapshots(
+            src,
+            dst,
+            5,
+            retention_rules=RetentionConfig(last=3),
+        )
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            3,
+            RetentionConfig(last=3),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -294,11 +300,10 @@ class TestPruneSnapshots:
 
         sync, config, names = self._create_snapshots(src, dst, 3)
 
-        # Prune to 0 — latest should still be kept
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            0,
+            RetentionConfig(last=1),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -320,7 +325,12 @@ class TestPruneSnapshots:
 
         sync, config, _names = self._create_snapshots(src, dst, 4)
 
-        deleted = find_prunable_snapshots(sync, config, 2, resolved_endpoints={})
+        deleted = find_prunable_snapshots(
+            sync,
+            config,
+            RetentionConfig(last=2),
+            resolved_endpoints={},
+        )
         assert len(deleted) == 2
 
         remaining = list_snapshots(sync, config, resolved_endpoints={})
@@ -335,10 +345,10 @@ class TestPruneSnapshots:
 
         sync, config, _names = self._create_snapshots(src, dst, 2)
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            10,
+            RetentionConfig(last=10),
             delete_snapshot,
             resolved_endpoints={},
         )
@@ -371,10 +381,10 @@ class TestNonSnapshotEntries:
     def test_prune_keeps_them(self, tmp_path: Path) -> None:
         sync, config, names, snapshots = self._setup(tmp_path)
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            2,
+            RetentionConfig(last=2),
             delete_snapshot,
             resolved_endpoints={},
         )

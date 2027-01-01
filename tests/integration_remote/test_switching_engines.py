@@ -15,6 +15,7 @@ from nbkp.config import (
     InPlaceSnapshotEngine,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotEngine,
     SnapshotsConfig,
@@ -78,7 +79,10 @@ def _backup_config(
                 slug="copy",
                 volume="drive",
                 subdir=_BACKUP,
-                snapshots=SnapshotsConfig(engine=engine, max_snapshots=2),
+                snapshots=SnapshotsConfig(
+                    engine=engine,
+                    retention_rules=RetentionConfig(last=2),
+                ),
             ),
         },
         syncs={
@@ -138,7 +142,7 @@ def test_the_versions_of_a_backup_outlive_a_switch(
             storage_endpoint,
             f"{there} && cp -a --reflink=always {old}/. staging/",
         )
-        # One more than max-snapshots keeps, so that the last one prunes.
+        # One more than `retention-rules` keeps, so that the last one prunes.
         for day in (2, 3, 4):
             (laptop / "data").write_text("0" * (day + 1))
             _run(after, tmp_path, day)
@@ -177,7 +181,7 @@ def test_in_place_versions_outlive_a_switch(
                     path=volume,
                     in_place_snapshots=VolumeInPlaceSnapshotsConfig(
                         engine=engine,
-                        max_snapshots=2,
+                        retention_rules=RetentionConfig(last=2),
                     ),
                 ),
             },

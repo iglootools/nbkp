@@ -12,6 +12,7 @@ from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
@@ -33,7 +34,7 @@ from tests.fixtures.config import rsync_sync
 _NOW = datetime(2026, 3, 6, 14, 30, 0, tzinfo=UTC)
 
 
-def _config(tmp_path: Path, max_snapshots: int | None = None) -> Config:
+def _config(tmp_path: Path, retention_rules: RetentionConfig | None = None) -> Config:
     volumes: dict[str, Volume] = {
         "src": LocalVolume(slug="src", path=str(tmp_path / "src")),
         "dst": LocalVolume(slug="dst", path=str(tmp_path / "dst")),
@@ -47,7 +48,7 @@ def _config(tmp_path: Path, max_snapshots: int | None = None) -> Config:
                 volume="dst",
                 snapshots=SnapshotsConfig(
                     engine="hard-link",
-                    max_snapshots=max_snapshots,
+                    retention_rules=retention_rules,
                 ),
             ),
         },
@@ -116,7 +117,7 @@ class TestPruneReadOnlySnapshot:
         (old / "ro" / "f").write_text("x")
         (old / "ro" / "unlistable").chmod(0o000)
         (old / "ro").chmod(0o555)
-        config = _config(tmp_path, max_snapshots=1)
+        config = _config(tmp_path, retention_rules=RetentionConfig(last=1))
         latest = tmp_path / "dst" / LATEST_LINK
         latest.unlink(missing_ok=True)
         latest.symlink_to(f"{SNAPSHOTS_DIR}/{old.name}")

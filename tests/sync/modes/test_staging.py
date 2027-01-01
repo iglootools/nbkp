@@ -1,6 +1,6 @@
 """Tests for nbkp.sync.modes.staging: snapshot after rsync into staging, pruning."""
 
-from nbkp.config import Config, SnapshotsConfig
+from nbkp.config import Config, RetentionConfig, SnapshotsConfig
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from tests.fakes import FakeCommandRunner, FakeRsync, completed
@@ -16,9 +16,9 @@ from tests.sync.runner_helpers import (
 _NEW_SNAPSHOT = f"/dst/snapshots/{NEW_SNAPSHOT_NAME}"
 
 
-def _btrfs_config(max_snapshots: int | None = None) -> Config:
+def _btrfs_config(retention_rules: RetentionConfig | None = None) -> Config:
     return make_snapshot_config(
-        SnapshotsConfig(engine="btrfs", max_snapshots=max_snapshots),
+        SnapshotsConfig(engine="btrfs", retention_rules=retention_rules),
     )
 
 
@@ -186,7 +186,7 @@ class TestBtrfsSync:
         assert runner.commands == []
 
     def test_auto_prune_after_snapshot(self) -> None:
-        config = _btrfs_config(max_snapshots=1)
+        config = _btrfs_config(retention_rules=RetentionConfig(last=1))
         _, sync_statuses = active_statuses(config)
         old = "2026-03-05T10:00:00.000Z"
         runner = (
@@ -208,7 +208,7 @@ class TestBtrfsSync:
             ["btrfs", "subvolume", "delete", f"/dst/snapshots/{old}"],
         ]
 
-    def test_no_auto_prune_without_max_snapshots(self) -> None:
+    def test_no_auto_prune_without_keep(self) -> None:
         config = _btrfs_config()
         _, sync_statuses = active_statuses(config)
         runner = FakeCommandRunner()
@@ -226,7 +226,7 @@ class TestBtrfsSync:
 
     def test_no_prune_keeps_snapshots_beyond_max(self) -> None:
         """``run --no-prune``: retention is not applied even when exceeded."""
-        config = _btrfs_config(max_snapshots=1)
+        config = _btrfs_config(retention_rules=RetentionConfig(last=1))
         _, sync_statuses = active_statuses(config)
         old = "2026-03-05T10:00:00.000Z"
         runner = (

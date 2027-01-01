@@ -6,6 +6,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -33,7 +34,7 @@ def _local_config() -> tuple[RsyncSyncConfig, Config]:
         dst=LocalVolume(slug="dst", path="/dst"),
         dst_snapshots=SnapshotsConfig(
             engine="hard-link",
-            max_snapshots=5,
+            retention_rules=RetentionConfig(last=5),
         ),
     )
 
@@ -50,7 +51,7 @@ def _remote_config() -> tuple[
         ssh_endpoints=[server],
         dst_snapshots=SnapshotsConfig(
             engine="hard-link",
-            max_snapshots=3,
+            retention_rules=RetentionConfig(last=3),
         ),
     )
     resolved = {VolumeSlug("dst"): ResolvedEndpoint(server=server)}

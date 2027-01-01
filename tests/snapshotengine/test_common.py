@@ -14,6 +14,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -27,7 +28,7 @@ from nbkp.snapshotengine.common import (
     create_snapshot_timestamp,
     list_snapshots,
     plan_prune,
-    prune_oldest_snapshots,
+    prune_snapshots,
     read_latest_link,
     read_latest_symlink,
     update_latest_symlink,
@@ -101,7 +102,7 @@ def _hl_remote_config() -> tuple[
         ssh_endpoints=[server],
         dst_snapshots=SnapshotsConfig(
             engine="hard-link",
-            max_snapshots=3,
+            retention_rules=RetentionConfig(last=3),
         ),
     )
     resolved = {VolumeSlug("dst"): ResolvedEndpoint(server=server)}
@@ -443,10 +444,10 @@ class TestListSnapshotsFailures:
         runner.on("rm", returns=completed(0))
         sync, config, resolved = _hl_remote_config()
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            2,
+            RetentionConfig(last=2),
             hl_delete_snapshot,
             resolved_endpoints=resolved,
             run=runner,
@@ -486,20 +487,29 @@ _PLAN_SNAPSHOTS = [
 class TestPlanPrune:
     def test_selects_the_oldest_beyond_the_limit(self) -> None:
         latest = _PLAN_SNAPSHOTS[-1]
-        assert plan_prune(_PLAN_SNAPSHOTS, latest, 2) == _PLAN_SNAPSHOTS[:2]
+        assert (
+            plan_prune(_PLAN_SNAPSHOTS, latest, RetentionConfig(last=2))
+            == _PLAN_SNAPSHOTS[:2]
+        )
 
     def test_selects_nothing_within_the_limit(self) -> None:
-        assert plan_prune(_PLAN_SNAPSHOTS, _PLAN_SNAPSHOTS[-1], 4) == []
+        assert (
+            plan_prune(_PLAN_SNAPSHOTS, _PLAN_SNAPSHOTS[-1], RetentionConfig(last=4))
+            == []
+        )
 
     def test_snapshots_newer_than_latest_are_neither_counted_nor_selected(
         self,
     ) -> None:
         latest = _PLAN_SNAPSHOTS[1]
-        assert plan_prune(_PLAN_SNAPSHOTS, latest, 1) == _PLAN_SNAPSHOTS[:1]
+        assert (
+            plan_prune(_PLAN_SNAPSHOTS, latest, RetentionConfig(last=1))
+            == _PLAN_SNAPSHOTS[:1]
+        )
 
     def test_latest_is_never_selected(self) -> None:
         latest = _PLAN_SNAPSHOTS[0]
-        assert plan_prune(_PLAN_SNAPSHOTS, latest, 0) == []
+        assert plan_prune(_PLAN_SNAPSHOTS, latest, RetentionConfig(last=1)) == []
 
 
 class TestReadLatestSymlinkFailures:
@@ -587,10 +597,10 @@ class TestReadLatestSymlinkFailures:
             SnapshotOperationError,
             check=_is_op(SnapshotOp.READ_LATEST),
         ):
-            prune_oldest_snapshots(
+            prune_snapshots(
                 sync,
                 config,
-                3,
+                RetentionConfig(last=3),
                 hl_delete_snapshot,
                 resolved_endpoints=resolved,
                 run=runner,

@@ -24,6 +24,7 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     RcloneService,
     RcloneSyncConfig,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotMode,
     SyncConfig,
@@ -90,7 +91,7 @@ class SyncStepKind(StrEnum):
     UPDATE_LATEST = auto()
     """Point ``latest`` at the new snapshot."""
     PRUNE = auto()
-    """Delete the oldest snapshots beyond the destination's ``max-snapshots``."""
+    """Delete the snapshots that the destination's ``retention-rules`` does not keep."""
 
 
 class TransferTarget(StrEnum):
@@ -136,7 +137,7 @@ class SyncPlan:
     """
     The steps a run takes for one sync, in order.
 
-    *max_snapshots* is the destination's retention, ``None`` for unlimited or without
+    *retention_rules* is the destination's retention, ``None`` for unlimited or without
     snapshots; the ``PRUNE`` step applies it. *latest* is the destination's latest
     snapshot as preflight found it, which a new snapshot must come after. *credentials*
     are the secrets the transfer gets, each named with the id it is retrieved by:
@@ -146,7 +147,7 @@ class SyncPlan:
     sync_slug: SyncSlug
     snapshot_mode: SnapshotMode
     steps: tuple[SyncStep, ...]
-    max_snapshots: int | None
+    retention_rules: RetentionConfig | None
     latest: Snapshot | None = None
     credentials: Mapping[str, CredentialId] = field(
         default_factory=dict[str, CredentialId],
@@ -201,7 +202,7 @@ def plan_sync(
     Return the steps a run takes for the sync *status* describes.
 
     *prune* ``False`` leaves out the ``PRUNE`` step (``run --no-prune``), which a
-    destination without ``max-snapshots`` never has. *platform* (``sys.platform``)
+    destination without ``retention-rules`` never has. *platform* (``sys.platform``)
     decides which ``cp`` clones a reflink snapshot.
 
     Raises :class:`KeyError` when a remote volume the sync touches is missing from
@@ -242,7 +243,7 @@ def plan_sync(
     )
     prunes = (
         (SyncStep(SyncStepKind.PRUNE),)
-        if prune and dst.max_snapshots is not None
+        if prune and dst.retention_rules is not None
         else ()
     )
     captured = content_path(sync, config)
@@ -308,7 +309,7 @@ def plan_sync(
         sync.slug,
         dst.snapshot_mode,
         steps,
-        dst.max_snapshots,
+        dst.retention_rules,
         latest,
         credentials,
     )

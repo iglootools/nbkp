@@ -10,6 +10,7 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     InPlaceSnapshotsEndpoint,
     InPlaceSnapshotSyncConfig,
+    RetentionConfig,
     SnapshotsConfig,
     SyncEndpointSlug,
     SyncSlug,
@@ -17,7 +18,7 @@ from nbkp.config import (
 from nbkp.config.output import format_validation_problem
 from nbkp.ordering.graph import sort_syncs
 
-_REFLINK = {"engine": "reflink", "max-snapshots": 10}
+_REFLINK = {"engine": "reflink", "retention_rules": {"last": 10}}
 
 
 def _raw(
@@ -76,7 +77,10 @@ def test_a_source_gets_a_sync_that_takes_its_snapshots() -> None:
         slug=slug,
         volume="drive",
         subdir=".nbkp-snapshots/media/photos",
-        snapshots=SnapshotsConfig(engine="reflink", max_snapshots=10),
+        snapshots=SnapshotsConfig(
+            engine="reflink",
+            retention_rules=RetentionConfig(last=10),
+        ),
         captures="media/photos",
     )
     assert config.syncs[SyncSlug("near")].source == slug
@@ -182,12 +186,15 @@ def test_an_endpoint_can_opt_out() -> None:
 def test_an_endpoint_can_have_its_own_engine(
     volume_settings: dict[str, Any] | None,
 ) -> None:
-    own = {"engine": "btrfs", "max-snapshots": 3}
+    own = {"engine": "btrfs", "retention_rules": {"last": 3}}
     config = _derived(_raw(volume_settings, photos={"in-place-snapshots": own}))
     [endpoint] = [
         e for e in config.sync_endpoints.values() if "in-place-snapshots" in e.slug
     ]
-    assert endpoint.snapshots == SnapshotsConfig(engine="btrfs", max_snapshots=3)
+    assert endpoint.snapshots == SnapshotsConfig(
+        engine="btrfs",
+        retention_rules=RetentionConfig(last=3),
+    )
     # The directory is the volume's, so that all its snapshots are in one place.
     directory = "old" if volume_settings is not None else ".nbkp-snapshots"
     assert endpoint.subdir == f"{directory}/media/photos"
@@ -295,7 +302,7 @@ def test_the_derived_type_is_not_for_config_files() -> None:
         {"engine": "hard-link"},
         {**_REFLINK, "directory": "."},
         {**_REFLINK, "directory": "../elsewhere"},
-        {**_REFLINK, "max-snapshots": 0},
+        {**_REFLINK, "retention_rules": {"last": 0}},
     ],
 )
 def test_unusable_settings_are_refused(settings: dict[str, Any]) -> None:

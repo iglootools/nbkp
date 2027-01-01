@@ -71,7 +71,7 @@ def _build_snapshot_commands_section(
             plan.sync_slug,
             plan.snapshot_mode,
             Text(commands),
-            _retention_display(plan.max_snapshots),
+            _retention_display(plan.retention_rules),
         )
 
     return [Text(""), table]

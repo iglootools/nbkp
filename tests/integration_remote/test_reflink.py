@@ -12,6 +12,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -48,7 +49,10 @@ def _config(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                snapshots=SnapshotsConfig(engine="reflink", max_snapshots=2),
+                snapshots=SnapshotsConfig(
+                    engine="reflink",
+                    retention_rules=RetentionConfig(last=2),
+                ),
             ),
         },
         syncs={"s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst")},
@@ -77,7 +81,7 @@ def test_unchanged_files_take_no_more_space(
     (src / "big").write_bytes(os.urandom(_FILE_SIZE))
     used_before = _used(storage_endpoint, path)
 
-    # One more run than max-snapshots keeps, so that the last one prunes. rsync
+    # One more run than `retention-rules` keeps, so that the last one prunes. rsync
     # skips a file of the same size and time, hence the different sizes.
     for day, content in enumerate(["one", "three", "fifteen"]):
         (src / "small").write_text(content)

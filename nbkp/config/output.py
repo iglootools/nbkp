@@ -31,6 +31,7 @@ from nbkp.config import (
     RcloneSyncConfig,
     ReferenceKind,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SshEndpoint,
     SyncConfig,
@@ -211,7 +212,7 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
     - rsync-filter: filters or filter_file configured on the sync
     - src-snapshots: source reads from latest/ instead of volume root
       (btrfs, hard-link, reflink or zfs)
-    - dst-snapshots: destination snapshot mode with optional max count
+    - dst-snapshots: destination snapshot mode with what it keeps
       (btrfs, hard-link, reflink or zfs)
 
     Omitted (available via config show / JSON output):
@@ -231,7 +232,7 @@ def sync_options_summary(sync: SyncConfig, config: Config) -> str:
             else "",
             _snapshot_label(
                 f"dst-snapshots:{dst_ep.snapshot_mode}",
-                dst_ep.max_snapshots,
+                dst_ep.retention_rules,
             )
             if dst_ep is not None and dst_ep.snapshot_mode != "none"
             else "",
@@ -260,8 +261,23 @@ def _engine_summary(sync: SyncConfig) -> str:
             return "rsync-filter"
 
 
-def _snapshot_label(name: str, max_snapshots: int | None) -> str:
-    return f"{name}(max:{max_snapshots})" if max_snapshots is not None else name
+def _snapshot_label(name: str, retention_rules: RetentionConfig | None) -> str:
+    return (
+        f"{name} ({format_retention(retention_rules)})"
+        if retention_rules is not None
+        else name
+    )
+
+
+def format_retention(retention_rules: RetentionConfig) -> str:
+    """Return the snapshots *retention_rules* keeps, e.g. ``keep 10 last, 4 weekly``."""
+    within = retention_rules.within
+    return "keep " + ", ".join(
+        (
+            *(() if within is None else (f"all within {within}",)),
+            *(f"{n} {rule}" for rule, n in retention_rules.rules.items()),
+        ),
+    )
 
 
 def format_human_config(
@@ -396,9 +412,8 @@ def _in_place_snapshots_summary(vol: LocalVolume | RemoteVolume) -> str:
         case None:
             return ""
         case settings:
-            limit = settings.max_snapshots
-            kept = f" (max: {limit})" if limit is not None else ""
-            return f"{settings.engine}{kept} in {settings.directory}"
+            label = _snapshot_label(settings.engine, settings.retention_rules)
+            return f"{label} in {settings.directory}"
 
 
 def _volumes_table(config: Config, resolved: SelectedEndpoints) -> Table:
@@ -653,7 +668,9 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             )
 
 
-type _InPlaceSnapshotsErrorKind = Literal[
+type _SnapshotsErrorKind = Literal[
+    ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED,
+    ConfigValidationErrorKind.RETENTION_WITHOUT_RULE,
     ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS,
     ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN,
     ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN,
@@ -662,12 +679,22 @@ type _InPlaceSnapshotsErrorKind = Literal[
 ]
 
 
-def _in_place_snapshots_problem(
-    kind: _InPlaceSnapshotsErrorKind,
+def _snapshots_problem(
+    kind: _SnapshotsErrorKind,
     ctx: Mapping[str, Any],
 ) -> str:
-    """Return the sentence for a rule on in-place snapshots."""
+    """Return the sentence for a rule on snapshots."""
     match kind:
+        case ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED:
+            return (
+                "'retention-rules' replaces 'max-snapshots': write 'retention-rules:"
+                f" {{last: {ctx['limit']}}}' to keep the same snapshots"
+            )
+        case ConfigValidationErrorKind.RETENTION_WITHOUT_RULE:
+            return (
+                "'retention-rules' has no rule: set one, such as 'last: 10', or leave"
+                " out 'retention-rules' to keep every snapshot"
+            )
         case ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS:
             return (
                 f"Sync endpoint '{ctx['endpoint']}' has both 'snapshots' and"
@@ -901,13 +928,15 @@ def format_validation_problem(
                 " name a directory inside the one it starts from"
             )
         case (
-            ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS
+            ConfigValidationErrorKind.MAX_SNAPSHOTS_REPLACED
+            | ConfigValidationErrorKind.RETENTION_WITHOUT_RULE
+            | ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_OVERLAP
             | ConfigValidationErrorKind.DERIVED_SYNC_TYPE
         ):
-            return _in_place_snapshots_problem(kind, ctx)
+            return _snapshots_problem(kind, ctx)
         case ConfigValidationErrorKind.SELF_SYNC:
             return (
                 f"Sync '{ctx['sync']}' has endpoint '{ctx['endpoint']}' as both its"

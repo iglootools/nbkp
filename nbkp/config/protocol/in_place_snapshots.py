@@ -171,7 +171,7 @@ def _settings_of(
         case own:
             return VolumeInPlaceSnapshotsConfig(
                 engine=own.engine,
-                max_snapshots=own.max_snapshots,
+                retention_rules=own.retention_rules,
                 suggest_stronger_engine=own.suggest_stronger_engine,
                 directory=(
                     volume.directory
@@ -193,7 +193,7 @@ def derive_in_place_snapshots(
             subdir=snapshots.subdir,
             snapshots=SnapshotsConfig(
                 engine=settings.engine,
-                max_snapshots=settings.max_snapshots,
+                retention_rules=settings.retention_rules,
             ),
             captures=source.subdir,
             written=snapshots.written,

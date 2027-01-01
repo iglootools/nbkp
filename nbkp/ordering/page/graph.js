@@ -91,7 +91,7 @@ function buildModel() {
   const snapshots = new Map();
   for (const node of data.nodes)
     if (node.snapshot_mode !== "none")
-      snapshots.set(node.slug, { engine: node.snapshot_mode, max: node.max_snapshots });
+      snapshots.set(node.slug, { engine: node.snapshot_mode, retention_rules: node.retention_rules });
   // A sync that copies a folder further reads its latest snapshot, which nbkp has as an
   // endpoint of its own. Here, both are the folder.
   const folderOf = new Map();
@@ -420,7 +420,7 @@ function drawRow(place, i) {
         { class: "badge", transform: `translate(${CARD_WIDTH - 98},13)` },
         svg("path", { d: snapshotIcon(kept), class: "icon" }),
         svg("text", { x: 10, y: 4 }, kept.engine),
-        svg("text", { x: 86, y: 4, "text-anchor": "end" }, String(kept.max ?? "∞")),
+        svg("text", { x: 86, y: 4, "text-anchor": "end" }, kept.retention_rules ? mostKept(kept.retention_rules) : "∞"),
       ),
     );
   drawn.set(place, row);
@@ -536,8 +536,23 @@ function refresh(hovered = null) {
 
 const describe = (place) => `${place.card.title} · ${place.label}`;
 
+/** The rules that are set, each with how many snapshots it keeps, or how long. */
+const rules = (retention) => Object.entries(retention).filter(([, n]) => n !== null);
+/**
+ * The most snapshots there can be, as one can count for several rules. No number
+ * limits `within` and `all`.
+ */
+const mostKept = (retention) =>
+  rules(retention).every(([, n]) => typeof n === "number")
+    ? String(rules(retention).reduce((sum, [, n]) => sum + n, 0))
+    : "∞";
+
 function describeSnapshots(kept) {
-  const count = kept.max ? `the last ${kept.max}` : "all";
+  const count = kept.retention_rules
+    ? rules(kept.retention_rules)
+        .map(([rule, n]) => (rule === "within" ? `all within ${n}` : `${n} ${rule}`))
+        .join(", ")
+    : "all";
   const how = kept.inPlace ? "taken in place" : "made by its sync";
   return `Keeps ${count} ${kept.engine} snapshots, ${how}`;
 }

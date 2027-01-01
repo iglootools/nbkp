@@ -954,7 +954,7 @@ $ nbkp snapshots [OPTIONS] COMMAND [ARGS]...
 **Commands**:
 
 * `create`: Take in-place snapshots now, without a...
-* `prune`: Remove snapshots beyond the...
+* `prune`: Remove the snapshots that...
 * `show`: Display snapshot information for each sync...
 
 ### `nbkp snapshots create`
@@ -987,7 +987,7 @@ $ nbkp snapshots create [OPTIONS]
 
 ### `nbkp snapshots prune`
 
-Remove snapshots beyond the `max-snapshots` limit.
+Remove the snapshots that `retention-rules` does not keep.
 
 Normally handled automatically by `run`, but can be invoked manually.
 

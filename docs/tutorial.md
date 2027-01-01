@@ -477,8 +477,8 @@ nbkp ordering graph                 # what is backed up where, and in which orde
   fixed-path (fstab) route in B1's advanced note — see the
   [fstab × crypttab matrix](./usage.md#mount-point-models-fstab--crypttab).
 - **Snapshots are per-endpoint.** btrfs on the hub's drives, reflink on the
-  local SSDs. Add `max-snapshots` to prune automatically. In-place ones are set
-  on a volume, for all of its folders that have no `snapshots`.
+  local SSDs. Add `retention-rules` to prune automatically. In-place ones are
+  set on a volume, for all of its folders that have no `snapshots`.
 - **Filters** trim what each sync copies — `dir-merge: .rsync-filter` reads
   per-directory rule files; you can also inline `+`/`-` rules. See
   [Filters](./config-reference.md#filters).

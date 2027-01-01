@@ -20,7 +20,8 @@ volumes:
     path: /Volumes/docs
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 
   # apfs
   laptop-home:
@@ -37,7 +38,8 @@ volumes:
     # `snapshots` of its own keeps those.
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
       directory: backups/snapshots
 
   # apfs
@@ -48,7 +50,8 @@ volumes:
     # `snapshots` of its own keeps those.
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
       directory: backups/snapshots
 
   # The hub's drives are used by nbkp alone, so they are always locked after a run,

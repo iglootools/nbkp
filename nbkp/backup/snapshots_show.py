@@ -9,6 +9,7 @@ from nbkp.backup.snapshots_models import (
 from nbkp.config import (
     Config,
     InPlaceSnapshotSyncConfig,
+    RetentionConfig,
     SnapshotMode,
     SyncEndpoint,
     SyncSlug,
@@ -37,11 +38,11 @@ def _disposition(
 def _snapshot_settings(
     status: SyncStatus,
     config: Config,
-) -> tuple[SnapshotMode, int | None]:
-    """Return the snapshot mode and limit of the sync's destination, if it has one."""
+) -> tuple[SnapshotMode, RetentionConfig | None]:
+    """Return the snapshot mode and retention of the sync's destination, if any."""
     match config.destination_endpoint(status.config):
-        case SyncEndpoint(snapshot_mode=mode, max_snapshots=limit):
-            return (mode, limit)
+        case SyncEndpoint(snapshot_mode=mode, retention_rules=retention_rules):
+            return (mode, retention_rules)
         case None:
             return ("none", None)
 
@@ -57,7 +58,7 @@ def _read_snapshots(
     resolved: ResolvedEndpoints,
     run: VolumeCommandRunner,
 ) -> ShowResult:
-    mode, max_snapshots = _snapshot_settings(status, config)
+    mode, retention_rules = _snapshot_settings(status, config)
     try:
         return ShowResult(
             sync_slug=slug,
@@ -70,7 +71,7 @@ def _read_snapshots(
                 resolved_endpoints=resolved,
                 run=run,
             ),
-            max_snapshots=max_snapshots,
+            retention_rules=retention_rules,
         )
     except SnapshotOperationError as e:
         return ShowResult(
@@ -79,7 +80,7 @@ def _read_snapshots(
             in_place=_is_in_place(status),
             snapshots=(),
             latest=None,
-            max_snapshots=max_snapshots,
+            retention_rules=retention_rules,
             error=SnapshotResultError.from_operation(e),
         )
 
@@ -97,14 +98,14 @@ def _process_candidate(
         case (None, None):
             return _read_snapshots(slug, status, config, resolved, run)
         case (skip_reason, error):
-            mode, max_snapshots = _snapshot_settings(status, config)
+            mode, retention_rules = _snapshot_settings(status, config)
             return ShowResult(
                 sync_slug=slug,
                 snapshot_mode=mode,
                 in_place=_is_in_place(status),
                 snapshots=(),
                 latest=None,
-                max_snapshots=max_snapshots,
+                retention_rules=retention_rules,
                 skip_reason=skip_reason,
                 error=error,
             )
