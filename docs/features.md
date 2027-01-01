@@ -31,62 +31,17 @@ Which features are proven and which are experimental is in
 - [Production Readiness](#production-readiness)
   - [Help Make a Feature Production-Ready](#help-make-a-feature-production-ready)
 - [Rejected Features](#rejected-features)
-  - [MergerFS](#mergerfs)
-  - [SnapRAID](#snapraid)
 - [Testing and QA](#testing-and-qa)
 - [Supported Commands](#supported-commands)
 <!-- tocstop -->
 
 ## What nbkp Adds to Your Tools
 
-nbkp coordinates backup tools. It does not replace them. rsync, rclone, restic,
-git, the dump tools of your databases, your filesystem and your keyring each do
-their own job. nbkp decides whether each copy can run now, in which order, and
-what happens when one fails.
-
-You need only the tools of the syncs you write. A config with one rsync sync
-needs only rsync.
-
-| For | The tool does this | nbkp adds this |
-|---|---|---|
-| Files | rsync copies what changed | It runs only when [both sides are proven to be there](#volume-safety), and keeps [snapshots](#snapshots) |
-| Cloud storage | rclone knows each provider | A cloud out of reach is skipped, not a failure. An unplugged drive never empties the copy in the cloud |
-| Encrypted history in the cloud | restic encrypts, stores each piece of data once, and deletes old snapshots | The repository is never filled from an absent or empty source, and a backup that misses files deletes no older one |
-| Repositories | git copies one repository | Every repository of an account, new ones included. The copy of one that was deleted is kept |
-| Databases | `pg_dump` and others write a dump | Every database of a server. A dump that fails leaves the last good one |
-| History | btrfs, ZFS and others share unchanged data | A snapshot after each successful sync, and the old ones pruned |
-| Drives | udisks, macOS or VeraCrypt unlock them | Unlocked for the run, checked to be the right drive, then left as they were |
-| Passwords | your keyring stores them | Each goes only to the command that needs it |
-| Schedule | cron, systemd or launchd starts a run | One run at a time, and what is absent waits for the next |
-
-**The gain is largest when the tools work together.** Take photos that go from a
-drive to a server with snapshots, and to several cloud accounts, one for each
-year or each group of people, as in the [MEGA tutorial](tutorial-mega.md):
-
-- **One command runs all of it**, `nbkp run`, and [one graph](#the-backup-graph)
-  shows it. With the tools alone, that is a script for you to write, with a case
-  for each thing that can be missing.
-- **Each part waits for its own needs.** Away from home, the cloud accounts are
-  brought up to date and the server waits. Without internet, it is the other way
-  around.
-- **A copy can feed the next one.** The server's drive can feed a second drive,
-  from its last complete snapshot. If the first copy fails, the second does not
-  run.
-- **A problem with one account stops only that account.**
-  `nbkp preflight troubleshoot` says which, and gives the commands that fix it.
-
-**What nbkp leaves to you and your tools:**
-
-- **Your data stays in formats you can read without nbkp:** folders, git
-  repositories, dumps, and whatever rclone writes. To restore, copy the files
-  back. A restic repository is encrypted, and restic restores it.
-- **nbkp runs only when it is started, and starts no service.** A program that
-  has to be running, such as MEGAcmd or a database, is yours to start, with
-  systemd or launchd for instance.
-- **Accounts stay in the tool that uses them**, such as rclone's own
-  configuration.
-- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS, restic or rclone's
-  `crypt` do.
+nbkp coordinates backup tools. It does not replace them: rsync, rclone, restic,
+git and others each do their own job. nbkp decides whether each copy can run
+now, in which order, and what happens when one fails.
+[Related Projects](related-projects.md#what-nbkp-adds-to-your-tools) says what
+it adds to each tool, and what it leaves to them.
 
 ## Nomadic Use
 
@@ -741,47 +696,14 @@ other backup tools is in [Related Projects](related-projects.md).
 
 | Rejected | Why |
 |---|---|
-| Support for [MergerFS](https://trapexit.github.io/mergerfs/latest/) pools | A pool with a missing drive still looks complete: [details](#mergerfs) |
-| Support for [SnapRAID](https://www.snapraid.it/) | It protects drives that are always there, with files that rarely change: [details](#snapraid) |
+| Support for [MergerFS](https://trapexit.github.io/mergerfs/latest/) pools | A pool with a missing drive still looks complete: [details](related-projects.md#mergerfs) |
+| Support for [SnapRAID](https://www.snapraid.it/) | It protects drives that are always there, with files that rarely change: [details](related-projects.md#snapraid) |
 | Syncs between two remote servers | One machine holds the credentials and runs the checks: [Non-Goals](../README.md#non-goals) |
 | Bidirectional syncs | A backup is a one-way copy: [Known Limitations](../README.md#known-limitations) |
-| restic through [resticprofile](https://github.com/creativeprojects/resticprofile) or [autorestic](https://github.com/cupcakearmy/autorestic) | They configure and schedule restic, as nbkp does: [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it) |
+| restic through [resticprofile](https://github.com/creativeprojects/resticprofile) or [autorestic](https://github.com/cupcakearmy/autorestic) | They configure and schedule restic, as nbkp does: [how they compare](related-projects.md#other-tools-on-top-of-restic-and-borg), and [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it) |
 | Snapshots with bcachefs or LVM thin | Hard to install for one, hard to read for the other: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
 | Snapshots with NILFS2, or APFS's own | A normal user cannot take them, or not of one volume: [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out) |
 | Snapshots with the shadow copies of Windows (VSS) | Only an administrator of Windows can take them, and they cover a whole volume: [details](internals.md#shadow-copies-of-windows) |
-
-### MergerFS
-
-MergerFS shows several drives as one directory. Avoid using such a pool as a
-volume:
-
-- **A missing drive goes unnoticed.** Its files disappear from the pool, while
-  the [sentinels](#volume-safety) may still be there, on another drive. When the
-  pool is a source, rsync then deletes those files from the backup, and only
-  older snapshots keep them. When it is a destination, rsync copies them again
-  to the drives that are left.
-- **The best snapshots do not work through it.** Files cannot be cloned through
-  a pool, nor hard-linked from one of its drives to another.
-- **nbkp could not mount it.** A volume is mounted from one device UUID, and a
-  pool has several.
-
-Instead, make each drive a volume, and split the data between them with one sync
-per directory.
-
-### SnapRAID
-
-SnapRAID computes parity over a set of drives, to rebuild one that fails and to
-repair files that were silently damaged.
-
-- **A backup graph already has complete copies**, each readable without the
-  other drives. A rebuild from parity needs the others.
-- **It expects drives that stay together.** nbkp's come and go, and may be
-  unlocked only for the time of a run.
-- **It is made for large files that rarely change**, and does not keep their
-  permissions or owners.
-
-It can still protect the drives of a media server that nbkp backs up. nbkp needs
-to know nothing about it.
 
 ## Testing and QA
 

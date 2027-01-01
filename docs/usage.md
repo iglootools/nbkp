@@ -1090,15 +1090,8 @@ remote `my-drive` that works:
        path: ""
    ```
 
-**Which one to choose:**
-
-| | rclone `crypt` | [restic](#encrypted-backups-with-restic) |
-|---|---|---|
-| Older versions | none, unless the provider keeps some | as many as `retention-rules` says |
-| What you back up with care | the password and the salt | the password: restic stores its own salt |
-| A file that was renamed | uploaded again | not uploaded again |
-| What the provider sees | how many files and folders, their sizes and dates | how much is stored, and when |
-| To read it | rclone | restic |
+restic also encrypts, and keeps older versions:
+[which one to choose](related-projects.md#rclone-or-restic).
 
 ⚠️ **Over a storage that keeps no dates, `crypt` alone is only good for adding
 new files.** MEGA through rclone is one. Encrypted files have no checksum to
