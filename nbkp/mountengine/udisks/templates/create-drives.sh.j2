@@ -455,6 +455,9 @@ create_${{ loop.index }}() {
         --name ${{ filesystem.logical_volume | quote }} "$group" >/dev/null
 <% endif %>
     ${{ filesystem.make }} ${{ filesystem.device }}
+<% if filesystem.set_short_uuid %>
+    ${{ filesystem.set_short_uuid }} ${{ filesystem.device }}
+<% endif %>
 <% if filesystem.owner %>
     give_to ${{ filesystem.device }} ${{ filesystem.owner | quote }}
 <% endif %>

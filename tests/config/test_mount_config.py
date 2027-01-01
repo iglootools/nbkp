@@ -12,6 +12,7 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     CredentialProvider,
     DiskImageMountConfig,
+    DriveConfig,
     FscryptMountConfig,
     GocryptfsMountConfig,
     LocalVolume,
@@ -25,7 +26,7 @@ from nbkp.config import (
     VeraCryptMountConfig,
     resolve_endpoint_path,
 )
-from nbkp.config.output import format_validation_problem
+from nbkp.config.output import format_mount_summary, format_validation_problem
 
 
 def _error_types(error: ValidationError) -> set[str]:
@@ -73,9 +74,10 @@ class TestMountConfig:
             )
         assert _error_types(excinfo.value) == {ConfigValidationErrorKind.RELATIVE_IMAGE}
 
-    def test_invalid_uuid_rejected(self) -> None:
+    @pytest.mark.parametrize("uuid", ["not-a-uuid", "1234-ABC", "1234ABCD"])
+    def test_invalid_uuid_rejected(self, uuid: str) -> None:
         with pytest.raises(ValidationError) as excinfo:
-            UdisksMountConfig(device_uuid="not-a-uuid")
+            UdisksMountConfig(device_uuid=uuid)
         assert _error_types(excinfo.value) == {"string_pattern_mismatch"}
 
     def test_valid_uuid_formats(self) -> None:
@@ -92,6 +94,47 @@ class TestMountConfig:
 
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
+
+
+class TestShortDeviceUuid:
+    """The ID of an exFAT volume, which has no full UUID."""
+
+    @pytest.mark.parametrize("image", [None, "/srv/stick.img"])
+    def test_exfat_is_found_by_it_as_udev_spells_it(self, image: str | None) -> None:
+        mount = UdisksMountConfig(
+            device_uuid="1234-abcd",
+            image=image,
+            drive=DriveConfig(filesystem="exfat"),
+        )
+        assert mount.device_uuid == "1234-ABCD"
+        assert mount.is_set_up
+        assert format_mount_summary(mount) == (
+            "uuid:1234-ABCD" if image is None else "image:stick.img"
+        )
+
+    @pytest.mark.parametrize(
+        "fields",
+        [
+            {},
+            {"drive": {"filesystem-label": "stick"}},
+            {"drive": {"filesystem": "vfat"}},
+            {"drive": {"filesystem": "ext4"}},
+            {
+                "drive": {"filesystem": "exfat"},
+                "encryption": {"type": "luks", "passphrase-id": "p"},
+            },
+        ],
+    )
+    def test_any_other_volume_needs_a_full_one(self, fields: dict[str, Any]) -> None:
+        with pytest.raises(ValidationError) as excinfo:
+            UdisksMountConfig.model_validate({"device-uuid": "1234-ABCD", **fields})
+
+        [error] = excinfo.value.errors()
+        assert error["type"] == ConfigValidationErrorKind.SHORT_DEVICE_UUID
+        assert "1234-ABCD" in format_validation_problem(
+            ConfigValidationErrorKind.SHORT_DEVICE_UUID,
+            error.get("ctx", {}),
+        )
 
 
 class TestVeraCryptOnUdisks:

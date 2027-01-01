@@ -158,6 +158,20 @@ def test_exfat_gets_the_uuid_of_its_partition_and_no_owner(tmp_path: Path) -> No
     assert "    finish \\\n        --change-name=1:nbkp\n" in script
     assert f"/dev/disk/by-partuuid/{_NEW}" in script
     assert "    give_to " not in script.split("create_1() {")[1]
+    assert "tune.exfat" not in script
+
+
+def test_exfat_gets_the_short_id_of_the_config(tmp_path: Path) -> None:
+    mount = _mount(device_uuid="1234-abcd", drive={"filesystem": "exfat"})
+
+    script = _run(tmp_path, mount).stdout
+
+    made = '    mkfs.exfat "$partition"\n    tune.exfat -I 0x1234ABCD "$partition"\n'
+    assert made in script
+    assert "mkfs.exfat" in script.split("for tool in")[1].split(";")[0]
+    assert "tune.exfat" in script.split("for tool in")[1].split(";")[0]
+    # As udev spells it: the script looks for this link, whose case matters.
+    assert "/dev/disk/by-uuid/1234-ABCD" in script
 
 
 def test_a_weak_key_derivation_shows_a_warning(tmp_path: Path) -> None:
@@ -462,6 +476,12 @@ def test_the_volumes_of_an_image_are_partitions_of_it(tmp_path: Path) -> None:
         (_image(), ("/srv/images", _IMAGE), "exists", "already there"),
         (_image(), (), "not-attached", "there is no folder /srv/images"),
         (_image(drive={"size": None}), ("/srv/images",), "incomplete", "`size: "),
+        (
+            _image(drive={"filesystem": "exfat"}),
+            ("/srv/images",),
+            "incomplete",
+            "a short ID instead of a full UUID: choose it, such as `device-uuid: ",
+        ),
         (
             _image(encryption=LUKS, logical_volume="vg/a", drive={"size": None}),
             ("/srv/images",),

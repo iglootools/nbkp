@@ -91,9 +91,18 @@ _UUID_PATTERN = (
 _PARTITION_UUID_PATTERN = rf"({_UUID_PATTERN}|^[0-9a-fA-F]{{8}}-[0-9a-fA-F]{{2}}$)"
 
 
+_SHORT_UUID_PATTERN = r"^[0-9a-fA-F]{4}-[0-9a-fA-F]{4}$"
+_DEVICE_UUID_PATTERN = rf"({_UUID_PATTERN}|{_SHORT_UUID_PATTERN})"
+
+
 def is_full_uuid(value: str) -> bool:
-    """Return whether *value* can be a ``device-uuid``, unlike a short FAT id."""
+    """Return whether *value* is a full UUID, unlike the short ID of exFAT."""
     return re.match(_UUID_PATTERN, value) is not None
+
+
+def is_short_uuid(value: str) -> bool:
+    """Return whether *value* is a short ID, as exFAT has: ``1234-ABCD``."""
+    return re.match(_SHORT_UUID_PATTERN, value) is not None
 
 
 def is_partition_uuid(value: str) -> bool:
@@ -240,7 +249,7 @@ class UdisksMountConfig(BaseMountConfig):
     device_uuid: str | None = Field(
         default=None,
         min_length=1,
-        pattern=_UUID_PATTERN,
+        pattern=_DEVICE_UUID_PATTERN,
         description=(
             "Device UUID for drive detection (from ``/dev/disk/by-uuid/``)."
             " For encrypted volumes: the LUKS container UUID (from crypttab/blkid);"
@@ -248,7 +257,9 @@ class UdisksMountConfig(BaseMountConfig):
             " LUKS2 header carries a label or a crypttab entry overrides it"
             " (nbkp discovers the actual name either way)."
             " For unencrypted volumes: the filesystem UUID (from fstab/blkid)."
-            " VeraCrypt volumes, exFAT, and LVM in a disk image without encryption have"
+            " That of exFAT is short, such as ``1234-ABCD``, and is only accepted with"
+            " ``filesystem: exfat`` under `drive`."
+            " VeraCrypt volumes, and LVM in a disk image without encryption, have"
             " none. It can be left out until the drive is set up, when `drive` says"
             " which one it is: `nbkp disks detect` then finds it."
         ),
@@ -319,8 +330,11 @@ class UdisksMountConfig(BaseMountConfig):
     @field_validator("device_uuid", "volume_uuid")
     @classmethod
     def _spell_as_udev(cls, v: str | None) -> str | None:
-        # The links in /dev/disk/by-uuid are told apart by case.
-        return v.lower() if v is not None else None
+        # The links in /dev/disk/by-uuid are told apart by case. Those of short IDs are
+        # in upper case, and the others in lower case.
+        if v is None:
+            return None
+        return v.upper() if is_short_uuid(v) else v.lower()
 
     @field_validator("image")
     @classmethod
@@ -361,6 +375,26 @@ class UdisksMountConfig(BaseMountConfig):
                 raise config_error(ConfigValidationErrorKind.PARTITION_UUID_UNUSED)
             case _:
                 pass
+        return self
+
+    @model_validator(mode="after")
+    def _require_exfat_for_a_short_uuid(self) -> Self:
+        # A short ID is easily that of something else: FAT has one too, and a full UUID
+        # can be cut short by mistake.
+        is_exfat = (
+            self.encryption is None
+            and self.drive is not None
+            and self.drive.filesystem == "exfat"
+        )
+        if (
+            self.device_uuid is not None
+            and is_short_uuid(self.device_uuid)
+            and not is_exfat
+        ):
+            raise config_error(
+                ConfigValidationErrorKind.SHORT_DEVICE_UUID,
+                uuid=self.device_uuid,
+            )
         return self
 
     @model_validator(mode="after")

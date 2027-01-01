@@ -36,6 +36,7 @@ from nbkp.config import (
     SyncConfig,
     SyncEndpoint,
     VolumeSlug,
+    is_short_uuid,
     join_subdir,
 )
 from nbkp.config.protocol.volume import (
@@ -145,6 +146,8 @@ def format_mount_summary(mount: MountConfig | None) -> str:
             source = (
                 f"image:{PurePath(mount.image).name}"
                 if mount.image is not None
+                else f"uuid:{uuid}"
+                if uuid is not None and is_short_uuid(uuid)
                 else f"uuid:{uuid[:8]}\u2026"
                 if uuid is not None
                 else "not set up"
@@ -713,6 +716,7 @@ type _MountProblem = Literal[
     ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE,
     ConfigValidationErrorKind.DEVICE_UUID_REQUIRED,
     ConfigValidationErrorKind.PARTITION_UUID_UNUSED,
+    ConfigValidationErrorKind.SHORT_DEVICE_UUID,
     ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION,
     ConfigValidationErrorKind.INNER_VOLUME_LOCATION,
     ConfigValidationErrorKind.RELATIVE_DISK,
@@ -750,6 +754,13 @@ def _format_mount_problem(kind: _MountProblem, ctx: Mapping[str, Any]) -> str:
                 "partition-uuid is for VeraCrypt volumes, for LVM in a disk image"
                 " without encryption, and for a partition whose filesystem has no full"
                 " UUID, in the place of device-uuid: remove one of them"
+            )
+        case ConfigValidationErrorKind.SHORT_DEVICE_UUID:
+            return (
+                f"device-uuid {ctx['uuid']} is a short ID, which is only accepted for"
+                " exFAT without encryption. If the volume is that, add `filesystem:"
+                " exfat` under `drive`. Otherwise, give the full UUID of the filesystem"
+                " or, with encryption, of the LUKS container"
             )
         case ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION:
             return (
@@ -988,6 +999,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.UNSUPPORTED_DISK_IMAGE
             | ConfigValidationErrorKind.DEVICE_UUID_REQUIRED
             | ConfigValidationErrorKind.PARTITION_UUID_UNUSED
+            | ConfigValidationErrorKind.SHORT_DEVICE_UUID
             | ConfigValidationErrorKind.LOGICAL_VOLUME_LOCATION
             | ConfigValidationErrorKind.INNER_VOLUME_LOCATION
             | ConfigValidationErrorKind.RELATIVE_DISK

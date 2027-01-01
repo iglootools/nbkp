@@ -82,11 +82,9 @@ def _encrypted(disk: str) -> UdisksMountConfig:
 
 
 def _plain(disk: str, filesystem: str) -> UdisksMountConfig:
-    chosen = str(uuid.uuid4())
-    has_uuid = filesystem != "exfat"
     return UdisksMountConfig(
-        device_uuid=chosen if has_uuid else None,
-        partition_uuid=None if has_uuid else chosen,
+        device_uuid=str(uuid.uuid4()) if filesystem != "exfat" else None,
+        partition_uuid=None if filesystem != "exfat" else str(uuid.uuid4()),
         drive=DriveConfig(
             disk=disk,
             partition_label="new drive",
@@ -94,6 +92,26 @@ def _plain(disk: str, filesystem: str) -> UdisksMountConfig:
             filesystem_label="new-data",
         ),
     )
+
+
+def _exfat_by_its_short_id(disk: str) -> UdisksMountConfig:
+    digits = uuid.uuid4().hex[:8]
+    mount = _plain(disk, "exfat").model_dump() | {
+        # udev writes it in upper case, whatever the config does.
+        "device_uuid": f"{digits[:4]}-{digits[4:]}",
+        "partition_uuid": None,
+    }
+    return UdisksMountConfig.model_validate(mount)
+
+
+def _mount_of(layout: str, disk: str) -> UdisksMountConfig:
+    match layout:
+        case "encrypted":
+            return _encrypted(disk)
+        case "exfat-short-id":
+            return _exfat_by_its_short_id(disk)
+        case filesystem:
+            return _plain(disk, filesystem)
 
 
 def _create(
@@ -126,13 +144,16 @@ def _plan(config: Config) -> CreationKind:
 _ANSWERS = f"{_NAME}\n{LUKS_PASSPHRASE}\n{LUKS_PASSPHRASE}\n"
 
 
-@pytest.mark.parametrize("layout", ["encrypted", "ext4", "xfs", "exfat"])
+@pytest.mark.parametrize(
+    "layout",
+    ["encrypted", "ext4", "xfs", "exfat", "exfat-short-id"],
+)
 def test_a_drive_is_created_as_the_config_says(
     layout: str,
     disk: str,
     storage_endpoint: SshEndpoint,
 ) -> None:
-    mount = _encrypted(disk) if layout == "encrypted" else _plain(disk, layout)
+    mount = _mount_of(layout, disk)
     config = _config(storage_endpoint, mount)
     resolved = resolve_all_endpoints(config)
     assert _plan(config) is CreationKind.READY
@@ -166,7 +187,10 @@ def test_a_drive_is_created_as_the_config_says(
     without = mount.model_copy(update={"device_uuid": None, "partition_uuid": None})
     [found] = detect_drives(_config(storage_endpoint, without), resolved)
     assert found.kind is DetectionKind.FOUND
-    assert found.uuid == (mount.device_uuid or mount.partition_uuid)
+    # Of the two that exFAT can be found by, nbkp chooses that of the partition.
+    assert found.key == ("partition-uuid" if "exfat" in layout else "device-uuid")
+    if layout != "exfat-short-id":
+        assert found.uuid == (mount.device_uuid or mount.partition_uuid)
 
 
 # Partitioned, and then encrypted, formatted and given to the backup user.

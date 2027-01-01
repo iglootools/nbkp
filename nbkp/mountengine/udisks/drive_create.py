@@ -16,7 +16,7 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from nbkp.config import VeraCryptEncryptionConfig
+from nbkp.config import VeraCryptEncryptionConfig, is_short_uuid
 from nbkp.mountengine.folder_create import (
     FSCRYPT,
     FSCRYPT_CONF,
@@ -138,6 +138,12 @@ def _tools(drives: Sequence[NewDrive]) -> list[str]:
                 for partition in partitions
                 for volume in partition.volumes
             ),
+            *(
+                command.split()[0]
+                for partition in partitions
+                for volume in partition.volumes
+                if (command := _set_short_uuid(volume)) is not None
+            ),
             *(["losetup"] if any(d.layout.image is not None for d in drives) else []),
             *(["cryptsetup"] if any(p.encryption for p in partitions) else []),
             *(
@@ -249,11 +255,22 @@ def _filesystem(
     return {
         "device": device,
         "make": _make_filesystem(volume, uuid),
+        "set_short_uuid": _set_short_uuid(volume),
         # nbkp is not root, so it is given what has owners.
         "owner": volume.owner if _format_of(volume).has_owners else None,
         "logical_volume": logical.name if logical is not None else None,
         "extent": f"--size {size}m" if size is not None else "--extents 100%FREE",
     }
+
+
+def _set_short_uuid(volume: NewVolume) -> str | None:
+    """Return the command that gives the filesystem the short ID of the config."""
+    command, uuid = _format_of(volume).short_uuid, volume.mount.device_uuid
+    return (
+        f"{command} 0x{uuid.replace('-', '')}"
+        if command is not None and uuid is not None and is_short_uuid(uuid)
+        else None
+    )
 
 
 def _make_filesystem(volume: NewVolume, uuid: str | None) -> str:

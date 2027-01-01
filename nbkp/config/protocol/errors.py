@@ -68,6 +68,7 @@ class ConfigValidationErrorKind(StrEnum):
     UNSUPPORTED_DISK_IMAGE = auto()
     DEVICE_UUID_REQUIRED = auto()
     PARTITION_UUID_UNUSED = auto()
+    SHORT_DEVICE_UUID = auto()
     VERACRYPT_LOCATION = auto()
     ENCRYPTION_TYPE_REQUIRED = auto()
     MACOS_ENGINE_ON_REMOTE = auto()

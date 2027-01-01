@@ -185,7 +185,14 @@ def _describe_existing(
     encryption = (
         LuksEncryptionConfig(passphrase_id=CredentialId(name)) if is_luks else None
     )
-    found_by = UdisksMountConfig.model_validate({key: uuid, "encryption": encryption})
+    found_by = UdisksMountConfig.model_validate(
+        {
+            key: uuid,
+            "encryption": encryption,
+            # A short ID is only accepted along with it.
+            "drive": {"filesystem": device.filesystem} if not is_luks else None,
+        },
+    )
     lineage = next(d for d in disk.devices if d[-1] == device)
     links = [link] if link in disk.links else disk.links
     found = describe(found_by, lineage, disk.devices, links)
