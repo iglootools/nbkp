@@ -131,6 +131,29 @@ images, so the test runs on those runtimes only.
 To add a part, give it a member of `GraphPart`, its own syncs, and a sync with
 another part where they meet.
 
+#### Why the S3 server is Versity S3 Gateway
+
+The graph needs a server for one bucket that is thrown away: small enough for
+the test image, quick to start, and ready without setup. Two servers written in
+Rust were compared with it in January 2027, in the same container. All three
+took rclone's uploads and a deletion. The times and the memory are of one run
+each:
+
+| | Versity S3 Gateway | [RustFS](https://github.com/rustfs/rustfs) 1.1.0 | [Garage](https://garagehq.deuxfleurs.fr/) 2.6.0 |
+|---|---|---|---|
+| Binary | 69 MB | 753 MB | 67 MB |
+| Ready after | 0.15 s | 0.42 s | 0.38 s |
+| Memory | 46 MB | 195 MB | 33 MB |
+| Setup | two environment variables | two environment variables | a config file, a cluster layout, and an imported key |
+
+- **Not RustFS:** its binary is 11 times the size, in an image that every CI run
+  loads. It also logged errors of its disk scanner, although the syncs worked.
+- **Not Garage:** it is as small, but its setup is for a cluster that lasts, and
+  the graph would have to keep it working.
+
+What would reopen it: Versity S3 Gateway is no longer maintained, or a test
+needs a part of S3 that it lacks. Garage is then the first to try.
+
 ### macOS
 
 The tests of [macos/](../../tests/integration_fs/macos/) unlock and mount real
