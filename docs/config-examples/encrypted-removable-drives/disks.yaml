@@ -12,7 +12,6 @@ volumes:
 
   seagate8tb:
     type: local
-    path: /mnt/seagate8tb
     mount:
       engine: udisks
       device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6 # LUKS container UUID
@@ -22,7 +21,6 @@ volumes:
 
   iomega1tb:
     type: local
-    path: /mnt/iomega1tb
     mount:
       engine: udisks
       device-uuid: ad5542e5-5365-4951-a1f2-fe81c4d6fe43
@@ -32,7 +30,6 @@ volumes:
 
   usb-plain:
     type: local
-    path: /mnt/usb-plain
     mount:
       engine: udisks
       device-uuid: 8a3b2c1d-4e5f-6789-abcd-ef0123456789 # filesystem UUID

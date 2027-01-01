@@ -23,8 +23,8 @@ volumes:
 
   nas-backups:
     type: remote
-    ssh-endpoint: nas # or, for specifying multiple endpoints:
-    ssh-endpoints: # candidates for auto-selection
+    ssh-endpoint: nas
+    ssh-endpoints: # the run takes the one that fits where you are
       - nas
       - nas-public
     path: /volume1/backups

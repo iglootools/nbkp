@@ -63,6 +63,10 @@ and
 
 Each goes from an empty config to a backup that runs:
 
+- [A laptop, a NAS and a USB drive](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/home-nas.md)
+  — the one to start with
+- [Encrypted drives that you plug in](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/encrypted-drives.md)
+  — unlocked for the run, then locked again
 - [A Raspberry Pi backup hub](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/raspberry-pi-hub.md)
   — a laptop, its USB drives and your GitHub repositories, backed up to
   LUKS-encrypted btrfs drives and to the cloud. One drive passes what it
@@ -73,7 +77,9 @@ Each goes from an empty config to a backup that runs:
   — encrypted before they leave your computer, in the free storage of Backblaze
   B2, Infomaniak kDrive or MEGA
 - [Everything at once, with the demo](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/demo.md)
-  — nearly every kind of sync, drive and snapshot, on a backup server in Docker
+  — most kinds of syncs, drives and snapshots, on a backup server in Docker
+
+[All the tutorials](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/README.md)
 
 ## Main Use Cases
 

@@ -12,8 +12,6 @@ ssh-endpoints:
     key: ~/.ssh/storage_ed25519
     proxy-jump: bastion
     connection-options:
-      strict-host-key-checking: false
-      known-hosts-file: /dev/null
       connect-timeout: 30
 
 volumes:

@@ -34,6 +34,8 @@ def format_problem(problem: Problem, root: Path) -> str:
             what = "no tutorial shows this picture. Delete it"
         case ProblemKind.NOT_INDEXED:
             what = "is not in docs/tutorials/README.md"
+        case ProblemKind.NO_TUTORIAL:
+            what = "no tutorial shows the graph of this config. Write one"
     return f"{problem.path.relative_to(root)}: {what}"
 
 

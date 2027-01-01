@@ -686,5 +686,5 @@ config, and looks for all that the syncs need.
 - [mega.md](mega.md) — photos on a second drive and on MEGA
 - [Example 7](../usage.md#example-7-encrypted-documents-in-the-cloud) —
   documents in the cloud, encrypted, with a tutorial for each provider
-- [Example 5](../usage.md#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+- [Documents, GitHub and a database](services-and-cloud.md)
   — add GitHub, a database and cloud storage to a setup like this one
