@@ -492,7 +492,7 @@ that fans the backups out to the hub's other drives. The tutorial explains each
 choice along the way, from labelling the drives to the polkit rule.
 
 The tutorial mirrors a real config,
-[config-examples/personal-setup/](config-examples/personal-setup/).
+[config-examples/home-hub/](config-examples/home-hub/).
 
 ### Example 5: A backup graph with GitHub, a database and the cloud
 

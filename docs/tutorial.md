@@ -16,9 +16,9 @@ This walks through building a real, multi-drive backup setup from scratch:
   **relay** drive fans data out to the hub's remaining drives, all on the hub
   itself (no laptop round-trip).
 
-It mirrors [config-examples/personal-setup/](config-examples/personal-setup/), a
-real-world config that follows the same no-fstab model used here. The full
-reference material lives in [domain.md](./domain.md) (the domain model),
+It mirrors [config-examples/home-hub/](config-examples/home-hub/), a real-world
+config that follows the same no-fstab model used here. The full reference
+material lives in [domain.md](./domain.md) (the domain model),
 [config-reference.md](./config-reference.md) (every config field),
 [internals.md](./internals.md) (runtime behavior), and [usage.md](./usage.md)
 (commands and the udisks mount-management reference) — this tutorial links to
@@ -129,9 +129,9 @@ ORIGINALS — where the only copy of something lives
 ```
 
 Every arrow above is a `sync` in
-[config-examples/personal-setup/](config-examples/personal-setup/) — 26 of them
-across 32 sync endpoints. nbkp adds one for each folder with in-place snapshots.
-The steps below start from its two files rather than have you retype them.
+[config-examples/home-hub/](config-examples/home-hub/) — 26 of them across 32
+sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
+below start from its two files rather than have you retype them.
 
 Two things make this more than a star of independent copies:
 
@@ -190,13 +190,13 @@ explicitly. See [Endpoint Filtering](./internals.md#endpoint-filtering).
 ### A3. Describe the hub and its drives
 
 Start from the two files of
-[config-examples/personal-setup/](config-examples/personal-setup/), the config
-that this walkthrough mirrors:
+[config-examples/home-hub/](config-examples/home-hub/), the config that this
+walkthrough mirrors:
 
 ```bash
 mkdir -p ~/.config/nbkp
 curl -fsSL --remote-name-all --output-dir ~/.config/nbkp \
-  https://raw.githubusercontent.com/iglootools/nbkp/main/docs/config-examples/personal-setup/{disks,syncs}.yaml
+  https://raw.githubusercontent.com/iglootools/nbkp/main/docs/config-examples/home-hub/{disks,syncs}.yaml
 ```
 
 Leave `syncs.yaml` for [Part C](#part-c--describe-the-backups): the `disks`
