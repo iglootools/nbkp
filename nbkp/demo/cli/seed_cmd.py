@@ -13,10 +13,12 @@ from rich.text import Text
 
 from nbkp.cliwiring.options import expand_user_path
 from nbkp.cliwiring.progress import StepProgressBar
-from nbkp.config import CredentialProvider, UdisksMountConfig
+from nbkp.config import CredentialId, CredentialProvider, passphrase_env_var
+from nbkp.credentials import collect_credential_uses
 from nbkp.disks import MountResult, UmountResult
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.theme import dry_run_labeled
+lazy from nbkp.demo.graph import DRIVE_MISSING, GraphPart
 lazy from nbkp.demo.seed import (
     SeedError,
     SeedErrorKind,
@@ -30,6 +32,7 @@ lazy from nbkp.remote.testkit.constants import (
     DETACH_DRIVES,
     LUKS_PASSPHRASE,
     NETWORK_NAME,
+    PLUG_IN_DRIVE,
     STORAGE_CONTAINER_NAME,
 )
 
@@ -37,21 +40,28 @@ _console = Console()
 _err_console = Console(stderr=True)
 
 
-def _luks_setup_instructions(provider: CredentialProvider) -> list[str]:
+def _credential_instructions(
+    provider: CredentialProvider,
+    credential_ids: list[CredentialId],
+) -> list[str]:
+    """Return what to run first, for nbkp to get the secret that the demo uses."""
+    if not credential_ids:
+        return ["# No passphrase or password needed for this config"]
     match provider:
         case CredentialProvider.ENV:
             return [
-                f'export NBKP_PASSPHRASE_TEST_LUKS="{LUKS_PASSPHRASE}"',
+                f'export {passphrase_env_var(credential_id)}="{LUKS_PASSPHRASE}"'
+                for credential_id in credential_ids
             ]
         case CredentialProvider.KEYRING:
             return [
-                "# Set the LUKS passphrase in the keyring (one-time):",
-                "keyring set nbkp test-luks",
-                f"#   (enter passphrase: {LUKS_PASSPHRASE})",
+                "# Store the demo's passphrase in the keyring (one-time):",
+                *(f"keyring set nbkp {id_}" for id_ in credential_ids),
+                f"#   (enter each time: {LUKS_PASSPHRASE})",
             ]
         case CredentialProvider.PROMPT:
             return [
-                "# You will be prompted for the LUKS passphrase at runtime.",
+                f"# You will be prompted at runtime for: {', '.join(credential_ids)}",
                 f"# Passphrase: {LUKS_PASSPHRASE}",
             ]
         case CredentialProvider.COMMAND:
@@ -88,6 +98,35 @@ def seed_cmd(
             " and dm-crypt kernel module).",
         ),
     ] = True,
+    git: Annotated[
+        bool,
+        typer.Option(
+            "--git/--no-git",
+            help="Mirror git repositories of a local server (requires --docker).",
+        ),
+    ] = True,
+    drives: Annotated[
+        bool,
+        typer.Option(
+            "--drives/--no-drives",
+            help="Back up to three drives: one plugged in, one missing, and a wrong"
+            " one in the place of the third (requires --docker).",
+        ),
+    ] = True,
+    s3: Annotated[
+        bool,
+        typer.Option(
+            "--s3/--no-s3",
+            help="Upload to a local S3 server with rclone (requires --docker).",
+        ),
+    ] = True,
+    database: Annotated[
+        bool,
+        typer.Option(
+            "--database/--no-database",
+            help="Dump a PostgreSQL database (requires --docker).",
+        ),
+    ] = True,
     bandwidth_limit: Annotated[
         int,
         typer.Option(
@@ -101,8 +140,8 @@ def seed_cmd(
         CredentialProvider,
         typer.Option(
             "--credential-provider",
-            help="How LUKS passphrases are retrieved at runtime."
-            " Only relevant when --luks is enabled.",
+            help="How the LUKS passphrase and the password of the database are"
+            " retrieved at runtime. Only relevant with --luks or --database.",
         ),
     ] = CredentialProvider.KEYRING,
     base_dir: Annotated[
@@ -126,15 +165,24 @@ def seed_cmd(
     ] = False,
 ) -> None:
     """Create a temp folder with config and test data."""
+    chosen = {
+        GraphPart.GIT: git,
+        GraphPart.DRIVES: drives,
+        GraphPart.S3: s3,
+        GraphPart.DATABASE: database,
+    }
+    parts = frozenset(part for part, wanted in chosen.items() if wanted)
     if dry_run:
-        _print_plan(seed_plan(base_dir, docker=docker, luks=luks))
+        _print_plan(seed_plan(base_dir, docker=docker, luks=luks, parts=parts))
         return
-    with StepProgressBar(len(seed_steps(docker=docker, luks=luks))) as bar:
+    steps = seed_steps(docker=docker, luks=luks, parts=parts)
+    with StepProgressBar(len(steps)) as bar:
         try:
             result = seed_demo(
                 base_dir,
                 docker=docker,
                 luks=luks,
+                parts=parts,
                 big_file_size=big_file_size,
                 bandwidth_limit=bandwidth_limit,
                 credential_provider=credential_provider,
@@ -177,7 +225,7 @@ def format_seed_error(e: SeedError) -> str:
             return f"Mount failed: {_lifecycle_failure(e)}"
         case SeedErrorKind.UMOUNT_FAILED:
             return (
-                f"Umount failed: {_lifecycle_failure(e)}. The encrypted volume"
+                f"Umount failed: {_lifecycle_failure(e)}. A volume"
                 " may still be mounted; run nbkp disks umount on the seeded config."
             )
         case SeedErrorKind.FILE_OPERATION_FAILED:
@@ -243,19 +291,10 @@ def _print_summary(
     )
     _console.print(Panel(summary, border_style="blue", padding=(0, 1)))
 
-    has_luks = any(
-        isinstance(v.mount, UdisksMountConfig) and v.mount.encryption is not None
-        for v in result.config.volumes.values()
-    )
-    _print_commands(
-        result,
-        docker=docker,
-        has_luks=has_luks,
-        credential_provider=credential_provider,
-    )
+    _print_commands(result, docker=docker, credential_provider=credential_provider)
 
 
-_SUGGESTED_COMMANDS = dedent("""\
+_BACKUP_COMMANDS = dedent("""\
     # Show parsed configuration
     nbkp config show --config "$CFG"
 
@@ -269,8 +308,9 @@ _SUGGESTED_COMMANDS = dedent("""\
     nbkp run --config "$CFG" --dry-run
 
     # Execute backup syncs
-    nbkp run --config "$CFG"
+    nbkp run --config "$CFG\"""")
 
+_OTHER_COMMANDS = dedent("""\
     # Show snapshot details
     nbkp snapshots show --config "$CFG"
 
@@ -283,23 +323,31 @@ _SUGGESTED_COMMANDS = dedent("""\
     # Show the status of the disks
     nbkp disks status --config "$CFG"
 
-    # Generate standalone bash script to stdout
-    nbkp sh --config "$CFG"
+    # Generate standalone bash script to stdout (it only runs rsync syncs)
+    nbkp sh --config "$SH_CFG"
 
     # Write script to file, validate, and run
-    nbkp sh --config "$CFG" -o "$SH" \\
+    nbkp sh --config "$SH_CFG" -o "$SH" \\
       && bash -n "$SH" \\
       && "$SH" --dry-run \\
       && "$SH"
 
     # With relative paths (src and dst)
-    nbkp sh --config "$CFG" -o "$SH" --relative-src --relative-dst \\
+    nbkp sh --config "$SH_CFG" -o "$SH" --relative-src --relative-dst \\
       && bash -n "$SH" \\
       && "$SH" --dry-run \\
       && "$SH"
 
     # Unmount the disks
     nbkp disks umount --config "$CFG\"""")
+
+
+def _plug_in_commands() -> str:
+    plug_in = shlex.join([*PLUG_IN_DRIVE, DRIVE_MISSING])
+    return dedent(f"""\
+        # Plug the missing drive in, and back up to it
+        docker exec {STORAGE_CONTAINER_NAME} {plug_in}
+        nbkp run --config "$CFG" --sync copy-to-{DRIVE_MISSING}""")
 
 
 def _docker_teardown() -> str:
@@ -314,7 +362,6 @@ def commands_script(
     result: SeedResult,
     *,
     docker: bool,
-    has_luks: bool,
     credential_provider: CredentialProvider,
 ) -> str:
     """
@@ -327,19 +374,20 @@ def commands_script(
     variables = "\n".join(
         [
             f"CFG={shlex.quote(str(result.config_dir))}",
+            # The script that `nbkp sh` generates runs rsync syncs only.
+            f"SH_CFG={shlex.quote(str(result.script_config_dir))}",
             f"SH={shlex.quote(str(result.base_dir / 'backup.sh'))}",
         ],
     )
-    luks_setup = "\n".join(
-        _luks_setup_instructions(credential_provider)
-        if has_luks
-        else ["# No LUKS passphrase needed for this config"],
-    )
+    credential_ids = [*collect_credential_uses(result.config)]
     return "\n\n".join(
         [
             variables,
-            luks_setup,
-            _SUGGESTED_COMMANDS,
+            "\n".join(_credential_instructions(credential_provider, credential_ids)),
+            _BACKUP_COMMANDS,
+            # Before the disks are mounted, which fails for one that is missing.
+            *([_plug_in_commands()] if DRIVE_MISSING in result.config.volumes else []),
+            _OTHER_COMMANDS,
             *([_docker_teardown()] if docker else []),
         ],
     )
@@ -349,7 +397,6 @@ def _print_commands(
     result: SeedResult,
     *,
     docker: bool,
-    has_luks: bool,
     credential_provider: CredentialProvider,
 ) -> None:
     _console.print(
@@ -358,7 +405,6 @@ def _print_commands(
                 commands_script(
                     result,
                     docker=docker,
-                    has_luks=has_luks,
                     credential_provider=credential_provider,
                 ),
                 "bash",

@@ -630,6 +630,9 @@ Outside the runtime layers, `demo/` implements `nbkp demo`:
 
 - `seed.py` holds the seeding workflow. Like a core module, it imports neither
   Rich nor Typer.
+- `graph.py` holds the config of what it adds to the chain of rsync syncs (git,
+  drives, S3 and a database), and `hosts.py` starts the servers and makes the
+  drives for it, with the scripts of `services/`.
 - `cli/` holds its Typer sub-app and the `nbkp-demo` entry point. The entry
   point lives there so that importing `nbkp.demo.seed` does not load Typer.
 

@@ -1,0 +1,81 @@
+"""Tests for the config of the demo's graph."""
+
+from itertools import combinations
+from pathlib import Path
+
+import pytest
+
+from nbkp.config import Config, SshEndpoint, load_config
+from nbkp.config.testkit import write_config
+from nbkp.demo.graph import (
+    DRIVE_WRONG,
+    DriveUuids,
+    GraphPart,
+    extend_chain_config,
+    without_wrong_drive,
+)
+from nbkp.sync.testkit.seed import build_chain_config
+
+_DRIVES = DriveUuids(
+    plugged_in="11111111-1111-1111-1111-111111111111",
+    missing="22222222-2222-2222-2222-222222222222",
+)
+
+
+@pytest.fixture
+def rsync_chain(tmp_path: Path) -> Config:
+    return build_chain_config(
+        tmp_path,
+        SshEndpoint(slug="bastion", host="127.0.0.1"),
+        SshEndpoint(slug="via-bastion", host="backup-server", proxy_jump="bastion"),
+    )
+
+
+class TestExtendChainConfig:
+    @pytest.mark.parametrize(
+        "parts",
+        [parts for n in range(5) for parts in combinations(GraphPart, n)],
+        ids="+".join,
+    )
+    def test_any_parts_make_a_config_that_loads(
+        self,
+        parts: tuple[GraphPart, ...],
+        tmp_path: Path,
+        rsync_chain: Config,
+    ) -> None:
+        config = extend_chain_config(rsync_chain, parts, drives=_DRIVES)
+
+        assert config.syncs.items() >= rsync_chain.syncs.items()
+        directory = write_config(tmp_path / "config", config)
+        assert load_config(str(directory)) == config.with_in_place_snapshots()
+
+    def test_without_parts_it_is_the_chain(self, rsync_chain: Config) -> None:
+        assert extend_chain_config(rsync_chain, ()) == rsync_chain
+
+    @pytest.mark.parametrize(
+        ("parts", "sync"),
+        [
+            ({GraphPart.GIT, GraphPart.DRIVES}, "copy-repositories-to-drive"),
+            ({GraphPart.DATABASE, GraphPart.S3}, "upload-databases-to-s3"),
+        ],
+    )
+    def test_two_parts_meet_in_a_sync_that_neither_has_alone(
+        self,
+        parts: set[GraphPart],
+        sync: str,
+        rsync_chain: Config,
+    ) -> None:
+        def syncs(*only: GraphPart) -> set[str]:
+            return {*extend_chain_config(rsync_chain, only, drives=_DRIVES).syncs}
+
+        assert sync in syncs(*parts)
+        assert not any(sync in syncs(part) for part in parts)
+
+
+def test_the_wrong_drive_is_left_out_with_what_goes_there(rsync_chain: Config) -> None:
+    config = extend_chain_config(rsync_chain, [*GraphPart], drives=_DRIVES)
+
+    seedable = without_wrong_drive(config)
+
+    assert {*config.volumes} - {*seedable.volumes} == {DRIVE_WRONG}
+    assert {*config.syncs} - {*seedable.syncs} == {f"copy-to-{DRIVE_WRONG}"}

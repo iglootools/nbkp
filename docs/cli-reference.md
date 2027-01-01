@@ -1030,8 +1030,12 @@ $ nbkp demo seed [OPTIONS]
 * `--big-file-size <int>`: Size in MB for large files (e.g. 100, 1024). When set, large files are written at this size to slow down syncs. Set to 0 to disable.  [default: 1]
 * `--docker / --no-docker`: Start a Docker container for remote syncs.  [default: docker]
 * `--luks / --no-luks`: Use LUKS-encrypted btrfs volume (requires --docker and dm-crypt kernel module).  [default: luks]
+* `--git / --no-git`: Mirror git repositories of a local server (requires --docker).  [default: git]
+* `--drives / --no-drives`: Back up to three drives: one plugged in, one missing, and a wrong one in the place of the third (requires --docker).  [default: drives]
+* `--s3 / --no-s3`: Upload to a local S3 server with rclone (requires --docker).  [default: s3]
+* `--database / --no-database`: Dump a PostgreSQL database (requires --docker).  [default: database]
 * `--bandwidth-limit <int>`: Rsync bandwidth limit in KiB/s (e.g. 100 for ~100 KiB/s). Set to 0 to disable.  [default: 250]
-* `--credential-provider <keyring|prompt|env|command>`: How LUKS passphrases are retrieved at runtime. Only relevant when --luks is enabled.  [default: keyring]
+* `--credential-provider <keyring|prompt|env|command>`: How the LUKS passphrase and the password of the database are retrieved at runtime. Only relevant with --luks or --database.  [default: keyring]
 * `--base-dir <dir>`: Use a fixed directory instead of a random temp folder. Created if it does not exist.
 * `-n, --dry-run`: List the steps without creating directories or containers.
 * `--help`: Show this message and exit.

@@ -13,25 +13,30 @@ from nbkp.config import (
     Config,
     CredentialId,
     CredentialProvider,
+    DatabaseService,
+    DatabaseSyncConfig,
     LocalVolume,
     RsyncOptions,
     SshEndpoint,
+    SyncEndpoint,
     load_config,
+    passphrase_env_var,
 )
-from nbkp.credentials import retrieve_credential
+from nbkp.credentials import collect_credential_uses, retrieve_credential
 from nbkp.demo.cli import app
 from nbkp.demo.cli.seed_cmd import commands_script, format_seed_error
+from nbkp.demo.graph import GraphPart
 from nbkp.demo.seed import (
     SeedError,
     SeedErrorKind,
     SeedResult,
     as_seed_errors,
     docker_demo_config,
-    encrypted_volume_mounted,
     seed_demo,
     seed_plan,
     seed_steps,
     supports_reflinks,
+    volumes_mounted,
 )
 from nbkp.disks import MountResult, UmountFailureKind, UmountResult
 from nbkp.remote.resolution import SshConfigError, SshConfigErrorKind
@@ -45,13 +50,49 @@ class TestDryRun:
         steps = seed_plan(Path("/tmp/x"), docker=True, luks=True)  # noqa: S108 -- a plan only, never written
         assert steps[0] == "create seed directory /tmp/x"
         assert "start the storage container" in steps
-        assert steps.index("mount the encrypted volume") < steps.index(
+        assert steps.index("mount the volumes that nbkp mounts") < steps.index(
             "create sentinels and seed test data",
         )
-        assert steps[-2:] == [
-            "umount the encrypted volume",
+        assert steps[-3:] == [
+            "umount the volumes that nbkp mounts",
+            "unplug a drive, and plug the wrong one in",
             "write disks.yaml and syncs.yaml",
         ]
+
+    @pytest.mark.parametrize(
+        ("part", "step"),
+        [
+            (GraphPart.GIT, "start a git server in the storage container"),
+            (GraphPart.DRIVES, "create drives on disk images"),
+            (GraphPart.S3, "start an S3 server in the storage container"),
+            (GraphPart.DATABASE, "start PostgreSQL in the storage container"),
+        ],
+    )
+    def test_each_part_has_an_option_that_leaves_it_out(
+        self,
+        part: GraphPart,
+        step: str,
+    ) -> None:
+        def plan(*options: str) -> list[str]:
+            result = CliRunner().invoke(
+                app,
+                ["seed", "--dry-run", *options],
+                env={"COLUMNS": "400"},
+            )
+            assert result.exit_code == 0, result.output
+            return result.stdout.splitlines()
+
+        assert f"[dry-run] Would {step}" in plan()
+        assert f"[dry-run] Would {step}" not in plan(f"--no-{part}")
+
+    def test_nothing_is_mounted_without_luks_and_drives(self) -> None:
+        steps = seed_plan(
+            None,
+            docker=True,
+            luks=False,
+            parts={GraphPart.GIT, GraphPart.S3, GraphPart.DATABASE},
+        )
+        assert not [step for step in steps if "mount" in step]
 
     def test_local_plan_has_no_docker_step(self) -> None:
         assert seed_plan(None, docker=False, luks=True) == [
@@ -196,7 +237,7 @@ class TestUmountFailure:
         run = _drive(unmount=completed(1, stderr="busy"))
         with (
             pytest.raises(SeedError) as exc,
-            encrypted_volume_mounted(
+            volumes_mounted(
                 _ENC,
                 {},
                 passphrase_fn=lambda _: SecretStr("x"),
@@ -209,14 +250,14 @@ class TestUmountFailure:
         assert isinstance(exc.value.result, UmountResult)
         assert exc.value.result.failure_reason == UmountFailureKind.UNMOUNT_FAILED
         assert "umount failed (exit 1): busy" in format_seed_error(exc.value)
-        assert ends[-1] == ("umount encrypted volume", "error")
+        assert ends[-1] == ("umount volumes", "error")
 
     def test_failed_mount_still_locks(self) -> None:
         """A mount that fails after unlocking must not leave LUKS unlocked."""
         run = _drive(mounts=False, mount=completed(1, stderr="no fs"))
         with (
             pytest.raises(SeedError) as exc,
-            encrypted_volume_mounted(
+            volumes_mounted(
                 _ENC,
                 {},
                 passphrase_fn=lambda _: SecretStr("x"),
@@ -240,7 +281,7 @@ class TestStepFailure:
         run = _drive(mounts=False, mount=completed(1, stderr="no fs"))
         with (
             pytest.raises(SeedError),
-            encrypted_volume_mounted(
+            volumes_mounted(
                 _ENC,
                 {},
                 passphrase_fn=lambda _: SecretStr("x"),
@@ -252,7 +293,7 @@ class TestStepFailure:
         ):
             pass
         assert ends[0] == (
-            "mount encrypted volume",
+            "mount volumes",
             "error",
             "no fs",
         )
@@ -372,16 +413,64 @@ class TestCommandsScript:
         result = SeedResult(
             base_dir=base,
             config_dir=base,
+            script_config_dir=base / "rsync-only",
             config=Config(volumes={"v": LocalVolume(slug="v", path="/v")}),
         )
         script = commands_script(
             result,
             docker=False,
-            has_luks=False,
             credential_provider=CredentialProvider.KEYRING,
         )
         assert f"CFG={shlex.quote('/tmp/my demo')}" in script  # noqa: S108 -- data only, never written
+        assert f"SH_CFG={shlex.quote('/tmp/my demo/rsync-only')}" in script  # noqa: S108 -- data only, never written
         assert 'nbkp run --config "$CFG"' in script
         assert " $CFG" not in script
         # No stray indentation from splicing into a dedent template.
         assert not any(line.startswith(" " * 4 + "#") for line in script.splitlines())
+
+    @pytest.mark.parametrize("provider", list(CredentialProvider))
+    def test_every_credential_of_the_config_is_asked_for(
+        self,
+        provider: CredentialProvider,
+    ) -> None:
+        config = Config(
+            volumes={"enc": encrypted_volume()},
+            services={
+                "db": DatabaseService(
+                    slug="db",
+                    type="postgresql",
+                    credential_id="db-password",
+                ),
+            },
+            sync_endpoints={"dumps": SyncEndpoint(slug="dumps", volume="enc")},
+            syncs={
+                "dump": DatabaseSyncConfig(
+                    slug="dump",
+                    service="db",
+                    destination="dumps",
+                ),
+            },
+        )
+        base = Path("/demo")
+        script = commands_script(
+            SeedResult(
+                base_dir=base,
+                config_dir=base,
+                script_config_dir=base,
+                config=config,
+            ),
+            docker=True,
+            credential_provider=provider,
+        )
+        ids = [*collect_credential_uses(config)]
+        assert len(ids) == 2
+        assert LUKS_PASSPHRASE in script
+        match provider:
+            case CredentialProvider.ENV:
+                assert all(f"export {passphrase_env_var(i)}=" in script for i in ids)
+            case CredentialProvider.KEYRING:
+                assert all(f"keyring set nbkp {i}" in script for i in ids)
+            case CredentialProvider.PROMPT:
+                assert ", ".join(ids) in script
+            case CredentialProvider.COMMAND:
+                assert "export" not in script
