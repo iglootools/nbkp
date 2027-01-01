@@ -47,7 +47,7 @@ from nbkp.credentials import (
     build_credential_fn,
     run_captured,
 )
-from nbkp.ordering.video import RecordRunFn, record_run
+from nbkp.ordering.browser import RecordRunFn, record_run
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.runlock import RunLockFn, hold_run_lock, resolve_run_lock_path

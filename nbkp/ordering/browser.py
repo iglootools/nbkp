@@ -46,7 +46,7 @@ _END = b"\0"
 """What ends each message, in both directions."""
 
 
-class RecordingProblem(StrEnum):
+class ExportProblem(StrEnum):
     """Why there is no video."""
 
     NO_BROWSER = auto()
@@ -59,10 +59,10 @@ class RecordingProblem(StrEnum):
     PAGE_FAILED = auto()
 
 
-class RecordingError(Exception):
+class ExportError(Exception):
     """The run could not be recorded; *detail* is what the browser said, if anything."""
 
-    def __init__(self, problem: RecordingProblem, detail: str = "") -> None:
+    def __init__(self, problem: ExportProblem, detail: str = "") -> None:
         """Build the error from the *problem* and what the browser said."""
         super().__init__(f"{problem}: {detail}" if detail else str(problem))
         self.problem = problem
@@ -77,14 +77,14 @@ def record_run(page: str, which: WhichFn) -> bytes:
     """
     Return the replay in *page* as an MP4 video, which takes as long as the video lasts.
 
-    Raises :class:`RecordingError` when it cannot be done.
+    Raises :class:`ExportError` when it cannot be done.
     """
     browser = next(
         (path for name in _BROWSERS if (path := which(name)) is not None),
         None,
     )
     if browser is None:
-        raise RecordingError(RecordingProblem.NO_BROWSER)
+        raise ExportError(ExportProblem.NO_BROWSER)
     # The page names what is backed up: the directory is for this user alone.
     with TemporaryDirectory(prefix="nbkp-", ignore_cleanup_errors=True) as directory:
         path = Path(directory) / "backup-graph.html"
@@ -127,8 +127,8 @@ class _Session:
         finally:
             timer.cancel()
         if "error" in answer:
-            raise RecordingError(
-                RecordingProblem.PAGE_FAILED,
+            raise ExportError(
+                ExportProblem.PAGE_FAILED,
                 json.dumps(answer["error"]),
             )
         return _OBJECT.validate_python(answer["result"])
@@ -143,10 +143,10 @@ class _Session:
                 return received
         raise self._stopped()
 
-    def _stopped(self) -> RecordingError:
+    def _stopped(self) -> ExportError:
         lines = self._errors.read_text(encoding="utf-8", errors="replace").splitlines()
-        return RecordingError(
-            RecordingProblem.BROWSER_STOPPED,
+        return ExportError(
+            ExportProblem.BROWSER_STOPPED,
             lines[-1] if lines else "",
         )
 
@@ -223,8 +223,8 @@ def _record(session: _Session, url: str) -> bytes:
             seconds=seconds,
         )
         if "exceptionDetails" in result:
-            raise RecordingError(
-                RecordingProblem.PAGE_FAILED,
+            raise ExportError(
+                ExportProblem.PAGE_FAILED,
                 json.dumps(result["exceptionDetails"]),
             )
         return _OBJECT.validate_python(result["result"]).get("value")
@@ -234,9 +234,9 @@ def _record(session: _Session, url: str) -> bytes:
         case int() | float() as length if length > 0:
             video = evaluate("exportVideo()", seconds=length * 2 + _ANSWER_SECONDS)
         case _:
-            raise RecordingError(RecordingProblem.NOTHING_TO_PLAY)
+            raise ExportError(ExportProblem.NOTHING_TO_PLAY)
     if not isinstance(video, str):
-        raise RecordingError(RecordingProblem.NO_MP4)
+        raise ExportError(ExportProblem.NO_MP4)
     return base64.b64decode(video)
 
 

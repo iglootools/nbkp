@@ -31,13 +31,13 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.config.output import format_retention
+from nbkp.ordering.browser import ExportError, ExportProblem
 from nbkp.ordering.graph import (
     build_adjacency,
     destination_node,
     sort_syncs,
     source_node,
 )
-from nbkp.ordering.video import RecordingError, RecordingProblem
 from nbkp.policy import Severity
 from nbkp.theme import severity_icon
 
@@ -313,21 +313,21 @@ def format_graph_write_failed(file: Path, error: OSError) -> str:
     return f"Error: cannot write {file}: {error.strerror or error}."
 
 
-def format_recording_error(e: RecordingError) -> Text:
+def format_export_error(e: ExportError) -> Text:
     """Return why the run could not be recorded, and what to do about it."""
     match e.problem:
-        case RecordingProblem.NO_BROWSER:
+        case ExportProblem.NO_BROWSER:
             message = (
                 "a video takes Chrome, Edge, Brave or Chromium, and none was found."
                 " With another browser, make the page with -o html and press Video"
             )
-        case RecordingProblem.BROWSER_STOPPED:
+        case ExportProblem.BROWSER_STOPPED:
             message = "the browser stopped, or did not answer in time"
-        case RecordingProblem.NOTHING_TO_PLAY:
+        case ExportProblem.NOTHING_TO_PLAY:
             message = "no sync is enabled, so there is nothing to play"
-        case RecordingProblem.NO_MP4:
+        case ExportProblem.NO_MP4:
             message = "this browser cannot write MP4: install Chrome"
-        case RecordingProblem.PAGE_FAILED:
+        case ExportProblem.PAGE_FAILED:
             message = "the page could not record the run"
     return Text(f"Error: {message}{f' ({e.detail})' if e.detail else ''}.")
 

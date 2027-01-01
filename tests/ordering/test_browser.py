@@ -8,7 +8,7 @@ import pytest
 
 from nbkp.cli import app
 from nbkp.config.testkit import write_config
-from nbkp.ordering.video import RecordingError, RecordingProblem, record_run
+from nbkp.ordering.browser import ExportError, ExportProblem, record_run
 from nbkp.remote.dispatch import WhichFn
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner
@@ -72,33 +72,33 @@ class TestRecordRun:
     @pytest.mark.parametrize(
         ("evaluated", "problem"),
         [
-            ({"videoSeconds": 0}, RecordingProblem.NOTHING_TO_PLAY),
-            ({"videoSeconds": 1, "exportVideo": None}, RecordingProblem.NO_MP4),
+            ({"videoSeconds": 0}, ExportProblem.NOTHING_TO_PLAY),
+            ({"videoSeconds": 1, "exportVideo": None}, ExportProblem.NO_MP4),
         ],
     )
     def test_page_without_a_video_says_why(
         self,
         tmp_path: Path,
         evaluated: dict[str, object],
-        problem: RecordingProblem,
+        problem: ExportProblem,
     ) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", _browser(tmp_path, **evaluated))
 
         assert caught.value.problem is problem
 
     def test_browser_that_stops_gives_its_last_message(self, tmp_path: Path) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", _browser(tmp_path))
 
-        assert caught.value.problem is RecordingProblem.BROWSER_STOPPED
+        assert caught.value.problem is ExportProblem.BROWSER_STOPPED
         assert caught.value.detail == "no display"
 
     def test_computer_without_a_browser_is_reported(self) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", lambda _: None)
 
-        assert caught.value.problem is RecordingProblem.NO_BROWSER
+        assert caught.value.problem is ExportProblem.NO_BROWSER
 
 
 class TestGraphCommand:
@@ -150,14 +150,14 @@ class TestGraphCommand:
         assert result.exit_code == 1
         assert "cannot write" in result.stderr
 
-    @pytest.mark.parametrize("problem", RecordingProblem)
+    @pytest.mark.parametrize("problem", ExportProblem)
     def test_failure_leaves_the_file_as_it_was(
         self,
         tmp_path: Path,
-        problem: RecordingProblem,
+        problem: ExportProblem,
     ) -> None:
         def fail(_page: str, _which: WhichFn) -> bytes:
-            raise RecordingError(problem, "[detail]")
+            raise ExportError(problem, "[detail]")
 
         file = tmp_path / "graph.mp4"
         file.write_bytes(b"before")

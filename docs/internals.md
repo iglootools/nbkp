@@ -2795,8 +2795,8 @@ one page. Python only does that: `graph.js` places and draws everything.
   every request.
 - **The page records its own video,** in real time, by drawing each moment of
   the replay into a canvas that the browser encodes. `-o mp4`
-  ([video.py](../nbkp/ordering/video.py)) opens the page in a browser without a
-  window and asks it for that video. The commands go through a pipe
+  ([browser.py](../nbkp/ordering/browser.py)) opens the page in a browser
+  without a window and asks it for that video. The commands go through a pipe
   (`--remote-debugging-pipe`): no port is open, and no library is needed. The
   page and the browser's profile are in a temporary directory that only the user
   can read, removed at the end.

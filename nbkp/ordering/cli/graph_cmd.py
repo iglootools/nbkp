@@ -16,18 +16,18 @@ from nbkp.cliwiring.options import CONFIG_OPTION, expand_user_path
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config
+from nbkp.ordering.browser import ExportError
 from nbkp.ordering.output import (
     VIDEO_NEEDS_FILE,
     build_graph_json,
+    format_export_error,
     format_graph_write_failed,
     format_mermaid_ascii_graph,
     format_mermaid_graph,
     format_no_directory,
-    format_recording_error,
     format_rich_tree_graph,
     render_html_graph,
 )
-from nbkp.ordering.video import RecordingError
 
 
 class GraphOutput(enum.StrEnum):
@@ -131,8 +131,8 @@ def _record(runtime: Runtime, page: str) -> bytes:
     typer.echo("Recording a run, which takes as long as the video...", err=True)
     try:
         return runtime.record_run(page, runtime.which)
-    except RecordingError as e:
-        Console(stderr=True).print(format_recording_error(e))
+    except ExportError as e:
+        Console(stderr=True).print(format_export_error(e))
         raise typer.Exit(1) from e
 
 

@@ -21,7 +21,7 @@ from nbkp.clipboard import ClipboardFn
 from nbkp.cliwiring.runtime import BecomeFn, Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
-from nbkp.ordering.video import RecordRunFn
+from nbkp.ordering.browser import RecordRunFn
 from nbkp.paste import UploadFn
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
