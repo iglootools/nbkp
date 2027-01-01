@@ -8,6 +8,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -20,7 +21,7 @@ from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
-    prune_oldest_snapshots,
+    prune_snapshots,
     read_latest_symlink,
     update_latest_symlink,
 )
@@ -47,7 +48,7 @@ def _make_hl_config(
     src_path: str,
     remote_hl_volume: RemoteVolume,
     storage_endpoint: SshEndpoint,
-    max_snapshots: int | None = 5,
+    retention_rules: RetentionConfig | None = RetentionConfig(last=5),  # noqa: B008 -- immutable
 ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints]:
     """Build hard-link config and create seed sentinels."""
     src_vol = LocalVolume(slug="src", path=src_path)
@@ -69,7 +70,7 @@ def _make_hl_config(
                 volume="dst",
                 snapshots=SnapshotsConfig(
                     engine="hard-link",
-                    max_snapshots=max_snapshots,
+                    retention_rules=retention_rules,
                 ),
             ),
         },
@@ -89,7 +90,7 @@ def _do_sync(
     src: Path,
     storage_endpoint: SshEndpoint,
     remote_hl_volume: RemoteVolume,
-    max_snapshots: int | None = 5,
+    retention_rules: RetentionConfig | None = RetentionConfig(last=5),  # noqa: B008 -- immutable
     now: datetime = _T0,
 ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints, str]:
     """
@@ -101,7 +102,7 @@ def _do_sync(
         str(src),
         remote_hl_volume,
         storage_endpoint,
-        max_snapshots,
+        retention_rules,
     )
     snapshot_path = create_snapshot_dir(
         sync,
@@ -445,7 +446,7 @@ class TestHardLinkPrune:
         storage_endpoint: SshEndpoint,
         remote_hl_volume: RemoteVolume,
         count: int,
-        max_snapshots: int | None = None,
+        retention_rules: RetentionConfig | None = None,
     ) -> tuple[RsyncSyncConfig, Config, ResolvedEndpoints, list[str]]:
         """Create multiple snapshots with distinct timestamps."""
         names: list[str] = []
@@ -458,7 +459,7 @@ class TestHardLinkPrune:
                 src,
                 storage_endpoint,
                 remote_hl_volume,
-                max_snapshots=max_snapshots,
+                retention_rules=retention_rules,
                 now=_at(i),
             )
             names.append(snap_name)
@@ -485,10 +486,10 @@ class TestHardLinkPrune:
             3,
         )
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            1,
+            RetentionConfig(last=1),
             delete_snapshot,
             resolved_endpoints=resolved,
         )
@@ -515,12 +516,10 @@ class TestHardLinkPrune:
             2,
         )
 
-        # latest points to names[-1]; prune to 0 should still
-        # keep it
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            0,
+            RetentionConfig(last=1),
             delete_snapshot,
             resolved_endpoints=resolved,
         )
@@ -552,7 +551,7 @@ class TestHardLinkPrune:
         deleted = find_prunable_snapshots(
             sync,
             config,
-            1,
+            RetentionConfig(last=1),
             resolved_endpoints=resolved,
         )
         assert len(deleted) == 2
@@ -577,10 +576,10 @@ class TestHardLinkPrune:
             2,
         )
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            10,
+            RetentionConfig(last=10),
             delete_snapshot,
             resolved_endpoints=resolved,
         )

@@ -2,7 +2,7 @@
 
 import pytest
 
-from nbkp.config import SnapshotsConfig, SyncSlug
+from nbkp.config import RetentionConfig, SnapshotsConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import ZfsDiagnostics
 from nbkp.sync.plan import SyncStepKind, TransferTarget, plan_sync
@@ -27,7 +27,10 @@ class TestPlanSync:
 
     def test_a_btrfs_sync_snapshots_staging_moves_latest_then_prunes(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
+            dst_snapshots=SnapshotsConfig(
+                engine="btrfs",
+                retention_rules=RetentionConfig(last=3),
+            ),
         )
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
@@ -41,7 +44,7 @@ class TestPlanSync:
         ]
         assert plan.steps[0].transfer_target is TransferTarget.STAGING
         assert plan.transfer_args[-1] == "/mnt/dst/staging/"
-        assert plan.max_snapshots == 3
+        assert plan.retention_rules == RetentionConfig(last=3)
 
     @pytest.mark.parametrize(
         ("platform", "copy"),
@@ -53,7 +56,10 @@ class TestPlanSync:
         copy: tuple[str, ...],
     ) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="reflink", max_snapshots=3),
+            dst_snapshots=SnapshotsConfig(
+                engine="reflink",
+                retention_rules=RetentionConfig(last=3),
+            ),
         )
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
@@ -84,7 +90,10 @@ class TestPlanSync:
         planned: str,
     ) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="zfs", max_snapshots=3),
+            dst_snapshots=SnapshotsConfig(
+                engine="zfs",
+                retention_rules=RetentionConfig(last=3),
+            ),
         )
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
         destination = status.destination_endpoint_status
@@ -112,7 +121,7 @@ class TestPlanSync:
         assert plan.steps[0].transfer_target is TransferTarget.STAGING
         assert plan.steps[1].args == ("zfs", "snapshot", f"{planned}@<timestamp>")
 
-    def test_a_sync_without_max_snapshots_is_not_pruned(self) -> None:
+    def test_a_sync_without_keep_is_not_pruned(self) -> None:
         _, config = two_volume_config(dst_snapshots=SnapshotsConfig(engine="btrfs"))
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
@@ -122,7 +131,10 @@ class TestPlanSync:
 
     def test_no_prune_leaves_out_pruning(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
+            dst_snapshots=SnapshotsConfig(
+                engine="btrfs",
+                retention_rules=RetentionConfig(last=3),
+            ),
         )
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 
@@ -159,7 +171,10 @@ class TestPlanSync:
 
     def test_the_snapshot_steps_are_those_with_a_snapshot_command(self) -> None:
         _, config = two_volume_config(
-            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=2),
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=2),
+            ),
         )
         status = sync_status(config, local_vol_statuses(config), SyncSlug("s1"))
 

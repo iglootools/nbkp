@@ -11,6 +11,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -82,7 +83,10 @@ def test_the_last_backup_stays_and_the_next_one_works(
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                snapshots=SnapshotsConfig(engine=engine, max_snapshots=3),
+                snapshots=SnapshotsConfig(
+                    engine=engine,
+                    retention_rules=RetentionConfig(last=3),
+                ),
             ),
         },
         syncs={"s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst")},

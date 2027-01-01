@@ -12,6 +12,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SnapshotEngine,
@@ -126,7 +127,10 @@ def _remote_to_local_config() -> Config:
 def _btrfs_config() -> Config:
     _, config = two_volume_config(
         slug="btrfs-sync",
-        dst_snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
+        dst_snapshots=SnapshotsConfig(
+            engine="btrfs",
+            retention_rules=RetentionConfig(last=5),
+        ),
     )
     return config
 
@@ -151,12 +155,18 @@ def _btrfs_chain_config() -> Config:
             "ep-mid": SyncEndpoint(
                 slug="ep-mid",
                 volume="mid",
-                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
+                snapshots=SnapshotsConfig(
+                    engine="btrfs",
+                    retention_rules=RetentionConfig(last=5),
+                ),
             ),
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=5),
+                snapshots=SnapshotsConfig(
+                    engine="btrfs",
+                    retention_rules=RetentionConfig(last=5),
+                ),
             ),
         },
         syncs={
@@ -612,11 +622,11 @@ class TestBtrfs:
         """)  # noqa: E501 -- the generated script, line for line
         assert indent(step, "    ") in script
 
-    def test_prune_with_max_snapshots(self) -> None:
+    def test_prune_with_keep(self) -> None:
         config = _btrfs_config()
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" in script
-        assert "max: 5" in script
+        assert "last=5" in script
         assert "NBKP_EXCESS" in script
         assert "btrfs property set" in script
         assert "btrfs subvolume delete" in script
@@ -1088,7 +1098,10 @@ class TestRemoteBtrfs:
                 "ep-dst": SyncEndpoint(
                     slug="ep-dst",
                     volume="nas-vol",
-                    snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=3),
+                    snapshots=SnapshotsConfig(
+                        engine="btrfs",
+                        retention_rules=RetentionConfig(last=3),
+                    ),
                 ),
             },
             syncs={
@@ -1118,7 +1131,10 @@ class TestHardLink:
     def _hl_config(self) -> Config:
         _, config = two_volume_config(
             slug="hl-sync",
-            dst_snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
+            dst_snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=5),
+            ),
         )
         return config
 
@@ -1151,7 +1167,7 @@ class TestHardLink:
                     volume="nas-vol",
                     snapshots=SnapshotsConfig(
                         engine="hard-link",
-                        max_snapshots=3,
+                        retention_rules=RetentionConfig(last=3),
                     ),
                 ),
             },
@@ -1266,11 +1282,11 @@ class TestHardLink:
         )
         assert 'mv -f -h "/mnt/dst/.latest.nbkp-tmp-${$}" /mnt/dst/latest' in script
 
-    def test_prune_with_max_snapshots(self) -> None:
+    def test_prune_with_keep(self) -> None:
         config = self._hl_config()
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" in script
-        assert "max: 5" in script
+        assert "last=5" in script
         assert "rm -rf" in script
 
     def test_no_prune_without_max(self) -> None:
@@ -1632,7 +1648,10 @@ def _remote_snapshot_config(engine: SnapshotEngine) -> Config:
                 slug="ep-dst",
                 volume="nas-vol",
                 subdir="hl",
-                snapshots=SnapshotsConfig(engine=engine, max_snapshots=3),
+                snapshots=SnapshotsConfig(
+                    engine=engine,
+                    retention_rules=RetentionConfig(last=3),
+                ),
             ),
         },
         syncs={
@@ -1956,7 +1975,7 @@ class TestSyncSteps:
             "Rsync",
             "Btrfs snapshot (skip if dry-run)",
             "Update latest symlink (skip if dry-run)",
-            "Prune old snapshots (max: 5)",
+            "Prune old snapshots (last=5)",
         ]
 
     def test_rsync_step_returns_on_failure_before_the_snapshot_step(self) -> None:

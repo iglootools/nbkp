@@ -605,7 +605,8 @@ filesystem can do, and what to know first:
        path: /Volumes/photos
        in-place-snapshots:
          engine: reflink
-         max-snapshots: 10
+         retention-rules:
+           last: 10
    ```
 
    This covers every sync endpoint on the volume that has no `snapshots`,
@@ -643,7 +644,7 @@ sync-endpoints:
 ```
 
 `nbkp snapshots create` then takes a snapshot each time you run it, or a timer
-does. It keeps the last `max-snapshots`.
+does. It deletes the older ones that `retention-rules` does not keep.
 
 ### For what a sync brings
 
@@ -702,8 +703,8 @@ nbkp snapshots show                  # what there is
 ```
 
 With `-e`, the command fails when it cannot take the snapshot, so a script can
-stop there. The snapshot counts toward `max-snapshots`: later ones remove it in
-the end.
+stop there. The snapshot counts toward `retention-rules`: later ones remove it
+in the end.
 
 ### Get a file back
 
@@ -742,9 +743,9 @@ It never changes the exit code. To keep the engine you have, set
 `suggest-stronger-engine: false` beside `engine`.
 
 **Do not only change `engine`** to `btrfs` or `zfs`. Those engines cannot delete
-the snapshots of another one, so runs would fail once there are more than
-`max-snapshots`. Do this for each sync endpoint, while nbkp does not run, on the
-machine that has the volume:
+the snapshots of another one, so runs would fail once there is one to prune. Do
+this for each sync endpoint, while nbkp does not run, on the machine that has
+the volume:
 
 1. Go to the folder that holds `snapshots/` and `latest`. That is the folder of
    the sync endpoint, or `<directory>/<subdir>` for in-place snapshots. Move

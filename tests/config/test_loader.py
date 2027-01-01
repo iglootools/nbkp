@@ -19,6 +19,7 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SnapshotsConfig,
@@ -1286,7 +1287,7 @@ class TestLoadConfig:
                     subdir="dst",
                     snapshots=SnapshotsConfig(
                         engine="hard-link",
-                        max_snapshots=10,
+                        retention_rules=RetentionConfig(last=10),
                     ),
                 ),
             },
@@ -1303,7 +1304,7 @@ class TestLoadConfig:
         sync = rsync_sync(cfg, SyncSlug("s"))
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.snapshot_mode == "hard-link"
-        assert dst_ep.max_snapshots == 10
+        assert dst_ep.retention_rules == RetentionConfig(last=10)
 
     def test_hard_link_snapshots_no_max(self, tmp_path: Path) -> None:
         config = Config(
@@ -1332,14 +1333,16 @@ class TestLoadConfig:
         sync = rsync_sync(cfg, SyncSlug("s"))
         dst_ep = cfg.destination_endpoint(sync)
         assert dst_ep.snapshot_mode == "hard-link"
-        assert dst_ep.max_snapshots is None
+        assert dst_ep.retention_rules is None
 
     @pytest.mark.parametrize(
         ("snapshots", "error"),
         [
-            ({"max-snapshots": 5}, "missing"),
+            ({"retention_rules": {"last": 5}}, "missing"),
             ({"engine": "none"}, "literal_error"),
-            ({"engine": "btrfs", "max-snapshots": 0}, "greater_than_equal"),
+            ({"engine": "btrfs", "max-snapshots": 5}, "max_snapshots_replaced"),
+            ({"engine": "btrfs", "retention_rules": {}}, "missing"),
+            ({"engine": "btrfs", "retention_rules": {"last": 0}}, "greater_than_equal"),
         ],
     )
     def test_invalid_snapshots_rejected(

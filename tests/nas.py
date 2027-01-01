@@ -12,6 +12,7 @@ healthy host does.  Commands run against it with::
 from nbkp.config import (
     Config,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotMode,
     SnapshotsConfig,
@@ -25,14 +26,14 @@ from tests.preflight.fake_hosts import healthy_host
 def nas_config(
     *,
     snapshots: SnapshotMode = "none",
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
     syncs: tuple[str, ...] = ("photos",),
 ) -> Config:
     """
     Build one sync per name in *syncs*, on ``nas``.
 
     ``/data/<name>`` → ``/backup/<name>``, the destination taking *snapshots* (keeping
-    *max_snapshots*).
+    *retention_rules*).
     """
     return Config(
         ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.example.com")},
@@ -55,7 +56,10 @@ def nas_config(
                     volume="backup",
                     subdir=name,
                     snapshots=(
-                        SnapshotsConfig(engine=snapshots, max_snapshots=max_snapshots)
+                        SnapshotsConfig(
+                            engine=snapshots,
+                            retention_rules=retention_rules,
+                        )
                         if snapshots != "none"
                         else None
                     ),

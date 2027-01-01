@@ -18,6 +18,7 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
 )
 from nbkp.fsprotocol import (
@@ -130,12 +131,12 @@ def _transfer_steps(spec: SyncSpec, dest_suffix: str | None) -> tuple[Step, ...]
 
 
 def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
-    match spec.max_snapshots:
+    match spec.retention_rules:
         case None:
             return ()
-        case max_snaps:
-            title = f"Prune old snapshots (max: {max_snaps})"
-            return (Step(title, _prune_block(spec, max_snaps)),)
+        case retention_rules:
+            title = f"Prune old snapshots (last={retention_rules.last})"
+            return (Step(title, _prune_block(spec, retention_rules)),)
 
 
 def _on_dst(spec: SyncSpec, args: list[str]) -> str:
@@ -544,9 +545,9 @@ _AFTER_LATEST = (
 )
 
 
-def _prune_block(spec: SyncSpec, max_snapshots: int) -> str:
+def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
     """
-    Delete the oldest snapshots beyond *max_snapshots*, never ``latest``.
+    Delete the snapshots that *retention_rules* does not keep, never ``latest``.
 
     Same selection as ``plan_prune``: leave out the snapshots newer
     than ``latest`` (failed syncs' leftovers, possibly incomplete) from both
@@ -567,7 +568,7 @@ def _prune_block(spec: SyncSpec, max_snapshots: int) -> str:
         for snap in $NBKP_SNAPS; do
             {_AFTER_LATEST} || NBKP_COUNT=$((NBKP_COUNT + 1))
         done
-        NBKP_EXCESS=$((NBKP_COUNT - {max_snapshots}))
+        NBKP_EXCESS=$((NBKP_COUNT - {retention_rules.last}))
         NBKP_PRUNED=0""")
     loop_body = "\n".join(
         [

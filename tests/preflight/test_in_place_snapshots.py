@@ -294,13 +294,13 @@ def test_a_suggestion_says_what_to_add_and_run() -> None:
     lines = format_suggestions([_SUGGESTION], Invocation())
     Console(file=buffer, width=200).print(Group(*lines))
     text = buffer.getvalue()
-    assert "in-place-snapshots: {engine: btrfs, max-snapshots: 10}" in text
+    assert "in-place-snapshots: {engine: btrfs, retention-rules: {last: 10}}" in text
     assert "nbkp syncs init -v drive --apply" in text
     assert "do not replace a backup" in text
 
 
 def test_the_settings_of_a_suggestion_are_accepted() -> None:
-    settings = {"engine": "btrfs", "max-snapshots": 10}
+    settings = {"engine": "btrfs", "retention_rules": {"last": 10}}
     assert InPlaceSnapshotsConfig.model_validate(settings).engine == "btrfs"
 
 

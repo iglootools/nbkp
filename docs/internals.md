@@ -170,8 +170,8 @@ special filesystem commands are needed for creation or pruning.
 **In-place snapshots** — The same engines capture a folder where it is, instead
 of a `staging/`: see [below](#in-place-snapshots).
 
-**Pruning** — When `max-snapshots` is set, `run` deletes the oldest snapshots
-beyond the limit after each sync. The `snapshots prune` command does the same on
+**Pruning** — When `retention-rules` is set, `run` deletes the snapshots that it
+does not keep after each sync. The `snapshots prune` command does the same on
 demand.
 
 - **The snapshot `latest` points to is never deleted.** If `latest` exists but
@@ -347,8 +347,8 @@ With any engine:
   endpoint of its own.
 - **Deleting files frees no space** until the snapshots that hold them are
   pruned.
-- **An on-demand snapshot is pruned like the others.** With `max-snapshots: 10`,
-  ten later ones remove it.
+- **An on-demand snapshot is pruned like the others.** With
+  `retention-rules: {last: 10}`, ten later ones remove it.
 - **An on-demand snapshot captures what is there.** In a folder whose last sync
   failed halfway, that is half an update, and it becomes `latest`. `run` never
   does this.
@@ -1741,7 +1741,7 @@ Any error makes the command exit 1.
 
 | Sync | Outcome |
 |---|---|
-| without snapshots (or, for prune, without `max-snapshots`) | skipped |
+| without snapshots (or, for prune, without `retention-rules`) | skipped |
 | disabled | skipped, always |
 | expected-inactive | skipped (an error under `ignore-none`) |
 | with infrastructure errors | an error |

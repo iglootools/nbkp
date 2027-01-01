@@ -227,7 +227,8 @@ volumes:
     path: /Volumes/photos
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 ```
 
 - **On their own:** `nbkp snapshots create` takes one now, by hand, from a timer
@@ -262,7 +263,7 @@ Before you rely on them, know that:
 - **The whole folder is captured,** also what `filters` leave out. For a home
   folder that you back up only in part, do without.
 - **Deleting files frees no space** until the snapshots that hold them are
-  pruned. Set `max-snapshots`.
+  pruned. Set `retention-rules`.
 
 There are more, such as for databases, unreadable files and other drives mounted
 inside the folder: [all the limits](internals.md#limits-of-in-place-snapshots).
@@ -320,8 +321,8 @@ nbkp runs as a normal user, who cannot take most of them safely:
   [what works with which sync](config-reference.md#which-syncs-can-write-into-snapshots)
   and
   [why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots).
-- **Automatic pruning**: configurable `max-snapshots` limit, pruned after each
-  run
+- **Automatic pruning**: `retention-rules` says how many snapshots to keep, and
+  each run deletes the others
 - **Safety**:
   - The `latest` symlink is only updated after a successful sync.
   - Orphaned snapshot directories are cleaned up automatically.

@@ -7,6 +7,7 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SyncEndpoint,
     SyncSlug,
@@ -58,9 +59,9 @@ class SyncSpec:
         return f"{self.dst_path}/{LATEST_LINK}"
 
     @property
-    def max_snapshots(self) -> int | None:
-        """Return how many snapshots the destination keeps; ``None`` keeps all."""
-        return self.dst_ep.max_snapshots
+    def retention_rules(self) -> RetentionConfig | None:
+        """Return which snapshots the destination keeps; ``None`` keeps all."""
+        return self.dst_ep.retention_rules
 
 
 def build_sync_spec(

@@ -16,7 +16,7 @@ from typing import Protocol
 from nbkp.config import SyncConfig, SyncSlug
 from nbkp.fsprotocol import STAGING_DIR, Snapshot
 from nbkp.snapshotengine.common import (
-    prune_oldest_snapshots,
+    prune_snapshots,
     update_latest_symlink,
 )
 from nbkp.snapshotengine.engines import engine_of
@@ -244,13 +244,13 @@ class _Executing:
         failed sync, and never aborts the remaining syncs.
         """
         engine = engine_of(plan.snapshot_mode)
-        if plan.max_snapshots is None or engine is None:
+        if plan.retention_rules is None or engine is None:
             raise PlanStepOrderError(sync.slug, SyncStepKind.PRUNE)
         try:
-            pruned = prune_oldest_snapshots(
+            pruned = prune_snapshots(
                 sync,
                 ctx.config,
-                plan.max_snapshots,
+                plan.retention_rules,
                 engine.delete_snapshot,
                 resolved_endpoints=ctx.resolved_endpoints,
                 run=ctx.run_command,

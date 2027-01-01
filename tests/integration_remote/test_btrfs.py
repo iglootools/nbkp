@@ -15,6 +15,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -32,7 +33,7 @@ from nbkp.snapshotengine.btrfs.engine import (
 from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
-    prune_oldest_snapshots,
+    prune_snapshots,
     update_latest_symlink,
 )
 from nbkp.sync.testkit.seed import create_seed_sentinels
@@ -427,10 +428,10 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
 
         self._create_snapshots(sync, config, resolved, 3)
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            1,
+            RetentionConfig(last=1),
             delete_snapshot,
             resolved_endpoints=resolved,
         )
@@ -465,7 +466,7 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
         deleted = find_prunable_snapshots(
             sync,
             config,
-            max_snapshots=1,
+            retention_rules=RetentionConfig(last=1),
             resolved_endpoints=resolved,
         )
         assert len(deleted) == 2
@@ -496,10 +497,10 @@ class TestPruneBtrfsSnapshotsViaSyncFlow:
 
         self._create_snapshots(sync, config, resolved, 2)
 
-        deleted = prune_oldest_snapshots(
+        deleted = prune_snapshots(
             sync,
             config,
-            5,
+            RetentionConfig(last=5),
             delete_snapshot,
             resolved_endpoints=resolved,
         )

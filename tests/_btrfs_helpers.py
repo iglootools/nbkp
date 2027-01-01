@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from nbkp.config import Config, RsyncSyncConfig, VolumeSlug
+from nbkp.config import Config, RetentionConfig, RsyncSyncConfig, VolumeSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.btrfs.engine import (
@@ -21,7 +21,7 @@ from nbkp.snapshotengine.btrfs.engine import (
 from nbkp.snapshotengine.common import (
     find_prunable_snapshots,
     list_snapshots,
-    prune_oldest_snapshots,
+    prune_snapshots,
     update_latest_symlink,
 )
 
@@ -125,10 +125,10 @@ def run_test_prunes_oldest_beyond_limit(env: BtrfsEnv) -> None:
         resolved_endpoints=env.resolved,
     )
 
-    deleted = prune_oldest_snapshots(
+    deleted = prune_snapshots(
         env.sync,
         env.config,
-        1,
+        RetentionConfig(last=1),
         delete_snapshot,
         resolved_endpoints=env.resolved,
     )
@@ -164,7 +164,7 @@ def run_test_dry_run_preserves_all(env: BtrfsEnv) -> None:
     deleted = find_prunable_snapshots(
         env.sync,
         env.config,
-        1,
+        RetentionConfig(last=1),
         resolved_endpoints=env.resolved,
     )
     assert len(deleted) == 2

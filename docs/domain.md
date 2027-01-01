@@ -427,8 +427,8 @@ Concepts common to all:
   already cancels it when the upstream sync fails. Snapshots also protect it
   when it runs without that sync, as with `run --sync`, and leave a complete
   copy to restore from meanwhile.
-- **Retention** — `max-snapshots` bounds the history; older snapshots are pruned
-  after each run. The snapshot `latest` points to is never pruned.
+- **Retention** — `retention-rules` says which snapshots stay; the others are
+  pruned after each run. The snapshot `latest` points to is never pruned.
 
 Mechanics, orphan cleanup, and on-disk details:
 [Snapshot Lifecycle](./internals.md#snapshot-lifecycle).
@@ -589,7 +589,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Orchestrator** | The machine running nbkp; holds SSH keys and passphrases, initiates every sync |
 | **Orphan** | A snapshot newer than `latest`, which a run that failed left incomplete. The next run removes it |
 | **Passphrase id** | The name that a credential provider knows the passphrase of a volume by |
-| **Pruning** | Deleting the oldest snapshots beyond `max-snapshots` |
+| **Pruning** | Deleting the snapshots that `retention-rules` does not keep |
 | **Relay** | A destination that also serves as the source of further syncs |
 | **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
 | **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a database server |

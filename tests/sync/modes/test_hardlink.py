@@ -1,6 +1,6 @@
 """Tests for nbkp.sync.modes.hardlink: snapshot dirs, --link-dest, cleanup."""
 
-from nbkp.config import Config, RsyncOptions, SnapshotsConfig, SyncSlug
+from nbkp.config import Config, RetentionConfig, RsyncOptions, SnapshotsConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.sync.results import SyncFailureKind, SyncOutcome, SyncWarningKind
 from tests.fakes import FakeCommandRunner, FakeRsync, completed
@@ -13,9 +13,9 @@ from tests.sync.runner_helpers import (
 )
 
 
-def _make_hard_link_config(max_snapshots: int | None = None) -> Config:
+def _make_hard_link_config(retention_rules: RetentionConfig | None = None) -> Config:
     return make_snapshot_config(
-        SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots),
+        SnapshotsConfig(engine="hard-link", retention_rules=retention_rules),
     )
 
 
@@ -51,7 +51,7 @@ def _destination_with_orphan() -> FakeCommandRunner:
 class TestHardLinkSync:
     def test_dry_run_never_modifies_destination(self) -> None:
         """No orphan cleanup, no snapshot dir, no latest update in dry-run."""
-        config = _make_hard_link_config(max_snapshots=2)
+        config = _make_hard_link_config(retention_rules=RetentionConfig(last=2))
         _, statuses = active_statuses(config)
         statuses = {
             k: v.model_copy(update={"destination_latest_snapshot": _PREVIOUS})
@@ -344,7 +344,7 @@ class TestHardLinkSync:
 
     def test_prune_failure_is_a_warning(self) -> None:
         """A complete snapshot stays a success when pruning fails."""
-        config = _make_hard_link_config(max_snapshots=1)
+        config = _make_hard_link_config(retention_rules=RetentionConfig(last=1))
         _, statuses = active_statuses(config)
         runner = (
             FakeCommandRunner()
@@ -373,7 +373,7 @@ class TestHardLinkSync:
         assert [w.kind for w in results[0].warnings] == [SyncWarningKind.PRUNE]
 
     def test_prune_failing_partway_reports_what_it_deleted(self) -> None:
-        config = _make_hard_link_config(max_snapshots=1)
+        config = _make_hard_link_config(retention_rules=RetentionConfig(last=1))
         _, statuses = active_statuses(config)
         oldest = "2026-03-04T10:00:00.000Z"
         runner = (
@@ -403,7 +403,7 @@ class TestHardLinkSync:
 
     def test_no_prune_keeps_snapshots_beyond_max(self) -> None:
         """``run --no-prune``: retention is not applied even when exceeded."""
-        config = _make_hard_link_config(max_snapshots=1)
+        config = _make_hard_link_config(retention_rules=RetentionConfig(last=1))
         _, statuses = active_statuses(config)
         runner = (
             FakeCommandRunner()

@@ -17,6 +17,7 @@ from nbkp.cli import app
 from nbkp.config import (
     Config,
     RemoteVolume,
+    RetentionConfig,
     VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
 )
@@ -46,7 +47,7 @@ def _config(*, enabled: bool = True) -> Config:
         path="/data",
         in_place_snapshots=VolumeInPlaceSnapshotsConfig(
             engine="reflink",
-            max_snapshots=2,
+            retention_rules=RetentionConfig(last=2),
         ),
     )
     return config.model_copy(
@@ -239,4 +240,4 @@ def test_config_show_says_where_they_are() -> None:
     Console(file=buffer, width=200).print(
         format_human_config(config, resolved_endpoints=resolve_all_endpoints(config)),
     )
-    assert "reflink (max: 2) in .nbkp-snapshots" in buffer.getvalue()
+    assert "reflink (keep 2 last) in .nbkp-snapshots" in buffer.getvalue()

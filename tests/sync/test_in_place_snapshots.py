@@ -7,6 +7,7 @@ import pytest
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SyncEndpoint,
     SyncSlug,
@@ -36,7 +37,7 @@ def _config(
                 path=drive,
                 in_place_snapshots=VolumeInPlaceSnapshotsConfig(
                     engine=engine,
-                    max_snapshots=3,
+                    retention_rules=RetentionConfig(last=3),
                 ),
             ),
             "dst": LocalVolume(slug="dst", path="/dst"),
@@ -78,7 +79,7 @@ def test_only_a_snapshot_is_taken(
         SyncStepKind.PRUNE,
     ]
     assert plan.transfer_args == ()
-    assert plan.max_snapshots == 3
+    assert plan.retention_rules == RetentionConfig(last=3)
 
 
 def _snapshot_args(plan: SyncPlan) -> tuple[str, ...]:

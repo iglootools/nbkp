@@ -11,6 +11,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
@@ -182,7 +183,10 @@ HARDLINK_ISSUES = Scenario(
         SyncEndpoint(
             slug="dst-hardlink",
             volume="usb-5",
-            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
+            snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=5),
+            ),
         ),
     ),
     syncs=(sync_from_laptop("hardlink-issues", "dst-hardlink"),),

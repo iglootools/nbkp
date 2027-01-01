@@ -41,7 +41,7 @@ def prune_cmd(
     umount: UMOUNT_OPTION = None,
 ) -> None:
     """
-    Remove snapshots beyond the `max-snapshots` limit.
+    Remove the snapshots that `retention-rules` does not keep.
 
     Normally handled automatically by `run`, but can be invoked manually.
     """

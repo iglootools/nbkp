@@ -1,4 +1,4 @@
-"""Delete the snapshots beyond each sync's ``max-snapshots`` limit."""
+"""Delete the snapshots that each sync's ``retention-rules`` does not keep."""
 
 from nbkp.backup.snapshots_disposition import preflight_disposition
 from nbkp.backup.snapshots_models import (
@@ -6,7 +6,7 @@ from nbkp.backup.snapshots_models import (
     SnapshotResultError,
     SnapshotSkipReason,
 )
-from nbkp.config import Config, SyncConfig, SyncEndpoint, SyncSlug
+from nbkp.config import Config, RetentionConfig, SyncConfig, SyncEndpoint, SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -27,8 +27,8 @@ def _config_skip_reason(dst_ep: SyncEndpoint | None) -> SnapshotSkipReason | Non
     match dst_ep:
         case None | SyncEndpoint(snapshot_mode="none"):
             return SnapshotSkipReason.NO_SNAPSHOTS
-        case SyncEndpoint(max_snapshots=None):
-            return SnapshotSkipReason.NO_MAX_SNAPSHOTS
+        case SyncEndpoint(retention_rules=None):
+            return SnapshotSkipReason.NO_RETENTION
         case _:
             return None
 
@@ -60,7 +60,7 @@ def _skipped(
     """
     Return a result for a sync that is not pruned.
 
-    For an active snapshot destination (e.g. no ``max-snapshots``), the
+    For an active snapshot destination (e.g. no ``retention-rules``), the
     existing snapshots are still counted; a failure to list them is
     reported as the result's error rather than as zero snapshots.
     """
@@ -90,7 +90,7 @@ def _execute_prune(
     slug: SyncSlug,
     sync: SyncConfig,
     delete_fn: DeleteSnapshotFn,
-    limit: int,
+    retention_rules: RetentionConfig,
     config: Config,
     *,
     resolved: ResolvedEndpoints,
@@ -110,7 +110,7 @@ def _execute_prune(
         planned = find_prunable_snapshots(
             sync,
             config,
-            limit,
+            retention_rules,
             resolved_endpoints=resolved,
             run=run,
         )
@@ -163,15 +163,20 @@ def _process_candidate(
         if config_skip is not None
         else preflight_disposition(status, strictness)
     )
-    limit = dst_ep.max_snapshots if dst_ep is not None else None
+    retention_rules = dst_ep.retention_rules if dst_ep is not None else None
     engine = engine_of(dst_ep.snapshot_mode) if dst_ep is not None else None
-    match (skip_reason, error, engine, limit):
-        case (None, None, EngineDescription() as engine, int() as limit):
+    match (skip_reason, error, engine, retention_rules):
+        case (
+            None,
+            None,
+            EngineDescription() as engine,
+            RetentionConfig() as retention_rules,
+        ):
             return _execute_prune(
                 slug,
                 status.config,
                 engine.delete_snapshot,
-                limit,
+                retention_rules,
                 config,
                 resolved=resolved,
                 dry_run=dry_run,

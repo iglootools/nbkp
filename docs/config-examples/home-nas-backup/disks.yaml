@@ -14,7 +14,8 @@ volumes:
     path: "~" # quote ~ (YAML treats bare ~ as null)
     in-place-snapshots: # leave out where the filesystem has none, such as ext4
       engine: reflink # APFS, XFS or btrfs
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 
   usb-drive:
     type: local

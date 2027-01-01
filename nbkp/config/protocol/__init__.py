@@ -25,6 +25,7 @@ from nbkp.config.protocol.in_place_snapshots import (
     VolumeInPlaceSnapshotsConfig,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.service import (
     DatabaseService,
     GithubService,
@@ -152,6 +153,7 @@ __all__ = [
     "RcloneSyncConfig",
     "ReferenceKind",
     "RemoteVolume",
+    "RetentionConfig",
     "RsyncOptions",
     "RsyncSyncConfig",
     "SecretFallback",

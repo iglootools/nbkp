@@ -17,7 +17,7 @@ from nbkp.theme import dry_run_table_title
 
 _SKIP_REASONS: dict[SnapshotSkipReason, str] = {
     SnapshotSkipReason.NO_SNAPSHOTS: "no snapshots configured",
-    SnapshotSkipReason.NO_MAX_SNAPSHOTS: "no max-snapshots limit",
+    SnapshotSkipReason.NO_RETENTION: "no `retention-rules`, so all are kept",
     SnapshotSkipReason.INACTIVE: "inactive",
 }
 
@@ -96,7 +96,7 @@ def _format_row(r: ShowResult) -> tuple[str, str, str, str, str, Text]:
                 f"{mode} (in place)" if r.in_place else mode,
                 str(len(r.snapshots)),
                 r.latest.name if r.latest else "--",
-                retention_display(r.max_snapshots),
+                retention_display(r.retention_rules),
                 status,
             )
 

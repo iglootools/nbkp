@@ -14,6 +14,7 @@ from nbkp.config import (
     InPlaceSnapshotEngine,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SshEndpoint,
     SyncEndpoint,
@@ -123,7 +124,7 @@ def _config(
                 path=volume,
                 in_place_snapshots=VolumeInPlaceSnapshotsConfig(
                     engine=engine,
-                    max_snapshots=2,
+                    retention_rules=RetentionConfig(last=2),
                 ),
             ),
             "backup": LocalVolume(slug="backup", path=str(backup)),
@@ -179,7 +180,7 @@ def test_each_run_backs_up_a_snapshot_and_keeps_it(
         resolved = resolve_all_endpoints(config)
         below = f"/{subdir}" if subdir is not None else ""
 
-        # One more run than max-snapshots keeps, so that the last one prunes. rsync
+        # One more run than `retention-rules` keeps, so that the last one prunes. rsync
         # skips a file of the same size and time, hence the different sizes.
         for day, content in enumerate(["one", "three", "fifteen"]):
             ssh_exec(storage_endpoint, f"printf {content} > {volume}{below}/data")

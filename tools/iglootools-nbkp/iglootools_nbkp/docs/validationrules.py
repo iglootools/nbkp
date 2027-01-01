@@ -91,6 +91,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         ),
         Kind.NESTED_ENDPOINT: "No sync endpoint is inside another one",
         Kind.INVALID_SUBDIR: "A `subdir` has no `..` segment",
+        Kind.MAX_SNAPSHOTS_REPLACED: (
+            "`retention-rules: {last: N}` says how many snapshots to keep, not the"
+            " former `max-snapshots: N`"
+        ),
         Kind.TWO_KINDS_OF_SNAPSHOTS: (
             "A sync endpoint has one of `snapshots` and `in-place-snapshots`"
         ),

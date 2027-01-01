@@ -1,14 +1,16 @@
 """Render snapshot operations: their names, and the retention a sync keeps."""
 
+from nbkp.config import RetentionConfig
+from nbkp.config.output import format_retention
 from nbkp.snapshotengine.errors import SnapshotOp
 
 
-def retention_display(max_snapshots: int | None) -> str:
-    """Return the retention column text: ``unlimited`` or ``keep N``."""
-    if max_snapshots is None:
+def retention_display(retention_rules: RetentionConfig | None) -> str:
+    """Return the retention column text: ``unlimited`` or ``keep N last``."""
+    if retention_rules is None:
         return "unlimited"
     else:
-        return f"keep {max_snapshots}"
+        return format_retention(retention_rules)
 
 
 _OPERATIONS: dict[SnapshotOp, str] = {

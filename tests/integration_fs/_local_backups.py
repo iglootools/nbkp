@@ -9,6 +9,7 @@ import pytest
 from nbkp.config import (
     Config,
     LocalVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
@@ -45,7 +46,10 @@ def local_config(engine: SnapshotEngine, tmp_path: Path, destination: Path) -> C
             "ep-dst": SyncEndpoint(
                 slug="ep-dst",
                 volume="dst",
-                snapshots=SnapshotsConfig(engine=engine, max_snapshots=2),
+                snapshots=SnapshotsConfig(
+                    engine=engine,
+                    retention_rules=RetentionConfig(last=2),
+                ),
             ),
             "ep-copy": SyncEndpoint(slug="ep-copy", volume="copy"),
         },
@@ -74,8 +78,8 @@ def check_each_run_keeps_its_own_version(
 ) -> None:
     config = local_config(engine, tmp_path, destination)
 
-    # One more run than max-snapshots keeps, so that the last one prunes. rsync skips
-    # a file of the same size and time, hence the different sizes.
+    # One more run than `retention-rules` keeps, so that the last one prunes. rsync
+    # skips a file of the same size and time, hence the different sizes.
     for day, content in enumerate(["one", "three", "fifteen"]):
         (tmp_path / "src" / "data").write_text(content)
         assert run(config, {}, tmp_path, T0 + timedelta(days=day)) is None

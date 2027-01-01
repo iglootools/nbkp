@@ -13,6 +13,7 @@ from nbkp.config import (
     InPlaceSnapshotsEndpoint,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     SyncConfig,
     SyncEndpoint,
     Volume,
@@ -432,10 +433,10 @@ class DeleteSnapshotFn(Protocol):
 def plan_prune(
     snapshots: list[Snapshot],
     latest: Snapshot | None,
-    max_snapshots: int,
+    retention_rules: RetentionConfig,
 ) -> list[Snapshot]:
     """
-    Return the snapshots to delete to keep *max_snapshots*, oldest first.
+    Return the snapshots to delete to keep those of *retention_rules*, oldest first.
 
     *snapshots* are sorted oldest first, as :func:`list_snapshots` returns them.
     Never selects *latest*, and neither counts nor selects the snapshots newer than
@@ -445,27 +446,27 @@ def plan_prune(
     counted = [
         s for s in snapshots if latest is None or s.timestamp <= latest.timestamp
     ]
-    excess = max(len(counted) - max_snapshots, 0)
+    excess = max(len(counted) - retention_rules.last, 0)
     return [s for s in counted if latest is None or s.name != latest.name][:excess]
 
 
 def find_prunable_snapshots(
     sync: SyncConfig,
     config: Config,
-    max_snapshots: int,
+    retention_rules: RetentionConfig,
     *,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[str]:
     """
-    Return the paths of the snapshots pruning down to *max_snapshots* deletes.
+    Return the paths of the snapshots that pruning by *retention_rules* deletes.
 
     Reads the snapshots and ``latest``, and changes nothing; :func:`plan_prune` picks
     them. Raises :class:`~nbkp.snapshotengine.errors.SnapshotOperationError` when the
     snapshots or ``latest`` cannot be read.
     """
     snapshots = list_snapshots(sync, config, resolved_endpoints, run=run)
-    if len(snapshots) <= max_snapshots:
+    if len(snapshots) <= retention_rules.last:
         return []
     else:
         latest = read_latest_symlink(
@@ -476,7 +477,7 @@ def find_prunable_snapshots(
         )
         base = snapshots_dir(sync, config)
         return [
-            f"{base}/{s.name}" for s in plan_prune(snapshots, latest, max_snapshots)
+            f"{base}/{s.name}" for s in plan_prune(snapshots, latest, retention_rules)
         ]
 
 
@@ -504,17 +505,17 @@ def delete_snapshots(
     return paths
 
 
-def prune_oldest_snapshots(
+def prune_snapshots(
     sync: SyncConfig,
     config: Config,
-    max_snapshots: int,
+    retention_rules: RetentionConfig,
     delete_snapshot: DeleteSnapshotFn,
     *,
     resolved_endpoints: ResolvedEndpoints,
     run: VolumeCommandRunner = run_on_volume,
 ) -> list[str]:
     """
-    Delete the oldest snapshots beyond *max_snapshots*, and return their paths.
+    Delete the snapshots that *retention_rules* does not keep, and return their paths.
 
     :func:`find_prunable_snapshots` selects them, and :func:`delete_snapshots` deletes
     them with the backend's *delete_snapshot*.
@@ -522,7 +523,7 @@ def prune_oldest_snapshots(
     paths = find_prunable_snapshots(
         sync,
         config,
-        max_snapshots,
+        retention_rules,
         resolved_endpoints=resolved_endpoints,
         run=run,
     )

@@ -18,7 +18,7 @@ from nbkp.backup.snapshots_models import (
 )
 from nbkp.backup.snapshots_prune import prune_all_syncs
 from nbkp.backup.snapshots_show import show_all_syncs
-from nbkp.config import Config, SyncSlug
+from nbkp.config import Config, RetentionConfig, SyncSlug
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
@@ -93,7 +93,7 @@ def inactive_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
     }
 
 
-_BTRFS = nas_config(snapshots="btrfs", max_snapshots=2)
+_BTRFS = nas_config(snapshots="btrfs", retention_rules=RetentionConfig(last=2))
 
 
 def _nas_with(*listings: tuple[str, ...], latest: str = NEW) -> FakeCommandRunner:
@@ -285,7 +285,10 @@ class TestPrune:
         assert run.calls == []
 
     def test_hard_link_snapshots_are_deleted_with_rm(self) -> None:
-        config = nas_config(snapshots="hard-link", max_snapshots=2)
+        config = nas_config(
+            snapshots="hard-link",
+            retention_rules=RetentionConfig(last=2),
+        )
         run = _nas_with((OLD, MID, NEW), (MID, NEW)).on("rm", returns=completed())
 
         [result] = _prune(run, config=config)
@@ -293,7 +296,7 @@ class TestPrune:
         assert (result.deleted, result.kept) == ((f"{SNAPSHOTS}/{OLD}",), 2)
         assert run.commands_starting_with("rm") == [["rm", "-rf", f"{SNAPSHOTS}/{OLD}"]]
 
-    def test_sync_without_max_snapshots_is_skipped_and_counted(self) -> None:
+    def test_sync_without_keep_is_skipped_and_counted(self) -> None:
         config = nas_config(snapshots="btrfs")
 
         [result] = _prune(_nas_with((OLD, MID, NEW)), config=config)
@@ -303,17 +306,17 @@ class TestPrune:
             deleted=(),
             kept=3,
             dry_run=False,
-            skip_reason=SnapshotSkipReason.NO_MAX_SNAPSHOTS,
+            skip_reason=SnapshotSkipReason.NO_RETENTION,
         )
 
-    def test_listing_failure_without_max_snapshots_is_an_error(self) -> None:
+    def test_listing_failure_without_keep_is_an_error(self) -> None:
         """Not ``kept: 0``: an unreadable destination must not pass for empty."""
         config = nas_config(snapshots="btrfs")
         run = FakeCommandRunner().on("ls", returns=OSError("connection failed"))
 
         [result] = _prune(run, config=config)
 
-        assert result.skip_reason is SnapshotSkipReason.NO_MAX_SNAPSHOTS
+        assert result.skip_reason is SnapshotSkipReason.NO_RETENTION
         assert result.error == SnapshotResultError(
             kind=SnapshotErrorKind.OPERATION_FAILED,
             operation=SnapshotOp.LIST,
@@ -323,7 +326,11 @@ class TestPrune:
         assert has_errors([result])
 
     def test_only_selected_syncs(self) -> None:
-        config = nas_config(snapshots="btrfs", max_snapshots=2, syncs=("a", "b"))
+        config = nas_config(
+            snapshots="btrfs",
+            retention_rules=RetentionConfig(last=2),
+            syncs=("a", "b"),
+        )
         run = FakeCommandRunner()
 
         results = _prune(run, config=config, only_syncs=[SyncSlug("b")])
@@ -341,7 +348,7 @@ class TestShow:
         assert [s.name for s in result.snapshots] == [OLD, NEW]
         assert result.latest is not None
         assert result.latest.name == NEW
-        assert result.max_snapshots == 2
+        assert result.retention_rules == RetentionConfig(last=2)
         assert (result.skip_reason, result.error) == (None, None)
 
     def test_sync_without_snapshots_is_skipped(self) -> None:
@@ -421,7 +428,7 @@ class TestOutcome:
                 snapshot_mode="btrfs",
                 snapshots=(),
                 latest=None,
-                max_snapshots=None,
+                retention_rules=None,
             ),
         ]
         assert not has_errors(results)

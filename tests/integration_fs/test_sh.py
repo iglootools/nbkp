@@ -18,6 +18,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncOptions,
     RsyncSyncConfig,
     SnapshotsConfig,
@@ -66,7 +67,7 @@ def _build_chain_config(
     tmp_path: Path,
     *,
     step_1_options: RsyncOptions | None = None,
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
 ) -> Config:
     """
     Build a local-only 2-hop chain: src -> stage (hard-link) -> dst.
@@ -74,7 +75,7 @@ def _build_chain_config(
     Mirrors the structure of the Docker chain test but
     restricted to local volumes (no SSH/remote).
     """
-    hl = SnapshotsConfig(engine="hard-link", max_snapshots=max_snapshots)
+    hl = SnapshotsConfig(engine="hard-link", retention_rules=retention_rules)
 
     volumes: dict[str, LocalVolume | RemoteVolume] = {
         "src": LocalVolume(slug="src", path=str(tmp_path / _SRC_DIR)),
@@ -112,12 +113,12 @@ def _seeded_chain(
     tmp_path: Path,
     *,
     step_1_options: RsyncOptions | None = None,
-    max_snapshots: int | None = None,
+    retention_rules: RetentionConfig | None = None,
 ) -> Config:
     config = _build_chain_config(
         tmp_path,
         step_1_options=step_1_options,
-        max_snapshots=max_snapshots,
+        retention_rules=retention_rules,
     )
     create_seed_sentinels(config)
     seed_volume(config.volumes[VolumeSlug("src")])
@@ -475,7 +476,7 @@ class TestGeneratedScriptExecution:
         Sync functions are invoked from a `||`-free context in a `set -e`
         subshell; in a `||` context bash would disable errexit and carry on.
         """
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
         failing_ln = bin_dir / "ln"
@@ -621,7 +622,7 @@ class TestGeneratedScriptExecution:
 
     def test_prune_failure_is_a_warning(self, tmp_path: Path) -> None:
         """As in `nbkp run`: the new snapshot stands when pruning fails."""
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         name = "2020-01-01T00-00-00.000Z"
         old = _stage(tmp_path) / SNAPSHOTS_DIR / name
         old.mkdir(parents=True)
@@ -664,7 +665,7 @@ class TestGeneratedScriptExecution:
         tmp_path: Path,
     ) -> None:
         """As in `nbkp run`: `rsync -a` keeps read-only modes, which prune overrides."""
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         old = _stage(tmp_path) / SNAPSHOTS_DIR / "2020-01-01T00-00-00.000Z"
         (old / "ro" / "unlistable").mkdir(parents=True)
         (old / "ro" / "f").write_text("x")
@@ -688,7 +689,7 @@ class TestGeneratedScriptExecution:
         the prune step. Without the guard, the new snapshot (sorting before
         the future-dated one) would be pruned from under latest.
         """
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         future = _stage(tmp_path) / SNAPSHOTS_DIR / "2099-01-01T00-00-00.000Z"
         bin_dir = tmp_path / "bin"
         bin_dir.mkdir()
@@ -779,7 +780,7 @@ class TestGeneratedScriptExecution:
         A snapshot sorting after the new one (future-dated) must be the one
         pruned, as `plan_prune` does, not silently kept.
         """
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         future = "2099-01-01T00-00-00.000Z"
         (_stage(tmp_path) / SNAPSHOTS_DIR / future).mkdir()
 
@@ -802,7 +803,7 @@ class TestGeneratedScriptExecution:
         The fake rsync leaves the future-dated leftover after orphan cleanup.
         Counted, it would make the previous complete snapshot the excess.
         """
-        config = _seeded_chain(tmp_path, max_snapshots=2)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=2))
         snapshots = _stage(tmp_path) / SNAPSHOTS_DIR
         previous, leftover = "2020-01-01T00-00-00.000Z", "2099-01-01T00-00-00.000Z"
         (snapshots / previous).mkdir()
@@ -822,7 +823,7 @@ class TestGeneratedScriptExecution:
 
     def test_ignores_lookalike_snapshot_names(self, tmp_path: Path) -> None:
         """Only the exact names nbkp writes are pruned or removed as orphans."""
-        config = _seeded_chain(tmp_path, max_snapshots=1)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=1))
         snapshots = _stage(tmp_path) / SNAPSHOTS_DIR
         previous = "2020-01-01T00-00-00.000Z"
         (snapshots / previous).mkdir()
@@ -871,7 +872,7 @@ class TestGeneratedScriptExecution:
         self,
         tmp_path: Path,
     ) -> None:
-        config = _seeded_chain(tmp_path, max_snapshots=2)
+        config = _seeded_chain(tmp_path, retention_rules=RetentionConfig(last=2))
         older, newer = self._mixed_name_forms(tmp_path)
 
         result = _run_script(config, tmp_path)

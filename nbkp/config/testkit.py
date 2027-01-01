@@ -11,6 +11,7 @@ from nbkp.config import (
     Config,
     LocalVolume,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -115,7 +116,10 @@ def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
             slug="usb-photos",
             volume="usb-drive",
             subdir="photos",
-            snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
+            snapshots=SnapshotsConfig(
+                engine="btrfs",
+                retention_rules=RetentionConfig(last=10),
+            ),
         ),
         SyncEndpointSlug("laptop-docs"): SyncEndpoint(
             slug="laptop-docs",
@@ -126,7 +130,10 @@ def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
             slug="nas-docs",
             volume="nas-backup",
             subdir="docs",
-            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=10),
+            snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=10),
+            ),
         ),
         SyncEndpointSlug("laptop-music"): SyncEndpoint(
             slug="laptop-music",
@@ -137,7 +144,10 @@ def base_sync_endpoints() -> dict[SyncEndpointSlug, SyncEndpoint]:
             slug="usb-music",
             volume="usb-drive",
             subdir="music",
-            snapshots=SnapshotsConfig(engine="hard-link", max_snapshots=5),
+            snapshots=SnapshotsConfig(
+                engine="hard-link",
+                retention_rules=RetentionConfig(last=5),
+            ),
         ),
         SyncEndpointSlug("laptop-root"): SyncEndpoint(
             slug="laptop-root",

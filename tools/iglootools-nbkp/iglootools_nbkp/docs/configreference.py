@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from iglootools_nbkp.docs.modeltable import generate_table
 from iglootools_nbkp.docs.validationrules import generate_rules
 from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
+from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
@@ -198,6 +199,21 @@ syncs:
     destination: drive-files-history
 ```"""
 
+_RETENTION_NOTES = """\
+The `retention-rules` of `in-place-snapshots` is the same. What it does not keep is
+deleted [after each run](internals.md#snapshot-lifecycle), except the latest snapshot:
+
+```yaml
+sync-endpoints:
+  photos:
+    volume: nas
+    subdir: photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 10
+```"""
+
 _IN_PLACE_SNAPSHOTS_NOTES = """\
 nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs
 that read a folder then read its last snapshot. Look up what each engine needs in
@@ -211,7 +227,8 @@ volumes:
     path: /Volumes/photos
     in-place-snapshots:
       engine: reflink
-      max-snapshots: 10
+      retention-rules:
+        last: 10
 ```
 
 - **It applies to every sync endpoint of the volume that has no `snapshots`,** whether a
@@ -765,6 +782,12 @@ def _sync_endpoints_section() -> str:
             "`sync-endpoints.<slug>.snapshots`",
             SnapshotsConfig,
             _SNAPSHOT_NOTES.replace("{staging}", _staging_engines()),
+        ),
+        "---",
+        _table_section(
+            "`sync-endpoints.<slug>.snapshots.retention-rules`",
+            RetentionConfig,
+            _RETENTION_NOTES,
         ),
         "---",
         _table_section(

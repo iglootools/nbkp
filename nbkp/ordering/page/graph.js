@@ -91,7 +91,7 @@ function buildModel() {
   const snapshots = new Map();
   for (const node of data.nodes)
     if (node.snapshot_mode !== "none")
-      snapshots.set(node.slug, { engine: node.snapshot_mode, max: node.max_snapshots });
+      snapshots.set(node.slug, { engine: node.snapshot_mode, retention_rules: node.retention_rules });
   // A sync that copies a folder further reads its latest snapshot, which nbkp has as an
   // endpoint of its own. Here, both are the folder.
   const folderOf = new Map();
@@ -420,7 +420,7 @@ function drawRow(place, i) {
         { class: "badge", transform: `translate(${CARD_WIDTH - 98},13)` },
         svg("path", { d: snapshotIcon(kept), class: "icon" }),
         svg("text", { x: 10, y: 4 }, kept.engine),
-        svg("text", { x: 86, y: 4, "text-anchor": "end" }, String(kept.max ?? "∞")),
+        svg("text", { x: 86, y: 4, "text-anchor": "end" }, String(kept.retention_rules?.last ?? "∞")),
       ),
     );
   drawn.set(place, row);
@@ -537,7 +537,7 @@ function refresh(hovered = null) {
 const describe = (place) => `${place.card.title} · ${place.label}`;
 
 function describeSnapshots(kept) {
-  const count = kept.max ? `the last ${kept.max}` : "all";
+  const count = kept.retention_rules ? `the last ${kept.retention_rules.last}` : "all";
   const how = kept.inPlace ? "taken in place" : "made by its sync";
   return `Keeps ${count} ${kept.engine} snapshots, ${how}`;
 }

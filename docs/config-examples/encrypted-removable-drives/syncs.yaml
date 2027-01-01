@@ -8,7 +8,8 @@ sync-endpoints:
     subdir: photos
     snapshots:
       engine: hard-link
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   iomega-photos:
     volume: iomega1tb

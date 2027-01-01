@@ -4,7 +4,7 @@ import enum
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_serializer
 
-from nbkp.config import SyncSlug
+from nbkp.config import RetentionConfig, SyncSlug
 from nbkp.fsprotocol import Snapshot
 from nbkp.preflight import SyncErrorKind
 from nbkp.snapshotengine.errors import SnapshotOp, SnapshotOperationError
@@ -18,7 +18,7 @@ class SnapshotSkipReason(enum.StrEnum):
     """
 
     NO_SNAPSHOTS = enum.auto()
-    NO_MAX_SNAPSHOTS = enum.auto()
+    NO_RETENTION = enum.auto()
     INACTIVE = enum.auto()
 
 
@@ -94,7 +94,7 @@ class PruneResult(BaseModel):
 
 
 class ShowResult(BaseModel):
-    """One sync's snapshots, its ``latest`` snapshot and its retention limit."""
+    """One sync's snapshots, its ``latest`` snapshot and which it keeps."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -104,7 +104,7 @@ class ShowResult(BaseModel):
     """Whether they are of a source, on its own drive, and so no backup."""
     snapshots: tuple[Snapshot, ...]
     latest: Snapshot | None
-    max_snapshots: int | None
+    retention_rules: RetentionConfig | None
     skip_reason: SnapshotSkipReason | None = None
     error: SnapshotResultError | None = None
 

@@ -19,6 +19,7 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -155,7 +156,10 @@ def _chain_config() -> Config:
                 slug="server-docs",
                 volume="server",
                 subdir="docs",
-                snapshots=SnapshotsConfig(engine="btrfs", max_snapshots=10),
+                snapshots=SnapshotsConfig(
+                    engine="btrfs",
+                    retention_rules=RetentionConfig(last=10),
+                ),
             ),
             "usb-docs": SyncEndpoint(
                 slug="usb-docs",
@@ -163,7 +167,7 @@ def _chain_config() -> Config:
                 subdir="docs",
                 snapshots=SnapshotsConfig(
                     engine="hard-link",
-                    max_snapshots=5,
+                    retention_rules=RetentionConfig(last=5),
                 ),
             ),
             "offsite-docs": SyncEndpoint(
@@ -322,8 +326,8 @@ class TestFormatRichTreeGraph:
         console = Console(file=buf, highlight=False, markup=False)
         console.print(format_rich_tree_graph(cfg))
         output = buf.getvalue()
-        assert "btrfs, max: 10" in output
-        assert "hard-link, max: 5" in output
+        assert "btrfs, keep 10 last" in output
+        assert "hard-link, keep 5 last" in output
 
     def test_shows_disabled_sync(self) -> None:
         cfg = _chain_config()
@@ -373,7 +377,7 @@ class TestBuildGraphJson:
         assert server["volume"] == "server"
         assert server["subdir"] == "docs"
         assert server["snapshot_mode"] == "btrfs"
-        assert server["max_snapshots"] == 10
+        assert server["retention_rules"] == {"last": 10}
 
     def test_edge_fields(self) -> None:
         cfg = _chain_config()

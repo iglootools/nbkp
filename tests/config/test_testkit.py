@@ -15,6 +15,7 @@ from nbkp.config import (
     Config,
     CredentialProvider,
     LocalVolume,
+    RetentionConfig,
     RsyncOptions,
     SshEndpoint,
     UdisksMountConfig,
@@ -41,7 +42,7 @@ def _chain_config() -> Config:
         proxied,
         luks_uuid="0f0e0d0c-0b0a-0908-0706-050403020100",
         rsync_options=RsyncOptions(compress=True, extra_options=["--bwlimit=1000"]),
-        max_snapshots=3,
+        retention_rules=RetentionConfig(last=3),
         credential_provider=CredentialProvider.ENV,
     )
 
@@ -81,7 +82,7 @@ def _command_credentials_config() -> Config:
         _command_credentials_config,
         lambda: build_local_chain_config(
             Path("/seed"),
-            max_snapshots=2,
+            retention_rules=RetentionConfig(last=2),
             snapshot_source=True,
         ),
     ],

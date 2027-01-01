@@ -24,13 +24,15 @@ sync-endpoints:
     subdir: backups/docs
     snapshots:
       engine: hard-link
-      max-snapshots: 10
+      retention-rules:
+        last: 10
   rocketnano1tb-backups-home-config:
     volume: rocketnano1tb
     subdir: backups/home-config
     snapshots:
       engine: hard-link
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # rocketnano2tb: original data
   rocketnano2tb-photos:
@@ -43,13 +45,15 @@ sync-endpoints:
     subdir: backups/docs
     snapshots:
       engine: hard-link
-      max-snapshots: 10
+      retention-rules:
+        last: 10
   rocketnano2tb-backups-home-config:
     volume: rocketnano2tb
     subdir: backups/home-config
     snapshots:
       engine: hard-link
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # seagate1tb: backups
   seagate1tb-backups-applications:
@@ -57,28 +61,32 @@ sync-endpoints:
     subdir: backups/applications
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate1tb-backups-audio:
     volume: seagate1tb
     subdir: backups/audio
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate1tb-backups-docs:
     volume: seagate1tb
     subdir: backups/docs
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate1tb-backups-education:
     volume: seagate1tb
     subdir: backups/education
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # seagate2tb: backups
   seagate2tb-backups-docs:
@@ -86,14 +94,16 @@ sync-endpoints:
     subdir: backups/docs
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate2tb-backups-photos:
     volume: seagate2tb
     subdir: backups/photos
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # iomega1tb: backups
   iomega1tb-backups-docs:
@@ -101,14 +111,16 @@ sync-endpoints:
     subdir: backups/docs
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   iomega1tb-backups-photos:
     volume: iomega1tb
     subdir: backups/photos
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # seagate8tb: backups
   seagate8tb-backups-applications:
@@ -116,42 +128,48 @@ sync-endpoints:
     subdir: backups/applications
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate8tb-backups-audio:
     volume: seagate8tb
     subdir: backups/audio
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate8tb-backups-docs:
     volume: seagate8tb
     subdir: backups/docs
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate8tb-backups-education:
     volume: seagate8tb
     subdir: backups/education
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate8tb-backups-home:
     volume: seagate8tb
     subdir: backups/home
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   seagate8tb-backups-photos:
     volume: seagate8tb
     subdir: backups/photos
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   # wd6tb: backups
   wd6tb-backups-applications:
@@ -159,42 +177,48 @@ sync-endpoints:
     subdir: backups/applications
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   wd6tb-backups-audio:
     volume: wd6tb
     subdir: backups/audio
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   wd6tb-backups-docs:
     volume: wd6tb
     subdir: backups/docs
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   wd6tb-backups-education:
     volume: wd6tb
     subdir: backups/education
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   wd6tb-backups-home:
     volume: wd6tb
     subdir: backups/home
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
   wd6tb-backups-photos:
     volume: wd6tb
     subdir: backups/photos
     snapshots:
       engine: btrfs
-      max-snapshots: 30
+      retention-rules:
+        last: 30
 
 syncs:
   # laptop-docs
