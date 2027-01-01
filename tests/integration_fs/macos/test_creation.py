@@ -344,3 +344,48 @@ def test_refuses_a_disk_that_is_no_drive(
     assert said in output
     commands = log.read_text().splitlines()
     assert all(c.startswith(("list external", "info ")) for c in commands), commands
+
+
+# It leaves half an image when it fails, and refuses one that is there.
+_FAILING_DISKUTIL = """\
+#!/bin/sh
+for image in "$@"; do :; done
+[ ! -e "$image" ] || { echo "$image is there" >&2; exit 1; }
+[ "$(cat)" = "$NBKP_TEST_PASSPHRASE" ] || { echo "not the passphrase" >&2; exit 1; }
+echo half >"$image"
+echo "$*" >>"$NBKP_TEST_LOG"
+[ "$(wc -l <"$NBKP_TEST_LOG")" -le "$NBKP_TEST_FAILURES" ] || exit 0
+echo "Newly created/modified partition disk not found : disk23" >&2
+exit 1
+"""
+
+
+@pytest.mark.parametrize("encrypted", [False, True])
+@pytest.mark.parametrize(("failures", "succeeds"), [(2, True), (3, False)])
+def test_creates_an_image_again_when_diskutil_fails(
+    tmp_path: Path,
+    name: str,
+    failures: int,
+    *,
+    succeeds: bool,
+    encrypted: bool,
+) -> None:
+    image = tmp_path / "a.dmg"
+    script = creation_script({name: new_image(image, "40MiB", encrypted=encrypted)})
+    diskutil, log = tmp_path / "diskutil", tmp_path / "log"
+    diskutil.write_text(_FAILING_DISKUTIL)
+    diskutil.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:/usr/bin:/bin:/usr/sbin:/sbin",
+        "NBKP_TEST_LOG": str(log),
+        "NBKP_TEST_FAILURES": str(failures),
+        "NBKP_TEST_PASSPHRASE": PASSPHRASE if encrypted else "",
+    }
+
+    code, said = run_creation(script, *(typed() if encrypted else ()), env=env)
+
+    assert (code == 0) is succeeds, said
+    assert image.exists() is succeeds
+    assert ("partition disk not found" in said) is not succeeds
+    assert len(log.read_text().splitlines()) == 3
+    assert not Path(new_path_of(str(image))).exists()
