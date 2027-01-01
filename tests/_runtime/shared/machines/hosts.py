@@ -8,10 +8,10 @@ from pathlib import Path
 
 from nbkp.config import SshEndpoint
 from nbkp.remote.testkit.docker import create_test_ssh_endpoint, wait_for_ssh
-from tests._runtimes import KeyPair
-from tests._runtimes.shared.machines.beside_volumes import run_pytest_on
-from tests._runtimes.shared.machines.provisioning import provisioning_fingerprint
-from tests._runtimes.shared.machines.state import MachineState, provisioned_machines
+from tests._runtime import KeyPair
+from tests._runtime.shared.machines.beside_volumes import run_pytest_on
+from tests._runtime.shared.machines.provisioning import provisioning_fingerprint
+from tests._runtime.shared.machines.state import MachineState, provisioned_machines
 
 
 class MachineNotStartedError(RuntimeError):

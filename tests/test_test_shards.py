@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests._runtimes.shards import (
+from tests._runtime.shards import (
     InvalidShardError,
     Shard,
     parse_shard,

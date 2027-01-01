@@ -9,12 +9,12 @@ no ZFS, and the Windows drives it sees under /mnt.
 import subprocess
 from pathlib import Path
 
-from tests._runtimes import Capability, Runtime, SuiteDemand
-from tests._runtimes.shared.machines.hosts import (
+from tests._runtime import Capability, Runtime, SuiteDemand
+from tests._runtime.shared.machines.hosts import (
     count_ready_machines,
     open_machine_hosts,
 )
-from tests._runtimes.shared.machines.this_machine import set_up_this_machine
+from tests._runtime.shared.machines.this_machine import set_up_this_machine
 
 WITHOUT_PERMISSIONS = Path("/mnt/nbkp-without-permissions")
 """Where C: is mounted without the ``metadata`` option, which keeps permissions."""

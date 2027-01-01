@@ -2,7 +2,7 @@
 Fixtures the integration and end-to-end tests share, whatever runtime they run on.
 
 `--test-runtime` selects who provides the storage host and the bastion; see
-tests/_runtimes/.
+tests/_runtime/.
 """
 
 import shlex
@@ -43,22 +43,22 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     ssh_run,
 )
-from tests._runtimes import KeyPair, StorageHosts, add_runtime_option, selected_runtime
-from tests._runtimes.capabilities import (
+from tests._runtime import KeyPair, StorageHosts, add_runtime_option, selected_runtime
+from tests._runtime.capabilities import (
     LOCAL_VOLUMES,
     add_beside_volumes_option,
     missing,
     needs_of,
     select_tests,
 )
-from tests._runtimes.not_run import LACKING, count_lacking, format_not_run
-from tests._runtimes.scope import (
+from tests._runtime.not_run import LACKING, count_lacking, format_not_run
+from tests._runtime.scope import (
     add_scope_options,
     left_to_other_runtime,
     left_to_weekly,
 )
-from tests._runtimes.selected import runtime_of
-from tests._runtimes.shards import (
+from tests._runtime.selected import runtime_of
+from tests._runtime.shards import (
     InvalidShardError,
     add_shard_option,
     parse_shard,

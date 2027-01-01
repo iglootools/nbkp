@@ -21,7 +21,7 @@ from nbkp.preflight.testkit import check_sync
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._whole_runs import WholeRun, run_nbkp, run_script
 from tests._zfs_helpers import ZfsDestination, ZfsPool

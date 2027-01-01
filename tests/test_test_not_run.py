@@ -2,8 +2,8 @@
 
 from collections import Counter
 
-from tests._runtimes import Capability, RuntimeKind
-from tests._runtimes.not_run import (
+from tests._runtime import Capability, RuntimeKind
+from tests._runtime.not_run import (
     LACKING,
     count_lacking,
     format_not_run,

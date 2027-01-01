@@ -41,7 +41,7 @@ from nbkp.mountengine.udisks.commands import (
 from nbkp.mountengine.udisks.device import LogicalVolumeDevice
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._storage_fixtures.by_hand import unlock_image
 from tests._storage_fixtures.drives import assert_all_match

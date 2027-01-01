@@ -12,8 +12,8 @@ from iglootools.api import disk_usage
 
 from iglootools_nbkp.computer.found import Found, FoundKind, KeepReason
 from nbkp.remote.testkit.lima import UBUNTU
-from tests._runtimes.machine.vms import VM_PREFIX
-from tests._runtimes.shared.machines.state import STATES_DIR
+from tests._runtime.machine.vms import VM_PREFIX
+from tests._runtime.shared.machines.state import STATES_DIR
 
 type RunFn = Callable[[Sequence[str]], str]
 """Runs a command and returns its output, raising CalledProcessError if it fails."""

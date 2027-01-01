@@ -31,7 +31,7 @@ from nbkp.mountengine.results import (
 from nbkp.mountengine.udisks.detection import find_left_over
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import attach_disk, run_as_root
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._storage_fixtures.pulled_drive import PULLED_DRIVE, pull_out
 

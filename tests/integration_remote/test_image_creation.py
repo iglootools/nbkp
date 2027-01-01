@@ -18,7 +18,7 @@ from nbkp.disks.session import managed_mount
 from nbkp.mountengine.udisks.drive_create import NEW_IMAGE_SUFFIX
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_run
 from tests._storage_fixtures.drives import assert_all_match
 from tests._storage_fixtures.layouts import (

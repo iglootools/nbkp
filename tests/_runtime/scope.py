@@ -7,8 +7,8 @@ Which ones, and when to run them on a pull request too: docs/guidelines/testing.
 
 import pytest
 
-from tests._runtimes import Capability, RuntimeKind
-from tests._runtimes.capabilities import (
+from tests._runtime import Capability, RuntimeKind
+from tests._runtime.capabilities import (
     LOCAL_VOLUME_RUNNER,
     LOCAL_VOLUMES,
     PROVIDES,

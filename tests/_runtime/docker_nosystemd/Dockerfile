@@ -52,10 +52,10 @@ RUN useradd -m -s /bin/bash testuser && \
 
 RUN mkdir -p /run/sshd
 
-COPY tests/_runtimes/docker_nosystemd/entrypoint.sh /entrypoint.sh
-COPY tests/_runtimes/docker_nosystemd/setup-luks.sh /setup-luks.sh
-COPY tests/_runtimes/docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
-COPY tests/_runtimes/shared/breakable-volume.sh /breakable-volume.sh
+COPY tests/_runtime/docker_nosystemd/entrypoint.sh /entrypoint.sh
+COPY tests/_runtime/docker_nosystemd/setup-luks.sh /setup-luks.sh
+COPY tests/_runtime/docker_nosystemd/wait-for-udisks.sh /wait-for-udisks.sh
+COPY tests/_runtime/shared/breakable-volume.sh /breakable-volume.sh
 COPY nbkp/remote/testkit/dockerbuild/own-device.sh /own-device.sh
 COPY nbkp/remote/testkit/dockerbuild/throwaway-disk.sh /throwaway-disk.sh
 COPY nbkp/remote/testkit/dockerbuild/56-own-devices.rules /etc/udev/rules.d/

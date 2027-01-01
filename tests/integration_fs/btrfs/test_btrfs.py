@@ -26,7 +26,7 @@ from tests._btrfs_helpers import (
     run_test_lists_sorted_oldest_first,
     run_test_prunes_oldest_beyond_limit,
 )
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests.fixtures.config import rsync_sync
 from tests.integration_fs.btrfs.volume import open_btrfs_directory
 

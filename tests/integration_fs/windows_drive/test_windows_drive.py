@@ -11,7 +11,7 @@ import pytest
 from nbkp.config import Config, RsyncOptions, RsyncSyncConfig, SyncSlug
 from nbkp.fsprotocol import SNAPSHOTS_DIR
 from nbkp.preflight import DestinationEndpointWarningKind, check_all_syncs
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._whole_runs import WholeRun
 from tests.integration_fs._local_backups import (
     T0,

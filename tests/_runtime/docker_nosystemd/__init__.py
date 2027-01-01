@@ -45,10 +45,10 @@ from nbkp.remote.testkit.docker import (
     ssh_exec,
     wait_for_ssh,
 )
-from tests._runtimes import Capability, KeyPair, Runtime
-from tests._runtimes.shared.docker_images import provide_image_once
-from tests._runtimes.shared.docker_workers import provide_docker_workers
-from tests._runtimes.shared.local_volumes_container import run_pytest_in_container
+from tests._runtime import Capability, KeyPair, Runtime
+from tests._runtime.shared.docker_images import provide_image_once
+from tests._runtime.shared.docker_workers import provide_docker_workers
+from tests._runtime.shared.local_volumes_container import run_pytest_in_container
 
 _DOCKERFILE = Path(__file__).resolve().parent / "Dockerfile"
 _IMAGE_TAG = "nbkp-test-nosystemd:latest"

@@ -17,7 +17,7 @@ import pytest
 from nbkp.config import Config, LocalVolume
 from nbkp.fsprotocol import LATEST_LINK, REFLINK_FILESYSTEMS, SNAPSHOTS_DIR, STAGING_DIR
 from nbkp.preflight.snapshot_checks import probe_filesystem_type
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._whole_runs import WholeRun, run_nbkp
 from tests.integration_fs._local_backups import (
     T0,

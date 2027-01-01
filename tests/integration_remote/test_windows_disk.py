@@ -31,9 +31,9 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import RunOptions, SyncOutcome
-from tests._runtimes import Capability
-from tests._runtimes.wsl2 import WITHOUT_PERMISSIONS
-from tests._runtimes.wsl2.disk import WindowsDisk, open_windows_disk
+from tests._runtime import Capability
+from tests._runtime.wsl2 import WITHOUT_PERMISSIONS
+from tests._runtime.wsl2.disk import WindowsDisk, open_windows_disk
 from tests._storage_fixtures import LUKS_PASSPHRASE
 
 pytestmark = pytest.mark.needs(Capability.WINDOWS_DISK)

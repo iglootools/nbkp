@@ -22,7 +22,7 @@ from nbkp.disks.output import mount_failure_detail
 from nbkp.disks.session import managed_mount
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import run_as_root, throwaway_disk
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._storage_fixtures.drives import assert_all_match
 from tests._storage_fixtures.layouts import (

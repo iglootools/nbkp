@@ -5,7 +5,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path
 
-from tests._runtimes.wsl2 import WITHOUT_PERMISSIONS
+from tests._runtime.wsl2 import WITHOUT_PERMISSIONS
 
 _WRITABLE_BY_ALL = "Users/Public"
 

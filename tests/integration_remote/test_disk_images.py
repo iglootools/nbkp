@@ -38,7 +38,7 @@ from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.throwaway import attach_disk, detach_disk
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import (
     LUKS_PASSPHRASE,
     resolved_endpoints_for,

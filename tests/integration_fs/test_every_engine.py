@@ -10,7 +10,7 @@ from typing import assert_never
 import pytest
 
 from nbkp.config.protocol import SnapshotEngine
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._whole_runs import ENGINES, WholeRun
 from tests._zfs_helpers import open_destination
 from tests.integration_fs._local_backups import (

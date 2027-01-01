@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-from tests._runtimes import KeyPair
+from tests._runtime import KeyPair
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 STATES_DIR = Path(".cache/test-machine")

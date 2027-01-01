@@ -10,8 +10,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from nbkp.remote.testkit.lima import as_root_on, delete_vm, ssh_port_of, start_vm
-from tests._runtimes.shared.machines.provisioning import provision
-from tests._runtimes.shared.machines.state import MachineState, forget_machines
+from tests._runtime.shared.machines.provisioning import provision
+from tests._runtime.shared.machines.state import MachineState, forget_machines
 
 VM_PREFIX = "nbkp-test-machine-"
 """What the name of every VM starts with, before its number."""

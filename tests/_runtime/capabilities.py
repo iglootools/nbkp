@@ -10,8 +10,8 @@ from collections.abc import Mapping
 
 import pytest
 
-from tests._runtimes import Capability, RuntimeKind
-from tests._runtimes.selected import runtime_of
+from tests._runtime import Capability, RuntimeKind
+from tests._runtime.selected import runtime_of
 
 LOCAL_VOLUMES = frozenset(
     {

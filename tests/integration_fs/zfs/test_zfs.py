@@ -18,7 +18,7 @@ from nbkp.preflight import DestinationEndpointErrorKind
 from nbkp.preflight.testkit import check_sync
 from nbkp.sh import ScriptOptions, generate_script
 from nbkp.sync import RunOptions, SyncOutcome, SyncResult, SyncWarningKind
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._whole_runs import run_nbkp
 from tests._zfs_helpers import ZfsDestination, ZfsPool
 from tests.integration_fs._local_backups import T0, local_config

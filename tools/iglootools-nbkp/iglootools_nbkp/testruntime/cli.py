@@ -6,7 +6,7 @@ from typing import Annotated
 import typer
 from iglootools.api import warn
 
-from tests._runtimes import machine
+from tests._runtime import machine
 
 app = typer.Typer(help="Manage the test runtimes.", no_args_is_help=True)
 

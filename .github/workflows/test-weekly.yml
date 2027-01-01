@@ -69,7 +69,7 @@ jobs:
         if: startsWith(env.TEST_RUNTIME, 'docker')
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker_nosystemd/**', 'tests/_runtimes/shared/**') }}
+          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtime/docker_nosystemd/**', 'tests/_runtime/shared/**') }}
       - run: mise deps install
       - run: uv run --no-sync iglootools repo checks test "$SUITE" --test-runtime "$TEST_RUNTIME"
       - run: uv cache prune --ci

@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 from iglootools.api import Suite, render_table
 
-from tests._runtimes import Capability, RuntimeKind
-from tests._runtimes.capabilities import missing, needs_of
+from tests._runtime import Capability, RuntimeKind
+from tests._runtime.capabilities import missing, needs_of
 
 type Needs = frozenset[Capability]
 
