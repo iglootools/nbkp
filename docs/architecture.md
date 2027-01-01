@@ -61,6 +61,8 @@ to each for the hard parts:
   [Forge Syncs](./internals.md#forge-syncs).
 - **rclone** — copies to and from cloud storage:
   [rclone syncs](./internals.md#rclone-syncs).
+- **restic** — backs up to an encrypted, deduplicated repository:
+  [restic syncs](./internals.md#restic-syncs).
 - **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —
   each database's own, so a dump is restored without nbkp:
   [Database syncs](./internals.md#database-syncs).
@@ -599,6 +601,9 @@ Domain cores:
   - `rclone/` copies to or from cloud storage (`engine.py`), also with scripts:
     one for the copy (`transfer.sh`), and one that asks whether the service can
     be used (`check.sh`). `mega.py` asks whether MEGA can be reached.
+  - `restic/` backs up to an encrypted repository (`engine.py`), also with
+    scripts: one backs up, then deletes old snapshots (`backup.sh`), and one
+    asks whether the repository opens (`check.sh`).
   - `database/` dumps databases with their own tools (`engine.py`), with a
     script for the dumps (`dump.sh`), and one that asks whether the server lets
     nbkp in (`check.sh`).

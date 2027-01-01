@@ -39,6 +39,7 @@ _PACKAGES: Mapping[str, _Package] = {
     "pg_isready": _POSTGRESQL,
     "psql": _POSTGRESQL,
     "rclone": _Package("rclone", "rclone"),
+    "restic": _Package("restic", "restic"),
     "rsync": _Package("rsync", "rsync"),
     "sqlite3": _Package("sqlite3", "sqlite"),
     "ssh": _Package("openssh-client", "openssh-clients"),

@@ -39,10 +39,10 @@ Which features are proven and which are experimental is in
 
 ## What nbkp Adds to Your Tools
 
-nbkp coordinates backup tools. It does not replace them. rsync, rclone, git, the
-dump tools of your databases, your filesystem and your keyring each do their own
-job. nbkp decides whether each copy can run now, in which order, and what
-happens when one fails.
+nbkp coordinates backup tools. It does not replace them. rsync, rclone, restic,
+git, the dump tools of your databases, your filesystem and your keyring each do
+their own job. nbkp decides whether each copy can run now, in which order, and
+what happens when one fails.
 
 You need only the tools of the syncs you write. A config with one rsync sync
 needs only rsync.
@@ -51,6 +51,7 @@ needs only rsync.
 |---|---|---|
 | Files | rsync copies what changed | It runs only when [both sides are proven to be there](#volume-safety), and keeps [snapshots](#snapshots) |
 | Cloud storage | rclone knows each provider | A cloud out of reach is skipped, not a failure. An unplugged drive never empties the copy in the cloud |
+| Encrypted history in the cloud | restic encrypts, stores each piece of data once, and deletes old snapshots | The repository is never filled from an absent or empty source, and a backup that misses files deletes no older one |
 | Repositories | git copies one repository | Every repository of an account, new ones included. The copy of one that was deleted is kept |
 | Databases | `pg_dump` and others write a dump | Every database of a server. A dump that fails leaves the last good one |
 | History | btrfs, ZFS and others share unchanged data | A snapshot after each successful sync, and the old ones pruned |
@@ -78,14 +79,14 @@ year or each group of people, as in the [MEGA tutorial](tutorial-mega.md):
 
 - **Your data stays in formats you can read without nbkp:** folders, git
   repositories, dumps, and whatever rclone writes. To restore, copy the files
-  back.
+  back. A restic repository is encrypted, and restic restores it.
 - **nbkp runs only when it is started, and starts no service.** A program that
   has to be running, such as MEGAcmd or a database, is yours to start, with
   systemd or launchd for instance.
 - **Accounts stay in the tool that uses them**, such as rclone's own
   configuration.
-- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS or rclone's `crypt`
-  do.
+- **nbkp encrypts nothing itself.** LUKS, VeraCrypt, macOS, restic or rclone's
+  `crypt` do.
 
 ## Nomadic Use
 
@@ -180,6 +181,19 @@ rsync only.
   - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of
     reach
   - Two exports cannot overlap, and an import that finds nothing deletes nothing
+- **restic syncs**: back up an endpoint to an encrypted
+  [restic](https://restic.net/) repository (`type: restic`), in a bucket, on a
+  server or on a drive
+  - restic encrypts everything before it leaves the host: the content of the
+    files, their names and the folders. The storage provider can read none of it
+    ([what it still sees](config-reference.md#what-the-storage-can-see))
+  - Every run adds a snapshot, and uploads only data the repository lacks, also
+    when a file was moved or renamed. `retention-rules` says which to keep
+  - It fits storage without snapshots of its own. An rclone sync keeps a single
+    version, which any provider's own tools can read
+  - A repository that is missing is never created by a run: its address may be
+    wrong
+  - With any storage restic supports, or a remote of rclone
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
   - Every database of a server, new ones included, or only those you list
@@ -535,10 +549,10 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
-- **Programs of command, git, forge, rclone and database syncs**: checks that
-  they are installed on the host, and that git, rclone and the dump tools are
-  recent enough. A missing or too old one, or a missing rsync, blocks only the
-  syncs that need it
+- **Programs of command, git, forge, rclone, restic and database syncs**: checks
+  that they are installed on the host, and that git, rclone, restic and the dump
+  tools are recent enough. A missing or too old one, or a missing rsync, blocks
+  only the syncs that need it
 - **Services that syncs depend on**: checks that a git server, a forge, cloud
   storage or a database server answers, or runs a command of yours for a command
   sync (`available-when`), and skips the sync when it does not. It asks again
@@ -657,6 +671,7 @@ backup.
 | `forge` syncs, from GitLab | `syncengine.forge.gitlab` | Experimental |
 | `forge` syncs, from Forgejo | `syncengine.forge.forgejo` | Experimental |
 | `rclone` syncs | `syncengine.rclone` | Experimental |
+| `restic` syncs | `syncengine.restic` | Experimental |
 | `database` syncs | `syncengine.database` | Experimental |
 | `command` syncs | `syncengine.command` | Experimental |
 | `btrfs` snapshots, on a remote Linux host | `snapshotengine.btrfs` | Production-ready |
@@ -728,6 +743,7 @@ is missing without having been rejected is in the README's
 | Support for [SnapRAID](https://www.snapraid.it/) | It protects drives that are always there, with files that rarely change: [details](#snapraid) |
 | Syncs between two remote servers | One machine holds the credentials and runs the checks: [Non-Goals](../README.md#non-goals) |
 | Bidirectional syncs | A backup is a one-way copy: [Known Limitations](../README.md#known-limitations) |
+| restic through [resticprofile](https://github.com/creativeprojects/resticprofile) or [autorestic](https://github.com/cupcakearmy/autorestic) | They configure and schedule restic, as nbkp does: [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it) |
 | Snapshots with bcachefs or LVM thin | Hard to install for one, hard to read for the other: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
 | Snapshots with NILFS2, or APFS's own | A normal user cannot take them, or not of one volume: [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out) |
 | Snapshots with the shadow copies of Windows (VSS) | Only an administrator of Windows can take them, and they cover a whole volume: [details](internals.md#shadow-copies-of-windows) |

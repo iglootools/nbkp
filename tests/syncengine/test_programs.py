@@ -13,6 +13,8 @@ from nbkp.config import (
     DatabaseSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
+    ResticService,
+    ResticSyncConfig,
     SyncConfig,
 )
 from nbkp.syncengine.engines import required_programs
@@ -20,20 +22,29 @@ from tests import every_host
 
 _ENGINES = Path(str(files(nbkp.syncengine)))
 
-_DATABASES = Config(
+_SERVICES = Config(
     services={
         kind: DatabaseService(slug=kind, type=kind)
         for kind in ("postgresql", "mysql", "mariadb")
+    }
+    | {
+        "restic": ResticService(
+            slug="restic",
+            type="restic",
+            repository="/r",
+            credential_id="p",
+        ),
     },
 )
 # What each package with scripts is for: every kind of sync that needs other programs.
 _SYNCS: dict[str, list[SyncConfig]] = {
     "git": [GitSyncConfig(slug="s", destination="d", repositories=["git@h:a"])],
     "rclone": [RcloneSyncConfig(slug="s", service="c", destination="d", path="p")],
+    "restic": [ResticSyncConfig(slug="s", service="restic", source="a")],
     "database": [
         *(
             DatabaseSyncConfig(slug="s", service=kind, destination="d")
-            for kind in _DATABASES.services
+            for kind in ("postgresql", "mysql", "mariadb")
         ),
         DatabaseSyncConfig(slug="s", source="a", destination="d", databases=["a.db"]),
     ],
@@ -111,7 +122,7 @@ def test_a_script_runs_no_program_that_preflight_does_not_look_for(
     looked_for = {
         program
         for sync in _SYNCS[script.parent.name]
-        for program in required_programs(sync, _DATABASES)
+        for program in required_programs(sync, _SERVICES)
     }
     programs = _programs_run_by(script.read_text(encoding="utf-8"))
     assert programs & looked_for

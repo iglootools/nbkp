@@ -47,6 +47,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [SSH keys](#ssh-keys)
   - [Git over HTTPS](#git-over-https)
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
+  - [Encrypted backups, with restic](#encrypted-backups-with-restic)
   - [Databases](#databases)
   - [Commands of your own](#commands-of-your-own)
 - [Use a service by hand](#use-a-service-by-hand)
@@ -808,6 +809,8 @@ Keyring. They are never in the config file, which only names them:
 | [GitHub](#github), [GitLab](#gitlab), [Forgejo](#forgejo) | A token that lists your repositories | `credential-id` of the service |
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
+| [A restic repository](#encrypted-backups-with-restic) | The password that encrypts it | `credential-id` of the service |
+| The storage of that repository | Its keys, such as those of a bucket | `credentials` of the service |
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
 | [A command](#commands-of-your-own) | Whatever the command needs | `credentials` of the sync |
 
@@ -1032,6 +1035,61 @@ The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 ([why](config-reference.md#servicesslug--rclone)).
 
+### Encrypted backups, with restic
+
+A restic repository is encrypted with a password that only you have. For one in
+a bucket of Backblaze B2, or of any storage with an S3 API:
+
+1. Create a private bucket, and a key that can read and write in it and in no
+   other. The name of a bucket is not encrypted.
+
+2. Choose a long password, and **keep a copy of it outside of this machine**,
+   such as in a password manager. Without it, nobody can read the backup.
+
+3. Store the three secrets for nbkp:
+
+   ```bash
+   keyring set nbkp docs-restic    # the password of the repository
+   keyring set nbkp b2-key-id
+   keyring set nbkp b2-key
+   ```
+
+4. Add the service and the sync:
+
+   ```yaml
+   services:
+     docs-cloud:
+       type: restic
+       repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs
+       credential-id: docs-restic
+       credentials:
+         AWS_ACCESS_KEY_ID: b2-key-id
+         AWS_SECRET_ACCESS_KEY: b2-key
+   syncs:
+     docs-to-cloud:
+       type: restic
+       source: docs
+       service: docs-cloud
+       retention-rules:
+         daily: 30
+         monthly: 12
+   ```
+
+5. Create the repository, once: `nbkp services exec docs-cloud -- restic init`.
+
+6. Run `nbkp preflight check`, which opens it.
+
+**With B2, use its S3 API as above**, as restic recommends, rather than an
+address that starts with `b2:`. What restic deletes there is only hidden: set
+the lifecycle rule of the bucket so that hidden files are deleted after some
+days, or they are kept, and paid for, forever. Those days are also how long you
+can undo what a stolen key deleted.
+
+**For a storage that restic does not know**, such as Infomaniak kDrive, set up a
+remote of rclone, and use `repository: rclone:my-drive:docs`. rclone's own
+configuration then has the account, and its password goes in `credentials`, as
+`RCLONE_CONFIG_PASS`.
+
 ### Databases
 
 Give nbkp a user of its own, which can read everything and change nothing.
@@ -1106,6 +1164,13 @@ rclone copy my-cloud:documents ~/restored --progress
 eval "$(nbkp services env --unset)"    # undo it, or close the terminal
 ```
 
+From a restic repository:
+
+```bash
+nbkp services exec docs-cloud -- restic snapshots
+nbkp services exec docs-cloud -- restic restore latest --tag nbkp:docs-to-cloud --target ~/restored
+```
+
 ⚠️ Only read from the service. What you delete there is deleted from the backup.
 
 To run one command and leave the terminal as it is:
@@ -1119,6 +1184,7 @@ What each kind of service sets:
 | Service | Variables | For |
 |---|---|---|
 | `rclone` | `RCLONE_CONFIG`, `RCLONE_PASSWORD_COMMAND` | `rclone` |
+| `restic` | `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, and those of `credentials` | `restic` |
 | `github` | `GH_HOST`, and `GH_TOKEN` or `GH_ENTERPRISE_TOKEN` | `gh` |
 | `gitlab` | `GITLAB_HOST`, `GITLAB_TOKEN` | `glab` |
 | `forgejo` | `GITEA_INSTANCE_URL`, `GITEA_TOKEN` | `tea`, the tool of Gitea, which ignores the first without a `credential-id` |
@@ -1135,9 +1201,10 @@ What each kind of service sets:
   variables, and does not bring back values of your own that they replaced.
 - **The syntax is that of your login shell.** In another one, add
   `--shell bash`, `zsh` or `fish`.
-- **A service that only a remote host uses is refused**, unless it is a forge:
-  the rclone configuration is on that host, and the address of a database may
-  mean another server here. Run the tool there, over SSH. An rclone service with
+- **A service that only a remote host uses is refused**, unless it is a forge,
+  or a restic repository that is neither a path nor `rclone:`: the rclone
+  configuration is on that host, and the address of a database may mean another
+  server here. Run the tool there, over SSH. An rclone service with
   `send-config-file` works here, as its configuration is on this machine.
 
 ## VeraCrypt volumes
@@ -1398,8 +1465,8 @@ What the steps do:
      [partitions inside an encrypted volume](#partitions-inside-an-encrypted-volume).
      For a btrfs volume without snapshots, install `udisks2-btrfs` yourself, as
      the config does not say what filesystem a volume has.
-   - The tools that the syncs of the host run: rsync, git, rclone, the clients
-     of the databases, or `btrfs-progs`.
+   - The tools that the syncs of the host run: rsync, git, rclone, restic, the
+     clients of the databases, or `btrfs-progs`.
    - nbkp names the programs it knows no package for, for you to install: ZFS,
      which each distribution installs in its own way, and those of
      [your own commands](#commands-of-your-own).

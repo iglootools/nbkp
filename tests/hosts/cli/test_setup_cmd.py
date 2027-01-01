@@ -120,7 +120,7 @@ class TestParts:
                         slug="c",
                         source="db",
                         command=["sqlite3"],
-                        requires=["restic"],
+                        requires=["borg"],
                     ),
                 },
             },
@@ -134,7 +134,7 @@ class TestParts:
         assert result.exit_code == 0, result.output
         assert "sudo apt install udisks2 polkitd sqlite3\n" in result.stdout
         assert "50-nbkp.rules" not in result.stdout
-        assert "nas has these, which nbkp knows no package for: restic" in result.stderr
+        assert "nas has these, which nbkp knows no package for: borg" in result.stderr
 
     def test_the_configuration_can_be_written_alone(self, tmp_path: Path) -> None:
         args = ("--host", "nas", "--no-install-apps")
@@ -171,7 +171,7 @@ class TestParts:
 
         assert result.exit_code == 0, result.output
         hosts = json.loads(result.stdout)["hosts"]
-        assert [h["unpackaged_programs"] for h in hosts] == [[], ["restic"]]
+        assert [h["unpackaged_programs"] for h in hosts] == [[], ["borg"]]
 
 
 def test_a_config_without_volumes_has_no_host(tmp_path: Path) -> None:

@@ -18,6 +18,8 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    ResticService,
+    ResticSyncConfig,
     Service,
     ServiceSlug,
     SshEndpoint,
@@ -57,6 +59,20 @@ _ID = CredentialId("my id")
             },
         ),
         (RcloneService(slug="s", type="rclone", remote="cloud"), {}),
+        (
+            ResticService(
+                slug="s",
+                type="restic",
+                repository="s3:https://s3.example.com/b",
+                credential_id=_ID,
+                credentials={"AWS_ACCESS_KEY_ID": CredentialId("key")},
+            ),
+            {
+                "RESTIC_REPOSITORY": "s3:https://s3.example.com/b",
+                "AWS_ACCESS_KEY_ID": Secret(CredentialId("key")),
+                "RESTIC_PASSWORD": Secret(_ID),
+            },
+        ),
         (
             GithubService(slug="s", type="github", credential_id=_ID),
             {"GH_HOST": "github.com", "GH_TOKEN": Secret(_ID)},
@@ -140,9 +156,9 @@ class TestPreviousVariables:
         assert without_previous(environ) == {"PGUSER": "me"}
 
     def test_a_shell_never_gets_what_is_no_name(self) -> None:
-        environ = {SERVICE_VARIABLES: "PGHOST,$(reboot),A;B,"}
+        environ = {SERVICE_VARIABLES: "PGHOST,$(reboot),A;B,,my_key"}
 
-        assert previous_variables(environ) == ("PGHOST",)
+        assert previous_variables(environ) == ("PGHOST", "my_key")
 
 
 _DATABASE = DatabaseService(slug="s", type="postgresql")
@@ -218,3 +234,35 @@ def test_a_forge_is_the_same_from_every_host() -> None:
     config = Config(services={"s": GitlabService(slug="s", type="gitlab")})
 
     assert find_only_host(config, ServiceSlug("s")) is None
+
+
+@pytest.mark.parametrize(
+    ("repository", "expected"),
+    [("/srv/r", "nas"), ("rclone:drive:r", "nas"), ("s3:https://s3/b", None)],
+)
+def test_a_repository_in_a_bucket_is_the_same_from_every_host(
+    repository: str,
+    expected: str | None,
+) -> None:
+    config = Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.local")},
+        volumes={"v": RemoteVolume(slug="v", ssh_endpoint="nas", path="/v")},
+        services={
+            "s": ResticService(
+                slug="s",
+                type="restic",
+                repository=repository,
+                credential_id=_ID,
+            ),
+        },
+        sync_endpoints={"data": SyncEndpoint(slug="data", volume="v")},
+        syncs={
+            "a": ResticSyncConfig(
+                slug="a",
+                service="s",
+                source="data",
+                allow_remote=True,
+            ),
+        },
+    )
+    assert find_only_host(config, ServiceSlug("s")) == expected

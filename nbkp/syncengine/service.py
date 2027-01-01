@@ -10,7 +10,7 @@ NO_ANSWER = re.compile(
     r"|timeout awaiting response headers"
     r"|Client\.Timeout|Bad Gateway|Service Unavailable|Gateway Timeout",
 )
-"""How rclone, or the Go library under it, words that nobody answered."""
+"""How rclone and restic, or the Go library under them, word that nobody answered."""
 
 
 class ServiceState(StrEnum):
@@ -46,6 +46,10 @@ class RefusalKind(StrEnum):
     """It would be sent with its secrets in clear."""
     FILE_RENEWS_SIGN_IN = auto()
     """Its tool saves renewed sign-ins in it, which would be lost with the copy."""
+    REPOSITORY_MISSING = auto()
+    """There is no restic repository at that address, or no longer."""
+    WRONG_PASSWORD = auto()
+    """The password does not open the restic repository."""
 
 
 @dataclass(frozen=True)

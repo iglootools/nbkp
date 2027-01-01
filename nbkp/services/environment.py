@@ -22,6 +22,7 @@ from nbkp.config import (
     GitlabService,
     RcloneService,
     RemoteVolume,
+    ResticService,
     Service,
     ServiceSlug,
     ServiceSyncConfig,
@@ -32,7 +33,7 @@ from nbkp.credentials import CredentialFn
 SERVICE_VARIABLES = "NBKP_SERVICE_VARIABLES"
 """The variable that names those nbkp set in a terminal, to unset these and no other."""
 
-_VARIABLE_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
+_VARIABLE_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,14 @@ def _variables_of(
                 "RCLONE_PASSWORD_COMMAND": (
                     SecretCommand(credential_id) if credential_id is not None else None
                 ),
+            }
+        case ResticService():
+            return {
+                "RESTIC_REPOSITORY": service.repository,
+                **{
+                    name: Secret(variable_id)
+                    for name, variable_id in service.secret_variables.items()
+                },
             }
         case GithubService():
             token_variable, *_ = service.secret_fallback.variables
@@ -175,11 +184,16 @@ def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
     Return the remote host that the setup of a service is for, ``None`` for this one.
 
     rclone's configuration file is on the host that runs the sync, unless nbkp sends it
-    from here, and the address of a database is as seen from there. With a sync on this
-    machine too, or none at all, they are taken to be right here.
+    from here. A restic repository can be a path there, or need that rclone, and the
+    address of a database is as seen from there. With a sync on this machine too, or
+    none at all, they are taken to be right here.
     """
     match config.services[slug]:
-        case ForgeService() | RcloneService(send_config_file=True):
+        case (
+            ForgeService()
+            | RcloneService(send_config_file=True)
+            | ResticService(is_on_host=False)
+        ):
             return None
     hosts = [
         volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None

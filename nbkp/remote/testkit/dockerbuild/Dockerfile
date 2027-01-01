@@ -16,7 +16,7 @@ RUN apt-get update && \
     btrfs-progs cryptsetup curl dbus e2fsprogs exfatprogs fdisk fscrypt fuse3 gdisk git git-lfs gocryptfs \
     mariadb-server \
     openssh-server \
-    polkitd postgresql rclone rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
+    polkitd postgresql rclone restic rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
     udisks2-btrfs xfsprogs \
     && rm -rf /var/lib/apt/lists/*
 

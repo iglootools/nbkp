@@ -11,6 +11,7 @@ from nbkp.config import (
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
+    ResticSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
@@ -24,6 +25,7 @@ from nbkp.syncengine.git import mirror
 from nbkp.syncengine.git.repositories import LFS_PROGRAM, MINIMUM_GIT_VERSION
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
+from nbkp.syncengine.restic import engine as restic
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
 from nbkp.syncengine.versions import Version
 
@@ -43,6 +45,8 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
             return forge.required_programs(sync)
         case RcloneSyncConfig():
             return (rclone.PROGRAM,)
+        case ResticSyncConfig():
+            return restic.required_programs(sync, config)
         case DatabaseSyncConfig():
             return database.required_programs(sync, config)
         case RsyncSyncConfig():
@@ -77,6 +81,8 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
             return {"git": MINIMUM_GIT_VERSION}
         case RcloneSyncConfig():
             return {rclone.PROGRAM: rclone.MINIMUM_VERSION}
+        case ResticSyncConfig():
+            return {restic.PROGRAM: restic.MINIMUM_VERSION}
         case (
             CommandSyncConfig()
             | DatabaseSyncConfig()
@@ -84,6 +90,12 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
             | InPlaceSnapshotSyncConfig()
         ):
             return dict[str, Version]()
+
+
+def version_command(program: str) -> list[str]:
+    """Return the command that prints the version of *program*."""
+    # restic has no such option.
+    return [program, "version" if program == restic.PROGRAM else "--version"]
 
 
 def required_extra(sync: BaseSyncConfig) -> str | None:
@@ -98,7 +110,7 @@ def has_service_check(sync: SyncConfig) -> bool:
             return bool(sync.available_when or sync.config_files)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
-        case ForgeSyncConfig() | RcloneSyncConfig():
+        case ForgeSyncConfig() | RcloneSyncConfig() | ResticSyncConfig():
             return True
         case DatabaseSyncConfig():
             return sync.service is not None
@@ -108,7 +120,10 @@ def has_service_check(sync: SyncConfig) -> bool:
 
 def check_needs_credentials(sync: SyncConfig) -> bool:
     """Return whether :func:`check_service` signs in as *sync* does."""
-    return isinstance(sync, RcloneSyncConfig | ForgeSyncConfig | DatabaseSyncConfig)
+    return isinstance(
+        sync,
+        RcloneSyncConfig | ResticSyncConfig | ForgeSyncConfig | DatabaseSyncConfig,
+    )
 
 
 def check_service(
@@ -138,6 +153,14 @@ def check_service(
             return mirror.check_service(sync, config, resolved_endpoints, run=run)
         case ForgeSyncConfig():
             return forge.check_service(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=credential_fn,
+                run=run,
+            )
+        case ResticSyncConfig():
+            return restic.check_service(
                 sync,
                 config,
                 resolved_endpoints,

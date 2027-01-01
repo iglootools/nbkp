@@ -533,6 +533,52 @@ checksum_source = "mise-versions"
 url = "https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-windows-amd64.zip"
 url_api = "https://api.github.com/repos/rclone/rclone/releases/assets/857105349"
 
+[[tools.restic]]
+version = "0.20.0"
+backend = "aqua:restic/restic"
+specifiers = ["0.20.0"]
+
+[tools.restic."platforms.linux-arm64"]
+checksum = "sha256:1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_arm64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767545384"
+
+[tools.restic."platforms.linux-arm64-musl"]
+checksum = "sha256:1188daded239bccb5952a01d2ad33e77a0d3dc34f9d9fc1e7fdda618d44938ef"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_arm64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767545384"
+
+[tools.restic."platforms.linux-x64"]
+checksum = "sha256:0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767546139"
+
+[tools.restic."platforms.linux-x64-musl"]
+checksum = "sha256:0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_linux_amd64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767546139"
+
+[tools.restic."platforms.macos-arm64"]
+checksum = "sha256:0962c515acd9fb6937a658e9d8505200f72a6a0c6a2d334c0290b8002377dfb7"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_darwin_arm64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767548483"
+
+[tools.restic."platforms.macos-x64"]
+checksum = "sha256:21f0070ef2bc6f3da2e33c070628e3e026e5237ba5fcddb1f9e0e8cabdd809d5"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_darwin_amd64.bz2"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767548868"
+
+[tools.restic."platforms.windows-x64"]
+checksum = "sha256:bba9061c3dce081701ab353ec8cb73a78be73b71a538aad560f2d1067602b7fe"
+checksum_source = "mise-versions"
+url = "https://github.com/restic/restic/releases/download/v0.20.0/restic_0.20.0_windows_amd64.zip"
+url_api = "https://api.github.com/repos/restic/restic/releases/assets/767539617"
+
 [[tools.rumdl]]
 version = "0.4.2"
 backend = "aqua:rvben/rumdl"

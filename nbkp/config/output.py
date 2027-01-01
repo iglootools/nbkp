@@ -31,8 +31,11 @@ from nbkp.config import (
     RcloneSyncConfig,
     ReferenceKind,
     RemoteVolume,
+    ResticService,
+    ResticSyncConfig,
     RetentionConfig,
     RsyncSyncConfig,
+    Service,
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
@@ -196,7 +199,10 @@ def sync_source_display(sync: SyncConfig, config: Config) -> str:
     """Return what a sync reads, as its endpoint and the directory of it."""
     display = sync_endpoint_display(config.source_endpoint(sync))
     match sync:
-        case RcloneSyncConfig(source_subdir=str(subdir)):
+        case (
+            RcloneSyncConfig(source_subdir=str(subdir))
+            | ResticSyncConfig(source_subdir=str(subdir))
+        ):
             separator = "/" if ":" in display else ":/"
             return f"{display}{separator}{subdir}"
         case _:
@@ -253,6 +259,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return f"forge:{sync.service}"
         case RcloneSyncConfig():
             return f"rclone:{sync.service}"
+        case ResticSyncConfig():
+            return f"restic:{sync.service}"
         case DatabaseSyncConfig():
             return f"database:{sync.service or 'sqlite'}"
         case RsyncSyncConfig(filters=[], filter_file=None):
@@ -379,17 +387,19 @@ def _services_table(config: Config) -> Table:
             service.slug,
             service.type,
             Text(_service_address(service)),
-            Text(service.credential_id or ""),
+            Text(", ".join(service.credential_ids)),
         )
     return table
 
 
-def _service_address(service: ForgeService | RcloneService | DatabaseService) -> str:
+def _service_address(service: Service) -> str:
     match service:
         case ForgeService():
             return service.url
         case RcloneService():
             return f"{service.remote}:"
+        case ResticService():
+            return service.repository
         case DatabaseService():
             return service.address
 
@@ -630,6 +640,10 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
     ConfigValidationErrorKind.RESERVED_RCLONE_OPTION,
+    ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD,
+    ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
+    ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
+    ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
     ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
     ConfigValidationErrorKind.INVALID_DATABASE_NAME,
 ]
@@ -681,6 +695,13 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it could"
                 " delete what nbkp needs. Choose files with 'filters'"
             )
+        case (
+            ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD
+            | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
+            | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
+            | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
+        ):
+            return _restic_problem(kind, ctx)
         case ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP:
             return (
                 f"Sync '{ctx['sync']}' needs either a 'service', to dump the databases"
@@ -693,6 +714,39 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                 if ctx["is_file"]
                 else f"{ctx['name']!r} cannot be the name of a dump: it has a '/' or"
                 " starts with a '.'"
+            )
+
+
+type _ResticErrorKind = Literal[
+    ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD,
+    ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
+    ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
+    ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
+]
+
+
+def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
+    """Return the sentence for a rule on restic syncs and their repositories."""
+    match kind:
+        case ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD:
+            return (
+                "the address of the repository has a password in it: give the ids of"
+                " RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD in 'credentials'"
+            )
+        case ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE:
+            return (
+                f"{ctx['variable']!r} cannot be set: 'repository' and 'credential-id'"
+                " say which repository it is, and what opens it"
+            )
+        case ConfigValidationErrorKind.INVALID_RESTIC_OPTION:
+            return (
+                f"{ctx['option']!r} is not an option: write each one as an item of its"
+                " own, as '--name' or '--name=value'"
+            )
+        case ConfigValidationErrorKind.RESERVED_RESTIC_OPTION:
+            return (
+                f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it would"
+                " undo a protection. Choose files with 'exclude'"
             )
 
 
@@ -1018,6 +1072,10 @@ def format_validation_problem(
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION
             | ConfigValidationErrorKind.RESERVED_RCLONE_OPTION
+            | ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD
+            | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
+            | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
+            | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
             | ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
             | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):

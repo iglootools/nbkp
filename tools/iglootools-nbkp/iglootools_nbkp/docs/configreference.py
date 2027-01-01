@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from iglootools_nbkp.docs.modeltable import generate_table
 from iglootools_nbkp.docs.validationrules import generate_rules
 from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
+from nbkp.config.protocol.restic import ResticRetentionConfig, ResticSyncConfig
 from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.service import (
     DatabaseService,
@@ -20,6 +21,7 @@ from nbkp.config.protocol.service import (
     GithubService,
     GitlabService,
     RcloneService,
+    ResticService,
 )
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
@@ -70,15 +72,15 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>:
-    <GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService>
+  <slug>: <GithubService | GitlabService | ForgejoService | RcloneService
+          | ResticService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
   <slug>: <RsyncSyncConfig | GitSyncConfig | ForgeSyncConfig | RcloneSyncConfig
-          | DatabaseSyncConfig | CommandSyncConfig>
+          | ResticSyncConfig | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -135,7 +137,7 @@ _CREDENTIAL_PROVIDER_NOTES = """\
 
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
 encrypted volume, the `credential-id` of a service or a git sync,
-or a value of a command sync's `credentials`. [Set up
+or a value of the `credentials` of a command sync or a restic service. [Set up
 credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
@@ -599,6 +601,84 @@ syncs:
   `--metadata` and `--create-empty-src-dirs`.
 - `nbkp sh` does not support rclone syncs yet."""
 
+_RESTIC_SERVICE_NOTES = """\
+```yaml
+services:
+  docs-cloud:
+    type: restic
+    repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs
+    credential-id: docs-restic
+    credentials:
+      AWS_ACCESS_KEY_ID: b2-key-id
+      AWS_SECRET_ACCESS_KEY: b2-key
+```
+
+[How to set one up](usage.md#encrypted-backups-with-restic), which includes creating it
+with `restic init`. nbkp does not create a missing repository: the address may be wrong.
+
+- **Every storage of restic works**: `s3:`, `sftp:`, `rest:`, `azure:`, `gs:` and the
+  others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).
+  `rclone:<remote>:<path>` reaches any other storage, with the rclone and the
+  configuration of the host that runs the sync.
+- **A password in the address is refused.** For a REST server, use
+  `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`.
+- **Several syncs can share a repository**, also of several machines. Data they have in
+  common is stored once. Each only deletes its own snapshots, which restic finds by the
+  slugs of the sync and of the volume: two machines must not have both in common.
+
+##### What the storage can see
+
+restic encrypts the content of files, their names, their folders and every other detail
+of a snapshot, with the password of the repository. Whoever can read the storage only
+sees:
+
+- how many files the repository has, their sizes, and when each was written
+- the name of the user and of the machine that ran `restic init`, and when, in the file
+  below `keys/`. `restic key add --user <name> --host <name>` adds a key with other names,
+  and `restic key remove` removes the first
+- the address itself: the names of the bucket and of the folder"""  # noqa: E501 -- a link cannot wrap
+
+_RESTIC_RETENTION_NOTES = """\
+These are the `--keep-*` options of
+[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). A snapshot
+is kept when one rule keeps it. Unlike the `retention-rules` of a sync endpoint, each
+keeps the **last** snapshot of a period, and there is no `quarterly`."""
+
+_RESTIC_SYNC_NOTES = """\
+A restic sync has `type: restic`. It adds a snapshot of an endpoint to an encrypted
+restic repository:
+
+```yaml
+syncs:
+  docs-to-cloud:
+    type: restic
+    source: docs
+    service: docs-cloud
+    exclude: ["*.tmp", "/cache"]
+    retention-rules:
+      within: 7d
+      daily: 30
+      monthly: 12
+```
+
+- **Without `retention-rules`, every snapshot is kept.** With them, restic deletes the
+  other snapshots of this sync after each backup, and the data that no snapshot needs.
+  The [rules](#syncsslugretention-rules--restic) are restic's own, and differ a little
+  from those of a sync endpoint.
+- **It reads the latest snapshot** of a source that has snapshots.
+- **A backup that could not read some files fails.** What it could read is kept in a
+  snapshot, and no older one is deleted.
+- **A source that is empty fails**, and changes nothing.
+- **It runs on the host that holds the source**, with that host's restic. The password
+  and the keys reach a remote host only with `allow-remote: true`.
+- **When the storage does not answer, the sync is skipped**, like one whose drive is
+  absent. A wrong password or key, or a missing repository, is an error.
+- **To restore**, use restic: see
+  [Use a service by hand](usage.md#use-a-service-by-hand).
+- **nbkp does not verify the repository.** Run `restic check --read-data-subset=5%` from
+  time to time, in the same way.
+- `nbkp sh` does not support restic syncs yet."""
+
 _DATABASE_SERVICE_NOTES = """\
 ```yaml
 services:
@@ -776,9 +856,9 @@ def _system_files_section() -> str:
 _SYSTEM_FILES_INTRO = """\
 #### System files
 
-Rsync and rclone syncs leave out what macOS, Linux and Windows keep on a drive for
-themselves. Every preset applies by default, as a drive may have been in any computer.
-`system-filters` chooses which do:
+Rsync, rclone and restic syncs leave out what macOS, Linux and Windows keep on a drive
+for themselves. Every preset applies by default, as a drive may have been in any
+computer. `system-filters` chooses which do:
 
 ```yaml
 system-filters: [macos]   # only what macOS makes
@@ -995,6 +1075,12 @@ def _services_section() -> str:
         ),
         "---",
         _table_section(
+            "`services.<slug>` — restic",
+            ResticService,
+            _RESTIC_SERVICE_NOTES,
+        ),
+        "---",
+        _table_section(
             "`services.<slug>` — Database Server",
             DatabaseService,
             _DATABASE_SERVICE_NOTES,
@@ -1035,6 +1121,18 @@ def _syncs_section() -> str:
             "`syncs.<slug>` — rclone Sync",
             RcloneSyncConfig,
             _RCLONE_SYNC_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`syncs.<slug>` — restic Sync",
+            ResticSyncConfig,
+            _RESTIC_SYNC_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`syncs.<slug>.retention-rules` — restic",
+            ResticRetentionConfig,
+            _RESTIC_RETENTION_NOTES,
         ),
         "---",
         _table_section(

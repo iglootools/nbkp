@@ -18,8 +18,8 @@ packages=(
     btrfs-progs cryptsetup e2fsprogs exfatprogs fscrypt fuse3 gdisk git git-lfs gocryptfs
     polkitd rsync udisks2 udisks2-btrfs xfsprogs
 )
-# NBKP_SERVICES=no where nothing backs up a database, or uses rclone.
-[ "${NBKP_SERVICES:-yes}" = yes ] && packages+=(mariadb-server postgresql rclone sqlite3)
+# NBKP_SERVICES=no where nothing backs up a database, or uses rclone or restic.
+[ "${NBKP_SERVICES:-yes}" = yes ] && packages+=(mariadb-server postgresql rclone restic sqlite3)
 # NBKP_ZFS=no where the kernel has no ZFS module.
 [ "${NBKP_ZFS:-yes}" = yes ] && packages+=(zfsutils-linux)
 # Not on a machine that has them: one that was stopped may have no DNS for minutes after it

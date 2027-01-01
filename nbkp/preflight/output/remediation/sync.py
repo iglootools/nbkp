@@ -16,6 +16,9 @@ from nbkp.config import (
     HostSyncConfig,
     RcloneService,
     RcloneSyncConfig,
+    RemoteVolume,
+    ResticService,
+    ResticSyncConfig,
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import (
@@ -253,6 +256,8 @@ def _service_refused_fix(
     ids = ctx.config.credential_ids_of(sync)
     if isinstance(sync, RcloneSyncConfig):
         return _rclone_refused_fix(sync, kind, ids, ctx)
+    if isinstance(sync, ResticSyncConfig):
+        return _restic_refused_fix(sync, kind, ids, ctx)
     if isinstance(sync, DatabaseSyncConfig):
         volume = host_volume(sync, ctx.config)
         command = connect_command(sync, ctx.config)
@@ -436,6 +441,79 @@ def _rclone_other_refusal_fix(
     ]
 
 
+def _restic_command(sync: ResticSyncConfig, ctx: TroubleshootContext, *cmd: str) -> str:
+    """Return the command that runs restic on the repository of *sync* by hand."""
+    service = ctx.config.service_of(sync, ResticService)
+    volume = host_volume(sync, ctx.config)
+    return (
+        # It asks for the password there, which nbkp only has here.
+        wrap_cmd(
+            ["restic", "--repo", service.repository, *cmd],
+            volume,
+            ctx.resolved_endpoints,
+        )
+        if service.is_on_host and isinstance(volume, RemoteVolume)
+        # After the options of nbkp, which would otherwise reach restic.
+        else " ".join(
+            [
+                ctx.invocation.command(
+                    *("services", "exec", service.slug),
+                    endpoint_flags=False,
+                ),
+                "--",
+                shell_join(["restic", *cmd]),
+            ],
+        )
+    )
+
+
+def _restic_refused_fix(
+    sync: ResticSyncConfig,
+    kind: RefusalKind,
+    credential_ids: tuple[CredentialId, ...],
+    ctx: TroubleshootContext,
+) -> Lines:
+    service = ctx.config.service_of(sync, ResticService)
+    match kind:
+        case RefusalKind.REPOSITORY_MISSING:
+            return [
+                format_line(
+                    FIX,
+                    "There is no restic repository at ",
+                    service.repository,
+                    ". If there was one, correct the address, or find out what became"
+                    " of it. If it is new, create it once:",
+                ),
+                format_command(_restic_command(sync, ctx, "init")),
+                format_line(
+                    STEP,
+                    "Keep a copy of its password elsewhere than on this machine:"
+                    " without it, nobody can read the backup.",
+                ),
+            ]
+        case RefusalKind.WRONG_PASSWORD:
+            return [
+                format_line(
+                    FIX,
+                    "The password that nbkp has does not open the repository. Store the"
+                    " one it was created with:",
+                ),
+                *credential_lines((service.credential_id,), ctx),
+            ]
+        case _:
+            return [
+                format_line(FIX, "See what restic says:"),
+                format_command(_restic_command(sync, ctx, "cat", "config")),
+                format_line(
+                    FIX,
+                    "If the storage refused the keys, check that they have not expired"
+                    " and may read, write and list there. Store new ones under the same"
+                    " ids:",
+                ),
+                *credential_lines(credential_ids, ctx),
+            ]
+
+
 def _list_remote_command(sync: RcloneSyncConfig, ctx: TroubleshootContext) -> list[str]:
     return [
         *("rclone", "lsf", "--max-depth", "1", remote_path(sync, ctx.config)),
@@ -486,6 +564,8 @@ def _service_unavailable_fix(
                     ctx,
                 ),
             ]
+        case ResticSyncConfig():
+            checks = [_restic_command(sync, ctx, "cat", "config")]
         case DatabaseSyncConfig():
             checks = [on_host(sync, connect_command(sync, ctx.config))]
         case _:

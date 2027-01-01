@@ -19,6 +19,7 @@ RUN apt-get update && \
     git \
     git-lfs \
     rclone \
+    restic \
     postgresql \
     mariadb-server \
     sqlite3 \

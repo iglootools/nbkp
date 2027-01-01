@@ -37,6 +37,11 @@ entry supersedes an old one.
   - [Decision](#decision-5)
   - [Rationale](#rationale-5)
   - [Consequences](#consequences-5)
+- [ADR-007 — Run restic itself, and not a wrapper around it](#adr-007--run-restic-itself-and-not-a-wrapper-around-it)
+  - [Context](#context-6)
+  - [Decision](#decision-6)
+  - [Rationale](#rationale-6)
+  - [Consequences](#consequences-6)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -356,3 +361,58 @@ folder. Few would write that.
   in the config, and cannot be used there.
 - **What would reopen it:** a way for a normal user to take and mount a snapshot
   of one APFS volume.
+
+## ADR-007 — Run restic itself, and not a wrapper around it
+
+**Date:** 2027-01-01
+
+**Status:** Accepted
+
+### Context
+
+A copy in the cloud has to be encrypted, and should keep older versions. An
+rclone sync to a `crypt` remote does the first. For the second it depends on the
+versions that the provider keeps, which `crypt` makes hard to browse, and a file
+that is renamed is uploaded again. restic does both, and stores each piece of
+data once.
+
+Two tools run restic from a configuration file:
+[resticprofile](https://github.com/creativeprojects/resticprofile) and
+[autorestic](https://github.com/cupcakearmy/autorestic). nbkp's rule is to use
+the building blocks that exist, so either could be what it runs.
+
+### Decision
+
+- **`restic` is a sync engine**, which runs the `restic` command.
+- **No support for resticprofile or autorestic**, and no recipe that runs one in
+  a command sync.
+- **Retention is restic's**: nbkp passes the rules to `restic forget`.
+- **The password is required**, and nbkp never creates a repository by itself.
+
+### Rationale
+
+- **restic is the building block.** Most of what the wrappers add, nbkp does
+  already, for every engine: a config file, retention, secrets, and checks
+  before a run. What it lacks, such as creating the schedules, is worth having
+  for every engine too, and not for restic alone. With one of them below nbkp, a
+  user would write two configurations for one backup, and nbkp would know
+  neither the repository nor why a run failed.
+- **resticprofile is well maintained**, and a good choice for someone who only
+  uses restic. That is the reason to leave it on its own, not to run it.
+- **autorestic is hardly maintained**: its last release, 1.8.3, is from August
+  2024.
+- **Not a command sync either.** That is for tools nbkp has no engine for. It
+  could not tell a repository out of reach from a wrong password, nor keep
+  `latest`, a symlink, from being backed up as an empty snapshot.
+- **Not nbkp's own retention.** It would have to list and delete the snapshots
+  of a format that is restic's.
+
+### Consequences
+
+- The syncs of one config can use rsync, rclone and restic side by side, with
+  one order and one report.
+- A restic repository is the first backup of nbkp that is not plain files: it
+  needs restic, and its password, to be restored.
+- nbkp follows restic's options and exit codes, and needs a recent version.
+- **What would reopen it:** a feature of resticprofile that restic users need,
+  and that is not about configuring or scheduling.

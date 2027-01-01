@@ -1,0 +1,482 @@
+"""Integration tests: restic syncs with the real restic, and repositories on disk."""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from contextlib import suppress
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr
+
+from nbkp.config import (
+    Config,
+    LocalVolume,
+    ResticRetentionConfig,
+    ResticService,
+    ResticSyncConfig,
+    SnapshotsConfig,
+    SyncEndpoint,
+    Volume,
+)
+from nbkp.remote.dispatch import run_on_volume
+from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.process import (
+    NO_FILES,
+    NO_SECRETS,
+    Secrets,
+    SentFiles,
+    StopMethod,
+    run_local_process,
+)
+from nbkp.syncengine.restic.engine import back_up, check_service
+from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
+
+_MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
+_PASSWORD = "correct horse"
+_SYNC = ResticSyncConfig(slug="s", service="r", source="data")
+_KEYS = {"AWS_ACCESS_KEY_ID": "key-id", "AWS_SECRET_ACCESS_KEY": "key"}
+_SECRETS = {"p": _PASSWORD, "key-id": "kid", "key": "ksecret"}
+
+
+@pytest.fixture
+def data(tmp_path: Path) -> Path:
+    """Return the directory of the sync endpoint, whose name is hard to quote."""
+    path = tmp_path / "v" / "da[t]a \\ dir"
+    path.mkdir(parents=True)
+    return path
+
+
+@pytest.fixture(scope="module")
+def empty_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """
+    Return a repository to copy: restic takes seconds to create one.
+
+    It measures how long the computer takes to derive a key from the password.
+    """
+    path = tmp_path_factory.mktemp("restic") / "repository"
+    _restic(str(path), "init")
+    return path
+
+
+@pytest.fixture
+def repository(tmp_path: Path, empty_repository: Path) -> str:
+    return str(shutil.copytree(empty_repository, tmp_path / "repository"))
+
+
+def _restic(repository: str, *args: str) -> str:
+    return subprocess.run(
+        ["restic", "--no-cache", "--repo", repository, *args],
+        env={**os.environ, "RESTIC_PASSWORD": _PASSWORD},
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def _tags(repository: str) -> list[list[str]]:
+    """Return the tags of each snapshot, oldest first."""
+    snapshots = json.loads(_restic(repository, "snapshots", "--json"))
+    return [[str(tag) for tag in snapshot["tags"]] for snapshot in snapshots]
+
+
+def _files(repository: str, snapshot: str = "latest") -> list[str]:
+    """Return the paths of the files of *snapshot*, from what was backed up."""
+    lines = _restic(repository, "ls", snapshot, "--json").splitlines()
+    nodes = [json.loads(line) for line in lines]
+    return sorted(n["path"] for n in nodes if n.get("type") == "file")
+
+
+def _config(
+    tmp_path: Path,
+    repository: str,
+    sync: ResticSyncConfig = _SYNC,
+    *,
+    snapshots: bool = False,
+    credentials: dict[str, str] | None = None,
+) -> Config:
+    return Config.model_validate(
+        {
+            "volumes": {"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
+            "services": {
+                "r": ResticService.model_validate(
+                    {
+                        "slug": "r",
+                        "type": "restic",
+                        "repository": repository,
+                        "credential-id": "p",
+                        "credentials": credentials or {},
+                    },
+                ),
+            },
+            "sync-endpoints": {
+                "data": SyncEndpoint(
+                    slug="data",
+                    volume="v",
+                    subdir="da[t]a \\ dir",
+                    snapshots=SnapshotsConfig(engine="hard-link")
+                    if snapshots
+                    else None,
+                ),
+            },
+            "syncs": {"s": sync},
+        },
+    )
+
+
+def _with_cache(tmp_path: Path, cmd: list[str]) -> list[str]:
+    """
+    Return *cmd* with a cache of its own, rather than that of the user.
+
+    Backups run in their source, where a shim of mise finds no version of restic
+    without the project's configuration.
+    """
+    return [
+        "env",
+        f"RESTIC_CACHE_DIR={tmp_path}/cache",
+        f"MISE_GLOBAL_CONFIG_FILE={_MISE_CONFIG}",
+        *cmd,
+    ]
+
+
+def _run(
+    tmp_path: Path,
+    repository: str,
+    sync: ResticSyncConfig = _SYNC,
+    *,
+    dry_run: bool = False,
+    snapshots: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    def run_process(
+        cmd: list[str],
+        on_output: Callable[[str], None] | None,
+        *,
+        stop: StopMethod,
+        secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,
+    ) -> subprocess.CompletedProcess[str]:
+        assert _PASSWORD not in " ".join(cmd)
+        return run_local_process(
+            _with_cache(tmp_path, cmd),
+            on_output,
+            stop=stop,
+            secrets=secrets,
+            files=files,
+        )
+
+    return back_up(
+        sync,
+        _config(tmp_path, repository, sync, snapshots=snapshots),
+        dry_run=dry_run,
+        resolved_endpoints={},
+        credential_fn=lambda i: SecretStr(_SECRETS[i]),
+        run_process=run_process,
+    )
+
+
+def _check(
+    tmp_path: Path,
+    repository: str,
+    password: str = _PASSWORD,
+    *,
+    key: str | None = None,
+    seconds: int = 15,
+) -> ServiceAnswer:
+    def run(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        assert password not in " ".join(cmd)
+        return run_on_volume(
+            _with_cache(tmp_path, cmd),
+            volume,
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    secrets = {**_SECRETS, "p": password, "key": key or ""}
+    config = _config(
+        tmp_path,
+        repository,
+        credentials=_KEYS if key is not None else None,
+    )
+    return check_service(
+        _SYNC,
+        config,
+        {},
+        credential_fn=lambda i: SecretStr(secrets[i]),
+        run=run,
+        timeout_seconds=seconds,
+    )
+
+
+def test_a_backup_can_be_restored(tmp_path: Path, data: Path, repository: str) -> None:
+    (data / ".nbkp-src").touch()
+    (data / "a b").mkdir()
+    (data / "a b" / "letter").write_text("dear")
+
+    result = _run(tmp_path, repository)
+
+    assert result.returncode == 0, result.stdout
+    _restic(repository, "restore", "latest", "--target", str(tmp_path / "back"))
+    # What is restored starts at the source, and leaves the sentinels out.
+    [letter] = [p for p in (tmp_path / "back").rglob("*") if p.is_file()]
+    assert letter.read_text() == "dear"
+    assert letter.parent.name == "a b"
+
+
+def test_nothing_in_the_repository_can_be_read(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    """Neither what the files hold, nor what they and their folders are called."""
+    (data / "secret-folder").mkdir()
+    (data / "secret-folder" / "secret-file").write_text("secret-content" * 1000)
+    assert _run(tmp_path, repository).returncode == 0
+    assert len(_files(repository)) == 1
+
+    stored = [p for p in Path(repository).rglob("*") if p.is_file()]
+    assert stored
+    for path in stored:
+        assert b"secret-" not in path.read_bytes(), path
+        assert "secret-" not in str(path.relative_to(repository))
+
+
+def test_the_latest_snapshot_is_read_and_not_its_symlink(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    """Of a symlink, restic would back up nothing, and succeed."""
+    for number in ("1", "2"):
+        snapshot = data / "snapshots" / number
+        snapshot.mkdir(parents=True)
+        # As a file of a hard-link snapshot, or of a clone: same size and time.
+        (snapshot / "a").write_text("same")
+        os.utime(snapshot / "a", (1_700_000_000, 1_700_000_000))
+        (data / "latest").unlink(missing_ok=True)
+        (data / "latest").symlink_to(f"snapshots/{number}")
+        result = _run(tmp_path, repository, snapshots=True)
+        assert result.returncode == 0, result.stdout
+
+    assert [Path(p).name for p in _files(repository)] == ["a"]
+    # The second run does not take it for a changed file, and read it again.
+    assert "1 unmodified" in result.stdout
+
+
+def test_excludes_start_from_the_source(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    for name in ("top", "deep/top", "x.tmp", "deep/kept.tmp", "deep/.DS_Store"):
+        (data / name).parent.mkdir(exist_ok=True)
+        (data / name).touch()
+
+    sync = _SYNC.model_copy(
+        update={"exclude": ["/top", "*.tmp", "!/deep/kept.tmp"]},
+    )
+    result = _run(tmp_path, repository, sync)
+
+    assert result.returncode == 0, result.stdout
+    assert [Path(p).name for p in _files(repository)] == ["kept.tmp", "top"]
+
+
+def test_old_snapshots_are_forgotten(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    """Those of this sync only: the repository may have others."""
+    (data / "a").touch()
+    _restic(repository, "backup", str(data), "--tag", "by-hand")
+    sync = _SYNC.model_copy(
+        update={"retention_rules": ResticRetentionConfig(last=1)},
+    )
+    for content in "12":
+        (data / "a").write_text(content)
+        result = _run(tmp_path, repository, sync)
+        assert result.returncode == 0, result.stdout
+
+    assert _tags(repository) == [["by-hand"], ["nbkp:s"]]
+
+
+def test_a_dry_run_changes_nothing(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    (data / "a").write_text("1")
+    sync = _SYNC.model_copy(
+        update={"retention_rules": ResticRetentionConfig(last=1)},
+    )
+    assert _run(tmp_path, repository, sync).returncode == 0
+    before = sorted(Path(repository).rglob("*"))
+
+    (data / "a").write_text("2")
+    result = _run(tmp_path, repository, sync, dry_run=True)
+
+    assert result.returncode == 0, result.stdout
+    assert sorted(Path(repository).rglob("*")) == before
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_an_empty_or_missing_source_replaces_nothing(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+    *,
+    exists: bool,
+) -> None:
+    """It is rather a drive that failed than a wish to keep nothing."""
+    (data / "a").touch()
+    sync = _SYNC.model_copy(update={"retention_rules": ResticRetentionConfig(last=1)})
+    assert _run(tmp_path, repository, sync).returncode == 0
+
+    (data / "a").unlink()
+    if not exists:
+        data.rmdir()
+    result = _run(tmp_path, repository, sync)
+
+    assert result.returncode != 0
+    assert [Path(p).name for p in _files(repository)] == ["a"]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read every file")
+def test_a_file_that_cannot_be_read_keeps_the_older_snapshots(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    for name in ("a", "b"):
+        (data / name).write_text(name)
+    sync = _SYNC.model_copy(update={"retention_rules": ResticRetentionConfig(last=1)})
+    assert _run(tmp_path, repository, sync).returncode == 0
+
+    (data / "b").write_text("changed")
+    (data / "b").chmod(0)
+    result = _run(tmp_path, repository, sync)
+
+    assert result.returncode == 3
+    assert len(_tags(repository)) == 2
+
+
+def test_the_lock_of_a_killed_run_is_removed(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    (data / "a").touch()
+    killed = subprocess.Popen(
+        ["restic", "--no-cache", "--repo", repository, "backup", "--stdin"],
+        env={**os.environ, "RESTIC_PASSWORD": _PASSWORD},
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+    )
+    locks = Path(repository) / "locks"
+    deadline = time.monotonic() + 20
+    # Its name has -tmp- until it is complete: killed then, restic leaves no lock.
+    while not [lock for lock in locks.iterdir() if "-tmp-" not in lock.name]:
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    killed.kill()
+    killed.communicate()
+    assert list(locks.iterdir())
+
+    sync = _SYNC.model_copy(update={"retention_rules": ResticRetentionConfig(last=1)})
+    # Pruning needs the repository for itself.
+    result = _run(tmp_path, repository, sync)
+
+    assert result.returncode == 0, result.stdout
+    assert not list(locks.iterdir())
+
+
+def test_a_repository_that_opens_is_ready(tmp_path: Path, repository: str) -> None:
+    assert _check(tmp_path, repository).state is ServiceState.READY
+
+
+def test_a_wrong_password_is_refused(tmp_path: Path, repository: str) -> None:
+    answer = _check(tmp_path, repository, "hunter2")
+    assert answer.refusal is RefusalKind.WRONG_PASSWORD
+    assert "hunter2" not in (answer.detail or "")
+
+
+def test_a_missing_repository_is_not_created(tmp_path: Path) -> None:
+    """Its address may be wrong, and its older snapshots somewhere else."""
+    answer = _check(tmp_path, str(tmp_path / "none"))
+    assert answer.refusal is RefusalKind.REPOSITORY_MISSING
+    assert not (tmp_path / "none").exists()
+
+
+def test_a_repository_on_a_remote_of_rclone(tmp_path: Path, data: Path) -> None:
+    """How restic reaches a storage it does not know, such as kDrive."""
+    (data / "a").touch()
+    repository = f"rclone::local:{tmp_path}/through-rclone"
+    assert _check(tmp_path, repository).refusal is RefusalKind.REPOSITORY_MISSING
+    _restic(repository, "init")
+
+    result = _run(tmp_path, repository)
+
+    assert result.returncode == 0, result.stdout
+    assert _check(tmp_path, repository).state is ServiceState.READY
+    assert len(_files(repository)) == 1
+
+
+def _free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@pytest.fixture
+def s3(tmp_path: Path) -> Iterator[str]:
+    """Return the address for a repository on an S3 server of this machine."""
+    port = _free_port()
+    (tmp_path / "s3" / "bucket").mkdir(parents=True)
+    rclone = shutil.which("rclone")
+    assert rclone is not None
+    server = subprocess.Popen(
+        [
+            *(rclone, "serve", "s3", "--config", os.devnull),
+            *("--addr", f"127.0.0.1:{port}", "--auth-key", "kid,ksecret"),
+            str(tmp_path / "s3"),
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    deadline = time.monotonic() + 20
+    while True:
+        with suppress(OSError), socket.create_connection(("127.0.0.1", port), 1):
+            break
+        assert time.monotonic() < deadline
+        time.sleep(0.05)
+    yield f"s3:http://127.0.0.1:{port}/bucket/docs"
+    server.terminate()
+    server.wait()
+
+
+def test_a_bucket_answers(tmp_path: Path, s3: str) -> None:
+    answer = _check(tmp_path, s3, key="ksecret")
+    assert answer.refusal is RefusalKind.REPOSITORY_MISSING
+
+
+def test_wrong_keys_of_a_bucket_are_refused(tmp_path: Path, s3: str) -> None:
+    answer = _check(tmp_path, s3, key="wrong", seconds=3)
+    assert answer.state is ServiceState.REFUSED
+    assert "signature" in (answer.detail or "")
+
+
+def test_a_server_that_does_not_answer_is_absent(tmp_path: Path) -> None:
+    repository = f"s3:http://127.0.0.1:{_free_port()}/bucket/docs"
+    answer = _check(tmp_path, repository, key="k", seconds=3)
+    assert answer.state is ServiceState.NO_ANSWER

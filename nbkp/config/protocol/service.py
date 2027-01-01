@@ -1,13 +1,14 @@
 """The config models of services: what holds data outside nbkp's volumes."""
 
+import re
 from dataclasses import dataclass
 from typing import Annotated, Literal, override
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.base import ConfigModel
-from nbkp.config.protocol.credentials import CredentialId
+from nbkp.config.protocol.credentials import CredentialId, SecretVariables
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug
 
@@ -37,6 +38,11 @@ class BaseService(ConfigModel):
         min_length=1,
         description="Id that the service's secret has in the `credential-provider`",
     )
+
+    @property
+    def credential_ids(self) -> tuple[CredentialId, ...]:
+        """Return the ids of all its secrets, each once."""
+        return (self.credential_id,) if self.credential_id is not None else ()
 
     @property
     def secret_fallback(self) -> SecretFallback | None:
@@ -232,6 +238,86 @@ class RcloneService(BaseService):
         return self
 
 
+def _check_repository(repository: str) -> str:
+    # restic takes the password of a server from the environment instead.
+    if re.search(r"://[^/@]*:[^/@]*@", repository):
+        raise config_error(ConfigValidationErrorKind.RESTIC_URL_WITH_PASSWORD)
+    return repository
+
+
+_REPOSITORY_PASSWORD = "RESTIC_PASSWORD"  # noqa: S105 -- a variable name
+
+
+def _check_secret_variables(variables: SecretVariables) -> SecretVariables:
+    """Return *variables*, unless one is for nbkp to set, or turns restic elsewhere."""
+    for name in variables:
+        if name.startswith("RESTIC_") and not name.startswith("RESTIC_REST_"):
+            raise config_error(
+                ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
+                variable=name,
+            )
+    return variables
+
+
+class ResticService(BaseService):
+    """An encrypted restic repository, and the secrets that reach and open it."""
+
+    type: Literal["restic"] = Field(
+        ...,
+        description="An encrypted restic repository",
+    )
+    repository: Annotated[
+        str,
+        Field(pattern=r"^(/|[a-z0-9]+:)[^\r\n]+$"),
+        AfterValidator(_check_repository),
+    ] = Field(
+        ...,
+        description=(
+            "Address of the repository, as restic's `--repo` takes it, such as"
+            " `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`, or an"
+            " absolute path on the host that runs the sync"
+        ),
+    )
+    credential_id: CredentialId = Field(
+        ...,
+        min_length=1,
+        description=(
+            "Id that the password of the repository has in the `credential-provider`."
+            " All the data is encrypted with it"
+        ),
+    )
+    credentials: Annotated[
+        SecretVariables,
+        AfterValidator(_check_secret_variables),
+    ] = Field(
+        default_factory=dict,
+        description=(
+            "Secrets that open the storage, as the environment variables restic reads:"
+            " the name of each, and the id its secret has in the `credential-provider`,"
+            " such as `{AWS_ACCESS_KEY_ID: b2-key-id, AWS_SECRET_ACCESS_KEY: b2-key}`"
+        ),
+    )
+
+    @property
+    def secret_variables(self) -> dict[str, CredentialId]:
+        """Return each variable restic needs, with the id of its secret."""
+        return {**self.credentials, _REPOSITORY_PASSWORD: self.credential_id}
+
+    @property
+    @override
+    def credential_ids(self) -> tuple[CredentialId, ...]:
+        return tuple(dict.fromkeys(self.secret_variables.values()))
+
+    @property
+    def is_on_host(self) -> bool:
+        """
+        Return whether only the host that runs the sync can tell where it is.
+
+        The address is then a path there, or a remote of that host's rclone.
+        """
+        return self.repository.startswith(("/", "local:", "rclone:"))
+
+
 class DatabaseService(BaseService):
     """A database server, and the user that may dump what is on it."""
 
@@ -276,7 +362,12 @@ class DatabaseService(BaseService):
 
 
 Service = Annotated[
-    GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService,
+    GithubService
+    | GitlabService
+    | ForgejoService
+    | RcloneService
+    | ResticService
+    | DatabaseService,
     Field(discriminator="type"),
 ]
 """Any service."""
