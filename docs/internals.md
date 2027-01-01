@@ -2660,6 +2660,7 @@ What is retried, and when:
 | Reading the state of a volume that macOS has just unmounted, locked or detached | It still shows as open, or as closed fewer than 3 times in a row: macOS can leave out an image that is attached | 5 in all, 0.5 s apart, and up to 2 more to complete a row |
 | Closing an encrypted folder | A program still has something open in it ("busy") | 5 in all, 2 s apart |
 | Closing a volume on macOS | A program still has something open in it ("busy", "Volume failed to eject") | 5 in all, 2 s apart |
+| Creating a disk image, in the script of `disks create-script` on macOS | It fails. On a busy Mac, `diskutil` can fail to find the partition that it just made ("Newly created/modified partition disk not found"). The image has its temporary name, and is deleted first | 3 in all, 1 s apart |
 | Closing a new image, in the script of `disks create-script` on macOS | It fails, such as while another program asks `diskutil` about its partitions. That held one for 138 s on a slow Mac | 30 in all, 2 s apart, saying so from the third |
 | Closing what is new, in the script of `disks create-script` on Linux | The device is in use. udev can activate a volume group again after it was closed, so each attempt closes it again | 40 in all, 0.25 s apart, and then it fails |
 | Reading the UUID of a new APFS volume, in the script for macOS | macOS does not list the volume yet | 10 in all, 1 s apart |

@@ -152,6 +152,21 @@ is_missing_image() {
 # What tells an exFAT volume from the others.
 new_serial() { echo "0x$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')"; }
 
+# Create the new image. Its passphrase, or nothing, then the command but its path.
+create_image() {
+    secret=$1
+    shift
+    tries=1
+    # Again from nothing: on a busy Mac, diskutil can fail to find the partition that it
+    # just made in the image.
+    until problem=$(printf '%s' "$secret" | "$@" "$new_image" 2>&1 >/dev/null); do
+        [ $tries -lt 3 ] || stop "$problem"
+        tries=$((tries + 1))
+        rm -rf "$new_image"
+        sleep 1
+    done
+}
+
 # Open the new image without mounting anything, and set disk to what macOS sees it as.
 # Its passphrase, or nothing.
 attach_image() {
@@ -264,12 +279,11 @@ create_${{ loop.index }}() {
 <% elif image.is_encrypted %>
 <% set open = 'attach_image "$image_passphrase"' %>
 <% set close = "eject_image" %>
-    printf '%s' "$image_passphrase" |
-        ${{ image.create }} "$new_image" >/dev/null
+    create_image "$image_passphrase" ${{ image.create }}
 <% else %>
 <% set open = 'attach_image ""' %>
 <% set close = "eject_image" %>
-    ${{ image.create }} "$new_image" >/dev/null
+    create_image "" ${{ image.create }}
 <% endif %>
 <% if image.has_partitions %>
     ${{ open }}
