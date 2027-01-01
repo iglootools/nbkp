@@ -38,7 +38,7 @@ def use_docker_client(docker_client: MagicMock) -> Generator[None]:
 
 
 class TestStartContainer:
-    def test_storage_publishes_ssh_on_loopback_only(
+    def test_storage_publishes_its_ports_on_loopback_only(
         self,
         docker_client: MagicMock,
     ) -> None:
@@ -46,7 +46,7 @@ class TestStartContainer:
 
         assert port == 32768
         ports = docker_client.containers.run.call_args.kwargs["ports"]
-        assert ports == {"22/tcp": ("127.0.0.1", 0)}
+        assert ports == {"22/tcp": ("127.0.0.1", 0), "3000/tcp": ("127.0.0.1", 0)}
 
     def test_bastion_publishes_ssh_on_loopback_only(
         self,

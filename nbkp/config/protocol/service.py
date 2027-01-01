@@ -47,7 +47,8 @@ class BaseService(ConfigModel):
 ForgeKind = Literal["github", "gitlab", "forgejo"]
 """The forges nbkp reads from, as the `type` of a service names them."""
 
-_FORGE_URL = r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$"
+# Without TLS, only on this computer: elsewhere, the token would travel in clear.
+_FORGE_URL = r"^(https://[A-Za-z0-9.-]+|http://(localhost|127\.0\.0\.1))(:[0-9]+)?$"
 
 
 class ForgeService(BaseService):

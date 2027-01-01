@@ -23,6 +23,7 @@ from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.testkit.constants import (
     DETACH_DRIVES,
     DOCKER_DIR,
+    FORGEJO_PORT,
     NETWORK_NAME,
 )
 from nbkp.remote.testkit.errors import (
@@ -51,8 +52,9 @@ timeout 60 systemctl is-system-running --wait || { systemctl --failed; exit 1; }
 """
 
 SSH_PORT = "22/tcp"
-SSH_PORT_ON_LOOPBACK = ("127.0.0.1", 0)
-"""Where the containers publish sshd: on loopback only, on a random port.
+WEB_PORT = f"{FORGEJO_PORT}/tcp"
+ANY_PORT_ON_LOOPBACK = ("127.0.0.1", 0)
+"""Where the containers publish sshd and Forgejo: on loopback only, on a random port.
 
 Docker picks the port for host port 0. The storage container is privileged with
 the host's /dev mounted, and the demo and the tests connect through 127.0.0.1
@@ -218,7 +220,7 @@ def _run_storage_container(image: str, name: str | None = None) -> Container:
         tmpfs={**dict.fromkeys(_TMPFS, ""), **DEVICE_LINKS_TMPFS},
         # In a /dev of its own, an unlocked device has no node.
         volumes={"/dev": {"bind": "/dev", "mode": "rw"}},
-        ports={SSH_PORT: SSH_PORT_ON_LOOPBACK},
+        ports=dict.fromkeys((SSH_PORT, WEB_PORT), ANY_PORT_ON_LOOPBACK),
     )
     # docker leaves run() unannotated; retire the cast when it annotates it.
     return cast("Container", container)
@@ -322,7 +324,7 @@ def start_bastion_container(name: str, network_name: str, authorized_key: str) -
         command=["bash", "/bastion.sh", authorized_key],
         detach=True,
         name=name,
-        ports={SSH_PORT: SSH_PORT_ON_LOOPBACK},
+        ports={SSH_PORT: ANY_PORT_ON_LOOPBACK},
     )
     client.networks.get(network_name).connect(container)
     return _ssh_port_of(container)
@@ -342,6 +344,23 @@ def _ssh_port_of(container: Container) -> int:
     """Return the host port mapped to the container's SSH."""
     container.reload()
     return int(container.ports[SSH_PORT][0]["HostPort"])
+
+
+@_as_docker_error
+def forgejo_url(storage: SshEndpoint) -> str:
+    """Return where this computer reaches the Forgejo of the container *storage*."""
+    for container in dockerlib.from_env().containers.list(ignore_removed=True):
+        published = {
+            port: int(bindings[0]["HostPort"])
+            for port, bindings in container.ports.items()
+            if bindings
+        }
+        if published.get(SSH_PORT) == storage.port and WEB_PORT in published:
+            return f"http://127.0.0.1:{published[WEB_PORT]}"
+    raise DockerError(
+        DockerErrorKind.REQUEST_FAILED,
+        f"no container publishes SSH on port {storage.port} and Forgejo",
+    )
 
 
 def wait_for_ssh(

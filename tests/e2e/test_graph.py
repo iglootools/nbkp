@@ -2,13 +2,14 @@
 End-to-end test: what the demo backs up with every part, in one graph.
 
 The chain of rsync syncs on an encrypted volume and through a bastion, and with it
-git repositories, a database, an S3 server and drives: one plugged in, one missing, and
-another drive in the place of a third.
+git repositories, a forge, a database, an S3 server and drives: one plugged in, one
+missing, and another drive in the place of a third.
 """
 
 import sys
 from collections.abc import Generator
 from datetime import UTC, datetime
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,7 @@ from nbkp.demo.hosts import (
     mix_up_drives,
     plug_in_missing_drive,
     start_database_server,
+    start_forgejo,
     start_git_server,
     start_s3_server,
 )
@@ -50,6 +52,7 @@ from nbkp.demo.seed import DEMO_CREDENTIAL_COMMAND, volumes_mounted
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.docker import forgejo_url
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config
@@ -57,7 +60,11 @@ from tests._runtime import Capability
 from tests._storage_fixtures import ssh_run
 from tests.e2e._pipeline_helpers import assert_chain_results, setup_chain
 
-pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS, Capability.REMOTE_S3)
+pytestmark = pytest.mark.needs(
+    Capability.THROWAWAY_DISKS,
+    Capability.REMOTE_S3,
+    Capability.REMOTE_FORGEJO,
+)
 
 _TO_MISSING, _TO_WRONG = (
     SyncSlug(f"copy-to-{drive}") for drive in (DRIVE_MISSING, DRIVE_WRONG)
@@ -83,6 +90,7 @@ def graph(
         credential_command=DEMO_CREDENTIAL_COMMAND,
     )
     start_git_server(storage_endpoint)
+    start_forgejo(storage_endpoint)
     start_s3_server(storage_endpoint)
     start_database_server(storage_endpoint)
     try:
@@ -90,6 +98,7 @@ def graph(
             chain,
             [*GraphPart],
             drives=create_drives(storage_endpoint),
+            forge_url=forgejo_url(storage_endpoint),
         ).with_in_place_snapshots()
     finally:
         for drive in (DRIVE_PLUGGED_IN, DRIVE_MISSING, DRIVE_WRONG):
@@ -110,7 +119,9 @@ def _run(config: Config, tmp_path: Path, *only: SyncSlug) -> PipelineResult:
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
     ).pipeline
     assert not pipeline.has_preflight_errors, pipeline.preflight
-    assert not pipeline.has_sync_failures, pipeline.results
+    assert not pipeline.has_sync_failures, [
+        r for r in pipeline.results if not r.success
+    ]
     return pipeline
 
 
@@ -125,9 +136,12 @@ def _list(endpoint: SshEndpoint, path: str) -> set[str]:
 
 def _assert_services_backed_up(endpoint: SshEndpoint) -> None:
     """Check the latest in-place snapshots, which come from what the syncs wrote."""
-    mirrors = f"{SERVICES_ON_BTRFS}/{DEFAULT_IN_PLACE_SNAPSHOTS_DIR}/repositories"
-    for name in REPOSITORIES:
-        mirror = f"{mirrors}/latest/127.0.0.1/{name}.git"
+    snapshots = f"{SERVICES_ON_BTRFS}/{DEFAULT_IN_PLACE_SNAPSHOTS_DIR}"
+    by_address = f"{snapshots}/repositories/latest/127.0.0.1"
+    by_owner = f"{snapshots}/forge/latest"
+    assert _list(endpoint, by_owner) == {f"{name}.git" for name in REPOSITORIES}
+    for name, mirrors in product(REPOSITORIES, (by_address, by_owner)):
+        mirror = f"{mirrors}/{name}.git"
         log = ssh_run(endpoint, ["git", "-C", mirror, "log", "--format=%s", "main"])
         assert log.stdout.splitlines() == [f"Describe {name}", f"Start {name}"]
         tags = ssh_run(endpoint, ["git", "-C", mirror, "tag"])
@@ -194,5 +208,8 @@ def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_th
         for drive in (DRIVE_PLUGGED_IN, DRIVE_MISSING):
             path = f"{mounted.volumes[drive].path}/files"
             assert _list(storage_endpoint, path) == _FILES
-        mirrors = f"{mounted.volumes[DRIVE_PLUGGED_IN].path}/repositories/127.0.0.1"
-        assert _list(storage_endpoint, mirrors) == {f"{n}.git" for n in REPOSITORIES}
+        drive_path = mounted.volumes[DRIVE_PLUGGED_IN].path
+        for mirrors in ("repositories/127.0.0.1", "forge"):
+            assert _list(storage_endpoint, f"{drive_path}/{mirrors}") == {
+                f"{name}.git" for name in REPOSITORIES
+            }

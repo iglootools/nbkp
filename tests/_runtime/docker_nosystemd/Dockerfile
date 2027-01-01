@@ -26,6 +26,7 @@ RUN apt-get update && \
     btrfs-progs \
     xfsprogs \
     cryptsetup \
+    curl \
     sudo \
     e2fsprogs \
     fdisk \
@@ -42,8 +43,9 @@ RUN apt-get update && \
     util-linux \
     && rm -rf /var/lib/apt/lists/*
 
-# The S3 server, as in nbkp/remote/testkit/dockerbuild/Dockerfile.
+# The S3 server and the forge, as in nbkp/remote/testkit/dockerbuild/Dockerfile.
 COPY --from=versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 /usr/local/bin/versitygw /usr/local/bin/
+COPY --from=code.forgejo.org/forgejo/forgejo:15.0.13@sha256:a05953aea0bb35ddd226309964ce06adf8d2eaba0efe31f3583a0c1eed483a48 /app/gitea/gitea /usr/local/bin/forgejo
 
 RUN useradd -m -s /bin/bash testuser && \
     mkdir -p /home/testuser/.ssh && \

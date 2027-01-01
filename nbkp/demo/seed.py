@@ -40,6 +40,7 @@ from nbkp.demo.hosts import (
     create_drives,
     mix_up_drives,
     start_database_server,
+    start_forgejo,
     start_git_server,
     start_s3_server,
 )
@@ -82,6 +83,7 @@ lazy from nbkp.remote.testkit.docker import (
     check_docker,
     create_docker_network,
     create_test_ssh_endpoint,
+    forgejo_url,
     generate_ssh_keypair,
     read_luks_metadata,
     ssh_run,
@@ -233,6 +235,11 @@ _START_GIT = SeedStep(
     "start git server",
     "start a git server in the storage container",
 )
+_START_FORGEJO = SeedStep(
+    "Starting Forgejo...",
+    "start Forgejo",
+    "start Forgejo in the storage container",
+)
 _START_S3 = SeedStep(
     "Starting S3 server...",
     "start S3 server",
@@ -301,6 +308,7 @@ def seed_steps(
 
 _SERVERS: tuple[tuple[GraphPart, SeedStep, Callable[[SshEndpoint], None]], ...] = (
     (GraphPart.GIT, _START_GIT, start_git_server),
+    (GraphPart.FORGE, _START_FORGEJO, start_forgejo),
     (GraphPart.S3, _START_S3, start_s3_server),
     (GraphPart.DATABASE, _START_DATABASE, start_database_server),
 )
@@ -531,6 +539,9 @@ def _seed(
             chain,
             parts,
             drives=_start_services(containers.storage, parts, steps),
+            forge_url=(
+                forgejo_url(containers.storage) if GraphPart.FORGE in parts else None
+            ),
             rsync_options=rsync_opts,
             retention_rules=_RETENTION_RULES,
         )

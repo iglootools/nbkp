@@ -99,6 +99,8 @@ def test_over_ssh_the_token_stays_here() -> None:
         ({"protocol": "http"}, {}),
         # The token would travel in clear, or elsewhere than the server.
         ({}, {"url": "http://github.example.com"}),
+        ({}, {"url": "http://localhost.example.com"}),
+        ({}, {"url": "http://127.0.0.1@example.com"}),
         ({}, {"url": "https://me:secret@github.example.com"}),
         ({}, {"url": "https://github.example.com/path"}),
         # ssh would take these for options.
@@ -138,6 +140,11 @@ def test_git_signs_in_over_ssh_where_the_service_says(
     hub = Config.model_validate(_raw(service=service)).services[ServiceSlug("hub")]
     assert isinstance(hub, ForgeService)
     assert hub.ssh_repository_url("me/mine") == expected
+
+
+@pytest.mark.parametrize("host", ["localhost", "127.0.0.1"])
+def test_a_server_on_this_computer_needs_no_tls(host: str) -> None:
+    Config.model_validate(_raw(service={"url": f"http://{host}:3000"}))
 
 
 def test_a_forgejo_server_has_no_default_address() -> None:

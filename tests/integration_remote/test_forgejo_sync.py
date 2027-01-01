@@ -1,81 +1,109 @@
 """Integration tests: forge syncs from a real Forgejo server."""
 
-import subprocess
-from collections.abc import Callable, Generator
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 import pytest
-from pydantic import SecretStr
+import requests
+from pydantic import SecretStr, TypeAdapter
 
 from nbkp.config import (
     Config,
     ForgejoService,
     ForgeSyncConfig,
     LocalVolume,
+    SshEndpoint,
     SyncEndpoint,
 )
+from nbkp.demo.graph import FORGEJO_USER
+from nbkp.demo.hosts import start_forgejo
+from nbkp.remote.testkit.constants import FORGEJO_PASSWORD
+from nbkp.remote.testkit.docker import forgejo_url
 from nbkp.syncengine.forge.forgejo.api import list_repositories
 from nbkp.syncengine.forge.mirroring import (
     ForgeListingError,
     check_service,
     mirror_accounts,
 )
-from nbkp.syncengine.process import (
-    NO_FILES,
-    NO_SECRETS,
-    Secrets,
-    SentFiles,
-    StopMethod,
-    run_local_process,
-)
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
 from tests._runtime import Capability
-from tests._runtime.shared.forgejo import Forgejo, open_forgejo
 
-pytestmark = pytest.mark.needs(Capability.FORGEJO)
+pytestmark = pytest.mark.needs(Capability.REMOTE_FORGEJO)
+
+_OBJECT = TypeAdapter(dict[str, object])
 
 
-def _add_repository(
-    forgejo: Forgejo,
-    owner_path: str,
-    name: str,
-    *,
-    private: bool = False,
-    user: str | None = None,
-) -> None:
-    forgejo.post(
-        f"{owner_path}/repos",
-        {"name": name, "private": private, "auto_init": True},
-        user=user,
-    )
+@dataclass(frozen=True)
+class _Forgejo:
+    """The server, whose accounts all have the same password."""
+
+    url: str
+
+    def post(
+        self,
+        path: str,
+        body: Mapping[str, str | bool | list[str]],
+        *,
+        user: str = "me",
+    ) -> Mapping[str, object]:
+        """Create something through the API, as *user*."""
+        response = requests.post(
+            f"{self.url}/api/v1/{path}",
+            json={**body},
+            auth=(user, FORGEJO_PASSWORD),
+            timeout=30,
+        )
+        response.raise_for_status()
+        return _OBJECT.validate_json(response.content)
+
+    def create_user(self, name: str) -> None:
+        body: dict[str, str | bool | list[str]] = {
+            "username": name,
+            "email": f"{name}@example.com",
+            "password": FORGEJO_PASSWORD,
+            "must_change_password": False,
+        }
+        self.post("admin/users", body, user=FORGEJO_USER)
+
+    def create_repository(
+        self,
+        owner_path: str,
+        name: str,
+        *,
+        private: bool = False,
+        user: str = "me",
+    ) -> None:
+        body: dict[str, str | bool | list[str]] = {
+            "name": name,
+            "private": private,
+            "auto_init": True,
+        }
+        self.post(f"{owner_path}/repos", body, user=user)
 
 
 @pytest.fixture(scope="module")
-def forgejo(
-    tmp_path_factory: pytest.TempPathFactory,
-    worker_id: str,
-) -> Generator[Forgejo]:
+def forgejo(storage_endpoint: SshEndpoint) -> _Forgejo:
     """Start a server where `me` has an organization, and works with `someone`."""
-    base = tmp_path_factory.getbasetemp()
-    shared_dir = base if worker_id == "master" else base.parent
-    with open_forgejo(shared_dir, worker_id) as server:
-        server.create_user("someone")
-        server.post("orgs", {"username": "team", "visibility": "private"})
-        for name, private in (("mine", False), ("secret", True)):
-            _add_repository(server, "user", name, private=private)
-        _add_repository(server, "orgs/team", "plans", private=True)
-        for name, private in (("theirs", False), ("shared", True)):
-            _add_repository(server, "user", name, private=private, user="someone")
-        server.post("repos/someone/theirs/forks", {"name": "fork"})
-        yield server
+    start_forgejo(storage_endpoint)
+    server = _Forgejo(forgejo_url(storage_endpoint))
+    for name in ("me", "someone"):
+        server.create_user(name)
+    server.post("orgs", {"username": "team", "visibility": "private"})
+    server.create_repository("user", "mine")
+    server.create_repository("user", "secret", private=True)
+    server.create_repository("orgs/team", "plans", private=True)
+    server.create_repository("user", "theirs", user="someone")
+    server.create_repository("user", "shared", private=True, user="someone")
+    server.post("repos/someone/theirs/forks", {"name": "fork"})
+    return server
 
 
 @pytest.fixture(scope="module")
-def token(forgejo: Forgejo) -> SecretStr:
+def token(forgejo: _Forgejo) -> SecretStr:
     """Return a token with the scopes that the documentation names."""
     created = forgejo.post(
-        f"users/{forgejo.user}/tokens",
+        "users/me/tokens",
         {"name": "nbkp", "scopes": ["read:user", "read:repository"]},
     )
     return SecretStr(str(created["sha1"]))
@@ -83,35 +111,32 @@ def token(forgejo: Forgejo) -> SecretStr:
 
 def _config(
     tmp_path: Path,
-    forgejo: Forgejo,
+    forgejo: _Forgejo,
     *owners: str,
-    protocol: Literal["ssh", "https"] = "https",
     signed_in: bool = True,
 ) -> tuple[ForgeSyncConfig, Config]:
-    """Return a sync over the server, whose plain http a real config refuses."""
-    service = ForgejoService(
-        slug="forge",
-        type="forgejo",
-        url="https://forge.example.com",
-        ssh_url=f"ssh://git@127.0.0.1:{forgejo.ssh_port}",
-        credential_id="t" if signed_in else None,
-    )
     sync = ForgeSyncConfig(
         slug="s",
         service="forge",
         destination="mirrors",
         owners=list(owners),
-        protocol=protocol,
+        protocol="https",
     )
     (tmp_path / "v").mkdir()
     config = Config(
         volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
-        services={"forge": service},
+        services={
+            "forge": ForgejoService(
+                slug="forge",
+                type="forgejo",
+                url=forgejo.url,
+                credential_id="t" if signed_in else None,
+            ),
+        },
         sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="v")},
         syncs={"s": sync},
     )
-    reached = service.model_copy(update={"url": forgejo.url})
-    return sync, config.model_copy(update={"services": {"forge": reached}})
+    return sync, config
 
 
 def _mirrors(tmp_path: Path) -> list[str]:
@@ -129,7 +154,7 @@ def _mirrors(tmp_path: Path) -> list[str]:
     ],
 )
 def test_it_lists_what_the_token_can_see(
-    forgejo: Forgejo,
+    forgejo: _Forgejo,
     token: SecretStr,
     owners: list[str],
     expected: list[str],
@@ -145,7 +170,7 @@ def test_it_lists_what_the_token_can_see(
 
 def test_private_repositories_are_mirrored_with_the_token(
     tmp_path: Path,
-    forgejo: Forgejo,
+    forgejo: _Forgejo,
     token: SecretStr,
 ) -> None:
     sync, config = _config(tmp_path, forgejo, "me", "team")
@@ -170,7 +195,7 @@ def test_private_repositories_are_mirrored_with_the_token(
     ]
 
 
-def test_public_repositories_need_no_token(tmp_path: Path, forgejo: Forgejo) -> None:
+def test_public_repositories_need_no_token(tmp_path: Path, forgejo: _Forgejo) -> None:
     sync, config = _config(tmp_path, forgejo, "someone", signed_in=False)
 
     assert check_service(sync, config, {}, credential_fn=None) == ServiceAnswer()
@@ -180,76 +205,9 @@ def test_public_repositories_need_no_token(tmp_path: Path, forgejo: Forgejo) -> 
     assert _mirrors(tmp_path) == ["someone/theirs.git"]
 
 
-def test_git_signs_in_over_ssh_on_another_port(
-    tmp_path: Path,
-    forgejo: Forgejo,
-    token: SecretStr,
-) -> None:
-    key = tmp_path / "key"
-    subprocess.run(
-        ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)],
-        check=True,
-    )
-    sync, config = _config(tmp_path, forgejo, "me", protocol="ssh")
-    ssh = (
-        f"ssh -F /dev/null -i {key} -o IdentitiesOnly=yes -o IdentityAgent=none"
-        " -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-    )
-
-    def with_key(cmd: list[str]) -> list[str]:
-        return ["env", f"GIT_SSH_COMMAND={ssh}", *cmd]
-
-    def run(
-        cmd: list[str],
-        *_args: object,
-        **_kwargs: object,
-    ) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            with_key(cmd),
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-
-    def run_process(
-        cmd: list[str],
-        on_output: Callable[[str], None] | None,
-        *,
-        stop: StopMethod,
-        secrets: Secrets = NO_SECRETS,
-        files: SentFiles = NO_FILES,
-    ) -> subprocess.CompletedProcess[str]:
-        return run_local_process(
-            with_key(cmd),
-            on_output,
-            stop=stop,
-            secrets=secrets,
-            files=files,
-        )
-
-    def check() -> ServiceAnswer:
-        return check_service(sync, config, {}, credential_fn=lambda _: token, run=run)
-
-    assert check().state is ServiceState.REFUSED
-    public_key = key.with_suffix(".pub").read_text()
-    forgejo.post("user/keys", {"title": "nbkp", "key": public_key})
-    assert check() == ServiceAnswer()
-
-    result = mirror_accounts(
-        sync,
-        config,
-        resolved_endpoints={},
-        credential_fn=lambda _: token,
-        run_process=run_process,
-    )
-
-    assert result.returncode == 0, result.stdout
-    assert _mirrors(tmp_path) == ["me/fork.git", "me/mine.git", "me/secret.git"]
-
-
 def test_a_token_that_is_refused_is_not_shown(
     tmp_path: Path,
-    forgejo: Forgejo,
+    forgejo: _Forgejo,
 ) -> None:
     """Forgejo repeats it in its message."""
     wrong = "0123456789" * 4
@@ -267,7 +225,7 @@ def test_a_token_that_is_refused_is_not_shown(
 
 def test_an_owner_that_does_not_exist_is_a_failure(
     tmp_path: Path,
-    forgejo: Forgejo,
+    forgejo: _Forgejo,
 ) -> None:
     sync, config = _config(tmp_path, forgejo, "nobody", signed_in=False)
     with pytest.raises(ForgeListingError, match="nobody"):

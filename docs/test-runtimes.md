@@ -45,8 +45,8 @@ each week, and
 | `integration-remote` | `tests/integration_remote/test_destination_full.py`, `tests/integration_remote/test_drive_pulled_out.py`, `tests/integration_remote/test_in_place_snapshots.py`, `tests/integration_remote/test_zfs.py` | a storage host and a bastion, over SSH; ZFS on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_veracrypt.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_chaos.py`, `tests/integration_remote/test_drive_layouts.py`, `tests/integration_remote/test_image_creation.py` | a storage host and a bastion, over SSH; disk images with LVM, on the storage host; blank disks to partition, on the storage host | no | no | **runs** | no |
-| `integration-remote` | `tests/integration_remote/test_forgejo_sync.py` | a Forgejo server, in a container of its own | **runs** | **runs** | no | no |
 | `integration-remote` | `tests/integration_remote/test_lvm.py` | a storage host and a bastion, over SSH; disk images with LVM, on the storage host | no | no | **runs** | no |
+| `integration-remote` | `tests/integration_remote/test_forgejo_sync.py` | a storage host and a bastion, over SSH; a Forgejo server to start on the storage host | **runs** | **runs** | no | no |
 | `integration-remote` | `tests/integration_remote/test_inner_partitions.py` | a storage host and a bastion, over SSH; encrypted disk images with partitions inside, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_chaos.py`, `tests/integration_remote/test_drive_layouts.py`, `tests/integration_remote/test_image_creation.py` | a storage host and a bastion, over SSH; encrypted disk images with partitions inside, on the storage host; blank disks to partition, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_chaos.py`, `tests/integration_remote/test_drive_layouts.py`, `tests/integration_remote/test_image_creation.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; blank disks to partition, on the storage host | no | no | **runs** | no |
@@ -56,7 +56,7 @@ each week, and
 | `integration-remote` | `tests/integration_remote/test_lvm.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; disk images with LVM, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_inner_partitions.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; encrypted disk images with partitions inside, on the storage host | no | no | **runs** | no |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** | **runs** |
-| `e2e` | `tests/e2e/test_graph.py` | a storage host and a bastion, over SSH; blank disks to partition, on the storage host; an S3 server to start on the storage host | **runs** | **runs** | no | no |
+| `e2e` | `tests/e2e/test_graph.py` | a storage host and a bastion, over SSH; blank disks to partition, on the storage host; an S3 server to start on the storage host; a Forgejo server to start on the storage host | **runs** | **runs** | no | no |
 
 <!-- END TEST MATRIX -->
 

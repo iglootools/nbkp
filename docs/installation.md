@@ -165,7 +165,7 @@ nbkp ships with optional extras that pull in additional dependencies:
 |---|---|---|
 | `keyring` | `keyring` | Default `credential-provider: keyring` (passphrases of volumes and credentials from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
 | `forge` | `PyGithub`, `requests`, `urllib3` | forge syncs (`type: forge`), which mirror the repositories of a GitHub, GitLab or Forgejo account. |
-| `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container, and every `nbkp chaos` command. |
+| `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container (with `forge` too, unless `--no-forge`), and every `nbkp chaos` command. |
 
 Install with a single extra:
 

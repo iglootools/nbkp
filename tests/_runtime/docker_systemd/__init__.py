@@ -129,7 +129,7 @@ RUNTIME = Runtime(
             Capability.REMOTE_FSCRYPT,
             Capability.THROWAWAY_DISKS,
             Capability.REMOTE_S3,
-            Capability.FORGEJO,
+            Capability.REMOTE_FORGEJO,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
         },

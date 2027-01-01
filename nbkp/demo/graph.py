@@ -14,6 +14,8 @@ from nbkp.config import (
     CredentialId,
     DatabaseService,
     DatabaseSyncConfig,
+    ForgejoService,
+    ForgeSyncConfig,
     GitSyncConfig,
     RcloneService,
     RcloneSyncConfig,
@@ -36,7 +38,10 @@ from nbkp.config import (
 from nbkp.remote.testkit.constants import REMOTE_BTRFS_PATH, REMOTE_XFS_PATH
 
 REPOSITORIES = ("notes", "website")
-"""The repositories that the git server has."""
+"""The repositories that the git server has, and Forgejo too."""
+FORGEJO_USER = "demo"
+"""Who owns them on Forgejo."""
+FORGEJO_SSH_PORT = 2222
 
 DATABASE = "notes"
 DATABASE_USER = "demo"
@@ -66,9 +71,11 @@ _STORAGE_HOST = SshEndpointSlug("via-bastion")
 _ON_BTRFS = VolumeSlug("stage-remote-services-btrfs")
 _ON_XFS = VolumeSlug("stage-remote-services-xfs")
 _MIRRORS = SyncEndpointSlug("ep-repositories")
+_FORGE_MIRRORS = SyncEndpointSlug("ep-forge")
 _DUMPS = SyncEndpointSlug("ep-databases")
 _CHAIN_FILES = SyncEndpointSlug("ep-stage-remote-hl")
 _S3 = ServiceSlug("s3")
+_FORGE = ServiceSlug("forge")
 _DATABASE_SERVER = ServiceSlug("database-server")
 
 
@@ -76,6 +83,7 @@ class GraphPart(StrEnum):
     """A kind of backup that the demo can add to its chain of rsync syncs."""
 
     GIT = auto()
+    FORGE = auto()
     DRIVES = auto()
     S3 = auto()
     DATABASE = auto()
@@ -106,23 +114,31 @@ def extend_chain_config(
     parts: Collection[GraphPart],
     *,
     drives: DriveUuids | None = None,
+    forge_url: str | None = None,
     rsync_options: RsyncOptions | None = None,
     retention_rules: RetentionConfig | None = None,
 ) -> Config:
     """
     Return *chain*, of ``build_chain_config``, with what each of *parts* backs up.
 
-    The parts meet: the drive gets the mirrors of the git repositories, and the S3
+    The parts meet: the drive gets the mirrors of the git and forge parts, and the S3
     server the dumps of the database, when both are there. *drives* is for the drives
-    part, which is left out without it. *rsync_options* and *retention_rules* are those
-    of the chain.
+    part and *forge_url*, where this computer reaches Forgejo, for the forge part: each
+    is left out without it. *rsync_options* and *retention_rules* are those of the
+    chain.
     """
     options = rsync_options if rsync_options is not None else RsyncOptions()
+    forge = forge_url if GraphPart.FORGE in parts else None
+    mirrors = {
+        **({"repositories": _MIRRORS} if GraphPart.GIT in parts else {}),
+        **({"forge": _FORGE_MIRRORS} if forge is not None else {}),
+    }
     fragments = [
         *([_git(retention_rules)] if GraphPart.GIT in parts else []),
+        *([_forge(forge, retention_rules)] if forge is not None else []),
         *([_database(retention_rules)] if GraphPart.DATABASE in parts else []),
         *(
-            [_drives(drives, options, mirrors=GraphPart.GIT in parts)]
+            [_drives(drives, options, mirrors)]
             if GraphPart.DRIVES in parts and drives is not None
             else []
         ),
@@ -169,19 +185,26 @@ def without_wrong_drive(config: Config) -> Config:
     )
 
 
-def _git(retention_rules: RetentionConfig | None) -> _Fragment:
-    return _Fragment(
-        volumes={
-            _ON_BTRFS: RemoteVolume(
-                slug=_ON_BTRFS,
-                ssh_endpoint=_STORAGE_HOST,
-                path=SERVICES_ON_BTRFS,
-                in_place_snapshots=VolumeInPlaceSnapshotsConfig(
-                    engine="btrfs",
-                    retention_rules=retention_rules,
-                ),
+def _volume_of_mirrors(
+    retention_rules: RetentionConfig | None,
+) -> dict[VolumeSlug, Volume]:
+    return {
+        _ON_BTRFS: RemoteVolume(
+            slug=_ON_BTRFS,
+            ssh_endpoint=_STORAGE_HOST,
+            path=SERVICES_ON_BTRFS,
+            in_place_snapshots=VolumeInPlaceSnapshotsConfig(
+                engine="btrfs",
+                retention_rules=retention_rules,
             ),
-        },
+        ),
+    }
+
+
+def _git(retention_rules: RetentionConfig | None) -> _Fragment:
+    """Mirror the repositories by their addresses."""
+    return _Fragment(
+        volumes=_volume_of_mirrors(retention_rules),
         sync_endpoints={
             _MIRRORS: SyncEndpoint(
                 slug=_MIRRORS,
@@ -194,6 +217,37 @@ def _git(retention_rules: RetentionConfig | None) -> _Fragment:
                 slug="mirror-repositories",
                 repositories=[f"git://127.0.0.1/{name}.git" for name in REPOSITORIES],
                 destination=_MIRRORS,
+            ),
+        ),
+    )
+
+
+def _forge(url: str, retention_rules: RetentionConfig | None) -> _Fragment:
+    """Mirror every repository of a user, which this computer lists. git uses SSH."""
+    return _Fragment(
+        volumes=_volume_of_mirrors(retention_rules),
+        services={
+            _FORGE: ForgejoService(
+                slug=_FORGE,
+                type="forgejo",
+                url=url,
+                ssh_url=f"ssh://git@127.0.0.1:{FORGEJO_SSH_PORT}",
+            ),
+        },
+        sync_endpoints={
+            _FORGE_MIRRORS: SyncEndpoint(
+                slug=_FORGE_MIRRORS,
+                volume=_ON_BTRFS,
+                subdir="forge",
+            ),
+        },
+        syncs=_by_slug(
+            ForgeSyncConfig(
+                slug="mirror-forge",
+                service=_FORGE,
+                owners=[FORGEJO_USER],
+                layout="flat",
+                destination=_FORGE_MIRRORS,
             ),
         ),
     )
@@ -240,9 +294,9 @@ def _database(retention_rules: RetentionConfig | None) -> _Fragment:
 def _drives(
     uuids: DriveUuids,
     options: RsyncOptions,
-    *,
-    mirrors: bool,
+    mirrors: Mapping[str, SyncEndpointSlug],
 ) -> _Fragment:
+    """Copy the chain's files to each drive, and *mirrors*, by name, to the first."""
     volumes = [
         *(
             # Without a path: nbkp finds where udisks mounts it.
@@ -264,7 +318,6 @@ def _drives(
         ),
     ]
     files = {volume.slug: f"ep-{volume.slug}" for volume in volumes}
-    repositories = "ep-drive-repositories"
     return _Fragment(
         volumes={volume.slug: volume for volume in volumes},
         sync_endpoints={
@@ -276,17 +329,14 @@ def _drives(
                 )
                 for volume, endpoint in files.items()
             },
-            **(
-                {
-                    SyncEndpointSlug(repositories): SyncEndpoint(
-                        slug=repositories,
-                        volume=DRIVE_PLUGGED_IN,
-                        subdir="repositories",
-                    ),
-                }
-                if mirrors
-                else {}
-            ),
+            **{
+                SyncEndpointSlug(f"ep-drive-{name}"): SyncEndpoint(
+                    slug=f"ep-drive-{name}",
+                    volume=DRIVE_PLUGGED_IN,
+                    subdir=name,
+                )
+                for name in mirrors
+            },
         },
         syncs=_by_slug(
             *(
@@ -299,16 +349,13 @@ def _drives(
                 for volume, endpoint in files.items()
             ),
             *(
-                [
-                    RsyncSyncConfig(
-                        slug="copy-repositories-to-drive",
-                        source=_MIRRORS,
-                        destination=repositories,
-                        rsync_options=options,
-                    ),
-                ]
-                if mirrors
-                else []
+                RsyncSyncConfig(
+                    slug=f"copy-{name}-to-drive",
+                    source=source,
+                    destination=f"ep-drive-{name}",
+                    rsync_options=options,
+                )
+                for name, source in mirrors.items()
             ),
         ),
     )
