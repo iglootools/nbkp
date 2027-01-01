@@ -11,6 +11,7 @@ from iglootools.api import render_table
 from pydantic import BaseModel
 
 from iglootools_nbkp.docs.modeltable import generate_table
+from iglootools_nbkp.docs.validationrules import generate_rules
 from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
@@ -49,6 +50,10 @@ from nbkp.snapshotengine.engines import describe
 
 _TOP_LEVEL_STRUCTURE = """\
 ```yaml
+# disks.yaml only
+credential-provider: <keyring | prompt | env | command>
+credential-command: <list of strings>
+
 # disks.yaml, disks.d/*.yaml
 ssh-endpoints:
   <slug>: <SshEndpoint>
@@ -859,4 +864,5 @@ def render_sections() -> dict[str, str]:
         "CONFIGREF:SYNC_ENDPOINTS": _sync_endpoints_section(),
         "CONFIGREF:SERVICES": _services_section(),
         "CONFIGREF:SYNCS": _syncs_section(),
+        "CONFIGREF:VALIDATION_RULES": generate_rules(),
     }

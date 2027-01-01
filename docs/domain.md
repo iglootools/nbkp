@@ -186,6 +186,16 @@ done by the sync's **engine**, which its `type` names:
 - `command` runs a command of the user's, for what rsync cannot do. It may have
   only one endpoint: a source, when it sends the data somewhere nbkp does not
   manage, or a destination, when it fetches the data from there.
+- `git` mirrors git repositories into its destination, from a list of URLs or
+  from the repositories below a source.
+- `github` mirrors every repository of GitHub accounts into its destination. Its
+  other end is a service.
+- `rclone` copies a source to cloud storage, or cloud storage into a
+  destination. Its other end is a service.
+- `database` dumps databases into its destination, those of a service or the
+  SQLite files of a source.
+
+What each can do is in [Features](./features.md#sync-engines).
 
 A sync can be disabled without being deleted: it then never runs, and never
 fails a run, whatever the [strictness](#inactive-vs-broken).
@@ -543,6 +553,11 @@ The same model drives the other commands, each acting on part of it:
 - `disks check` / `check-script`: whether each drive is what the config says
 - `disks create-script` / `detect` / `fix-script`: the drives themselves, made,
   found and labelled as the config says
+- `disks status` / `add`: the disks that are plugged in, and the description of
+  one as a volume
+- `disks compact`: disk images, made smaller once files in them are deleted
+- `credentials keyring-status`: the passphrases and credentials, and whether the
+  keyring has them
 - `syncs init`: the sentinels and the snapshot layout that the syncs need
 - `disks mount` / `umount`: the mount lifecycle
 - `snapshots create`: in-place snapshots, without a backup

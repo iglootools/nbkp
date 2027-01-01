@@ -33,6 +33,7 @@ graph, see [Architecture](./architecture.md).
   - [How nbkp names a drive](#how-nbkp-names-a-drive)
   - [The Page of the Backup Graph](#the-page-of-the-backup-graph)
 - [External Commands Reference](#external-commands-reference)
+  - [Credentials](#credentials)
   - [Preflight checks](#preflight-checks)
   - [Rsync synchronization](#rsync-synchronization)
   - [Flushing to the disk](#flushing-to-the-disk)
@@ -46,6 +47,8 @@ graph, see [Architecture](./architecture.md).
   - [Hard-link snapshot operations](#hard-link-snapshot-operations)
   - [Symlink management](#symlink-management)
   - [Mount management](#mount-management)
+  - [Preparing volumes for their syncs](#preparing-volumes-for-their-syncs)
+  - [The video of the backup graph](#the-video-of-the-backup-graph)
   - [Scripts for drives](#scripts-for-drives)
   - [SSH transport](#ssh-transport)
 <!-- tocstop -->
@@ -2541,10 +2544,21 @@ This section documents every external command nbkp invokes on local or remote
 hosts, organized by category. This gives users full visibility into what nbkp
 does on their system.
 
+### Credentials
+
+All on the orchestrator. Each prints a secret, which nbkp reads and does not
+store:
+
+| Command | Purpose |
+|---|---|
+| your `credential-command` | Retrieve a passphrase or a credential, with `{id}` replaced by its id, when `credential-provider` is `command` |
+| `gh auth token --hostname <host>` | Find [the token of a GitHub service](#github-syncs) that neither the provider nor the environment has |
+
 ### Preflight checks
 
 | Command | Purpose |
 |---|---|
+| `uname -s` | Check that a remote host runs Linux |
 | `test -f <path>` | Sentinel file existence (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) |
 | `sh -c <script> sh <path>` | After a failed `test -f`, tell a missing sentinel from one behind an unsearchable directory (`NEAREST_DIR_SEARCHABLE_SCRIPT`) |
 | `test -d <path>` | Directory existence |
@@ -2617,6 +2631,14 @@ All run by `mirror.sh`, on the host of the volumes:
 | `git clone --mirror --local <previous> <mirror>` | Start a hard-link snapshot from the previous mirrors |
 | `git fetch --prune origin` | Update a mirror |
 | `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
+
+For a GitHub sync that clones over SSH, preflight also runs `signs_in.sh`, on
+the host that holds the mirrors:
+
+| Command | Purpose |
+|---|---|
+| `git config core.sshCommand` | Use the `ssh` command that git is set to, when `GIT_SSH_COMMAND` is unset |
+| `git ls-remote <url> HEAD` | Ask whether GitHub takes the SSH key, without a prompt |
 
 ### rclone syncs
 
@@ -2781,6 +2803,30 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 | `VeraCrypt --stdin --filesystem=none --pim=<pim> --keyfiles= --protect-hidden=no --mount <image>` | Open it without mounting it (password on stdin) |
 | `VeraCrypt --dismount <image>` | Close it, once unmounted |
 
+### Preparing volumes for their syncs
+
+`syncs init` runs two scripts on the host of each volume, with `sh -c`. The
+first finds where the volume is, and the second looks at what its syncs need.
+Only with `--apply` does the second create what is missing:
+
+| Command | Purpose |
+|---|---|
+| `df -P <path>`, `df -P /`, `df -P "$HOME"` | Tell the drive of the volume from that of the system |
+| `ls -A <directory>` | Check that a source has files, and that no snapshot is left without a `latest` |
+| `mkdir -p <directory>`, `btrfs subvolume create <staging>` | Create the directories of a destination |
+| `ln -s <target> <latest>` | Create the `latest` symlink |
+
+It creates the sentinels with the shell alone, and reads the drive with the
+commands of `disks check`, in [Preflight checks](#preflight-checks).
+
+### The video of the backup graph
+
+`ordering graph -o mp4` runs the first browser it finds, on the orchestrator:
+
+| Command | Purpose |
+|---|---|
+| `<browser> --headless=new --remote-debugging-pipe --user-data-dir=<temporary directory> --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-sync about:blank` | [Record the replay](#the-page-of-the-backup-graph), with Chrome, Edge, Brave or Chromium |
+
 ### Scripts for drives
 
 nbkp runs none of these itself. They are in the scripts that `disks` commands
@@ -2859,6 +2905,10 @@ a command declared idempotent, on a host that has answered (see
 [Retries](#retries)); otherwise, like a connection that fails to open, it is
 reported as an unreachable host, never as the command's answer. rsync opens its
 own `ssh` process for each sync.
+
+To find the key of an endpoint in the SSH agent, nbkp runs
+`ssh-keygen -l -E sha256 -f <key>` on the orchestrator, which prints the key's
+fingerprint.
 
 SSH arguments are constructed dynamically per endpoint
 ([how the key is chosen](#how-the-ssh-key-is-chosen)). Common options:

@@ -42,9 +42,10 @@ and how to run each suite is in
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [btrfs or ZFS](#local-volumes) for some |
 | Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | a [test runtime](#test-runtimes): Docker by default |
 | End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
+| Raspberry Pi | none: `mise run raspberry-pi-cloudinit` | `tests/raspberry_pi_cloudinit/` | the first start of Ubuntu Server for Raspberry Pi with the script of `hosts setup-script` | Linux on arm64, and `sudo` |
 
-`iglootools repo checks preflight` runs every suite on one
-[test runtime](../test-runtimes.md), less the
+`iglootools repo checks preflight` runs every suite but the Raspberry Pi one, on
+one [test runtime](../test-runtimes.md), less the
 [weekly tests](#what-runs-when).
 [Its matrix](../test-runtimes.md#the-matrix) says which tests can run on which.
 
@@ -65,6 +66,7 @@ runs each week, on `main`:
 | Integration and end-to-end on `docker-nosystemd` | none: `docker-systemd` runs the same | all, in `test-weekly.yml` |
 | Every suite on `wsl2` | none | all, in `test-wsl2.yml` |
 | Filesystem integration on macOS | none | all, in `test-macos.yml` |
+| Raspberry Pi | on those that change the setup of a host, [without holding the merge](../continuous-integration.md#the-first-start-of-a-raspberry-pi) | all, in `test-raspberry-pi-cloudinit.yml` |
 
 The tests marked `weekly` are those of
 [test_chaos.py](../../tests/integration_remote/test_chaos.py), and most of the

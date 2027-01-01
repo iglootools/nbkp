@@ -15,6 +15,7 @@ Why hand-rolled instead of a library?
 import builtins
 import types
 import typing
+from enum import StrEnum
 from typing import Any, TypeIs, get_args, get_origin
 
 from iglootools.api import render_table
@@ -27,6 +28,7 @@ from nbkp.config import (
     GithubSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
+    RsyncSyncConfig,
 )
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
@@ -40,6 +42,7 @@ from nbkp.config.protocol.volume import (
     VeraCryptEncryptionConfig,
     VeraCryptMountConfig,
 )
+from nbkp.kebab import kebab
 
 # Fields auto-injected by validators, not part of the user-facing config
 _HIDDEN_FIELDS = {"slug"}
@@ -106,6 +109,10 @@ def _is_model_class(annotation: object) -> TypeIs[type[BaseModel]]:
     return isinstance(annotation, type) and issubclass(annotation, BaseModel)
 
 
+def _is_enum_class(annotation: object) -> TypeIs[type[StrEnum]]:
+    return isinstance(annotation, type) and issubclass(annotation, StrEnum)
+
+
 _SCALAR_TYPES: dict[object, str] = {
     str: "string",
     int: "integer",
@@ -158,6 +165,8 @@ def _type_str(info: FieldInfo) -> str:
             return "object"
         case _ if _is_model_class(annotation):
             return "object"
+        case _ if _is_enum_class(annotation):
+            return " | ".join(_literal_str(kebab(member)) for member in annotation)
         case _ if annotation in _SCALAR_TYPES:
             return _SCALAR_TYPES[annotation] + _constraints_str(info)
         case _:
@@ -199,6 +208,12 @@ def _default_str(info: FieldInfo) -> str:
             return str(default)
 
 
+# What a validator accepts beyond what the model holds once it is loaded.
+_TYPES_AS_WRITTEN: dict[tuple[type[BaseModel], str], str] = {
+    (RsyncSyncConfig, "filters"): "list of strings or mappings",
+}
+
+
 def _table_row(
     model: type[BaseModel],
     name: str,
@@ -209,7 +224,8 @@ def _table_row(
     description = (
         _DISCRIMINATOR_DESCRIPTIONS.get((model, name)) or info.description or ""
     )
-    return f"`{info.alias or name}`", _type_str(info), default, description
+    type_str = _TYPES_AS_WRITTEN.get((model, name)) or _type_str(info)
+    return f"`{info.alias or name}`", type_str, default, description
 
 
 def _type_first(model: type[BaseModel]) -> list[tuple[str, FieldInfo]]:

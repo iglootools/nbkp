@@ -62,3 +62,16 @@ class TestDiscriminatorRows:
             '| `engine` | `"udisks"` | **required** on a local volume,'
             ' `"udisks"` on a remote one |' in table
         )
+
+
+class TestTypeColumn:
+    def test_an_enum_shows_its_values(self) -> None:
+        assert (
+            '| `umount` | `"restore"` \\| `"always"` \\| `"never"` | `"restore"` |'
+            in generate_table(UdisksMountConfig)
+        )
+
+    def test_filters_are_strings_or_mappings(self) -> None:
+        assert "| `filters` | list of strings or mappings |" in generate_table(
+            RsyncSyncConfig,
+        )

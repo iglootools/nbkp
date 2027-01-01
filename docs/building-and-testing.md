@@ -185,7 +185,8 @@ use it, so there is no separate compatibility check. See the
 Raising it means moving these together:
 
 - `[tools] python` (then `mise lock`);
-- `requires-python`;
+- `requires-python`, in `pyproject.toml` and in
+  `tools/iglootools-nbkp/pyproject.toml`;
 - ruff's `target-version`;
 - the base image in `tests/_runtimes/shared/local_volumes_container/Dockerfile`.
 

@@ -34,6 +34,17 @@ first config and run it.
 - The dump tools of your databases (only for database syncs), on the host that
   holds their destination: see
   [Database Sync](./config-reference.md#syncsslug--database-sync)
+- What mounts your drives (only if nbkp is to
+  [mount them](features.md#mount-management)), on the host of the drive:
+  - udisks2 and polkit, on Linux: see [Prerequisites](usage.md#prerequisites)
+  - [gocryptfs](usage.md#encrypted-folders) or
+    [fscrypt](usage.md#folders-with-fscrypt), for encrypted folders on Linux
+  - macOS 26 or later, on a Mac: see
+    [Mount management on macOS](usage.md#mount-management-on-macos)
+  - VeraCrypt with FUSE-T, for
+    [VeraCrypt volumes on a Mac](usage.md#veracrypt-volumes-on-macos)
+- Chrome, Edge, Brave or Chromium (only for `ordering graph -o mp4`): see
+  [See the backup graph](usage.md#see-the-backup-graph)
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the
@@ -150,7 +161,7 @@ nbkp ships with optional extras that pull in additional dependencies:
 |---|---|---|
 | `keyring` | `keyring` | Default `credential-provider: keyring` (passphrases of volumes and credentials from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
 | `github` | `PyGithub`, `requests` | GitHub syncs (`type: github`). |
-| `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container. |
+| `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container, and every `nbkp chaos` command. |
 
 Install with a single extra:
 

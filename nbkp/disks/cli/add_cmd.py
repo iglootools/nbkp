@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Annotated, Literal, NoReturn
+from typing import Annotated, Literal, NoReturn, get_args
 from uuid import uuid4
 
 import typer
@@ -85,6 +85,8 @@ def add_cmd(
         Filesystem,
         typer.Option(
             "--filesystem",
+            # Typer would show the name of the alias.
+            metavar=f"<{'|'.join(get_args(Filesystem.__value__))}>",
             help="For a new drive of a Linux host. A Mac makes it APFS",
         ),
     ] = "btrfs",
