@@ -31,14 +31,18 @@ from nbkp.preflight.output.remediation.common import (
     format_line,
 )
 from nbkp.preflight.status.sync import SyncErrorKind
-from nbkp.remote.ssh import wrap_cmd
+from nbkp.remote.ssh import shell_join, wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
 from nbkp.syncengine.database.engine import connect_command
 from nbkp.syncengine.engines import required_extra
 from nbkp.syncengine.git.mirror import server_urls
 from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
-from nbkp.syncengine.rclone.engine import config_options, remote_path
+from nbkp.syncengine.rclone.engine import (
+    config_options,
+    remote_path,
+    sends_config_file,
+)
 from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
@@ -107,6 +111,15 @@ def format_sync_error_fix(
                 ),
                 *_service_refused_fix(sync, refusal_kind, ctx),
             ]
+        case SyncErrorKind.CONFIG_FILE_REFUSED:
+            return [
+                *_config_file_fix(refusal_kind, service_refusal),
+                format_line(
+                    FIX,
+                    "Until then, `nbkp run` skips this sync and fails once the others"
+                    " have run.",
+                ),
+            ]
         case SyncErrorKind.ENGINE_EXTRA_MISSING:
             return [
                 format_line(
@@ -152,6 +165,49 @@ def format_sync_error_fix(
             | SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE
         ):
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
+
+
+def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:
+    """Return the fix for a file that is not sent: *detail* is its path, or remotes."""
+    match kind:
+        case RefusalKind.FILE_NOT_ENCRYPTED:
+            return [
+                format_line(
+                    FIX,
+                    "nbkp only sends an rclone configuration that is encrypted. Encrypt"
+                    " it on this machine, with the password that nbkp has:",
+                ),
+                format_command(
+                    shell_join(
+                        ["rclone", "config", "encryption", "set", "--config", detail],
+                    ),
+                ),
+            ]
+        case RefusalKind.FILE_RENEWS_SIGN_IN:
+            return [
+                format_line(
+                    FIX,
+                    "rclone saves renewed sign-ins in its configuration for these"
+                    " remotes, and they would be lost with the copy: ",
+                    detail,
+                ),
+                format_line(
+                    STEP,
+                    "if the sync uses another remote, give that one a file of its own",
+                ),
+                format_line(
+                    STEP,
+                    "otherwise, set up rclone on the host that runs the sync, and"
+                    " remove `send-config-file` from the service",
+                ),
+            ]
+        case RefusalKind.FILE_MISSING:
+            problem = " does not exist on this machine."
+        case _:
+            problem = " cannot be read, or is not a text file."
+    return [
+        format_line(FIX, "The configuration file to send, ", detail, f",{problem}"),
+    ]
 
 
 def _programs_fix(
@@ -282,9 +338,13 @@ def _rclone_refused_fix(
     ctx: TroubleshootContext,
 ) -> Lines:
     def on_host(*cmd: str) -> Padding:
-        volume = host_volume(sync, ctx.config)
-        return format_command(wrap_cmd([*cmd], volume, ctx.resolved_endpoints))
+        return format_command(_where_rclone_is_set_up(sync, [*cmd], ctx))
 
+    place = (
+        "on this machine"
+        if sends_config_file(sync, ctx.config)
+        else "where the sync runs"
+    )
     service = ctx.config.service_of(sync, RcloneService)
     remote = service.remote
     options = config_options(service)
@@ -295,7 +355,7 @@ def _rclone_refused_fix(
                     FIX,
                     "rclone has no remote named ",
                     remote,
-                    " where the sync runs. Compare with those it has, then correct the"
+                    f" {place}. Compare with those it has, then correct the"
                     " service's `remote`, or add it:",
                 ),
                 on_host("rclone", "listremotes", *options),
@@ -309,14 +369,33 @@ def _rclone_refused_fix(
                     remote,
                     " stands for does not exist. If it was renamed, moved or deleted,"
                     " put it back, or correct its address in rclone's configuration,"
-                    " where the sync runs:",
+                    f" {place}:",
                 ),
                 on_host("rclone", "config", *options),
                 format_line(FIX, "If the remote is new, create its folder once:"),
                 on_host("rclone", "mkdir", f"{remote}:", *options),
             ]
-        case RefusalKind.OTHER | RefusalKind.GATEWAY_CUT_OFF:
-            return _rclone_other_refusal_fix(sync, credential_ids, ctx, on_host)
+        case _:
+            return _rclone_other_refusal_fix(
+                sync,
+                credential_ids,
+                ctx,
+                on_host,
+                place,
+            )
+
+
+def _where_rclone_is_set_up(
+    sync: RcloneSyncConfig,
+    cmd: list[str],
+    ctx: TroubleshootContext,
+) -> str:
+    """Return *cmd* for the machine that has the configuration of *sync*."""
+    return (
+        shell_join(cmd)
+        if sends_config_file(sync, ctx.config)
+        else wrap_cmd(cmd, host_volume(sync, ctx.config), ctx.resolved_endpoints)
+    )
 
 
 def _rclone_other_refusal_fix(
@@ -324,10 +403,11 @@ def _rclone_other_refusal_fix(
     credential_ids: tuple[CredentialId, ...],
     ctx: TroubleshootContext,
     on_host: Callable[..., Padding],
+    place: str,
 ) -> Lines:
     options = config_options(ctx.config.service_of(sync, RcloneService))
     return [
-        format_line(FIX, "See what rclone says where the sync runs:"),
+        format_line(FIX, f"See what rclone says {place}:"),
         on_host("rclone", "listremotes", *options),
         on_host(*_list_remote_command(sync, ctx)),
         *(
@@ -386,11 +466,14 @@ def _service_unavailable_fix(
                 else [on_host(sync, curl)]
             )
         case RcloneSyncConfig():
+            # A gateway that is cut off lists its folders all the same.
             checks = [
-                on_host(
+                on_host(sync, reach_command())
+                if is_cut_off
+                else _where_rclone_is_set_up(
                     sync,
-                    # A gateway that is cut off lists its folders all the same.
-                    reach_command() if is_cut_off else _list_remote_command(sync, ctx),
+                    _list_remote_command(sync, ctx),
+                    ctx,
                 ),
             ]
         case DatabaseSyncConfig():

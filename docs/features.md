@@ -168,6 +168,10 @@ rsync only.
   endpoint (`type: rclone`), with any provider rclone supports
   - Accounts stay in rclone's own encrypted configuration. nbkp stores only the
     password that opens it
+  - For a remote volume, nbkp can send that configuration along for each run,
+    and leave nothing on the host: for remotes that use a key or a password, not
+    those that sign in with a browser
+    ([which ones](config-reference.md#which-rclone-configurations-can-be-sent))
   - An export can copy one directory of the endpoint, without its path
   - A sync fails before it starts when the folder of its remote no longer exists
   - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of

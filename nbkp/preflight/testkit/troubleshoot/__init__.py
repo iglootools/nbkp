@@ -19,6 +19,7 @@ from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_statuses
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
     BTRFS_NOT_DETECTED,
+    CONFIG_FILE_REFUSED,
     CREDENTIAL_MISSING,
     ENGINE_EXTRA_MISSING,
     HOST_TOOL_ERRORS,
@@ -128,6 +129,7 @@ SCENARIOS: tuple[Scenario, ...] = (
     PROGRAM_TOO_OLD,
     SERVICE_UNAVAILABLE,
     CREDENTIAL_MISSING,
+    CONFIG_FILE_REFUSED,
     ENGINE_EXTRA_MISSING,
     SERVICE_REFUSED,
     BTRFS_NOT_DETECTED,

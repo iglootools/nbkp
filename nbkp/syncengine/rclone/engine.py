@@ -10,6 +10,7 @@ from nbkp.config import (
     Config,
     RcloneService,
     RcloneSyncConfig,
+    RemoteVolume,
     system_files_anywhere,
     system_files_at_root,
 )
@@ -17,9 +18,18 @@ from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
+from nbkp.syncengine.configfile import ConfigFileError, read_config_file
 from nbkp.syncengine.host import host_suffix, host_volume, run_on_host
 from nbkp.syncengine.paths import resolve_destination_path, resolve_source_path
-from nbkp.syncengine.process import ProcessRunner, run_local_process
+from nbkp.syncengine.process import (
+    NO_FILES,
+    NO_SECRETS,
+    ProcessRunner,
+    SentFiles,
+    command_with_inputs,
+    inputs_text,
+    run_local_process,
+)
 from nbkp.syncengine.rclone.mega import (
     HEALTH_CHECK_FOLDER,
     NO_ANSWER,
@@ -42,6 +52,12 @@ MINIMUM_VERSION: Version = (1, 46)
 """The first rclone with ``--links``."""
 
 _PASSWORD_VARIABLE = "RCLONE_CONFIG_PASS"  # noqa: S105 -- a variable name
+_CONFIG_VARIABLE = "RCLONE_CONFIG"
+
+_ENCRYPTED = "RCLONE_ENCRYPT_V"
+
+_RENEWS_SIGN_IN_EXIT_CODE = 70
+"""How ``check.sh`` ends when a remote of the file would save a renewed sign-in."""
 
 # Its own messages every ten seconds, and one at the end: by default it prints nothing.
 _PROGRESS_OPTIONS = ("--stats=10s", "--stats-one-line", "--stats-log-level=NOTICE")
@@ -93,9 +109,46 @@ def config_options(service: RcloneService) -> list[str]:
     return ["--config", service.config_file] if service.config_file is not None else []
 
 
-def _config_argument(service: RcloneService) -> str:
-    # A script cannot hold a tilde, which stands for its newlines.
-    return (service.config_file or "").removeprefix("~/")
+def sends_config_file(sync: RcloneSyncConfig, config: Config) -> bool:
+    """Return whether the host of *sync* gets a copy of the file that is here."""
+    return _service(sync, config).send_config_file and isinstance(
+        host_volume(sync, config),
+        RemoteVolume,
+    )
+
+
+def _sent_files(sync: RcloneSyncConfig, config: Config) -> SentFiles:
+    """
+    Return rclone's configuration file, for a host that gets a copy, else nothing.
+
+    Raises :class:`~nbkp.syncengine.configfile.ConfigFileError` when it cannot be sent.
+    """
+    path = _service(sync, config).config_file
+    if path is None or not sends_config_file(sync, config):
+        return NO_FILES
+    content = read_config_file(path)
+    if not _is_encrypted(content):
+        raise ConfigFileError(RefusalKind.FILE_NOT_ENCRYPTED, path)
+    return {_CONFIG_VARIABLE: content}
+
+
+def _is_encrypted(content: str) -> bool:
+    """Return whether rclone takes *content* for a configuration that it encrypted."""
+    # It looks at the first line that is no comment: further down, the marker is only
+    # text, in a file that is in clear.
+    lines = (line.strip() for line in content.split("\n"))
+    first = next((line for line in lines if line and line[0] not in "#;"), "")
+    return first.startswith(_ENCRYPTED)
+
+
+def _config_argument(sync: RcloneSyncConfig, config: Config) -> str:
+    # The copy's path is in the environment already. A script cannot hold a tilde, which
+    # stands for its newlines.
+    return (
+        ""
+        if sends_config_file(sync, config)
+        else (_service(sync, config).config_file or "").removeprefix("~/")
+    )
 
 
 def _directory(sync: RcloneSyncConfig, config: Config, dest_suffix: str | None) -> str:
@@ -153,12 +206,18 @@ def describe_transfer(
     remote = remote_path(sync, config)
     host = host_suffix(sync, config, resolved_endpoints)
     options = [*(f"--filter={rule}" for rule in sync.filters), *sync.options]
+    copies: list[str] = (
+        [f"with a copy of {_service(sync, config).config_file}, deleted afterwards"]
+        if sends_config_file(sync, config)
+        else []
+    )
     return (
         (
             f"make {remote} match {directory}{host} with rclone"
             if sync.source is not None
             else f"make {directory}{host} match {remote} with rclone"
         ),
+        *copies,
         *(f"with {option}" for option in options),
     )
 
@@ -181,14 +240,15 @@ def transfer(
     configuration. *dest_suffix* is where a snapshot mode has it write.
 
     Raises the :class:`~nbkp.credentials.CredentialError` of a password that cannot be
-    retrieved, before anything runs.
+    retrieved, and the :class:`~nbkp.syncengine.configfile.ConfigFileError` of a
+    configuration that cannot be sent, before anything runs.
     """
     credential_id = _service(sync, config).credential_id
     return run_on_host(
         script_command(
             _PACKAGE,
             "transfer.sh",
-            _config_argument(_service(sync, config)),
+            _config_argument(sync, config),
             "export" if sync.source is not None else "import",
             _directory(sync, config, dest_suffix),
             sync.source_subdir or "",
@@ -203,6 +263,7 @@ def transfer(
             if credential_id is not None
             else {}
         ),
+        files=_sent_files(sync, config),
         run_process=run_process,
     )
 
@@ -222,34 +283,41 @@ def check_service(
     When its configuration has a password and there is no *credential_fn* to get it,
     nothing can be asked, and the service passes for ready. *mega* remembers whether
     MEGA answers from one sync to the next; without it, it is asked again.
+
+    A configuration file that cannot be sent is refused first, before its password is
+    needed.
     """
+    try:
+        files = _sent_files(sync, config)
+    except ConfigFileError as e:
+        return e.answer
     credential_id = _service(sync, config).credential_id
     if credential_id is not None and credential_fn is None:
         return SERVICE_READY
-    password = (
-        credential_fn(credential_id)
+    secrets = (
+        {_PASSWORD_VARIABLE: credential_fn(credential_id)}
         if credential_id is not None and credential_fn is not None
-        else None
+        else NO_SECRETS
     )
     volume = host_volume(sync, config)
     reachability = mega or MegaReachability()
 
     def ask(action: str, path: str, *options: str) -> subprocess.CompletedProcess[str]:
         return run(
-            script_command(
-                _PACKAGE,
-                "check.sh",
-                _config_argument(_service(sync, config)),
-                "yes" if password is not None else "no",
-                action,
-                path,
-                *options,
+            command_with_inputs(
+                script_command(
+                    _PACKAGE,
+                    "check.sh",
+                    _config_argument(sync, config),
+                    "copy" if files else "encrypted" if secrets else "any",
+                    action,
+                    path,
+                    *options,
+                ),
             ),
             volume,
             resolved_endpoints,
-            stdin=(
-                f"{password.get_secret_value()}\n" if password is not None else None
-            ),
+            stdin=inputs_text(secrets, files),
             idempotent=True,
         )
 
@@ -318,6 +386,12 @@ def _ask(
     mega_answers_gateway: Callable[[str], bool],
 ) -> ServiceAnswer:
     listed = list_folder(f"{service.remote}:{sync.path}")
+    if listed.returncode == _RENEWS_SIGN_IN_EXIT_CODE:
+        return ServiceAnswer(
+            ServiceState.FILE_REFUSED,
+            ", ".join(dict.fromkeys(listed.messages.splitlines())),
+            RefusalKind.FILE_RENEWS_SIGN_IN,
+        )
     # An export may create the folder of its path. When the one of the remote itself is
     # missing, it more likely moved, and an export would fail or fill another one. A
     # missing folder does not tell who answered either.

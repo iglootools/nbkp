@@ -15,15 +15,17 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    ServiceSlug,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rclone.engine import check_service, transfer
-from nbkp.syncengine.service import ServiceState
+from nbkp.syncengine.service import RefusalKind, ServiceState
 from tests._storage_fixtures import ssh_run
-from tests.rclone_config import PASSWORD, write_config
+from tests.rclone_config import PASSWORD, encrypt, write_config
 
 
 def _config(
@@ -131,3 +133,92 @@ def test_the_hosts_own_configuration_is_checked(
         credential_fn=lambda _: SecretStr(password),
     )
     assert answer.state is state, answer.detail
+
+
+@pytest.fixture
+def sent_config(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
+) -> Config:
+    """Return a config whose rclone configuration is here, and nowhere on the host."""
+    base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
+    write_config(tmp_path / "rclone.conf", f"{base}/cloud")
+    ssh_run(storage_endpoint, ["mkdir", "-p", f"{base}/data", f"{base}/cloud"])
+    ssh_run(storage_endpoint, ["touch", f"{base}/data/a"])
+    sync = RcloneSyncConfig(
+        slug="s",
+        service="cloud",
+        path="bucket",
+        source="data",
+        allow_remote=True,
+    )
+    config = _config(
+        storage_endpoint,
+        remote_backup_volume,
+        f"{tmp_path.name}/data",
+        sync,
+    )
+    service = config.services[ServiceSlug("cloud")].model_copy(
+        update={
+            "config_file": str(tmp_path / "rclone.conf"),
+            "send_config_file": True,
+        },
+    )
+    return config.model_copy(update={"services": {"cloud": service}})
+
+
+def _copies(server: SshEndpoint) -> str:
+    """Return the temporary directories that hold an rclone configuration."""
+    find = 'find "${TMPDIR:-/tmp}" -name RCLONE_CONFIG 2>/dev/null; true'
+    return ssh_run(server, ["sh", "-c", find]).stdout
+
+
+def test_a_configuration_is_sent_and_leaves_nothing_behind(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    sent_config: Config,
+) -> None:
+    sync = sent_config.syncs[SyncSlug("s")]
+    assert isinstance(sync, RcloneSyncConfig)
+    endpoints = resolve_all_endpoints(sent_config)
+
+    def credential_fn(_: str) -> SecretStr:
+        return SecretStr(PASSWORD)
+
+    answer = check_service(sync, sent_config, endpoints, credential_fn=credential_fn)
+    assert answer.state is ServiceState.READY, answer.detail
+    result = transfer(
+        sync,
+        sent_config,
+        resolved_endpoints=endpoints,
+        credential_fn=credential_fn,
+    )
+
+    assert result.returncode == 0, result.stdout
+    cloud = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/cloud/bucket"
+    assert ssh_run(storage_endpoint, ["ls", "-A", cloud]).stdout.split() == ["a"]
+    assert _copies(storage_endpoint) == ""
+
+
+def test_an_old_rclone_tells_that_a_sign_in_is_renewed(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    sent_config: Config,
+) -> None:
+    path = tmp_path / "rclone.conf"
+    path.write_text('[my drive]\ntype = drive\ntoken = {"access_token":"a"}\n')
+    encrypt(path)
+    sync = sent_config.syncs[SyncSlug("s")]
+    assert isinstance(sync, RcloneSyncConfig)
+
+    answer = check_service(
+        sync,
+        sent_config,
+        resolve_all_endpoints(sent_config),
+        credential_fn=lambda _: SecretStr(PASSWORD),
+    )
+
+    assert answer.refusal is RefusalKind.FILE_RENEWS_SIGN_IN
+    assert answer.detail == "my drive"
+    assert _copies(storage_endpoint) == ""

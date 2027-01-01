@@ -128,6 +128,10 @@ _DATABASE = DatabaseService(slug="s", type="postgresql")
 _RCLONE = RcloneService(slug="s", type="rclone", remote="cloud")
 
 
+def _sends_file(service: Service) -> bool:
+    return isinstance(service, RcloneService) and service.send_config_file
+
+
 def _config(service: Service, *volumes: str) -> Config:
     def sync(slug: str) -> SyncConfig:
         if isinstance(service, DatabaseService):
@@ -143,6 +147,7 @@ def _config(service: Service, *volumes: str) -> Config:
             service="s",
             source=slug,
             path=slug,
+            allow_remote=_sends_file(service),
         )
 
     return Config(
@@ -173,6 +178,19 @@ def test_service_is_for_a_host_when_only_its_syncs_use_it(
     expected: str | None,
 ) -> None:
     assert find_only_host(_config(service, *volumes), ServiceSlug("s")) == expected
+
+
+def test_rclone_configuration_that_is_sent_is_right_here() -> None:
+    service = RcloneService(
+        slug="s",
+        type="rclone",
+        remote="cloud",
+        config_file="~/rclone.conf",
+        credential_id=_ID,
+        send_config_file=True,
+    )
+
+    assert find_only_host(_config(service, "there"), ServiceSlug("s")) is None
 
 
 def test_github_is_the_same_from_every_host() -> None:

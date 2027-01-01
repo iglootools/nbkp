@@ -31,8 +31,10 @@ from nbkp.syncengine.github.engine import (
     mirror_accounts,
 )
 from nbkp.syncengine.process import (
+    NO_FILES,
     NO_SECRETS,
     Secrets,
+    SentFiles,
     StopMethod,
     run_local_process,
 )
@@ -366,6 +368,7 @@ def test_over_ssh_git_gets_no_token(tmp_path: Path, github: _Github) -> None:
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,
     ) -> subprocess.CompletedProcess[str]:
         given.append(secrets)
         return run_local_process(
@@ -373,6 +376,7 @@ def test_over_ssh_git_gets_no_token(tmp_path: Path, github: _Github) -> None:
             on_output,
             stop=stop,
             secrets=secrets,
+            files=files,
         )
 
     result = mirror_accounts(

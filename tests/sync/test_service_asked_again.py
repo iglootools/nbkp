@@ -20,7 +20,13 @@ from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.sync import SyncResult
 from nbkp.sync.results import SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from nbkp.syncengine.process import NO_SECRETS, Secrets, StopMethod
+from nbkp.syncengine.process import (
+    NO_FILES,
+    NO_SECRETS,
+    Secrets,
+    SentFiles,
+    StopMethod,
+)
 from tests.fakes import FakeCommandRunner, completed
 from tests.sync.runner_helpers import active_src_ep_status, run_syncs
 
@@ -67,6 +73,7 @@ def _run(
         *,
         stop: StopMethod,  # noqa: ARG001 -- likewise
         secrets: Secrets = NO_SECRETS,  # noqa: ARG001 -- likewise
+        files: SentFiles = NO_FILES,  # noqa: ARG001 -- likewise
     ) -> subprocess.CompletedProcess[str]:
         transfers.append(cmd)
         return completed()

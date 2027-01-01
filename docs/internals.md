@@ -2197,6 +2197,27 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   cannot hold (`syncengine/script.py`). The option `--config` stays refused in a
   sync, as the checks would not use it.
 
+- **A file that is sent** (`send-config-file`) goes to the host for each rclone
+  command, on standard input after [the secrets](#command-syncs). The `sh`
+  script that runs the command writes it to a directory of `mktemp -d`, which
+  only its owner can read, and deletes that when the command ends. The script
+  ends with its input, so this holds for an interruption and a lost connection
+  too.
+  - **A copy for each command, not an installed file.** There is then nothing to
+    compare or to bring up to date. What a crash leaves behind is encrypted.
+  - **The file is checked here first**: it must be there, and have rclone's
+    marker of an encrypted one. That gives `CONFIG_FILE_REFUSED`, before
+    anything is sent.
+  - **Renewed sign-ins are not brought back.** A lost connection would lose one,
+    and some providers accept the old one only once. So `check.sh` refuses a
+    file where a remote has a `token`, which is where rclone keeps every OAuth
+    sign-in, or is of a type that keeps its own (Proton Drive, iCloud Drive,
+    Internxt, PikPak). It asks rclone on the host (`rclone config dump`), as
+    this machine may have none. What other types save, such as MEGA's session,
+    they get again with the password in the file.
+  - **The whole file counts**, not only the remote of the sync, as an alias or a
+    `crypt` remote leads to others.
+
 - **An unencrypted file is refused** when there is a `credential-id`, as rclone
   ignores a password it does not need. `check.sh` looks for the marker in the
   file, since `rclone config encryption check` only exists from version 1.69.
@@ -2337,8 +2358,9 @@ is in [Usage](./usage.md#use-a-service-by-hand).
   one the caller sees.
 - **What belongs to a remote host is refused.** An rclone configuration is on
   the host that runs the sync, and the address of a database is as seen from
-  there. Here, either could lead elsewhere without an error. `find_only_host`
-  decides it.
+  there. Here, either could lead elsewhere without an error. An rclone
+  configuration that nbkp sends (`send-config-file`) is on this machine, so it
+  is not refused. `find_only_host` decides it.
 
 ### Rsync Defaults
 
@@ -2703,6 +2725,7 @@ the host that holds the mirrors:
 | Command | Purpose |
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
+| `rclone config dump` | For a configuration that is sent: tell whether a remote renews its sign-in |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |

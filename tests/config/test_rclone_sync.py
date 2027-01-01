@@ -207,3 +207,38 @@ def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
     Config.model_validate(_raw({"source": "nas-in", "allow-remote": True}))
     # The host opens its own configuration.
     Config.model_validate(_raw({"source": "nas-in", "service": "same"}))
+
+
+def _sending(**service: object) -> dict[str, Any]:
+    raw = _raw({"source": "nas-in", "allow-remote": True})
+    raw["services"]["b2"] |= {"send-config-file": True, **service}
+    return raw
+
+
+def test_a_configuration_can_be_sent() -> None:
+    assert Config.model_validate(_sending(**{"config-file": "~/rclone.conf"})).syncs
+
+
+def test_a_configuration_is_only_sent_with_a_path_and_a_password() -> None:
+    kind, message = _problem(_sending(**{"credential-id": None}))
+    assert kind == ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE
+    assert "no 'config-file' and no 'credential-id'" in message
+
+
+def test_a_configuration_is_only_sent_when_the_sync_accepts_it() -> None:
+    raw = _sending(**{"config-file": "~/rclone.conf"})
+    del raw["syncs"]["s0"]["allow-remote"]
+    assert _problem(raw)[0] == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
+
+
+@pytest.mark.parametrize(
+    "service",
+    [
+        {"type": "postgresql", "credential-id": "p"},
+        {"type": "github", "credential-id": "p"},
+    ],
+)
+def test_no_other_service_sends_a_file(service: dict[str, Any]) -> None:
+    raw = _raw()
+    raw["services"]["b2"] = {**service, "send-config-file": True}
+    assert _problem(raw)[0] == "extra_forbidden"

@@ -373,7 +373,7 @@ layers = [
   "engines",
   "github",
   "rsync | command | git | rclone | database",
-  "bounded | host",
+  "bounded | configfile | host",
   "paths | process | script | service | versions",
   "masking",
 ]

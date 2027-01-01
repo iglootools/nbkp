@@ -162,12 +162,13 @@ def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
     """
     Return the remote host that the setup of a service is for, ``None`` for this one.
 
-    rclone's configuration file is on the host that runs the sync, and the address of a
-    database is as seen from there. With a sync on this machine too, or none at all,
-    they are taken to be right here.
+    rclone's configuration file is on the host that runs the sync, unless nbkp sends it
+    from here, and the address of a database is as seen from there. With a sync on this
+    machine too, or none at all, they are taken to be right here.
     """
-    if isinstance(config.services[slug], GithubService):
-        return None
+    match config.services[slug]:
+        case GithubService() | RcloneService(send_config_file=True):
+            return None
     hosts = [
         volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
         for sync in config.syncs.values()

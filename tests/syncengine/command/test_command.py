@@ -25,8 +25,10 @@ from nbkp.syncengine.command.command import (
     run_command,
 )
 from nbkp.syncengine.process import (
+    NO_FILES,
     NO_SECRETS,
     Secrets,
+    SentFiles,
     StopMethod,
     stoppable_remote_command,
 )
@@ -144,6 +146,7 @@ def test_the_command_gets_its_secrets_and_can_be_stopped_where_it_runs(
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,  # noqa: ARG001 -- likewise
     ) -> subprocess.CompletedProcess[str]:
         assert {k: v.get_secret_value() for k, v in secrets.items()} == {
             "TOKEN": "secret of a-token",

@@ -13,11 +13,16 @@ def write_config(path: Path, folder: str, *, encrypted: bool = True) -> None:
         encoding="utf-8",
     )
     if encrypted:
-        subprocess.run(
-            [
-                *("rclone", "config", "encryption", "set", "--config", str(path)),
-                *("--password-command", f"echo {PASSWORD}"),
-            ],
-            check=True,
-            capture_output=True,
-        )
+        encrypt(path)
+
+
+def encrypt(path: Path) -> None:
+    """Encrypt the configuration at *path* with :data:`PASSWORD`."""
+    subprocess.run(
+        [
+            *("rclone", "config", "encryption", "set", "--config", str(path)),
+            *("--password-command", f"echo {PASSWORD}"),
+        ],
+        check=True,
+        capture_output=True,
+    )
