@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from nbkp.config import Config, SshEndpoint, load_config
+from nbkp.config import (
+    Config,
+    InPlaceSnapshotsEndpoint,
+    SshEndpoint,
+    SyncSlug,
+    load_config,
+)
 from nbkp.config.testkit import write_config
 from nbkp.demo.graph import (
     DRIVE_WRONG,
@@ -70,6 +76,26 @@ class TestExtendChainConfig:
 
         assert sync in syncs(*parts)
         assert not any(sync in syncs(part) for part in parts)
+
+
+def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
+    rsync_chain: Config,
+) -> None:
+    config = extend_chain_config(
+        rsync_chain,
+        [*GraphPart],
+        drives=_DRIVES,
+    ).with_in_place_snapshots()
+
+    def engine_read_by(sync: str) -> str | None:
+        source = config.syncs[SyncSlug(sync)].source
+        assert source is not None
+        endpoint = config.sync_endpoints[source]
+        assert isinstance(endpoint, InPlaceSnapshotsEndpoint)
+        return endpoint.snapshot_mode
+
+    assert engine_read_by("copy-repositories-to-drive") == "btrfs"
+    assert engine_read_by("upload-databases-to-s3") == "reflink"
 
 
 def test_the_wrong_drive_is_left_out_with_what_goes_there(rsync_chain: Config) -> None:

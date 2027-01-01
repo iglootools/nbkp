@@ -482,6 +482,7 @@ done
 clean_btrfs_base {REMOTE_BTRFS_PATH}
 clean_btrfs_base {REMOTE_BTRFS_PATH}/snapshots
 delete_btrfs_tree {REMOTE_BTRFS_PATH}/bare 2>/dev/null || true
+delete_btrfs_tree {REMOTE_BTRFS_PATH}/services 2>/dev/null || true
 find {REMOTE_BTRFS_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
 """
 

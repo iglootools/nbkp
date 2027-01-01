@@ -119,10 +119,10 @@ container:
 
 | Option of `demo seed` | What it adds |
 |---|---|
-| `--git` | a git server with two repositories, mirrored into snapshots |
+| `--git` | a git server with two repositories, which are mirrored. btrfs takes in-place snapshots of the mirrors, and the drive gets the latest |
 | `--drives` | a drive that is plugged in, one that is missing, and a wrong one where a third belongs. nbkp must skip the last two, and write nothing to the wrong one |
 | `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
-| `--database` | a PostgreSQL server, whose database is dumped |
+| `--database` | a PostgreSQL server, whose database is dumped. Reflinks take in-place snapshots of the dumps, and the S3 server gets the latest |
 
 Each is on by default, for the demo and for the test, since the whole graph
 takes the test less than 15 seconds. The S3 server comes with the two Docker
@@ -130,6 +130,29 @@ images, so the test runs on those runtimes only.
 
 To add a part, give it a member of `GraphPart`, its own syncs, and a sync with
 another part where they meet.
+
+#### Why the S3 server is Versity S3 Gateway
+
+The graph needs a server for one bucket that is thrown away: small enough for
+the test image, quick to start, and ready without setup. Two servers written in
+Rust were compared with it in January 2027, in the same container. All three
+took rclone's uploads and a deletion. The times and the memory are of one run
+each:
+
+| | Versity S3 Gateway | [RustFS](https://github.com/rustfs/rustfs) 1.1.0 | [Garage](https://garagehq.deuxfleurs.fr/) 2.6.0 |
+|---|---|---|---|
+| Binary | 69 MB | 753 MB | 67 MB |
+| Ready after | 0.15 s | 0.42 s | 0.38 s |
+| Memory | 46 MB | 195 MB | 33 MB |
+| Setup | two environment variables | two environment variables | a config file, a cluster layout, and an imported key |
+
+- **Not RustFS:** its binary is 11 times the size, in an image that every CI run
+  loads. It also logged errors of its disk scanner, although the syncs worked.
+- **Not Garage:** it is as small, but its setup is for a cluster that lasts, and
+  the graph would have to keep it working.
+
+What would reopen it: Versity S3 Gateway is no longer maintained, or a test
+needs a part of S3 that it lacks. Garage is then the first to try.
 
 ### macOS
 

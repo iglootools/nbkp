@@ -15,7 +15,13 @@ import pytest
 
 from nbkp.backup.pipeline import PipelineResult, run_backup
 from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import Config, CredentialProvider, SshEndpoint, SyncSlug
+from nbkp.config import (
+    DEFAULT_IN_PLACE_SNAPSHOTS_DIR,
+    Config,
+    CredentialProvider,
+    SshEndpoint,
+    SyncSlug,
+)
 from nbkp.demo.graph import (
     DATABASE,
     DRIVE_MISSING,
@@ -25,6 +31,8 @@ from nbkp.demo.graph import (
     REPOSITORIES,
     S3_BUCKET,
     S3_REMOTE,
+    SERVICES_ON_BTRFS,
+    SERVICES_ON_XFS,
     WRONG_DRIVE_PATH,
     GraphPart,
     extend_chain_config,
@@ -42,7 +50,6 @@ from nbkp.demo.seed import DEMO_CREDENTIAL_COMMAND, volumes_mounted
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config
@@ -117,14 +124,16 @@ def _list(endpoint: SshEndpoint, path: str) -> set[str]:
 
 
 def _assert_services_backed_up(endpoint: SshEndpoint) -> None:
-    received = f"{REMOTE_BACKUP_PATH}/services"
+    """Check the latest in-place snapshots, which come from what the syncs wrote."""
+    mirrors = f"{SERVICES_ON_BTRFS}/{DEFAULT_IN_PLACE_SNAPSHOTS_DIR}/repositories"
     for name in REPOSITORIES:
-        mirror = f"{received}/repositories/latest/127.0.0.1/{name}.git"
+        mirror = f"{mirrors}/latest/127.0.0.1/{name}.git"
         log = ssh_run(endpoint, ["git", "-C", mirror, "log", "--format=%s", "main"])
         assert log.stdout.splitlines() == [f"Describe {name}", f"Start {name}"]
         tags = ssh_run(endpoint, ["git", "-C", mirror, "tag"])
         assert tags.stdout.split() == ["v1"]
-    dump = f"{received}/databases/{DATABASE}.dump"
+    dumps = f"{SERVICES_ON_XFS}/{DEFAULT_IN_PLACE_SNAPSHOTS_DIR}/databases"
+    dump = f"{dumps}/latest/{DATABASE}.dump"
     restored = ssh_run(endpoint, ["pg_restore", "--file=-", dump])
     assert "Test a restore" in restored.stdout
 
