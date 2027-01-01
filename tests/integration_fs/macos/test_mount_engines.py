@@ -755,16 +755,21 @@ class _Drive:
         _run(*attach, str(self.image))
 
     def pull_out(self) -> None:
+        refusal: subprocess.CalledProcessError | None = None
         # On a busy Mac, one attempt can leave the drive there.
         for _ in range(20):
             # What is open on the drive keeps it busy, so eject would refuse.
             for disk in devices_of(self.image)[:1]:
-                _run("hdiutil", "detach", "-force", disk)
+                try:
+                    _run("hdiutil", "detach", "-force", disk)
+                except subprocess.CalledProcessError as error:
+                    # It fails too when the disk went after it was listed.
+                    refusal = error
             if not self.path.is_mount() and not devices_of(self.image):
                 return
             time.sleep(0.5)
         message = f"{self.path} is still there after it was detached"
-        raise AssertionError(message)
+        raise AssertionError(message) from refusal
 
 
 @pytest.fixture
