@@ -1009,9 +1009,21 @@ async function recordRun() {
   return isWhole ? new Blob(chunks, { type: VIDEO_TYPE }) : null;
 }
 
+/** Use the light theme, so that an export is the same on every computer. */
+function enterExport() {
+  document.documentElement.dataset.theme = "light";
+}
+
+/** For `nbkp ordering graph -o svg`. */
+function exportPicture() {
+  enterExport();
+  return picture();
+}
+
 /** For `nbkp ordering graph -o mp4`: the video as base64, or null without MP4. */
 async function exportVideo() {
   if (!VIDEO_TYPE?.startsWith("video/mp4")) return null;
+  enterExport();
   const video = await recordRun();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

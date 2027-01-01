@@ -619,7 +619,7 @@ Domain cores:
   of half-written snapshots (`orphans.py`).
 
 - **`ordering/`** — the backup graph and its topological order (`graph.py`), its
-  drawings (`output.py`), its video (`video.py`), and the page of
+  drawings (`output.py`), its picture and video (`browser.py`), and the page of
   `ordering graph -o html` (`page/`,
   [how it works](./internals.md#the-page-of-the-backup-graph)).
 

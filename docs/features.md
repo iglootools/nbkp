@@ -562,9 +562,9 @@ at load time with detailed error messages.
 - **Graph visualization**: `ordering graph -o` displays the backup graph as a
   Rich tree (`human`), JSON, raw Mermaid syntax (`mermaid`), Mermaid drawn as
   ASCII art (`mermaid-ascii`), or a page (`html`) that shows where each folder
-  goes, replays a run, and exports a picture or a video. `mp4` makes that video
-  directly, with a browser that is installed. `--file` writes any of them to a
-  file
+  goes, replays a run, and exports a picture or a video. `svg` and `mp4` make
+  them directly, with a browser that is installed. `--file` writes any of them
+  to a file
 - **Cross-reference validation**: circular `extends` and `proxy-jump` chains,
   unique (volume, subdir) per endpoint, unique destination per sync — all
   detected at load time

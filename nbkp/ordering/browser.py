@@ -1,8 +1,8 @@
 """
-Recording the replay of the backup graph as a video, with a browser.
+Exporting the backup graph as a picture, or its replay as a video, with a browser.
 
-The page of :func:`nbkp.ordering.output.render_html_graph` records itself. This opens
-it in a browser without a window, and gets the video back. The browser takes its
+The page of :func:`nbkp.ordering.output.render_html_graph` exports itself. This opens
+it in a browser without a window, and gets the result back. The browser takes its
 commands from a pipe (``--remote-debugging-pipe``), so no port is opened, and nbkp
 needs no library to talk to it.
 """
@@ -46,8 +46,8 @@ _END = b"\0"
 """What ends each message, in both directions."""
 
 
-class RecordingProblem(StrEnum):
-    """Why there is no video."""
+class ExportProblem(StrEnum):
+    """Why the page gave no picture or video."""
 
     NO_BROWSER = auto()
     BROWSER_STOPPED = auto()
@@ -59,10 +59,10 @@ class RecordingProblem(StrEnum):
     PAGE_FAILED = auto()
 
 
-class RecordingError(Exception):
-    """The run could not be recorded; *detail* is what the browser said, if anything."""
+class ExportError(Exception):
+    """The graph was not exported; *detail* is what the browser said, if anything."""
 
-    def __init__(self, problem: RecordingProblem, detail: str = "") -> None:
+    def __init__(self, problem: ExportProblem, detail: str = "") -> None:
         """Build the error from the *problem* and what the browser said."""
         super().__init__(f"{problem}: {detail}" if detail else str(problem))
         self.problem = problem
@@ -73,24 +73,58 @@ type RecordRunFn = Callable[[str, WhichFn], bytes]
 """Returns the video of the replay in a page, with a browser that it looks up."""
 
 
+type DrawGraphFn = Callable[[str, WhichFn], str]
+"""Returns the picture of the graph in a page, with a browser that it looks up."""
+
+
+def draw_graph(page: str, which: WhichFn) -> str:
+    """
+    Return the graph in *page* as an SVG picture.
+
+    Raises :class:`ExportError` when it cannot be done.
+    """
+    with _open_page(page, which) as evaluate:
+        picture = evaluate("exportPicture()", _ANSWER_SECONDS)
+    if not isinstance(picture, str):
+        raise ExportError(ExportProblem.PAGE_FAILED)
+    return picture
+
+
 def record_run(page: str, which: WhichFn) -> bytes:
     """
     Return the replay in *page* as an MP4 video, which takes as long as the video lasts.
 
-    Raises :class:`RecordingError` when it cannot be done.
+    Raises :class:`ExportError` when it cannot be done.
     """
+    with _open_page(page, which) as evaluate:
+        match evaluate("videoSeconds()", _ANSWER_SECONDS):
+            case int() | float() as length if length > 0:
+                video = evaluate("exportVideo()", length * 2 + _ANSWER_SECONDS)
+            case _:
+                raise ExportError(ExportProblem.NOTHING_TO_PLAY)
+    if not isinstance(video, str):
+        raise ExportError(ExportProblem.NO_MP4)
+    return base64.b64decode(video)
+
+
+type _EvaluateFn = Callable[[str, float], object]
+"""Returns the value of an expression in the page, within a number of seconds."""
+
+
+@contextmanager
+def _open_page(page: str, which: WhichFn) -> Generator[_EvaluateFn]:
     browser = next(
         (path for name in _BROWSERS if (path := which(name)) is not None),
         None,
     )
     if browser is None:
-        raise RecordingError(RecordingProblem.NO_BROWSER)
+        raise ExportError(ExportProblem.NO_BROWSER)
     # The page names what is backed up: the directory is for this user alone.
     with TemporaryDirectory(prefix="nbkp-", ignore_cleanup_errors=True) as directory:
         path = Path(directory) / "backup-graph.html"
         path.write_text(page, encoding="utf-8")
         with _open_browser(browser, Path(directory)) as session:
-            return _record(session, path.as_uri())
+            yield _load_page(session, path.as_uri())
 
 
 class _Session:
@@ -127,8 +161,8 @@ class _Session:
         finally:
             timer.cancel()
         if "error" in answer:
-            raise RecordingError(
-                RecordingProblem.PAGE_FAILED,
+            raise ExportError(
+                ExportProblem.PAGE_FAILED,
                 json.dumps(answer["error"]),
             )
         return _OBJECT.validate_python(answer["result"])
@@ -143,10 +177,10 @@ class _Session:
                 return received
         raise self._stopped()
 
-    def _stopped(self) -> RecordingError:
+    def _stopped(self) -> ExportError:
         lines = self._errors.read_text(encoding="utf-8", errors="replace").splitlines()
-        return RecordingError(
-            RecordingProblem.BROWSER_STOPPED,
+        return ExportError(
+            ExportProblem.BROWSER_STOPPED,
             lines[-1] if lines else "",
         )
 
@@ -203,7 +237,7 @@ def _open_browser(browser: str, directory: Path) -> Generator[_Session]:
             process.kill()
 
 
-def _record(session: _Session, url: str) -> bytes:
+def _load_page(session: _Session, url: str) -> _EvaluateFn:
     target = session.call("Target.createTarget", {"url": url})["targetId"]
     attached = session.call(
         "Target.attachToTarget",
@@ -211,7 +245,7 @@ def _record(session: _Session, url: str) -> bytes:
     )
     session_id = str(attached["sessionId"])
 
-    def evaluate(expression: str, seconds: float = _ANSWER_SECONDS) -> object:
+    def evaluate(expression: str, seconds: float) -> object:
         result = session.call(
             "Runtime.evaluate",
             {
@@ -223,21 +257,14 @@ def _record(session: _Session, url: str) -> bytes:
             seconds=seconds,
         )
         if "exceptionDetails" in result:
-            raise RecordingError(
-                RecordingProblem.PAGE_FAILED,
+            raise ExportError(
+                ExportProblem.PAGE_FAILED,
                 json.dumps(result["exceptionDetails"]),
             )
         return _OBJECT.validate_python(result["result"]).get("value")
 
-    evaluate(_PAGE_IS_LOADED)
-    match evaluate("videoSeconds()"):
-        case int() | float() as length if length > 0:
-            video = evaluate("exportVideo()", seconds=length * 2 + _ANSWER_SECONDS)
-        case _:
-            raise RecordingError(RecordingProblem.NOTHING_TO_PLAY)
-    if not isinstance(video, str):
-        raise RecordingError(RecordingProblem.NO_MP4)
-    return base64.b64decode(video)
+    evaluate(_PAGE_IS_LOADED, _ANSWER_SECONDS)
+    return evaluate
 
 
 _PAGE_IS_LOADED = (

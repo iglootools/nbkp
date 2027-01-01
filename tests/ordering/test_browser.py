@@ -1,4 +1,4 @@
-"""Tests for the video of the backup graph, with a program in place of the browser."""
+"""Tests for the graph's picture and video, with a program in place of the browser."""
 
 import base64
 import sys
@@ -8,7 +8,7 @@ import pytest
 
 from nbkp.cli import app
 from nbkp.config.testkit import write_config
-from nbkp.ordering.video import RecordingError, RecordingProblem, record_run
+from nbkp.ordering.browser import ExportError, ExportProblem, draw_graph, record_run
 from nbkp.remote.dispatch import WhichFn
 from tests.fakes import fake_runtime
 from tests.fixtures.cli import runner
@@ -62,6 +62,19 @@ def _browser(tmp_path: Path, **evaluated: object) -> WhichFn:
     return lambda tool: str(path) if tool == "chromium" else None
 
 
+class TestDrawGraph:
+    def test_returns_the_picture_the_page_makes(self, tmp_path: Path) -> None:
+        which = _browser(tmp_path, exportPicture="<svg/>")
+
+        assert draw_graph("<html>", which) == "<svg/>"
+
+    def test_page_without_a_picture_is_an_error(self, tmp_path: Path) -> None:
+        with pytest.raises(ExportError) as caught:
+            draw_graph("<html>", _browser(tmp_path, exportPicture=None))
+
+        assert caught.value.problem is ExportProblem.PAGE_FAILED
+
+
 class TestRecordRun:
     def test_returns_the_video_the_page_makes(self, tmp_path: Path) -> None:
         video = base64.b64encode(_VIDEO).decode()
@@ -72,36 +85,79 @@ class TestRecordRun:
     @pytest.mark.parametrize(
         ("evaluated", "problem"),
         [
-            ({"videoSeconds": 0}, RecordingProblem.NOTHING_TO_PLAY),
-            ({"videoSeconds": 1, "exportVideo": None}, RecordingProblem.NO_MP4),
+            ({"videoSeconds": 0}, ExportProblem.NOTHING_TO_PLAY),
+            ({"videoSeconds": 1, "exportVideo": None}, ExportProblem.NO_MP4),
         ],
     )
     def test_page_without_a_video_says_why(
         self,
         tmp_path: Path,
         evaluated: dict[str, object],
-        problem: RecordingProblem,
+        problem: ExportProblem,
     ) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", _browser(tmp_path, **evaluated))
 
         assert caught.value.problem is problem
 
     def test_browser_that_stops_gives_its_last_message(self, tmp_path: Path) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", _browser(tmp_path))
 
-        assert caught.value.problem is RecordingProblem.BROWSER_STOPPED
+        assert caught.value.problem is ExportProblem.BROWSER_STOPPED
         assert caught.value.detail == "no display"
 
     def test_computer_without_a_browser_is_reported(self) -> None:
-        with pytest.raises(RecordingError) as caught:
+        with pytest.raises(ExportError) as caught:
             record_run("<html>", lambda _: None)
 
-        assert caught.value.problem is RecordingProblem.NO_BROWSER
+        assert caught.value.problem is ExportProblem.NO_BROWSER
 
 
-class TestGraphCommand:
+class TestPictureCommand:
+    def _args(self, tmp_path: Path, *options: str) -> list[str]:
+        _, config = two_volume_config()
+        path = str(write_config(tmp_path, config))
+        return ["ordering", "graph", "-c", path, "-o", "svg", *options]
+
+    def test_prints_the_picture(self, tmp_path: Path) -> None:
+        result = runner.invoke(
+            app,
+            self._args(tmp_path),
+            obj=fake_runtime(draw_graph=lambda _page, _which: "<svg/>"),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert result.stdout == "<svg/>\n"
+
+    def test_writes_the_picture_to_the_file(self, tmp_path: Path) -> None:
+        file = tmp_path / "graph.svg"
+
+        result = runner.invoke(
+            app,
+            self._args(tmp_path, "-f", str(file)),
+            obj=fake_runtime(draw_graph=lambda _page, _which: "<svg/>"),
+        )
+
+        assert result.exit_code == 0, result.output
+        assert file.read_text(encoding="utf-8") == "<svg/>\n"
+
+    def test_failure_is_an_error(self, tmp_path: Path) -> None:
+        def fail(_page: str, _which: WhichFn) -> str:
+            raise ExportError(ExportProblem.NO_BROWSER)
+
+        result = runner.invoke(
+            app,
+            self._args(tmp_path),
+            obj=fake_runtime(draw_graph=fail),
+        )
+
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert "none was found" in result.stderr
+
+
+class TestVideoCommand:
     def _args(self, tmp_path: Path, *options: str) -> list[str]:
         _, config = two_volume_config()
         path = str(write_config(tmp_path, config))
@@ -150,14 +206,14 @@ class TestGraphCommand:
         assert result.exit_code == 1
         assert "cannot write" in result.stderr
 
-    @pytest.mark.parametrize("problem", RecordingProblem)
+    @pytest.mark.parametrize("problem", ExportProblem)
     def test_failure_leaves_the_file_as_it_was(
         self,
         tmp_path: Path,
-        problem: RecordingProblem,
+        problem: ExportProblem,
     ) -> None:
         def fail(_page: str, _which: WhichFn) -> bytes:
-            raise RecordingError(problem, "[detail]")
+            raise ExportError(problem, "[detail]")
 
         file = tmp_path / "graph.mp4"
         file.write_bytes(b"before")

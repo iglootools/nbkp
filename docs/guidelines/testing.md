@@ -526,8 +526,9 @@ unmount the volume, and implies `noexec,nosuid,nodev`.
   `nbkp/ordering/page/`, make it from `docs/config-examples/backup-graph` and
   open it in a browser. The tests check the data in it, not `graph.js`. Try a
   long config too, both themes, a replay to its end, each export, and two
-  volumes that copy to each other. Then watch the video of `-o mp4 -f`, whose
-  tests have a program in place of the browser.
+  volumes that copy to each other. Then look at the picture of `-o svg` and
+  watch the video of `-o mp4 -f`, whose tests have a program in place of the
+  browser.
 - **To check the output's formatting**, run `uv run --no-sync nbkp demo output`.
 - **To run the main scenarios in one go**, run `iglootools repo demo record`. It
   goes through the same udisks and polkit setup as production.

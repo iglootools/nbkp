@@ -2,6 +2,8 @@
 
 import enum
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from io import StringIO
 from pathlib import Path
 from typing import Annotated, TextIO
@@ -16,18 +18,18 @@ from nbkp.cliwiring.options import CONFIG_OPTION, expand_user_path
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config
+from nbkp.ordering.browser import ExportError
 from nbkp.ordering.output import (
     VIDEO_NEEDS_FILE,
     build_graph_json,
+    format_export_error,
     format_graph_write_failed,
     format_mermaid_ascii_graph,
     format_mermaid_graph,
     format_no_directory,
-    format_recording_error,
     format_rich_tree_graph,
     render_html_graph,
 )
-from nbkp.ordering.video import RecordingError
 
 
 class GraphOutput(enum.StrEnum):
@@ -44,6 +46,7 @@ class GraphOutput(enum.StrEnum):
     MERMAID = enum.auto()
     MERMAID_ASCII = enum.auto()
     HTML = enum.auto()
+    SVG = enum.auto()
     MP4 = enum.auto()
 
 
@@ -59,9 +62,9 @@ def graph_cmd(
             help=(
                 "Output format: human (a tree), json, mermaid (Mermaid syntax),"
                 " mermaid-ascii (the Mermaid graph drawn as ASCII art), html (a"
-                " page to explore the graph, replay a run, and export a picture) or"
-                " mp4 (a video of that replay, which takes --file, and Chrome or a"
-                " browser like it)"
+                " page to explore the graph, replay a run, and export a picture), svg"
+                " (that picture) or mp4 (a video of that replay, which takes --file)."
+                " The last two take Chrome, or a browser like it"
             ),
         ),
     ] = GraphOutput.HUMAN,
@@ -93,12 +96,17 @@ def graph_cmd(
         OutputFormat.JSON if output is GraphOutput.JSON else OutputFormat.HUMAN,
     )
     if file is None:
-        _print_graph(cfg, output, sys.stdout)
+        _print_graph(runtime, cfg, output, sys.stdout)
     else:
         _write(file, _file_content(runtime, cfg, output))
 
 
-def _print_graph(cfg: Config, output: GraphOutput, stream: TextIO) -> None:
+def _print_graph(
+    runtime: Runtime,
+    cfg: Config,
+    output: GraphOutput,
+    stream: TextIO,
+) -> None:
     match output:
         case GraphOutput.JSON:
             echo_json(build_graph_json(cfg), stream)
@@ -112,6 +120,8 @@ def _print_graph(cfg: Config, output: GraphOutput, stream: TextIO) -> None:
             Console(file=stream).print(format_mermaid_graph(cfg), soft_wrap=True)
         case GraphOutput.HTML:
             typer.echo(render_html_graph(cfg), nl=False, file=stream)
+        case GraphOutput.SVG:
+            typer.echo(_draw(runtime, render_html_graph(cfg)), file=stream)
         case GraphOutput.MP4:
             message = "a video is no text"
             raise ValueError(message)
@@ -123,16 +133,27 @@ def _file_content(runtime: Runtime, cfg: Config, output: GraphOutput) -> bytes:
             return _record(runtime, render_html_graph(cfg))
         case _:
             text = StringIO()
-            _print_graph(cfg, output, text)
+            _print_graph(runtime, cfg, output, text)
             return text.getvalue().encode()
+
+
+def _draw(runtime: Runtime, page: str) -> str:
+    with _export_or_exit():
+        return runtime.draw_graph(page, runtime.which)
 
 
 def _record(runtime: Runtime, page: str) -> bytes:
     typer.echo("Recording a run, which takes as long as the video...", err=True)
-    try:
+    with _export_or_exit():
         return runtime.record_run(page, runtime.which)
-    except RecordingError as e:
-        Console(stderr=True).print(format_recording_error(e))
+
+
+@contextmanager
+def _export_or_exit() -> Generator[None]:
+    try:
+        yield
+    except ExportError as e:
+        Console(stderr=True).print(format_export_error(e))
         raise typer.Exit(1) from e
 
 

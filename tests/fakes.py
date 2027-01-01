@@ -21,7 +21,7 @@ from nbkp.clipboard import ClipboardFn
 from nbkp.cliwiring.runtime import BecomeFn, Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
-from nbkp.ordering.video import RecordRunFn
+from nbkp.ordering.browser import DrawGraphFn, RecordRunFn
 from nbkp.paste import UploadFn
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
@@ -234,6 +234,11 @@ def _no_clipboard(content: str) -> None:
     raise AssertionError(message)
 
 
+def _no_drawing(_page: str, _which: WhichFn) -> str:
+    message = "unexpected drawing of the backup graph"
+    raise AssertionError(message)
+
+
 def _no_recording(_page: str, _which: WhichFn) -> bytes:
     message = "unexpected recording of the backup graph"
     raise AssertionError(message)
@@ -284,6 +289,7 @@ def fake_runtime(
     run_lock: RunLockFn | None = None,
     upload: UploadFn | None = None,
     copy_to_clipboard: ClipboardFn | None = None,
+    draw_graph: DrawGraphFn | None = None,
     record_run: RecordRunFn | None = None,
     is_terminal: bool = False,
     become: BecomeFn | None = None,
@@ -316,6 +322,7 @@ def fake_runtime(
         local_user=lambda: local_user,
         upload=upload or _no_upload,
         copy_to_clipboard=copy_to_clipboard or _no_clipboard,
+        draw_graph=draw_graph or _no_drawing,
         record_run=record_run or _no_recording,
         is_terminal=lambda: is_terminal,
         own_program=lambda: OWN_PROGRAM,
