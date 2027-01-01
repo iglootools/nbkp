@@ -58,6 +58,7 @@ from nbkp.remote.probes import (
     VolumeReadError,
     check_file_exists,
 )
+from nbkp.syncengine.engines import version_command
 from nbkp.syncengine.rsync.health import check_rsync_version
 from nbkp.syncengine.versions import Version, parse_version
 
@@ -277,7 +278,7 @@ def _probe_version(
     run: VolumeCommandRunner,
 ) -> Version | None:
     """Return the version of *program* on the host of *volume*, if it tells."""
-    result = run([program, "--version"], volume, resolved_endpoints, idempotent=True)
+    result = run(version_command(program), volume, resolved_endpoints, idempotent=True)
     return parse_version(result.stdout) if result.returncode == 0 else None
 
 

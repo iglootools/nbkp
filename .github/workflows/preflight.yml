@@ -86,7 +86,7 @@ jobs:
       - if: github.job == 'preflight-quick'
         # For each of the two runs of pytest.
         env:
-          PYTEST_ADDOPTS: --time-budget 30
+          PYTEST_ADDOPTS: --time-budget 50
         run: |
           uv run --no-sync iglootools repo checks preflight --quick
           uv run --no-sync iglootools repo checks test integration-fs

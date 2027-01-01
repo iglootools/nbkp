@@ -18,9 +18,9 @@ what is within reach and backs up what it can, in the right order. The rest
 waits for a later run.
 
 It travels light: no server, and no storage format of its own. The tool made for
-the job makes each copy: rsync, git, rclone, `pg_dump` or a command of yours.
-nbkp adds what they lack together: knowing what is present, ordering, snapshots,
-and passwords kept in your keyring.
+the job makes each copy: rsync, git, rclone, restic, `pg_dump` or a command of
+yours. nbkp adds what they lack together: knowing what is present, ordering,
+snapshots, and passwords kept in your keyring.
 
 [![asciicast](https://asciinema.org/a/849UKcGs6WqqAe6i.svg)](https://asciinema.org/a/849UKcGs6WqqAe6i)
 
@@ -92,6 +92,8 @@ What you own elsewhere joins the same backups:
 - **Databases** — dump PostgreSQL, MySQL, MariaDB and SQLite
 - **Cloud storage** — copy a backup to any provider rclone supports, or back up
   what is stored there
+- **Encrypted history in the cloud** — back up to a restic repository, such as
+  in a bucket, which keeps older versions and stores each piece of data once
 - **Anything else** — run a command of yours as a step of the backup
 
 Together, these copies form a **backup graph**: what one sync writes, the next
@@ -223,12 +225,13 @@ No custom storage format, protocol, or encryption — just proven tools composed
 together:
 
 - **rsync + SSH** — transfers files between volumes, locally or remotely
-- **git, rclone and the databases' own dump tools** — reach what rsync cannot.
-  nbkp does not repeat what they do well: rclone, for one, keeps your cloud
-  accounts in its own encrypted configuration
+- **git, rclone, restic and the databases' own dump tools** — reach what rsync
+  cannot. nbkp does not repeat what they do well: rclone, for one, keeps your
+  cloud accounts in its own encrypted configuration
 - **Plain files** — no storage format of nbkp's own. Files are stored as-is and
-  restoring is just a copy. A repository is a bare git repository, and a
-  database is a dump that its own tools restore
+  restoring is just a copy, except from a restic repository, which restic reads.
+  A repository is a bare git repository, and a database is a dump that its own
+  tools restore
 - **Btrfs snapshots (optional)** — space-efficient point-in-time copies via
   copy-on-write, with automatic pruning. Each snapshot is a read-only subvolume
   exposing a plain directory tree
@@ -276,6 +279,7 @@ for development setup, guidelines, and the documentation of the code.
 - [PyGithub](https://github.com/PyGithub/PyGithub) — to list the repositories of
   a GitHub account
 - [rclone](https://rclone.org/) — to copy from and to cloud storage
+- [restic](https://restic.net/) — to back up to encrypted repositories
 - [btrfs](https://btrfs.wiki.kernel.org/index.php/Main_Page) — for
   space-efficient point-in-time copies via copy-on-write
 - [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup) — to create LUKS
@@ -355,8 +359,9 @@ this section.
   management. Same proprietary Borg format underneath; no rsync or
   removable-drive support.
 - **[Restic](https://restic.net/)** — content-addressable backups with
-  encryption by default, supporting many backends (local, S3, SFTP, B2).
-  Proprietary format; restoring requires the restic tool; no volume detection.
+  encryption by default, supporting many backends (local, S3, SFTP, B2). A
+  format of its own; restoring requires the restic tool; no volume detection.
+  nbkp runs it for its restic syncs.
 - **[Backrest](https://github.com/garethgeorge/backrest)** — web-based backup
   orchestrator built on restic, distributed as a single Go binary. Provides a
   web UI for cron-scheduled backups, snapshot browsing, and file restoration

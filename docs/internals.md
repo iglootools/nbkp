@@ -26,6 +26,7 @@ graph, see [Architecture](./architecture.md).
   - [Git Syncs](#git-syncs)
   - [Forge Syncs](#forge-syncs)
   - [rclone Syncs](#rclone-syncs)
+  - [restic Syncs](#restic-syncs)
   - [Database Syncs](#database-syncs)
   - [Using a Service by Hand](#using-a-service-by-hand)
   - [Rsync Defaults](#rsync-defaults)
@@ -41,6 +42,7 @@ graph, see [Architecture](./architecture.md).
   - [Command syncs](#command-syncs-1)
   - [Git syncs](#git-syncs-1)
   - [rclone syncs](#rclone-syncs-1)
+  - [restic syncs](#restic-syncs-1)
   - [Database syncs](#database-syncs-1)
   - [Btrfs snapshot operations](#btrfs-snapshot-operations)
   - [ZFS snapshot operations](#zfs-snapshot-operations)
@@ -1795,7 +1797,7 @@ for these reasons.
 
 | `failure` | Meaning |
 |---|---|
-| `rsync`, `command`, `git`, `listing`, `rclone`, `database`, `sentinel-lost`, `credential`, `flush`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
+| `rsync`, `command`, `git`, `listing`, `rclone`, `restic`, `database`, `sentinel-lost`, `credential`, `flush`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
 | `inactive`, `dry-run-pending`, `preflight`, `disabled` | the sync was not attempted |
 | `upstream-failed`, `upstream-skipped`, `upstream-disabled` | the sync was cancelled |
 
@@ -2417,6 +2419,49 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 
 - **Generated scripts** do not support rclone syncs yet.
 
+### restic Syncs
+
+A restic sync (`type: restic`) runs `restic backup` on the host that holds its
+source, through a script (`backup.sh`), then `restic forget --prune` when it has
+`retention-rules`. It needs restic 0.17.1, the first whose exit code tells a
+wrong password. Why nbkp runs restic itself is in
+[ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it).
+
+- **restic has the history.** The sync has no destination, so nbkp takes no
+  snapshot and prunes none. `retention-rules` looks like that of a sync
+  endpoint, but restic applies it, and keeps the last snapshot of a period where
+  nbkp keeps the first. Its rules are a model of their own for that reason.
+- **The sync finds its snapshots by a tag and a host,** `nbkp:<slug>` and the
+  slug of the volume. It forgets no others, so a repository can be shared. The
+  name of the machine is not used, as that of a laptop changes with the network.
+- **It starts inside the directory** (`cd`, then `backup .`). Given `latest`,
+  which is a symlink, restic would back up the link alone, and succeed. The path
+  it records is the one in `PWD`, so it stays the same from run to run, and
+  restic finds the previous snapshot to compare with.
+- **`--ignore-inode` for a source with snapshots.** Each snapshot is made of new
+  files, or of files whose links changed, and restic would read all of them
+  again. Size and modification time still tell a changed file.
+- **Patterns that start with `/`** are made absolute by the script, as restic
+  matches them against the whole path, which the config does not know.
+- **A backup that missed files deletes nothing.** restic exits with 3 when it
+  could not read some. The snapshot is kept, the sync fails, and `forget` does
+  not run, so that the last complete snapshot stays.
+- **An empty source is an error** to restic, and no snapshot is made.
+- **Locks.** A run that was killed leaves a lock, which would block every later
+  `forget`. The script runs `restic unlock` first, which removes only those
+  whose process is gone, or that are old. It waits ten minutes for the others.
+- **No answer or a refusal.** `check.sh` reads the repository's config. A
+  missing repository and a wrong password have exit codes of their own. For
+  anything else, restic tries again for minutes, whether it is offline or the
+  keys are wrong, so the script stops it after 15 seconds, and the reason restic
+  gave tells which one it was.
+- **A missing repository is never created**: the address may be wrong, and the
+  older snapshots elsewhere. Preflight gives the command.
+- **Secrets** go in the variables that restic and its storage read. Those that
+  would replace the password or the repository (`RESTIC_PASSWORD_COMMAND` and
+  such) are unset in the script, and refused in `credentials`.
+- **Generated scripts** do not support restic syncs yet.
+
 ### Database Syncs
 
 A database sync (`type: database`) runs the dump tools of the database on the
@@ -2478,9 +2523,10 @@ is in [Usage](./usage.md#use-a-service-by-hand).
   one the caller sees.
 - **What belongs to a remote host is refused.** An rclone configuration is on
   the host that runs the sync, and the address of a database is as seen from
-  there. Here, either could lead elsewhere without an error. An rclone
-  configuration that nbkp sends (`send-config-file`) is on this machine, so it
-  is not refused. `find_only_host` decides it.
+  there. So is a restic repository that is a path, or a remote of rclone. Here,
+  each could lead elsewhere without an error. An rclone configuration that nbkp
+  sends (`send-config-file`) is on this machine, so it is not refused.
+  `find_only_host` decides it.
 
 ### Rsync Defaults
 
@@ -2768,7 +2814,7 @@ store:
 | `test -e /dev/disk/by-uuid/<UUID>`, or `by-partuuid` for VeraCrypt | Drive detection (mount management) |
 | `test -e /etc/udisks2/tcrypt.conf` | Check that udisks was told to unlock VeraCrypt volumes |
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, systemd-stdio-bridge, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
-| `git --version`, `rclone --version` | Version check on the hosts of git, forge and rclone syncs (git >= 2.9, rclone >= 1.46) |
+| `git --version`, `rclone --version`, `restic version` | Version check on the hosts of git, forge, rclone and restic syncs (git >= 2.9, rclone >= 1.46, restic >= 0.17.1) |
 | `rsync --version` | Rsync version check (>= 3.1, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
@@ -2855,6 +2901,15 @@ host that holds the mirrors:
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
+
+### restic syncs
+
+| Command | Purpose |
+|---|---|
+| `restic cat config --no-lock` | Ask whether the repository opens, in preflight |
+| `restic unlock` | Remove the locks that a killed run left |
+| `restic backup . --host <volume> --tag nbkp:<slug> ...` | Add a snapshot; with `--dry-run --no-lock`, only say what it would add |
+| `restic forget --prune --host <volume> --tag nbkp:<slug> --keep-...` | Delete the snapshots that `retention-rules` does not keep, and the data only they used |
 
 ### Database syncs
 

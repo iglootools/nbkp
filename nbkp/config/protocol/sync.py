@@ -10,13 +10,14 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequence
-from nbkp.config.protocol.credentials import CredentialId
+from nbkp.config.protocol.credentials import CredentialId, EnvVarName, SecretVariables
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.in_place_snapshots import InPlaceSnapshotSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.restic import ResticSyncConfig
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
@@ -176,7 +177,7 @@ class RsyncSyncConfig(BaseSyncConfig):
         default="rsync",
         description=(
             "What moves the data: `rsync`, the default, `git`, `forge`, `rclone`,"
-            " `database` or `command`"
+            " `restic`, `database` or `command`"
         ),
     )
     source: SyncEndpointSlug = Field(
@@ -270,8 +271,6 @@ SOURCE_PLACEHOLDER = "{source}"
 DESTINATION_PLACEHOLDER = "{destination}"
 
 
-_EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
-_GivenCredentialId = Annotated[CredentialId, Field(min_length=1)]
 _FilePath = Annotated[str, Field(pattern=r"^~?/.*[^/]$")]
 
 
@@ -324,7 +323,7 @@ class CommandSyncConfig(HostSyncConfig):
             " takes over 30 seconds, the sync is inactive, as when a drive is absent"
         ),
     )
-    credentials: dict[_EnvVarName, _GivenCredentialId] = Field(
+    credentials: SecretVariables = Field(
         default_factory=dict,
         description=(
             "Secrets `command` gets as environment variables: the name of each"
@@ -332,7 +331,7 @@ class CommandSyncConfig(HostSyncConfig):
             " `{DAV_PASSWORD: dav-password}`"
         ),
     )
-    config_files: dict[_EnvVarName, _FilePath] = Field(
+    config_files: dict[EnvVarName, _FilePath] = Field(
         default_factory=dict,
         description=(
             "Files of the machine that runs nbkp that `command` needs: the name of the"
@@ -390,6 +389,7 @@ SyncConfig = Annotated[
     | GitSyncConfig
     | ForgeSyncConfig
     | RcloneSyncConfig
+    | ResticSyncConfig
     | DatabaseSyncConfig
     | CommandSyncConfig
     | InPlaceSnapshotSyncConfig,

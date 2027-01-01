@@ -22,6 +22,7 @@ from nbkp.sync.results import (
     SyncWarning,
     SyncWarningKind,
 )
+from nbkp.syncengine.restic.engine import INCOMPLETE_EXIT_CODE
 from nbkp.theme import dry_run_table_title
 
 
@@ -242,6 +243,15 @@ def sync_failure_message(result: SyncResult) -> str | None:
                 result.transport_error
                 if result.transport_error is not None
                 else f"rclone exited with code {result.exit_code}"
+            )
+        case SyncFailureKind.RESTIC:
+            return (
+                result.transport_error
+                if result.transport_error is not None
+                else "Some files could not be read, so the new snapshot lacks them, and"
+                " no older one was deleted"
+                if result.exit_code == INCOMPLETE_EXIT_CODE
+                else f"restic exited with code {result.exit_code}"
             )
         case SyncFailureKind.DATABASE:
             return (

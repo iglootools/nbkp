@@ -8,6 +8,7 @@
   --axis: #c2c2c2;
   --rsync: #257de0;
   --rclone: #f47230;
+  --restic: #7a5cd6;
   --forge: #00b894;
   --database: #f2a600;
   --command: #ee7fac;
@@ -25,6 +26,7 @@
     --axis: #474747;
     --rsync: #338ced;
     --rclone: #e76624;
+    --restic: #8f73e6;
     --forge: #00a888;
     --database: #d28e05;
     --command: #e24d8b;
@@ -42,6 +44,7 @@
   --axis: #474747;
   --rsync: #338ced;
   --rclone: #e76624;
+  --restic: #8f73e6;
   --forge: #00a888;
   --database: #d28e05;
   --command: #e24d8b;

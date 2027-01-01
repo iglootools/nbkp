@@ -43,6 +43,8 @@ class SyncFailureKind(StrEnum):
     """The repositories of a forge sync could not be listed, so nothing ran."""
     RCLONE = auto()
     """rclone exited non-zero, or could not be started."""
+    RESTIC = auto()
+    """restic could not back up all files, or forget old snapshots, or start."""
     DATABASE = auto()
     """A database could not be dumped, or its tool could not be started."""
     SENTINEL_LOST = auto()
@@ -86,6 +88,7 @@ _OUTCOME_BY_FAILURE: dict[SyncFailureKind, SyncOutcome] = {
     SyncFailureKind.GIT: SyncOutcome.FAILED,
     SyncFailureKind.LISTING: SyncOutcome.FAILED,
     SyncFailureKind.RCLONE: SyncOutcome.FAILED,
+    SyncFailureKind.RESTIC: SyncOutcome.FAILED,
     SyncFailureKind.DATABASE: SyncOutcome.FAILED,
     SyncFailureKind.SENTINEL_LOST: SyncOutcome.FAILED,
     SyncFailureKind.CREDENTIAL: SyncOutcome.FAILED,
@@ -112,6 +115,7 @@ RUNTIME_FAILURES: frozenset[SyncFailureKind] = frozenset(
         SyncFailureKind.GIT,
         SyncFailureKind.LISTING,
         SyncFailureKind.RCLONE,
+        SyncFailureKind.RESTIC,
         SyncFailureKind.DATABASE,
         SyncFailureKind.SENTINEL_LOST,
         SyncFailureKind.CREDENTIAL,

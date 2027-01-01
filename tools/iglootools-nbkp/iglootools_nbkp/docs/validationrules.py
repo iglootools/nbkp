@@ -193,6 +193,20 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "No option is one that nbkp sets, or that could delete what nbkp needs"
         ),
     },
+    "restic syncs": {
+        Kind.RESTIC_URL_WITH_PASSWORD: (
+            "No password is in the address of a repository: `credentials` has its id"
+        ),
+        Kind.RESERVED_RESTIC_VARIABLE: (
+            "No variable of `credentials` is one that nbkp sets, or that changes which"
+            " repository restic opens, or how"
+        ),
+        Kind.INVALID_RESTIC_OPTION: "An option is `--name` or `--name=value`",
+        Kind.RESERVED_RESTIC_OPTION: (
+            "No option is one that nbkp sets, or that would undo a protection, such as"
+            " the encryption"
+        ),
+    },
     "Database syncs": {
         Kind.DATABASE_WHAT_TO_DUMP: (
             "The sync has a `service`, or a `source` and the `databases` there"

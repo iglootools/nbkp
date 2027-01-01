@@ -11,6 +11,7 @@ from nbkp.config import (
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
+    ResticSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
 )
@@ -38,6 +39,7 @@ from nbkp.syncengine.forge.mirroring import ForgeListingError, mirror_accounts
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import MirrorNoteKind, parse_notes
 from nbkp.syncengine.rclone import engine as rclone
+from nbkp.syncengine.restic import engine as restic
 
 
 def transfer_step(
@@ -87,6 +89,22 @@ def transfer_step(
                     run_process=ctx.run_process,
                 ),
                 SyncFailureKind.RCLONE,
+            )
+        case ResticSyncConfig():
+            return _step_keeping_sentinels(
+                sync,
+                ctx,
+                partial(
+                    restic.back_up,
+                    sync,
+                    ctx.config,
+                    dry_run=dry_run,
+                    on_output=ctx.on_sync_output,
+                    resolved_endpoints=ctx.resolved_endpoints,
+                    credential_fn=ctx.credential_fn,
+                    run_process=ctx.run_process,
+                ),
+                SyncFailureKind.RESTIC,
             )
         case DatabaseSyncConfig():
             return _dump_step(sync, ctx, dest_suffix=dest_suffix, dry_run=dry_run)

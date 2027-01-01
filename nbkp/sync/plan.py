@@ -24,6 +24,8 @@ from nbkp.config import (
     InPlaceSnapshotSyncConfig,
     RcloneService,
     RcloneSyncConfig,
+    ResticService,
+    ResticSyncConfig,
     RetentionConfig,
     RsyncSyncConfig,
     SnapshotMode,
@@ -56,6 +58,7 @@ from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror as git
 from nbkp.syncengine.rclone import engine as rclone
+from nbkp.syncengine.restic import engine as restic
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
     hard_link_dest_suffix,
@@ -343,6 +346,12 @@ def _transfer_summary(
                 resolved_endpoints=resolved_endpoints,
                 dest_suffix=dest_suffix,
             )
+        case ResticSyncConfig():
+            return restic.describe_backup(
+                sync,
+                config,
+                resolved_endpoints=resolved_endpoints,
+            )
         case RcloneSyncConfig():
             return rclone.describe_transfer(
                 sync,
@@ -383,6 +392,8 @@ def _planned_credentials(
                 if password_id is not None
                 else [],
             )
+        case ResticSyncConfig():
+            return config.service_of(sync, ResticService).secret_variables
         case DatabaseSyncConfig(service=str()):
             password_id = config.service_of(sync, DatabaseService).credential_id
             return dict[str, CredentialId](
@@ -415,6 +426,7 @@ def _transfer_args(
             GitSyncConfig()
             | ForgeSyncConfig()
             | RcloneSyncConfig()
+            | ResticSyncConfig()
             | DatabaseSyncConfig()
             | InPlaceSnapshotSyncConfig()
         ):

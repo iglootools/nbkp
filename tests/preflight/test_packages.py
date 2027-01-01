@@ -114,18 +114,18 @@ def test_a_disabled_sync_needs_nothing() -> None:
 
 
 def test_the_syncs_of_another_host_do_not_count() -> None:
-    config = _config(CommandSyncConfig(slug="c", source="a", command=["restic"]))
+    config = _config(CommandSyncConfig(slug="c", source="a", command=["borg"]))
     assert backup_tools_on(config, [VolumeSlug("w")]).unpackaged == ()
 
 
 def test_a_program_without_a_known_package_is_told() -> None:
     config = _config(
         _RSYNC,
-        CommandSyncConfig(slug="c", source="a", command=["restic"]),
+        CommandSyncConfig(slug="c", source="a", command=["borg"]),
         snapshots="zfs",
     )
     tools = backup_tools_on(config, [VolumeSlug("v")])
-    assert tools.unpackaged == ("zfs", "restic")
+    assert tools.unpackaged == ("zfs", "borg")
     assert tools.apt == ("rsync",)
 
 

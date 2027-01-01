@@ -408,11 +408,7 @@ class Config(ConfigModel):
             dict.fromkeys(
                 [
                     *sync.credential_ids,
-                    *(
-                        [service.credential_id]
-                        if service is not None and service.credential_id is not None
-                        else []
-                    ),
+                    *(service.credential_ids if service is not None else ()),
                 ],
             ),
         )
@@ -430,9 +426,9 @@ class Config(ConfigModel):
         """Return each use of a credential, with where else its secret may be."""
         return [
             *(
-                (service.credential_id, service.secret_fallback)
+                (credential_id, service.secret_fallback)
                 for service in self.services.values()
-                if service.credential_id is not None
+                for credential_id in service.credential_ids
             ),
             *(
                 (credential_id, None)

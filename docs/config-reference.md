@@ -96,15 +96,15 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>:
-    <GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService>
+  <slug>: <GithubService | GitlabService | ForgejoService | RcloneService
+          | ResticService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
   <slug>: <RsyncSyncConfig | GitSyncConfig | ForgeSyncConfig | RcloneSyncConfig
-          | DatabaseSyncConfig | CommandSyncConfig>
+          | ResticSyncConfig | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
 Slugs must be lowercase alphanumeric with hyphens (e.g. `my-nas`, `usb-drive`). Max 50
@@ -368,7 +368,7 @@ during a single run.
 
 Top-level config fields for credential retrieval. An id is the `passphrase-id` of an
 encrypted volume, the `credential-id` of a service or a git sync,
-or a value of a command sync's `credentials`. [Set up
+or a value of the `credentials` of a command sync or a restic service. [Set up
 credentials](usage.md#set-up-credentials) says how to store the secrets:
 
 | Field | Type | Default | Description |
@@ -865,6 +865,53 @@ host, nbkp learns whether it reaches MEGA by creating and deleting an empty fold
 
 ---
 
+#### `services.<slug>` — restic
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"restic"` | **required** | An encrypted restic repository |
+| `credential-id` | string | **required** | Id that the password of the repository has in the `credential-provider`. All the data is encrypted with it |
+| `repository` | string | **required** | Address of the repository, as restic's `--repo` takes it, such as `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`, or an absolute path on the host that runs the sync |
+| `credentials` | object | {} | Secrets that open the storage, as the environment variables restic reads: the name of each, and the id its secret has in the `credential-provider`, such as `{AWS_ACCESS_KEY_ID: b2-key-id, AWS_SECRET_ACCESS_KEY: b2-key}` |
+
+```yaml
+services:
+  docs-cloud:
+    type: restic
+    repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs
+    credential-id: docs-restic
+    credentials:
+      AWS_ACCESS_KEY_ID: b2-key-id
+      AWS_SECRET_ACCESS_KEY: b2-key
+```
+
+[How to set one up](usage.md#encrypted-backups-with-restic), which includes creating it
+with `restic init`. nbkp does not create a missing repository: the address may be wrong.
+
+- **Every storage of restic works**: `s3:`, `sftp:`, `rest:`, `azure:`, `gs:` and the
+  others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).
+  `rclone:<remote>:<path>` reaches any other storage, with the rclone and the
+  configuration of the host that runs the sync.
+- **A password in the address is refused.** For a REST server, use
+  `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`.
+- **Several syncs can share a repository**, also of several machines. Data they have in
+  common is stored once. Each only deletes its own snapshots, which restic finds by the
+  slugs of the sync and of the volume: two machines must not have both in common.
+
+##### What the storage can see
+
+restic encrypts the content of files, their names, their folders and every other detail
+of a snapshot, with the password of the repository. Whoever can read the storage only
+sees:
+
+- how many files the repository has, their sizes, and when each was written
+- the name of the user and of the machine that ran `restic init`, and when, in the file
+  below `keys/`. `restic key add --user <name> --host <name>` adds a key with other names,
+  and `restic key remove` removes the first
+- the address itself: the names of the bucket and of the folder
+
+---
+
 #### `services.<slug>` — Database Server
 
 | Field | Type | Default | Description |
@@ -923,7 +970,7 @@ handles `vanished-files` and the other rsync exits the same way.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `forge`, `rclone`, `database` or `command` |
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `forge`, `rclone`, `restic`, `database` or `command` |
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -1017,9 +1064,9 @@ not write one there. In a `dir-merge` file it does no harm.
 
 #### System files
 
-Rsync and rclone syncs leave out what macOS, Linux and Windows keep on a drive for
-themselves. Every preset applies by default, as a drive may have been in any computer.
-`system-filters` chooses which do:
+Rsync, rclone and restic syncs leave out what macOS, Linux and Windows keep on a drive
+for themselves. Every preset applies by default, as a drive may have been in any
+computer. `system-filters` chooses which do:
 
 ```yaml
 system-filters: [macos]   # only what macOS makes
@@ -1259,6 +1306,76 @@ syncs:
 - **Owners, permissions and empty directories are not copied** by default. See rclone's
   `--metadata` and `--create-empty-src-dirs`.
 - `nbkp sh` does not support rclone syncs yet.
+
+---
+
+#### `syncs.<slug>` — restic Sync
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"restic"` | `"restic"` | What moves the data: restic |
+| `source` | string | **required** | Sync endpoint to back up |
+| `enabled` | boolean | `true` | Whether this sync is active |
+| `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
+| `service` | string | **required** | Slug of the `services` entry that is the repository |
+| `source-subdir` | string | `null` | Directory of `source` to back up, rather than all of it. The snapshots hold what is in it, without its path, and `exclude` starts from it |
+| `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
+| `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is backed up, and one with `!` brings files back |
+| `retention-rules` | object | `null` | Which snapshots to keep, of those this sync made (`null` = all of them). After each backup, restic deletes the others and the data only they use |
+| `options` | list of strings | `[]` | More options for `restic backup`, one an item, such as `["--limit-upload=2048", "--compression=max"]` |
+
+A restic sync has `type: restic`. It adds a snapshot of an endpoint to an encrypted
+restic repository:
+
+```yaml
+syncs:
+  docs-to-cloud:
+    type: restic
+    source: docs
+    service: docs-cloud
+    exclude: ["*.tmp", "/cache"]
+    retention-rules:
+      within: 7d
+      daily: 30
+      monthly: 12
+```
+
+- **Without `retention-rules`, every snapshot is kept.** With them, restic deletes the
+  other snapshots of this sync after each backup, and the data that no snapshot needs.
+  The [rules](#syncsslugretention-rules--restic) are restic's own, and differ a little
+  from those of a sync endpoint.
+- **It reads the latest snapshot** of a source that has snapshots.
+- **A backup that could not read some files fails.** What it could read is kept in a
+  snapshot, and no older one is deleted.
+- **A source that is empty fails**, and changes nothing.
+- **It runs on the host that holds the source**, with that host's restic. The password
+  and the keys reach a remote host only with `allow-remote: true`.
+- **When the storage does not answer, the sync is skipped**, like one whose drive is
+  absent. A wrong password or key, or a missing repository, is an error.
+- **To restore**, use restic: see
+  [Use a service by hand](usage.md#use-a-service-by-hand).
+- **nbkp does not verify the repository.** Run `restic check --read-data-subset=5%` from
+  time to time, in the same way.
+- `nbkp sh` does not support restic syncs yet.
+
+---
+
+#### `syncs.<slug>.retention-rules` — restic
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `within` | string | `null` | Keep every snapshot of this long before the latest one, in hours, days, months or years: `36h`, `7d`, `3m`, `1y` |
+| `last` | integer (>= 1) | `null` | Keep this many of the newest snapshots |
+| `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many hours, or of `all` |
+| `daily` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many days, or of `all` |
+| `weekly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many weeks, which start on Monday, or of `all` |
+| `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many months, or of `all` |
+| `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many years, or of `all` |
+
+These are the `--keep-*` options of
+[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). A snapshot
+is kept when one rule keeps it. Unlike the `retention-rules` of a sync endpoint, each
+keeps the **last** snapshot of a period, and there is no `quarterly`.
 
 ---
 
@@ -1625,6 +1742,15 @@ Each failure nbkp reports itself carries a stable error code:
 | `invalid-rclone-path` | A path has no `.` or `..` segment, and no character that cannot be shown |
 | `invalid-rclone-option` | An option is `--name` or `--name=value` |
 | `reserved-rclone-option` | No option is one that nbkp sets, or that could delete what nbkp needs |
+
+#### restic syncs
+
+| Code | Rule |
+|---|---|
+| `restic-url-with-password` | No password is in the address of a repository: `credentials` has its id |
+| `reserved-restic-variable` | No variable of `credentials` is one that nbkp sets, or that changes which repository restic opens, or how |
+| `invalid-restic-option` | An option is `--name` or `--name=value` |
+| `reserved-restic-option` | No option is one that nbkp sets, or that would undo a protection, such as the encryption |
 
 #### Database syncs
 

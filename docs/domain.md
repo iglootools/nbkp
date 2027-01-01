@@ -67,7 +67,9 @@ Three consequences shape the whole domain:
 
 Backups are **plain files**, written by the tool made for each kind of data:
 rsync for files, git for repositories, rclone for cloud storage, a database's
-own tools for its dumps. nbkp has no storage format of its own to decode.
+own tools for its dumps. nbkp has no storage format of its own to decode. The
+one exception is a restic repository, which only restic reads, as its content is
+encrypted.
 
 ## The Model at a Glance
 
@@ -166,8 +168,8 @@ unambiguous:
 ### Service
 
 *Something outside nbkp's volumes that holds data*: a GitHub account, a remote
-of rclone's configuration, a database server. It states the address and the
-credential once, however many syncs use them.
+of rclone's configuration, a restic repository, a database server. It states the
+address and the credential once, however many syncs use them.
 
 A service has no sentinel. Preflight asks it instead: a service that does not
 answer makes its syncs inactive, and one that refuses access is broken (see
@@ -194,6 +196,8 @@ done by the sync's **engine**, which its `type` names:
   such as `github`, `gitlab` or `forgejo`.
 - `rclone` copies a source to cloud storage, or cloud storage into a
   destination. Its other end is a service.
+- `restic` backs up a source to an encrypted restic repository, which keeps the
+  older versions. Its other end is a service.
 - `database` dumps databases into its destination, those of a service or the
   SQLite files of a source.
 
@@ -222,7 +226,7 @@ credentials describe how *it* reaches each host, not how hosts reach each other.
 Two syncs through a local volume achieve the same result.
 
 A command runs on one host, so both endpoints of a command sync must be there.
-So it is for a git sync, and for forge and rclone syncs, which have only one
+So it is for a git sync, and for forge, rclone and restic syncs, which have one
 endpoint: their other end is a service. A database sync has a service too, or a
 source endpoint for SQLite files.
 
@@ -285,8 +289,8 @@ endpoint sentinels.
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
 fails, the sync is inactive, as when a drive is absent. A git sync is inactive
-when none of its servers answers, and a forge, rclone or database sync when its
-service does not. A service that answers and refuses the credential is
+when none of its servers answers, and a forge, rclone, restic or database sync
+when its service does not. A service that answers and refuses the credential is
 **broken**, not inactive: an expired token would otherwise go unnoticed for
 months.
 
@@ -581,8 +585,8 @@ See the [CLI Reference](./cli-reference.md).
 | **Bastion** | A host that SSH connections to another host go through (`proxy-jump`) |
 | **Credential provider** | Where the passphrases of volumes and the credentials of syncs come from (keyring, env, command, prompt) |
 | **Dual-role volume** | A volume holding both sources and destinations |
-| **Encryption** | Left to the layers below nbkp: SSH in transit, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
-| **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
+| **Encryption** | Left to the tools nbkp runs: SSH in transit, restic or rclone's `crypt` for the cloud, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
+| **Engine** | What moves a sync's data: rsync, git, rclone, restic, a database's tools, or a command of the user's |
 | **Forge** | A server that hosts git repositories for its accounts, such as GitHub, GitLab or Forgejo |
 | **Gateway** | A program that stands between a sync's tool and the storage of a service, such as MEGAcmd |
 | **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
@@ -595,7 +599,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Pruning** | Deleting the snapshots that `retention-rules` does not keep |
 | **Relay** | A destination that also serves as the source of further syncs |
 | **Sentinel** | A marker file (`.nbkp-vol`, `.nbkp-src`, `.nbkp-dst`) proving presence and intent |
-| **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a database server |
+| **Service** | Something outside the volumes that holds data: a GitHub account, a remote of rclone, a restic repository, a database server |
 | **Snapshot** | A complete, point-in-time copy of a destination, kept under `snapshots/` |
 | **SSH endpoint** | One route to a remote host, optionally tagged with a location |
 | **Staging** | The directory `staging/` of a destination, which a sync writes into before a snapshot of it is taken. Hard-link snapshots do without |
