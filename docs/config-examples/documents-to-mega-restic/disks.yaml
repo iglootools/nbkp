@@ -1,0 +1,9 @@
+# The documents of a laptop, which go to a free MEGA account, encrypted by restic.
+# docs/tutorial-restic-mega.md builds this step by step.
+
+credential-provider: keyring
+
+volumes:
+  laptop:
+    type: local
+    path: "~" # your home folder

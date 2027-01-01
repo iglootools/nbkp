@@ -1,0 +1,22 @@
+services:
+  mega-documents:
+    type: restic
+    repository: rclone:mega:documents # restic starts rclone, which knows MEGA
+    credential-id: documents-restic # the password that encrypts everything
+    credentials:
+      RCLONE_CONFIG_PASS: rclone-config # the password of rclone's configuration
+
+sync-endpoints:
+  documents:
+    volume: laptop
+    subdir: Documents
+
+syncs:
+  documents-to-mega:
+    type: restic
+    source: documents
+    service: mega-documents
+    retention-rules: # which snapshots restic keeps. It deletes the others
+      daily: 7
+      weekly: 4
+      monthly: 12

@@ -1,0 +1,23 @@
+services:
+  b2-documents:
+    type: restic
+    repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/documents # your endpoint and bucket
+    credential-id: documents-restic # the password that encrypts everything
+    credentials:
+      AWS_ACCESS_KEY_ID: b2-key-id
+      AWS_SECRET_ACCESS_KEY: b2-key
+
+sync-endpoints:
+  documents:
+    volume: laptop
+    subdir: Documents
+
+syncs:
+  documents-to-b2:
+    type: restic
+    source: documents
+    service: b2-documents
+    retention-rules: # which snapshots restic keeps. It deletes the others
+      daily: 7
+      weekly: 4
+      monthly: 12

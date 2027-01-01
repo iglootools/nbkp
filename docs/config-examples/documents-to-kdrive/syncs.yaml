@@ -1,0 +1,18 @@
+services:
+  kdrive-documents:
+    type: rclone
+    remote: documents-encrypted # the crypt remote, and not the drive below it
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+sync-endpoints:
+  documents:
+    volume: laptop
+    subdir: Documents
+
+syncs:
+  documents-to-kdrive:
+    type: rclone
+    source: documents
+    service: kdrive-documents
+    path: "" # the whole remote, which is one folder of the drive
