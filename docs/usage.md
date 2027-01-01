@@ -1029,6 +1029,19 @@ credentials:
   DAV_PASSWORD: dav-password # keyring set nbkp dav-password
 ```
 
+A command that runs on a remote host may need a configuration file that is on
+this machine. nbkp sends it a copy for each run, and deletes it afterwards:
+
+```yaml
+config-files:
+  VDIRSYNCER_CONFIG: ~/.config/vdirsyncer/config # the variable gets the path
+allow-remote: true
+```
+
+nbkp does not check what is in the file, so send none that holds a secret in
+clear
+([what to know first](config-reference.md#which-files-a-command-can-be-sent)).
+
 Do not put a secret in `command` itself: it would be in clear in the config
 file, and visible to the other users of the host while the command runs.
 

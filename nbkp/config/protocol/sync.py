@@ -272,6 +272,7 @@ DESTINATION_PLACEHOLDER = "{destination}"
 
 _EnvVarName = Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$")]
 _GivenCredentialId = Annotated[CredentialId, Field(min_length=1)]
+_FilePath = Annotated[str, Field(pattern=r"^~?/.*[^/]$")]
 
 
 class CommandSyncConfig(HostSyncConfig):
@@ -331,6 +332,16 @@ class CommandSyncConfig(HostSyncConfig):
             " `{DAV_PASSWORD: dav-password}`"
         ),
     )
+    config_files: dict[_EnvVarName, _FilePath] = Field(
+        default_factory=dict,
+        description=(
+            "Files of the machine that runs nbkp that `command` needs: the name of the"
+            " environment variable that gets the path, and the file, such as"
+            " `{VDIRSYNCER_CONFIG: ~/.config/vdirsyncer/config}`. A remote host gets a"
+            " copy of each, deleted afterwards, which takes `allow-remote`. nbkp cannot"
+            " tell whether a file [holds secrets](#which-files-a-command-can-be-sent)"
+        ),
+    )
     dry_run_args: list[str] = Field(
         default_factory=list,
         description=(
@@ -347,7 +358,7 @@ class CommandSyncConfig(HostSyncConfig):
 
     @model_validator(mode="after")
     def validate_endpoints(self) -> CommandSyncConfig:
-        """Check that the sync has an endpoint, and each one its placeholders name."""
+        """Check the endpoints that are needed, and that no variable is given twice."""
         if not self.endpoint_slugs:
             raise config_error(
                 ConfigValidationErrorKind.SYNC_WITHOUT_ENDPOINT,
@@ -365,6 +376,12 @@ class CommandSyncConfig(HostSyncConfig):
                     placeholder=placeholder,
                     field=placeholder.strip("{}"),
                 )
+        if shared := sorted({*self.credentials} & {*self.config_files}):
+            raise config_error(
+                ConfigValidationErrorKind.COMMAND_SHARED_VARIABLE,
+                sync=self.slug,
+                variables=shared,
+            )
         return self
 
 

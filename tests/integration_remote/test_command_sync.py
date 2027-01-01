@@ -173,3 +173,29 @@ def test_its_secret_reaches_the_host_without_showing(
     token = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out/token"
     stored = ssh_run(storage_endpoint, ["cat", token]).stdout
     assert stored == "nbkp's secret\nin two lines"
+
+
+def test_its_file_reaches_the_host_and_is_deleted(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
+) -> None:
+    (tmp_path / "a.conf").write_text("it's\n\n$HOME\n")
+    sync, config = _config(
+        storage_endpoint,
+        remote_backup_volume,
+        tmp_path.name,
+        *("sh", "-c", 'cp "$CONF" "$1/got"; echo "$CONF"', "sh", "{destination}"),
+    )
+
+    result = run_command(
+        sync.model_copy(update={"config_files": {"CONF": str(tmp_path / "a.conf")}}),
+        config,
+        resolved_endpoints=resolve_all_endpoints(config),
+    )
+
+    assert result.returncode == 0, result.stdout
+    got = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/out/got"
+    assert ssh_run(storage_endpoint, ["cat", got]).stdout == "it's\n\n$HOME\n"
+    copy = result.stdout.strip()
+    assert ssh_run(storage_endpoint, ["ls", copy], check=False).returncode != 0

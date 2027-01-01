@@ -2069,6 +2069,14 @@ the user nbkp runs as there, without a shell.
   - **The `prompt` provider** is not asked during preflight, but just before the
     command runs: `available-when` does not get the secrets, so nothing in
     preflight needs them.
+- **Files of this machine** (`config-files`). A local command gets their paths
+  in its environment. A remote one gets copies, sent and deleted
+  [as rclone's configuration is](#rclone-syncs).
+  - **It takes `allow-remote`**, although the files should hold no secret: nbkp
+    knows the format of rclone's file, and can refuse one in clear, but not that
+    of any tool.
+  - **A missing one** gives the sync `CONFIG_FILE_REFUSED`, which blocks that
+    sync alone.
 - **Interruption.** The command is stopped as rsync is, on a remote host too.
 - **Generated scripts** do not support command syncs yet. `sh` refuses a config
   that has an enabled one, rather than write a script that does less than `run`.

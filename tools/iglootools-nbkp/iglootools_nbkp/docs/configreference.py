@@ -439,7 +439,8 @@ sync uses another one.
 password. Give each host a file of its own, with only the remotes its syncs use.
 Addresses in it are those the host sees: `localhost` is that host.
 
-Only rclone services can send a file. For a database, `~/.pgpass` and `~/.my.cnf` hold
+[A command sync](#which-files-a-command-can-be-sent) can send files too. No other sync
+can. For a database, `~/.pgpass` and `~/.my.cnf` hold
 passwords in clear: use `credential-id`. For git, set up keys and credential helpers on
 the host.
 
@@ -618,8 +619,42 @@ syncs:
 - **A secret does not leave this machine** unless the sync has `allow-remote: true`:
   on a remote host, whoever controls the host could read it. Prefer a token that can
   only read what is backed up. `available-when` never gets the secrets.
+- **`config-files` gives the command files of the machine that runs nbkp**, each by its
+  path in an environment variable. For a local volume, that is the file itself. A remote
+  host gets [a copy](#which-files-a-command-can-be-sent). When a file is missing,
+  the sync is not run, and the others are. `available-when` does not get them.
 - `nbkp sh` does not support command syncs yet, and refuses a configuration that has
-  an enabled one."""
+  an enabled one.
+
+##### Which files a command can be sent
+
+```yaml
+syncs:
+  calendar:
+    type: command
+    destination: nas-calendar
+    command: [vdirsyncer, sync]
+    config-files:
+      VDIRSYNCER_CONFIG: ~/.config/vdirsyncer/config
+    credentials:
+      DAV_PASSWORD: dav-password
+    allow-remote: true
+```
+
+Send only a file that holds no secret, or that is encrypted, such as rclone's own
+configuration. **nbkp cannot tell, and does not check.** Keep the secrets in
+`credentials`, and have the file take them from there if the tool can: here, with
+`password.fetch = ["command", "printenv", "DAV_PASSWORD"]`. A program that wants the
+path as an argument can be wrapped: `[sh, -c, 'exec tool --config "$CONF"']`.
+
+- **The copy is deleted when the command ends**, also when the run is interrupted. If
+  the host crashes meanwhile, it stays behind in the directory for temporary files,
+  where only your user and root can read it.
+- **What the command writes to the copy is lost.** Do not send a file that the tool
+  changes, such as one where it saves a renewed sign-in.
+- **Only text files can be sent**, and paths in them are those of the remote host. A
+  file that one includes is not sent along.
+- **The sync needs `allow-remote: true`**, as for a credential."""
 
 _RSYNC_OPTIONS_NOTES = """\
 Default rsync flags (when `default-options-override` is not set):

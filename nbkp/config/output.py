@@ -490,6 +490,8 @@ type _CommandSyncErrorKind = Literal[
     ConfigValidationErrorKind.SYNC_ACROSS_HOSTS,
     ConfigValidationErrorKind.HARD_LINK_DESTINATION,
     ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE,
+    ConfigValidationErrorKind.CONFIG_FILES_ON_REMOTE,
+    ConfigValidationErrorKind.COMMAND_SHARED_VARIABLE,
 ]
 
 
@@ -514,6 +516,18 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
                 " their unchanged files, so that would change the older ones too."
                 " Use another snapshot engine, or no snapshots there and an rsync sync"
                 " from it to the endpoint with snapshots."
+            )
+        case ConfigValidationErrorKind.COMMAND_SHARED_VARIABLE:
+            return (
+                f"Sync '{ctx['sync']}' gives {', '.join(ctx['variables'])} both in"
+                " 'credentials' and in 'config-files': each needs a variable of its own"
+            )
+        case ConfigValidationErrorKind.CONFIG_FILES_ON_REMOTE:
+            return (
+                f"Sync '{ctx['sync']}' would send files of this machine"
+                f" ({', '.join(repr(f) for f in ctx['files'])}) to a remote host, where"
+                " whoever controls that host can read them. Check that none holds a"
+                " secret in clear, then set 'allow-remote: true' on the sync."
             )
         case ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE:
             return (
@@ -933,6 +947,8 @@ def format_validation_problem(
             | ConfigValidationErrorKind.SYNC_ACROSS_HOSTS
             | ConfigValidationErrorKind.HARD_LINK_DESTINATION
             | ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
+            | ConfigValidationErrorKind.CONFIG_FILES_ON_REMOTE
+            | ConfigValidationErrorKind.COMMAND_SHARED_VARIABLE
         ):
             return _command_sync_problem(kind, ctx)
         case (

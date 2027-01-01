@@ -82,7 +82,7 @@ def has_service_check(sync: SyncConfig) -> bool:
     """Return whether :func:`check_service` has anything to run for *sync*."""
     match sync:
         case CommandSyncConfig():
-            return bool(sync.available_when)
+            return bool(sync.available_when or sync.config_files)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
         case GithubSyncConfig() | RcloneSyncConfig():
@@ -115,13 +115,11 @@ def check_service(
     """
     match sync:
         case CommandSyncConfig():
-            return ServiceAnswer.reachable(
-                answers=command_availability.is_available(
-                    sync,
-                    config,
-                    resolved_endpoints,
-                    run=run,
-                ),
+            return command_availability.check_command(
+                sync,
+                config,
+                resolved_endpoints,
+                run=run,
             )
         case GitSyncConfig():
             return mirror.check_service(sync, config, resolved_endpoints, run=run)

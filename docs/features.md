@@ -190,6 +190,10 @@ rsync only.
   - Passwords and tokens it needs come from the credential provider, such as the
     system keyring (`credentials`). They reach only that command, are never on a
     command line, and are masked in its output
+  - It can get configuration files of the machine that runs nbkp
+    (`config-files`). A remote host gets a copy for each run. nbkp cannot tell
+    whether
+    [such a file holds a secret](config-reference.md#which-files-a-command-can-be-sent)
 
 ## Snapshots
 
