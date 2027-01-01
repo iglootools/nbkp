@@ -124,6 +124,30 @@ def test_shows_a_disk_that_holds_more_than_the_volumes_of_the_config(
     ]
 
 
+def test_a_container_does_not_show_the_disks_it_has_no_device_for(
+    tmp_path: Path,
+) -> None:
+    """Regression: udevadm does not know such a disk, and the host was unreadable."""
+    missing = "/dev/vda"
+    run = (
+        _host(device(missing, "disk", size=1), _BLANK)
+        .on("test", "-e", missing, returns=completed(1))
+        .on(
+            *("udevadm", "info", "--query=symlink", f"--name={missing}"),
+            returns=completed(1, stderr="No such device"),
+        )
+    )
+
+    result = _run(tmp_path, run, "status")
+
+    assert result.exit_code == 0, result.output
+    assert _unused(result) == [
+        "pi",
+        "  usb-sda (/dev/sda, 1 B)",
+        "    nothing that nbkp recognizes",
+    ]
+
+
 def test_says_so_when_every_disk_has_a_volume(tmp_path: Path) -> None:
     run = _host(device("/dev/sdb", "disk", fstype="ext4", uuid=PLAIN))
 
