@@ -27,6 +27,8 @@ _DRIVES = DriveUuids(
     missing="22222222-2222-2222-2222-222222222222",
 )
 
+_FORGE = "http://127.0.0.1:3000"
+
 
 @pytest.fixture
 def rsync_chain(tmp_path: Path) -> Config:
@@ -40,7 +42,7 @@ def rsync_chain(tmp_path: Path) -> Config:
 class TestExtendChainConfig:
     @pytest.mark.parametrize(
         "parts",
-        [parts for n in range(5) for parts in combinations(GraphPart, n)],
+        [parts for n in range(6) for parts in combinations(GraphPart, n)],
         ids="+".join,
     )
     def test_any_parts_make_a_config_that_loads(
@@ -49,7 +51,12 @@ class TestExtendChainConfig:
         tmp_path: Path,
         rsync_chain: Config,
     ) -> None:
-        config = extend_chain_config(rsync_chain, parts, drives=_DRIVES)
+        config = extend_chain_config(
+            rsync_chain,
+            parts,
+            drives=_DRIVES,
+            forge_url=_FORGE,
+        )
 
         assert config.syncs.items() >= rsync_chain.syncs.items()
         directory = write_config(tmp_path / "config", config)
@@ -62,6 +69,7 @@ class TestExtendChainConfig:
         ("parts", "sync"),
         [
             ({GraphPart.GIT, GraphPart.DRIVES}, "copy-repositories-to-drive"),
+            ({GraphPart.FORGE, GraphPart.DRIVES}, "copy-forge-to-drive"),
             ({GraphPart.DATABASE, GraphPart.S3}, "upload-databases-to-s3"),
         ],
     )
@@ -72,7 +80,14 @@ class TestExtendChainConfig:
         rsync_chain: Config,
     ) -> None:
         def syncs(*only: GraphPart) -> set[str]:
-            return {*extend_chain_config(rsync_chain, only, drives=_DRIVES).syncs}
+            return {
+                *extend_chain_config(
+                    rsync_chain,
+                    only,
+                    drives=_DRIVES,
+                    forge_url=_FORGE,
+                ).syncs,
+            }
 
         assert sync in syncs(*parts)
         assert not any(sync in syncs(part) for part in parts)
@@ -85,6 +100,7 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
         rsync_chain,
         [*GraphPart],
         drives=_DRIVES,
+        forge_url=_FORGE,
     ).with_in_place_snapshots()
 
     def engine_read_by(sync: str) -> str | None:
@@ -95,6 +111,7 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
         return endpoint.snapshot_mode
 
     assert engine_read_by("copy-repositories-to-drive") == "btrfs"
+    assert engine_read_by("copy-forge-to-drive") == "btrfs"
     assert engine_read_by("upload-databases-to-s3") == "reflink"
 
 

@@ -105,6 +105,14 @@ def seed_cmd(
             help="Mirror git repositories of a local server (requires --docker).",
         ),
     ] = True,
+    forge: Annotated[
+        bool,
+        typer.Option(
+            "--forge/--no-forge",
+            help="Mirror every repository of a user of a local Forgejo server (requires"
+            " --docker, and the 'forge' extra when nbkp runs).",
+        ),
+    ] = True,
     drives: Annotated[
         bool,
         typer.Option(
@@ -167,6 +175,7 @@ def seed_cmd(
     """Create a temp folder with config and test data."""
     chosen = {
         GraphPart.GIT: git,
+        GraphPart.FORGE: forge,
         GraphPart.DRIVES: drives,
         GraphPart.S3: s3,
         GraphPart.DATABASE: database,

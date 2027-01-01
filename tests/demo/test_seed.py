@@ -63,6 +63,7 @@ class TestDryRun:
         ("part", "step"),
         [
             (GraphPart.GIT, "start a git server in the storage container"),
+            (GraphPart.FORGE, "start Forgejo in the storage container"),
             (GraphPart.DRIVES, "create drives on disk images"),
             (GraphPart.S3, "start an S3 server in the storage container"),
             (GraphPart.DATABASE, "start PostgreSQL in the storage container"),
@@ -90,7 +91,7 @@ class TestDryRun:
             None,
             docker=True,
             luks=False,
-            parts={GraphPart.GIT, GraphPart.S3, GraphPart.DATABASE},
+            parts={*GraphPart} - {GraphPart.DRIVES},
         )
         assert not [step for step in steps if "mount" in step]
 

@@ -1,7 +1,8 @@
 """
 What the parts of the demo's graph need on the storage host: servers and drives.
 
-The servers run as the user, and answer on the loopback interface alone.
+The servers run as the user, and answer on the loopback interface alone, but for the
+web port of Forgejo: the container publishes it, for nbkp to list the repositories.
 """
 
 import subprocess
@@ -24,6 +25,8 @@ from nbkp.demo.graph import (
     DRIVE_MISSING,
     DRIVE_PLUGGED_IN,
     DRIVE_WRONG,
+    FORGEJO_SSH_PORT,
+    FORGEJO_USER,
     RCLONE_CONFIG,
     REPOSITORIES,
     S3_BUCKET,
@@ -35,15 +38,30 @@ from nbkp.demo.graph import (
 from nbkp.disks import MountResult, mount_phase
 from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.remote.testkit.constants import DATABASE_PASSWORD, S3_SECRET_KEY
+from nbkp.remote.testkit.constants import (
+    DATABASE_PASSWORD,
+    FORGEJO_PASSWORD,
+    FORGEJO_PORT,
+    S3_SECRET_KEY,
+)
 lazy from nbkp.remote.testkit.throwaway import attach_disk, detach_disk, format_disk
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent / "services"
 
 
 def start_git_server(host: SshEndpoint) -> None:
-    """Serve :data:`~nbkp.demo.graph.REPOSITORIES` on *host*."""
+    """Serve :data:`~nbkp.demo.graph.REPOSITORIES` on *host*, by their addresses."""
     _start(host, "git.sh", REPOSITORIES)
+
+
+def start_forgejo(host: SshEndpoint) -> None:
+    """Serve :data:`~nbkp.demo.graph.REPOSITORIES` from a forge on *host*."""
+    _start(
+        host,
+        "forgejo.sh",
+        [str(FORGEJO_PORT), str(FORGEJO_SSH_PORT), FORGEJO_USER, *REPOSITORIES],
+        secret=FORGEJO_PASSWORD,
+    )
 
 
 def start_s3_server(host: SshEndpoint) -> None:

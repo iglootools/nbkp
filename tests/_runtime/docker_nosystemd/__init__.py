@@ -36,9 +36,10 @@ from nbkp.remote.testkit.constants import (
     REMOTE_XFS_PATH,
 )
 from nbkp.remote.testkit.docker import (
+    ANY_PORT_ON_LOOPBACK,
     DEVICE_LINKS_TMPFS,
     SSH_PORT,
-    SSH_PORT_ON_LOOPBACK,
+    WEB_PORT,
     check_docker,
     create_test_ssh_endpoint,
     generate_ssh_keypair,
@@ -177,8 +178,9 @@ class DockerNosystemdHosts:
             )
         )
         # with_bind_ports takes a port, not an address: set the binding Docker's SDK
-        # receives as is, so sshd is on loopback, as the demo publishes it.
-        container.ports[SSH_PORT] = SSH_PORT_ON_LOOPBACK  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
+        # receives as is, so each is on loopback, as the demo publishes it.
+        for port in (SSH_PORT, WEB_PORT):
+            container.ports[port] = ANY_PORT_ON_LOOPBACK  # ty: ignore[invalid-assignment] -- testcontainers types the host side as a port alone, though it passes it to Docker's SDK, which also takes (address, port)
         if spec.privileged:
             for path, options in DEVICE_LINKS_TMPFS.items():
                 container = container.with_tmpfs_mount(path, options)
@@ -289,7 +291,7 @@ RUNTIME = Runtime(
             Capability.REMOTE_FSCRYPT,
             Capability.THROWAWAY_DISKS,
             Capability.REMOTE_S3,
-            Capability.FORGEJO,
+            Capability.REMOTE_FORGEJO,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
         },

@@ -26,8 +26,13 @@ LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo
 
 # The same, since the demo's credential-command prints one secret whatever it is asked.
 DATABASE_PASSWORD = LUKS_PASSPHRASE
+# The same, for what the demo's forge has.
+FORGEJO_PASSWORD = LUKS_PASSPHRASE
 # Long enough for an S3 server to take it. It is in rclone's configuration.
 S3_SECRET_KEY = "demo-secret-key"  # noqa: S105 -- of the throwaway S3 server
+
+FORGEJO_PORT = 3000
+"""Where Forgejo answers in the storage container, which publishes it on loopback."""
 
 STORAGE_CONTAINER_NAME = "nbkp-demo"
 BASTION_CONTAINER_NAME = "nbkp-demo-bastion"
