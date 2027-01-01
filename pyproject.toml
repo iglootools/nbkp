@@ -630,6 +630,10 @@ on-runtime = true
 run = "iglootools-nbkp docs config-reference"
 description = "Regenerate the config reference tables in docs/config-reference.md"
 
+[tool.iglootools.commands.gen.demoexample]
+run = "iglootools-nbkp docs demo-example"
+description = "Regenerate the config of the demo in docs/config-examples/demo/"
+
 [tool.iglootools.commands.gen.testmatrix]
 run = "iglootools-nbkp docs test-matrix"
 description = "Regenerate the matrix of tests and test runtimes in docs/test-runtimes.md"

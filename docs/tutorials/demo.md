@@ -1,0 +1,310 @@
+# Tutorial: everything at once, with the demo
+
+For someone who wants to see what nbkp can do before giving it their own files.
+One command starts a backup server in Docker, with drives, a database, a git
+server and cloud storage of its own. You back up to it, plug in a drive that was
+missing, and remove it all at the end.
+
+Nobody would want this config. It has one of nearly every kind of sync, volume
+and snapshot, chained together to show how they meet. nbkp's own tests back up
+the same one.
+
+<!-- toc -->
+**On this page**
+
+- [What you will have](#what-you-will-have)
+- [Run it](#run-it)
+  - [1. Install the tools](#1-install-the-tools)
+  - [2. Start the demo](#2-start-the-demo)
+  - [3. Read the config](#3-read-the-config)
+  - [4. Check before you run](#4-check-before-you-run)
+  - [5. Run the backup](#5-run-the-backup)
+  - [6. Plug the missing drive in](#6-plug-the-missing-drive-in)
+  - [7. Ask what is wrong](#7-ask-what-is-wrong)
+  - [8. Look at the older versions](#8-look-at-the-older-versions)
+- [Remove it all](#remove-it-all)
+- [Where to go next](#where-to-go-next)
+<!-- tocstop -->
+
+## What you will have
+
+```text
+your computer                     the backup server, behind a bastion
+─────────────                     ───────────────────────────────────
+src-local-bare
+  └─► stage-local-hl-snapshots ─► bare ─► encrypted btrfs ─► btrfs ─► hl ─┬─► a drive
+                                                                          ├─► a missing drive
+dst-local-bare ◄──────────────────────────────────────────────────────────┼── (back to you)
+                                                                          ├─► a wrong drive
+                                                                          └─► S3
+                                  two git repositories ─► a mirror ─► the drive
+                                  a Forgejo account    ─► a mirror ─► the drive
+                                  a PostgreSQL database ─► a dump  ─► S3
+```
+
+| Part | What it shows |
+|---|---|
+| The bastion | a server that SSH only reaches [through another](../config-reference.md#ssh-endpoints) |
+| `step-1` to `step-6` | one folder that crosses every kind of volume: local and remote, with and without snapshots |
+| The encrypted btrfs volume | a [LUKS](https://en.wikipedia.org/wiki/Linux_Unified_Key_Setup) disk that nbkp unlocks and mounts for the run, then locks again |
+| `engine: hard-link`, `btrfs`, `reflink` | the three ways to keep older versions |
+| `in-place-snapshots` | older versions of a folder that is not itself a destination with snapshots |
+| `mirror-repositories`, `mirror-forge` | git repositories, listed by hand or found in an account |
+| `dump-database` | a PostgreSQL dump |
+| `upload-files-to-s3`, `upload-databases-to-s3` | the latest snapshot, copied to cloud storage with rclone |
+| `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
+
+## Run it
+
+### 1. Install the tools
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/), running, and
+[rsync](../installation.md) on your computer. Everything else is in the
+containers.
+
+```bash
+uv tool install 'nbkp[forge,docker]'
+```
+
+`forge` is what lists the repositories of an account, and `docker` is what
+starts the containers.
+
+### 2. Start the demo
+
+```bash
+nbkp demo seed --base-dir /tmp/nbkp-demo --credential-provider env
+```
+
+The first time, this builds the images of the two containers, which takes a few
+minutes. It then writes a config and a few files in `/tmp/nbkp-demo`, and prints
+the commands to try. The next steps are the main ones.
+
+`--credential-provider env` has nbkp read the two passwords from the environment
+instead of your keyring. They are not secret:
+
+```bash
+export NBKP_PASSPHRASE_TEST_LUKS=test-passphrase
+export NBKP_PASSPHRASE_DEMO_DATABASE=test-passphrase
+```
+
+### 3. Read the config
+
+It is in two files, which nbkp reads as one:
+
+- [disks.yaml](../config-examples/demo/disks.yaml) says where things are: the
+  servers and the volumes
+- [syncs.yaml](../config-examples/demo/syncs.yaml) says what to back up, from
+  where and to where
+
+Yours has other ports and disk UUIDs, which change each time.
+
+`step-1` to `step-6` each start where the one before ends. Nothing in the config
+gives their order: nbkp works it out.
+
+```bash
+nbkp ordering graph -c /tmp/nbkp-demo
+```
+
+```text
+database.dump-database
+└── dump-database -> ep-databases
+    └── snapshot-ep-databases -> ep-databases-in-place-snapshots (reflink, keep 5 last)
+        └── upload-databases-to-s3 -> rclone.upload-databases-to-s3
+ep-src-local-bare
+└── snapshot-ep-src-local-bare -> ep-src-local-bare-in-place-snapshots (reflink, keep 5 last)
+    └── step-1 -> ep-stage-local-hl (hard-link, keep 5 last)
+        └── step-2 -> ep-stage-remote-bare
+            └── step-3 -> ep-stage-remote-btrfs (btrfs, keep 5 last)
+                └── step-4 -> ep-stage-remote-btrfs-bare
+                    └── snapshot-ep-stage-remote-btrfs-bare ->
+                        ep-stage-remote-btrfs-bare-in-place-snapshots (btrfs, keep 5 last)
+                        └── step-5 -> ep-stage-remote-hl (hard-link, keep 5 last)
+                            ├── step-6 -> ep-dst-local-bare
+                            ├── copy-to-drive-plugged-in -> ep-drive-plugged-in
+                            ├── copy-to-drive-missing -> ep-drive-missing
+                            ├── copy-to-drive-wrong -> ep-drive-wrong
+                            └── upload-files-to-s3 -> rclone.upload-files-to-s3
+forge.mirror-forge
+└── mirror-forge -> ep-forge
+    └── snapshot-ep-forge -> ep-forge-in-place-snapshots (btrfs, keep 5 last)
+        └── copy-forge-to-drive -> ep-drive-forge
+git.mirror-repositories
+└── mirror-repositories -> ep-repositories
+    └── snapshot-ep-repositories -> ep-repositories-in-place-snapshots (btrfs, keep 5 last)
+        └── copy-repositories-to-drive -> ep-drive-repositories
+```
+
+The syncs named `snapshot-…` are not in the config. nbkp adds one for each
+volume that has `in-place-snapshots`, and the syncs after it read the snapshot:
+what they copy does not change under them.
+
+### 4. Check before you run
+
+```bash
+nbkp preflight check -c /tmp/nbkp-demo
+```
+
+It first mounts the drives:
+
+```text
+✓ mount via-bastion:stage-remote-btrfs-snapshots
+✓ mount via-bastion:drive-plugged-in
+⚠ mount via-bastion:drive-missing (device not plugged in (UUID: e58b4c07-1f3a-4d69-9c2e-7b60d8f1a335))
+```
+
+Then it checks every server, volume and sync. Two volumes are not ready:
+
+```text
+⚠ check vol:drive-missing (device not plugged in)
+⚠ check vol:drive-wrong (.nbkp-vol volume sentinel not found)
+```
+
+Those are warnings, not errors, since a drive that is away is normal. They
+differ:
+
+- **`drive-missing`** has a `mount` section with the UUID of its disk, and no
+  disk has that UUID.
+- **`drive-wrong`** only has a path. A disk is mounted there, but without the
+  empty file `.nbkp-vol`, which marks the volumes that are yours to write to. It
+  is how nbkp tells your backup drive from any other disk, or from an empty
+  folder where a drive should be.
+
+### 5. Run the backup
+
+```bash
+nbkp run -c /tmp/nbkp-demo
+```
+
+It ends with the same tree, and what became of each sync. This is the long
+branch:
+
+```text
+ep-src-local-bare
+└── ✓ snapshot-ep-src-local-bare -> ep-src-local-bare-in-place-snapshots (reflink, keep 5 last)
+    └── ✓ step-1 -> ep-stage-local-hl (hard-link, keep 5 last)
+        └── ✓ step-2 -> ep-stage-remote-bare
+            └── ✓ step-3 -> ep-stage-remote-btrfs (btrfs, keep 5 last)
+                └── ✓ step-4 -> ep-stage-remote-btrfs-bare
+                    └── ✓ snapshot-ep-stage-remote-btrfs-bare ->
+                        ep-stage-remote-btrfs-bare-in-place-snapshots (btrfs, keep 5 last)
+                        └── ✓ step-5 -> ep-stage-remote-hl (hard-link, keep 5 last)
+                            ├── ✓ step-6 -> ep-dst-local-bare
+                            ├── ✓ copy-to-drive-plugged-in -> ep-drive-plugged-in
+                            ├── ⚠ copy-to-drive-missing -> ep-drive-missing
+                            ├── ⚠ copy-to-drive-wrong -> ep-drive-wrong
+                            └── ✓ upload-files-to-s3 -> rclone.upload-files-to-s3
+```
+
+The two drives were skipped, everything else was backed up, and the run
+succeeded. Nothing was written to the wrong disk:
+
+```bash
+docker exec nbkp-demo ls -A /media/testuser/backup-drive
+```
+
+```text
+lost+found
+```
+
+The files went to the server and came back, so the first and the last folder
+hold the same ones. The exception is `excluded/`, which the `filters` of the
+syncs leave out:
+
+```bash
+ls /tmp/nbkp-demo/src-local-bare /tmp/nbkp-demo/dst-local-bare
+```
+
+```text
+/tmp/nbkp-demo/dst-local-bare:
+document.pdf   large-file.bin photo.jpg      sample.txt
+
+/tmp/nbkp-demo/src-local-bare:
+document.pdf   excluded       large-file.bin photo.jpg      sample.txt
+```
+
+The encrypted disk is locked again, so the server shows an empty folder in its
+place:
+
+```bash
+docker exec nbkp-demo ls -A /srv/btrfs-encrypted-backups
+```
+
+### 6. Plug the missing drive in
+
+```bash
+docker exec nbkp-demo /throwaway-disk.sh attach drive-missing
+nbkp run -c /tmp/nbkp-demo --sync copy-to-drive-missing
+```
+
+```text
+┏━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┓
+┃ Name                  ┃ Status ┃ Details ┃
+┡━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━┩
+│ copy-to-drive-missing │ OK     │         │
+└───────────────────────┴────────┴─────────┘
+```
+
+`--sync` runs that one only. A plain `nbkp run` does too, along with the rest.
+
+### 7. Ask what is wrong
+
+`drive-wrong` is still skipped. nbkp says how to fix what it finds:
+
+```bash
+nbkp preflight troubleshoot -c /tmp/nbkp-demo
+```
+
+```text
+Volume 'drive-wrong':
+  .nbkp-vol volume sentinel not found
+    Have nbkp prepare the volume:
+      nbkp syncs init -v drive-wrong --apply -c /tmp/nbkp-demo
+```
+
+Only do that for a disk that you recognize: it makes the disk a backup drive.
+
+### 8. Look at the older versions
+
+Change a file, back up again, and list the snapshots:
+
+```bash
+echo "a second version" > /tmp/nbkp-demo/src-local-bare/sample.txt
+nbkp run -c /tmp/nbkp-demo
+nbkp snapshots show -c /tmp/nbkp-demo
+```
+
+Every sync with snapshots now has two. They are plain folders, whatever the
+engine, so you get a file back by copying it:
+
+```bash
+cat /tmp/nbkp-demo/stage-local-hl-snapshots/snapshots/*/sample.txt
+```
+
+```text
+Sample data for backup testing
+a second version
+```
+
+Each sync keeps the last 5 versions. The next run deletes the oldest one.
+
+## Remove it all
+
+```bash
+docker exec nbkp-demo bash /detach-drives.sh
+docker rm -f nbkp-demo nbkp-demo-bastion
+docker network rm nbkp-demo-net
+rm -rf /tmp/nbkp-demo
+uv tool uninstall nbkp   # unless you keep it
+```
+
+Detach the drives first: their disks are in Docker's virtual machine, and would
+stay there.
+
+## Where to go next
+
+- **Back up your own files:** [the other tutorials](README.md) each build a
+  config that someone would want.
+- **See a config as a picture**, and its run as a video:
+  [See the backup graph](../usage.md#see-the-backup-graph).
+- **Break a drive** to see what nbkp does:
+  [`nbkp chaos`](../cli-reference.md#nbkp-chaos).
