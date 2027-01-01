@@ -789,7 +789,7 @@ $ nbkp ordering graph [OPTIONS]
 **Options**:
 
 * `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
-* `-o, --output <human|json|mermaid|mermaid-ascii|html|mp4>`: Output format: human (a tree), json, mermaid (Mermaid syntax), mermaid-ascii (the Mermaid graph drawn as ASCII art), html (a page to explore the graph, replay a run, and export a picture) or mp4 (a video of that replay, which takes --file, and Chrome or a browser like it)  [default: human]
+* `-o, --output <human|json|mermaid|mermaid-ascii|html|svg|mp4>`: Output format: human (a tree), json, mermaid (Mermaid syntax), mermaid-ascii (the Mermaid graph drawn as ASCII art), html (a page to explore the graph, replay a run, and export a picture), svg (that picture) or mp4 (a video of that replay, which takes --file). The last two take Chrome, or a browser like it  [default: human]
 * `-f, --file <file>`: Write the output to this file instead of stdout
 * `--help`: Show this message and exit.
 

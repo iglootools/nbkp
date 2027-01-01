@@ -49,8 +49,8 @@ first config and run it.
     [Mount management on macOS](usage.md#mount-management-on-macos)
   - VeraCrypt with FUSE-T, for
     [VeraCrypt volumes on a Mac](usage.md#veracrypt-volumes-on-macos)
-- Chrome, Edge, Brave or Chromium (only for `ordering graph -o mp4`): see
-  [See the backup graph](usage.md#see-the-backup-graph)
+- Chrome, Edge, Brave or Chromium (only for `ordering graph -o svg` and
+  `-o mp4`): see [See the backup graph](usage.md#see-the-backup-graph)
 
 nbkp targets the latest stable Python rather than the one your distribution
 ships. See the

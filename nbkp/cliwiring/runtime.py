@@ -47,7 +47,7 @@ from nbkp.credentials import (
     build_credential_fn,
     run_captured,
 )
-from nbkp.ordering.browser import RecordRunFn, record_run
+from nbkp.ordering.browser import DrawGraphFn, RecordRunFn, draw_graph, record_run
 from nbkp.paste import UploadFn, upload_text
 from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn, run_on_volume
 from nbkp.runlock import RunLockFn, hold_run_lock, resolve_run_lock_path
@@ -128,6 +128,8 @@ class Runtime:
     """Makes a text public, for ``hosts setup-script --upload``."""
     copy_to_clipboard: ClipboardFn = copy_to_clipboard
     """Replaces the user's clipboard, for ``--clipboard``."""
+    draw_graph: DrawGraphFn = draw_graph
+    """Draws the backup graph, for ``ordering graph -o svg``."""
     record_run: RecordRunFn = record_run
     """Records the replay of the backup graph, for ``ordering graph -o mp4``."""
     own_program: Callable[[], str] = find_own_program

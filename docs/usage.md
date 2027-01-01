@@ -596,15 +596,16 @@ makes.
 - **More than eight services of a kind** are dots. Point at one for its name. A
   hollow one has `enabled: false`.
 
-To make the video without opening the page:
+To make the picture or the video without opening the page:
 
 ```bash
+nbkp ordering graph -o svg -f backup-graph.svg
 nbkp ordering graph -o mp4 -f backup-graph.mp4
 ```
 
-`--file` works with every format, and a video needs it. Making one takes Chrome,
-Edge, Brave or Chromium, which nbkp runs without a window, and as long as the
-video lasts.
+Both take Chrome, Edge, Brave or Chromium, which nbkp runs without a window, and
+are in the light theme. Making a video takes as long as it lasts. `--file` works
+with every format, and a video needs it.
 
 The page is one file that works without a network, and cannot send anything. It
 holds the names of your volumes, folders, hosts and services, but no path of a

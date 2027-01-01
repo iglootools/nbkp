@@ -314,12 +314,12 @@ def format_graph_write_failed(file: Path, error: OSError) -> str:
 
 
 def format_export_error(e: ExportError) -> Text:
-    """Return why the run could not be recorded, and what to do about it."""
+    """Return why the graph could not be exported, and what to do about it."""
     match e.problem:
         case ExportProblem.NO_BROWSER:
             message = (
-                "a video takes Chrome, Edge, Brave or Chromium, and none was found."
-                " With another browser, make the page with -o html and press Video"
+                "this takes Chrome, Edge, Brave or Chromium, and none was found."
+                " With another browser, make the page with -o html and export from it"
             )
         case ExportProblem.BROWSER_STOPPED:
             message = "the browser stopped, or did not answer in time"
@@ -328,7 +328,7 @@ def format_export_error(e: ExportError) -> Text:
         case ExportProblem.NO_MP4:
             message = "this browser cannot write MP4: install Chrome"
         case ExportProblem.PAGE_FAILED:
-            message = "the page could not record the run"
+            message = "the page could not export the graph"
     return Text(f"Error: {message}{f' ({e.detail})' if e.detail else ''}.")
 
 

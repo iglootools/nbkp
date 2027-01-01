@@ -51,7 +51,7 @@ graph, see [Architecture](./architecture.md).
   - [Symlink management](#symlink-management)
   - [Mount management](#mount-management)
   - [Preparing volumes for their syncs](#preparing-volumes-for-their-syncs)
-  - [The video of the backup graph](#the-video-of-the-backup-graph)
+  - [The picture and the video of the backup graph](#the-picture-and-the-video-of-the-backup-graph)
   - [Scripts for drives](#scripts-for-drives)
   - [SSH transport](#ssh-transport)
 <!-- tocstop -->
@@ -2796,10 +2796,10 @@ one page. Python only does that: `graph.js` places and draws everything.
 - **The page records its own video,** in real time, by drawing each moment of
   the replay into a canvas that the browser encodes. `-o mp4`
   ([browser.py](../nbkp/ordering/browser.py)) opens the page in a browser
-  without a window and asks it for that video. The commands go through a pipe
-  (`--remote-debugging-pipe`): no port is open, and no library is needed. The
-  page and the browser's profile are in a temporary directory that only the user
-  can read, removed at the end.
+  without a window and asks it for that video, and `-o svg` for the picture. The
+  commands go through a pipe (`--remote-debugging-pipe`): no port is open, and
+  no library is needed. The page and the browser's profile are in a temporary
+  directory that only the user can read, removed at the end.
 - **A folder and its in-place snapshots are one row,** although they are two
   [endpoints](#runtime-behavior) with a sync between them. Drawn apart, the way
   of the data would end at the folder and start again at the snapshots.
@@ -3111,13 +3111,14 @@ Only with `--apply` does the second create what is missing:
 It creates the sentinels with the shell alone, and reads the drive with the
 commands of `disks check`, in [Preflight checks](#preflight-checks).
 
-### The video of the backup graph
+### The picture and the video of the backup graph
 
-`ordering graph -o mp4` runs the first browser it finds, on the orchestrator:
+`ordering graph -o svg` and `-o mp4` run the first browser it finds, on the
+orchestrator:
 
 | Command | Purpose |
 |---|---|
-| `<browser> --headless=new --remote-debugging-pipe --user-data-dir=<temporary directory> --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-sync about:blank` | [Record the replay](#the-page-of-the-backup-graph), with Chrome, Edge, Brave or Chromium |
+| `<browser> --headless=new --remote-debugging-pipe --user-data-dir=<temporary directory> --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-sync about:blank` | [Draw the graph or record its replay](#the-page-of-the-backup-graph), with Chrome, Edge, Brave or Chromium |
 
 ### Scripts for drives
 
