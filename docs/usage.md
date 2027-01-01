@@ -371,6 +371,9 @@ nbkp run
 # Dry-run with per-file progress
 nbkp run --dry-run --progress per-file
 
+# See what pruning would delete, such as after changing `retention-rules`
+nbkp snapshots prune --dry-run -o json
+
 # Prune old snapshots manually
 nbkp snapshots prune --sync step-1 --sync step-3
 

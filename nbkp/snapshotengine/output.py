@@ -6,7 +6,7 @@ from nbkp.snapshotengine.errors import SnapshotOp
 
 
 def retention_display(retention_rules: RetentionConfig | None) -> str:
-    """Return the retention column text: ``unlimited`` or ``keep N last``."""
+    """Return the retention column: ``unlimited``, or ``keep 10 last, 4 weekly``."""
     if retention_rules is None:
         return "unlimited"
     else:

@@ -176,8 +176,26 @@ demand.
 
 - **The snapshot `latest` points to is never deleted.** If `latest` exists but
   cannot be read, pruning stops with an error rather than lose that protection.
+- **Each rule of `retention-rules` chooses on its own,** and a snapshot stays
+  when one of them chose it. `last` takes the newest snapshots. The others take
+  the first one of each hour, day, week, month, quarter or year, for as many of
+  these as the rule says.
+- **The first of a period, not the newest,** as btrbk and Snapper do. The choice
+  is then final as soon as the snapshot exists. The newest one of a month would
+  change with each run until the month is over, and the history would reach less
+  far back: `yearly: 2` would hold little more than the current year each
+  January.
+- **Periods without a snapshot do not count.** Counted from today, the months
+  that a drive spent unplugged would push out the history it holds, on the first
+  run after it is back.
+- **Periods are in UTC, and weeks are ISO weeks,** from Monday. The choice then
+  depends on the names of the snapshots only, not on the time zone of the
+  machine that prunes.
+- **The generated script chooses in `awk`,** since `date` does not compute weeks
+  the same way on macOS and Linux. `test_prunable_snapshots.py` compares it with
+  nbkp.
 - **Snapshots newer than the one `latest` points to are left alone:** they are
-  neither counted toward the limit nor deleted. Failed syncs leave them behind,
+  neither counted by a rule nor deleted. Failed syncs leave them behind,
   possibly incomplete, and counting them would push complete snapshots out.
   Orphan cleanup removes the hard-link and reflink ones.
 - **A deletion that fails partway** still reports the snapshots already deleted:

@@ -95,6 +95,7 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "`retention-rules: {last: N}` says how many snapshots to keep, not the"
             " former `max-snapshots: N`"
         ),
+        Kind.RETENTION_WITHOUT_RULE: "`retention-rules` has at least one rule",
         Kind.TWO_KINDS_OF_SNAPSHOTS: (
             "A sync endpoint has one of `snapshots` and `in-place-snapshots`"
         ),

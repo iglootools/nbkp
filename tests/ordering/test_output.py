@@ -377,7 +377,7 @@ class TestBuildGraphJson:
         assert server["volume"] == "server"
         assert server["subdir"] == "docs"
         assert server["snapshot_mode"] == "btrfs"
-        assert server["retention_rules"] == {"last": 10}
+        assert server["retention_rules"] == RetentionConfig(last=10).model_dump()
 
     def test_edge_fields(self) -> None:
         cfg = _chain_config()

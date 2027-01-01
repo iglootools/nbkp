@@ -371,9 +371,8 @@ this section.
 #### Btrfs / snapshot-focused
 
 - **[btrbk](https://github.com/digint/btrbk)** — btrfs-native snapshot
-  management with send/receive for remote transfers. Btrfs-only (no rsync); more
-  sophisticated retention policies (hourly/daily/weekly/monthly); no non-btrfs
-  filesystem support.
+  management with send/receive for remote transfers. Btrfs-only (no rsync); no
+  non-btrfs filesystem support.
 - **[Snapper](http://snapper.io/)** — automated btrfs snapshot creation with
   timeline-based retention and rollback. Local snapshot management only; no
   rsync or remote transfer; no external backup targets.

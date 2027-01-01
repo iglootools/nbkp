@@ -200,8 +200,7 @@ syncs:
 ```"""
 
 _RETENTION_NOTES = """\
-The `retention-rules` of `in-place-snapshots` is the same. What it does not keep is
-deleted [after each run](internals.md#snapshot-lifecycle), except the latest snapshot:
+The `retention-rules` of `in-place-snapshots` is the same. It needs at least one rule:
 
 ```yaml
 sync-endpoints:
@@ -212,7 +211,18 @@ sync-endpoints:
       engine: btrfs
       retention-rules:
         last: 10
-```"""
+        weekly: 8
+        monthly: 12
+        yearly: 5
+```
+
+- **A snapshot is kept when any rule keeps it,** and deleted otherwise
+  [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
+- **There are never more than the sum of the rules,** 35 here, and mostly fewer, as
+  one snapshot can count for several rules.
+- **Only periods that have a snapshot count.** `monthly: 12` keeps 12 snapshots even
+  when the drive was away for half of the year.
+- **Periods are in UTC,** as the names of the snapshots are."""
 
 _IN_PLACE_SNAPSHOTS_NOTES = """\
 nbkp keeps snapshots of the folders of this volume, which stay as they are. The syncs

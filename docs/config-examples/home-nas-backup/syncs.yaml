@@ -14,6 +14,8 @@ sync-endpoints:
       engine: hard-link
       retention-rules:
         last: 30
+        monthly: 12
+        yearly: 5
 
   nas-documents:
     volume: nas-backups

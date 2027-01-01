@@ -42,6 +42,7 @@ from nbkp.snapshotengine.errors import (
     local_fs_op,
     run_checked,
 )
+from nbkp.snapshotengine.retention import select_kept
 
 
 def is_macos_local(volume: Volume, platform: str) -> bool:
@@ -436,7 +437,7 @@ def plan_prune(
     retention_rules: RetentionConfig,
 ) -> list[Snapshot]:
     """
-    Return the snapshots to delete to keep those of *retention_rules*, oldest first.
+    Return the snapshots that no rule of *retention_rules* keeps, oldest first.
 
     *snapshots* are sorted oldest first, as :func:`list_snapshots` returns them.
     Never selects *latest*, and neither counts nor selects the snapshots newer than
@@ -446,8 +447,12 @@ def plan_prune(
     counted = [
         s for s in snapshots if latest is None or s.timestamp <= latest.timestamp
     ]
-    excess = max(len(counted) - retention_rules.last, 0)
-    return [s for s in counted if latest is None or s.name != latest.name][:excess]
+    kept = select_kept(counted, retention_rules)
+    return [
+        s
+        for s in counted
+        if s not in kept and (latest is None or s.name != latest.name)
+    ]
 
 
 def find_prunable_snapshots(
@@ -466,7 +471,7 @@ def find_prunable_snapshots(
     snapshots or ``latest`` cannot be read.
     """
     snapshots = list_snapshots(sync, config, resolved_endpoints, run=run)
-    if len(snapshots) <= retention_rules.last:
+    if len(snapshots) <= (retention_rules.last or 0):
         return []
     else:
         latest = read_latest_symlink(

@@ -427,8 +427,9 @@ Concepts common to all:
   already cancels it when the upstream sync fails. Snapshots also protect it
   when it runs without that sync, as with `run --sync`, and leave a complete
   copy to restore from meanwhile.
-- **Retention** — `retention-rules` says which snapshots stay; the others are
-  pruned after each run. The snapshot `latest` points to is never pruned.
+- **Retention** — `retention-rules` says which snapshots stay: the last ones,
+  and one for each week, month or other period. The others are pruned after each
+  run. The snapshot `latest` points to is never pruned.
 
 Mechanics, orphan cleanup, and on-disk details:
 [Snapshot Lifecycle](./internals.md#snapshot-lifecycle).

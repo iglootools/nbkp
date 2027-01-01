@@ -883,6 +883,34 @@ class TestGeneratedScriptExecution:
         assert newer in names
         assert len(names) == 2
 
+    def test_prune_keeps_the_first_snapshot_of_each_period(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        config = _seeded_chain(
+            tmp_path,
+            retention_rules=RetentionConfig(last=1, yearly=3),
+        )
+        snapshots = _stage(tmp_path) / SNAPSHOTS_DIR
+        names = [
+            "2019-06-01T00-00-00.000Z",
+            "2020-01-01T00-00-00.000Z",
+            "2020-12-31T00-00-00.000Z",
+            "2021-06-01T00-00-00.000Z",
+        ]
+        for name in names:
+            (snapshots / name).mkdir()
+        latest = _stage(tmp_path) / LATEST_LINK
+        latest.unlink()
+        latest.symlink_to(f"{SNAPSHOTS_DIR}/{names[-1]}")
+
+        result = _run_script(config, tmp_path)
+
+        assert result.returncode == 0, result.stderr
+        [*older, new] = _snapshot_names(tmp_path)
+        assert older == [names[1], names[3]]
+        assert latest.readlink() == Path(SNAPSHOTS_DIR) / new
+
     def test_refuses_snapshot_not_after_latest(self, tmp_path: Path) -> None:
         """With the clock behind latest, latest is not moved back in time."""
         config = _seeded_chain(tmp_path)

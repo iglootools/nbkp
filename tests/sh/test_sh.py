@@ -627,7 +627,7 @@ class TestBtrfs:
         script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" in script
         assert "last=5" in script
-        assert "NBKP_EXCESS" in script
+        assert 'nbkp_prunable_snapshots "$NBKP_LATEST_NAME" "last=5"' in script
         assert "btrfs property set" in script
         assert "btrfs subvolume delete" in script
         # Latest-protection: prune block must read the latest symlink target
@@ -2001,18 +2001,6 @@ class TestSyncSteps:
             resolved_endpoints={},
         )
         assert '( set -e; "$fn" )' in script
-
-    def test_prune_skips_latest_before_counting(self) -> None:
-        script = generate_script(
-            _btrfs_config(),
-            _OPTIONS,
-            now=_NOW,
-            resolved_endpoints={},
-        )
-        limit = script.index('[ "$NBKP_PRUNED" -lt "$NBKP_EXCESS" ] || break')
-        skip = script.index('[ "$snap" != "$NBKP_LATEST_NAME" ] || continue')
-        increment = script.index("NBKP_PRUNED=$((NBKP_PRUNED + 1))")
-        assert limit < skip < increment
 
     def test_darwin_local_timestamps_avoid_colons(self) -> None:
         options = ScriptOptions(platform="darwin", config_path="c.yaml")

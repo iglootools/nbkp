@@ -606,10 +606,15 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `last` | integer (>= 1) | **required** | Keep this many of the newest snapshots |
+| `last` | integer (>= 1) | `null` | Keep this many of the newest snapshots |
+| `hourly` | integer (>= 1) | `null` | Keep the first snapshot of this many hours |
+| `daily` | integer (>= 1) | `null` | Keep the first snapshot of this many days |
+| `weekly` | integer (>= 1) | `null` | Keep the first snapshot of this many weeks, which start on Monday |
+| `monthly` | integer (>= 1) | `null` | Keep the first snapshot of this many months |
+| `quarterly` | integer (>= 1) | `null` | Keep the first snapshot of this many quarters, which start in January, April, July and October |
+| `yearly` | integer (>= 1) | `null` | Keep the first snapshot of this many years |
 
-The `retention-rules` of `in-place-snapshots` is the same. What it does not keep is deleted
-[after each run](internals.md#snapshot-lifecycle), except the latest snapshot:
+The `retention-rules` of `in-place-snapshots` is the same. It needs at least one rule:
 
 ```yaml
 sync-endpoints:
@@ -620,7 +625,18 @@ sync-endpoints:
       engine: btrfs
       retention-rules:
         last: 10
+        weekly: 8
+        monthly: 12
+        yearly: 5
 ```
+
+- **A snapshot is kept when any rule keeps it,** and deleted otherwise
+  [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
+- **There are never more than the sum of the rules,** 35 here, and mostly fewer, as
+  one snapshot can count for several rules.
+- **Only periods that have a snapshot count.** `monthly: 12` keeps 12 snapshots even
+  when the drive was away for half of the year.
+- **Periods are in UTC,** as the names of the snapshots are.
 
 ---
 
@@ -1374,6 +1390,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `nested-endpoint` | No sync endpoint is inside another one |
 | `invalid-subdir` | A `subdir` has no `..` segment |
 | `max-snapshots-replaced` | `retention-rules: {last: N}` says how many snapshots to keep, not the former `max-snapshots: N` |
+| `retention-without-rule` | `retention-rules` has at least one rule |
 | `two-kinds-of-snapshots` | A sync endpoint has one of `snapshots` and `in-place-snapshots` |
 | `in-place-snapshots-slug-taken` | No entry has the name that nbkp gives to the in-place snapshots of an endpoint |
 | `in-place-snapshots-not-hidden` | For an endpoint that is a whole volume, the `directory` of its in-place snapshots starts with `.nbkp-` |

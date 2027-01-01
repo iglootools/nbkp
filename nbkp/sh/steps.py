@@ -135,7 +135,7 @@ def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
         case None:
             return ()
         case retention_rules:
-            title = f"Prune old snapshots (last={retention_rules.last})"
+            title = f"Prune old snapshots ({_rules(retention_rules)})"
             return (Step(title, _prune_block(spec, retention_rules)),)
 
 
@@ -538,24 +538,20 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
             return [_rm_snapshot(spec, SNAP)]
 
 
-# Whether $snap is newer than the snapshot `latest` designates (never while
-# `latest` points to /dev/null), read by _prune_block.
-_AFTER_LATEST = (
-    '{ [ -n "$NBKP_LATEST_NAME" ] && nbkp_snapshot_after "$snap" "$NBKP_LATEST_NAME"; }'
-)
+def _rules(retention_rules: RetentionConfig) -> str:
+    """Return what ``nbkp_prunable_snapshots`` reads, such as ``last=10 weekly=4``."""
+    return " ".join(f"{rule}={count}" for rule, count in retention_rules.rules.items())
 
 
 def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
     """
     Delete the snapshots that *retention_rules* does not keep, never ``latest``.
 
-    Same selection as ``plan_prune``: leave out the snapshots newer
-    than ``latest`` (failed syncs' leftovers, possibly incomplete) from both
-    the count and the candidates, drop the latest target from the candidates,
-    then take the oldest ``excess`` of the rest. As there, a ``latest`` that
-    cannot be read, or a listing that fails, stops the pruning (a warning)
-    rather than pruning without that protection.
+    ``nbkp_prunable_snapshots`` selects them as ``plan_prune`` does. As there, a
+    ``latest`` that cannot be read, or a listing that fails, stops the pruning (a
+    warning) rather than pruning without that protection.
     """
+    rules = _rules(retention_rules)
     selection = dedent(f"""\
         NBKP_SNAPS={_list_snapshots(spec)}
         NBKP_LATEST_LINK={_readlink_latest(spec, strict=True)}
@@ -564,24 +560,13 @@ def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
         else
             NBKP_LATEST_NAME="${{NBKP_LATEST_LINK##*/}}"
         fi
-        NBKP_COUNT=0
-        for snap in $NBKP_SNAPS; do
-            {_AFTER_LATEST} || NBKP_COUNT=$((NBKP_COUNT + 1))
-        done
-        NBKP_EXCESS=$((NBKP_COUNT - {retention_rules.last}))
-        NBKP_PRUNED=0""")
+        NBKP_PRUNABLE=$(printf '%s\\n' "$NBKP_SNAPS" \\
+            | nbkp_prunable_snapshots "$NBKP_LATEST_NAME" "{rules}")""")
     loop_body = "\n".join(
-        [
-            '[ "$NBKP_PRUNED" -lt "$NBKP_EXCESS" ] || break',
-            f"! {_AFTER_LATEST} || continue",
-            '[ "$snap" != "$NBKP_LATEST_NAME" ] || continue',
-            'nbkp_log "Pruning snapshot: $snap"',
-            *_delete_snapshot_cmds(spec),
-            "NBKP_PRUNED=$((NBKP_PRUNED + 1))",
-        ],
+        ['nbkp_log "Pruning snapshot: $snap"', *_delete_snapshot_cmds(spec)],
     )
     body = "\n".join(
-        [selection, "for snap in $NBKP_SNAPS; do", _indent(loop_body, 1), "done"],
+        [selection, "for snap in $NBKP_PRUNABLE; do", _indent(loop_body, 1), "done"],
     )
     return "\n".join(
         ['if [ "$NBKP_DRY_RUN" = false ]; then', _indent(_best_effort(body), 1), "fi"],
