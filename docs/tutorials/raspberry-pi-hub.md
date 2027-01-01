@@ -673,7 +673,7 @@ config, and looks for all that the syncs need.
 - [internals.md](../internals.md) — what nbkp does at runtime and why; the
   external commands it invokes
 - [features.md](../features.md) — the full feature list
-- [tutorial-mega.md](mega.md) — photos on a second drive and on MEGA
+- [mega.md](mega.md) — photos on a second drive and on MEGA
 - [Example 7](../usage.md#example-7-encrypted-documents-in-the-cloud) —
   documents in the cloud, encrypted, with a tutorial for each provider
 - [Example 5](../usage.md#example-5-a-backup-graph-with-github-a-database-and-the-cloud)

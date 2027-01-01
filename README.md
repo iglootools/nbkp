@@ -29,7 +29,7 @@ snapshots, and passwords kept in your keyring.
 
 - [Installation](#installation)
 - [Usage](#usage)
-- [Tutorial](#tutorial)
+- [Tutorials](#tutorials)
 - [Main Use Cases](#main-use-cases)
 - [Non-Goals](#non-goals)
 - [Known Limitations](#known-limitations)
@@ -59,28 +59,19 @@ Reference:
 and
 [the concepts behind them](https://github.com/iglootools/nbkp/blob/main/docs/domain.md).
 
-## Tutorial
+## Tutorials
 
-For a complete end-to-end walkthrough — backing up a laptop to a Raspberry Pi
-*backup hub* with LUKS-encrypted btrfs drives, a *relay* drive that fans data
-out to the rest of them, snapshots, automatic mount management, and
-keyring-stored passphrases — see
-[docs/tutorials/raspberry-pi-hub.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/raspberry-pi-hub.md).
+Each goes from an empty config to a backup that runs:
 
-For photos that go to a second drive and to MEGA, one folder for each group of
-people, with rclone and snapshots, see
-[docs/tutorials/mega.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/mega.md).
-
-For documents in the cloud, encrypted before they leave your computer, in the
-free storage of:
-
-- [Backblaze B2](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/restic-b2.md),
-  with restic
-- [Infomaniak kDrive](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/rclone-crypt-kdrive.md),
-  with rclone `crypt`
-- [MEGA](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/restic-mega.md),
-  with restic through rclone, or
-  [with rclone `crypt`](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/rclone-crypt-mega.md)
+- [A Raspberry Pi backup hub](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/raspberry-pi-hub.md)
+  — a laptop, its USB drives and your GitHub repositories, backed up to
+  LUKS-encrypted btrfs drives and to the cloud. One drive passes what it
+  receives on to the others
+- [Photos on a second drive and on MEGA](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/mega.md)
+  — one folder for each group of people, with snapshots
+- [Documents in the cloud](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/README.md#documents-in-the-cloud-encrypted)
+  — encrypted before they leave your computer, in the free storage of Backblaze
+  B2, Infomaniak kDrive or MEGA
 
 ## Main Use Cases
 
