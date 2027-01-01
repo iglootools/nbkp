@@ -110,6 +110,11 @@ def mix_up_drives(host: SshEndpoint) -> MountResult:
     return result
 
 
+def plug_in_missing_drive(host: SshEndpoint) -> None:
+    """Plug the drive that :func:`mix_up_drives` pulled out back in."""
+    attach_disk(host, DRIVE_MISSING)
+
+
 def _no_passphrase(credential_id: CredentialId) -> SecretStr:
     raise LookupError(credential_id)
 

@@ -101,7 +101,9 @@ wrong, so nobody notices until then.
 | Local volume | `tests/integration_fs/test_<engine>_sync.py` | the real tool, against a service the test starts or a directory: each direction, a source with snapshots, a dry run, a service that refuses, one that does not answer |
 | Remote volume | `tests/integration_remote/test_<engine>_sync.py` | what differs there: the tool's version, the secret on its way, a server on that host |
 
-The end-to-end tests need nothing: they test how syncs combine.
+The end-to-end tests test how syncs combine, in the graph of `nbkp demo seed`.
+Add the engine there when it brings a kind of source or destination that
+[graph.py](../../nbkp/demo/graph.py) does not have.
 
 **Why:** what breaks is the tool: its options, its exit codes, how it takes a
 secret. A fake of it tests what we believe about it.

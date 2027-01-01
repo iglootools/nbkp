@@ -42,6 +42,9 @@ RUN apt-get update && \
     util-linux \
     && rm -rf /var/lib/apt/lists/*
 
+# The S3 server, as in nbkp/remote/testkit/dockerbuild/Dockerfile.
+COPY --from=versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 /usr/local/bin/versitygw /usr/local/bin/
+
 RUN useradd -m -s /bin/bash testuser && \
     mkdir -p /home/testuser/.ssh && \
     chmod 700 /home/testuser/.ssh && \
