@@ -1,11 +1,11 @@
-"""Mirroring the repositories of GitHub accounts."""
+"""Mirroring the repositories of a forge's accounts, whichever forge it is."""
 
 import os
 import subprocess
 from collections.abc import Callable, Mapping
 from fnmatch import fnmatchcase
 from importlib.util import find_spec
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 
@@ -19,6 +19,8 @@ from nbkp.credentials import (
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine.forge.engine import ForgeApiError, ForgeRepository
+from nbkp.syncengine.forge.engines import engine_of
 from nbkp.syncengine.git.repositories import (
     Repository,
     SignIn,
@@ -30,24 +32,15 @@ from nbkp.syncengine.host import host_suffix, host_volume
 from nbkp.syncengine.paths import resolve_destination_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
-lazy from nbkp.syncengine.github.api import (
-    GithubApiError,
-    GithubRepository,
-    check_access,
-    list_repositories,
-)
 
 EXTRA = "github"
 """The optional extra of nbkp's that has PyGithub."""
-
-# What GitHub documents for a token. It accepts any name.
-_USERNAME = "x-access-token"
 
 # One to ask for when what matters is who answers. It need not exist.
 _ANY_REPOSITORY = "nbkp/reachable"
 
 
-class GithubListingError(Exception):
+class ForgeListingError(Exception):
     """The repositories to mirror could not be listed."""
 
     def __init__(self, reason: str = "no repository to mirror was found") -> None:
@@ -102,13 +95,12 @@ def ssh_address(service: GithubService) -> str:
 
 def new_token_url(sync: GithubSyncConfig, config: Config) -> str:
     """Return the page that creates a token with no more than what *sync* needs."""
-    permissions = {
-        "metadata": "read",
-        # What git needs the token for, when it is not to list the repositories only.
-        **({"contents": "read"} if sync.protocol == "https" else {}),
-    }
-    query = urlencode({"name": "nbkp", **permissions})
-    return f"{_service(sync, config).url}/settings/personal-access-tokens/new?{query}"
+    service = _service(sync, config)
+    # git needs the token too, when it is not to list the repositories only.
+    return engine_of(service).new_token_url(
+        service.url,
+        reads_code=sync.protocol == "https",
+    )
 
 
 def _host(service: GithubService) -> str:
@@ -154,7 +146,7 @@ def describe_mirroring(
     return (f"mirror the repositories of {owners} on {url} into {destination}{host}",)
 
 
-def _is_wanted(repository: GithubRepository, sync: GithubSyncConfig) -> bool:
+def _is_wanted(repository: ForgeRepository, sync: GithubSyncConfig) -> bool:
     full_name = repository.full_name.lower()
     names = (full_name, full_name.partition("/")[2])
     return (sync.forks or not repository.fork) and not any(
@@ -182,15 +174,15 @@ def mirror_accounts(
     The rest is as for :func:`~nbkp.syncengine.git.mirror.mirror`. A dry run lists them
     too, since only reading is involved.
 
-    Raises :class:`GithubListingError` when there is no list, or nothing on it, and the
+    Raises :class:`ForgeListingError` when there is no list, or nothing on it, and the
     :class:`~nbkp.credentials.CredentialError` of a token that cannot be retrieved.
     """
     service = _service(sync, config)
     token = find_token(sync, config, credential_fn, environ, run_command)
     try:
-        listed = list_repositories(service.url, token, sync.owners)
-    except GithubApiError as e:
-        raise GithubListingError(e.detail) from e
+        listed = engine_of(service).list_repositories(service.url, token, sync.owners)
+    except ForgeApiError as e:
+        raise ForgeListingError(e.detail) from e
     repositories = [
         Repository(
             url=_repository_url(repository.full_name, sync, service),
@@ -201,7 +193,7 @@ def mirror_accounts(
     ]
     if not repositories:
         # Success here would hide a wrong owner, or a token that lost its access.
-        raise GithubListingError
+        raise ForgeListingError
     return mirror_repositories(
         repositories,
         host_volume(sync, config),
@@ -209,7 +201,11 @@ def mirror_accounts(
         dry_run=dry_run,
         link_dest=link_dest,
         sign_in=(
-            SignIn(server=service.url, username=_USERNAME, password=token)
+            SignIn(
+                server=service.url,
+                username=engine_of(service).username,
+                password=token,
+            )
             # A preview signs in to nothing.
             if token is not None and not dry_run and sync.protocol == "https"
             else None
@@ -231,7 +227,7 @@ def check_service(
     run: VolumeCommandRunner = run_on_volume,
 ) -> ServiceAnswer:
     """
-    Return whether GitHub answers, here and on the volumes' host, and lets nbkp in.
+    Return whether the forge answers, here and on the volumes' host, and lets nbkp in.
 
     That is with the token here, unless there is no *credential_fn* to get it, and over
     SSH, with the key of that host.
@@ -240,11 +236,11 @@ def check_service(
         return ServiceAnswer(ServiceState.EXTRA_MISSING)
     service = _service(sync, config)
     try:
-        check_access(
+        engine_of(service).check_access(
             service.url,
             find_token(sync, config, credential_fn, environ, run_command),
         )
-    except GithubApiError as e:
+    except ForgeApiError as e:
         return ServiceAnswer(e.state, e.detail)
     volume = host_volume(sync, config)
     if sync.protocol == "ssh":

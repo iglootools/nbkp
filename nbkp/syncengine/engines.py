@@ -19,9 +19,9 @@ from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.database import engine as database
+from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror
 from nbkp.syncengine.git.repositories import MINIMUM_GIT_VERSION
-from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
@@ -40,7 +40,7 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
         case GitSyncConfig():
             return mirror.required_programs(sync)
         case GithubSyncConfig():
-            return github.required_programs(sync)
+            return forge.required_programs(sync)
         case RcloneSyncConfig():
             return (rclone.PROGRAM,)
         case DatabaseSyncConfig():
@@ -75,7 +75,7 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
 
 def required_extra(sync: BaseSyncConfig) -> str | None:
     """Return the optional extra nbkp must be installed with to run *sync*, if any."""
-    return github.EXTRA if isinstance(sync, GithubSyncConfig) else None
+    return forge.EXTRA if isinstance(sync, GithubSyncConfig) else None
 
 
 def has_service_check(sync: SyncConfig) -> bool:
@@ -124,7 +124,7 @@ def check_service(
         case GitSyncConfig():
             return mirror.check_service(sync, config, resolved_endpoints, run=run)
         case GithubSyncConfig():
-            return github.check_service(
+            return forge.check_service(
                 sync,
                 config,
                 resolved_endpoints,

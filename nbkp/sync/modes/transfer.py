@@ -34,9 +34,9 @@ from nbkp.sync.results import (
 from nbkp.syncengine.command.command import run_command
 from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.database.engine import dump, inconsistent_dumps
+from nbkp.syncengine.forge.mirroring import ForgeListingError, mirror_accounts
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
-from nbkp.syncengine.github.engine import GithubListingError, mirror_accounts
 from nbkp.syncengine.rclone import engine as rclone
 
 
@@ -215,7 +215,7 @@ def _mirror_step(
         )
     except CredentialError as e:
         return _credential_failure(sync, e)
-    except GithubListingError as e:
+    except ForgeListingError as e:
         return SyncResult.failed(
             sync.slug,
             failure=SyncFailureKind.LISTING,

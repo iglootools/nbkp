@@ -371,12 +371,21 @@ type = "layers"
 containers = ["nbkp.syncengine"]
 layers = [
   "engines",
-  "github",
+  "forge",
   "rsync | command | git | rclone | database",
   "bounded | configfile | host",
   "paths | process | script | service | versions",
   "masking",
 ]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Forge engines do not import each other"
+type = "layers"
+# Keeps each engine readable, and removable, on its own: they share only the modules
+# below them. Exhaustive, so a new engine must take its place here, beside the others.
+containers = ["nbkp.syncengine.forge"]
+layers = ["mirroring", "engines", "github", "engine"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -437,8 +446,8 @@ source_modules = ["nbkp.*"]
 forbidden_modules = ["github", "requests"]
 allow_indirect_imports = true
 ignore_imports = [
-  "nbkp.syncengine.github.api -> github", # the module that wraps it
-  "nbkp.syncengine.github.api -> requests", # the errors PyGithub lets through
+  "nbkp.syncengine.forge.github.api -> github", # the module that wraps it
+  "nbkp.syncengine.forge.github.api -> requests", # the errors PyGithub lets through
 ]
 
 [[tool.importlinter.contracts]]

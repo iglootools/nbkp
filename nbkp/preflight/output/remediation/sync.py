@@ -35,8 +35,8 @@ from nbkp.remote.ssh import shell_join, wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
 from nbkp.syncengine.database.engine import connect_command
 from nbkp.syncengine.engines import required_extra
+from nbkp.syncengine.forge.mirroring import new_token_url, ssh_address
 from nbkp.syncengine.git.mirror import server_urls
-from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.engine import (
     config_options,

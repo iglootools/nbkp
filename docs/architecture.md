@@ -573,7 +573,7 @@ Domain cores:
 
 - **`syncengine/`** — the engines that move a sync's data, one package per tool
   so that each one's dependencies stay apart. Engines do not import each other,
-  `github/` aside: what they share sits beside them. That is running a command,
+  `forge/` aside: what they share sits beside them. That is running a command,
   streaming its output, stopping it and handing it secrets (`process.py`), which
   its output is cleared of (`masking.py`), doing so on a volume's host
   (`host.py`), reading a configuration file to send there (`configfile.py`),
@@ -590,9 +590,11 @@ Domain cores:
     (`mirror.sh`), and another asks servers whether they answer
     (`reachable.sh`). `script.py`, beside the engines, sends such a script to
     the host.
-  - `github/` finds the repositories of GitHub accounts (`api.py`, the only
-    module that imports PyGithub) and mirrors them (`engine.py`). It is the one
-    engine that builds on another, `git/`.
+  - `forge/` lists the repositories of a forge's accounts and mirrors them
+    (`mirroring.py`). It is the one engine that builds on another, `git/`. What
+    differs between forges is a package for each, behind the protocol of
+    `engine.py`, and `engines.py` picks one. `github/` is the only package that
+    imports PyGithub, in `api.py`.
   - `rclone/` copies to or from cloud storage (`engine.py`), also with scripts:
     one for the copy (`transfer.sh`), and one that asks whether the service can
     be used (`check.sh`). `mega.py` asks whether MEGA can be reached.

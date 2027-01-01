@@ -24,8 +24,8 @@ from nbkp.config import (
     SyncEndpoint,
     SyncSlug,
 )
-from nbkp.syncengine.github.engine import (
-    GithubListingError,
+from nbkp.syncengine.forge.mirroring import (
+    ForgeListingError,
     check_service,
     find_token,
     mirror_accounts,
@@ -456,7 +456,7 @@ def test_having_nothing_to_mirror_is_a_failure(
     sync: GithubSyncConfig,
 ) -> None:
     """Success would hide a typo in an owner, or a token that lost its access."""
-    with pytest.raises(GithubListingError):
+    with pytest.raises(ForgeListingError):
         _preview(_config(tmp_path, github, sync))
 
 
