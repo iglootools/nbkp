@@ -1,4 +1,4 @@
-# Tutorial: backing up a laptop to a Raspberry Pi backup hub, with a relay drive that fans out
+# Tutorial: backing up a laptop to a Raspberry Pi backup hub and to the cloud
 
 This walks through building a real, multi-drive backup setup from scratch:
 
@@ -11,14 +11,17 @@ This walks through building a real, multi-drive backup setup from scratch:
 - **btrfs snapshots** on the hub's drives and **reflink snapshots** on the local
   SSDs for point-in-time recovery,
 - a mirror of your **GitHub repositories**, on an SSD and then on the hub,
+- **encrypted copies in the cloud**, on kDrive, Backblaze B2 and MEGA, and
+  photos shared through several MEGA accounts,
 - **chained backups**, where a drive that *receives* a backup then serves as the
-  *source* for further backups to other drives — the hub's `seagate8tb`
-  **relay** drive fans data out to the hub's remaining drives, all on the hub
-  itself (no laptop round-trip).
+  *source* for further backups to other drives — the hub's `hub-relay` **relay**
+  drive fans data out to the hub's remaining drives, all on the hub itself (no
+  laptop round-trip).
 
-It mirrors [config-examples/home-hub/](config-examples/home-hub/), a real-world
-config that follows the same no-fstab model used here. The full reference
-material lives in [domain.md](./domain.md) (the domain model),
+It builds [config-examples/home-hub/](config-examples/home-hub/), the config of
+an invented household. Its names, addresses and accounts are made up: put your
+own in their place. The full reference material lives in
+[domain.md](./domain.md) (the domain model),
 [config-reference.md](./config-reference.md) (every config field),
 [internals.md](./internals.md) (runtime behavior), and [usage.md](./usage.md)
 (commands and the udisks mount-management reference) — this tutorial links to
@@ -48,7 +51,8 @@ the relevant sections rather than repeating them.
 - [Part C — Describe the backups](#part-c--describe-the-backups)
   - [C1. Write the syncs](#c1-write-the-syncs)
   - [C2. Update the setup of the Pi](#c2-update-the-setup-of-the-pi)
-  - [C3. Prepare the volumes](#c3-prepare-the-volumes)
+  - [C3. Connect the clouds](#c3-connect-the-clouds)
+  - [C4. Prepare the volumes](#c4-prepare-the-volumes)
 - [Part D — Verify and run](#part-d--verify-and-run)
 - [Part E — Rebuild the hub in one go](#part-e--rebuild-the-hub-in-one-go)
   - [E1. Write the card](#e1-write-the-card)
@@ -97,39 +101,43 @@ Two more concepts you'll meet below:
 
 ```text
 ORIGINALS — where the only copy of something lives
-   laptop          laptop-home (~), laptop-docs (/Volumes/docs)
-   rocketnano1tb   applications, audio, education   ┐ local USB SSDs
-   rocketnano2tb   photos                           ┘
-   GitHub          the repositories of a user and an organization
+   laptop      laptop-home (~), laptop-documents (/Volumes/documents)
+   work-ssd    projects, music, courses   ┐ local USB SSDs
+   photo-ssd   photos                     ┘
+   GitHub      the repositories of a user and an organization
 
 ──── ① LOCAL BACKUPS ─── laptop, GitHub → USB SSD ─── reflink snapshots ─────
-   docs         →  rocketnano1tb, rocketnano2tb
-   home-config  →  rocketnano1tb, rocketnano2tb   (~/.config/{nbkp,photree,mise})
-   github       →  rocketnano1tb
+   documents    →  work-ssd, photo-ssd
+   home-config  →  work-ssd, photo-ssd   (~/.config/{git,mise,nbkp})
+   github       →  work-ssd
    ⇒ the SSDs are DUAL-ROLE: they hold originals *and* receive these backups
    ⇒ what they hold of originals and mirrors has in-place snapshots, in their
      backups/snapshots
 
 ──── ② REMOTE BACKUPS ─── laptop + SSDs ─ssh─► the relay ─── btrfs snapshots ─
-   laptop-docs, laptop-home   ┐
-   rn1tb apps, audio, edu     ├─►  seagate8tb          ← "the relay"
-   rn1tb github mirrors       │    /backups/{applications, audio, docs,
-   rn2tb photos               ┘              education, github, home, photos}
+   laptop documents, home               ┐
+   work-ssd projects, music, courses    ├─►  hub-relay      ← "the relay"
+   work-ssd github mirrors              │
+   photo-ssd photos                     ┘
 
 ──── ③ RELAY FAN-OUT ─── hub → hub, never through the laptop ────────────────
-   seagate8tb │ applications  →  seagate1tb, wd6tb
-              │ audio         →  seagate1tb, wd6tb
-              │ docs          →  seagate1tb, seagate2tb, wd6tb
-              │ education     →  seagate1tb, wd6tb
-              │ home          →  wd6tb
-              │ photos        →  seagate2tb, wd6tb
+   hub-relay │ documents, photos                 →  hub-archive, hub-portable
+             │ home, projects, music, courses    →  hub-archive
 
-   ② and ③ both live on the backup hub — a Raspberry Pi holding 4 ×
+──── ④ CLOUD ─── laptop + SSDs → providers ──────────────────────────────────
+   documents          →  kDrive          encrypted by rclone, one version
+   documents          →  Backblaze B2    encrypted by restic, older versions
+   projects           →  MEGA            encrypted by restic, older versions
+   photos/family      →  MEGA  ┐
+   photos/friends     →  MEGA  ├ folders that three other accounts share
+   photos/colleagues  →  MEGA  ┘
+
+   ② and ③ both live on the backup hub — a Raspberry Pi holding 3 ×
    LUKS-encrypted btrfs drives, reachable on the home LAN or over the WAN.
 ```
 
 Every arrow above is a `sync` in
-[config-examples/home-hub/](config-examples/home-hub/) — 26 of them across 32
+[config-examples/home-hub/](config-examples/home-hub/) — 28 of them across 28
 sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
 below start from its two files rather than have you retype them.
 
@@ -137,19 +145,19 @@ Two things make this more than a star of independent copies:
 
 - **③ chains off ②.** A fan-out sync only runs once the matching collect sync
   has succeeded, because a destination endpoint of one
-  (`seagate8tb/backups/docs`) is the *source* of the next. nbkp derives that
+  (`hub-relay/backups/documents`) is the *source* of the next. nbkp derives that
   ordering itself and cancels the downstream copies when an upstream one fails.
   Being *remote→remote on the same host* is what keeps the data off the laptop
   in step ③.
 - **Dual-role volumes need no special declaration.** The SSDs are the *source*
   of some syncs (their own originals, in ②) and the *destination* of others (the
-  laptop's docs and `~/.config`, in ①). The GitHub mirrors are both at once. A
-  volume is whatever the syncs referencing it make it.
+  laptop's documents and `~/.config`, in ①). The GitHub mirrors are both at
+  once. A volume is whatever the syncs referencing it make it.
 
 Not every drive gets everything, as ③ shows: the GitHub mirrors stay on the
-relay, `seagate1tb` skips `home`/`photos`, and `seagate2tb` takes only
-`docs`+`photos`. A drive gets what has a sync to it, and a sync's filters can
-narrow that down further.
+relay, and `hub-portable`, which is small enough to keep elsewhere, takes only
+the documents and the photos. A drive gets what has a sync to it, and a sync's
+filters can narrow that down further.
 
 ---
 
@@ -178,8 +186,8 @@ Full options (other extras, shell completion):
 nbkp uses your normal SSH setup. Install a key and confirm a passwordless login:
 
 ```bash
-ssh-copy-id ubuntu@10.0.0.42
-ssh ubuntu@10.0.0.42 true && echo "ssh ok"
+ssh-copy-id ubuntu@192.168.1.50
+ssh ubuntu@192.168.1.50 true && echo "ssh ok"
 ```
 
 The config declares two endpoints for the same Pi — one tagged `home` (LAN IP)
@@ -206,46 +214,46 @@ walkthrough. Then let nbkp describe yours. It asks the Pi over SSH, and needs
 nothing installed there yet:
 
 ```bash
-nbkp disks status --host raspberry-pi4-lan
+nbkp disks status --host home-hub-lan
 ```
 
 ```text
 No volumes found.
 
 Disks that no volume of the config uses:
-raspberry-pi4-lan
+home-hub-lan
   mmc-SD32G_0x1234 (/dev/mmcblk0, 31.9 GB)
     the system of this host
-  usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0 (/dev/sda, 8 TB, Backup+ Hub BK)
-    /dev/sda1: exfat, label Backup+ Hub, partition Basic data partition
+  usb-Example_Desktop_8TB_0000000000A1-0:0 (/dev/sda, 8 TB, Desktop)
+    /dev/sda1: exfat, label Desktop, partition Basic data partition
 ```
 
 Give each drive a name, with what the list calls its disk:
 
 ```bash
-nbkp disks add seagate8tb --host raspberry-pi4-lan \
-  --disk usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0 --new
+nbkp disks add hub-relay --host home-hub-lan \
+  --disk usb-Example_Desktop_8TB_0000000000A1-0:0 --new
 ```
 
 It prints the volume for you to check. Once you run it with `--write`, it adds
-the volume to the config, in `disks.d/seagate8tb.yaml`:
+the volume to the config, in `disks.d/hub-relay.yaml`:
 
 ```yaml
-seagate8tb:
+hub-relay:
   type: remote
-  ssh-endpoint: raspberry-pi4-lan
+  ssh-endpoint: home-hub-lan
   mount:
     engine: udisks
-    device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
+    device-uuid: 0b6f5c1e-4a52-4f0d-9c37-2d1e8a7b6f10
     encryption:
       type: luks
-      passphrase-id: seagate8tb
+      passphrase-id: hub-relay
     drive:
-      disk: /dev/disk/by-id/usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0
-      partition-label: seagate8tb-part
-      encryption-label: seagate8tb-luks
+      disk: /dev/disk/by-id/usb-Example_Desktop_8TB_0000000000A1-0:0
+      partition-label: hub-relay-part
+      encryption-label: hub-relay-luks
       filesystem: btrfs
-      filesystem-label: seagate8tb-btrfs
+      filesystem-label: hub-relay-btrfs
 ```
 
 - **`--new` is for a drive to erase and create,** which
@@ -275,7 +283,7 @@ formatted again, it writes nothing to that drive and says what differs.
 
 **The labels also help you:** `lsblk` then says which drive is which, without
 unlocking anything. The filesystem label is also the mountpoint: udisks mounts
-this drive at `/run/media/ubuntu/seagate8tb-btrfs`.
+this drive at `/run/media/ubuntu/hub-relay-btrfs`.
 [How nbkp names a drive](./internals.md#how-nbkp-names-a-drive) says why it
 prefers that name of the disk, why each label is different, and which commands
 it runs to find all this.
@@ -296,10 +304,9 @@ Then store one entry per `passphrase-id` in your config (the service name is
 always `nbkp`):
 
 ```bash
-keyring set nbkp seagate8tb        # prompts; stored encrypted in the macOS Keychain
-keyring set nbkp seagate1tb
-keyring set nbkp seagate2tb
-keyring set nbkp wd6tb
+keyring set nbkp hub-relay        # prompts; stored encrypted in the macOS Keychain
+keyring set nbkp hub-archive
+keyring set nbkp hub-portable
 ```
 
 The two GitHub syncs need a token each, which only has to list repositories:
@@ -307,8 +314,8 @@ The two GitHub syncs need a token each, which only has to list repositories:
 nbkp then uses the account that `gh` is signed in to.
 
 ```bash
-keyring set nbkp github-samidalouche
-keyring set nbkp github-iglootools
+keyring set nbkp github-robin
+keyring set nbkp github-acme
 ```
 
 Both apps read the same macOS Keychain, so it doesn't matter that they live in
@@ -400,7 +407,7 @@ the UUID and the labels of the config. If it is stopped halfway, run it again:
 it starts that drive over, and leaves alone those that are done.
 
 A disk that comes with a filesystem on it is not blank. To erase it anyway, name
-its volume: `nbkp disks create-script --destroy-data seagate8tb --copy`.
+its volume: `nbkp disks create-script --destroy-data hub-relay --copy`.
 
 > **Why a partition, and not LUKS directly on the disk?** nbkp works with both.
 > But Windows and macOS take a disk without a partition table for a blank one,
@@ -417,14 +424,14 @@ nbkp disks check
 ```
 
 ```text
-raspberry-pi4-lan:seagate8tb
-  ✓ device-uuid: 5941f273-f73c-44c5-a3ef-fae7248db1b6
-  ✓ disk: /dev/disk/by-id/usb-Seagate_Backup+_Hub_BK_NA8TTE7F-0:0
-  ✓ partition-label: seagate8tb-part
+home-hub-lan:hub-relay
+  ✓ device-uuid: 0b6f5c1e-4a52-4f0d-9c37-2d1e8a7b6f10
+  ✓ disk: /dev/disk/by-id/usb-Example_Desktop_8TB_0000000000A1-0:0
+  ✓ partition-label: hub-relay-part
   ✓ encryption: luks
-  ✓ encryption-label: seagate8tb-luks
+  ✓ encryption-label: hub-relay-luks
   ✓ filesystem: btrfs
-  ✓ filesystem-label: seagate8tb-btrfs
+  ✓ filesystem-label: hub-relay-btrfs
 ```
 
 This proves the whole path: SSH, the polkit rule, the passphrases and the
@@ -483,7 +490,7 @@ nbkp ordering graph                 # what is backed up where, and in which orde
   per-directory rule files; you can also inline `+`/`-` rules. See
   [Filters](./config-reference.md#filters).
 - **Chained syncs sort themselves.** When one sync's destination is another's
-  source (the `seagate8tb` relay), nbkp orders them automatically and cancels
+  source (the `hub-relay` relay), nbkp orders them automatically and cancels
   downstream syncs if an upstream one fails. See
   [The Backup Graph](./domain.md#the-backup-graph).
 
@@ -499,7 +506,38 @@ nbkp hosts setup-script --copy
 
 `nbkp preflight check` names any program that is still missing.
 
-### C3. Prepare the volumes
+### C3. Connect the clouds
+
+Each cloud sync takes an account, and secrets that only you have. The laptop
+makes these copies, so nothing of this goes on the Pi. Install the two tools:
+
+```bash
+brew install rclone restic
+```
+
+Then follow the setup of each tutorial, up to where it describes the backup:
+this config already has that part.
+
+| Service | Tutorial | What differs here |
+|---|---|---|
+| `kdrive-documents` | [kDrive, with rclone crypt](tutorial-rclone-crypt-kdrive.md) | nothing |
+| `b2-documents` | [Backblaze B2, with restic](tutorial-restic-b2.md) | nothing |
+| `mega-projects` | [MEGA, with restic](tutorial-restic-mega.md) | the remote is `mega-backup`, and the password `projects-restic` |
+| `mega-family`, `mega-friends`, `mega-colleagues` | [the harder MEGA scenario](tutorial-mega.md#the-harder-scenario-folders-shared-by-other-accounts) | nothing |
+
+All of the remotes are in one rclone configuration, with one password. Create
+the two restic repositories:
+
+```bash
+nbkp services exec b2-documents -- restic init
+nbkp services exec mega-projects -- restic init
+nbkp credentials keyring-status   # one row per secret, found or missing
+```
+
+To start without the clouds, delete their services and their syncs from
+`syncs.yaml`, and add them back one at a time.
+
+### C4. Prepare the volumes
 
 nbkp only reads and writes where a marker file, a **sentinel**, says that it
 may. That way, it never fills the disk of the Pi because a drive was not
@@ -548,8 +586,8 @@ nbkp run
 nbkp run --location home            # prefer the home-LAN endpoint
 nbkp run --exclude-location home    # on the road: skip anything only reachable at home
 nbkp run --no-mount                 # volumes are already mounted; skip mount management
-nbkp disks mount   --volume seagate8tb  # mount one drive by hand
-nbkp disks umount  --volume seagate8tb
+nbkp disks mount   --volume hub-relay  # mount one drive by hand
+nbkp disks umount  --volume hub-relay
 ```
 
 Inactive syncs (a drive that isn't plugged in, a hub that's unreachable) are
@@ -583,7 +621,7 @@ key. There is no image to build: nbkp only adds a file. Put the card back in the
 laptop, and write the setup script to its boot partition, as `vendor-data`:
 
 ```bash
-nbkp hosts setup-script --host raspberry-pi4-lan \
+nbkp hosts setup-script --host home-hub-lan \
   --with-drive-tools --with-console-helpers \
   > /Volumes/system-boot/vendor-data
 ```
@@ -597,9 +635,9 @@ Put the card in the Pi and start it. It has a new SSH host key, so forget the
 old one, for each address of the Pi. Then wait for the setup to end:
 
 ```bash
-ssh-keygen -R 10.0.0.42
-ssh-keygen -R sami.example.com
-ssh ubuntu@10.0.0.42 cloud-init status --wait --long
+ssh-keygen -R 192.168.1.50
+ssh-keygen -R hub.example.com
+ssh ubuntu@192.168.1.50 cloud-init status --wait --long
 ```
 
 The last command asks you to accept the new key, and says whether the setup
