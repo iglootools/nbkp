@@ -7,9 +7,9 @@ from pathlib import Path
 
 from nbkp.disks import UdisksFeature, generate_polkit_rules
 from nbkp.remote.testkit.machine import RootShell, machine_scripts, provision_machine
-from tests._runtimes.shared.machines.state import PROJECT_ROOT, MachineState
+from tests._runtime.shared.machines.state import PROJECT_ROOT, MachineState
 
-_BREAKABLE_VOLUME = PROJECT_ROOT / "tests/_runtimes/shared/breakable-volume.sh"
+_BREAKABLE_VOLUME = PROJECT_ROOT / "tests/_runtime/shared/breakable-volume.sh"
 _SET_UP_LVM = Path(__file__).resolve().parent / "set-up-lvm.sh"
 
 

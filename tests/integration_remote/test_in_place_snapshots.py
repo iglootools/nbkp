@@ -23,7 +23,7 @@ from nbkp.config import (
 from nbkp.preflight import DestinationEndpointErrorKind, check_all_syncs
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import (
     DELETE_BTRFS_TREE_SCRIPT,
     REMOTE_BTRFS_PATH,

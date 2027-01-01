@@ -35,7 +35,7 @@ from nbkp.snapshotengine.zfs.bounded import LIMIT_SECONDS
 from nbkp.sync import RunOptions, SyncFailureKind, SyncOutcome
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.rsync.command import run_rsync
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._whole_runs import ENGINES
 

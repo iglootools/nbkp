@@ -7,12 +7,12 @@ import pytest
 import yaml
 from iglootools.api import load_settings
 
-from tests._runtimes import DEFAULT_RUNTIME, Capability, RuntimeKind
-from tests._runtimes.capabilities import (
+from tests._runtime import DEFAULT_RUNTIME, Capability, RuntimeKind
+from tests._runtime.capabilities import (
     runs_nowhere,
     why_skipped,
 )
-from tests._runtimes.scope import covers
+from tests._runtime.scope import covers
 
 _ROOT = Path(__file__).parents[1]
 _WORKFLOWS = _ROOT / ".github" / "workflows"

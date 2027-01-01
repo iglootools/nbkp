@@ -16,8 +16,8 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from tests._runtimes import Capability
-from tests._runtimes.wsl2 import WITHOUT_PERMISSIONS
+from tests._runtime import Capability
+from tests._runtime.wsl2 import WITHOUT_PERMISSIONS
 from tests._storage_fixtures import ssh_exec, ssh_run
 from tests._whole_runs import WholeRun, run_nbkp, run_script
 

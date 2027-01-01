@@ -23,7 +23,7 @@ Two questions decide what a test run covers:
 
 ## The matrix
 
-Generated from what the tests and [the runtimes](../tests/_runtimes/) declare.
+Generated from what the tests and [the runtimes](../tests/_runtime/) declare.
 The suites are those of [pyproject.toml](../pyproject.toml). CI runs every cell
 each week, and
 [some of them on each pull request](guidelines/testing.md#what-runs-when).
@@ -93,7 +93,7 @@ uv run --no-sync iglootools repo checks test e2e --test-runtime machine        #
 | Shared with | `nbkp demo seed --docker`, which starts the same containers | | | |
 | [Workers](#how-many-workers) | 4 per 3 cores of Docker, and 2 per 3 cores of a Mac at most | the same | one per VM, one in CI | one |
 | Volumes | new for each run | new for each run | kept between runs | kept between runs |
-| Its files, in [tests/_runtimes/](../tests/_runtimes/) | `docker_systemd/`, which runs [the demo's containers](../nbkp/remote/testkit/) | `docker_nosystemd/` | `machine/`, and `shared/machines/` | `wsl2/`, and `shared/machines/` |
+| Its files, in [tests/_runtime/](../tests/_runtime/) | `docker_systemd/`, which runs [the demo's containers](../nbkp/remote/testkit/) | `docker_nosystemd/` | `machine/`, and `shared/machines/` | `wsl2/`, and `shared/machines/` |
 
 **To reproduce a CI failure**, run its suite with the runtime its job names:
 `integration-remote (docker-systemd)` is
@@ -154,7 +154,7 @@ add a user, volumes and an SSH server to it. In PowerShell, from a checkout:
 
 ```powershell
 wsl --install --distribution Ubuntu-26.04 --no-launch
-wsl --distribution Ubuntu-26.04 --user root -- bash tests/_runtimes/wsl2/set-up-distribution.sh <mise version>
+wsl --distribution Ubuntu-26.04 --user root -- bash tests/_runtime/wsl2/set-up-distribution.sh <mise version>
 wsl --terminate Ubuntu-26.04
 wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise install
 wsl --distribution Ubuntu-26.04 --cd /home/tester/nbkp -- mise exec -- uv run --no-sync iglootools repo checks test --test-runtime wsl2
@@ -195,7 +195,7 @@ def test_a_snapshot_is_taken() -> None: ...
 
 A test that uses the storage host's fixtures needs `STORAGE_HOST` without saying
 so. Each runtime says what it provides in its `RUNTIME`, and
-[capabilities.py](../tests/_runtimes/capabilities.py) decides from both.
+[capabilities.py](../tests/_runtime/capabilities.py) decides from both.
 
 - **What a runtime provides is a promise.** A test that needs it runs, and fails
   if it is not there after all. Do not skip inside a test when something is
@@ -250,7 +250,7 @@ is about devices, and what it does not is about the missing systemd.
 `machine` needs a few precautions, all in
 [provision-storage-host.sh](../nbkp/remote/testkit/dockerbuild/provision-storage-host.sh)
 or in
-[vms.py](../tests/_runtimes/machine/vms.py):
+[vms.py](../tests/_runtime/machine/vms.py):
 
 - **Install `polkitd` before `udisks2`.** Installed together on Ubuntu 24.04,
   udisks2 started before polkitd could, and refused every request until it
@@ -268,8 +268,8 @@ or in
 
 ## How many workers
 
-[sizing.py](../tests/_runtimes/sizing.py) computes it from what the computer
-has, and takes the lowest of:
+[sizing.py](../tests/_runtime/sizing.py) computes it from what the computer has,
+and takes the lowest of:
 
 | Limit | For | 12 cores and 64 GiB, a Mac | 4 cores, CI |
 |---|---|---|---|
@@ -338,8 +338,8 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
 
 ## Adding a runtime
 
-[tests/_runtimes/](../tests/_runtimes/) has a package for each runtime, and
-beside them:
+[tests/_runtime/](../tests/_runtime/) has a package for each runtime, and beside
+them:
 
 | | |
 |---|---|

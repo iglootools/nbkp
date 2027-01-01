@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from tests._runtimes.shared.docker_images import BUILD_SECONDS
+from tests._runtime.shared.docker_images import BUILD_SECONDS
 
 _SHOWN = 10
 _BUILDING = "image_build_seconds"

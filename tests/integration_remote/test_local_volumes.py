@@ -4,10 +4,10 @@ from collections.abc import Callable
 
 import pytest
 
-from tests._runtimes import StorageHosts, selected_runtime
-from tests._runtimes.capabilities import LOCAL_VOLUME_TESTS
-from tests._runtimes.not_run import LACKING, read_not_run
-from tests._runtimes.scope import scope_arguments
+from tests._runtime import StorageHosts, selected_runtime
+from tests._runtime.capabilities import LOCAL_VOLUME_TESTS
+from tests._runtime.not_run import LACKING, read_not_run
+from tests._runtime.scope import scope_arguments
 
 
 @pytest.mark.slow

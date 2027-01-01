@@ -188,7 +188,7 @@ Raising it means moving these together:
 - `requires-python`, in `pyproject.toml` and in
   `tools/iglootools-nbkp/pyproject.toml`;
 - ruff's `target-version`;
-- the base image in `tests/_runtimes/shared/local_volumes_container/Dockerfile`.
+- the base image in `tests/_runtime/shared/local_volumes_container/Dockerfile`.
 
 Renovate keeps that Dockerfile close to `mise.toml`:
 

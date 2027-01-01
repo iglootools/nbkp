@@ -41,7 +41,7 @@ from nbkp.remote.testkit.throwaway import run_as_root, throwaway_disk
 from nbkp.sync import RunOptions, SyncOutcome
 from nbkp.syncsetup.init import VolumeInit, VolumeInitKind, init_volumes
 from nbkp.syncsetup.script import StepOutcome
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import LUKS_PASSPHRASE, ssh_run
 from tests._storage_fixtures.drives import (
     check_both_ways,

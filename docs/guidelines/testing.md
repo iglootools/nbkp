@@ -107,8 +107,8 @@ test runtime, whatever the developer's system is:
 [test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py),
 in the integration suite, starts another pytest there with `--beside-volumes`.
 Each of the two leaves out the tests of the other.
-[capabilities.py](../../tests/_runtimes/capabilities.py) holds the rule, and
-what each runtime provides.
+[capabilities.py](../../tests/_runtime/capabilities.py) holds the rule, and what
+each runtime provides.
 
 ### The graph of the demo
 
@@ -178,7 +178,7 @@ its time connecting. The two changes together took the integration suite from 22
 s to 15 s.
 
 In CI, the images the Docker runtimes build are cached. `NBKP_TEST_IMAGES` names
-the directory [the tests](../../tests/_runtimes/shared/docker_images.py) load
+the directory [the tests](../../tests/_runtime/shared/docker_images.py) load
 them from.
 
 In the integration suite, each worker starts its own privileged container. They
@@ -197,7 +197,7 @@ those of the host, which come and go with other tests.
 
 When a test fails because of another container, extend the rule rather than work
 around it in the test. What the rule cannot separate is what the kernel has one
-of. So a change to [the runtimes](../../tests/_runtimes/) or its fixtures must
+of. So a change to [the runtimes](../../tests/_runtime/) or its fixtures must
 follow these too:
 
 - **Give each worker its own LUKS mapper name**, and close only that one. The
@@ -246,7 +246,7 @@ or at `NBKP_BTRFS_MOUNT`, and an XFS one at `/srv/xfs-backups`. On the Docker
 runtimes,
 [test_local_volumes.py](../../tests/integration_remote/test_local_volumes.py)
 runs them, one at a time, in a privileged container built from
-[its own Dockerfile](../../tests/_runtimes/shared/local_volumes_container/Dockerfile).
+[its own Dockerfile](../../tests/_runtime/shared/local_volumes_container/Dockerfile).
 The host checkout is mounted read-write at `/app`, so uv must write nothing to
 it:
 
@@ -350,10 +350,10 @@ the pull request:
 | `nbkp/mountengine/udisks/`, `nbkp/disks/`, or how a run mounts, unmounts or gives up on a drive | `test-weekly.yml` | the chaos tests: each fault, on each layout of a drive |
 | `nbkp/chaos/` | `test-weekly.yml` | the same tests, which are its own |
 | the script of `disks create-script` | `test-weekly.yml` | each place where it can be stopped |
-| `nbkp/remote/testkit/dockerbuild/`, `tests/_runtimes/`, `tests/_storage_fixtures/` | `test-weekly.yml` | the runtimes that no pull request runs whole |
+| `nbkp/remote/testkit/dockerbuild/`, `tests/_runtime/`, `tests/_storage_fixtures/` | `test-weekly.yml` | the runtimes that no pull request runs whole |
 | `nbkp/snapshotengine/`, or a command that nbkp runs on a host | `test-weekly.yml` | hosts without systemd, and with a kernel of their own |
 | `nbkp/mountengine/macos.py`, or what nbkp does on macOS | [`test-macos.yml`](../continuous-integration.md#the-macos-tests) | the only tests on macOS |
-| `tests/_runtimes/wsl2/`, or what nbkp does in WSL2 | [`test-wsl2.yml`](../continuous-integration.md#the-wsl2-tests) | the only tests in WSL2 |
+| `tests/_runtime/wsl2/`, or what nbkp does in WSL2 | [`test-wsl2.yml`](../continuous-integration.md#the-wsl2-tests) | the only tests in WSL2 |
 
 **Why:** no check of the pull request says that these tests did not run. The
 weekly run finds the break days later, among the other changes of that week.
@@ -418,7 +418,7 @@ reasonable test at a time, and nothing said so.
 Overrides
 [dependency-automation.md › Give every copy of a pin the same datasource](https://github.com/iglootools/common/blob/main/guidelines/project-setup/dependency-automation.md#give-every-copy-of-a-pin-the-same-datasource):
 the Python base image of
-`tests/_runtimes/shared/local_volumes_container/Dockerfile` copies `mise.toml`'s
+`tests/_runtime/shared/local_volumes_container/Dockerfile` copies `mise.toml`'s
 `[tools] python` pin, but Renovate tracks it through its dockerfile manager. The
 image's uv pin follows the rule.
 

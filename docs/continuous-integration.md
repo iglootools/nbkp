@@ -80,7 +80,7 @@ up a merge.
 
 These runs are **the only test of nbkp in WSL2**: the maintainer does not use
 it. Run them on a branch that touches
-[the `wsl2` runtime](../tests/_runtimes/wsl2/) or what it shares with `machine`:
+[the `wsl2` runtime](../tests/_runtime/wsl2/) or what it shares with `machine`:
 `gh workflow run test-wsl2.yml --ref <branch>`.
 
 ### The first start of a Raspberry Pi

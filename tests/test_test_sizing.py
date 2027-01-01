@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests._runtimes.sizing import (
+from tests._runtime.sizing import (
     Computer,
     container_workers,
     docker_shortage,

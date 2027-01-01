@@ -2,8 +2,8 @@
 
 import pytest
 
-from tests._runtimes import SuiteDemand, selected_runtime
-from tests._runtimes.selected import runtime_of
+from tests._runtime import SuiteDemand, selected_runtime
+from tests._runtime.selected import runtime_of
 
 # One per test, since each starts several containers. Raise it when adding a test.
 _DEMAND = SuiteDemand(tests=4, extras=False)

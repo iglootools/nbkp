@@ -5,8 +5,8 @@ import sys
 import docker as dockerlib
 
 from nbkp.remote.testkit.docker import check_docker
-from tests._runtimes import SuiteDemand
-from tests._runtimes.sizing import container_workers, docker_shortage, this_computer
+from tests._runtime import SuiteDemand
+from tests._runtime.sizing import container_workers, docker_shortage, this_computer
 
 
 def provide_docker_workers(demand: SuiteDemand) -> int:

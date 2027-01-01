@@ -6,7 +6,7 @@ from iglootools_nbkp.docs.testmatrix import (
     format_matrix,
 )
 
-from tests._runtimes import Capability
+from tests._runtime import Capability
 
 _SUITES = [
     Suite("unit", ("tests/",), ("tests/fs/",), "auto", quick=True, needs=()),

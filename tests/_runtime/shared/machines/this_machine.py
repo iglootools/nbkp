@@ -2,8 +2,8 @@
 
 import subprocess
 
-from tests._runtimes.shared.machines.provisioning import provision
-from tests._runtimes.shared.machines.state import MachineState
+from tests._runtime.shared.machines.provisioning import provision
+from tests._runtime.shared.machines.state import MachineState
 
 # Not 22: a test writes known_hosts entries as [host]:port, which ssh ignores for 22.
 _PORT = 2222

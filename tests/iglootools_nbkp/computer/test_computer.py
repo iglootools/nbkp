@@ -203,8 +203,8 @@ def test_unlabeled_adds_the_images_without_a_name() -> None:
     "dockerfile",
     [
         "nbkp/remote/testkit/dockerbuild/Dockerfile",
-        "tests/_runtimes/docker_nosystemd/Dockerfile",
-        "tests/_runtimes/shared/local_volumes_container/Dockerfile",
+        "tests/_runtime/docker_nosystemd/Dockerfile",
+        "tests/_runtime/shared/local_volumes_container/Dockerfile",
     ],
 )
 def test_an_image_is_labelled_before_any_other_step(dockerfile: str) -> None:

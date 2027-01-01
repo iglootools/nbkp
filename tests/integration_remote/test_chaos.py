@@ -14,7 +14,7 @@ from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import SshEndpoint
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions
-from tests._runtimes import Capability
+from tests._runtime import Capability
 
 pytestmark = [pytest.mark.needs(Capability.THROWAWAY_DISKS), pytest.mark.weekly]
 

@@ -73,14 +73,14 @@ jobs:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
       # Building the images of the Docker runtimes takes about a minute, while the tests wait.
-      # The tests load them from here, or write them (tests/_runtimes/shared/docker_images.py). A
+      # The tests load them from here, or write them (tests/_runtime/shared/docker_images.py). A
       # cache for each job of the matrix, since the first to finish writes one and no two use the
       # same images.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: startsWith(env.TEST_RUNTIME, 'docker')
         with:
           path: /tmp/nbkp-test-images
-          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtimes/docker_nosystemd/**', 'tests/_runtimes/shared/**') }}
+          key: test-images-${{ env.SUITE }}-${{ env.TEST_RUNTIME }}-${{ runner.os }}-${{ hashFiles('nbkp/remote/testkit/dockerbuild/**', 'tests/_runtime/docker_nosystemd/**', 'tests/_runtime/shared/**') }}
       - run: mise deps install
       # The filesystem suite needs no runtime, so it runs here rather than in a job of its own.
       - if: github.job == 'preflight-quick'

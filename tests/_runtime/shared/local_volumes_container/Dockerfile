@@ -51,7 +51,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH=/tmp/venv/bin:$PATH
 
 # Creates the filesystems when the container starts
-COPY tests/_runtimes/shared/local_volumes_container/entrypoint.sh /entrypoint.sh
+COPY tests/_runtime/shared/local_volumes_container/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 WORKDIR /app

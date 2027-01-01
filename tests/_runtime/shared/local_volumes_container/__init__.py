@@ -12,10 +12,10 @@ import docker as dockerlib
 from docker.types import Mount
 
 from nbkp.remote.testkit.docker import check_docker
-from tests._runtimes.shared.docker_images import provide_image
+from tests._runtime.shared.docker_images import provide_image
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[4]
-_DOCKERFILE = "tests/_runtimes/shared/local_volumes_container/Dockerfile"
+_DOCKERFILE = "tests/_runtime/shared/local_volumes_container/Dockerfile"
 _IMAGE_TAG = "nbkp-local-volumes-test:latest"
 
 

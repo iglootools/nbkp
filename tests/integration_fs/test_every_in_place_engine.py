@@ -23,7 +23,7 @@ from nbkp.config import (
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
 from nbkp.preflight import DestinationEndpointErrorKind, check_all_syncs
 from nbkp.sync.testkit.seed import create_seed_sentinels
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._whole_runs import WholeRun
 from tests._zfs_helpers import open_dataset
 from tests.integration_fs._local_backups import T0, with_nbkp_and_the_script

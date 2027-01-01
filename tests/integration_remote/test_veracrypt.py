@@ -24,7 +24,7 @@ from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.results import MountFailureKind, UmountResult
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import (
     resolved_endpoints_for,
     ssh_exec,

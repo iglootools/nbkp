@@ -13,8 +13,8 @@ from nbkp.credentials import (
     CredentialErrorKind,
     retrieve_credential,
 )
-from tests._runtimes import Capability
-from tests._runtimes.wsl2.keyring import unlock_keyring
+from tests._runtime import Capability
+from tests._runtime.wsl2.keyring import unlock_keyring
 
 pytestmark = pytest.mark.needs(Capability.KEYRING)
 

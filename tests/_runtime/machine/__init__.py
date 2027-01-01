@@ -10,15 +10,15 @@ import os
 import subprocess
 import sys
 
-from tests._runtimes import Capability, Runtime, SuiteDemand
-from tests._runtimes.machine.vms import start_vms
-from tests._runtimes.shared.machines.hosts import (
+from tests._runtime import Capability, Runtime, SuiteDemand
+from tests._runtime.machine.vms import start_vms
+from tests._runtime.shared.machines.hosts import (
     count_ready_machines,
     open_machine_hosts,
 )
-from tests._runtimes.shared.machines.state import PROJECT_ROOT, provisioned_machines
-from tests._runtimes.shared.machines.this_machine import set_up_this_machine
-from tests._runtimes.sizing import this_computer, vm_count
+from tests._runtime.shared.machines.state import PROJECT_ROOT, provisioned_machines
+from tests._runtime.shared.machines.this_machine import set_up_this_machine
+from tests._runtime.sizing import this_computer, vm_count
 
 _WITHOUT_EXTRAS = (
     *("NBKP_SERVICES=no", "NBKP_ZFS=no"),

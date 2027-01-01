@@ -10,8 +10,8 @@ from itertools import chain
 import pytest
 
 from nbkp.config import RemoteVolume, SshEndpoint
-from tests._runtimes import SuiteDemand, selected_runtime
-from tests._runtimes.selected import runtime_of
+from tests._runtime import SuiteDemand, selected_runtime
+from tests._runtime.selected import runtime_of
 from tests._storage_fixtures import ssh_run
 from tests._storage_fixtures.pulled_drive import drive_to_pull_out
 from tests._zfs_helpers import ZfsDestination, ZfsPool, open_destination, open_pool

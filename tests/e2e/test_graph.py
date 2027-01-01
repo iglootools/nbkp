@@ -46,7 +46,7 @@ from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions, SyncOutcome
 from nbkp.sync.testkit.seed import build_chain_config
-from tests._runtimes import Capability
+from tests._runtime import Capability
 from tests._storage_fixtures import ssh_run
 from tests.e2e._pipeline_helpers import assert_chain_results, setup_chain
 

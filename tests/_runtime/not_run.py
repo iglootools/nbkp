@@ -4,8 +4,8 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 
-from tests._runtimes import Capability, RuntimeKind
-from tests._runtimes.capabilities import PROVIDES
+from tests._runtime import Capability, RuntimeKind
+from tests._runtime.capabilities import PROVIDES
 
 LACKING = "nbkp-lacking"
 """
