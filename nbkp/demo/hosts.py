@@ -5,6 +5,7 @@ The servers run as the user, and answer on the loopback interface alone, but for
 web port of Forgejo: the container publishes it, for nbkp to list the repositories.
 """
 
+import json
 import subprocess
 from collections.abc import Collection
 from pathlib import Path
@@ -86,9 +87,14 @@ def start_database_server(host: SshEndpoint) -> None:
     )
 
 
-def create_restic_repository(host: SshEndpoint) -> None:
-    """Create an empty restic repository on *host*, which nbkp never does."""
-    _start(host, "restic.sh", [RESTIC_REPOSITORY], secret=RESTIC_PASSWORD)
+def create_restic_repository(host: SshEndpoint) -> str:
+    """
+    Create an empty restic repository on *host*, which nbkp never does.
+
+    Returns its id, which the config has to name.
+    """
+    created = _start(host, "restic.sh", [RESTIC_REPOSITORY], secret=RESTIC_PASSWORD)
+    return str(json.loads(created)["id"])
 
 
 def create_drives(host: SshEndpoint) -> DriveUuids:
@@ -155,11 +161,12 @@ def _start(
     args: Collection[str],
     *,
     secret: str = "",
-) -> None:
+) -> str:
     """
     Run one of the scripts in ``services/`` on *host*, giving it *secret* to read.
 
-    Raises :class:`subprocess.CalledProcessError`, with what the script printed.
+    Returns what the script printed. Raises :class:`subprocess.CalledProcessError` with
+    it when the script fails.
     """
     text = (_SCRIPTS_DIR / script).read_text(encoding="utf-8")
     result = run_remote_command(
@@ -174,3 +181,4 @@ def _start(
             result.stdout,
             result.stderr,
         )
+    return result.stdout

@@ -23,7 +23,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.engines import version_command
 from nbkp.syncengine.restic.engine import MINIMUM_VERSION, back_up, check_service
-from nbkp.syncengine.service import RefusalKind, ServiceState
+from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import parse_version
 from tests._storage_fixtures import ssh_run
 
@@ -99,14 +99,18 @@ def test_it_backs_up_there_and_forgets(
 
 @pytest.mark.parametrize(
     ("password", "refusal"),
-    [(_PASSWORD, None), ("wrong", RefusalKind.WRONG_PASSWORD)],
+    [
+        # No test knows the id beforehand: that it was found proves that it opened.
+        (_PASSWORD, RefusalKind.REPOSITORY_ID_NOT_WRITTEN),
+        ("wrong", RefusalKind.WRONG_PASSWORD),
+    ],
 )
 def test_the_password_is_tried_there(
     remote_base: str,
     storage_endpoint: SshEndpoint,
     remote_backup_volume: RemoteVolume,
     password: str,
-    refusal: RefusalKind | None,
+    refusal: RefusalKind,
 ) -> None:
     config = _config(storage_endpoint, remote_backup_volume, remote_base)
     answer = check_service(
@@ -115,7 +119,4 @@ def test_the_password_is_tried_there(
         resolve_all_endpoints(config),
         credential_fn=lambda _: SecretStr(password),
     )
-    if refusal is None:
-        assert answer.state is ServiceState.READY, answer.detail
-    else:
-        assert answer.refusal is refusal
+    assert answer.refusal is refusal, answer.detail

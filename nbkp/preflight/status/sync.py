@@ -60,6 +60,9 @@ class SyncErrorKind(enum.StrEnum):
     SERVICE_FOLDER_NOT_MARKED = enum.auto()
     """No sentinel gives the folder that the sync writes to on the service to it. The
     other syncs can still run, and a dry run of this one, which writes nothing."""
+    SERVICE_REPOSITORY_NOT_CONFIRMED = enum.auto()
+    """The config has no id for the repository that answers, or that of another one. The
+    other syncs can still run."""
     CONFIG_FILE_REFUSED = enum.auto()
     """A configuration file of this machine that the sync's tool needs is missing, or
     not safe to send to the host. The other syncs can still run."""
@@ -83,6 +86,7 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.CREDENTIAL_UNAVAILABLE,
         SyncErrorKind.SERVICE_REFUSED,
         SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
+        SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
         SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
     },
@@ -106,6 +110,9 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
     ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
     ServiceState.FOLDER_NOT_MARKED: (SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,),
+    ServiceState.REPOSITORY_NOT_CONFIRMED: (
+        SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
+    ),
     ServiceState.FILE_REFUSED: (SyncErrorKind.CONFIG_FILE_REFUSED,),
     ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
 }

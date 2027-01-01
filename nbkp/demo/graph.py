@@ -129,6 +129,7 @@ def extend_chain_config(
     *,
     drives: DriveUuids | None = None,
     forge_url: str | None = None,
+    repository_id: str | None = None,
     rsync_options: RsyncOptions | None = None,
     retention_rules: RetentionConfig | None = None,
 ) -> Config:
@@ -137,8 +138,9 @@ def extend_chain_config(
 
     The parts meet, when both are there: the drive gets the mirrors of the git and forge
     parts and what the command writes, and the S3 server and the restic repository the
-    dumps of the database. *drives* is for the drives part and *forge_url*, where this
-    computer reaches Forgejo, for the forge part: each is left out without it.
+    dumps of the database. *drives* is for the drives part, *forge_url*, where this
+    computer reaches Forgejo, for the forge part, and *repository_id* for the restic
+    part: each is left out without it.
     *rsync_options* and *retention_rules* are those of the chain.
     """
     options = rsync_options if rsync_options is not None else RsyncOptions()
@@ -160,7 +162,11 @@ def extend_chain_config(
             else []
         ),
         *([_s3(dumps=dumps)] if GraphPart.S3 in parts else []),
-        *([_restic(dumps=dumps)] if GraphPart.RESTIC in parts else []),
+        *(
+            [_restic(repository_id, dumps=dumps)]
+            if GraphPart.RESTIC in parts and repository_id is not None
+            else []
+        ),
     ]
     # Built again rather than copied, for its references to be checked.
     return Config(
@@ -435,7 +441,7 @@ def _s3(*, dumps: bool) -> _Fragment:
     )
 
 
-def _restic(*, dumps: bool) -> _Fragment:
+def _restic(repository_id: str, *, dumps: bool) -> _Fragment:
     """Back up to one repository, where each sync only deletes its own snapshots."""
     return _Fragment(
         services={
@@ -443,6 +449,7 @@ def _restic(*, dumps: bool) -> _Fragment:
                 slug=_RESTIC,
                 type="restic",
                 repository=RESTIC_REPOSITORY,
+                repository_id=repository_id,
                 credential_id=RESTIC_CREDENTIAL,
             ),
         },

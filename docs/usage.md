@@ -975,7 +975,12 @@ bucket of Backblaze B2, or of any storage with an S3 API:
 
 5. Create the repository, once: `nbkp services exec docs-cloud -- restic init`.
 
-6. Run `nbkp preflight check`, which opens it.
+6. Write the id that it prints in the service, in quotes:
+   `repository-id: "90af9a3fe7"`. nbkp backs up to no other repository, so an
+   address that leads elsewhere stops the sync. For a repository that exists,
+   `nbkp preflight troubleshoot` prints the line to add.
+
+7. Run `nbkp preflight check`, which opens it.
 
 **With B2, use its S3 API as above**, as restic recommends, rather than an
 address that starts with `b2:`. What restic deletes there is only hidden: set

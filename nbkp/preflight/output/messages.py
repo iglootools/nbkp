@@ -138,6 +138,9 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.SERVICE_FOLDER_NOT_MARKED: (
         "its folder on the service is not marked as its own"
     ),
+    SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED: (
+        "the config does not give the id of the repository at its address"
+    ),
     SyncErrorKind.CONFIG_FILE_REFUSED: "a configuration file it needs cannot be used",
     SyncErrorKind.ENGINE_EXTRA_MISSING: "nbkp lacks a package this sync needs",
     SyncErrorKind.SERVICE_UNAVAILABLE: "the service it talks to does not answer",

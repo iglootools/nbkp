@@ -278,6 +278,16 @@ class ResticService(BaseService):
             " absolute path on the host that runs the sync"
         ),
     )
+    repository_id: str | None = Field(
+        default=None,
+        pattern=r"^[0-9a-f]{10,64}$",
+        description=(
+            "Id of the repository, or its first 10 characters or more, as `restic init`"
+            " prints it. Required before a sync runs: one that finds no id here, or"
+            " another repository at the address, does not run. Keep the quotes, as YAML"
+            " may take an id for a number"
+        ),
+    )
     credential_id: CredentialId = Field(
         ...,
         min_length=1,

@@ -310,6 +310,7 @@ def seed_steps(
         _WAIT_STORAGE,
         *([_READ_LUKS] if luks else []),
         *(step for part, step, _ in _SERVICES if part in parts),
+        *([_CREATE_REPOSITORY] if GraphPart.RESTIC in parts else []),
         *([_CREATE_DRIVES] if drives else []),
         *([_MOUNT] if luks or drives else []),
         _SEED_VOLUMES,
@@ -324,7 +325,6 @@ _SERVICES: tuple[tuple[GraphPart, SeedStep, Callable[[SshEndpoint], None]], ...]
     (GraphPart.FORGE, _START_FORGEJO, start_forgejo),
     (GraphPart.S3, _START_S3, start_s3_server),
     (GraphPart.DATABASE, _START_DATABASE, start_database_server),
-    (GraphPart.RESTIC, _CREATE_REPOSITORY, create_restic_repository),
 )
 
 
@@ -549,16 +549,7 @@ def _seed(
         )
     )
     file_config = (
-        extend_chain_config(
-            chain,
-            parts,
-            drives=_start_services(containers.storage, parts, steps),
-            forge_url=(
-                forgejo_url(containers.storage) if GraphPart.FORGE in parts else None
-            ),
-            rsync_options=rsync_opts,
-            retention_rules=RETENTION_RULES,
-        )
+        _extend(chain, containers.storage, parts, rsync_opts, steps)
         if containers is not None
         else chain
     )
@@ -597,18 +588,45 @@ def _mounted(
     )
 
 
+def _extend(
+    chain: Config,
+    storage: SshEndpoint,
+    parts: Collection[GraphPart],
+    rsync_options: RsyncOptions,
+    steps: _Steps,
+) -> Config:
+    """Return *chain* with *parts*, once what they need on *storage* is there."""
+    _start_services(storage, parts, steps)
+    return extend_chain_config(
+        chain,
+        parts,
+        repository_id=(
+            _create_repository(storage, steps) if GraphPart.RESTIC in parts else None
+        ),
+        drives=_create_drives(storage, steps) if GraphPart.DRIVES in parts else None,
+        forge_url=forgejo_url(storage) if GraphPart.FORGE in parts else None,
+        rsync_options=rsync_options,
+        retention_rules=RETENTION_RULES,
+    )
+
+
 def _start_services(
     storage: SshEndpoint,
     parts: Collection[GraphPart],
     steps: _Steps,
-) -> DriveUuids | None:
-    """Start what *parts* need; returns the drives, if they are among them."""
+) -> None:
     for part, step, start in _SERVICES:
         if part in parts:
             with steps.run(step):
                 start(storage)
-    if GraphPart.DRIVES not in parts:
-        return None
+
+
+def _create_repository(storage: SshEndpoint, steps: _Steps) -> str:
+    with steps.run(_CREATE_REPOSITORY):
+        return create_restic_repository(storage)
+
+
+def _create_drives(storage: SshEndpoint, steps: _Steps) -> DriveUuids:
     with steps.run(_CREATE_DRIVES):
         return create_drives(storage)
 

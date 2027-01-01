@@ -878,6 +878,7 @@ host, nbkp learns whether it reaches MEGA by creating and deleting an empty fold
 | `type` | `"restic"` | **required** | An encrypted restic repository |
 | `credential-id` | string | **required** | Id that the password of the repository has in the `credential-provider`. All the data is encrypted with it |
 | `repository` | string | **required** | Address of the repository, as restic's `--repo` takes it, such as `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`, or an absolute path on the host that runs the sync |
+| `repository-id` | string | `null` | Id of the repository, or its first 10 characters or more, as `restic init` prints it. Required before a sync runs: one that finds no id here, or another repository at the address, does not run. Keep the quotes, as YAML may take an id for a number |
 | `credentials` | object | {} | Secrets that open the storage, as the environment variables restic reads: the name of each, and the id its secret has in the `credential-provider`, such as `{AWS_ACCESS_KEY_ID: b2-key-id, AWS_SECRET_ACCESS_KEY: b2-key}` |
 
 ```yaml
@@ -885,6 +886,7 @@ services:
   docs-cloud:
     type: restic
     repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs
+    repository-id: "90af9a3fe7"
     credential-id: docs-restic
     credentials:
       AWS_ACCESS_KEY_ID: b2-key-id
@@ -893,6 +895,10 @@ services:
 
 [How to set one up](usage.md#encrypted-backups-with-restic), which includes creating it
 with `restic init`. nbkp does not create a missing repository: the address may be wrong.
+
+**`repository-id` is required before a sync runs.** The config loads without it, so that
+`nbkp services exec docs-cloud -- restic init` can create the repository and print its
+id. For one that exists, `nbkp preflight troubleshoot` prints the line to add.
 
 - **Every storage of restic works**: `s3:`, `sftp:`, `rest:`, `azure:`, `gs:` and the
   others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).

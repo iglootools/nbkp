@@ -149,6 +149,8 @@ rsync only.
     version, which any provider's own tools can read
   - A repository that is missing is never created by a run: its address may be
     wrong
+  - The config has the id of the repository (`repository-id`), and a run backs
+    up to no other one
   - With any storage restic supports, or a remote of rclone
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own

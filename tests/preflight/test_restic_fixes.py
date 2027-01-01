@@ -23,6 +23,7 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.syncengine.service import RefusalKind
 
 _BUCKET = "s3:https://s3.example.com/bucket/docs"
+_FOUND_ID = "90af9a3fe7" + "b" * 54
 
 
 def _fix(
@@ -45,6 +46,7 @@ def _fix(
                 slug="r",
                 type="restic",
                 repository=repository,
+                repository_id="5d0c1f7b2e",
                 credential_id="password",
                 credentials={"AWS_SECRET_ACCESS_KEY": "bucket-key"},
             ),
@@ -62,7 +64,7 @@ def _fix(
             invocation=Invocation(config_path=Path("/etc/nbkp")),
         ),
         refusal_kind=refusal,
-        service_refusal="",
+        service_refusal=_FOUND_ID,
     ):
         console.print(line)
     return out.getvalue()
@@ -109,3 +111,20 @@ def test_a_refusal_of_the_storage_names_every_secret() -> None:
 
 def test_an_absence_can_be_tried_by_hand() -> None:
     assert "-- restic cat config" in _fix(SyncErrorKind.SERVICE_UNAVAILABLE)
+
+
+@pytest.mark.parametrize(
+    ("refusal", "problem"),
+    [
+        (RefusalKind.REPOSITORY_ID_NOT_WRITTEN, "does not say which repository"),
+        (RefusalKind.ANOTHER_REPOSITORY, "is not the repository 5d0c1f7b2e"),
+    ],
+)
+def test_the_line_to_write_comes_after_a_look_at_the_repository(
+    refusal: RefusalKind,
+    problem: str,
+) -> None:
+    fix = _fix(SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED, refusal)
+    assert problem in fix
+    look = fix.index("-- restic snapshots")
+    assert look < fix.index('repository-id: "90af9a3fe7"')

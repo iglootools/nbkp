@@ -318,6 +318,11 @@ its folder again. The sentinel does not say what the sync copies: a wrong
 source, or wrong filters, in the right folder go unnoticed. A folder that is
 only read, by a sync that copies from a service, needs no sentinel.
 
+A restic repository needs no such file, as restic gives each one an id of its
+own. The service has that id (`repository-id`), and a sync whose repository has
+another one is **broken**. So is a sync whose service has no id yet: nothing
+would tell a wrong address from the right one.
+
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
 fails, the sync is inactive, as when a drive is absent. A git sync is inactive

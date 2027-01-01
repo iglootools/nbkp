@@ -28,6 +28,7 @@ _DRIVES = DriveUuids(
 )
 
 _FORGE = "http://127.0.0.1:3000"
+_REPOSITORY_ID = "90af9a3fe7"
 
 
 @pytest.fixture
@@ -60,6 +61,7 @@ class TestExtendChainConfig:
             parts,
             drives=_DRIVES,
             forge_url=_FORGE,
+            repository_id=_REPOSITORY_ID,
         )
 
         assert config.syncs.items() >= rsync_chain.syncs.items()
@@ -92,6 +94,7 @@ class TestExtendChainConfig:
                     only,
                     drives=_DRIVES,
                     forge_url=_FORGE,
+                    repository_id=_REPOSITORY_ID,
                 ).syncs,
             }
 
@@ -107,6 +110,7 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
         [*GraphPart],
         drives=_DRIVES,
         forge_url=_FORGE,
+        repository_id=_REPOSITORY_ID,
     ).with_in_place_snapshots()
 
     def engine_read_by(sync: str) -> str | None:
