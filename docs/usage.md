@@ -552,8 +552,10 @@ on a later run. When GitHub does not answer, only the repositories wait.
 
 One folder for each group of people, in one MEGA account or in several, with
 snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
-by step. See
-[config-examples/photos-to-mega/](config-examples/photos-to-mega/).
+by step. See [config-examples/photos-to-mega/](config-examples/photos-to-mega/)
+for one account, and
+[config-examples/photos-to-shared-mega/](config-examples/photos-to-shared-mega/)
+for several.
 
 ### Example 7: Encrypted documents in the cloud
 

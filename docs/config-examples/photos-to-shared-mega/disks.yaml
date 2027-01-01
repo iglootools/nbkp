@@ -1,0 +1,18 @@
+# Photos on a drive, in a folder for each group of people. They go to a second drive and
+# to MEGA, where each folder belongs to another account. docs/tutorial-mega.md builds this
+# step by step, in "The harder scenario".
+
+credential-provider: keyring
+
+volumes:
+  photos-drive:
+    type: local
+    path: /Volumes/photos
+    in-place-snapshots:
+      engine: reflink # APFS on a Mac. On Linux, btrfs or zfs
+      retention-rules:
+        last: 10
+
+  backup-drive:
+    type: local
+    path: /Volumes/backup

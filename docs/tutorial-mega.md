@@ -399,6 +399,9 @@ family-to-mega:
   path: ""
 ```
 
+The whole config is in
+[config-examples/photos-to-shared-mega/](config-examples/photos-to-shared-mega/).
+
 MEGAcmd lists its folders from memory when MEGA is out of reach. nbkp recognizes
 it and asks further, so such a sync is skipped, as in
 [step 6](#6-see-what-happens-when-something-is-missing).
