@@ -253,6 +253,7 @@ graph TD
     demo --> preflight
     demo --> remote
     demo --> sync
+    demo --> syncsetup
     demo --> theme
     disks --> cliwiring
     disks --> config
@@ -333,12 +334,14 @@ graph TD
     syncengine --> remote
     syncsetup --> cliwiring
     syncsetup --> config
+    syncsetup --> credentials
     syncsetup --> disks
     syncsetup --> fsprotocol
     syncsetup --> policy
     syncsetup --> remote
     syncsetup --> shelltemplate
     syncsetup --> snapshotengine
+    syncsetup --> syncengine
     syncsetup --> theme
     theme --> policy
 ```
@@ -600,7 +603,8 @@ Domain cores:
     imports PyGithub, in `api.py`. The others read the API through `rest.py`.
   - `rclone/` copies to or from cloud storage (`engine.py`), also with scripts:
     one for the copy (`transfer.sh`), and one that asks whether the service can
-    be used (`check.sh`). `mega.py` asks whether MEGA can be reached.
+    be used (`check.sh`, from `check.py`). `sentinel.py` says which sync a
+    folder belongs to. `mega.py` asks whether MEGA can be reached.
   - `restic/` backs up to an encrypted repository (`engine.py`), also with
     scripts: one backs up, then deletes old snapshots (`backup.sh`), and one
     asks whether the repository opens (`check.sh`).

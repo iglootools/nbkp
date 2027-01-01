@@ -57,6 +57,9 @@ class SyncErrorKind(enum.StrEnum):
     SERVICE_REFUSED = enum.auto()
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
+    SERVICE_FOLDER_NOT_MARKED = enum.auto()
+    """No sentinel gives the folder that the sync writes to on the service to it. The
+    other syncs can still run, and a dry run of this one, which writes nothing."""
     CONFIG_FILE_REFUSED = enum.auto()
     """A configuration file of this machine that the sync's tool needs is missing, or
     not safe to send to the host. The other syncs can still run."""
@@ -79,6 +82,7 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
         SyncErrorKind.CREDENTIAL_UNAVAILABLE,
         SyncErrorKind.SERVICE_REFUSED,
+        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
         SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
     },
@@ -101,6 +105,7 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.READY: (),
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
     ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
+    ServiceState.FOLDER_NOT_MARKED: (SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,),
     ServiceState.FILE_REFUSED: (SyncErrorKind.CONFIG_FILE_REFUSED,),
     ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
 }
@@ -153,16 +158,21 @@ class SyncStatus(BaseModel):
     missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
-    """What the service it talks to said when it refused, or what is wrong with the
-    configuration file it cannot use: its path, or remotes in it."""
+    """What the service it talks to said when it refused, what is wrong with the
+    configuration file it cannot use (its path, or remotes in it), or the other sync
+    that its folder belongs to."""
     refusal_kind: RefusalKind = RefusalKind.OTHER
-    """Why it refused, when nbkp can tell."""
+    """Why it refused, when nbkp can tell. A dry run has one for a folder without the
+    right sentinel, which is no error there."""
 
-    def with_answer(self, answer: ServiceAnswer) -> SyncStatus:
+    def with_answer(self, answer: ServiceAnswer, *, dry_run: bool) -> SyncStatus:
         """Return a copy of an active sync's status with what its service says since."""
         return self.model_copy(
             update={
-                "errors": [*self.errors, *_ERRORS_OF_STATE[answer.state]],
+                "errors": [
+                    *self.errors,
+                    *_errors_of_run(_ERRORS_OF_STATE[answer.state], dry_run=dry_run),
+                ],
                 "service_refusal": answer.detail,
                 "refusal_kind": answer.refusal,
             },
@@ -276,7 +286,10 @@ class SyncStatus(BaseModel):
                         if missing or too_old
                         else []
                     ),
-                    *(service.errors if service is not None else []),
+                    *_errors_of_run(
+                        service.errors if service is not None else [],
+                        dry_run=dry_run,
+                    ),
                     *_sync_errors(
                         sync,
                         src_endpoint,
@@ -311,6 +324,19 @@ class SyncStatus(BaseModel):
                 service.answer.refusal if service is not None else RefusalKind.OTHER
             ),
         )
+
+
+def _errors_of_run(
+    errors: Sequence[SyncErrorKind],
+    *,
+    dry_run: bool,
+) -> list[SyncErrorKind]:
+    """Return those of *errors* that stop a run: a dry one writes to no folder."""
+    return [
+        error
+        for error in errors
+        if not (dry_run and error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED)
+    ]
 
 
 def _present(

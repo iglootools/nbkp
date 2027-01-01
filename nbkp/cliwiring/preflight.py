@@ -53,11 +53,14 @@ def end_check_step(
     bar.on_end(f"check {label}", severity, summary)
 
 
-def _asked_off_screen(
+def asked_off_screen(
     credential_fn: CredentialFn,
+    provider: CredentialProvider,
     bar: StepProgressBar,
 ) -> CredentialFn:
-    """Return *credential_fn*, with *bar* hidden for the prompt it may show."""
+    """Return *credential_fn*, with *bar* hidden for the prompt *provider* may show."""
+    if provider is not CredentialProvider.PROMPT:
+        return credential_fn
 
     def ask(credential_id: CredentialId) -> SecretStr:
         with bar.hidden():
@@ -114,10 +117,8 @@ def check_all_with_progress(
             exclude_locations=exclude_locations,
             with_services=with_services,
             credential_fn=(
-                _asked_off_screen(credential_fn, bar)
-                if bar is not None
-                and credential_fn is not None
-                and cfg.credential_provider is CredentialProvider.PROMPT
+                asked_off_screen(credential_fn, cfg.credential_provider, bar)
+                if bar is not None and credential_fn is not None
                 else credential_fn
             ),
             platform=runtime.platform,

@@ -20,6 +20,9 @@ from nbkp.syncengine.rclone.check import check_service
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import ServiceState
 from tests.fakes import FakeCommandRunner, completed
+from tests.rclone_config import sentinel_of
+
+_FROM_MEGACMD = "Host: 127.0.0.1:4443\nServer: MEGAsdk"
 
 _HERE = LocalVolume(slug="here", path="/here")
 _VOLUMES: dict[str, Volume] = {
@@ -66,7 +69,7 @@ def test_each_gateway_is_asked_once() -> None:
 
     def write(gateway: str) -> subprocess.CompletedProcess[str]:
         writes.append(gateway)
-        return completed(1, stdout="no such host" if gateway == "away" else "")
+        return completed(1, stderr="no such host" if gateway == "away" else "")
 
     answers = [
         mega.answers_through(gateway, _HERE, {}, partial(write, gateway))
@@ -92,7 +95,7 @@ def test_every_question_is_asked_where_the_sync_runs() -> None:
     run = (
         FakeCommandRunner()
         .on("rclone", returns=completed(1, stderr="no such host"))
-        .on("sh", returns=completed(stdout="Host: 127.0.0.1:4443\nServer: MEGAsdk"))
+        .on("sh", returns=completed(0, sentinel_of("s"), _FROM_MEGACMD))
     )
 
     answer = check_service(sync, config, _ENDPOINTS, credential_fn=None, run=run)

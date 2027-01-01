@@ -1,9 +1,14 @@
 #!/bin/sh
-# Asks whether rclone can list a path of a remote, or create and delete a folder there.
-# Says why on standard output if not.
+# Asks rclone about a path of a remote. Standard output has what rclone found, and
+# standard error its messages, which say why when it fails.
 #
-# usage: check.sh <config> any|encrypted|copy list|write <remote:path>
-#                 [rclone option...]
+# usage: check.sh <config> any|encrypted|copy <action> <remote:path> [argument...]
+#
+# <action> is one of:
+#   list    the names in a folder. The arguments are options of rclone
+#   read    the start of a file. The arguments are options of rclone
+#   write   create and delete a folder, to see whether that works
+#   create  make a file, in a folder that may be missing. Each argument is a line
 #
 # <config> is the path of rclone's configuration, from the home directory when it is
 # relative, or empty for the one that rclone uses by itself, such as that of
@@ -32,7 +37,7 @@ if [ "$kind" != any ]; then
   # a command that tells, but only since version 1.69.
   config=$(rclone config file --ask-password=false 2>/dev/null | tail -n 1)
   if ! grep -q "^RCLONE_ENCRYPT_V" "$config" 2>/dev/null; then
-    echo "its configuration file is not encrypted, or does not exist: $config"
+    echo "its configuration file is not encrypted, or does not exist: $config" >&2
     exit 1
   fi
 fi
@@ -60,24 +65,29 @@ renewed_remotes() {
 
 if [ "$kind" = copy ]; then
   if ! settings=$(rclone config dump --ask-password=false 2>&1); then
-    printf "%s" "$settings"
+    printf "%s" "$settings" >&2
     exit 1
   fi
   renewed=$(printf "%s" "$settings" | renewed_remotes)
   if [ -n "$renewed" ]; then
-    echo "$renewed"
+    echo "$renewed" >&2
     exit 70
   fi
 fi
 
 ask() {
   rclone "$@" --ask-password=false \
-    --contimeout 10s --timeout 20s --retries 1 --low-level-retries 1 \
-    </dev/null 2>&1 >/dev/null
+    --contimeout 10s --timeout 20s --retries 1 --low-level-retries 1
 }
 
 case $action in
-list) ask lsf --max-depth 1 "$@" ;;
+list) ask lsf --max-depth 1 "$@" </dev/null ;;
+read) ask cat --head 4096 "$@" </dev/null ;;
 # A folder left by a check that got no answer is there already: deleting it asks too.
-write) ask mkdir "$@" && ask rmdir "$@" ;;
+write) ask mkdir "$@" </dev/null && ask rmdir "$@" </dev/null ;;
+create)
+  file=$1
+  shift
+  printf "%s\n" "$@" | ask rcat "$file"
+  ;;
 esac

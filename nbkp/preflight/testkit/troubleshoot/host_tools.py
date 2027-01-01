@@ -561,6 +561,54 @@ CONFIG_FILE_REFUSED = Scenario(
 )
 
 
+def _service_folder_not_marked_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_FOLDER_NOT_MARKED (Layer 4): the other syncs still run.
+    usb24 = volume_status(
+        config,
+        VolumeSlug("usb-24"),
+        localhost_status(),
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(usb24,),
+        syncs=(
+            SyncStatus(
+                slug="service-folder-not-marked",
+                config=config.syncs[SyncSlug("service-folder-not-marked")],
+                source_endpoint_status=active_src_ep_status(
+                    SyncEndpointSlug("src-service-folder-not-marked"),
+                    usb24,
+                ),
+                destination_endpoint_status=None,
+                errors=[SyncErrorKind.SERVICE_FOLDER_NOT_MARKED],
+                service_refusal="photos-to-cloud",
+                refusal_kind=RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
+            ),
+        ),
+    )
+
+
+SERVICE_FOLDER_NOT_MARKED = Scenario(
+    statuses=_service_folder_not_marked_statuses,
+    volumes=(LocalVolume(slug="usb-24", path="/mnt/usb-24"),),
+    services=(RcloneService(slug="my-cloud", type="rclone", remote="my-cloud"),),
+    sync_endpoints=(
+        SyncEndpoint(slug="src-service-folder-not-marked", volume="usb-24"),
+    ),
+    syncs=(
+        RcloneSyncConfig(
+            slug="service-folder-not-marked",
+            service="my-cloud",
+            source="src-service-folder-not-marked",
+            path="photos",
+        ),
+    ),
+)
+
+
 _GITHUB = GithubService(slug="github", type="github", credential_id="github-token")
 
 SERVICE_REFUSED = Scenario(

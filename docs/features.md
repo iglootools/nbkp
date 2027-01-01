@@ -463,7 +463,8 @@ doesn't:
     to create, as `disks create-script` is to make it.
   - `disks detect` adds what the config leaves out of a drive of a Linux host.
 - **Setup of the volumes**: `syncs init` creates the sentinels, the folders and
-  the snapshot layout, only on the right drive
+  the snapshot layout, only on the right drive. It also marks the folders that
+  rclone syncs write to on cloud storage
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Disk images that shrink**: on macOS, a sparse bundle gives the space of
@@ -503,6 +504,9 @@ place: volumes are reachable, tools are installed at the right version, and
 filesystem capabilities match the configured snapshot mode.
 
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
+- **The right cloud folder**: a `.nbkp-dst` in each folder that an rclone sync
+  writes to names the sync, so a typo in a path, or the folder of another sync,
+  stops the sync before it deletes anything
 - **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
 - **Programs of command, git, forge, rclone, restic and database syncs**: checks

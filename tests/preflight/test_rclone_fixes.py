@@ -90,6 +90,36 @@ def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
 
 
 @pytest.mark.parametrize(
+    ("refusal", "problem", "command"),
+    [
+        (
+            RefusalKind.SENTINEL_MISSING,
+            "photos: has no .nbkp-dst",
+            "nbkp syncs init -v v",
+        ),
+        (
+            RefusalKind.SENTINEL_UNREADABLE,
+            "photos: has a .nbkp-dst that nbkp does not understand",
+            "nbkp syncs init -v v --adopt s --apply",
+        ),
+        (
+            RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
+            "photos: belongs to the sync other",
+            "nbkp syncs init -v v --adopt s --apply",
+        ),
+    ],
+)
+def test_a_folder_that_is_not_marked_is_to_be_looked_at_first(
+    refusal: RefusalKind,
+    problem: str,
+    command: str,
+) -> None:
+    fix = _fix(SyncErrorKind.SERVICE_FOLDER_NOT_MARKED, refusal, detail="other")
+    assert problem in fix
+    assert command in [line.strip() for line in fix.splitlines()]
+
+
+@pytest.mark.parametrize(
     "refusal",
     [
         RefusalKind.REMOTE_MISSING,

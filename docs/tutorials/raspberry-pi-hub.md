@@ -557,7 +557,7 @@ mounted:
 |---|---|---|
 | `.nbkp-vol` | the root of each volume | the drive is mounted here |
 | `.nbkp-src` | each path read *from* | this source is ready |
-| `.nbkp-dst` | each path written *to* | this destination is ready |
+| `.nbkp-dst` | each path written *to*, also by rclone in the cloud | this destination is ready |
 
 A destination with snapshots also needs a `staging`, a `snapshots` directory and
 a `latest` link: [Snapshot Lifecycle](../internals.md#snapshot-lifecycle).
@@ -574,6 +574,9 @@ nbkp syncs init --apply  # creates it
   to be on the disk of the system, add `--allow-system-disk <volume>`.
 - **It never creates a folder to back up,** nor marks an empty one: you would
   otherwise back up nothing without knowing.
+- **It asks before it marks a cloud folder that has files,** as a sync deletes
+  what its source does not have
+  ([what to add](../usage.md#mark-the-folders-on-cloud-storage)).
 - **Run it again after adding a sync.** It only creates what is missing.
 
 ---

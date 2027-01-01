@@ -70,7 +70,10 @@ def test_only_the_password_of_a_sync_that_can_run_is_asked_for(
         credential_fn=credential_fn,
         runtime=Runtime(
             platform="linux",
-            run=healthy_host().on("sh", returns=completed(1, "dial tcp: offline")),
+            run=healthy_host().on(
+                "sh",
+                returns=completed(1, stderr="dial tcp: offline"),
+            ),
             which=local_tools(),
         ),
     )

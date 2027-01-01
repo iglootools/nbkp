@@ -10,6 +10,8 @@ from nbkp.config import (
     CommandSyncConfig,
     Config,
     LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
     RemoteVolume,
     SnapshotsConfig,
     SshEndpoint,
@@ -27,6 +29,7 @@ from nbkp.preflight.status.ssh import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.syncengine.service import RefusalKind
 
 _SYNC = CommandSyncConfig(slug="dump", destination="to", command=["pg_dump"])
 _CONFIG = Config(
@@ -42,6 +45,7 @@ _CONFIG = Config(
             snapshots=SnapshotsConfig(engine="zfs"),
         ),
     },
+    services={"cloud": RcloneService(slug="cloud", type="rclone", remote="cloud")},
     syncs={"dump": _SYNC},
 )
 
@@ -111,6 +115,35 @@ def test_each_command_is_there_once_and_the_host_comes_first() -> None:
 )
 def test_what_a_command_does_not_fix_has_none(issue: TroubleshootIssue) -> None:
     assert shortcuts_for([issue], _context()) == []
+
+
+_UPLOAD = RcloneSyncConfig(slug="upload", service="cloud", source="to", path="")
+
+
+@pytest.mark.parametrize(
+    ("kind", "commands"),
+    [
+        (
+            RefusalKind.SENTINEL_MISSING,
+            ["nbkp syncs init -v backups --apply -l home"],
+        ),
+        (RefusalKind.SENTINEL_OF_ANOTHER_SYNC, []),
+        (RefusalKind.SENTINEL_UNREADABLE, []),
+    ],
+)
+def test_only_a_cloud_folder_without_a_sentinel_has_a_command(
+    kind: RefusalKind,
+    commands: list[str],
+) -> None:
+    issue = TroubleshootIssue(
+        Layer.SYNC,
+        "upload",
+        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
+        Severity.ERROR,
+        sync=_UPLOAD,
+        refusal_kind=kind,
+    )
+    assert [s.command for s in shortcuts_for([issue], _context())] == commands
 
 
 def test_a_mac_has_no_setup_script() -> None:

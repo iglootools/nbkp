@@ -30,10 +30,13 @@ from nbkp.sync.results import (
     RUNTIME_FAILURES,
     SyncFailureKind,
     SyncResult,
+    SyncWarning,
+    SyncWarningKind,
 )
 from nbkp.syncengine.engines import check_service, has_service_check
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.rsync.command import ProgressMode, run_rsync
+from nbkp.syncengine.service import RefusalKind
 
 
 def _skip_kind(status: SyncStatus) -> SyncFailureKind:
@@ -113,9 +116,18 @@ def _execute_or_skip(
     cancellation = _cancellation(status.slug, upstreams, results, dry_run=dry_run)
     if cancellation is not None:
         return cancellation
-    current = _with_service_asked_again(status, ctx) if status.active else status
+    current = (
+        _with_service_asked_again(status, ctx, dry_run=dry_run)
+        if status.active
+        else status
+    )
     if current.active:
-        return _attempt(current, plans[current.slug], ctx, dry_run=dry_run)
+        return _attempt(
+            current,
+            plans[current.slug],
+            ctx,
+            dry_run=dry_run,
+        ).with_warnings(_folder_warnings(current))
     else:
         # With cascade errors, the errors are self-describing: sync-level
         # errors plus pointers to the inactive lower layers.
@@ -128,7 +140,25 @@ def _execute_or_skip(
         )
 
 
-def _with_service_asked_again(status: SyncStatus, ctx: RunContext) -> SyncStatus:
+def _folder_warnings(status: SyncStatus) -> tuple[SyncWarning, ...]:
+    """Return what a dry run says of a folder that a run would not write to."""
+    match status.refusal_kind:
+        case (
+            RefusalKind.SENTINEL_MISSING
+            | RefusalKind.SENTINEL_OF_ANOTHER_SYNC
+            | RefusalKind.SENTINEL_UNREADABLE
+        ):
+            return (SyncWarning(kind=SyncWarningKind.FOLDER_NOT_MARKED),)
+        case _:
+            return ()
+
+
+def _with_service_asked_again(
+    status: SyncStatus,
+    ctx: RunContext,
+    *,
+    dry_run: bool,
+) -> SyncStatus:
     """
     Return *status* with what the sync's service answers now.
 
@@ -148,7 +178,7 @@ def _with_service_asked_again(status: SyncStatus, ctx: RunContext) -> SyncStatus
     except CredentialError:
         # The sync needs it too, and reports it.
         return status
-    return status.with_answer(answer)
+    return status.with_answer(answer, dry_run=dry_run)
 
 
 def _attempt(

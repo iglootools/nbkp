@@ -2,7 +2,10 @@
 
 from rich.text import Text
 
+from nbkp.credentials.output import credential_error_message
+from nbkp.fsprotocol import DESTINATION_SENTINEL
 from nbkp.policy import Severity
+from nbkp.syncsetup.folders import FolderInit, FolderInitKind
 from nbkp.syncsetup.init import AWAY, StepResult, VolumeInit, VolumeInitKind
 from nbkp.syncsetup.script import StepKind, StepOutcome
 from nbkp.theme import severity_style, severity_symbol
@@ -37,6 +40,89 @@ def volume_init_json(result: VolumeInit) -> dict[str, object]:
             }
             for r in result.steps
         ],
+    }
+
+
+def folder_init_severity(result: FolderInit) -> Severity:
+    """Return how bad what *result* says is."""
+    match result.kind:
+        case FolderInitKind.THERE | FolderInitKind.NOT_MARKED | FolderInitKind.MARKED:
+            return Severity.OK
+        case FolderInitKind.NO_ANSWER:
+            return Severity.WARNING
+        case _:
+            return Severity.ERROR
+
+
+def folder_init_message(result: FolderInit) -> str:
+    """Return the sentence for the folder of one sync, which it starts with."""
+    return f"{result.sync_slug}: {_folder(result)}"
+
+
+def _folder(result: FolderInit) -> str:
+    folder, adopt = result.folder, f"--adopt {result.sync_slug}"
+    match result.kind:
+        case FolderInitKind.THERE:
+            return f"{folder} is marked already"
+        case FolderInitKind.NOT_MARKED:
+            return f"would mark {folder}"
+        case FolderInitKind.MARKED:
+            return f"marked {folder}"
+        case FolderInitKind.HAS_FILES:
+            return (
+                f"{folder} has files, and nothing says that they belong to this sync:"
+                f" {_some_names(result.names)}"
+            )
+        case FolderInitKind.HIDES_NAMES:
+            return (
+                f"{folder} has names that rclone cannot decrypt, as when the password"
+                " of the remote is not the one they were encrypted with. If it is, add"
+                f" {adopt}"
+            )
+        case FolderInitKind.OF_ANOTHER_SYNC:
+            return (
+                f"{folder} belongs to the sync {result.detail}: correct the path of"
+                f" this one. If it replaces {result.detail}, add {adopt}"
+            )
+        case FolderInitKind.UNREADABLE:
+            return (
+                f"{folder} has a {DESTINATION_SENTINEL} that nbkp does not understand."
+                f" If the folder is the right one, add {adopt}"
+            )
+        case FolderInitKind.NO_ANSWER:
+            return "skipped: its service, or the host that runs it, does not answer"
+        case FolderInitKind.NO_CREDENTIAL:
+            return f"could not look at {folder}: {_detail(result)}"
+        case FolderInitKind.REFUSED:
+            return (
+                f"{folder} could not be looked at or marked:"
+                f" {result.detail or 'no reason was given'}. `nbkp preflight"
+                " troubleshoot` shows how to fix it"
+            )
+
+
+def _detail(result: FolderInit) -> str:
+    error = result.credential_error
+    return credential_error_message(error) if error is not None else result.detail
+
+
+_NAMES_SHOWN = 5
+
+
+def _some_names(names: tuple[str, ...]) -> str:
+    more = len(names) - _NAMES_SHOWN
+    shown = ", ".join(names[:_NAMES_SHOWN])
+    return f"{shown}{f' and {more} more' if more > 0 else ''}"
+
+
+def folder_init_json(result: FolderInit) -> dict[str, object]:
+    """Return the ``-o json`` entry of the folder of one sync."""
+    return {
+        "sync": result.sync_slug,
+        "folder": result.folder,
+        "status": result.kind,
+        "detail": _detail(result) or None,
+        "names": list(result.names),
     }
 
 

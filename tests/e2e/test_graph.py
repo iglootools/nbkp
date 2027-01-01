@@ -48,7 +48,11 @@ from nbkp.demo.hosts import (
     start_git_server,
     start_s3_server,
 )
-from nbkp.demo.seed import DEMO_CREDENTIAL_COMMAND, volumes_mounted
+from nbkp.demo.seed import (
+    DEMO_CREDENTIAL_COMMAND,
+    mark_cloud_folders,
+    volumes_mounted,
+)
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -163,6 +167,8 @@ def _assert_uploaded(endpoint: SshEndpoint) -> None:
     )
     assert {*listing.stdout.splitlines()} == {
         *(f"files/{name}" for name in _FILES),
+        "files/.nbkp-dst",
+        "databases/.nbkp-dst",
         "databases/roles.sql",
         f"databases/{DATABASE}.dump",
     }
@@ -178,6 +184,7 @@ def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_th
     resolved = resolve_all_endpoints(seedable)
     with volumes_mounted(seedable, resolved) as mounted:
         src = setup_chain(mounted, tmp_path, resolved)
+        mark_cloud_folders(mounted, resolved)
     assert mix_up_drives(storage_endpoint).success
 
     pipeline = _run(graph, tmp_path)

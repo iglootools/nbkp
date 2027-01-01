@@ -33,7 +33,7 @@ along the way.
   - [1. Install the tools](#1-install-the-tools)
   - [2. Connect rclone to MEGA](#2-connect-rclone-to-mega)
   - [3. Describe the backup](#3-describe-the-backup)
-  - [4. Prepare the drives](#4-prepare-the-drives)
+  - [4. Prepare the drives and the folders](#4-prepare-the-drives-and-the-folders)
   - [5. Preview, then run](#5-preview-then-run)
   - [6. See what happens when something is missing](#6-see-what-happens-when-something-is-missing)
 - [The harder scenario: folders shared by other accounts](#the-harder-scenario-folders-shared-by-other-accounts)
@@ -205,10 +205,11 @@ photos
 nbkp added `snapshot-photos` by itself. The four copies read that one snapshot,
 so they all hold the same photos, even if you edit some during the upload.
 
-### 4. Prepare the drives
+### 4. Prepare the drives and the folders
 
 nbkp writes only where a small marker file says that it may. So a drive that is
-not plugged in is never mistaken for an empty one:
+not plugged in is never mistaken for an empty one, nor a folder on MEGA for
+another one:
 
 ```bash
 nbkp syncs init           # shows what is missing
@@ -221,7 +222,16 @@ photos-drive (/Volumes/photos)
   ✓ created photos/.nbkp-src (marks a source)
   ✓ created .nbkp-snapshots/photos (folder)
   …
+Cloud folders
+✓ family-to-mega: marked mega:family
+✓ friends-to-mega: marked mega:friends
+✓ colleagues-to-mega: marked mega:colleagues
 ```
+
+If a folder on MEGA has photos already, nbkp leaves it to you, as it would
+delete those that your folder does not have. Once you have read
+[the preview](#5-preview-then-run), mark it with
+`nbkp syncs init --apply --adopt family-to-mega`.
 
 ### 5. Preview, then run
 
@@ -429,9 +439,16 @@ it and asks further, so such a sync is skipped, as in
 MEGAcmd gives rclone neither checksums nor dates, so a photo that changes and
 keeps its size is not uploaded again.
 
-Preview and run, as in [step 5](#5-preview-then-run). Read the preview with care
-once more: unlike in the easy scenario, what is deleted through MEGAcmd does not
-go to MEGA's rubbish bin.
+These are other folders than before, so they need a marker too. `--adopt-all`
+also marks those that have photos already. Read the preview with care first:
+unlike in the easy scenario, what is deleted through MEGAcmd does not go to
+MEGA's rubbish bin.
+
+```bash
+nbkp run --dry-run --progress overall
+nbkp syncs init --apply --adopt-all
+nbkp run
+```
 
 ### 11. See what happens when a folder moves
 

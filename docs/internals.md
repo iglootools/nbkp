@@ -638,7 +638,7 @@ destination, therefore holds an exclusive, non-blocking `flock(2)` on
 |---|---|
 | `run` (not `--dry-run`) | from before the first mount to after the last umount, always, since it writes destinations |
 | `snapshots create`, `snapshots prune` (not `--dry-run`) | the same, always, since they create or delete snapshots |
-| `syncs init --apply` | the same, always, since it creates sentinels and directories |
+| `syncs init --apply` | the same, always, since it creates sentinels and directories, on drives and on cloud storage |
 | `run --dry-run`, `snapshots create --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `syncs init` without `--apply`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
 | `disks mount`, `disks umount` | while they unlock and mount, or umount and lock; drives `disks mount` mounted stay mounted after it exits, unlocked |
 | `disks compact` (not `--dry-run`) | while it compacts, so that no other command attaches an image meanwhile |
@@ -1625,6 +1625,9 @@ Checks include:
     searchable.
   - When an endpoint's sentinel cannot be read, nothing else in its directory is
     probed.
+  - The one on [cloud storage](#rclone-syncs) is read, as it names its sync. A
+    missing or wrong one is an error (`SERVICE_FOLDER_NOT_MARKED`) that concerns
+    its sync only.
 - **Disk images** — a missing image makes the volume inactive, as a missing
   drive does. One behind a directory the user cannot search is an error
   (`IMAGE_UNREADABLE`), told apart by the same probe as for a sentinel.
@@ -1973,6 +1976,10 @@ own timeouts. So the runner asks the service again just before the sync
   the connection dropped still fails.
 - **A refusal** skips it too, and fails the run at the end. The result carries
   what the service said (`service_refusal`), as preflight did not show it.
+- **A folder whose sentinel is gone, or names another sync by now,** does the
+  same. In a dry run, which writes nothing, it is only a warning
+  (`FOLDER_NOT_MARKED`), so that a person can preview a sync before giving it
+  the folder.
 
 The answer about MEGA is not kept here, unlike in preflight: it would hide the
 change that this looks for.
@@ -2391,21 +2398,37 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 
+- **The folder of an export names its sync,** in a `.nbkp-dst`
+  ([why](domain.md#the-folder-of-a-sync-on-a-service)). `check.sh` reads it
+  (`rclone cat`), in preflight and again before the sync, and `sentinel.py` says
+  what is in it.
+  - **When it can be read, nothing else is asked**, which also tells that the
+    service answers and that the remote is the right one.
+  - **When it cannot, nbkp lists the folder**, as below, to find out why. Some
+    storage, such as S3, gives nothing for a file that does not exist, and no
+    error. So only the list tells a missing sentinel from an empty one.
+  - **Only `syncs init` writes it** (`rclone rcat`, which creates the folder
+    too), and then checks again. A folder that has files is left to the person
+    (`--adopt`, `--adopt-all`), as nothing says whose they are.
+  - **With a wrong password, a `crypt` remote looks empty.** rclone leaves out
+    the names that it cannot decrypt, and succeeds. A run would upload
+    everything once more, beside the first copy. The missing sentinel stops it,
+    and `syncs init` does not mark such a folder, even with `--adopt-all`:
+    rclone mentions those names among its messages.
+  - **It is version 1.** nbkp refuses a later one, and ignores what it does not
+    know in this one.
+
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
   tells whether nobody answered (`SERVICE_UNAVAILABLE`). Any other failure is
   `SERVICE_REFUSED`. The message also tells when the configuration has no such
   remote, which has a fix of its own (`RefusalKind`).
 
-- **A folder that does not exist** has its own exit code. The `path` of an
-  export may be missing, as rclone creates it, so nbkp then asks about the
-  remote alone. The remote's own folder has to exist (`REMOTE_FOLDER_MISSING`):
-  it more likely moved, and an export would fail midway or fill a new folder.
-  Two cases remain:
-  - A remote that names another folder that exists is not noticed, as a service
-    has no sentinel.
-  - Most cloud storage with buckets has no folders inside them, so there only a
-    missing bucket is noticed.
+- **A folder that does not exist** has its own exit code. For an export, nbkp
+  then asks about the remote alone, as `syncs init` creates the folder of the
+  `path`, and not the remote's own. That one has to exist
+  (`REMOTE_FOLDER_MISSING`): it more likely moved. Most cloud storage with
+  buckets has no folders inside them, so there only a missing bucket is noticed.
 
 - **A failed MEGA sign-in says nothing about the network**, as rclone's MEGA
   library drops the reason. So nbkp then asks for a page of MEGA, once a host
@@ -2928,7 +2951,9 @@ host that holds the mirrors:
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone config dump` | For a configuration that is sent: tell whether a remote renews its sign-in |
-| `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, in preflight and before an import |
+| `rclone cat --head 4096 <remote:path>/.nbkp-dst` | Read which sync the folder belongs to, in preflight and before an export |
+| `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails, and for an import |
+| `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `syncs init --apply` |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 
@@ -3109,7 +3134,8 @@ Only with `--apply` does the second create what is missing:
 | `ln -s <target> <latest>` | Create the `latest` symlink |
 
 It creates the sentinels with the shell alone, and reads the drive with the
-commands of `disks check`, in [Preflight checks](#preflight-checks).
+commands of `disks check`, in [Preflight checks](#preflight-checks). On cloud
+storage, it runs the commands of [rclone syncs](#rclone-syncs-1).
 
 ### The picture and the video of the backup graph
 

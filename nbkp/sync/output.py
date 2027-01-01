@@ -9,6 +9,7 @@ from rich.text import Text
 
 from nbkp.config import Config, LocalVolume, RemoteVolume, SyncSlug
 from nbkp.kebab import kebab
+from nbkp.preflight import SyncErrorKind
 from nbkp.preflight.output import format_problems
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.snapshotengine.common import destination_volume
@@ -125,7 +126,10 @@ _FAILED_OUTPUT_LINES = 5
 
 
 def _skip_reason(r: SyncResult) -> str:
-    said = f" ({r.service_refusal})" if r.service_refusal else ""
+    # Of a folder that another sync has, the service only said which one.
+    is_folder = SyncErrorKind.SERVICE_FOLDER_NOT_MARKED in r.preflight_errors
+    belongs = "it belongs to " if is_folder else ""
+    said = f" ({belongs}{r.service_refusal})" if r.service_refusal else ""
     problems = format_problems(r.preflight_errors) or "unknown"
     return f"Error: Sync not active: {problems}{said}"
 
@@ -354,6 +358,11 @@ def sync_warning_message(warning: SyncWarning) -> str:
             return (
                 "Not previewed: a dry run shows the command without running it, unless"
                 " the sync has dry-run-args"
+            )
+        case SyncWarningKind.FOLDER_NOT_MARKED:
+            return (
+                "A run without --dry-run would skip this sync: its folder on the"
+                " service is not marked as its own. `nbkp syncs init` says why"
             )
 
 
