@@ -359,8 +359,7 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   - **`output` modules** may import Rich and `theme/`, but not Typer,
     `cliwiring/` or any `cli/` package.
   - **Core code never imports an `output` module,** its own included. The "Only
-    presentation code imports output modules" contract allows only `cli/`
-    packages, `cliwiring/`, `theme/` and other `output` modules to.
+    presentation code imports output modules" contract lists what may.
   - **A core module never imports its own `cli/` package.** The "Only the root
     app imports a CLI sub-app" contract enforces this. The forbidden contract
     skips that edge, because source and target overlap.
@@ -389,18 +388,16 @@ dependencies. The contracts are what reject a new import that breaks a rule:
     endpoint's `snapshots/` and read a symlink. Each caller wraps them with its
     own error policy.
 
-- **Core packages are ordered.** From the top:
+- **Core packages are ordered.** What runs a backup sits above what checks it,
+  then the disks and the engines, then the transport, with `config/` at the
+  base. The order itself is the `layers` list of the "Core packages are layered"
+  contract in [pyproject.toml](../pyproject.toml).
 
-  ```text
-  chaos | demo → backup | sh → sync → preflight | syncsetup → disks | snapshotengine | syncengine → mountengine → credentials | ordering → remote → policy | fsprotocol | runlock | hostengine → config
-  ```
-
-  A package imports only the packages below it, and siblings (`|`) do not import
-  each other, so no import cycle can form between core packages. The ordering
-  covers each package's core, its `output` code and its testkit; `cli/`
-  subpackages sit above all of it (they are constrained by the rules above
-  instead). A new core package needs a place in this order, in the `layers`
-  contract.
+  A package imports only the packages below it, and siblings (`|` in the
+  contract) do not import each other, so no import cycle can form between core
+  packages. The ordering covers each package's core, its `output` code and its
+  testkit; `cli/` subpackages sit above all of it (they are constrained by the
+  rules above instead). A new core package needs a place in this order.
 
 - **A package is either an interface or a toolkit.**
   - **Interface packages** (`config/`, `disks/`, `preflight/`) are imported
@@ -423,10 +420,9 @@ dependencies. The contracts are what reject a new import that breaks a rule:
   `nbkp demo`, which imports them at runtime.
   - **They sit in their package's layer and import neither Rich nor Typer.** A
     Docker failure is a `DockerError` the demo CLI renders.
-  - **Only `demo/` and other testkits import them** (the "Only the demo and
-    other testkits import a testkit" contract). Some need an optional extra,
-    such as `docker`, so an import from runtime code would fail on a plain
-    install.
+  - **No runtime code imports them.** Some need an optional extra, such as
+    `docker`, so the import would fail on a plain install. The "Only the demo
+    and other testkits import a testkit" contract lists what may.
 
 ### Package Map
 
