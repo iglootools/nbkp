@@ -575,10 +575,11 @@ Domain cores:
   `github/` aside: what they share sits beside them. That is running a command,
   streaming its output, stopping it and handing it secrets (`process.py`), which
   its output is cleared of (`masking.py`), doing so on a volume's host
-  (`host.py`), asking a question there with a time limit (`bounded.py`), and
-  where an engine reads a source that has snapshots (`paths.py`). `engines.py`
-  sits above them and answers what preflight asks of any sync: the programs it
-  needs, and whether its service answers (`service.py`).
+  (`host.py`), reading a configuration file to send there (`configfile.py`),
+  asking a question there with a time limit (`bounded.py`), and where an engine
+  reads a source that has snapshots (`paths.py`). `engines.py` sits above them
+  and answers what preflight asks of any sync: the programs it needs, and
+  whether its service answers (`service.py`).
   - `rsync/` builds the rsync command and runs it (`command.py`), and checks
     that a host's rsync is recent enough (`health.py`).
   - `command/` builds and runs the command of a command sync (`command.py`), and

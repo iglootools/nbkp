@@ -393,6 +393,58 @@ nbkp takes rclone's configuration as it is. Then its secrets may be in clear tex
 hand: set `config-file`. `~` is the home directory of the user that the sync runs as, on
 the host that runs it. It is used even when `RCLONE_CONFIG` names another one.
 
+##### Which rclone configurations can be sent
+
+A sync of a remote volume runs rclone on that host. `send-config-file: true` has nbkp
+send `config-file` there, instead of you setting it up on that host and copying it again
+after each change:
+
+```yaml
+services:
+  my-bucket:
+    type: rclone
+    remote: b2
+    config-file: ~/.config/nbkp/rclone-nas.conf
+    send-config-file: true
+    credential-id: rclone-nas-config
+```
+
+The host gets a copy for each rclone command, which is deleted when the command ends,
+also when the run is interrupted. If the host crashes meanwhile, a copy can stay behind
+in its directory for temporary files, still encrypted. A sync of a local volume uses the
+file where it is.
+
+nbkp refuses to send:
+
+| What | Why |
+|---|---|
+| A file that is not encrypted | Its secrets would be on that host in clear |
+| A file with a remote that renews its sign-in | See below |
+| Any file, for a sync without `allow-remote: true` | Its password goes along |
+
+**Remotes that renew their sign-in cannot be sent.** rclone saves the new sign-in in its
+configuration, so here it would be lost with the copy. Some providers accept the old one
+only once, and the remote would stop working. This concerns:
+
+- every remote with a `token`: Google Drive, OneDrive, Dropbox, Box, pCloud and the
+  others where `rclone config` opens a browser
+- Proton Drive, iCloud Drive, Internxt and PikPak
+
+Remotes that use a key or a password can be sent, such as B2, S3, SFTP, WebDAV and MEGA,
+or Google Drive with a service account. For the others, set up rclone on the host, and
+leave `send-config-file` out. One such remote is enough to refuse the file, even if the
+sync uses another one.
+
+**The host can open every remote of the file**, since it gets the whole file and its
+password. Give each host a file of its own, with only the remotes its syncs use.
+Addresses in it are those the host sees: `localhost` is that host.
+
+Only rclone services can send a file. For a database, `~/.pgpass` and `~/.my.cnf` hold
+passwords in clear: use `credential-id`. For git, set up keys and credential helpers on
+the host.
+
+##### What an rclone remote needs
+
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may
 have been renamed or moved, and an export would then fill a new one. Create the folder
@@ -445,7 +497,9 @@ syncs:
 - **An import cannot go into an endpoint with hard-link snapshots**: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone
-  configuration. The password reaches a remote host only with `allow-remote: true`.
+  configuration, or [a copy of the one
+  here](#which-rclone-configurations-can-be-sent). The password reaches a remote host
+  only with `allow-remote: true`.
 - **When the service does not answer, the sync is skipped**, like one whose drive is
   absent. When rclone cannot open its configuration, or the service refuses, that is an
   error.

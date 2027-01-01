@@ -23,7 +23,9 @@ from nbkp.config import (
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
+    RemoteVolume,
     SnapshotsConfig,
+    SshEndpoint,
     SyncEndpoint,
     Volume,
 )
@@ -40,7 +42,7 @@ from nbkp.syncengine.process import (
 from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
-from tests.rclone_config import PASSWORD, write_config
+from tests.rclone_config import PASSWORD, encrypt, write_config
 
 _EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
 _IMPORT = RcloneSyncConfig(
@@ -776,3 +778,111 @@ def test_a_gateway_on_another_host_is_asked_to_create_a_folder(
         ServiceState.READY if mega_is_there else ServiceState.NO_ANSWER
     )
     assert created == (set() if mega_is_there else left_behind)
+
+
+def _check_sent(
+    tmp_path: Path,
+    content: str | None,
+    password: str = PASSWORD,
+) -> ServiceAnswer:
+    """Check a service whose configuration is sent, with this machine as the host."""
+    here, host = tmp_path / "here", tmp_path / "host"
+    here.mkdir()
+    host.mkdir()
+    if content is not None:
+        path = here / "rclone.conf"
+        path.write_text(content)
+        encrypt(path)
+    sync = _EXPORT.model_copy(update={"allow_remote": True})
+    config = Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.invalid")},
+        volumes={"v": RemoteVolume(slug="v", ssh_endpoint="nas", path="/v")},
+        services={
+            "cloud": RcloneService(
+                slug="cloud",
+                type="rclone",
+                remote="cloud",
+                credential_id="p",
+                config_file=str(here / "rclone.conf"),
+                send_config_file=True,
+            ),
+        },
+        sync_endpoints={"data": SyncEndpoint(slug="data", volume="v")},
+        syncs={"s": sync},
+    )
+
+    def run(
+        cmd: list[str],
+        volume: Volume,
+        resolved_endpoints: ResolvedEndpoints,
+        *,
+        stdin: str | None = None,
+        idempotent: bool = False,
+    ) -> subprocess.CompletedProcess[str]:
+        assert str(here) not in " ".join(cmd)
+        return run_on_volume(
+            ["env", f"TMPDIR={host}", *cmd],
+            LocalVolume(slug=volume.slug, path="/v"),
+            resolved_endpoints,
+            stdin=stdin,
+            idempotent=idempotent,
+        )
+
+    answer = check_service(
+        sync,
+        config,
+        {},
+        credential_fn=lambda _: SecretStr(password),
+        run=run,
+    )
+    assert list(host.iterdir()) == []
+    return answer
+
+
+def _remote(name: str, **settings: str) -> str:
+    return f"[{name}]\n" + "".join(f"{k} = {v}\n" for k, v in settings.items())
+
+
+def test_a_configuration_that_is_sent_is_used(tmp_path: Path) -> None:
+    (tmp_path / "cloud").mkdir()
+    content = _remote("cloud", type="alias", remote=str(tmp_path / "cloud"))
+    # A sign-in that is not there yet cannot be renewed.
+    content += _remote("other", type="drive", token="")
+    assert _check_sent(tmp_path, content) == ServiceAnswer()
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"type": "drive", "token": '{"access_token":"a","refresh_token":"b"}'},
+        {"type": "protondrive", "username": "me"},
+        {"type": "iclouddrive", "apple_id": "me"},
+        {"type": "internxt", "email": "me"},
+        {"type": "pikpak", "user": "me"},
+    ],
+)
+def test_a_configuration_that_renews_a_sign_in_is_not_sent(
+    tmp_path: Path,
+    settings: dict[str, str],
+) -> None:
+    """Even for another remote than the one the sync uses, which may lead to it."""
+    (tmp_path / "cloud").mkdir()
+    content = _remote("cloud", type="alias", remote=str(tmp_path / "cloud"))
+    answer = _check_sent(tmp_path, content + _remote("my drive", **settings))
+    assert answer == ServiceAnswer(
+        ServiceState.FILE_REFUSED,
+        "my drive",
+        RefusalKind.FILE_RENEWS_SIGN_IN,
+    )
+
+
+def test_a_wrong_password_for_a_sent_configuration_is_refused(tmp_path: Path) -> None:
+    answer = _check_sent(tmp_path, _remote("cloud", type="memory"), password="wrong")
+    assert answer.state is ServiceState.REFUSED
+    assert "password" in answer.detail
+
+
+def test_a_configuration_to_send_that_is_missing_is_refused(tmp_path: Path) -> None:
+    answer = _check_sent(tmp_path, None)
+    assert answer.state is ServiceState.FILE_REFUSED
+    assert answer.refusal is RefusalKind.FILE_MISSING

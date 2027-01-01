@@ -57,6 +57,9 @@ class SyncErrorKind(enum.StrEnum):
     SERVICE_REFUSED = enum.auto()
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
+    CONFIG_FILE_REFUSED = enum.auto()
+    """nbkp does not send the configuration file this sync's tool needs to the host: it
+    is missing, or not safe to send. The other syncs can still run."""
     ENGINE_EXTRA_MISSING = enum.auto()
     """nbkp was installed without the optional package this sync's engine needs. The
     other syncs can still run."""
@@ -76,6 +79,7 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
         SyncErrorKind.CREDENTIAL_UNAVAILABLE,
         SyncErrorKind.SERVICE_REFUSED,
+        SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
     },
 )
@@ -97,6 +101,7 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.READY: (),
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
     ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
+    ServiceState.FILE_REFUSED: (SyncErrorKind.CONFIG_FILE_REFUSED,),
     ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
 }
 
@@ -148,7 +153,8 @@ class SyncStatus(BaseModel):
     missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
-    """What the service it talks to said when it refused."""
+    """What the service it talks to said when it refused, or what is wrong with the
+    configuration file that is not sent: its path, or remotes in it."""
     refusal_kind: RefusalKind = RefusalKind.OTHER
     """Why it refused, when nbkp can tell."""
 

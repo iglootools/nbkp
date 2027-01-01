@@ -135,6 +135,7 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.ENGINE_TOOL_UNAVAILABLE: "a program it runs is missing or too old",
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
     SyncErrorKind.SERVICE_REFUSED: "the service it talks to refuses access",
+    SyncErrorKind.CONFIG_FILE_REFUSED: "its configuration file cannot be sent",
     SyncErrorKind.ENGINE_EXTRA_MISSING: "nbkp lacks a package this sync needs",
     SyncErrorKind.SERVICE_UNAVAILABLE: "the service it talks to does not answer",
     SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM: (

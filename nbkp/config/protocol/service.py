@@ -4,10 +4,11 @@ from dataclasses import dataclass
 from typing import Annotated, Literal, override
 from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.credentials import CredentialId
+from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug
 
 
@@ -93,12 +94,21 @@ class RcloneService(BaseService):
     )
     config_file: str | None = Field(
         default=None,
-        # Read on the host of the sync, whose home directory `~` is.
+        # Read on the host of the sync, whose home directory `~` is, unless it is sent.
         pattern=r"^~?/.*[^/]$",
         description=(
             "Path of the rclone configuration that has the remote, on the host that"
             " runs the sync, such as `~/.config/nbkp/rclone.conf`. Without it, the one"
             " that rclone uses by itself"
+        ),
+    )
+    send_config_file: bool = Field(
+        default=False,
+        description=(
+            "Whether `config-file` is on the machine that runs nbkp, which then sends"
+            " a remote host a copy for each use, deleted afterwards. The file must be"
+            " encrypted, so this takes a `credential-id`, and no remote in it may"
+            " [renew its sign-in](#which-rclone-configurations-can-be-sent)"
         ),
     )
     credential_id: CredentialId | None = Field(
@@ -110,6 +120,25 @@ class RcloneService(BaseService):
             " configuration by itself"
         ),
     )
+
+    @model_validator(mode="after")
+    def validate_sent_file(self) -> RcloneService:
+        """Check that a configuration to send is named, and has a password."""
+        missing = [
+            field
+            for field, value in (
+                ("config-file", self.config_file),
+                ("credential-id", self.credential_id),
+            )
+            if value is None
+        ]
+        if self.send_config_file and missing:
+            raise config_error(
+                ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE,
+                service=self.slug,
+                missing=missing,
+            )
+        return self
 
 
 class DatabaseService(BaseService):

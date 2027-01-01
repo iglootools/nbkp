@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from nbkp.config import (
     Config,
     GithubService,
+    RcloneService,
     RsyncSyncConfig,
     SshEndpoint,
     SshEndpointSlug,
@@ -91,7 +92,7 @@ class Scenario:
     syncs: tuple[SyncConfig, ...] = ()
     sync_endpoints: tuple[SyncEndpoint, ...] = ()
     volumes: tuple[Volume, ...] = ()
-    services: tuple[GithubService, ...] = ()
+    services: tuple[GithubService | RcloneService, ...] = ()
     ssh_endpoints: tuple[SshEndpoint, ...] = ()
 
 

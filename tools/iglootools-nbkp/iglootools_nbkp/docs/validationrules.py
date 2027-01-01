@@ -163,6 +163,9 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
     "rclone syncs": {
         Kind.RCLONE_DIRECTION: "The sync has a `source` or a `destination`, not both",
         Kind.RCLONE_SUBDIR_WITHOUT_SOURCE: "`source-subdir` comes with a `source`",
+        Kind.RCLONE_SEND_INCOMPLETE: (
+            "`send-config-file` comes with a `config-file` and a `credential-id`"
+        ),
         Kind.RCLONE_SHARED_PATH: "No two exports have folders that overlap",
         Kind.INVALID_RCLONE_PATH: (
             "A path has no `.` or `..` segment, and no character that cannot be shown"

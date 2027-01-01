@@ -965,6 +965,21 @@ To keep nbkp's remotes apart from yours, give them a file of their own: add
 `--config ~/.config/nbkp/rclone.conf` to these `rclone` commands, and
 `config-file: ~/.config/nbkp/rclone.conf` to the service.
 
+**When the endpoint is on a remote host**, nbkp can send the file there for each
+run, instead of you setting it up on that host:
+
+1. Do the steps above on the machine that runs nbkp, in a file that has only the
+   remotes this host needs: `--config ~/.config/nbkp/rclone-nas.conf`.
+2. Add `config-file: ~/.config/nbkp/rclone-nas.conf` and
+   `send-config-file: true` to the service, and `allow-remote: true` to the
+   sync.
+3. Run `nbkp preflight check`, which tries the remote from that host.
+
+This does not work with a provider where `rclone config` opens a browser to sign
+in, such as Google Drive or Dropbox
+([which ones, and why](config-reference.md#which-rclone-configurations-can-be-sent)).
+Set those up on the host itself.
+
 The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 ([why](config-reference.md#servicesslug--rclone)).
@@ -1059,7 +1074,8 @@ What each kind of service sets:
   `--shell bash`, `zsh` or `fish`.
 - **A service that only a remote host uses is refused**, unless it is GitHub:
   the rclone configuration is on that host, and the address of a database may
-  mean another server here. Run the tool there, over SSH.
+  mean another server here. Run the tool there, over SSH. An rclone service with
+  `send-config-file` works here, as its configuration is on this machine.
 
 ## VeraCrypt volumes
 

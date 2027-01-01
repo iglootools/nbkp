@@ -32,6 +32,7 @@ from nbkp.sync.results import (
     SyncWarningKind,
 )
 from nbkp.syncengine.command.command import run_command
+from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.database.engine import dump, inconsistent_dumps
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
@@ -170,7 +171,7 @@ def _step_keeping_sentinels(
         lost = _lost_sentinel(sync, ctx) if proc.returncode == 0 else None
     except CredentialError as e:
         return _credential_failure(sync, e)
-    except (VolumeReadError, *ssh_connection_errors()) as e:
+    except (ConfigFileError, VolumeReadError, *ssh_connection_errors()) as e:
         return SyncResult.failed(
             sync.slug,
             failure=failure,

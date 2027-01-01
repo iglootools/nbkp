@@ -7,6 +7,8 @@ from nbkp.config import (
     GithubSyncConfig,
     GitSyncConfig,
     LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -45,6 +47,7 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     localhost_status,
     nas_status,
 )
+from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
 # btrfs-not-detected and tools-missing keep the destination volume's errors empty
@@ -501,6 +504,61 @@ def _service_refused_statuses(
             ),
         ),
     )
+
+
+def _config_file_refused_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.CONFIG_FILE_REFUSED (Layer 4): the other syncs still run.
+    usb23 = volume_status(
+        config,
+        VolumeSlug("usb-23"),
+        localhost_status(),
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(usb23,),
+        syncs=(
+            SyncStatus(
+                slug="config-file-refused",
+                config=config.syncs[SyncSlug("config-file-refused")],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    SyncEndpointSlug("dst-config-file-refused"),
+                    usb23,
+                ),
+                errors=[SyncErrorKind.CONFIG_FILE_REFUSED],
+                service_refusal="my-drive",
+                refusal_kind=RefusalKind.FILE_RENEWS_SIGN_IN,
+            ),
+        ),
+    )
+
+
+CONFIG_FILE_REFUSED = Scenario(
+    statuses=_config_file_refused_statuses,
+    volumes=(LocalVolume(slug="usb-23", path="/mnt/usb-23"),),
+    services=(
+        RcloneService(
+            slug="my-drive",
+            type="rclone",
+            remote="my-drive",
+            config_file="~/.config/nbkp/rclone.conf",
+            send_config_file=True,
+            credential_id="rclone-config",
+        ),
+    ),
+    sync_endpoints=(SyncEndpoint(slug="dst-config-file-refused", volume="usb-23"),),
+    syncs=(
+        RcloneSyncConfig(
+            slug="config-file-refused",
+            service="my-drive",
+            destination="dst-config-file-refused",
+            path="",
+        ),
+    ),
+)
 
 
 _GITHUB = GithubService(slug="github", type="github", credential_id="github-token")
