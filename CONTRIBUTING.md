@@ -47,6 +47,8 @@ describes.
   decisions behind it, and the external commands nbkp invokes
 - [docs/architecture-decision-record.md](docs/architecture-decision-record.md) —
   find out what was decided, and why, before arguing it again
+- [docs/related-projects.md](docs/related-projects.md) — understand which tools
+  nbkp integrates, which it does not, and why, before adding support for one
 
 ## Reference
 

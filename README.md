@@ -40,8 +40,6 @@ snapshots, and passwords kept in your keyring.
 - [Contribute](#contribute)
 - [Resources](#resources)
 - [Related Projects](#related-projects)
-  - [Dependencies](#dependencies)
-  - [Similar Tools](#similar-tools)
   - [Community](#community)
 - [License](#license)
 <!-- tocstop -->
@@ -177,8 +175,7 @@ If you need server-to-server replication:
 - **Compile a standalone script** with `nbkp sh` and deploy it to the server —
   no Python or nbkp installation required on the target server.
 - **Use tools designed for multi-server topologies**: check the
-  [Similar Tools](#similar-tools) section for options that support enterpris-y /
-  multi-host setups.
+  [tools that back up many machines](https://github.com/iglootools/nbkp/blob/main/docs/related-projects.md#backing-up-many-machines).
 
 ## Known Limitations
 
@@ -195,8 +192,9 @@ If you need server-to-server replication:
   a Mac, gocryptfs does not work with FUSE-T. It needs macFUSE, which nbkp
   avoids: it is a kernel extension, and allowing one lowers the security of the
   Mac. Encrypted disk images do the same there.
-- Snapshots are for volumes only -- a copy in cloud storage is the latest one,
-  unless the provider keeps versions itself.
+- Snapshots are for volumes only -- an rclone copy in cloud storage is the
+  latest one, unless the provider keeps versions itself. A restic repository has
+  its own snapshots.
 - Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
   their sources.
 - GitHub, GitLab and Forgejo backups hold the repositories and their LFS files,
@@ -272,167 +270,14 @@ for development setup, guidelines, and the documentation of the code.
 
 ## Related Projects
 
-### Dependencies
+nbkp runs rsync, git, rclone, restic and other tools, and leaves the copying to
+them. Other projects solve the same problem in another way, such as rsnapshot,
+Back In Time, BorgBackup and btrbk, or do part of nbkp's job for a single tool,
+such as resticprofile, autorestic and Backrest for restic.
 
-- [rsync](https://rsync.samba.org/) — to copy files between volumes
-- [git](https://git-scm.com/) — to mirror repositories
-- [PyGithub](https://github.com/PyGithub/PyGithub) — to list the repositories of
-  a GitHub account
-- [rclone](https://rclone.org/) — to copy from and to cloud storage
-- [restic](https://restic.net/) — to back up to encrypted repositories
-- [btrfs](https://btrfs.wiki.kernel.org/index.php/Main_Page) — for
-  space-efficient point-in-time copies via copy-on-write
-- [cryptsetup](https://gitlab.com/cryptsetup/cryptsetup) — to create LUKS
-  volumes for full-volume encryption
-- [VeraCrypt](https://veracrypt.io) — to create VeraCrypt volumes, and to open
-  them on macOS
-- [gocryptfs](https://nuetzlich.net/gocryptfs/) — to create encrypted folders on
-  Linux hosts, and to open them
-- [fscrypt](https://github.com/google/fscrypt) — to create folders on Linux
-  hosts that their filesystem encrypts, and to unlock them
-- [udisks2](https://www.freedesktop.org/wiki/Software/udisks/) — to unlock,
-  mount, unmount and lock drives and disk images on Linux hosts, with LUKS,
-  VeraCrypt or no encryption
-- `diskutil`, part of macOS — to do the same there for APFS volumes and disk
-  images
-- [typer](https://typer.tiangolo.com/) — for building the CLI interface
-- [pydantic](https://pydantic.dev/) — for data modeling and validation
-
-### Similar Tools
-
-There are a number of open source backup tools that use rsync, btrfs, or similar
-principles. This section describes how `nbkp` compares to some of the popular
-ones.
-
-One difference applies to every tool below that encrypts its backups. They
-encrypt on the client, so the storage never sees cleartext. nbkp keeps plain
-directories and relies on disk encryption, so the host holding the drive must be
-trusted (see
-[Encryption](https://github.com/iglootools/nbkp/blob/main/docs/domain.md#encryption)).
-
-If you believe that the representation is inaccurate or if there are other tools
-that should be included in this list, please submit an issue or PR to update
-this section.
-
-#### Rsync-related
-
-- **[rsnapshot](https://github.com/rsnapshot/rsnapshot)** — periodic snapshots
-  via rsync + hard links (hourly/daily/weekly/monthly). Designed for server/cron
-  use with no awareness of removable or intermittent targets. Files stored as
-  plain directories.
-- **[Back In Time](https://github.com/bit-team/backintime)** — GUI/CLI tool
-  using rsync + hard links with scheduling and encfs encryption. Provides a Qt
-  interface; uses hard links instead of btrfs snapshots; no sentinel-file
-  mechanism for removable drives.
-- **[rsync-time-backup](https://github.com/laurent22/rsync-time-backup)** — Time
-  Machine-style shell script using rsync `--link-dest`. Single script, no config
-  file; uses hard links instead of btrfs snapshots; no volume detection.
-- **[rdiff-backup](https://rdiff-backup.net/)** — keeps the latest backup as a
-  plain mirror, stores reverse diffs for older versions. Older versions require
-  the tool to reconstruct; no removable-drive awareness.
-- **[Dirvish](https://web.archive.org/web/20260808042653/https://dirvish.org/)**
-  — rotating network backup system using rsync + hard links. Oriented toward
-  server-pull workflows; no removable-drive detection or btrfs support.
-- **[VaultSync](https://github.com/ATAC-Helicopter/VaultSync)** — cross-platform
-  desktop and CLI backup tool using rsync (macOS/Linux) and robocopy (Windows).
-  Provides a GUI, scheduled backups, snapshot history, encryption, and retention
-  policies. Stores backups as plain directories; no btrfs integration or
-  sentinel-file mechanism.
-- **[BmuS](https://github.com/back-me-up-scotty/bmus)** — bash-based backup tool
-  using rsync + hard-link snapshots with GFS retention, gocryptfs/GPG
-  encryption, MySQL/MariaDB dumps, and rclone cloud uploads. Stores backups as
-  plain directories; generates an HTML dashboard; no btrfs integration or
-  sentinel-file mechanism.
-- **[Duplicity](https://duplicity.us/)** — GPG-encrypted tar volumes with
-  librsync incremental transfers. Not browsable as plain directories;
-  full+incremental chain model; no btrfs integration.
-
-#### Deduplicating
-
-- **[BorgBackup](https://www.borgbackup.org/)** — chunk-level deduplication with
-  compression and authenticated encryption. Proprietary repository format (not
-  plain directories); requires `borg` on the remote side; no removable-drive
-  detection.
-- **[borgmatic](https://torsion.org/borgmatic/)** — configuration-driven wrapper
-  around BorgBackup that adds YAML config, scheduling, database dumps
-  (PostgreSQL, MySQL, SQLite, etc.), monitoring integrations, and credential
-  management. Same proprietary Borg format underneath; no rsync or
-  removable-drive support.
-- **[Restic](https://restic.net/)** — content-addressable backups with
-  encryption by default, supporting many backends (local, S3, SFTP, B2). A
-  format of its own; restoring requires the restic tool; no volume detection.
-  nbkp runs it for its restic syncs.
-- **[Backrest](https://github.com/garethgeorge/backrest)** — web-based backup
-  orchestrator built on restic, distributed as a single Go binary. Provides a
-  web UI for cron-scheduled backups, snapshot browsing, and file restoration
-  across all restic backends (local, SFTP, S3, B2, rclone). Proprietary restic
-  format; no rsync, btrfs, or removable-drive support.
-- **[Kopia](https://kopia.io/)** — content-addressable storage with encryption,
-  compression, and both CLI/GUI. Proprietary format; includes an optional
-  scheduling server; no removable-drive or btrfs support.
-- **[Vykar](https://vykar.borgbase.com/)** — fast, encrypted, deduplicated
-  backup tool written in Rust with content-defined chunking. Supports local, S3,
-  SFTP, and a dedicated REST server; includes a desktop GUI and built-in WebDAV
-  for browsing snapshots. Proprietary repository format; no rsync, btrfs, or
-  removable-drive support.
-
-#### Btrfs, ZFS / snapshot-focused
-
-- **[btrbk](https://github.com/digint/btrbk)** — btrfs-native snapshot
-  management with send/receive for remote transfers. Keeps hourly to yearly
-  snapshots, as `retention-rules` does in nbkp. Btrfs-only (no rsync); no
-  non-btrfs filesystem support.
-- **[Sanoid and Syncoid](https://github.com/jimsalterjrs/sanoid)** — the same
-  for ZFS: Sanoid takes, prunes and monitors snapshots by policy, from hourly to
-  yearly, and Syncoid replicates them with send/receive. ZFS-only (no rsync):
-  both ends need a ZFS pool.
-- **[Snapper](http://snapper.io/)** — automated btrfs snapshot creation with
-  timeline-based retention and rollback. Local snapshot management only; no
-  rsync or remote transfer; no external backup targets.
-- **[Timeshift](https://github.com/linuxmint/timeshift)** — system restore via
-  rsync + hard links or btrfs snapshots. Targets root filesystem for
-  system-level rollback; excludes user data by default; no remote backup.
-
-#### Continuous / real-time
-
-- **[Syncthing](https://syncthing.net/)** — continuous peer-to-peer file
-  synchronization across devices. Decentralized (no central server); syncs
-  bidirectionally in real time; no snapshots or point-in-time recovery; designed
-  for keeping folders in sync rather than creating backups.
-- **[Lsyncd](https://lsyncd.github.io/lsyncd/)** — monitors directories via
-  inotify and triggers rsync (or other tools) on changes. Daemon-based,
-  continuous replication; designed for server-to-server mirroring; no snapshot
-  management or removable-drive awareness.
-
-#### Cloud / multi-backend
-
-- **[Rclone](https://rclone.org/)** — syncs files to and between 70+ cloud and
-  remote backends (S3, SFTP, Google Drive, etc.). Can transfer server-to-server
-  directly; not rsync-based; no btrfs integration or volume detection. nbkp runs
-  it for its rclone syncs.
-
-#### Bidirectional sync
-
-- **[Unison](https://github.com/bcpierce00/unison)** — bidirectional file
-  synchronization between two hosts. Detects conflicts; requires Unison on both
-  sides with matching versions; no snapshots or removable-drive awareness.
-
-#### Enterprise / multi-host
-
-- **[Bacula](https://www.bacula.org/) / [Bareos](https://www.bareos.com/)** —
-  enterprise client-server backup with a director, storage daemons, and file
-  daemons across multiple hosts. Full multi-server topology; proprietary catalog
-  and storage format; significant setup complexity.
-- **[Amanda](https://www.amanda.org/)** — network backup orchestrating multiple
-  clients from a central server. Designed for tape and disk pools; uses native
-  dump/tar; heavier infrastructure than nbkp targets.
-- **[UrBackup](https://www.urbackup.org/)** — client-server backup system with a
-  web UI for managing image and file backups across multiple machines. Requires
-  a dedicated server process; proprietary transfer protocol; no rsync or btrfs
-  integration.
-- **[Velero](https://velero.io/)** — backup and disaster recovery for Kubernetes
-  clusters, snapshotting persistent volumes and cluster resources.
-  Kubernetes-specific; not applicable to general-purpose file backups.
+[Related Projects](https://github.com/iglootools/nbkp/blob/main/docs/related-projects.md)
+describes each of them: the ones nbkp integrates, the ones it does not, and why.
+It also says when one of them would suit you better.
 
 ### Community
 
