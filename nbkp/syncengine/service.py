@@ -23,6 +23,8 @@ class ServiceState(StrEnum):
     """It answered, and said no. Waiting will not change that."""
     EXTRA_MISSING = auto()
     """nbkp lacks the optional package it talks to the service with."""
+    FOLDER_NOT_MARKED = auto()
+    """It answered, but the sentinel of the folder does not name this sync."""
     FILE_REFUSED = auto()
     """Nobody was asked: the sync cannot use a configuration file it needs."""
 
@@ -36,6 +38,12 @@ class RefusalKind(StrEnum):
     """rclone's configuration has no remote of that name."""
     REMOTE_FOLDER_MISSING = auto()
     """The folder that the remote itself stands for does not exist, or no longer."""
+    SENTINEL_MISSING = auto()
+    """The folder has no sentinel, or does not exist."""
+    SENTINEL_OF_ANOTHER_SYNC = auto()
+    """The sentinel names another sync, which is the detail of the answer."""
+    SENTINEL_UNREADABLE = auto()
+    """nbkp does not understand what the sentinel says."""
     GATEWAY_CUT_OFF = auto()
     """The gateway answers, and the storage behind it does not answer the gateway."""
     FILE_MISSING = auto()

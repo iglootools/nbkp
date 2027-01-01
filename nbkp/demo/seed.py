@@ -29,7 +29,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.config.testkit import write_config
-from nbkp.credentials import CredentialFn
+from nbkp.credentials import CredentialFn, no_credential_fn
 from nbkp.demo.graph import (
     DriveUuids,
     GraphPart,
@@ -73,6 +73,12 @@ from nbkp.sync.testkit.seed import (
     build_local_chain_config,
     create_seed_sentinels,
     seed_volume,
+)
+from nbkp.syncsetup.folders import (
+    Adoption,
+    FolderInitKind,
+    init_folders,
+    syncs_to_mark,
 )
 
 # The 'docker' extra is optional; seed_demo(docker=True) reports it through
@@ -714,6 +720,24 @@ def docker_demo_config(
     )
 
 
+def mark_cloud_folders(config: Config, resolved: ResolvedEndpoints) -> None:
+    """Mark the folders that the syncs of *config* write to on a cloud service."""
+    folders = init_folders(
+        config,
+        resolved,
+        syncs_to_mark(config, config.volumes),
+        apply=True,
+        adoption=Adoption(),
+        credential_fn=no_credential_fn,
+    )
+    left = next((f for f in folders if f.kind is not FolderInitKind.MARKED), None)
+    if left is not None:
+        raise SeedError(
+            SeedErrorKind.STORAGE_SETUP_FAILED,
+            f"{left.folder} is not marked: {left.detail or kebab(left.kind)}",
+        )
+
+
 @contextmanager
 def volumes_mounted(
     config: Config,
@@ -822,3 +846,4 @@ def _seed_data(
             config.volumes[VolumeSlug("src-local-bare")],
             big_file_size_bytes=big_file_size * 1024 * 1024,
         )
+        mark_cloud_folders(config, resolve_all_endpoints(config))

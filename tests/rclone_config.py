@@ -3,6 +3,9 @@
 import subprocess
 from pathlib import Path
 
+from nbkp.config import SyncSlug
+from nbkp.syncengine.rclone.sentinel import render_sentinel
+
 PASSWORD = "s3cret"
 
 
@@ -26,3 +29,14 @@ def encrypt(path: Path) -> None:
         check=True,
         capture_output=True,
     )
+
+
+def sentinel_of(sync: str) -> str:
+    """Return the content of the sentinel that gives a folder to *sync*."""
+    return "".join(f"{line}\n" for line in render_sentinel(SyncSlug(sync)))
+
+
+def mark(folder: Path, sync: str = "s") -> None:
+    """Give *folder*, created if missing, to *sync*."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / ".nbkp-dst").write_text(sentinel_of(sync), encoding="utf-8")

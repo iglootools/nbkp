@@ -172,8 +172,12 @@ nbkp preflight check
 ```
 
 `--allow-system-disk laptop` confirms that the documents really are on the
-computer's own disk. The check signs in to GitHub, the database and the cloud,
-so a wrong password shows now.
+computer's own disk. The folder in the bucket is marked too. If it has files
+already, nbkp first wants to know that it is the right one
+([what it asks](../usage.md#mark-the-folders-on-cloud-storage)).
+
+The check signs in to GitHub, the database and the cloud, so a wrong password
+shows now.
 
 ### 8. Preview, then run
 

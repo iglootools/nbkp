@@ -236,10 +236,16 @@ nbkp syncs init --allow-system-disk laptop --apply
 laptop (/Users/robin)
   ✓ created .nbkp-vol (marks the volume)
   ✓ created Documents/.nbkp-src (marks a source)
+Cloud folders
+✓ documents-to-kdrive: marked documents-encrypted:
 ```
 
 `--allow-system-disk` confirms that the files really are on the computer's own
 disk, and not on a drive that you forgot to plug in.
+
+The marker on kDrive says which sync the folder belongs to. nbkp also stops when
+it cannot find it, as with a wrong password: rclone would then take the folder
+for an empty one, and upload everything once more.
 
 ### 8. Preview, then run
 
@@ -273,6 +279,7 @@ nbkp services exec kdrive-documents -- rclone lsf -R my-drive:documents
 ```
 
 ```text
+.nbkp-dst
 letter.txt
 taxes/
 taxes/2026.txt
@@ -280,6 +287,7 @@ taxes/2026.txt
 
 ```text
 8k4elvf415cukvd3bcsbcu3r08/
+jkm6jc7cnn16rk9q8nigsuu88k
 uknnii13lp17vqo2nqiqtsif1k
 8k4elvf415cukvd3bcsbcu3r08/2er51cgi21ttgmd5skhbslbu20
 ```
@@ -317,8 +325,9 @@ nbkp services exec kdrive-documents -- rclone copy documents-encrypted: ~/restor
 diff -r ~/Documents ~/restored
 ```
 
-`diff` names only the files that nbkp leaves out, such as `.nbkp-src` and
-`.DS_Store`. Delete `~/restored` afterwards: it is not encrypted.
+`diff` names only the files that nbkp makes or leaves out, such as `.nbkp-src`,
+`.nbkp-dst` and `.DS_Store`. Delete `~/restored` afterwards: it is not
+encrypted.
 
 **On a new computer**, do steps 1 and 3 to 7 again, with the same password and
 the same salt in step 5. The password of step 3 can be a new one. Then restore

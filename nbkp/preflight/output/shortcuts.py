@@ -20,6 +20,7 @@ from nbkp.preflight.status.endpoint import (
 from nbkp.preflight.status.ssh import SshEndpointErrorKind, SshEndpointWarningKind
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.preflight.status.volume import VolumeErrorKind
+from nbkp.syncengine.service import RefusalKind
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ _VOLUME_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
         DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP,
         DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
         DestinationEndpointErrorKind.STAGING_NOT_FOUND,
+        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
     },
 )
 
@@ -131,6 +133,11 @@ def _volumes_to_prepare(
     if issue.vol_status is not None:
         yield issue.vol_status.slug
     if issue.sync is None:
+        return
+    if issue.error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED:
+        # A folder that has another sentinel needs more than this.
+        if issue.refusal_kind is RefusalKind.SENTINEL_MISSING:
+            yield from (e.volume for e in ctx.config.endpoints_of(issue.sync))
         return
     endpoint = (
         ctx.config.source_endpoint(issue.sync)

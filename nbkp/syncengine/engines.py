@@ -23,7 +23,7 @@ from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror
 from nbkp.syncengine.git.repositories import LFS_PROGRAM, MINIMUM_GIT_VERSION
-from nbkp.syncengine.rclone import engine as rclone
+from nbkp.syncengine.rclone import check as rclone_check, engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.restic import engine as restic
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
@@ -168,7 +168,7 @@ def check_service(
                 run=run,
             )
         case RcloneSyncConfig():
-            return rclone.check_service(
+            return rclone_check.check_service(
                 sync,
                 config,
                 resolved_endpoints,

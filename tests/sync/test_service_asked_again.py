@@ -18,7 +18,7 @@ from nbkp.config import (
 from nbkp.credentials import CredentialError, CredentialErrorKind
 from nbkp.preflight import SyncErrorKind, SyncStatus
 from nbkp.sync import SyncResult
-from nbkp.sync.results import SyncFailureKind, SyncOutcome
+from nbkp.sync.results import SyncFailureKind, SyncOutcome, SyncWarningKind
 from nbkp.sync.testkit.seed import create_seed_sentinels
 from nbkp.syncengine.process import (
     NO_FILES,
@@ -28,10 +28,12 @@ from nbkp.syncengine.process import (
     StopMethod,
 )
 from tests.fakes import FakeCommandRunner, completed
+from tests.rclone_config import sentinel_of
 from tests.sync.runner_helpers import active_src_ep_status, run_syncs
 
-_OFFLINE = completed(1, "dial tcp: lookup cloud.example.com: no such host")
-_EXPIRED = completed(1, "2026/12/24 13:05:40 NOTICE: token expired")
+_READY = completed(stdout=sentinel_of("a"))
+_OFFLINE = completed(1, stderr="dial tcp: lookup cloud.example.com: no such host")
+_EXPIRED = completed(1, stderr="2026/12/24 13:05:40 NOTICE: token expired")
 
 
 def _config(tmp_path: Path, credential_id: str | None = None) -> Config:
@@ -105,7 +107,7 @@ def test_a_connection_lost_between_two_syncs_skips_the_second(
     *,
     dry_run: bool,
 ) -> None:
-    service = FakeCommandRunner().on("sh", returns=[completed(), _OFFLINE])
+    service = FakeCommandRunner().on("sh", returns=[_READY, _OFFLINE])
 
     [first, second], transfers = _run(_config(tmp_path), service, dry_run=dry_run)
 
@@ -119,7 +121,7 @@ def test_a_connection_lost_between_two_syncs_skips_the_second(
 def test_a_service_that_starts_to_refuse_is_an_error_that_says_why(
     tmp_path: Path,
 ) -> None:
-    service = FakeCommandRunner().on("sh", returns=[completed(), _EXPIRED])
+    service = FakeCommandRunner().on("sh", returns=[_READY, _EXPIRED, _EXPIRED])
 
     [_, second], transfers = _run(_config(tmp_path), service)
 
@@ -127,6 +129,35 @@ def test_a_service_that_starts_to_refuse_is_an_error_that_says_why(
     assert second.preflight_errors == (SyncErrorKind.SERVICE_REFUSED,)
     assert second.service_refusal == "token expired"
     assert transfers == 1
+
+
+@pytest.mark.parametrize(
+    ("said", "detail"),
+    [(completed(), ""), (completed(stdout=sentinel_of("b")), "b")],
+)
+def test_a_folder_that_is_not_marked_for_a_sync_is_not_written_to(
+    tmp_path: Path,
+    said: subprocess.CompletedProcess[str],
+    detail: str,
+) -> None:
+    service = FakeCommandRunner().on("sh", returns=said)
+
+    [first, _], _ = _run(_config(tmp_path), service)
+
+    assert first.failure is SyncFailureKind.PREFLIGHT
+    assert first.preflight_errors == (SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,)
+    assert first.service_refusal == detail
+
+
+def test_a_dry_run_warns_about_a_folder_that_is_not_marked(tmp_path: Path) -> None:
+    service = FakeCommandRunner().on("sh", returns=completed(stdout=sentinel_of("a")))
+
+    [marked, other], transfers = _run(_config(tmp_path), service, dry_run=True)
+
+    assert transfers == 2
+    assert marked.warnings == ()
+    assert other.success
+    assert [w.kind for w in other.warnings] == [SyncWarningKind.FOLDER_NOT_MARKED]
 
 
 def test_a_missing_credential_is_left_to_the_sync_to_report(tmp_path: Path) -> None:

@@ -29,7 +29,8 @@ from nbkp.config import (
     SyncEndpoint,
     Volume,
 )
-from nbkp.remote.dispatch import run_on_volume
+from nbkp.credentials import no_credential_fn
+from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.process import (
     NO_FILES,
@@ -39,10 +40,11 @@ from nbkp.syncengine.process import (
     StopMethod,
     run_local_process,
 )
-from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
+from nbkp.syncengine.rclone.check import check_folder, check_service, mark_folder
+from nbkp.syncengine.rclone.engine import describe_transfer, transfer
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
-from tests.rclone_config import PASSWORD, encrypt, write_config
+from tests.rclone_config import PASSWORD, encrypt, mark, sentinel_of, write_config
 
 _EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
 _IMPORT = RcloneSyncConfig(
@@ -249,18 +251,13 @@ def test_an_import_makes_the_destination_match(
     assert _tree(data) == [".nbkp-dst", "a"]
 
 
-@pytest.fixture
-def web_cloud(tmp_path: Path) -> Iterator[Path]:
-    """Serve a folder over WebDAV, as storage that knows no symlink does."""
-    folder = tmp_path / "web"
-    folder.mkdir()
+@contextmanager
+def _serving_folder(protocol: str, folder: Path, *options: str) -> Generator[str]:
+    """Serve *folder* with rclone, and yield the address."""
     with socket.create_server(("127.0.0.1", 0)) as free:
         port = free.getsockname()[1]
-    (tmp_path / "rclone.conf").write_text(
-        f"[cloud]\ntype = webdav\nurl = http://127.0.0.1:{port}\n",
-    )
-    address = ("--addr", f"127.0.0.1:{port}")
-    with subprocess.Popen(["rclone", "serve", "webdav", *address, folder]) as server:
+    command = ("rclone", "serve", protocol, "--addr", f"127.0.0.1:{port}", *options)
+    with subprocess.Popen([*command, folder]) as server:
         for _ in range(100):
             with (
                 suppress(OSError),
@@ -268,8 +265,22 @@ def web_cloud(tmp_path: Path) -> Iterator[Path]:
             ):
                 break
             time.sleep(0.05)
+        try:
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            server.terminate()
+
+
+@pytest.fixture
+def web_cloud(tmp_path: Path) -> Iterator[Path]:
+    """Serve a folder over WebDAV, as storage that knows no symlink does."""
+    folder = tmp_path / "web"
+    folder.mkdir()
+    with _serving_folder("webdav", folder) as url:
+        (tmp_path / "rclone.conf").write_text(
+            f"[cloud]\ntype = webdav\nurl = {url}\n",
+        )
         yield folder
-        server.terminate()
 
 
 def test_a_symlink_comes_back_from_storage_that_has_none(
@@ -365,13 +376,7 @@ def test_system_files_of_a_whole_volume_stay_where_they_are(
         assert (side / "photos" / ".DS_Store").read_text() == side.name
 
 
-def _check(
-    tmp_path: Path,
-    sync: RcloneSyncConfig,
-    password: str | None = PASSWORD,
-    mega: MegaReachability | None = None,
-    **variables: str,
-) -> ServiceAnswer:
+def _run_with_config(tmp_path: Path, **variables: str) -> VolumeCommandRunner:
     def run(
         cmd: list[str],
         volume: Volume,
@@ -389,12 +394,22 @@ def _check(
             idempotent=idempotent,
         )
 
+    return run
+
+
+def _check(
+    tmp_path: Path,
+    sync: RcloneSyncConfig,
+    password: str | None = PASSWORD,
+    mega: MegaReachability | None = None,
+    **variables: str,
+) -> ServiceAnswer:
     return check_service(
         sync,
         _config(tmp_path, sync, password=password is not None),
         {},
         credential_fn=lambda _: SecretStr(password or ""),
-        run=run,
+        run=_run_with_config(tmp_path, **variables),
         mega=mega,
     )
 
@@ -411,7 +426,7 @@ def test_a_configuration_of_its_own_is_used(
     write_config(home / "nbkp's.conf", str(tmp_path / "own"))
     write_config(tmp_path / "rclone.conf", str(tmp_path / "other"))
     used = tmp_path / "own"
-    used.mkdir()
+    mark(used / "bucket" / "a b")
     (data / "a").touch()
     config = _config(tmp_path, _EXPORT, config_file=config_file.format(home=home))
     # A version manager's rclone needs the real home directory to find itself.
@@ -478,12 +493,152 @@ def test_a_configuration_of_its_own_is_used(
     assert (used / "bucket" / "a b" / "a").exists()
 
 
-def test_an_export_is_ready_before_its_folder_exists(
+_NOT_MARKED = ServiceState.FOLDER_NOT_MARKED
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_an_export_without_a_sentinel_is_not_ready(
+    tmp_path: Path,
+    cloud: Path,
+    *,
+    exists: bool,
+) -> None:
+    (cloud if exists else tmp_path / "cloud").mkdir(parents=True)
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
+        _NOT_MARKED,
+        refusal=RefusalKind.SENTINEL_MISSING,
+    )
+
+
+def test_an_export_to_the_folder_of_another_sync_is_not_ready(
+    tmp_path: Path,
+    cloud: Path,
+) -> None:
+    mark(cloud, "other")
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
+        _NOT_MARKED,
+        "other",
+        RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
+    )
+
+
+@pytest.mark.parametrize("content", ["", "photos", "version: 2\nsync: s\n"])
+def test_a_sentinel_that_nbkp_does_not_understand_is_not_ready(
+    tmp_path: Path,
+    cloud: Path,
+    content: str,
+) -> None:
+    cloud.mkdir(parents=True)
+    (cloud / ".nbkp-dst").write_text(content)
+    assert _check(tmp_path, _EXPORT) == ServiceAnswer(
+        _NOT_MARKED,
+        refusal=RefusalKind.SENTINEL_UNREADABLE,
+    )
+
+
+def _mark(tmp_path: Path, sync: RcloneSyncConfig = _EXPORT) -> ServiceAnswer:
+    return mark_folder(
+        sync,
+        _config(tmp_path, sync, password=False),
+        {},
+        credential_fn=no_credential_fn,
+        run=_run_with_config(tmp_path),
+    )
+
+
+@pytest.mark.parametrize("before", [None, "other"])
+def test_marking_a_folder_makes_its_sync_ready(
+    tmp_path: Path,
+    before: str | None,
+) -> None:
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "cloud"), encrypted=False)
+    (tmp_path / "cloud").mkdir()
+    if before is not None:
+        mark(tmp_path / "cloud" / "bucket" / "a b", before)
+
+    assert _mark(tmp_path) == ServiceAnswer()
+    assert _check(tmp_path, _EXPORT, None) == ServiceAnswer()
+    assert _tree(tmp_path / "cloud") == [
+        "bucket",
+        "bucket/a b",
+        "bucket/a b/.nbkp-dst",
+    ]
+
+
+@pytest.fixture
+def s3_cloud(tmp_path: Path) -> Iterator[Path]:
+    """Serve a folder over S3, which gives nothing for a missing file, and no error."""
+    folder = tmp_path / "s3"
+    (folder / "photos").mkdir(parents=True)
+    with _serving_folder("s3", folder, "--auth-key", "demokey1,demosecret1") as url:
+        (tmp_path / "rclone.conf").write_text(
+            "[cloud]\ntype = alias\nremote = s3:photos\n"
+            f"[s3]\ntype = s3\nprovider = Rclone\nendpoint = {url}\n"
+            "access_key_id = demokey1\nsecret_access_key = demosecret1\n",
+        )
+        yield folder / "photos"
+
+
+def test_a_bucket_is_marked_and_checked(tmp_path: Path, s3_cloud: Path) -> None:
+    not_marked = _check(tmp_path, _EXPORT, None)
+    assert not_marked.refusal is RefusalKind.SENTINEL_MISSING
+
+    assert _mark(tmp_path) == ServiceAnswer()
+    assert _tree(s3_cloud)[-1] == "bucket/a b/.nbkp-dst"
+
+    (s3_cloud / "bucket" / "a b" / ".nbkp-dst").write_text("")
+    unreadable = _check(tmp_path, _EXPORT, None)
+    assert unreadable.refusal is RefusalKind.SENTINEL_UNREADABLE
+
+
+def _crypt_config(tmp_path: Path, password: str) -> None:
+    obscured = _obscure(password)
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = crypt\nremote = {tmp_path / 'encrypted'}\n"
+        f"password = {obscured}\n",
+    )
+
+
+def test_names_encrypted_with_another_password_are_told(tmp_path: Path) -> None:
+    """Rclone lists the folder as empty, and a sync would fill it a second time."""
+    (tmp_path / "encrypted").mkdir()
+    sync = _EXPORT.model_copy(update={"path": ""})
+    _crypt_config(tmp_path, "first")
+    assert _mark(tmp_path, sync) == ServiceAnswer()
+
+    _crypt_config(tmp_path, "second")
+    check = check_folder(
+        sync,
+        _config(tmp_path, sync, password=False),
+        {},
+        credential_fn=None,
+        run=_run_with_config(tmp_path),
+    )
+
+    assert check.answer.refusal is RefusalKind.SENTINEL_MISSING
+    assert check.names == ()
+    assert check.hides_names
+
+
+def test_the_sentinel_survives_its_sync(
+    tmp_path: Path,
+    cloud: Path,
+    data: Path,
+) -> None:
+    mark(cloud)
+    (data / "a").touch()
+
+    result = _run(tmp_path, _EXPORT)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(cloud) == [".nbkp-dst", "a"]
+
+
+def test_an_import_needs_its_folder_and_no_sentinel(
     tmp_path: Path,
     cloud: Path,
 ) -> None:
     (tmp_path / "cloud").mkdir()
-    assert _check(tmp_path, _EXPORT) == ServiceAnswer()
     assert _check(tmp_path, _IMPORT) == ServiceAnswer(
         ServiceState.REFUSED,
         "Failed to lsf with 2 errors: last error was: error in ListJSON:"
@@ -507,7 +662,7 @@ def test_a_remote_whose_own_folder_is_missing_is_a_refusal(
     assert answer.state is ServiceState.REFUSED
     assert answer.refusal is RefusalKind.REMOTE_FOLDER_MISSING
 
-    (tmp_path / "cloud" / path).mkdir(parents=True)
+    mark(tmp_path / "cloud" / path)
     assert _check(tmp_path, sync) == ServiceAnswer()
 
 
@@ -533,6 +688,7 @@ def test_a_configuration_that_does_not_open_is_a_refusal(
 def test_a_password_for_a_configuration_in_clear_is_a_refusal(tmp_path: Path) -> None:
     """By itself rclone ignores the password, and the user would never know."""
     write_config(tmp_path / "rclone.conf", str(tmp_path), encrypted=False)
+    mark(tmp_path / "bucket" / "a b")
     answer = _check(tmp_path, _EXPORT)
     assert answer.state is ServiceState.REFUSED
     assert "is not encrypted" in answer.detail
@@ -552,15 +708,19 @@ def test_being_offline_is_no_answer(tmp_path: Path, url: str) -> None:
     assert _check(tmp_path, _EXPORT, None).state is ServiceState.NO_ANSWER
 
 
-@pytest.fixture
-def mega_remote(tmp_path: Path) -> None:
-    """Set up a remote of rclone's own MEGA backend."""
-    obscured = subprocess.run(
-        ["rclone", "obscure", "wrong"],
+def _obscure(password: str) -> str:
+    return subprocess.run(
+        ["rclone", "obscure", password],
         check=True,
         capture_output=True,
         text=True,
     ).stdout
+
+
+@pytest.fixture
+def mega_remote(tmp_path: Path) -> None:
+    """Set up a remote of rclone's own MEGA backend."""
+    obscured = _obscure("wrong")
     (tmp_path / "rclone.conf").write_text(
         f"[cloud]\ntype = mega\nuser = nobody@example.com\npass = {obscured}\n",
     )
@@ -608,6 +768,8 @@ class _FakeMegacmd(BaseHTTPRequestHandler):
     """
     Answers as MEGAcmd's WebDAV server, which serves ``/handle/photos`` only.
 
+    Each folder below has the sentinel of the sync ``s``.
+
     It lists from memory, and hands only what changes a folder over to MEGA. Like the
     real one, it signs its listings alone.
     """
@@ -633,15 +795,22 @@ class _FakeMegacmd(BaseHTTPRequestHandler):
 
     def do_PROPFIND(self) -> None:  # noqa: DC04 -- called by its name
         # Asked as a proxy, it gets the whole address.
-        match urlsplit(self.path).path.strip("/").split("/"):
-            case ["handle", "photos"]:
-                self._answer(207, _EMPTY_FOLDER)
+        path = urlsplit(self.path).path.strip("/")
+        match path.split("/"):
+            case ["handle", "photos", *folder, ".nbkp-dst"] if folder != ["missing"]:
+                self._answer(207, _listing(_file(path)))
             case ["handle", "photos", name] if name in self.created:
-                self._answer(207, _EMPTY_FOLDER.replace("photos/", f"photos/{name}/"))
+                self._answer(207, _listing(_folder(path)))
+            case ["handle", "photos"] | ["handle", "photos", "bucket", "a%20b"]:
+                file = _file(f"{path}/.nbkp-dst")
+                self._answer(207, _listing(_folder(path), file))
             case ["handle", *_]:
                 self._answer(404)
             case _:
                 self._answer(403)
+
+    def do_GET(self) -> None:  # noqa: DC04 -- called by its name
+        self._answer(200, sentinel_of("s"))
 
     def do_MKCOL(self) -> None:  # noqa: DC04 -- called by its name
         if self.mega_is_there:
@@ -667,11 +836,28 @@ class _FakeMegacmd(BaseHTTPRequestHandler):
         self.wfile.write(body.encode())
 
 
-_EMPTY_FOLDER = """<?xml version="1.0"?>
-<d:multistatus xmlns:d="DAV:"><d:response><d:href>/handle/photos/</d:href><d:propstat>
-<d:status>HTTP/1.1 200 OK</d:status>
-<d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop>
-</d:propstat></d:response></d:multistatus>"""
+def _listing(*entries: str) -> str:
+    return (
+        f'<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">{"".join(entries)}'
+        "</d:multistatus>"
+    )
+
+
+def _folder(path: str) -> str:
+    return _entry(f"{path}/", "<d:resourcetype><d:collection/></d:resourcetype>")
+
+
+def _file(path: str) -> str:
+    size = len(sentinel_of("s"))
+    return _entry(path, f"<d:getcontentlength>{size}</d:getcontentlength>")
+
+
+def _entry(path: str, properties: str) -> str:
+    return (
+        f"<d:response><d:href>/{path}</d:href><d:propstat>"
+        "<d:status>HTTP/1.1 200 OK</d:status>"
+        f"<d:prop>{properties}</d:prop></d:propstat></d:response>"
+    )
 
 
 @pytest.fixture
@@ -689,7 +875,17 @@ _WHOLE_REMOTE = _EXPORT.model_copy(update={"path": ""})
     [
         ("handle/photos", _WHOLE_REMOTE, ServiceState.READY),
         ("handle/photos", _EXPORT, ServiceState.READY),
-        ("handle/photos", _IMPORT, RefusalKind.OTHER),
+        ("handle/photos", _IMPORT, ServiceState.READY),
+        (
+            "handle/photos",
+            _IMPORT.model_copy(update={"path": "missing"}),
+            RefusalKind.OTHER,
+        ),
+        (
+            "handle/photos",
+            _EXPORT.model_copy(update={"path": "missing"}),
+            ServiceState.FOLDER_NOT_MARKED,
+        ),
         ("handle/renamed", _WHOLE_REMOTE, RefusalKind.REMOTE_FOLDER_MISSING),
         ("handle/renamed", _EXPORT, RefusalKind.REMOTE_FOLDER_MISSING),
         ("handle/renamed", _IMPORT, RefusalKind.REMOTE_FOLDER_MISSING),
@@ -844,7 +1040,7 @@ def _remote(name: str, **settings: str) -> str:
 
 
 def test_a_configuration_that_is_sent_is_used(tmp_path: Path) -> None:
-    (tmp_path / "cloud").mkdir()
+    mark(tmp_path / "cloud" / "bucket" / "a b")
     content = _remote("cloud", type="alias", remote=str(tmp_path / "cloud"))
     # A sign-in that is not there yet cannot be renewed.
     content += _remote("other", type="drive", token="")

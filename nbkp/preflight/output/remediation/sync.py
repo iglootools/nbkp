@@ -21,9 +21,7 @@ from nbkp.config import (
     ResticSyncConfig,
 )
 from nbkp.config.output import endpoint_path
-from nbkp.fsprotocol import (
-    LATEST_LINK,
-)
+from nbkp.fsprotocol import DESTINATION_SENTINEL, LATEST_LINK
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -114,6 +112,15 @@ def format_sync_error_fix(
                 ),
                 *_service_refused_fix(sync, refusal_kind, ctx),
             ]
+        case SyncErrorKind.SERVICE_FOLDER_NOT_MARKED:
+            return [
+                *_folder_not_marked_fix(sync, refusal_kind, service_refusal, ctx),
+                format_line(
+                    FIX,
+                    "Until then, `nbkp run` skips this sync and fails once the others"
+                    " have run.",
+                ),
+            ]
         case SyncErrorKind.CONFIG_FILE_REFUSED:
             return [
                 *_config_file_fix(refusal_kind, service_refusal),
@@ -168,6 +175,55 @@ def format_sync_error_fix(
             | SyncErrorKind.DESTINATION_ENDPOINT_INACTIVE
         ):
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
+
+
+def _folder_not_marked_fix(
+    sync: BaseSyncConfig,
+    kind: RefusalKind,
+    owner: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the fix for a folder that is not marked, or that *owner* has."""
+    folder = remote_path(sync, ctx.config) if isinstance(sync, RcloneSyncConfig) else ""
+    match kind:
+        case RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
+            problem = (
+                f" belongs to the sync {owner}. Two syncs that write to one folder"
+                " delete each other's files, so correct the `path` of this one. If it"
+                f" replaces {owner}, or is {owner} renamed, give it the folder:"
+            )
+            adopt = ("--adopt", sync.slug)
+        case RefusalKind.SENTINEL_UNREADABLE:
+            problem = (
+                f" has a {DESTINATION_SENTINEL} that nbkp does not understand: somebody"
+                " changed it, or a newer nbkp wrote it. If the folder is the right one,"
+                " replace it:"
+            )
+            adopt = ("--adopt", sync.slug)
+        case _:
+            problem = (
+                f" has no {DESTINATION_SENTINEL} to say that it belongs to this sync."
+                " If you never marked it, see what is there, and mark it. Otherwise,"
+                " the `path` of the sync may be wrong, or something deleted the"
+                " folder:"
+            )
+            adopt = ()
+    return [
+        format_line(FIX, folder, problem),
+        format_command(
+            ctx.invocation.command(
+                "syncs",
+                "init",
+                *(
+                    arg
+                    for endpoint in ctx.config.endpoints_of(sync)
+                    for arg in ("-v", endpoint.volume)
+                ),
+                *adopt,
+                *(["--apply"] if adopt else []),
+            ),
+        ),
+    ]
 
 
 def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:

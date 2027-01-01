@@ -22,7 +22,8 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
-from nbkp.syncengine.rclone.engine import check_service, transfer
+from nbkp.syncengine.rclone.check import check_service, mark_folder
+from nbkp.syncengine.rclone.engine import transfer
 from nbkp.syncengine.service import RefusalKind, ServiceState
 from tests._storage_fixtures import ssh_run
 from tests.rclone_config import PASSWORD, encrypt, write_config
@@ -108,7 +109,7 @@ def test_it_exports_then_imports_there(
 
 @pytest.mark.parametrize(
     ("password", "state"),
-    [(PASSWORD, ServiceState.READY), ("wrong", ServiceState.REFUSED)],
+    [(PASSWORD, ServiceState.FOLDER_NOT_MARKED), ("wrong", ServiceState.REFUSED)],
 )
 def test_the_hosts_own_configuration_is_checked(
     remote_base: str,
@@ -186,7 +187,7 @@ def test_a_configuration_is_sent_and_leaves_nothing_behind(
     def credential_fn(_: str) -> SecretStr:
         return SecretStr(PASSWORD)
 
-    answer = check_service(sync, sent_config, endpoints, credential_fn=credential_fn)
+    answer = mark_folder(sync, sent_config, endpoints, credential_fn=credential_fn)
     assert answer.state is ServiceState.READY, answer.detail
     result = transfer(
         sync,
@@ -197,7 +198,10 @@ def test_a_configuration_is_sent_and_leaves_nothing_behind(
 
     assert result.returncode == 0, result.stdout
     cloud = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}/cloud/bucket"
-    assert ssh_run(storage_endpoint, ["ls", "-A", cloud]).stdout.split() == ["a"]
+    assert ssh_run(storage_endpoint, ["ls", "-A", cloud]).stdout.split() == [
+        ".nbkp-dst",
+        "a",
+    ]
     assert _copies(storage_endpoint) == ""
 
 

@@ -16,9 +16,13 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.syncengine.configfile import ConfigFileError
-from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
+from nbkp.syncengine.rclone.check import check_service
+from nbkp.syncengine.rclone.engine import describe_transfer, transfer
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
-from tests.fakes import FakeCommandRunner
+from tests.fakes import FakeCommandRunner, completed
+from tests.rclone_config import sentinel_of
+
+_READY = completed(stdout=sentinel_of("s"))
 
 _SYNC = RcloneSyncConfig(
     slug="s",
@@ -70,7 +74,7 @@ def test_what_rclone_encrypted_is_sent(tmp_path: Path) -> None:
     )
     (tmp_path / "rclone.conf").write_text(content)
     config = _config(tmp_path / "rclone.conf")
-    run = FakeCommandRunner()
+    run = FakeCommandRunner().on("sh", returns=_READY)
 
     answer = check_service(
         _SYNC,
@@ -117,7 +121,7 @@ def test_secrets_in_clear_never_leave(clear: Path) -> None:
 
 def test_a_sync_of_this_machine_uses_the_file_where_it_is(clear: Path) -> None:
     config = _config(clear, remote=False)
-    run = FakeCommandRunner()
+    run = FakeCommandRunner().on("sh", returns=_READY)
 
     check_service(_SYNC, config, {}, credential_fn=lambda _: SecretStr("p"), run=run)
 

@@ -1061,8 +1061,13 @@ it. It never changes nor deletes what is there, never creates a folder to back u
 and writes nothing where a drive should be mounted and is not. It is safe to run
 again, also after it was stopped.
 
-Exits with code 1 when something is left that it cannot do. A drive that is not
-there is skipped.
+It also marks the folders that rclone syncs write to on cloud services, as no sync
+writes to one that is not marked as its own. A folder that has files already needs
+--adopt-all, or --adopt with the name of the sync: look first at whether it is the
+right one, since a sync deletes what its source does not have.
+
+Exits with code 1 when something is left that it cannot do. A drive or a service
+that is not there is skipped.
 
 **Usage**:
 
@@ -1081,6 +1086,8 @@ $ nbkp syncs init [OPTIONS]
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--apply`: Create what is missing, not only show it
 * `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
+* `--adopt SYNC`: Mark the cloud folder of this sync as its own, whatever is there, and even if it belongs to another sync. Repeat it for others
+* `--adopt-all`: Also mark the cloud folders that have files and no marker. Those that belong to another sync are left alone
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

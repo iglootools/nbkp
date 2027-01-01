@@ -875,7 +875,9 @@ Set those up on the host itself.
 
 The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
-([why](config-reference.md#servicesslug--rclone)).
+([why](config-reference.md#servicesslug--rclone)). Then mark the folder that
+each sync writes to, with `nbkp syncs init --apply`
+([what it asks](#mark-the-folders-on-cloud-storage)).
 
 ### Encrypted copies, with rclone crypt
 
@@ -912,6 +914,10 @@ remote `my-drive` that works:
        service: documents-cloud
        path: ""
    ```
+
+5. Mark the folder as that of the sync: `nbkp syncs init --apply`. With another
+   password later on, nbkp no longer finds its marker and stops, where rclone
+   would upload everything once more.
 
 restic also encrypts, and keeps older versions:
 [which one to choose](related-projects.md#rclone-or-restic).
@@ -1790,6 +1796,34 @@ nbkp syncs init -v usb --apply      # for one volume
   another sync is about to fill it.
 - **It never changes nor deletes what is there,** so run it again after adding a
   sync.
+
+#### Mark the folders on cloud storage
+
+An rclone sync only writes to a cloud folder that is marked as its own, with a
+`.nbkp-dst` that [names the sync](domain.md#the-folder-of-a-sync-on-a-service).
+`syncs init --apply` marks the folders that are new or empty. The others need
+your word, since a sync deletes what its source does not have:
+
+| The folder | What marks it |
+|---|---|
+| is new or empty | `--apply` |
+| has files, and no marker | `--apply --adopt-all` for all such folders, or `--apply --adopt <sync>` for one |
+| belongs to another sync, as after you renamed the sync | `--apply --adopt <sync>` |
+| has a marker that nbkp does not understand | `--apply --adopt <sync>` |
+| has names that rclone cannot decrypt, as with a wrong password | `--apply --adopt <sync>`, once you know that the password is right |
+
+Run it without `--apply` first. It shows what is in each folder, and
+`nbkp run --dry-run` shows what the sync would delete there:
+
+```bash
+nbkp syncs init                                # what is in each folder
+nbkp run --dry-run -s photos-to-cloud          # what a run would change there
+nbkp syncs init --apply --adopt photos-to-cloud
+```
+
+**If you used rclone syncs before nbkp had these markers,** they stop until
+their folders are marked. Look at the folders once, then mark them all with
+`nbkp syncs init --apply --adopt-all`.
 
 ### Mount-point models: fstab × crypttab
 

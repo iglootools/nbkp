@@ -171,9 +171,11 @@ unambiguous:
 of rclone's configuration, a restic repository, a database server. It states the
 address and the credential once, however many syncs use them.
 
-A service has no sentinel. Preflight asks it instead: a service that does not
-answer makes its syncs inactive, and one that refuses access is broken (see
-[Inactive vs Broken](#inactive-vs-broken)).
+Preflight asks the service whether the sync can use it: one that does not answer
+makes its syncs inactive, and one that refuses access is broken (see
+[Inactive vs Broken](#inactive-vs-broken)). The service itself has no sentinel,
+but [the folders that rclone syncs write to](#the-folder-of-a-sync-on-a-service)
+have one.
 
 A service may be reached through a **gateway**, a program that stands between
 the sync's tool and the storage, such as MEGAcmd. It can run on the host of the
@@ -285,6 +287,36 @@ The split between volume and endpoint sentinels separates two questions:
 *did someone intend this directory to take part in a backup, in this role?*
 (`.nbkp-src` / `.nbkp-dst`). A dual-role directory — a relay — carries both
 endpoint sentinels.
+
+#### The Folder of a Sync on a Service
+
+An rclone sync that writes to a service makes a folder there match its source,
+and deletes the rest. So the folder needs a `.nbkp-dst` too, and this one
+**names the sync that the folder belongs to**:
+
+```yaml
+version: 1
+sync: photos-to-cloud
+```
+
+Nothing else tells a wrong folder from the right one. On a drive, a path is
+checked against the drive that is plugged in. On a service, a path with a typo
+is a new folder, and that of another sync is a folder like any other.
+
+| The folder | The sync |
+|---|---|
+| has a sentinel that names the sync | runs |
+| has none, or does not exist | is **broken**: it is the wrong folder, or something deleted it |
+| has one that names another sync | is **broken**: the two would delete each other's files |
+
+It is broken, and not inactive, because the service did answer: nothing will
+change by waiting. The other syncs still run. A run never creates the sentinel,
+only `syncs init` does.
+
+The name is the identity of the sync, so a sync that is renamed has to be given
+its folder again. The sentinel does not say what the sync copies: a wrong
+source, or wrong filters, in the right folder go unnoticed. A folder that is
+only read, by a sync that copies from a service, needs no sentinel.
 
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
@@ -565,7 +597,8 @@ The same model drives the other commands, each acting on part of it:
 - `disks compact`: disk images, made smaller once files in them are deleted
 - `credentials keyring-status`: the passphrases and credentials, and whether the
   keyring has them
-- `syncs init`: the sentinels and the snapshot layout that the syncs need
+- `syncs init`: the sentinels and the snapshot layout that the syncs need, also
+  on cloud storage
 - `disks mount` / `umount`: the mount lifecycle
 - `snapshots create`: in-place snapshots, without a backup
 - `snapshots show` / `prune`: snapshot history

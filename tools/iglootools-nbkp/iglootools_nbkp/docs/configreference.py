@@ -546,8 +546,14 @@ the host.
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may
 have been renamed or moved, and an export would then fill a new one. Create the folder
-of a new remote with `rclone mkdir <remote>:`. The `path` of an export needs no such
-step.
+of a new remote with `rclone mkdir <remote>:`. `nbkp syncs init --apply`
+creates that of the `path` of an export.
+
+**The folder that an export writes to must be marked as its own,** with a `.nbkp-dst`
+that names the sync. Without it, or when it names another sync, the sync fails before
+anything runs. `nbkp syncs init` creates it, and
+[asks first when the folder has files](usage.md#mark-the-folders-on-cloud-storage). A
+sync that you rename has to be given its folder again. An import needs no marker.
 
 **A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
 which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
