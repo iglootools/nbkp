@@ -38,6 +38,8 @@ from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 
 _MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
 _PASSWORD = "correct horse"
+_SUBDIR = "da[t]a \\ dir"
+"""A name that is hard to quote."""
 _SYNC = ResticSyncConfig(slug="s", service="r", source="data")
 _KEYS = {"AWS_ACCESS_KEY_ID": "key-id", "AWS_SECRET_ACCESS_KEY": "key"}
 _SECRETS = {"p": _PASSWORD, "key-id": "kid", "key": "ksecret"}
@@ -45,8 +47,8 @@ _SECRETS = {"p": _PASSWORD, "key-id": "kid", "key": "ksecret"}
 
 @pytest.fixture
 def data(tmp_path: Path) -> Path:
-    """Return the directory of the sync endpoint, whose name is hard to quote."""
-    path = tmp_path / "v" / "da[t]a \\ dir"
+    """Return the directory of the sync endpoint."""
+    path = tmp_path / "v" / _SUBDIR
     path.mkdir(parents=True)
     return path
 
@@ -97,6 +99,7 @@ def _config(
     sync: ResticSyncConfig = _SYNC,
     *,
     snapshots: bool = False,
+    subdir: str = _SUBDIR,
     credentials: dict[str, str] | None = None,
 ) -> Config:
     return Config.model_validate(
@@ -117,7 +120,7 @@ def _config(
                 "data": SyncEndpoint(
                     slug="data",
                     volume="v",
-                    subdir="da[t]a \\ dir",
+                    subdir=subdir,
                     snapshots=SnapshotsConfig(engine="hard-link")
                     if snapshots
                     else None,
@@ -150,6 +153,7 @@ def _run(
     *,
     dry_run: bool = False,
     snapshots: bool = False,
+    subdir: str = _SUBDIR,
 ) -> subprocess.CompletedProcess[str]:
     def run_process(
         cmd: list[str],
@@ -170,7 +174,7 @@ def _run(
 
     return back_up(
         sync,
-        _config(tmp_path, repository, sync, snapshots=snapshots),
+        _config(tmp_path, repository, sync, snapshots=snapshots, subdir=subdir),
         dry_run=dry_run,
         resolved_endpoints={},
         credential_fn=lambda i: SecretStr(_SECRETS[i]),
@@ -290,6 +294,32 @@ def test_excludes_start_from_the_source(
 
     assert result.returncode == 0, result.stdout
     assert [Path(p).name for p in _files(repository)] == ["kept.tmp", "top"]
+
+
+def test_excludes_ignore_the_parents_of_the_source(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    """In-place snapshots are in .nbkp-snapshots, and every sync leaves .nbkp-* out."""
+    snapshot = data / ".nbkp-snapshots" / "snapshots" / "1"
+    for name in ("a", "deep/b", ".nbkp-src", "deep/.nbkp-dst", "deep/v/c"):
+        (snapshot / name).parent.mkdir(parents=True, exist_ok=True)
+        (snapshot / name).touch()
+    (data / ".nbkp-snapshots" / "latest").symlink_to("snapshots/1")
+
+    # The volume is called v too.
+    sync = _SYNC.model_copy(update={"exclude": ["v"]})
+    result = _run(
+        tmp_path,
+        repository,
+        sync,
+        snapshots=True,
+        subdir=f"{_SUBDIR}/.nbkp-snapshots",
+    )
+
+    assert result.returncode == 0, result.stdout
+    assert [Path(p).name for p in _files(repository)] == ["a", "b"]
 
 
 def test_old_snapshots_are_forgotten(
