@@ -119,7 +119,7 @@ The project's own:
     [iglootools/common](https://github.com/iglootools/common). It records the
     demo and keeps the cast as an artifact, but never publishes it:
     [why, and how to check whether that can change](releasing-and-publishing.md#why-the-demo-is-uploaded-by-hand).
-  - **Uploads go through `iglootools repo demo upload`** from a developer's
+  - **Uploads go through `iglootools repo demo publish`** from a developer's
     machine instead.
   - **The secret stays set** so uploads from a workflow can be re-enabled.
 

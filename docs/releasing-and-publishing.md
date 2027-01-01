@@ -50,10 +50,10 @@ the demo. What each one runs is in
 - When this is a major release, manually:
   - include additional demo scenarios in `demo/demo.sh` (before triggering the
     release, so the recording shows them)
-  - once the release's `demo` workflow has succeeded, run
-    `iglootools repo demo upload`: it downloads the cast CI recorded, uploads it
-    to asciinema.org, and repoints and commits the README's asciicast embed. It
-    is [a fallback](#why-the-demo-is-uploaded-by-hand)
+  - once the release is out, run `iglootools repo demo publish`: it uploads the
+    cast CI recorded of it to asciinema.org, and points the README's asciicast
+    embed at it through a pull request it merges once green. It is
+    [a fallback](#why-the-demo-is-uploaded-by-hand)
 
 ### Why the demo is uploaded by hand
 
