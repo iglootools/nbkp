@@ -213,7 +213,7 @@ def _luks_options(partition: PartitionLayout) -> str:
     label = partition.drive.encryption_label
     return " ".join(
         [
-            f"--uuid={(first.mount.device_uuid or '').lower()}",
+            f"--uuid={first.mount.device_uuid or ''}",
             *([f"--label={shlex.quote(label)}"] if label is not None else []),
             *(
                 ["--pbkdf=pbkdf2", "--pbkdf-force-iterations=1000"]
@@ -262,7 +262,7 @@ def _make_filesystem(volume: NewVolume, uuid: str | None) -> str:
         [
             format_.command,
             *(
-                [f"{format_.uuid}{uuid.lower()}"]
+                [f"{format_.uuid}{uuid}"]
                 if format_.uuid is not None and uuid is not None
                 else []
             ),

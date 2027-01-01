@@ -51,7 +51,7 @@ def generate_fix_script(volumes: Iterable[tuple[VolumeSlug, UdisksMountConfig]])
 
 def _link(mount: UdisksMountConfig) -> str:
     if mount.device_uuid is not None:
-        return UuidDevice(mount.device_uuid.lower()).path
+        return UuidDevice(mount.device_uuid).path
     return PartitionDevice(mount.partition_uuid or "").path
 
 

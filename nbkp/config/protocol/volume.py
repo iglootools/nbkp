@@ -316,6 +316,12 @@ class UdisksMountConfig(BaseMountConfig):
             raise config_error(ConfigValidationErrorKind.ENCRYPTION_TYPE_REQUIRED)
         return v
 
+    @field_validator("device_uuid", "volume_uuid")
+    @classmethod
+    def _spell_as_udev(cls, v: str | None) -> str | None:
+        # The links in /dev/disk/by-uuid are told apart by case.
+        return v.lower() if v is not None else None
+
     @field_validator("image")
     @classmethod
     def _require_absolute_image(cls, v: str | None) -> str | None:
@@ -395,11 +401,7 @@ class UdisksMountConfig(BaseMountConfig):
     @property
     def inner_volume(self) -> str | None:
         """What names the volume in the encrypted one or the image, if it holds more."""
-        return (
-            self.volume_uuid.lower()
-            if self.volume_uuid is not None
-            else self.logical_volume
-        )
+        return self.volume_uuid or self.logical_volume
 
     @property
     def unlock_passphrase_ids(self) -> tuple[CredentialId, ...]:

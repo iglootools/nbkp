@@ -204,7 +204,7 @@ NO_DEVICE = PartitionDevice("")
 def device_of(mount: UdisksMountConfig) -> VolumeDevice:
     """Return the partition that holds a volume, by what the config finds it by."""
     return (
-        UuidDevice(mount.device_uuid.lower())
+        UuidDevice(mount.device_uuid)
         if mount.device_uuid is not None
         else PartitionDevice(mount.partition_uuid)
         if mount.partition_uuid is not None

@@ -81,8 +81,14 @@ class TestMountConfig:
     def test_valid_uuid_formats(self) -> None:
         m1 = UdisksMountConfig(device_uuid="5941f273-f73c-44c5-a3ef-fae7248db1b6")
         assert m1.device_uuid == "5941f273-f73c-44c5-a3ef-fae7248db1b6"
-        m2 = UdisksMountConfig(device_uuid="5941F273-F73C-44C5-A3EF-FAE7248DB1B6")
-        assert m2.device_uuid == "5941F273-F73C-44C5-A3EF-FAE7248DB1B6"
+
+    def test_uuids_are_spelled_as_the_links_of_udev(self) -> None:
+        mount = UdisksMountConfig(
+            device_uuid=_UUID.upper(),
+            volume_uuid=_UUID.upper(),
+            encryption=LuksEncryptionConfig(passphrase_id="p"),
+        )
+        assert (mount.device_uuid, mount.volume_uuid) == (_UUID, _UUID)
 
 
 _UUID = "5941f273-f73c-44c5-a3ef-fae7248db1b6"
