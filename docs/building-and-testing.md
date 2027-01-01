@@ -20,6 +20,7 @@ gaps and the manual checks are in [Testing Conventions](guidelines/testing.md).
 - [Tools](#tools)
 - [Clean up after development](#clean-up-after-development)
 - [Commands of our own](#commands-of-our-own)
+- [The backup graphs of the tutorials](#the-backup-graphs-of-the-tutorials)
 - [Run the latest code from any folder](#run-the-latest-code-from-any-folder)
 - [Python versions](#python-versions)
 <!-- tocstop -->
@@ -144,18 +145,68 @@ needs. The ones every iglootools project shares are in `iglootools`.
 | `iglootools-nbkp docs config-reference` | regenerates the tables and notes of [the configuration reference](config-reference.md) | `iglootools repo checks gen configdocs` |
 | `iglootools-nbkp docs demo-example` | regenerates [the config of the demo](config-examples/demo/), which [its tutorial](tutorials/demo.md) goes through | `iglootools repo checks gen demoexample` |
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `iglootools repo checks gen testmatrix` |
+| `iglootools-nbkp tutorial-graphs check` | checks that the tutorials show [the backup graph of their configs](#the-backup-graphs-of-the-tutorials), as they are now | `iglootools repo checks lint tutorialgraphs` |
+| `iglootools-nbkp tutorial-graphs update` | makes the graphs whose config changed | you, when that check fails |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | the first test run on that runtime |
 | `iglootools-nbkp computer clean` | deletes [what development left on this computer](#clean-up-after-development) | `iglootools repo project clean --computer` |
 
 `[tool.iglootools.commands]` in `pyproject.toml` has
 `iglootools repo checks gen` run the first three, `iglootools repo checks lint`
-check what they write, and `iglootools repo project clean --computer` run the
-last.
+check what they write and run the check of the graphs, and
+`iglootools repo project clean --computer` run the last.
 
 It is a package of its own, in
 [tools/iglootools-nbkp/](../tools/iglootools-nbkp/): a command that nbkp's
 `pyproject.toml` declared would be installed on every user's machine. `uv sync`
 installs it here with the other development dependencies.
+
+## The backup graphs of the tutorials
+
+Each tutorial shows the graph of every config it goes through, as a picture and
+as a video of a run. `iglootools repo checks lint` fails when a config changed
+since its graph was made. To make it again:
+
+```bash
+uv run --no-sync iglootools-nbkp tutorial-graphs update
+```
+
+It needs Chrome, or a browser like it, and `gh`. It records each video as it
+plays, 25 seconds for the longest, and updates the tutorials. Commit what it
+changed along with the config. Add `--dry-run` to see what it would make.
+
+**After a change of how nbkp draws the graph**, run it by hand, from `main`:
+
+```bash
+uv run --no-sync iglootools-nbkp tutorial-graphs update --force --ship
+```
+
+No check asks for it. The check only compares the configs, since comparing
+nbkp's version too would have every release upload every video again. `--force`
+makes them all, and `--ship` commits them, opens the pull request and merges it
+once green.
+
+**To show a graph in a tutorial**, put an empty section where it belongs, with
+the name of the config in `docs/config-examples/`, and run the update:
+
+```html
+<!-- BEGIN BACKUP GRAPH: home-hub -->
+<!-- END BACKUP GRAPH: home-hub -->
+```
+
+**Where they are:**
+
+- The pictures are in [images/backup-graphs/](images/backup-graphs/). The same
+  config gives the same file.
+- The videos are attached to the issues of
+  [iglootools/nbkp-media](https://github.com/iglootools/nbkp-media), one issue
+  for each config. GitHub only plays a video in Markdown when it is attached to
+  an issue, a pull request or a comment. They are in another repository to keep
+  them out of nbkp's own issues.
+- The line that starts each section has a hash of the config it was made from.
+  Comments and formatting do not change it.
+
+An uploaded video is public for good: only GitHub's support can delete one. An
+old version of a tutorial therefore still plays the video of its time.
 
 ## Run the latest code from any folder
 

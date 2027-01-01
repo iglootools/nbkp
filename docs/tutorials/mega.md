@@ -61,6 +61,16 @@ along the way.
 - **The second drive** survives the loss of the first, and keeps older versions.
 - **MEGA** is away from home, and lets each group see its own photos.
 
+<!-- BEGIN BACKUP GRAPH: photos-to-mega (config: 16c8495ad621e3c7, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of photos-to-mega](../images/backup-graphs/photos-to-mega.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/d34090bb-2873-4195-8008-f4625e41e838>
+
+<!-- END BACKUP GRAPH: photos-to-mega -->
+
 ## The easy scenario: one MEGA account
 
 ### 1. Install the tools
@@ -273,6 +283,16 @@ nbkp ──► rclone ──► port 4443 ──► MEGAcmd ──► MEGA
 ```
 
 The drives, the snapshots and the sync to the second drive stay as they are.
+
+<!-- BEGIN BACKUP GRAPH: photos-to-shared-mega (config: e88da73ebf7c981b, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of photos-to-shared-mega](../images/backup-graphs/photos-to-shared-mega.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/85b4b0b7-9570-4020-8dfe-ea45167bebb7>
+
+<!-- END BACKUP GRAPH: photos-to-shared-mega -->
 
 ### 7. Sign in with MEGAcmd
 

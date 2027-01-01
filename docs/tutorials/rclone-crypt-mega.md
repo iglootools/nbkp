@@ -72,6 +72,16 @@ You need four values, and each has its place:
 rclone makes the encryption key from the password and the salt together. The
 salt makes the key yours alone, even if someone else has the same password.
 
+<!-- BEGIN BACKUP GRAPH: documents-to-mega (config: 1d216db90986679b, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of documents-to-mega](../images/backup-graphs/documents-to-mega.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/5bcc1a79-4134-418d-9788-a172ea028a16>
+
+<!-- END BACKUP GRAPH: documents-to-mega -->
+
 ## Know the limits
 
 MEGA is the provider with the most of them here. If you can choose, kDrive and

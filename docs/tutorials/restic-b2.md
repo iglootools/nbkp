@@ -50,6 +50,16 @@ copy in your system's keyring:
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
+<!-- BEGIN BACKUP GRAPH: documents-to-b2 (config: c00a542bcd132132, by: iglootools-nbkp tutorial-graphs update) -->
+
+![The backup graph of documents-to-b2](../images/backup-graphs/documents-to-b2.svg)
+
+The same graph during a run:
+
+<https://github.com/user-attachments/assets/195ba375-0324-4715-83e7-4461096b2e5f>
+
+<!-- END BACKUP GRAPH: documents-to-b2 -->
+
 ## Know the limits
 
 | | What to expect |
