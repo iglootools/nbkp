@@ -15,6 +15,10 @@ services:
     type: rclone
     remote: demo-s3
     config-file: ~/.config/nbkp-demo/rclone.conf
+  restic:
+    credential-id: demo-restic
+    type: restic
+    repository: /srv/xfs-backups/restic
 
 sync-endpoints:
   ep-src-local-bare:
@@ -52,6 +56,9 @@ sync-endpoints:
   ep-databases:
     volume: stage-remote-services-xfs
     subdir: databases
+  ep-packages:
+    volume: stage-remote-services-btrfs
+    subdir: packages
   ep-drive-plugged-in:
     volume: drive-plugged-in
     subdir: files
@@ -67,6 +74,9 @@ sync-endpoints:
   ep-drive-forge:
     volume: drive-plugged-in
     subdir: forge
+  ep-drive-packages:
+    volume: drive-plugged-in
+    subdir: packages
 
 syncs:
   step-1:
@@ -143,6 +153,17 @@ syncs:
     type: database
     databases:
       - notes
+  list-packages:
+    destination: ep-packages
+    type: command
+    command:
+      - sh
+      - -c
+      - dpkg-query --show > "$1/packages.txt"
+      - sh
+      - "{destination}"
+    requires:
+      - dpkg-query
   copy-to-drive-plugged-in:
     source: ep-stage-remote-hl
     destination: ep-drive-plugged-in
@@ -178,6 +199,13 @@ syncs:
     rsync-options:
       extra-options:
         - --bwlimit=250
+  copy-packages-to-drive:
+    source: ep-packages
+    destination: ep-drive-packages
+    type: rsync
+    rsync-options:
+      extra-options:
+        - --bwlimit=250
   upload-files-to-s3:
     source: ep-stage-remote-hl
     service: s3
@@ -188,3 +216,17 @@ syncs:
     service: s3
     type: rclone
     path: backups/databases
+  back-up-files-to-restic:
+    source: ep-stage-remote-hl
+    allow-remote: true
+    service: restic
+    type: restic
+    retention-rules:
+      last: 5
+  back-up-databases-to-restic:
+    source: ep-databases
+    allow-remote: true
+    service: restic
+    type: restic
+    retention-rules:
+      last: 5

@@ -2,8 +2,8 @@
 
 For someone who wants to see what nbkp can do before giving it their own files.
 One command starts a backup server in Docker, with drives, a database, a git
-server and cloud storage of its own. You back up to it, plug in a drive that was
-missing, and remove it all at the end.
+server, cloud storage and a restic repository of its own. You back up to it,
+plug in a drive that was missing, and remove it all at the end.
 
 Nobody would want this config. It has most kinds of syncs, volumes and
 snapshots, chained together to show how they meet. nbkp's own tests back up the
@@ -36,10 +36,12 @@ src-local-bare
                                                                           ├─► a missing drive
 dst-local-bare ◄──────────────────────────────────────────────────────────┼── (back to you)
                                                                           ├─► a wrong drive
-                                                                          └─► S3
+                                                                          ├─► S3
+                                                                          └─► restic
                                   two git repositories ─► a mirror ─► the drive
                                   a Forgejo account    ─► a mirror ─► the drive
-                                  a PostgreSQL database ─► a dump  ─► S3
+                                  a PostgreSQL database ─► a dump  ─► S3, and restic
+                                  a command            ─► a list   ─► the drive
 ```
 
 | Part | What it shows |
@@ -52,22 +54,22 @@ dst-local-bare ◄────────────────────�
 | `mirror-repositories`, `mirror-forge` | git repositories, listed by hand or found in an account |
 | `dump-database` | a PostgreSQL dump |
 | `upload-files-to-s3`, `upload-databases-to-s3` | the latest snapshot, copied to cloud storage with rclone |
+| `back-up-files-to-restic`, `back-up-databases-to-restic` | the same snapshots, in an encrypted [restic](https://restic.net) repository. It is on the same server to keep the demo small: yours belongs [somewhere else](restic-b2.md) |
+| `list-packages`, `copy-packages-to-drive` | [a command of your own](../config-reference.md#syncsslug--command-sync), for what nbkp has no sync for: here, it lists the packages installed on the server. Its result is then backed up like any other folder |
 | `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
 
-<!-- BEGIN BACKUP GRAPH: demo (config: be3b65f70e548cdd, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: demo (config: 55fd638d7118dcef, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of demo](../images/backup-graphs/demo.svg)
 
 The same graph during a run:
 
-<https://github.com/user-attachments/assets/366fcaa9-7796-4956-8e47-3e45df4af163>
+<https://github.com/user-attachments/assets/7dfc30c0-0a58-4f7c-bfe2-a716752be23d>
 
 <!-- END BACKUP GRAPH: demo -->
 
 **What it does not have:**
 
-- Syncs with [restic](restic-b2.md), and
-  [commands](../usage.md#commands-of-your-own) of your own
 - GitHub, GitLab, MySQL and MariaDB, which work like the Forgejo and the
   PostgreSQL here
 - ZFS snapshots
@@ -99,12 +101,13 @@ The first time, this builds the images of the two containers, which takes a few
 minutes. It then writes a config and a few files in `/tmp/nbkp-demo`, and prints
 the commands to try. The next steps are the main ones.
 
-`--credential-provider env` has nbkp read the two passwords from the environment
-instead of your keyring. They are not secret:
+`--credential-provider env` has nbkp read the three passwords from the
+environment instead of your keyring. They are not secret:
 
 ```bash
 export NBKP_PASSPHRASE_TEST_LUKS=test-passphrase
 export NBKP_PASSPHRASE_DEMO_DATABASE=test-passphrase
+export NBKP_PASSPHRASE_DEMO_RESTIC=test-passphrase
 ```
 
 ### 3. Read the config
@@ -126,10 +129,15 @@ nbkp ordering graph -c /tmp/nbkp-demo
 ```
 
 ```text
+command.list-packages
+└── list-packages -> ep-packages
+    └── snapshot-ep-packages -> ep-packages-in-place-snapshots (btrfs, keep 5 last)
+        └── copy-packages-to-drive -> ep-drive-packages
 database.dump-database
 └── dump-database -> ep-databases
     └── snapshot-ep-databases -> ep-databases-in-place-snapshots (reflink, keep 5 last)
-        └── upload-databases-to-s3 -> rclone.upload-databases-to-s3
+        ├── upload-databases-to-s3 -> rclone.upload-databases-to-s3
+        └── back-up-databases-to-restic -> restic.back-up-databases-to-restic
 ep-src-local-bare
 └── snapshot-ep-src-local-bare -> ep-src-local-bare-in-place-snapshots (reflink, keep 5 last)
     └── step-1 -> ep-stage-local-hl (hard-link, keep 5 last)
@@ -143,7 +151,8 @@ ep-src-local-bare
                             ├── copy-to-drive-plugged-in -> ep-drive-plugged-in
                             ├── copy-to-drive-missing -> ep-drive-missing
                             ├── copy-to-drive-wrong -> ep-drive-wrong
-                            └── upload-files-to-s3 -> rclone.upload-files-to-s3
+                            ├── upload-files-to-s3 -> rclone.upload-files-to-s3
+                            └── back-up-files-to-restic -> restic.back-up-files-to-restic
 forge.mirror-forge
 └── mirror-forge -> ep-forge
     └── snapshot-ep-forge -> ep-forge-in-place-snapshots (btrfs, keep 5 last)
@@ -212,7 +221,8 @@ ep-src-local-bare
                             ├── ✓ copy-to-drive-plugged-in -> ep-drive-plugged-in
                             ├── ⚠ copy-to-drive-missing -> ep-drive-missing
                             ├── ⚠ copy-to-drive-wrong -> ep-drive-wrong
-                            └── ✓ upload-files-to-s3 -> rclone.upload-files-to-s3
+                            ├── ✓ upload-files-to-s3 -> rclone.upload-files-to-s3
+                            └── ✓ back-up-files-to-restic -> restic.back-up-files-to-restic
 ```
 
 The two drives were skipped, everything else was backed up, and the run
@@ -247,6 +257,36 @@ place:
 
 ```bash
 docker exec nbkp-demo ls -A /srv/btrfs-encrypted-backups
+```
+
+restic has a snapshot from each of its two syncs. They are in a format of its
+own, so you read and restore them with restic, with the password of the
+repository:
+
+```bash
+docker exec -e RESTIC_PASSWORD=test-passphrase nbkp-demo \
+  restic -r /srv/xfs-backups/restic snapshots --compact
+```
+
+```text
+ID        Time                 Host                       Tags                              Size
+-----------------------------------------------------------------------------------------------------
+c027d141  2027-01-01 21:57:05  stage-remote-services-xfs  nbkp:back-up-databases-to-restic  3.268 KiB
+0ecbf615  2027-01-01 21:57:09  stage-remote-hl-snapshots  nbkp:back-up-files-to-restic      60 B
+-----------------------------------------------------------------------------------------------------
+2 snapshots
+```
+
+The command wrote its list, which the drive has a copy of:
+
+```bash
+docker exec nbkp-demo head -n 3 /srv/btrfs-backups/services/packages/packages.txt
+```
+
+```text
+adduser     3.152
+apt         3.0.4
+base-files  13.8+deb13u8
 ```
 
 ### 6. Plug the missing drive in

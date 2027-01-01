@@ -135,9 +135,11 @@ container:
 | `--drives` | a drive that is plugged in, one that is missing, and a wrong one where a third belongs. nbkp must skip the last two, and write nothing to the wrong one |
 | `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
 | `--database` | a PostgreSQL server, whose database is dumped. Reflinks take in-place snapshots of the dumps, and the S3 server gets the latest |
+| `--restic` | a [restic](https://restic.net) repository on the storage host, which gets the files of the chain and the dumps |
+| `--command` | a command sync, which lists the packages of the storage host. btrfs takes in-place snapshots of the list, and the drive gets the latest |
 
 Each is on by default, for the demo and for the test, since the whole graph
-takes the test less than 20 seconds. The S3 server and Forgejo come with the two
+takes the test about half a minute. The S3 server and Forgejo come with the two
 Docker images, so the test runs on those runtimes only.
 
 To add a part, give it a member of `GraphPart`, its own syncs, and a sync with

@@ -2,10 +2,11 @@
 End-to-end test: what the demo backs up with every part, in one graph.
 
 The chain of rsync syncs on an encrypted volume and through a bastion, and with it
-git repositories, a forge, a database, an S3 server and drives: one plugged in, one
-missing, and another drive in the place of a third.
+git repositories, a forge, a database, an S3 server, a restic repository, a command and
+drives: one plugged in, one missing, and another drive in the place of a third.
 """
 
+import json
 import sys
 from collections.abc import Generator
 from datetime import UTC, datetime
@@ -28,8 +29,10 @@ from nbkp.demo.graph import (
     DRIVE_MISSING,
     DRIVE_PLUGGED_IN,
     DRIVE_WRONG,
+    PACKAGES_FILE,
     RCLONE_CONFIG,
     REPOSITORIES,
+    RESTIC_REPOSITORY,
     S3_BUCKET,
     S3_REMOTE,
     SERVICES_ON_BTRFS,
@@ -41,6 +44,7 @@ from nbkp.demo.graph import (
 )
 from nbkp.demo.hosts import (
     create_drives,
+    create_restic_repository,
     mix_up_drives,
     plug_in_missing_drive,
     start_database_server,
@@ -56,6 +60,7 @@ from nbkp.demo.seed import (
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.remote.testkit.constants import RESTIC_PASSWORD
 from nbkp.remote.testkit.docker import forgejo_url
 from nbkp.remote.testkit.throwaway import remove_disk
 from nbkp.sync import RunOptions, SyncOutcome
@@ -97,6 +102,7 @@ def graph(
     start_forgejo(storage_endpoint)
     start_s3_server(storage_endpoint)
     start_database_server(storage_endpoint)
+    create_restic_repository(storage_endpoint)
     try:
         yield extend_chain_config(
             chain,
@@ -154,6 +160,8 @@ def _assert_services_backed_up(endpoint: SshEndpoint) -> None:
     dump = f"{dumps}/latest/{DATABASE}.dump"
     restored = ssh_run(endpoint, ["pg_restore", "--file=-", dump])
     assert "Test a restore" in restored.stdout
+    packages = f"{snapshots}/packages/latest/{PACKAGES_FILE}"
+    assert "dpkg\t" in ssh_run(endpoint, ["cat", packages]).stdout
 
 
 def _assert_uploaded(endpoint: SshEndpoint) -> None:
@@ -172,6 +180,30 @@ def _assert_uploaded(endpoint: SshEndpoint) -> None:
         "databases/roles.sql",
         f"databases/{DATABASE}.dump",
     }
+
+
+def _assert_in_restic(endpoint: SshEndpoint) -> None:
+    """Check that each sync made a snapshot of its files, and that restic reads them."""
+    restic = [
+        *("env", f"RESTIC_PASSWORD={RESTIC_PASSWORD}"),
+        *("restic", "--repo", RESTIC_REPOSITORY),
+    ]
+    listing = ssh_run(endpoint, [*restic, "snapshots", "--json"])
+    contents = [
+        {
+            Path(node["path"]).name
+            for line in ssh_run(
+                endpoint,
+                [*restic, "ls", "--json", snapshot["id"]],
+            ).stdout.splitlines()
+            if (node := json.loads(line)).get("type") == "file"
+        }
+        for snapshot in json.loads(listing.stdout)
+    ]
+    assert len(contents) == 2
+    assert _FILES in contents
+    assert {f"{DATABASE}.dump", "roles.sql"} in contents
+    ssh_run(endpoint, [*restic, "check", "--read-data"])
 
 
 @pytest.mark.slow
@@ -205,6 +237,7 @@ def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_th
     assert _list(storage_endpoint, WRONG_DRIVE_PATH) == {"lost+found"}
     _assert_services_backed_up(storage_endpoint)
     _assert_uploaded(storage_endpoint)
+    _assert_in_restic(storage_endpoint)
 
     plug_in_missing_drive(storage_endpoint)
     [caught_up] = _run(graph, tmp_path, _TO_MISSING).results
@@ -220,3 +253,4 @@ def test_every_kind_of_sync_runs_in_one_graph_without_the_drives_that_are_not_th
             assert _list(storage_endpoint, f"{drive_path}/{mirrors}") == {
                 f"{name}.git" for name in REPOSITORIES
             }
+        assert _list(storage_endpoint, f"{drive_path}/packages") == {PACKAGES_FILE}

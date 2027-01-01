@@ -38,6 +38,7 @@ from nbkp.demo.graph import (
 )
 from nbkp.demo.hosts import (
     create_drives,
+    create_restic_repository,
     mix_up_drives,
     start_database_server,
     start_forgejo,
@@ -256,6 +257,11 @@ _START_DATABASE = SeedStep(
     "start PostgreSQL",
     "start PostgreSQL in the storage container",
 )
+_CREATE_REPOSITORY = SeedStep(
+    "Creating restic repository...",
+    "create restic repository",
+    "create a restic repository in the storage container",
+)
 _CREATE_DRIVES = SeedStep(
     "Creating drives...",
     "create drives",
@@ -284,6 +290,7 @@ _SEED_VOLUMES = SeedStep(
 
 
 ALL_PARTS = frozenset(GraphPart)
+_PARTS_WITH_A_PASSWORD = frozenset({GraphPart.DATABASE, GraphPart.RESTIC})
 
 
 def seed_steps(
@@ -302,7 +309,7 @@ def seed_steps(
         _START_STORAGE,
         _WAIT_STORAGE,
         *([_READ_LUKS] if luks else []),
-        *(step for part, step, _ in _SERVERS if part in parts),
+        *(step for part, step, _ in _SERVICES if part in parts),
         *([_CREATE_DRIVES] if drives else []),
         *([_MOUNT] if luks or drives else []),
         _SEED_VOLUMES,
@@ -312,11 +319,12 @@ def seed_steps(
     return docker_steps if docker else [_SEED_VOLUMES]
 
 
-_SERVERS: tuple[tuple[GraphPart, SeedStep, Callable[[SshEndpoint], None]], ...] = (
+_SERVICES: tuple[tuple[GraphPart, SeedStep, Callable[[SshEndpoint], None]], ...] = (
     (GraphPart.GIT, _START_GIT, start_git_server),
     (GraphPart.FORGE, _START_FORGEJO, start_forgejo),
     (GraphPart.S3, _START_S3, start_s3_server),
     (GraphPart.DATABASE, _START_DATABASE, start_database_server),
+    (GraphPart.RESTIC, _CREATE_REPOSITORY, create_restic_repository),
 )
 
 
@@ -519,7 +527,7 @@ def _seed(
     snapshot_source = supports_reflinks(base_dir, platform=platform)
     provider = (
         credential_provider
-        if luks or GraphPart.DATABASE in parts
+        if luks or not _PARTS_WITH_A_PASSWORD.isdisjoint(parts)
         else CredentialProvider.KEYRING
     )
     chain = (
@@ -595,7 +603,7 @@ def _start_services(
     steps: _Steps,
 ) -> DriveUuids | None:
     """Start what *parts* need; returns the drives, if they are among them."""
-    for part, step, start in _SERVERS:
+    for part, step, start in _SERVICES:
         if part in parts:
             with steps.run(step):
                 start(storage)

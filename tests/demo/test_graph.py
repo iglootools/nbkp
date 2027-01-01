@@ -42,7 +42,11 @@ def rsync_chain(tmp_path: Path) -> Config:
 class TestExtendChainConfig:
     @pytest.mark.parametrize(
         "parts",
-        [parts for n in range(6) for parts in combinations(GraphPart, n)],
+        [
+            parts
+            for n in range(len(GraphPart) + 1)
+            for parts in combinations(GraphPart, n)
+        ],
         ids="+".join,
     )
     def test_any_parts_make_a_config_that_loads(
@@ -71,6 +75,8 @@ class TestExtendChainConfig:
             ({GraphPart.GIT, GraphPart.DRIVES}, "copy-repositories-to-drive"),
             ({GraphPart.FORGE, GraphPart.DRIVES}, "copy-forge-to-drive"),
             ({GraphPart.DATABASE, GraphPart.S3}, "upload-databases-to-s3"),
+            ({GraphPart.DATABASE, GraphPart.RESTIC}, "back-up-databases-to-restic"),
+            ({GraphPart.COMMAND, GraphPart.DRIVES}, "copy-packages-to-drive"),
         ],
     )
     def test_two_parts_meet_in_a_sync_that_neither_has_alone(
@@ -112,7 +118,9 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
 
     assert engine_read_by("copy-repositories-to-drive") == "btrfs"
     assert engine_read_by("copy-forge-to-drive") == "btrfs"
+    assert engine_read_by("copy-packages-to-drive") == "btrfs"
     assert engine_read_by("upload-databases-to-s3") == "reflink"
+    assert engine_read_by("back-up-databases-to-restic") == "reflink"
 
 
 def test_the_wrong_drive_is_left_out_with_what_goes_there(rsync_chain: Config) -> None:

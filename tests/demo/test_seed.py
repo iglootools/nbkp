@@ -67,6 +67,7 @@ class TestDryRun:
             (GraphPart.DRIVES, "create drives on disk images"),
             (GraphPart.S3, "start an S3 server in the storage container"),
             (GraphPart.DATABASE, "start PostgreSQL in the storage container"),
+            (GraphPart.RESTIC, "create a restic repository in the storage container"),
         ],
     )
     def test_each_part_has_an_option_that_leaves_it_out(

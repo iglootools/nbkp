@@ -135,6 +135,21 @@ def seed_cmd(
             help="Dump a PostgreSQL database (requires --docker).",
         ),
     ] = True,
+    restic: Annotated[
+        bool,
+        typer.Option(
+            "--restic/--no-restic",
+            help="Back up to an encrypted restic repository (requires --docker).",
+        ),
+    ] = True,
+    command: Annotated[
+        bool,
+        typer.Option(
+            "--command/--no-command",
+            help="Run a command of your own as a sync: one that lists the packages of"
+            " the server (requires --docker).",
+        ),
+    ] = True,
     bandwidth_limit: Annotated[
         int,
         typer.Option(
@@ -148,8 +163,9 @@ def seed_cmd(
         CredentialProvider,
         typer.Option(
             "--credential-provider",
-            help="How the LUKS passphrase and the password of the database are"
-            " retrieved at runtime. Only relevant with --luks or --database.",
+            help="How the LUKS passphrase and the passwords of the database and of the"
+            " restic repository are retrieved at runtime. Only relevant with --luks,"
+            " --database or --restic.",
         ),
     ] = CredentialProvider.KEYRING,
     base_dir: Annotated[
@@ -179,6 +195,8 @@ def seed_cmd(
         GraphPart.DRIVES: drives,
         GraphPart.S3: s3,
         GraphPart.DATABASE: database,
+        GraphPart.RESTIC: restic,
+        GraphPart.COMMAND: command,
     }
     parts = frozenset(part for part, wanted in chosen.items() if wanted)
     if dry_run:
