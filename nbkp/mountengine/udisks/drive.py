@@ -19,6 +19,7 @@ from nbkp.config import (
     Volume,
     is_full_uuid,
     is_partition_uuid,
+    is_short_uuid,
 )
 from nbkp.mountengine.attached import AttachedDisk, Lineage, recognized
 from nbkp.mountengine.comparison import (
@@ -301,9 +302,16 @@ def identify(device: BlockDevice, *, encrypted: bool) -> tuple[str, str | None]:
     """Return the config key to find *device* by, and its value if it has one."""
     if device.uuid is not None and is_full_uuid(device.uuid):
         return "device-uuid", device.uuid
-    # exFAT and FAT only have a short id.
-    usable = not encrypted and is_partition_uuid(device.partition_uuid or "")
-    return "partition-uuid", device.partition_uuid if usable else None
+    # exFAT and FAT only have a short ID. The UUID of the partition comes first, as two
+    # drives are less likely to share it. A drive without partitions has none.
+    if not encrypted and is_partition_uuid(device.partition_uuid or ""):
+        return "partition-uuid", device.partition_uuid
+    usable = (
+        not encrypted
+        and device.filesystem == "exfat"
+        and is_short_uuid(device.uuid or "")
+    )
+    return "device-uuid", device.uuid if usable else None
 
 
 def holds_volume(device: BlockDevice, mount: UdisksMountConfig) -> bool:
@@ -533,10 +541,11 @@ def _has_copy(devices: Sequence[BlockDevice]) -> bool:
     # The devices of one btrfs filesystem share its UUID, and an LVM snapshot has that
     # of its origin: neither is a clone. Two LUKS containers are, and so are two
     # partitions with one partition UUID, which a copy of the whole disk has too.
+    # Two drives can have one short ID by chance, which is as bad.
     partitions = [d.partition_uuid for d in devices if d.partition_uuid is not None]
     return (
         len(devices) > 1
-        if devices[0].filesystem == LUKS
+        if devices[0].filesystem == LUKS or is_short_uuid(devices[0].uuid or "")
         else len(set(partitions)) < len(partitions)
     )
 

@@ -222,6 +222,15 @@ class TestCheck:
             ),
             pytest.param(
                 UdisksMountConfig(
+                    device_uuid="1234-ABCD",
+                    drive=DriveConfig(filesystem="exfat"),
+                ),
+                # As on two drives that have the same ID by chance.
+                {"uuid": "1234-ABCD", "fstype": "exfat"},
+                id="exfat",
+            ),
+            pytest.param(
+                UdisksMountConfig(
                     partition_uuid=VERACRYPT,
                     encryption=VeraCryptEncryptionConfig(passphrase_id="p"),
                 ),

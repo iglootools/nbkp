@@ -13,6 +13,8 @@ from nbkp.config import (
     FRAGMENT_DIRS,
     DriveConfig,
     SyncsFile,
+    UdisksMountConfig,
+    VolumeSlug,
     load_config,
 )
 from tests.disks.cli.drives import (
@@ -148,6 +150,41 @@ def test_exfat_is_found_by_its_partition(tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     assert f"  ✓ partition-uuid: {VERACRYPT} (/dev/sdg1)" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "described",
+    ["filesystem-label: usb", "{filesystem-label: usb, filesystem: exfat}"],
+)
+def test_exfat_without_a_partition_is_found_by_its_short_id(
+    tmp_path: Path,
+    described: str,
+) -> None:
+    run = host(
+        device("/dev/sdg", "disk", fstype="exfat", uuid="ABCD-1234", label="usb"),
+    )
+
+    result = _run(tmp_path, described, "--write", run=run)
+
+    assert result.exit_code == 0, result.output
+    assert "  ✓ device-uuid: ABCD-1234 (/dev/sdg)" in result.stdout
+    config = load_config(tmp_path, syncs=SyncsFile.IGNORED)
+    mount = config.volumes[VolumeSlug("drive")].mount
+    assert isinstance(mount, UdisksMountConfig)
+    assert mount.device_uuid == "ABCD-1234"
+    assert mount.drive is not None
+    assert mount.drive.filesystem == "exfat"
+
+
+def test_fat_without_a_partition_has_no_uuid_to_be_found_by(tmp_path: Path) -> None:
+    run = host(
+        device("/dev/sdg", "disk", fstype="vfat", uuid="ABCD-1234", label="usb"),
+    )
+
+    result = _run(tmp_path, "filesystem-label: usb", "-o", "json", run=run)
+
+    [found] = json.loads(result.stdout)["volumes"]
+    assert (found["status"], found["uuid"]) == ("no-uuid", None)
 
 
 @pytest.mark.parametrize(

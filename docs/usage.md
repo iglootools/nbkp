@@ -64,6 +64,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Prepare the volumes for their syncs](#prepare-the-volumes-for-their-syncs)
   - [Mount-point models: fstab × crypttab](#mount-point-models-fstab--crypttab)
   - [Worked examples](#worked-examples)
+  - [exFAT drives](#exfat-drives)
   - [Disk images](#disk-images)
   - [VeraCrypt volumes on Linux](#veracrypt-volumes-on-linux)
   - [Running](#running)
@@ -1553,6 +1554,8 @@ one of `disks.d/`, and says what it added to which. A script that generates such
 a file should give the UUID and the labels itself, or it drops them the next
 time.
 
+- **exFAT without encryption** gets a `partition-uuid`. When the drive has no
+  partitions, it gets [a short `device-uuid`](#exfat-drives) instead.
 - **The filesystem of an encrypted drive** only shows while it is unlocked: run
   `nbkp disks mount` first.
 - **All of `drive` is optional** for a drive that exists. nbkp finds it by its
@@ -1652,9 +1655,8 @@ creates [images and APFS volumes](#create-images-and-volumes), without `sudo`.
 
 [`disks add --new`](#describe-a-drive-that-is-plugged-in) describes a drive to
 create. By hand, it takes the `disk` and the `filesystem` under `drive`, and a
-UUID that you choose with `uuidgen | tr A-Z a-z`: the `device-uuid`, or the
-`partition-uuid` for an exFAT drive without encryption, as exFAT has no full
-UUID.
+UUID that you choose with `uuidgen | tr A-Z a-z`, as `device-uuid`.
+[exFAT without encryption](#exfat-drives) takes another one.
 
 - **It makes the drive that the config describes,** on the `disk` that it names,
   with its UUID, its labels and its filesystem. These are what nbkp
@@ -1870,6 +1872,40 @@ volumes:
 # /etc/fstab (only needed when `path` is set)
 UUID=8a3b2c1d-1111-2222-3333-444455556666  /mnt/usb-plain  ext4  noauto,nofail  0 0
 ```
+
+### exFAT drives
+
+exFAT has a short ID, such as `1234-ABCD`, in place of a full UUID. Without
+encryption, give it as `device-uuid`, along with `filesystem: exfat`:
+
+```yaml
+# disks.yaml
+volumes:
+  stick:
+    type: local
+    mount:
+      engine: udisks
+      device-uuid: 1234-ABCD
+      drive:
+        filesystem: exfat
+```
+
+`lsblk -o NAME,FSTYPE,UUID,PARTUUID` prints the ID as `UUID`.
+[`disks detect` and `disks add`](#describe-a-drive-that-is-plugged-in) find it
+too.
+
+- **nbkp refuses a short ID without `filesystem: exfat`.** Every other
+  filesystem that it creates has a full UUID, and a short one is then a mistake.
+- **A drive can be found by its `partition-uuid` instead,** the `PARTUUID` that
+  `lsblk` prints. Two drives are less likely to share it, and it stays the same
+  when you format the partition again, so `disks detect` and `disks add` choose
+  it when there is one. A drive formatted without a partition table has none,
+  and a disk image takes only the short ID.
+- **For a new drive or a disk image, choose the ID yourself:** any 8 hexadecimal
+  digits that no other drive of the host has.
+  [`disks create-script`](#create-the-drives) gives it to the filesystem.
+- **An encrypted volume is found by what encrypts it,** whatever filesystem is
+  inside. With LUKS, `device-uuid` is the full UUID of the container.
 
 ### Disk images
 

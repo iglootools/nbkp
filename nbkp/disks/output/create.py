@@ -214,11 +214,16 @@ def _problem(problem: CreationProblem) -> str:
                 f"{problem.value} has no full UUID: choose one for the partition"
                 f" instead, such as `partition-uuid: {uuid4()}`"
             )
+        case CreationProblemKind.NEEDS_SHORT_UUID:
+            digits = uuid4().hex[:8].upper()
+            return (
+                f"{problem.value} has a short ID instead of a full UUID: choose it,"
+                f" such as `device-uuid: {digits[:4]}-{digits[4:]}`"
+            )
         case CreationProblemKind.NEEDS_FILESYSTEM_UUID:
             return (
-                f"{problem.value} has no full UUID, which a volume in an image, or a"
-                " partition in an encrypted volume, is found by: choose another"
-                " filesystem"
+                f"{problem.value} has no full UUID, which a partition in an encrypted"
+                " volume is found by: choose another filesystem"
             )
         case CreationProblemKind.PARTITION_UUID_OF_MBR:
             return (

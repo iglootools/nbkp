@@ -58,6 +58,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.PARTITION_UUID_UNUSED: (
             "`partition-uuid` is not given along with a `device-uuid`"
         ),
+        Kind.SHORT_DEVICE_UUID: (
+            "A short `device-uuid`, such as `1234-ABCD`, is that of a volume without"
+            " encryption whose `drive` has `filesystem: exfat`"
+        ),
         Kind.VERACRYPT_LOCATION: (
             "A VeraCrypt volume has an `image`, a `partition-uuid` or both, and no"
             " `device-uuid`"

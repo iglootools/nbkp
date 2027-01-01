@@ -2895,6 +2895,7 @@ disk images, and creates [encrypted folders](usage.md#encrypted-folders):
 | `mkfs.ext4 -q -U <uuid> -L <label> <device>` | Format as ext4 |
 | `mkfs.xfs -q -m uuid=<uuid> -L <label> <device>` | Format as XFS |
 | `mkfs.exfat -L <label> <device>` | Format as exFAT |
+| `tune.exfat -I 0x<id> <device>` | Give it the short ID that `device-uuid` has, which `mkfs.exfat` cannot choose |
 | `mount <device> <directory>`, `mountpoint -q <directory>`, `umount <directory>` | Give the filesystem to the backup user |
 | `udevadm trigger --settle --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
 | `runuser -u <user> -- gocryptfs -init -q -- <encrypted-dir>.nbkp-new` | Create an encrypted folder as the backup user, which takes its name once all of it is there (passphrase on stdin) |

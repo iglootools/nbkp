@@ -17,6 +17,7 @@ from nbkp.config import (
     LuksEncryptionConfig,
     UdisksMountConfig,
     is_full_uuid,
+    is_short_uuid,
 )
 from nbkp.mountengine.udisks.device import (
     LogicalVolumeDevice,
@@ -37,9 +38,10 @@ class CreationProblemKind(StrEnum):
     NO_UUID = auto()
     NEEDS_PARTITION_UUID = auto()
     """Its filesystem has no full UUID, and no encryption gives it one."""
+    NEEDS_SHORT_UUID = auto()
+    """It is in an image, and its filesystem can only have a short ID."""
     NEEDS_FILESYSTEM_UUID = auto()
-    """It is in an image, or a partition in an encrypted volume, and its filesystem has
-    no full UUID."""
+    """It is a partition in an encrypted volume, and its filesystem has no full UUID."""
     PARTITION_UUID_OF_MBR = auto()
     """The partition has a UUID as on an MBR disk, and nbkp creates a GPT."""
     LABEL_TOO_LONG = auto()
@@ -92,13 +94,23 @@ class Format:
     uuid: str | None
     """The option that gives it a UUID, ``None`` when it has no full one."""
     has_owners: bool = True
+    short_uuid: str | None = None
+    """The command that gives it a short ID once made, when it has no full UUID."""
 
 
 FORMATS: Mapping[str, Format] = {
     "btrfs": Format("mkfs.btrfs -q", "-L", 255, "-U "),
     "ext4": Format("mkfs.ext4 -q", "-L", 16, "-U "),
     "xfs": Format("mkfs.xfs -q", "-L", 12, "-m uuid="),
-    "exfat": Format("mkfs.exfat", "-L", 15, None, has_owners=False),
+    "exfat": Format(
+        "mkfs.exfat",
+        "-L",
+        15,
+        None,
+        has_owners=False,
+        # mkfs.exfat cannot choose it.
+        short_uuid="tune.exfat -I",
+    ),
 }
 """The filesystems that a drive can be created with."""
 
@@ -204,7 +216,7 @@ NO_DEVICE = PartitionDevice("")
 def device_of(mount: UdisksMountConfig) -> VolumeDevice:
     """Return the partition that holds a volume, by what the config finds it by."""
     return (
-        UuidDevice(mount.device_uuid.lower())
+        UuidDevice(mount.device_uuid)
         if mount.device_uuid is not None
         else PartitionDevice(mount.partition_uuid)
         if mount.partition_uuid is not None
@@ -266,6 +278,7 @@ def creation_problem(mount: UdisksMountConfig) -> CreationProblem | None:
     """Return why a volume cannot be created from *mount*, ``None`` when it can."""
     drive = mount.drive or DriveConfig()
     format_ = FORMATS.get(drive.filesystem or "")
+    has_short_uuid = mount.device_uuid is not None and is_short_uuid(mount.device_uuid)
     match drive:
         case DriveConfig(disk=None) if mount.image is None:
             return CreationProblem(CreationProblemKind.NO_DISK)
@@ -283,9 +296,10 @@ def creation_problem(mount: UdisksMountConfig) -> CreationProblem | None:
             and mount.encryption is None
             and mount.logical_volume is None
             and format_.uuid is None
+            and not has_short_uuid
         ):
             return CreationProblem(
-                CreationProblemKind.NEEDS_FILESYSTEM_UUID,
+                CreationProblemKind.NEEDS_SHORT_UUID,
                 drive.filesystem,
             )
         case _ if (
@@ -293,6 +307,7 @@ def creation_problem(mount: UdisksMountConfig) -> CreationProblem | None:
             and mount.encryption is None
             and format_.uuid is None
             and mount.partition_uuid is None
+            and not has_short_uuid
         ):
             return CreationProblem(
                 CreationProblemKind.NEEDS_PARTITION_UUID,

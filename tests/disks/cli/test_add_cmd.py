@@ -12,6 +12,7 @@ from nbkp.config import (
     DISKS_FILE,
     FRAGMENT_DIRS,
     SyncsFile,
+    UdisksMountConfig,
     VolumeSlug,
     load_config,
     load_config_files,
@@ -203,6 +204,24 @@ def test_never_replaces_a_file(tmp_path: Path) -> None:
     assert result.exit_code == 1
     assert json.loads(result.stdout)["error"]["reason"] == "write-failed"
     assert path.read_text() == "# Mine.\n"
+
+
+def test_describes_exfat_without_a_partition_by_its_short_id(tmp_path: Path) -> None:
+    stick = device("/dev/sda", "disk", fstype="exfat", uuid="1234-ABCD", label="s")
+
+    result = _run(
+        tmp_path,
+        _host(stick),
+        *("add", "stick", "--disk", "usb-sda", "--write"),
+    )
+
+    assert result.exit_code == 0, result.output
+    config = load_config(tmp_path, syncs=SyncsFile.IGNORED)
+    mount = config.volumes[VolumeSlug("stick")].mount
+    assert isinstance(mount, UdisksMountConfig)
+    assert mount.device_uuid == "1234-ABCD"
+    assert mount.drive is not None
+    assert mount.drive.filesystem == "exfat"
 
 
 def test_a_name_that_is_taken_says_by_which_file(tmp_path: Path) -> None:

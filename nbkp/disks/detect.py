@@ -15,6 +15,7 @@ from nbkp.config import (
     UdisksMountConfig,
     Volume,
     VolumeSlug,
+    is_short_uuid,
 )
 from nbkp.disks.configfile import EditTextFn, rewrite_files
 from nbkp.disks.probing import ProbeProblem, linux_drives, probe_drive
@@ -169,9 +170,18 @@ def _detect(
             if uuid is None:
                 return Detection(slug, DetectionKind.NO_UUID, devices=(device,))
             named = mount.model_copy(update={key.replace("-", "_"): uuid})
+            read = _describe(volume, named, resolved, run)
+            # The config refuses a short ID without it, also when reading the drive a
+            # second time failed.
+            needed = (
+                {"filesystem": device.filesystem}
+                if is_short_uuid(uuid) and "filesystem" in _missing(mount)
+                else {}
+            )
             return replace(
-                _describe(volume, named, resolved, run),
+                read,
                 kind=DetectionKind.FOUND,
+                described={**read.described, **needed},
                 key=key,
                 uuid=uuid,
                 devices=(device,),

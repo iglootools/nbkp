@@ -38,6 +38,11 @@ def _new() -> str:
     return str(uuid.uuid4())
 
 
+def _new_short() -> str:
+    digits = uuid.uuid4().hex[:8]
+    return f"{digits[:4]}-{digits[4:]}"
+
+
 def _alone(filesystem: str, size: str, **fields: object) -> Mounts:
     return {"docs": {**fields, "drive": {"filesystem": filesystem, "size": size}}}
 
@@ -95,6 +100,7 @@ _LAYOUTS = [
     pytest.param(_alone("ext4", "16MiB", device_uuid=_new()), id="ext4"),
     pytest.param(_alone("btrfs", "128MiB", device_uuid=_new()), id="btrfs"),
     pytest.param(_alone("xfs", "320MiB", device_uuid=_new()), id="xfs"),
+    pytest.param(_alone("exfat", "16MiB", device_uuid=_new_short()), id="exfat"),
     pytest.param(
         _alone("ext4", "40MiB", device_uuid=_new(), encryption=LUKS),
         id="luks",

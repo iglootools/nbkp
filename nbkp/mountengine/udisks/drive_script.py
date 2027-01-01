@@ -50,7 +50,7 @@ def _volume(name: VolumeSlug, mount: UdisksMountConfig) -> dict[str, object]:
 def _holder(mount: UdisksMountConfig) -> str:
     """Return what holds the volume, for the shell."""
     if mount.device_uuid is not None:
-        return shlex.quote(UuidDevice(mount.device_uuid.lower()).path)
+        return shlex.quote(UuidDevice(mount.device_uuid).path)
     if mount.partition_uuid is not None:
         return shlex.quote(PartitionDevice(mount.partition_uuid).path)
     # An image that is a VeraCrypt volume, or LVM, as a whole.
