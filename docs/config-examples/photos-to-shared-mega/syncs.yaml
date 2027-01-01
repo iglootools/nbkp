@@ -1,0 +1,60 @@
+# Each folder is shared by another MEGA account. MEGAcmd serves it to rclone, as a remote
+# of its own.
+services:
+  mega-family:
+    type: rclone
+    remote: mega-family
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+  mega-friends:
+    type: rclone
+    remote: mega-friends
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+  mega-colleagues:
+    type: rclone
+    remote: mega-colleagues
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+sync-endpoints:
+  photos:
+    volume: photos-drive
+    subdir: photos
+
+  photos-backup:
+    volume: backup-drive
+    subdir: photos
+    snapshots:
+      engine: reflink
+      retention-rules:
+        last: 30
+
+syncs:
+  photos-to-backup-drive:
+    source: photos
+    destination: photos-backup
+
+  # One service for each group
+  family-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: family
+    service: mega-family
+    path: "" # the whole remote, which is the shared folder
+
+  friends-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: friends
+    service: mega-friends
+    path: "" # the whole remote, which is the shared folder
+
+  colleagues-to-mega:
+    type: rclone
+    source: photos
+    source-subdir: colleagues
+    service: mega-colleagues
+    path: "" # the whole remote, which is the shared folder

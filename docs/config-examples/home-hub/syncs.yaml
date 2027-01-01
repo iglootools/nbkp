@@ -1,0 +1,488 @@
+# Four tiers of syncs are declared below:
+#   1. local backups   — laptop -> the two USB SSDs, GitHub -> one of them
+#                        (reflink snapshots). Originals and GitHub mirrors
+#                        have in-place snapshots, set on the volumes in disks.yaml
+#   2. remote backups  — laptop + SSDs -> hub-relay on the hub, over ssh
+#   3. relay fan-out   — hub-relay -> the hub's other two drives, hub-internal
+#   4. cloud           — laptop + SSDs -> kDrive, Backblaze B2 and MEGA
+#
+# hub-relay is the "relay": it is the destination of tier 2 and the source of
+# tier 3, which is what makes nbkp order those syncs automatically. The SSDs are
+# dual-role too — they hold originals *and* receive the laptop's documents.
+
+services:
+  # One token per owner: a fine-grained token only opens the repositories of one.
+  # Without them, nbkp uses the token that the gh command would.
+  github-robin:
+    type: github
+    credential-id: github-robin
+
+  github-acme:
+    type: github
+    credential-id: github-acme
+
+  # Encrypted by rclone: docs/tutorial-rclone-crypt-kdrive.md
+  kdrive-documents:
+    type: rclone
+    remote: documents-encrypted # the crypt remote, and not the drive below it
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+  # Encrypted by restic: docs/tutorial-restic-b2.md
+  b2-documents:
+    type: restic
+    repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/documents
+    credential-id: documents-restic # the password that encrypts everything
+    credentials:
+      AWS_ACCESS_KEY_ID: b2-key-id
+      AWS_SECRET_ACCESS_KEY: b2-key
+
+  # Encrypted by restic, in a MEGA account of its own: docs/tutorial-restic-mega.md
+  mega-projects:
+    type: restic
+    repository: rclone:mega-backup:projects # restic starts rclone, which knows MEGA
+    credential-id: projects-restic
+    credentials:
+      RCLONE_CONFIG_PASS: rclone-config
+
+  # Folders that three other MEGA accounts share with the main one. MEGAcmd serves
+  # them to rclone: docs/tutorial-mega.md, "The harder scenario"
+  mega-family:
+    type: rclone
+    remote: mega-family
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config
+
+  mega-friends:
+    type: rclone
+    remote: mega-friends
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config
+
+  mega-colleagues:
+    type: rclone
+    remote: mega-colleagues
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config
+
+sync-endpoints:
+  laptop-documents:
+    volume: laptop-documents
+
+  laptop-home:
+    volume: laptop-home
+
+  # work-ssd: original data
+  work-ssd-projects:
+    volume: work-ssd
+    subdir: projects
+
+  work-ssd-music:
+    volume: work-ssd
+    subdir: music
+
+  work-ssd-courses:
+    volume: work-ssd
+    subdir: courses
+
+  # work-ssd: mirrors of GitHub, beside the original data, as they stand for it here.
+  # Their older versions are in the in-place snapshots of the drive.
+  work-ssd-github-robin:
+    volume: work-ssd
+    subdir: github/robin
+    in-place-snapshots:
+      engine: reflink
+      retention-rules:
+        last: 30
+
+  work-ssd-github-acme:
+    volume: work-ssd
+    subdir: github/acme
+    in-place-snapshots:
+      engine: reflink
+      retention-rules:
+        last: 30
+
+  # work-ssd: backups
+  work-ssd-backups-documents:
+    volume: work-ssd
+    subdir: backups/documents
+    snapshots:
+      engine: reflink
+      retention-rules:
+        last: 10
+
+  work-ssd-backups-home-config:
+    volume: work-ssd
+    subdir: backups/home-config
+    snapshots:
+      engine: reflink
+      retention-rules:
+        last: 30
+
+  # photo-ssd: original data
+  photo-ssd-photos:
+    volume: photo-ssd
+    subdir: photos
+
+  # photo-ssd: backups
+  photo-ssd-backups-documents:
+    volume: photo-ssd
+    subdir: backups/documents
+    snapshots:
+      engine: reflink
+      retention-rules:
+        last: 10
+
+  photo-ssd-backups-home-config:
+    volume: photo-ssd
+    subdir: backups/home-config
+    snapshots:
+      engine: reflink
+      retention-rules:
+        last: 30
+
+  # hub-relay: backups
+  hub-relay-backups-documents:
+    volume: hub-relay
+    subdir: backups/documents
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-home:
+    volume: hub-relay
+    subdir: backups/home
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-projects:
+    volume: hub-relay
+    subdir: backups/projects
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-music:
+    volume: hub-relay
+    subdir: backups/music
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-courses:
+    volume: hub-relay
+    subdir: backups/courses
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-github-robin:
+    volume: hub-relay
+    subdir: backups/github/robin
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-github-acme:
+    volume: hub-relay
+    subdir: backups/github/acme
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-relay-backups-photos:
+    volume: hub-relay
+    subdir: backups/photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  # hub-archive: backups
+  hub-archive-backups-documents:
+    volume: hub-archive
+    subdir: backups/documents
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-archive-backups-home:
+    volume: hub-archive
+    subdir: backups/home
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-archive-backups-projects:
+    volume: hub-archive
+    subdir: backups/projects
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-archive-backups-music:
+    volume: hub-archive
+    subdir: backups/music
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-archive-backups-courses:
+    volume: hub-archive
+    subdir: backups/courses
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-archive-backups-photos:
+    volume: hub-archive
+    subdir: backups/photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  # hub-portable: backups
+  hub-portable-backups-documents:
+    volume: hub-portable
+    subdir: backups/documents
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+  hub-portable-backups-photos:
+    volume: hub-portable
+    subdir: backups/photos
+    snapshots:
+      engine: btrfs
+      retention-rules:
+        last: 30
+
+syncs:
+  # laptop-documents
+  laptop-documents-to-work-ssd:
+    source: laptop-documents
+    destination: work-ssd-backups-documents
+    filters:
+      - dir-merge: .rsync-filter
+
+  laptop-documents-to-photo-ssd:
+    source: laptop-documents
+    destination: photo-ssd-backups-documents
+    filters:
+      - dir-merge: .rsync-filter
+
+  laptop-documents-to-hub-relay:
+    source: laptop-documents
+    destination: hub-relay-backups-documents
+    rsync-options:
+      checksum: false
+    filters:
+      - dir-merge: .rsync-filter
+
+  # laptop-home
+  laptop-home-config-to-work-ssd:
+    source: laptop-home
+    destination: work-ssd-backups-home-config
+    filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
+      - "+ /.config/git/***"
+      - "+ /.config/mise/***"
+      - "+ /.config/nbkp/***"
+      # everything else
+      - "- /**"
+
+  laptop-home-config-to-photo-ssd:
+    source: laptop-home
+    destination: photo-ssd-backups-home-config
+    filters:
+      # rsync only enters a directory that a filter includes
+      - "+ /.config/"
+      - "+ /.config/git/***"
+      - "+ /.config/mise/***"
+      - "+ /.config/nbkp/***"
+      # everything else
+      - "- /**"
+
+  laptop-home-to-hub-relay:
+    source: laptop-home
+    destination: hub-relay-backups-home
+    rsync-options:
+      checksum: false
+    filters:
+      - "+ /.config/***"
+      - "+ /.gitconfig"
+      - "+ /.gnupg/***"
+      - "+ /.ssh/***"
+      - "+ /.zsh*"
+      - "+ /Desktop/***"
+      - "+ /Movies/***"
+      - "+ /Pictures/"
+      - "+ /Pictures/Scans/***"
+      # everything else
+      - "- /**"
+
+  # github
+  github-robin-to-work-ssd:
+    type: forge
+    service: github-robin
+    owners: [robin-example]
+    layout: flat
+    destination: work-ssd-github-robin
+
+  github-acme-to-work-ssd:
+    type: forge
+    service: github-acme
+    owners: [acme-example]
+    layout: flat
+    destination: work-ssd-github-acme
+
+  # work-ssd
+  work-ssd-projects-to-hub-relay:
+    source: work-ssd-projects
+    destination: hub-relay-backups-projects
+    rsync-options:
+      checksum: false
+
+  work-ssd-music-to-hub-relay:
+    source: work-ssd-music
+    destination: hub-relay-backups-music
+    rsync-options:
+      checksum: false
+
+  work-ssd-courses-to-hub-relay:
+    source: work-ssd-courses
+    destination: hub-relay-backups-courses
+    rsync-options:
+      checksum: false
+
+  work-ssd-github-robin-to-hub-relay:
+    source: work-ssd-github-robin
+    destination: hub-relay-backups-github-robin
+    rsync-options:
+      checksum: false
+
+  work-ssd-github-acme-to-hub-relay:
+    source: work-ssd-github-acme
+    destination: hub-relay-backups-github-acme
+    rsync-options:
+      checksum: false
+
+  # photo-ssd
+  photo-ssd-photos-to-hub-relay:
+    source: photo-ssd-photos
+    destination: hub-relay-backups-photos
+    rsync-options:
+      checksum: false
+
+  # hub-relay
+  hub-relay-documents-to-hub-archive:
+    source: hub-relay-backups-documents
+    destination: hub-archive-backups-documents
+    rsync-options:
+      checksum: false
+
+  hub-relay-home-to-hub-archive:
+    source: hub-relay-backups-home
+    destination: hub-archive-backups-home
+    rsync-options:
+      checksum: false
+
+  hub-relay-projects-to-hub-archive:
+    source: hub-relay-backups-projects
+    destination: hub-archive-backups-projects
+    rsync-options:
+      checksum: false
+
+  hub-relay-music-to-hub-archive:
+    source: hub-relay-backups-music
+    destination: hub-archive-backups-music
+    rsync-options:
+      checksum: false
+
+  hub-relay-courses-to-hub-archive:
+    source: hub-relay-backups-courses
+    destination: hub-archive-backups-courses
+    rsync-options:
+      checksum: false
+
+  hub-relay-photos-to-hub-archive:
+    source: hub-relay-backups-photos
+    destination: hub-archive-backups-photos
+    rsync-options:
+      checksum: false
+
+  hub-relay-documents-to-hub-portable:
+    source: hub-relay-backups-documents
+    destination: hub-portable-backups-documents
+    rsync-options:
+      checksum: false
+
+  hub-relay-photos-to-hub-portable:
+    source: hub-relay-backups-photos
+    destination: hub-portable-backups-photos
+    rsync-options:
+      checksum: false
+
+  # cloud
+  documents-to-kdrive:
+    type: rclone
+    source: laptop-documents
+    service: kdrive-documents
+    path: "" # the whole remote, which is one folder of the drive
+
+  documents-to-b2:
+    type: restic
+    source: laptop-documents
+    service: b2-documents
+    retention-rules:
+      daily: 7
+      weekly: 4
+      monthly: 12
+
+  projects-to-mega:
+    type: restic
+    source: work-ssd-projects
+    service: mega-projects
+    retention-rules:
+      daily: 7
+      weekly: 4
+      monthly: 12
+
+  # One folder for each group of people, each in a MEGA account of its own
+  family-to-mega:
+    type: rclone
+    source: photo-ssd-photos
+    source-subdir: family
+    service: mega-family
+    path: ""
+
+  friends-to-mega:
+    type: rclone
+    source: photo-ssd-photos
+    source-subdir: friends
+    service: mega-friends
+    path: ""
+
+  colleagues-to-mega:
+    type: rclone
+    source: photo-ssd-photos
+    source-subdir: colleagues
+    service: mega-colleagues
+    path: ""

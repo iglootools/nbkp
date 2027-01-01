@@ -1,0 +1,113 @@
+# An invented household: a macOS laptop, two local USB SSDs, and a Raspberry Pi
+# "backup hub" holding three LUKS-encrypted btrfs drives. Copies go to the cloud too.
+#
+# Diagram and full walkthrough: docs/tutorial.md, "The topology we're building".
+
+credential-provider: keyring
+
+ssh-endpoints:
+  home-hub-lan:
+    host: 192.168.1.50
+    user: ubuntu
+    location: home
+  home-hub-wan:
+    host: hub.example.com
+    user: ubuntu
+    location: travel
+
+volumes:
+  # apfs, encrypted
+  laptop-documents:
+    type: local
+    path: /Volumes/documents
+    in-place-snapshots:
+      engine: reflink
+      retention-rules:
+        last: 10
+
+  # apfs
+  laptop-home:
+    type: local
+    path: "~"
+    # No in-place snapshots: they would hold the whole home folder, also what the
+    # filters of its syncs leave out, and fail on any file that cannot be read.
+
+  # apfs
+  work-ssd:
+    type: local
+    path: /Volumes/work-ssd
+    # Snapshots of what is on this drive, whether you or a sync write it. What has
+    # `snapshots` of its own keeps those.
+    in-place-snapshots:
+      engine: reflink
+      retention-rules:
+        last: 10
+      directory: backups/snapshots
+
+  # apfs
+  photo-ssd:
+    type: local
+    path: /Volumes/photo-ssd
+    in-place-snapshots:
+      engine: reflink
+      retention-rules:
+        last: 10
+      directory: backups/snapshots
+
+  # The hub's drives are used by nbkp alone, so they are always locked after a run,
+  # even if an interrupted one left them open. `nbkp disks check` compares each drive
+  # with what `drive` says.
+
+  # btrfs, luks: receives everything, and passes it on
+  hub-relay:
+    type: remote
+    ssh-endpoint: home-hub-lan
+    mount:
+      engine: udisks
+      device-uuid: 0b6f5c1e-4a52-4f0d-9c37-2d1e8a7b6f10
+      umount: always
+      encryption:
+        type: luks
+        passphrase-id: hub-relay
+      drive:
+        disk: /dev/disk/by-id/usb-Example_Desktop_8TB_0000000000A1-0:0
+        partition-label: hub-relay-part
+        encryption-label: hub-relay-luks
+        filesystem: btrfs
+        filesystem-label: hub-relay-btrfs
+
+  # btrfs, luks: a second copy of it all
+  hub-archive:
+    type: remote
+    ssh-endpoint: home-hub-lan
+    mount:
+      engine: udisks
+      device-uuid: 7c9e2a34-81bd-4e6f-b250-5f3a9d0c4e21
+      umount: always
+      encryption:
+        type: luks
+        passphrase-id: hub-archive
+      drive:
+        disk: /dev/disk/by-id/usb-Example_Desktop_6TB_0000000000B2-0:0
+        partition-label: hub-archive-part
+        encryption-label: hub-archive-luks
+        filesystem: btrfs
+        filesystem-label: hub-archive-btrfs
+
+  # btrfs, luks: what matters most, on a drive small enough to keep elsewhere
+  hub-portable:
+    type: remote
+    ssh-endpoint: home-hub-lan
+    mount:
+      engine: udisks
+      device-uuid: d41a8f07-3c6e-4b95-8e12-90b7c5f2a633
+      umount: always
+      encryption:
+        type: luks
+        passphrase-id: hub-portable
+      drive:
+        disk: /dev/disk/by-id/usb-Example_Portable_2TB_0000000000C3-0:0
+        partition-label: hub-portable-part
+        encryption-label: hub-portable-luks
+        filesystem: btrfs
+        filesystem-label: hub-portable-btrfs

@@ -485,14 +485,15 @@ kebab-case token (`unlock-failed`, `destination-endpoint-inactive`,
 
 ### Example 4: A Raspberry Pi Backup Hub
 
-A real-world multi-volume, multi-snapshot setup, built step by step in the
+A multi-volume, multi-snapshot setup, built step by step in the
 [Tutorial](tutorial.md): a macOS laptop backs up to a Raspberry Pi hub of
 LUKS-encrypted btrfs drives that nbkp unlocks and mounts, with a relay drive
-that fans the backups out to the hub's other drives. The tutorial explains each
-choice along the way, from labelling the drives to the polkit rule.
+that fans the backups out to the hub's other drives. Encrypted copies go to the
+cloud too. The tutorial explains each choice along the way, from labelling the
+drives to the polkit rule.
 
-The tutorial mirrors a real config,
-[config-examples/personal-setup/](config-examples/personal-setup/).
+Its config is
+[config-examples/home-hub/](config-examples/home-hub/).
 
 ### Example 5: A backup graph with GitHub, a database and the cloud
 
@@ -552,8 +553,10 @@ on a later run. When GitHub does not answer, only the repositories wait.
 
 One folder for each group of people, in one MEGA account or in several, with
 snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
-by step. See
-[config-examples/photos-to-mega/](config-examples/photos-to-mega/).
+by step. See [config-examples/photos-to-mega/](config-examples/photos-to-mega/)
+for one account, and
+[config-examples/photos-to-shared-mega/](config-examples/photos-to-shared-mega/)
+for several.
 
 ### Example 7: Encrypted documents in the cloud
 
@@ -1724,8 +1727,8 @@ only its SSH endpoint in `disks.yaml`:
 nbkp disks status              # the volumes, then the disks that none of them uses
 nbkp disks status --host nas   # those of one host
 
-nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0
-nbkp disks add archive --host nas --disk usb-Seagate_BUP_Slim_BK_NA7S6FSH-0:0 --write
+nbkp disks add archive --host nas --disk usb-Example_Portable_2TB_0000000000C3-0:0
+nbkp disks add archive --host nas --disk usb-Example_Portable_2TB_0000000000C3-0:0 --write
 ```
 
 `disks add` prints the volume for you to check. With `--write`, it adds it to
