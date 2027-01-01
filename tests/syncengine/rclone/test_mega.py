@@ -16,7 +16,7 @@ from nbkp.config import (
     Volume,
 )
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.syncengine.rclone.engine import check_service
+from nbkp.syncengine.rclone.check import check_service
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import ServiceState
 from tests.fakes import FakeCommandRunner, completed

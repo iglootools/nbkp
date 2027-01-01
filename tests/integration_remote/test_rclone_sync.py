@@ -22,7 +22,8 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
-from nbkp.syncengine.rclone.engine import check_service, transfer
+from nbkp.syncengine.rclone.check import check_service
+from nbkp.syncengine.rclone.engine import transfer
 from nbkp.syncengine.service import RefusalKind, ServiceState
 from tests._storage_fixtures import ssh_run
 from tests.rclone_config import PASSWORD, encrypt, write_config

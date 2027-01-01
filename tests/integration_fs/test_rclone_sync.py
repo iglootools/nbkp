@@ -39,7 +39,8 @@ from nbkp.syncengine.process import (
     StopMethod,
     run_local_process,
 )
-from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
+from nbkp.syncengine.rclone.check import check_service
+from nbkp.syncengine.rclone.engine import describe_transfer, transfer
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, encrypt, write_config

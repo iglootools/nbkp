@@ -16,7 +16,8 @@ from nbkp.config import (
 )
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.syncengine.configfile import ConfigFileError
-from nbkp.syncengine.rclone.engine import check_service, describe_transfer, transfer
+from nbkp.syncengine.rclone.check import check_service
+from nbkp.syncengine.rclone.engine import describe_transfer, transfer
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.fakes import FakeCommandRunner
 
