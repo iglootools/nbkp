@@ -1,8 +1,8 @@
 # Architecture
 
-How nbkp is composed: the external tools it orchestrates (**Building Blocks**,
-below) and the module-level dependency graph (further down) for contributors
-navigating the codebase.
+For contributors navigating the codebase: what nbkp is built with, the external
+tools it orchestrates, how its modules depend on each other, and where new code
+goes.
 
 For the domain model, see [Domain](./domain.md); for every config field, see the
 [Configuration Reference](./config-reference.md). For runtime behavior and
@@ -11,6 +11,7 @@ design decisions, see [Internals](./internals.md).
 <!-- toc -->
 **On this page**
 
+- [Stack](#stack)
 - [Building Blocks](#building-blocks)
   - [Data transfer](#data-transfer)
   - [Mount management](#mount-management)
@@ -20,7 +21,19 @@ design decisions, see [Internals](./internals.md).
 - [Module Overview](#module-overview)
   - [Layering](#layering)
   - [Package Map](#package-map)
+- [Where New Code Goes](#where-new-code-goes)
 <!-- tocstop -->
+
+## Stack
+
+nbkp is a Python package with a command line, and no server or daemon:
+
+- **Typer** declares the commands, and **Rich** prints for people.
+- **pydantic** validates the config and describes its fields.
+- **Fabric** and **Paramiko** run commands on remote hosts, over SSH.
+- **Jinja** renders the scripts that nbkp generates.
+
+[pyproject.toml](../pyproject.toml) lists the rest, each with its reason.
 
 ## Building Blocks
 
@@ -41,6 +54,15 @@ to each for the hard parts:
   The best reachable endpoint is chosen per run:
   [Endpoint Filtering](./internals.md#endpoint-filtering); SSH option mapping:
   [SSH transport](./internals.md#ssh-transport).
+- **git** — mirrors repositories, those of a list or of a directory:
+  [Git Syncs](./internals.md#git-syncs).
+- **PyGithub** — lists the repositories of a GitHub account, which git then
+  mirrors: [GitHub Syncs](./internals.md#github-syncs).
+- **rclone** — copies to and from cloud storage:
+  [rclone syncs](./internals.md#rclone-syncs).
+- **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —
+  each database's own, so a dump is restored without nbkp:
+  [Database syncs](./internals.md#database-syncs).
 
 ### Mount management
 
@@ -614,3 +636,17 @@ Outside the runtime layers, `demo/` implements `nbkp demo`:
 The testkits supply test scenarios: `remote/testkit/` for Docker and SSH
 fixtures, `sync/testkit/` for seeding and result helpers, `config/testkit.py`,
 and `preflight/testkit/`.
+
+## Where New Code Goes
+
+| Addition | Goes in | Follow |
+|---|---|---|
+| A command | `<command>_cmd.py` in the `cli/` of the package it is about, which the root app in `nbkp/cli/app.py` mounts | [cli.md](./guidelines/cli.md) |
+| A config field | the model of its entity, in `nbkp/config/protocol/` | [config.md](./guidelines/config.md) |
+| A rule that a config must respect | a validator beside the model, or in `config.py` when it spans several, with a kind in `errors.py` | [Error Codes](./config-reference.md#error-codes), which documents each |
+| A preflight check | `nbkp/preflight/` | [nbkp/preflight/guidelines.md](../nbkp/preflight/guidelines.md) |
+| A mount engine | a package in `nbkp/mountengine/` | [mount-engines.md](./guidelines/mount-engines.md) |
+| A snapshot engine | `nbkp/snapshotengine/` | [snapshot-engines.md](./guidelines/snapshot-engines.md) |
+| A sync engine | a package in `nbkp/syncengine/` | [sync-engines.md](./guidelines/sync-engines.md) |
+| A script that nbkp generates | a template in the `templates/` of its package | [generated-script.md](./guidelines/generated-script.md) |
+| A core package | a layer of its own in the `layers` contract | [Layering](#layering) |
