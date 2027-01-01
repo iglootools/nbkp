@@ -108,11 +108,6 @@ iglootools-nbkp = { workspace = true }
 # guidelines/project-setup/python-tooling.md in iglootools/common, "Hold uv's
 # resolution 14 days with exclude-newer".
 exclude-newer = "14 days"
-# Each exception lets one release through before it is 14 days old: remove it on
-# the date given, when the release clears the hold.
-# - typer 0.29.5, uploaded 2026-12-18, which the iglootools command requires: on
-#   2027-01-02.
-exclude-newer-package = { typer = "2026-12-19T00:00:00Z" }
 # Keeps `nbkp --version` honest in the editable install (python-tooling.md, "Keep the version
 # honest in editable installs").
 cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
