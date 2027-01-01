@@ -2,7 +2,7 @@
 
 import plistlib
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 
 from pydantic import SecretStr
@@ -34,6 +34,10 @@ class FakeMac:
     registered: tuple[str, ...] = ("disk2s1", "disk4", "disk9")
     """The disks it knows, the first plugged in or attached first. Every image is on
     ``disk2s1``."""
+    registered_before: Iterator[tuple[str, ...]] = field(
+        default_factory=lambda: iter(()),
+    )
+    """What it knew before that, for each time it is asked."""
 
     def __call__(
         self,
@@ -56,7 +60,10 @@ class FakeMac:
                         {"IORegistryEntryID": 1},
                         *(
                             {"BSD Name": name, "IORegistryEntryID": number}
-                            for number, name in enumerate(self.registered, start=2)
+                            for number, name in enumerate(
+                                next(self.registered_before, self.registered),
+                                start=2,
+                            )
                         ),
                     ],
                 )

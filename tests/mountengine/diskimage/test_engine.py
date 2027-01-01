@@ -229,6 +229,18 @@ class TestADriveThatIsBack:
         assert result.success, result
         assert mac.changes() == [_ATTACH, _MOUNT]
 
+    def test_one_whose_disk_is_another_image_by_now_is_attached_anew(self) -> None:
+        """Else the volume would be taken for mounted, where nothing is anymore."""
+        mac = replace(
+            _mac(_MOUNTED, _DETACHED, _ATTACHED, _MOUNTED),
+            registered_before=iter([("disk4", "disk2s1"), ("disk2s1", "disk4")]),
+        )
+
+        result, _ = mount(_volume(), mac)
+
+        assert result.success, result
+        assert mac.changes() == [_ATTACH, _MOUNT]
+
     def test_a_disk_that_only_another_user_can_read_is_used(self) -> None:
         mac = _mac(_MOUNTED)
         mac.commands.on("/bin/dd", returns=completed(1, stderr="dd: Permission denied"))
