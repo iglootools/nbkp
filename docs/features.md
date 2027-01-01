@@ -609,7 +609,7 @@ suitable for interactive use and scripting alike:
 - **Human-readable output**: Rich-formatted tables, spinners, and progress bars
 - **JSON output** (`--output json`): machine-readable format for scripting and
   automation, on every command except `sh` (which writes a script) and the
-  `demo` helpers
+  `demo` and `chaos` helpers
 
 ## Production Readiness
 
