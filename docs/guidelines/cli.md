@@ -114,9 +114,10 @@ only that sub-app shares it.
 Overrides
 [cli.md › Declare an option several commands share once, with the same flags everywhere](https://github.com/iglootools/common/blob/main/guidelines/coding/cli.md#declare-an-option-several-commands-share-once-with-the-same-flags-everywhere):
 `--strictness` in `run` (`preflight check` and `preflight troubleshoot` share
-one `STRICTNESS_OPTION`), and the long-only `--dry-run` of `disks mount` and
-`disks umount` and the one of `demo seed`, are written inline in each command
-rather than as a shared `<NAME>_OPTION` constant.
+one `STRICTNESS_OPTION`, and `snapshots show` and `snapshots prune` another),
+and the long-only `--dry-run` of `disks mount` and `disks umount` and the one of
+`demo seed`, are written inline in each command rather than as a shared
+`<NAME>_OPTION` constant.
 
 **Why:** each help text says what that command does at each strictness level, or
 what a dry run skips there, and one constant would carry one wording for all of
