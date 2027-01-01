@@ -33,6 +33,7 @@ from tests.integration_fs.macos.creation import (
     run_creation,
     typed,
     uuids_in,
+    veracrypt_to_itself,
 )
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
@@ -112,7 +113,10 @@ def test_creates_each_kind_of_image(
     # Only its owner may read it, as it holds a backup.
     assert stat.S_IMODE(image.stat().st_mode) & 0o077 == 0
     config = config_of({label: mount})
-    with managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen):
+    with (
+        veracrypt_to_itself(needed=image.suffix == ".hc"),
+        managed_mount(config, {}, lambda _: SecretStr(PASSPHRASE)) as (mounted, seen),
+    ):
         assert mounted.volumes[label].path == f"/Volumes/{label}", seen
         assert _info(f"/Volumes/{label}")["FilesystemType"] == found
 
