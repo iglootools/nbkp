@@ -38,7 +38,12 @@ from nbkp.disks.status import check_mount_status
 from nbkp.mountengine.capabilities import MountCapabilities
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.mountengine.restore import KeepReason
-from nbkp.mountengine.results import CompactFailureKind, MountFailureKind, MountResult
+from nbkp.mountengine.results import (
+    CompactFailureKind,
+    MountFailureKind,
+    MountResult,
+    UmountResult,
+)
 from nbkp.mountengine.veracrypt.checks import VERACRYPT
 from tests.integration_fs.macos.attached import devices_of
 from tests.integration_fs.macos.creation import (
@@ -703,14 +708,21 @@ def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
             },
         )
 
+        closed: list[UmountResult] = []
         with (
             veracrypt_to_itself(),
-            managed_mount(config, {}, _passphrase_of) as (mounted, _),
+            managed_mount(
+                config,
+                {},
+                _passphrase_of,
+                on_umount_end=lambda _, result: closed.append(result),
+            ) as (mounted, _),
         ):
             for name in names:
                 assert mounted.volumes[name].path == f"/Volumes/{name}"
 
-        assert str(image) not in _open_veracrypt_volumes()
+        assert [r for r in closed if not r.success] == []
+        assert str(image) not in _open_veracrypt_volumes(), closed
     finally:
         _close(image)
 
