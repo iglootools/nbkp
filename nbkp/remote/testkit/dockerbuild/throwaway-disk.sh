@@ -2,6 +2,7 @@
 # Disks made of image files, for the tests and the demo to create drives on and to break:
 #
 #   throwaway-disk.sh attach NAME [SECTOR] print the link that the disk is found by
+#   throwaway-disk.sh format NAME LABEL    put ext4 on it, and print its UUID
 #   throwaway-disk.sh run SCRIPT           run a script of nbkp's as root
 #   throwaway-disk.sh clone NAME CLONE     copy all that a disk holds to a new one
 #   throwaway-disk.sh detach NAME          as when its cable is pulled
@@ -73,6 +74,13 @@ attach)
     udevadm settle
     link_of "$2"
     ;;
+format)
+    device=$(readlink -f "$(link_of "$2")")
+    mkfs.ext4 -q -L "$3" -E "root_owner=$SUDO_UID:$SUDO_GID" "$device"
+    # udev can miss the change while it handles the device: see provision-storage-host.sh.
+    udevadm trigger --settle "$device"
+    blkid -s UUID -o value "$device"
+    ;;
 run)
     exec sh "$2"
     ;;
@@ -109,7 +117,7 @@ remove)
     rm "$images/$2.img"
     ;;
 *)
-    echo "usage: throwaway-disk.sh attach|run|clone|detach|pull-out|image|remove ..." >&2
+    echo "usage: throwaway-disk.sh attach|format|run|clone|detach|pull-out|image|remove ..." >&2
     exit 2
     ;;
 esac

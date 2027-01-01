@@ -54,6 +54,7 @@ each week, and
 | `integration-remote` | `tests/integration_remote/test_lvm.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; disk images with LVM, on the storage host | no | no | **runs** | no |
 | `integration-remote` | `tests/integration_remote/test_inner_partitions.py` | a storage host and a bastion, over SSH; a kernel that unlocks VeraCrypt volumes, on the storage host; encrypted disk images with partitions inside, on the storage host | no | no | **runs** | no |
 | `e2e` | `tests/e2e` | a storage host and a bastion, over SSH | **runs** | **runs** | **runs** | **runs** |
+| `e2e` | `tests/e2e/test_graph.py` | a storage host and a bastion, over SSH; blank disks to partition, on the storage host; an S3 server to start on the storage host | **runs** | **runs** | no | no |
 
 <!-- END TEST MATRIX -->
 
@@ -320,11 +321,13 @@ VMs in CI, with the end-to-end tests too, before the runner took their place:
   above ran inside it, with QEMU. Provisioning the runner itself takes about 50
   s, and the integration suite then runs in 136 s with one worker, reusing SSH
   connections.
-- **Install in CI only what the suite uses.** The end-to-end tests need no
-  database, rclone, ZFS, LVM or VeraCrypt, and say so in
-  [their conftest](../tests/e2e/conftest.py). Those are 50 MB of packages, which
-  took a runner with a slow mirror over 8 minutes on 2026-12-27. A VM gets them
-  all, since the next suite may use them.
+- **Install in CI only what the suite uses.** On a machine, the end-to-end tests
+  need no database, rclone, ZFS, LVM or VeraCrypt, and say so in
+  [their conftest](../tests/e2e/conftest.py): the one that backs up a database
+  and uploads with rclone also needs an S3 server, which only the Docker images
+  have. Those are 50 MB of packages, which took a runner with a slow mirror over
+  8 minutes on 2026-12-27. A VM gets them all, since the next suite may use
+  them.
 - **Split the integration suite between three jobs in CI**, since the runner
   runs one test at a time. Each job sets up its own runner. The slow tests are
   dealt out apart from the others.

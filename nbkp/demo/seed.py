@@ -2,14 +2,15 @@
 Seeding a demo directory: a config, sample data and, optionally, containers.
 
 The demo runs nbkp against local volumes and, with Docker, a bastion and a
-storage container reached over SSH, optionally with a LUKS-encrypted volume.
+storage container reached over SSH, optionally with a LUKS-encrypted volume and the
+parts of :mod:`nbkp.demo.graph`.
 """
 
 import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Collection, Generator, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass
 from enum import StrEnum, auto
@@ -28,10 +29,25 @@ from nbkp.config import (
 )
 from nbkp.config.testkit import write_config
 from nbkp.credentials import CredentialFn
+from nbkp.demo.graph import (
+    DriveUuids,
+    GraphPart,
+    extend_chain_config,
+    without_wrong_drive,
+)
+from nbkp.demo.hosts import (
+    create_drives,
+    mix_up_drives,
+    start_database_server,
+    start_git_server,
+    start_s3_server,
+)
 from nbkp.disks import (
     MountResult,
     UdisksFeature,
     UmountResult,
+    apply_effective_paths,
+    build_mount_observations,
     generate_polkit_rules,
     mount_phase,
     umount_volumes,
@@ -72,6 +88,8 @@ lazy from nbkp.remote.testkit.docker import (
     start_storage_container,
     wait_for_ssh,
 )
+
+_MAX_SNAPSHOTS = 5
 
 _HAS_DOCKER = find_spec("docker") is not None
 
@@ -145,6 +163,9 @@ class SeedResult(BaseModel):
     """
     What a seed produced: its directory, that of its config files, and what they hold.
 
+    *script_config_dir* is that of a config with the chain of rsync syncs alone, for
+    ``nbkp sh``, which supports no other.
+
     The container SSH ports are set only when the demo started containers.
     """
 
@@ -152,6 +173,7 @@ class SeedResult(BaseModel):
 
     base_dir: Path
     config_dir: Path
+    script_config_dir: Path
     config: Config
     bastion_port: int | None = None
     storage_port: int | None = None
@@ -205,15 +227,40 @@ _READ_LUKS = SeedStep(
     "read LUKS metadata",
     "read LUKS metadata",
 )
+_START_GIT = SeedStep(
+    "Starting git server...",
+    "start git server",
+    "start a git server in the storage container",
+)
+_START_S3 = SeedStep(
+    "Starting S3 server...",
+    "start S3 server",
+    "start an S3 server in the storage container",
+)
+_START_DATABASE = SeedStep(
+    "Starting PostgreSQL...",
+    "start PostgreSQL",
+    "start PostgreSQL in the storage container",
+)
+_CREATE_DRIVES = SeedStep(
+    "Creating drives...",
+    "create drives",
+    "create drives on disk images",
+)
+_MIX_UP_DRIVES = SeedStep(
+    "Mixing up the drives...",
+    "unplug a drive, and plug the wrong one in",
+    "unplug a drive, and plug the wrong one in",
+)
 _MOUNT = SeedStep(
-    "Mounting encrypted volume...",
-    "mount encrypted volume",
-    "mount the encrypted volume",
+    "Mounting volumes...",
+    "mount volumes",
+    "mount the volumes that nbkp mounts",
 )
 _UMOUNT = SeedStep(
-    "Unmounting encrypted volume...",
-    "umount encrypted volume",
-    "umount the encrypted volume",
+    "Unmounting volumes...",
+    "umount volumes",
+    "umount the volumes that nbkp mounts",
 )
 _SEED_VOLUMES = SeedStep(
     "Seeding volumes...",
@@ -222,25 +269,40 @@ _SEED_VOLUMES = SeedStep(
 )
 
 
-def seed_steps(*, docker: bool, luks: bool) -> list[SeedStep]:
+ALL_PARTS = frozenset(GraphPart)
+
+
+def seed_steps(
+    *,
+    docker: bool,
+    luks: bool,
+    parts: Collection[GraphPart] = ALL_PARTS,
+) -> list[SeedStep]:
     """Return the steps :func:`seed_demo` reports through its callbacks, in order."""
-    return [
-        *(
-            [
-                _BUILD_IMAGE,
-                _CREATE_NETWORK,
-                _START_BASTION,
-                _WAIT_BASTION,
-                _START_STORAGE,
-                _WAIT_STORAGE,
-            ]
-            if docker
-            else []
-        ),
-        *([_READ_LUKS, _MOUNT] if docker and luks else []),
+    drives = GraphPart.DRIVES in parts
+    docker_steps = [
+        _BUILD_IMAGE,
+        _CREATE_NETWORK,
+        _START_BASTION,
+        _WAIT_BASTION,
+        _START_STORAGE,
+        _WAIT_STORAGE,
+        *([_READ_LUKS] if luks else []),
+        *(step for part, step, _ in _SERVERS if part in parts),
+        *([_CREATE_DRIVES] if drives else []),
+        *([_MOUNT] if luks or drives else []),
         _SEED_VOLUMES,
-        *([_UMOUNT] if docker and luks else []),
+        *([_UMOUNT] if luks or drives else []),
+        *([_MIX_UP_DRIVES] if drives else []),
     ]
+    return docker_steps if docker else [_SEED_VOLUMES]
+
+
+_SERVERS: tuple[tuple[GraphPart, SeedStep, Callable[[SshEndpoint], None]], ...] = (
+    (GraphPart.GIT, _START_GIT, start_git_server),
+    (GraphPart.S3, _START_S3, start_s3_server),
+    (GraphPart.DATABASE, _START_DATABASE, start_database_server),
+)
 
 
 @dataclass(frozen=True)
@@ -319,6 +381,7 @@ def seed_plan(
     *,
     docker: bool = True,
     luks: bool = True,
+    parts: Collection[GraphPart] = ALL_PARTS,
 ) -> list[str]:
     """
     Return the steps :func:`seed_demo` would perform, for ``--dry-run``.
@@ -329,7 +392,7 @@ def seed_plan(
     target = str(base_dir) if base_dir is not None else "a new temp dir (nbkp-demo-*)"
     return [
         f"create seed directory {target}",
-        *(step.planned for step in seed_steps(docker=docker, luks=luks)),
+        *(step.planned for step in seed_steps(docker=docker, luks=luks, parts=parts)),
         "write disks.yaml and syncs.yaml",
     ]
 
@@ -339,6 +402,7 @@ def seed_demo(
     *,
     docker: bool = True,
     luks: bool = True,
+    parts: Collection[GraphPart] = ALL_PARTS,
     big_file_size: int = 1,
     bandwidth_limit: int = 250,
     credential_provider: CredentialProvider = CredentialProvider.KEYRING,
@@ -353,6 +417,8 @@ def seed_demo(
     *on_step_start* and *on_step_end* receive each step of :func:`seed_steps`:
     its in-progress label (e.g. ``"Building Docker image..."``), then its
     result line. *has_docker* says whether the 'docker' extra is installed.
+
+    Without *docker*, *luks* and *parts* change nothing: both need the containers.
 
     The first source gets in-place snapshots where the filesystem of *base_dir* can
     clone files. *platform* (``sys.platform``) decides how its type is read.
@@ -373,6 +439,7 @@ def seed_demo(
             _seed_dir(base_dir),
             docker=docker,
             luks=luks,
+            parts=parts,
             big_file_size=big_file_size,
             rsync_opts=rsync_opts,
             credential_provider=credential_provider,
@@ -426,6 +493,7 @@ def _seed(
     *,
     docker: bool,
     luks: bool,
+    parts: Collection[GraphPart],
     big_file_size: int,
     rsync_opts: RsyncOptions,
     credential_provider: CredentialProvider,
@@ -433,50 +501,95 @@ def _seed(
     platform: str,
 ) -> SeedResult:
     containers = _start_containers(base_dir, luks=luks, steps=steps) if docker else None
-    luks_uuid = (
-        _read_luks_uuid(containers, steps) if containers is not None and luks else None
-    )
     snapshot_source = supports_reflinks(base_dir, platform=platform)
-    file_config = (
+    provider = (
+        credential_provider
+        if luks or GraphPart.DATABASE in parts
+        else CredentialProvider.KEYRING
+    )
+    chain = (
         docker_demo_config(
             base_dir,
             bastion=containers.bastion,
             private_key=containers.private_key,
-            luks_uuid=luks_uuid,
+            luks_uuid=_read_luks_uuid(containers, steps) if luks else None,
             rsync_options=rsync_opts,
-            credential_provider=credential_provider,
+            credential_provider=provider,
             snapshot_source=snapshot_source,
         )
         if containers is not None
         else build_local_chain_config(
             base_dir,
             rsync_options=rsync_opts,
-            max_snapshots=5,
+            max_snapshots=_MAX_SNAPSHOTS,
             snapshot_source=snapshot_source,
         )
     )
-    config = file_config.with_in_place_snapshots()
-    resolved = resolve_all_endpoints(config)
-    mounted: AbstractContextManager[None] = (
-        encrypted_volume_mounted(
-            config,
-            resolved,
-            on_step_start=steps.on_start,
-            on_step_end=steps.on_end,
+    file_config = (
+        extend_chain_config(
+            chain,
+            parts,
+            drives=_start_services(containers.storage, parts, steps),
+            rsync_options=rsync_opts,
+            max_snapshots=_MAX_SNAPSHOTS,
         )
-        if luks_uuid is not None
-        else nullcontext()
+        if containers is not None
+        else chain
     )
-    with mounted:
+    with _mounted(without_wrong_drive(file_config), steps) as config:
         _seed_data(config, containers, big_file_size, steps)
+    if containers is not None and GraphPart.DRIVES in parts:
+        _mix_up_drives(containers.storage, steps)
     config_dir = write_config(base_dir, file_config)
     return SeedResult(
         base_dir=base_dir,
         config_dir=config_dir,
+        script_config_dir=(
+            config_dir
+            if file_config == chain
+            else write_config(base_dir / "rsync-only", chain)
+        ),
         config=file_config,
         bastion_port=containers.bastion_port if containers else None,
         storage_port=containers.storage_port if containers else None,
     )
+
+
+def _mounted(
+    file_config: Config,
+    steps: _Steps,
+) -> AbstractContextManager[Config]:
+    """Mount what nbkp mounts, if anything, and yield the config to seed."""
+    config = file_config.with_in_place_snapshots()
+    if all(volume.mount is None for volume in config.volumes.values()):
+        return nullcontext(config)
+    return volumes_mounted(
+        config,
+        resolve_all_endpoints(config),
+        on_step_start=steps.on_start,
+        on_step_end=steps.on_end,
+    )
+
+
+def _start_services(
+    storage: SshEndpoint,
+    parts: Collection[GraphPart],
+    steps: _Steps,
+) -> DriveUuids | None:
+    """Start what *parts* need; returns the drives, if they are among them."""
+    for part, step, start in _SERVERS:
+        if part in parts:
+            with steps.run(step):
+                start(storage)
+    if GraphPart.DRIVES not in parts:
+        return None
+    with steps.run(_CREATE_DRIVES):
+        return create_drives(storage)
+
+
+def _mix_up_drives(storage: SshEndpoint, steps: _Steps) -> None:
+    with steps.run(_MIX_UP_DRIVES):
+        _require_mounted([mix_up_drives(storage)])
 
 
 def supports_reflinks(
@@ -562,13 +675,9 @@ def docker_demo_config(
     Chain layout matching the integration test, through *bastion*.
 
     The storage container is reached as ``backup-server`` behind the bastion,
-    with *private_key*. Without *luks_uuid* there is no encrypted volume, and
-    the config keeps the default credential provider. *snapshot_source* asks for
-    in-place snapshots of the first source.
+    with *private_key*. Without *luks_uuid* there is no encrypted volume.
+    *snapshot_source* asks for in-place snapshots of the first source.
     """
-    provider = (
-        credential_provider if luks_uuid is not None else CredentialProvider.KEYRING
-    )
     proxied = create_test_ssh_endpoint(
         "via-bastion",
         "backup-server",
@@ -582,17 +691,19 @@ def docker_demo_config(
         proxied,
         luks_uuid=luks_uuid,
         rsync_options=rsync_options,
-        max_snapshots=5,
+        max_snapshots=_MAX_SNAPSHOTS,
         snapshot_source=snapshot_source,
-        credential_provider=provider,
+        credential_provider=credential_provider,
         credential_command=(
-            DEMO_CREDENTIAL_COMMAND if provider == CredentialProvider.COMMAND else None
+            DEMO_CREDENTIAL_COMMAND
+            if credential_provider is CredentialProvider.COMMAND
+            else None
         ),
     )
 
 
 @contextmanager
-def encrypted_volume_mounted(
+def volumes_mounted(
     config: Config,
     resolved: ResolvedEndpoints,
     *,
@@ -600,9 +711,11 @@ def encrypted_volume_mounted(
     run: VolumeCommandRunner = run_on_volume,
     on_step_start: Callable[[str], None] | None = None,
     on_step_end: Callable[[str, Severity, str | None], None] | None = None,
-) -> Generator[None]:
+) -> Generator[Config]:
     """
-    Mount the demo's encrypted volume around the block, and check the umount.
+    Mount the volumes that nbkp mounts around the block, and check the umount.
+
+    Yields *config* with the path of each.
 
     The umount + lock also runs when mounting fails, as in
     ``disks/session.py``: the volume may already be unlocked by then.  A
@@ -615,28 +728,16 @@ def encrypted_volume_mounted(
     steps = _Steps(on_step_start, on_step_end)
     try:
         with steps.run(_MOUNT):
-            failed_mount = next(
-                (
-                    r
-                    for r in mount_phase(
-                        config,
-                        resolved,
-                        passphrase_fn=passphrase_fn,
-                        run=run,
-                    )
-                    if not r.success
-                ),
-                None,
+            results = mount_phase(
+                config,
+                resolved,
+                passphrase_fn=passphrase_fn,
+                run=run,
             )
-            if failed_mount is not None:
-                raise SeedError(
-                    SeedErrorKind.MOUNT_FAILED,
-                    _failure_message(failed_mount),
-                    result=failed_mount,
-                )
-        yield
+            _require_mounted(results)
+        yield apply_effective_paths(config, build_mount_observations(results))
     finally:
-        failed_umount = _umount_encrypted(config, resolved, steps, run=run)
+        failed_umount = _umount(config, resolved, steps, run=run)
     if failed_umount is not None:
         raise SeedError(
             SeedErrorKind.UMOUNT_FAILED,
@@ -645,7 +746,18 @@ def encrypted_volume_mounted(
         )
 
 
-def _umount_encrypted(
+def _require_mounted(results: Sequence[MountResult]) -> None:
+    """Raise a ``mount-failed`` error for the first of *results* that failed."""
+    failed = next((result for result in results if not result.success), None)
+    if failed is not None:
+        raise SeedError(
+            SeedErrorKind.MOUNT_FAILED,
+            _failure_message(failed),
+            result=failed,
+        )
+
+
+def _umount(
     config: Config,
     resolved: ResolvedEndpoints,
     steps: _Steps,

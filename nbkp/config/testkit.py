@@ -199,5 +199,10 @@ def write_sections(directory: Path, sections: Mapping[str, object]) -> Path:
 
 
 def write_config(directory: Path, config: Config) -> Path:
-    """Write ``config`` as :func:`write_sections` does, and return the directory."""
+    """
+    Write ``config`` as :func:`write_sections` does, and return the directory.
+
+    Creates the directory if needed.
+    """
+    directory.mkdir(parents=True, exist_ok=True)
     return write_sections(directory, config.model_dump(by_alias=True, mode="json"))

@@ -28,6 +28,8 @@ DEMO_COMMENT_COLOR=$CYAN
 # could create that path first, or plant a symlink there, before the demo seeds into it.
 DEMO_DIR="$(mktemp -d "${TMPDIR:-/tmp}/nbkp-demo.XXXXXX")"
 CFG="$DEMO_DIR"
+# The generated script only runs rsync syncs, so it gets the config that has no others.
+SH_CFG="$DEMO_DIR/rsync-only"
 SH="$DEMO_DIR/backup.sh"
 
 # Pause between commands so the viewer can read the output
@@ -37,12 +39,13 @@ p "# Display nbkp version"
 pe "nbkp --version"
 pause
 
-p "# Seed demo data"
-pe "nbkp demo seed --base-dir $DEMO_DIR --docker --luks --credential-provider env"
+p "# Seed demo data: local folders, a storage server, git repositories, drives, S3 and a database"
+pe "nbkp demo seed --base-dir $DEMO_DIR --docker --luks --git --drives --s3 --database --credential-provider env"
 pause
 
-p "# Configure the passphrase (in non-demo env, this would be a one-time setup step using the system keyring)"
+p "# Configure the passphrase and the database password (in non-demo env, this would be a one-time setup step using the system keyring)"
 pe "export NBKP_PASSPHRASE_TEST_LUKS=test-passphrase"
+pe "export NBKP_PASSPHRASE_DEMO_DATABASE=test-passphrase"
 pause
 
 p "# Show parsed configuration"
@@ -57,8 +60,13 @@ p "# Preview what rsync would do (dry run)"
 pe "nbkp run --config $CFG --dry-run"
 pause 3
 
-p "# Execute backup syncs"
+p "# Execute backup syncs: those to the missing drive and to the wrong one are skipped"
 pe "nbkp run --config $CFG"
+pause 3
+
+p "# Plug the missing drive in, and back up to it"
+pe "docker exec nbkp-demo /throwaway-disk.sh attach drive-missing"
+pe "nbkp run --config $CFG --sync copy-to-drive-missing"
 pause 3
 
 p "# Show snapshot details"
@@ -69,8 +77,8 @@ p "# Prune old snapshots"
 pe "nbkp snapshots prune --config $CFG"
 pause 3
 
-p "# Generate standalone bash script"
-pe "nbkp sh --config $CFG -o $SH"
+p "# Generate standalone bash script, for the rsync syncs"
+pe "nbkp sh --config $SH_CFG -o $SH"
 pause
 
 p "# Mount the disks (the standalone bash script does not handle disk management)"

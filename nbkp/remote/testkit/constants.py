@@ -24,9 +24,16 @@ REMOTE_MULTI_DEVICE_PATH = "/srv/multi-device-backups"
 
 LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo LUKS passphrase
 
+# The same, since the demo's credential-command prints one secret whatever it is asked.
+DATABASE_PASSWORD = LUKS_PASSPHRASE
+# Long enough for an S3 server to take it. It is in rclone's configuration.
+S3_SECRET_KEY = "demo-secret-key"  # noqa: S105 -- of the throwaway S3 server
+
 STORAGE_CONTAINER_NAME = "nbkp-demo"
 BASTION_CONTAINER_NAME = "nbkp-demo-bastion"
 NETWORK_NAME = "nbkp-demo-net"
 
 # To run in the storage container before it is removed.
 DETACH_DRIVES = ["bash", "/detach-drives.sh"]
+# To run in the storage container with the name of one of its throwaway disks.
+PLUG_IN_DRIVE = ["/throwaway-disk.sh", "attach"]

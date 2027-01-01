@@ -37,6 +37,11 @@ def attach_disk(endpoint: SshEndpoint, name: str, sector_size: int = 512) -> str
     return ssh_run(endpoint, attach).stdout.strip()
 
 
+def format_disk(endpoint: SshEndpoint, name: str, label: str) -> str:
+    """Put an ext4 filesystem of the user on a disk, and return its UUID."""
+    return ssh_run(endpoint, [*_SCRIPT, "format", name, label]).stdout.strip()
+
+
 def detach_disk(endpoint: SshEndpoint, name: str) -> None:
     """Pull the cable of a disk, whatever is mounted on it."""
     ssh_run(endpoint, [*_SCRIPT, "detach", name])

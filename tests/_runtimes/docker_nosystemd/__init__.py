@@ -287,6 +287,7 @@ RUNTIME = Runtime(
         {
             Capability.STORAGE_HOST,
             Capability.THROWAWAY_DISKS,
+            Capability.REMOTE_S3,
             Capability.LOCAL_BTRFS,
             Capability.LOCAL_XFS,
         },

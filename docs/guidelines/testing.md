@@ -15,6 +15,7 @@ and how to run each suite is in
   - [What runs when](#what-runs-when)
   - [Test runtimes](#test-runtimes)
   - [Local volumes](#local-volumes)
+  - [The graph of the demo](#the-graph-of-the-demo)
   - [macOS](#macos)
   - [Parallel test execution](#parallel-test-execution)
   - [The local volumes container](#the-local-volumes-container)
@@ -41,7 +42,7 @@ and how to run each suite is in
 | Unit | `test-unit` | `tests/`, less the suites below | logic and command building | nothing |
 | Filesystem integration | `test-integration-fs` | `tests/integration_fs/` | nbkp with volumes on its own system: real rsync, every snapshot engine, the generated shell script | a filesystem with hard links, and [btrfs or ZFS](#local-volumes) for some |
 | Integration | `test-integration-remote` | `tests/integration_remote/` | one module at a time against real SSH, btrfs and LUKS | a [test runtime](#test-runtimes): Docker by default |
-| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script | the same |
+| End-to-end | `test-e2e` | `tests/e2e/` | a chain of syncs across every direction, snapshot mode, bastion and encrypted volume, run by nbkp and by the generated shell script; and that chain in [one graph](#the-graph-of-the-demo) with git repositories, a database, S3 and drives | the same |
 | Raspberry Pi | none: `mise run raspberry-pi-cloudinit` | `tests/raspberry_pi_cloudinit/` | the first start of Ubuntu Server for Raspberry Pi with the script of `hosts setup-script` | Linux on arm64, and `sudo` |
 
 `iglootools repo checks preflight` runs every suite but the Raspberry Pi one, on
@@ -62,7 +63,7 @@ runs each week, on `main`:
 | Unit, and filesystem integration on Linux | all | |
 | Integration and end-to-end on `docker-systemd` | all but those marked `weekly` | all, in `test-weekly.yml` |
 | Integration on `machine` | what `docker-systemd` cannot run, such as ZFS, LVM and VeraCrypt | all, in `test-weekly.yml` |
-| End-to-end on `machine` | none: `docker-systemd` runs the same | all, in `test-weekly.yml` |
+| End-to-end on `machine` | none: `docker-systemd` runs the same | all but [the graph](#the-graph-of-the-demo), in `test-weekly.yml` |
 | Integration and end-to-end on `docker-nosystemd` | none: `docker-systemd` runs the same | all, in `test-weekly.yml` |
 | Every suite on `wsl2` | none | all, in `test-wsl2.yml` |
 | Filesystem integration on macOS | none | all, in `test-macos.yml` |
@@ -109,6 +110,27 @@ Each of the two leaves out the tests of the other.
 [capabilities.py](../../tests/_runtimes/capabilities.py) holds the rule, and
 what each runtime provides.
 
+### The graph of the demo
+
+`nbkp demo seed --docker` and [test_graph.py](../../tests/e2e/test_graph.py)
+back up the same graph: [graph.py](../../nbkp/demo/graph.py) is its config, and
+[hosts.py](../../nbkp/demo/hosts.py) starts what it needs, all in the storage
+container:
+
+| Option of `demo seed` | What it adds |
+|---|---|
+| `--git` | a git server with two repositories, mirrored into snapshots |
+| `--drives` | a drive that is plugged in, one that is missing, and a wrong one where a third belongs. nbkp must skip the last two, and write nothing to the wrong one |
+| `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
+| `--database` | a PostgreSQL server, whose database is dumped |
+
+Each is on by default, for the demo and for the test, since the whole graph
+takes the test less than 15 seconds. The S3 server comes with the two Docker
+images, so the test runs on those runtimes only.
+
+To add a part, give it a member of `GraphPart`, its own syncs, and a sync with
+another part where they meet.
+
 ### macOS
 
 The tests of [macos/](../../tests/integration_fs/macos/) unlock and mount real
@@ -137,7 +159,7 @@ Mac before changing an engine for macOS.
 
 This section is about the Docker runtimes, mostly `docker-nosystemd`.
 
-The end-to-end suite runs with 3 workers at most, one per test. Raise the count
+The end-to-end suite runs with 4 workers at most, one per test. Raise the count
 in [its conftest](../../tests/e2e/conftest.py) when adding a test.
 
 [The integration suite's conftest](../../tests/integration_remote/conftest.py)

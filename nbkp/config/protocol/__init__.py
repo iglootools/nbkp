@@ -30,6 +30,7 @@ from nbkp.config.protocol.service import (
     GithubService,
     RcloneService,
     SecretFallback,
+    Service,
 )
 from nbkp.config.protocol.slugs import (
     SLUG_RULE,
@@ -154,6 +155,7 @@ __all__ = [
     "RsyncOptions",
     "RsyncSyncConfig",
     "SecretFallback",
+    "Service",
     "ServiceSlug",
     "ServiceSyncConfig",
     "SnapshotEngine",
