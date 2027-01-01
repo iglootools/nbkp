@@ -46,7 +46,9 @@ jobs:
           - { suite: integration-remote, runtime: machine, shard: 3/3 }
     # The runner is itself the host of the machine runtime.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The slowest takes about 13. The mirror of Ubuntu can add 10 to that, when the machine
+    # runtime installs its packages from it.
+    timeout-minutes: 30
     # Checkout only. Declared so the job does not inherit the repository's read-write default.
     permissions:
       contents: read
