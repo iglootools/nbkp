@@ -48,6 +48,7 @@ from tests.integration_fs.macos.creation import (
     new_image,
     new_veracrypt,
     typed,
+    veracrypt_to_itself,
 )
 
 pytestmark = pytest.mark.skipif(sys.platform != "darwin", reason="needs macOS")
@@ -224,8 +225,16 @@ def _no_passphrase(passphrase_id: str) -> SecretStr:
 
 
 def _mount(config: Config, passphrase: str = PASSPHRASE) -> MountResult:
-    [result] = mount_volumes(config, {}, lambda _: SecretStr(passphrase))
+    with veracrypt_to_itself(needed=_has_veracrypt(config)):
+        [result] = mount_volumes(config, {}, lambda _: SecretStr(passphrase))
     return result
+
+
+def _has_veracrypt(config: Config) -> bool:
+    return any(
+        isinstance(volume.mount, VeraCryptMountConfig)
+        for volume in config.volumes.values()
+    )
 
 
 def _state(status: MountCapabilities) -> tuple[bool | None, bool | None, bool | None]:
@@ -694,7 +703,10 @@ def test_volumes_that_share_a_veracrypt_volume(tmp_path: Path) -> None:
             },
         )
 
-        with managed_mount(config, {}, _passphrase_of) as (mounted, _):
+        with (
+            veracrypt_to_itself(),
+            managed_mount(config, {}, _passphrase_of) as (mounted, _),
+        ):
             for name in names:
                 assert mounted.volumes[name].path == f"/Volumes/{name}"
 
@@ -712,9 +724,13 @@ def test_opens_a_veracrypt_volume_with_a_pim_that_holds_apfs(tmp_path: Path) -> 
         mount = VeraCryptMountConfig(image=str(image), passphrase_id="test", pim=1)
         volume = ClosedVolume(name, mount)
 
-        with managed_mount(volume.config(), {}, lambda _: SecretStr(PASSPHRASE)) as (
-            mounted,
-            _,
+        with (
+            veracrypt_to_itself(),
+            managed_mount(
+                volume.config(),
+                {},
+                lambda _: SecretStr(PASSPHRASE),
+            ) as (mounted, _),
         ):
             assert mounted.volumes[VolumeSlug("secret")].path == f"/Volumes/{name}"
             assert _state(volume.status()) == (True, True, True)
