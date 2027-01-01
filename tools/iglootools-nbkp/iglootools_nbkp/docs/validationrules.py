@@ -1,0 +1,200 @@
+"""
+The tables of docs/config-reference.md that list the code of each config error.
+
+:func:`generate_rules` fails on a kind that has no rule here, so the lint of the
+reference fails until a new kind is documented.
+"""
+
+from collections.abc import Mapping
+
+from iglootools.api import render_table
+
+from nbkp.config.protocol.errors import ConfigValidationErrorKind as Kind
+from nbkp.kebab import kebab
+
+_RULES: Mapping[str, Mapping[Kind, str]] = {
+    "Slugs and references": {
+        Kind.UNKNOWN_REFERENCE: "A slug names an entry that exists",
+        Kind.SLUG_MISMATCH: "An entry's `slug` is the key it is declared under",
+        Kind.RESERVED_SLUG: "No SSH endpoint is named `localhost`",
+        Kind.MUTUALLY_EXCLUSIVE: (
+            "An SSH endpoint has one of `proxy-jump` and `proxy-jumps`, and one of"
+            " `location` and `locations`"
+        ),
+        Kind.CIRCULAR_EXTENDS: "No SSH endpoint extends itself through others",
+        Kind.CIRCULAR_PROXY_JUMP: "No SSH endpoint is reached through itself",
+    },
+    "Credentials": {
+        Kind.CREDENTIAL_COMMAND_REQUIRED: (
+            "`credential-provider: command` has a `credential-command`"
+        ),
+        Kind.CREDENTIAL_COMMAND_PLACEHOLDER: "`credential-command` contains `{id}`",
+        Kind.PASSPHRASE_ENV_VAR_COLLISION: (
+            "With `credential-provider: env`, each id reads a variable of its own"
+        ),
+        Kind.CREDENTIALS_ON_REMOTE: (
+            "A sync that sends a credential to a remote host has `allow-remote: true`"
+        ),
+    },
+    "Volumes": {
+        Kind.PATH_REQUIRED: "A volume without a `mount` section has a `path`",
+        Kind.PATH_REQUIRED_BY_ENGINE: (
+            "So does one with `engine: gocryptfs` or `fscrypt`"
+        ),
+        Kind.RELATIVE_PATH: (
+            "A local volume's `path` is absolute, once `~` is expanded"
+        ),
+        Kind.RELATIVE_IMAGE: "`image` is an absolute path, without `~`",
+        Kind.RELATIVE_FOLDER: "So is `encrypted-dir`",
+        Kind.RELATIVE_DISK: "So is the `disk` of a `drive`",
+        Kind.ENCRYPTION_TYPE_REQUIRED: "`encryption` has a `type`",
+        Kind.MACOS_ENGINE_ON_REMOTE: (
+            "`apfs`, `disk-image` and `veracrypt` are for local volumes"
+        ),
+        Kind.DEVICE_UUID_REQUIRED: (
+            "A `udisks` volume has a `device-uuid`, or a `partition-uuid` when it has"
+            " no UUID of its own, or a `drive` that says where it is to be"
+        ),
+        Kind.PARTITION_UUID_UNUSED: (
+            "`partition-uuid` is not given along with a `device-uuid`"
+        ),
+        Kind.VERACRYPT_LOCATION: (
+            "A VeraCrypt volume has an `image`, a `partition-uuid` or both, and no"
+            " `device-uuid`"
+        ),
+        Kind.LOGICAL_VOLUME_LOCATION: (
+            "Without encryption, `logical-volume` is for LVM in an `image`"
+        ),
+        Kind.INNER_VOLUME_LOCATION: (
+            "`volume-uuid` is for a partition inside an encrypted volume"
+        ),
+        Kind.APFS_VOLUME_UUID_REQUIRED: (
+            "An `apfs` volume has a `volume-uuid`, or a `drive` when it is still to be"
+            " created"
+        ),
+        Kind.UNSUPPORTED_DISK_IMAGE: (
+            "An encrypted image on macOS is no `.sparseimage`, which macOS cannot"
+            " attach"
+        ),
+        Kind.DRIVE_OF_IMAGE: "The `drive` of a volume with an `image` has no `disk`",
+        Kind.ENCRYPTION_LABEL_UNUSED: "`encryption-label` is for LUKS volumes",
+        Kind.SAME_IMAGE_VOLUME: "No two volumes are the same one of an image",
+        Kind.ON_VOLUME_WITHOUT_IMAGE: "`on-volume` comes with an `image`",
+        Kind.ON_VOLUME_OF_OTHER_HOST: (
+            "A volume stored on another one is on the same host"
+        ),
+        Kind.CIRCULAR_IMAGES: "No volume is stored on itself through others",
+    },
+    "Sync endpoints and snapshots": {
+        Kind.DUPLICATE_ENDPOINT_LOCATION: (
+            "Each sync endpoint has a `(volume, subdir)` of its own"
+        ),
+        Kind.NESTED_ENDPOINT: "No sync endpoint is inside another one",
+        Kind.INVALID_SUBDIR: "A `subdir` has no `..` segment",
+        Kind.TWO_KINDS_OF_SNAPSHOTS: (
+            "A sync endpoint has one of `snapshots` and `in-place-snapshots`"
+        ),
+        Kind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN: (
+            "No entry has the name that nbkp gives to the in-place snapshots of an"
+            " endpoint"
+        ),
+        Kind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN: (
+            "For an endpoint that is a whole volume, the `directory` of its in-place"
+            " snapshots starts with `.nbkp-`"
+        ),
+        Kind.IN_PLACE_SNAPSHOTS_OVERLAP: (
+            "The `directory` of in-place snapshots overlaps no sync endpoint"
+        ),
+    },
+    "Syncs": {
+        Kind.SELF_SYNC: "A sync's source and destination differ",
+        Kind.SHARED_DESTINATION: "An endpoint is the destination of one sync at most",
+        Kind.CYCLIC_DEPENDENCY: "Syncs do not depend on each other in a cycle",
+        Kind.CROSS_SERVER_SYNC: (
+            "The two volumes of a remote-to-remote sync have the same SSH endpoints, in"
+            " the same order"
+        ),
+        Kind.SYNC_ACROSS_HOSTS: (
+            "Any sync but an rsync one has both of its endpoints on one host"
+        ),
+        Kind.HARD_LINK_DESTINATION: (
+            "No command sync or rclone import writes into hard-link snapshots"
+        ),
+        Kind.SERVICE_TYPE: "The `service` of a sync is of the type its engine uses",
+        Kind.DERIVED_SYNC_TYPE: (
+            "No sync has the type `in-place-snapshot`, which only nbkp uses"
+        ),
+    },
+    "Rsync syncs": {
+        Kind.FILTERS_NOT_A_LIST: "`filters` is a list, even for one rule",
+        Kind.INVALID_FILTER: (
+            "A filter is a string, or has exactly one of `include`, `exclude`, `merge`"
+            " and `dir-merge`"
+        ),
+        Kind.UNKNOWN_DIR_MERGE_OPTION: "`dir-merge` has only the options listed above",
+        Kind.CLEARING_FILTER: (
+            "No filter clears those before it, since some protect the sentinels"
+        ),
+        Kind.REMOTE_MERGE_FILTER: "A remote-to-remote sync reads no filter file",
+    },
+    "Command syncs": {
+        Kind.SYNC_WITHOUT_ENDPOINT: "The sync has a source, a destination or both",
+        Kind.COMMAND_PLACEHOLDER_WITHOUT_ENDPOINT: (
+            "`{source}` and `{destination}` are for endpoints that the sync has"
+        ),
+    },
+    "Git and GitHub syncs": {
+        Kind.GIT_WHAT_TO_MIRROR: (
+            "A git sync has `repositories` or a `source`, not both"
+        ),
+        Kind.GIT_EXCLUDE_WITHOUT_SOURCE: "`exclude` comes with a `source`",
+        Kind.INVALID_GIT_URL: "Each of `repositories` is the URL of a git repository",
+        Kind.GIT_URL_WITH_PASSWORD: "No URL has a password in it",
+        Kind.GIT_CREDENTIAL_SERVER: (
+            "`credential-id` comes with `repositories` that are all `https://`, on one"
+            " server"
+        ),
+        Kind.GIT_SHARED_MIRROR: "No two repositories have the same mirror",
+        Kind.GITHUB_WHOSE_REPOSITORIES: (
+            "A GitHub sync has `owners`, or its service a `credential-id`"
+        ),
+        Kind.GITHUB_FLAT_OWNERS: "`layout: flat` has one owner at most",
+    },
+    "rclone syncs": {
+        Kind.RCLONE_DIRECTION: "The sync has a `source` or a `destination`, not both",
+        Kind.RCLONE_SUBDIR_WITHOUT_SOURCE: "`source-subdir` comes with a `source`",
+        Kind.RCLONE_SHARED_PATH: "No two exports have folders that overlap",
+        Kind.INVALID_RCLONE_PATH: (
+            "A path has no `.` or `..` segment, and no character that cannot be shown"
+        ),
+        Kind.INVALID_RCLONE_OPTION: "An option is `--name` or `--name=value`",
+        Kind.RESERVED_RCLONE_OPTION: (
+            "No option is one that nbkp sets, or that could delete what nbkp needs"
+        ),
+    },
+    "Database syncs": {
+        Kind.DATABASE_WHAT_TO_DUMP: (
+            "The sync has a `service`, or a `source` and the `databases` there"
+        ),
+        Kind.INVALID_DATABASE_NAME: (
+            "The name of a database can be that of a file: no `/`, and no `.` at the"
+            " start. For SQLite, it is the path of a file below `source`"
+        ),
+    },
+}
+
+
+def generate_rules() -> str:
+    """Return a table for each group of rules: the code of an error, and its rule."""
+    documented = {kind for rules in _RULES.values() for kind in rules}
+    if missing := set(Kind) - documented:
+        message = f"config errors without a rule in the reference: {sorted(missing)}"
+        raise ValueError(message)
+    return "\n\n".join(
+        f"#### {group}\n\n"
+        + render_table(
+            ("Code", "Rule"),
+            ((f"`{kebab(kind)}`", rule) for kind, rule in rules.items()),
+        )
+        for group, rules in _RULES.items()
+    )
