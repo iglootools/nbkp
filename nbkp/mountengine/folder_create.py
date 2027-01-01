@@ -14,6 +14,9 @@ FSCRYPT = "fscrypt"
 FSCRYPT_CONF = "/etc/fscrypt.conf"
 """The settings of fscrypt, which its setup writes. It does nothing without them."""
 
+FSCRYPT_KERNEL_FEATURE = "/sys/fs/ext4/features/encryption"
+"""There when the kernel can encrypt folders of ext4. That of WSL2 cannot."""
+
 NOT_ENCRYPTED = re.compile(r"is\s+not\s+(encrypted|setup\s+for\s+use)")
 """What fscrypt prints about a folder that is an ordinary one. It wraps its lines."""
 

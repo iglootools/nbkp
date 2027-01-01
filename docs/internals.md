@@ -2952,6 +2952,7 @@ disk images, and creates [encrypted folders](usage.md#encrypted-folders):
 | `udevadm trigger --settle --action=change <partition>`, `udevadm settle` | Have udev make the link that nbkp finds the drive by |
 | `runuser -u <user> -- gocryptfs -init -q -- <encrypted-dir>.nbkp-new` | Create an encrypted folder as the backup user, which takes its name once all of it is there (passphrase on stdin) |
 | `findmnt --noheadings --output <SOURCE, TARGET or FSTYPE> --target <directory>` | Find the filesystem that a folder for fscrypt is to be on |
+| `[ -e /sys/fs/ext4/features/encryption ]` | Tell whether the kernel can encrypt folders of ext4 |
 | `tune2fs -l <device>`, `tune2fs -O encrypt <device>` | Turn on encryption in an ext4 |
 | `fscrypt setup --quiet`, `fscrypt setup <filesystem> --quiet --all-users` | Write `/etc/fscrypt.conf`, and set up a filesystem for every user, unless that was done |
 | `runuser -u <user> -- fscrypt encrypt <path> --quiet --source=custom_passphrase --name=<name>`, `fscrypt lock <path> --quiet` | Have the filesystem encrypt a folder, as the backup user (passphrase on stdin), and lock it |

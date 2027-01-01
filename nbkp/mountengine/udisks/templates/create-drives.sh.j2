@@ -189,6 +189,8 @@ is_missing_fscrypt_folder() {
     type=$(findmnt --noheadings --output FSTYPE --target "$(dirname "$2")")
     [ "$type" = ${{ fscrypt_filesystem }} ] ||
         stop "$1: it is to be on ${{ fscrypt_filesystem }}, and $(dirname "$2") is on $type."
+    [ -e ${{ fscrypt_kernel_feature }} ] ||
+        stop "$1: the kernel of this host cannot encrypt folders of ${{ fscrypt_filesystem }}. Use gocryptfs instead."
 }
 
 # Its volume, its path, then the user of nbkp, who unlocks it. The last step encrypts it,
