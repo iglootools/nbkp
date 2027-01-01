@@ -210,9 +210,9 @@ If you need server-to-server replication:
   their sources.
 - GitHub, GitLab and Forgejo backups hold the repositories, their LFS files and
   their wikis, not issues or pull request discussions.
-- No bidirectional sync -- one-way copies, on purpose. It could be interesting
-  to explore [unison](https://www.cis.upenn.edu/~bcpierce/unison/) integration
-  for bidirectional syncs, but I don't have a use case for it for now.
+- No bidirectional sync -- one-way copies, on purpose.
+  [Tools that keep folders the same](https://github.com/iglootools/nbkp/blob/main/docs/related-projects.md#keeping-folders-the-same)
+  work well beside nbkp.
 - Not designed for always-on server-to-server replication (though you can deploy
   a generated shell script on a server for that).
 
@@ -287,8 +287,8 @@ Back In Time, BorgBackup and btrbk, or do part of nbkp's job for a single tool,
 such as resticprofile, autorestic and Backrest for restic.
 
 [Related Projects](https://github.com/iglootools/nbkp/blob/main/docs/related-projects.md)
-describes each of them: the ones nbkp integrates, the ones it does not, and why.
-It also says when one of them would suit you better.
+describes each of them: the ones nbkp integrates and what it adds to them, the
+ones it does not, and why. It also says when one of them would suit you better.
 
 ### Community
 

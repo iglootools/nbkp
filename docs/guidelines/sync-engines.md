@@ -141,6 +141,7 @@ tool fails there only.
 | Document | What to add |
 |---|---|
 | [features.md › Sync Engines](../features.md#sync-engines) | what it backs up |
+| [related-projects.md](../related-projects.md#what-nbkp-adds-to-your-tools) | the tool it runs, why that one, and what nbkp adds to it |
 | [installation.md](../installation.md) | the program it needs, and its minimum version |
 | [domain.md](../domain.md) | the kind of service, when it is a new one |
 | [internals.md](../internals.md) | a section: what it does, and why it does what is not obvious |
