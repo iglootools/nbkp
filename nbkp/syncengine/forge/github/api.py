@@ -54,6 +54,7 @@ def list_repositories(
             repository.full_name: ForgeRepository(
                 full_name=repository.full_name,
                 fork=repository.fork,
+                may_have_wiki=repository.has_wiki,
             )
             for repository in _repositories(client, owners, signed_in=token is not None)
         }

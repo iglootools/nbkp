@@ -1136,6 +1136,7 @@ syncs:
 | `owners` | list of strings | `[]` | Users, organizations and groups whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
+| `wikis` | boolean | `true` | Whether to mirror the wikis of the repositories too |
 | `lfs` | boolean | `true` | Whether to also fetch the files that Git LFS keeps out of a repository. Only a repository that uses it needs `git-lfs` |
 | `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
@@ -1189,9 +1190,15 @@ syncs:
   `credential-id` leaves the token of the environment unused.
 - **When the forge does not answer, the sync is skipped**, like one whose drive is
   absent. When it refuses the token, such as one that expired, that is an error.
-- **Only the repositories are mirrored**, with their
-  [LFS files](#syncsslug--git-sync), and not wikis, issues, pull request discussions or
-  releases.
+- **Wikis are mirrored too**, each beside its repository, as `<name>.wiki.git`.
+  - Most forges do not say whether a wiki has a page, so each repository whose wiki is
+    turned on takes one more connection. `wikis: false` avoids that.
+  - A wiki that the sync may not read looks like one that does not exist. The output of
+    the run names the repositories without one.
+  - The wiki of a GitLab group is not mirrored, nor that of a project whose repository
+    is turned off.
+- **Issues, pull request discussions and releases are not mirrored.** The
+  [LFS files](#syncsslug--git-sync) of a repository are.
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
 - `nbkp sh` does not support forge syncs yet.

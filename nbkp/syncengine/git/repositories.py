@@ -41,6 +41,14 @@ class Repository:
     url: str
     mirror_path: str
     """Where its mirror goes, below the destination."""
+    may_have_wiki: bool = False
+    """Whether to look for its wiki, which a forge keeps in a repository beside it."""
+
+    @property
+    def arguments(self) -> tuple[str, str]:
+        """Return what ``mirror.sh`` takes for it."""
+        # One argument more for each would leave room for fewer repositories in a sync.
+        return self.url, f"{'/' if self.may_have_wiki else ''}{self.mirror_path}"
 
 
 @dataclass(frozen=True)
@@ -88,7 +96,7 @@ def mirror_repositories(
         source, rest = what.path, [*what.exclude]
     else:
         source = ""
-        rest = [arg for each in what for arg in (each.url, each.mirror_path)]
+        rest = [arg for each in what for arg in each.arguments]
     return run_on_host(
         script_command(
             _PACKAGE,

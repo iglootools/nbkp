@@ -165,6 +165,7 @@ rsync only.
   - Private repositories too. A token from the credential provider, or the one
     that `gh` uses, lists them and needs no access to the code: git clones with
     your SSH key, or with the token if you prefer
+  - The wikis of the repositories are mirrored too
   - Patterns leave repositories out, and forks can be
   - Mirrors work as those of git syncs
 - **rclone syncs**: copy an endpoint to cloud storage, or cloud storage into an

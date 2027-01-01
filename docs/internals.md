@@ -2258,6 +2258,18 @@ forge.
   on. A private organization has an empty list for those who cannot see it, as
   if it had no repositories, so nbkp asks for the owner first and fails when
   there is none.
+- **A wiki is a repository of its own**, at the address of its repository with
+  `.wiki` before `.git`, on each of these forges. The API only tells whether it
+  is turned on, which it is by default. Without a page, GitLab has an empty
+  repository for it, and the others none, so the script has to ask.
+  - **Only once its repository was mirrored**, so the server answers and takes
+    the sign-in. “Not found” and a refusal then mean that there is no wiki:
+    forges do not tell the two apart. Forgejo gives no reason at all, only git's
+    own hint. Any other message fails the sync, such as a lost connection.
+  - **A slash before the path of a mirror** asks for the wiki too. An argument
+    of its own would take room, and [a remote host](#git-syncs) gets all of them
+    in one command.
+  - **A wiki that is gone keeps its mirror**, as a repository does.
 - **A flat layout takes one owner.** `layout: flat` leaves the server and the
   owner out of a mirror's path. Validation refuses it for two owners even when
   no name is shared, since either could create a repository that is, later.
@@ -2831,6 +2843,7 @@ All run by `mirror.sh`, on the host of the volumes:
 | `git clone --mirror --no-local <url> <mirror>` | Make a mirror |
 | `git clone --mirror --local <previous> <mirror>` | Start a hard-link snapshot from the previous mirrors |
 | `git fetch --prune origin` | Update a mirror |
+| `git for-each-ref --count=1` | Tell whether a wiki has a page |
 | `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
 | `git for-each-ref`, `git hash-object --stdin` | Tell whether a mirror changed since its LFS files were fetched |
 | `git log --all -1 -m -G'filter=lfs' -- ':(glob)**/.gitattributes'` | Tell whether a repository uses Git LFS |

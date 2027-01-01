@@ -1,6 +1,7 @@
 """What nbkp asks of Forgejo's REST API."""
 
 from collections.abc import Sequence
+from typing import Any
 from urllib.parse import quote
 
 from pydantic import BaseModel, SecretStr, TypeAdapter
@@ -21,6 +22,9 @@ class _Version(BaseModel):
 class _Repository(BaseModel):
     full_name: str
     fork: bool
+    has_wiki: bool
+    external_wiki: dict[str, Any] | None = None
+    """The address of a wiki that is not Forgejo's own."""
 
 
 _ACCOUNT = TypeAdapter(_Account)
@@ -56,6 +60,7 @@ def list_repositories(
             repository.full_name: ForgeRepository(
                 full_name=repository.full_name,
                 fork=repository.fork,
+                may_have_wiki=repository.has_wiki and repository.external_wiki is None,
             )
             for account in accounts
             # Not `user/repos`, which adds those of others that the user works on.

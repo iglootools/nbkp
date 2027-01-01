@@ -26,6 +26,7 @@ from nbkp.syncengine.forge.mirroring import (
     find_token,
     mirror_accounts,
 )
+from nbkp.syncengine.git.repositories import MirrorNoteKind, parse_notes
 from nbkp.syncengine.process import (
     NO_FILES,
     NO_SECRETS,
@@ -40,6 +41,7 @@ from tests.forge_server import (
     SignInToGit,
     create_repositories,
     serve_forge,
+    write_to,
 )
 
 _TOKEN = "s3cret"
@@ -59,7 +61,13 @@ class _Github:
             return {"login": login, "type": kind, "url": f"{self.url}/api/v3/{login}"}
 
         def repository(name: str, *, fork: bool = False) -> Mapping[str, object]:
-            return {"full_name": name, "fork": fork, "url": f"{self.url}/api/v3/{name}"}
+            return {
+                "full_name": name,
+                "fork": fork,
+                # Also of one whose wiki has no page.
+                "has_wiki": name != "someone/theirs",
+                "url": f"{self.url}/api/v3/{name}",
+            }
 
         private = [repository("org/private")] if signed_in else []
         return {
@@ -298,6 +306,106 @@ def test_private_repositories_are_mirrored_with_the_token(
         "mine.git",
     ]
     assert _TOKEN not in (mirrors / "mine.git" / "config").read_text()
+
+
+def _mirror_mine(
+    tmp_path: Path,
+    github: _Github,
+    *,
+    wikis: bool = True,
+    dry_run: bool = False,
+) -> subprocess.CompletedProcess[str]:
+    sync = _sync("me", forks=False).model_copy(
+        update={"layout": "flat", "wikis": wikis},
+    )
+    return mirror_accounts(
+        sync,
+        _config(tmp_path, github, sync),
+        dry_run=dry_run,
+        resolved_endpoints={},
+        credential_fn=lambda _: SecretStr(_TOKEN),
+    )
+
+
+def _mirrors(tmp_path: Path) -> list[str]:
+    return sorted(p.name for p in (tmp_path / "v").iterdir())
+
+
+@pytest.mark.parametrize("wikis", [True, False])
+def test_a_wiki_is_mirrored_beside_its_repository(
+    tmp_path: Path,
+    github: _Github,
+    *,
+    wikis: bool,
+) -> None:
+    _serve(tmp_path, "Me/mine", "Me/mine.wiki")
+    write_to(tmp_path / "served" / "Me" / "mine.wiki.git")
+
+    results = [_mirror_mine(tmp_path, github, wikis=wikis) for _ in range(2)]
+
+    assert [r.returncode for r in results] == [0, 0], results[-1].stdout
+    assert _mirrors(tmp_path) == ["mine.git", *(["mine.wiki.git"] if wikis else [])]
+
+
+@pytest.mark.parametrize("empty", [True, False])
+def test_a_wiki_without_a_page_is_no_failure(
+    tmp_path: Path,
+    github: _Github,
+    *,
+    empty: bool,
+) -> None:
+    """Some forges have an empty repository for it, and others none."""
+    _serve(tmp_path, "Me/mine", *(["Me/mine.wiki"] if empty else []))
+
+    result = _mirror_mine(tmp_path, github)
+
+    assert result.returncode == 0, result.stdout
+    assert "mine.git has no wiki" in result.stdout
+    assert "not found" not in result.stdout
+    assert _mirrors(tmp_path) == ["mine.git"]
+
+
+def test_the_mirror_of_a_wiki_that_is_gone_is_kept(
+    tmp_path: Path,
+    github: _Github,
+) -> None:
+    _serve(tmp_path, "Me/mine", "Me/mine.wiki")
+    wiki = tmp_path / "served" / "Me" / "mine.wiki.git"
+    write_to(wiki)
+    _mirror_mine(tmp_path, github)
+
+    wiki.rename(tmp_path / "elsewhere")
+    result = _mirror_mine(tmp_path, github)
+
+    assert result.returncode == 0, result.stdout
+    assert parse_notes(result.stdout) == {MirrorNoteKind.KEPT: ("mine.wiki.git",)}
+    assert _mirrors(tmp_path) == ["mine.git", "mine.wiki.git"]
+
+
+def test_a_wiki_that_cannot_be_read_is_a_failure(
+    tmp_path: Path,
+    github: _Github,
+) -> None:
+    _serve(tmp_path, "Me/mine", "Me/mine.wiki")
+    wiki = tmp_path / "served" / "Me" / "mine.wiki.git"
+    write_to(wiki)
+    for written in (wiki / "objects").glob("??/*"):
+        written.chmod(0o600)
+        written.write_bytes(b"damaged")
+
+    result = _mirror_mine(tmp_path, github)
+
+    assert result.returncode == 1
+    assert result.stdout.endswith("Not mirrored:\nmine.wiki.git\n")
+    assert _mirrors(tmp_path) == ["mine.git"]
+
+
+def test_a_dry_run_does_not_know_whether_there_is_a_wiki(
+    tmp_path: Path,
+    github: _Github,
+) -> None:
+    result = _mirror_mine(tmp_path, github, dry_run=True)
+    assert "would look for the wiki of mine.git" in result.stdout
 
 
 def _ssh(tmp_path: Path, script: str) -> str:

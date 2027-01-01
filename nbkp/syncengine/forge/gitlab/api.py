@@ -20,6 +20,8 @@ class _Project(BaseModel):
     forked_from_project: dict[str, Any] | None = None
     repository_access_level: str | None = None
     """Left out of the short answer that someone not signed in may get."""
+    wiki_access_level: str | None = None
+    """Left out of it too."""
 
     @property
     def is_fork(self) -> bool | None:
@@ -56,6 +58,7 @@ def list_repositories(
             project.path_with_namespace: ForgeRepository(
                 full_name=project.path_with_namespace,
                 fork=project.is_fork,
+                may_have_wiki=project.wiki_access_level != "disabled",
             )
             for project in _projects(api, owners)
             # One without a repository has nothing to clone, and git would fail on it.

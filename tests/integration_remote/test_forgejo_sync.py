@@ -92,6 +92,12 @@ def forgejo(storage_endpoint: SshEndpoint) -> _Forgejo:
     server.post("orgs", {"username": "team", "visibility": "private"})
     server.create_repository("user", "mine")
     server.create_repository("user", "secret", private=True)
+    # Base64 of "hi". The others have a wiki without a page.
+    page: dict[str, str | bool | list[str]] = {
+        "title": "Home",
+        "content_base64": "aGk=",
+    }
+    server.post("repos/me/secret/wiki/new", page)
     server.create_repository("orgs/team", "plans", private=True)
     server.create_repository("user", "theirs", user="someone")
     server.create_repository("user", "shared", private=True, user="someone")
@@ -191,6 +197,7 @@ def test_private_repositories_are_mirrored_with_the_token(
         "me/fork.git",
         "me/mine.git",
         "me/secret.git",
+        "me/secret.wiki.git",
         "team/plans.git",
     ]
 
