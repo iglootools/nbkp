@@ -29,15 +29,18 @@ a command of `iglootools` or a shared workflow from
 | `retry-scheduled-workflows.yml` | every 3 hours | the shared retry workflow, which runs the weekly `test-macos.yml` again if [it got no Mac](#the-macos-tests) |
 | `test-wsl2.yml` | weekly, Wednesday 06:00 UTC | job `test-wsl2`: `iglootools repo checks test --test-runtime wsl2`, every test suite in a WSL2 distribution on Windows, which [no merge waits on](#the-wsl2-tests) |
 | `test-raspberry-pi-cloudinit.yml` | weekly, Thursday 06:00 UTC, and pull requests that change the setup of a host | job `raspberry-pi-cloudinit`: `tests/raspberry_pi_cloudinit/ubuntu-raspberry-pi.sh`, the first start of a Raspberry Pi with Ubuntu, which [no merge waits on](#the-first-start-of-a-raspberry-pi) |
+| `test-demo-image.yml` | weekly, Friday 06:00 UTC, and pull requests that change the demo | job `smoke-test`: `docker buildx bake`, then `demo/image/smoke-test.sh`, which runs both demos of `demo/compose.yaml`, on amd64 and arm64 |
 | `check-links.yml` | weekly, Monday 18:00 UTC | the shared link checker over the documentation; it files an issue with what it finds |
 | `uv-dependency-submission.yml` | pushes to `main` that change `uv.lock`, and weekly | submits `uv.lock` to GitHub's dependency graph, which does not parse it, so Dependabot alerts see the Python dependencies |
 | `renovate-mise-lock.yml` | pushes to `renovate/**` branches | the shared lock regenerator, which regenerates `mise.lock` and `uv.lock` on a Renovate branch and pushes them |
 | `release.yml` | by hand | the shared release workflow, which tags the next version from the conventional commits and creates the GitHub release |
 | `publish.yml` | `release.yml` completing, a pushed `v*` tag | job `pypi-publish`: `iglootools repo python build` on the release tag, then uploads the package to PyPI |
+| `publish-demo-image.yml` | `release.yml` completing, a pushed `v*` tag | job `build`: builds the [image of the demo](releasing-and-publishing.md#the-image-of-the-demo) on the release tag, on amd64 and arm64, runs both demos with it, then uploads it; job `publish`: gives both the tag of the release, and `latest` |
 | `publish-test.yml` | by hand | job `pypi-publish`: `iglootools repo python build` with a `.dev` version derived from the latest tag, then uploads the package to Test PyPI |
 | `demo.yml` | `release.yml` completing, a pushed `v*` tag | the shared demo workflow, which runs `iglootools repo demo record` on the release tag and keeps the cast as a workflow artifact |
 
-How a release is cut with `release.yml`, `publish.yml` and `demo.yml` is in
+How a release is cut with `release.yml`, `publish.yml`, `publish-demo-image.yml`
+and `demo.yml` is in
 [Releasing and Publishing](releasing-and-publishing.md#release-process).
 
 The `main` ruleset requires the `preflight` job to pass before a pull request

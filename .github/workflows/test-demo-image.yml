@@ -1,0 +1,63 @@
+name: test-demo-image
+
+# Builds the image of demo/compose.yaml and runs both demos with it, on the two processors that
+# publish-demo-image.yml publishes it for: on the pull requests that change it, and weekly, as
+# its packages come from Debian's mirrors at each build.
+
+on:
+  # iglootools: ignore=path-filter it tests the image alone: preflight.yml builds every pull request
+  pull_request:
+    paths:
+      - .github/workflows/*demo-image.yml
+      - demo/compose.yaml
+      - demo/image/**
+      - docker-bake.hcl
+      - nbkp/demo/**
+      - nbkp/remote/testkit/**
+  # Manually trigger the workflow using
+  # gh workflow run test-demo-image.yml # --ref <branch>
+  # gh run list --workflow test-demo-image.yml # --branch <branch>
+  workflow_dispatch:
+  repository_dispatch:
+  schedule:
+    - cron: "00 6 * * 5"
+
+concurrency:
+  # The test only reads and reports, so a run in flight can be abandoned and redone
+  # (workflows.md › Supersede runs that can be redone, but never a push to `main`, in
+  # iglootools/common).
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && format('main-{0}', github.event.workflow_run.head_sha || github.sha) || github.ref }}
+  cancel-in-progress: true
+
+env:
+  MISE_EXPERIMENTAL: true
+  # Assert that syncing will not change uv.lock (preflight.yml says why).
+  UV_LOCKED: 1
+
+jobs:
+  smoke-test:
+    name: smoke-test (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub has no `latest` for ARM: https://github.com/actions/runner-images/issues/13885
+        runner: [ubuntu-latest, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    # Checkout only.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The version of the package comes from the tags.
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+      - run: mise deps install
+      - run: uv run --no-sync iglootools repo python build
+      - run: docker buildx bake
+      - run: demo/image/smoke-test.sh

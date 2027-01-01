@@ -5,6 +5,9 @@ One command starts a backup server in Docker, with drives, a database, a git
 server, cloud storage and a restic repository of its own. You back up to it,
 plug in a drive that was missing, and remove it all at the end.
 
+**To see it live on your computer now**, with nothing to install but Docker, run
+it [with Docker Compose](#see-it-live-with-docker-compose).
+
 Nobody would want this config. It has most kinds of syncs, volumes and
 snapshots, chained together to show how they meet. nbkp's own tests back up the
 same one.
@@ -12,6 +15,7 @@ same one.
 <!-- toc -->
 **On this page**
 
+- [See it live with Docker Compose](#see-it-live-with-docker-compose)
 - [What you will have](#what-you-will-have)
 - [Run it](#run-it)
   - [1. Install the tools](#1-install-the-tools)
@@ -25,6 +29,52 @@ same one.
 - [Remove it all](#remove-it-all)
 - [Where to go next](#where-to-go-next)
 <!-- tocstop -->
+
+## See it live with Docker Compose
+
+[compose.yaml](../../demo/compose.yaml) starts the whole setup from a ready-made
+image,
+[ghcr.io/iglootools/nbkp-demo](https://github.com/iglootools/nbkp/pkgs/container/nbkp-demo),
+for Intel, AMD and ARM computers, Apple silicon included. There are two demos to
+pick from. Both have a server behind a bastion, rsync, git, a Forgejo account,
+S3, a PostgreSQL database, restic, a command, hard-link snapshots, and a drive
+that is missing.
+
+| | `demo` | `demo-privileged` |
+|---|---|---|
+| Needs | Docker | Docker, and a container with `privileged`: it is as powerful as root on the machine that runs Docker |
+| The drives are | folders | disks, which nbkp mounts for the run |
+| An encrypted (LUKS) volume | | yes: nbkp unlocks it, then locks it again |
+| btrfs and reflink snapshots | | yes |
+
+Either one starts with one command, and installs nothing on your computer:
+
+```bash
+# Without special rights
+docker compose -f https://github.com/iglootools/nbkp.git#main:demo run --rm demo
+
+# Everything
+docker compose -f https://github.com/iglootools/nbkp.git#main:demo run --rm demo-privileged
+```
+
+The first time, this downloads an image of about 500 MB. You then see what nbkp
+prints as it seeds the demo and backs it up. At the end you are in a shell with
+nbkp, and the config is in `"$CFG"`. Type `exit` to leave, and run the same
+command to come back. To remove it all:
+
+```bash
+docker compose -p nbkp-demo-compose down --volumes
+```
+
+The rest of this page goes through the privileged demo step by step, with nbkp
+installed on your computer. In the shell of `demo-privileged`, start at
+[step 3](#3-read-the-config), with three differences:
+
+- `"$CFG"` stands for `/tmp/nbkp-demo`
+- `ssh backup-server` stands for `docker exec nbkp-demo`, and
+  `ssh backup-server sudo` in [step 6](#6-plug-the-missing-drive-in)
+- the password of restic goes after the server:
+  `ssh backup-server RESTIC_PASSWORD=test-passphrase restic …`
 
 ## What you will have
 
@@ -94,12 +144,14 @@ starts the containers.
 ### 2. Start the demo
 
 ```bash
-nbkp demo seed --base-dir /tmp/nbkp-demo --credential-provider env
+nbkp demo seed --privileged --base-dir /tmp/nbkp-demo --credential-provider env
 ```
 
 The first time, this builds the images of the two containers, which takes a few
-minutes. It then writes a config and a few files in `/tmp/nbkp-demo`, and prints
-the commands to try. The next steps are the main ones.
+minutes. With `--no-privileged`, it starts the other demo of
+[the two](#see-it-live-with-docker-compose), and without either it asks which
+one you want. It then writes a config and a few files in `/tmp/nbkp-demo`, and
+prints the commands to try. The next steps are the main ones.
 
 `--credential-provider env` has nbkp read the three passwords from the
 environment instead of your keyring. They are not secret:

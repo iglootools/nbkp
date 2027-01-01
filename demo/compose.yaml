@@ -1,0 +1,102 @@
+# The demo of nbkp, without installing anything but Docker. Pick one of the two:
+#
+#   demo             containers without special rights: a server behind a bastion, rsync, git,
+#                    Forgejo, S3, PostgreSQL, restic, a command, hard-link snapshots, and a
+#                    missing drive. Folders stand for the drives
+#   demo-privileged  everything: also an encrypted (LUKS) volume and drives that nbkp unlocks and
+#                    mounts, and btrfs and reflink snapshots. One container gets `privileged`,
+#                    which makes it as powerful as root on the machine that runs Docker
+#
+#   docker compose -f https://github.com/iglootools/nbkp.git#main:demo run --rm demo
+#   docker compose -p nbkp-demo-compose down --volumes   # remove it all
+#
+# The containers run the same image, which demo/image/ builds.
+name: nbkp-demo-compose
+
+x-container: &container # No variable in this file: Compose asks to confirm each one when it reads it from GitHub.
+  image: ghcr.io/iglootools/nbkp-demo:latest
+
+x-laptop: &laptop
+  <<: *container
+  hostname: laptop
+  user: demo
+  working_dir: /home/demo
+  init: true
+
+x-sshd: &sshd
+  <<: *container
+  init: true
+  # That of the image is for systemd.
+  stop_signal: SIGTERM
+  volumes: ["keys:/keys:ro"]
+  depends_on: &keys-exist
+    keys: { condition: service_completed_successfully }
+
+x-bastion: &bastion
+  <<: *sshd
+  command: [bash, -c, 'exec bash /bastion.sh "$$(cat /keys/id_ed25519.pub)"']
+
+services:
+  demo:
+    <<: *laptop
+    command: [bash, /demo/laptop.sh, --no-privileged]
+    volumes: ["keys:/keys:ro", "laptop:/home/demo"]
+    networks: [demo]
+    depends_on: [bastion, storage]
+
+  demo-privileged:
+    <<: *laptop
+    command: [bash, /demo/laptop.sh, --privileged]
+    volumes: ["keys:/keys:ro", "laptop-privileged:/home/demo"]
+    networks: [demo-privileged]
+    depends_on:
+      bastion-privileged: { condition: service_started }
+      storage-privileged: { condition: service_healthy }
+
+  keys:
+    <<: *container
+    command: [bash, /demo/keys.sh]
+    network_mode: none
+    volumes: ["keys:/keys"]
+
+  bastion:
+    <<: *bastion
+    networks: [demo]
+
+  bastion-privileged:
+    <<: *bastion
+    networks: { demo-privileged: { aliases: [bastion] } }
+
+  storage:
+    <<: *sshd
+    command:
+      - bash
+      - -c
+      - 'exec bash /unprivileged-storage.sh "$$(cat /keys/id_ed25519.pub)"'
+    networks: { demo: { aliases: [backup-server] } }
+
+  # As start_storage_container in nbkp/remote/testkit/docker.py, which says why each is needed.
+  storage-privileged:
+    <<: *container
+    command: [/sbin/init]
+    privileged: true
+    cgroup: private
+    tmpfs: [/run, /tmp, /dev/shm, "/dev/disk:dev", "/dev/mapper:dev"]
+    volumes: ["keys:/keys:ro", "/dev:/dev"]
+    networks: { demo-privileged: { aliases: [backup-server] } }
+    depends_on: *keys-exist
+    # For the unit that releases the drives to finish.
+    stop_grace_period: 30s
+    healthcheck:
+      test: [CMD, test, -e, /run/nbkp-demo-ready]
+      interval: 1s
+      retries: 60
+
+networks:
+  demo:
+  demo-privileged:
+
+volumes:
+  keys:
+  laptop:
+  laptop-privileged:

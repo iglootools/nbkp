@@ -1,0 +1,14 @@
+[Unit]
+Description=Volumes and drives of the nbkp demo
+# provision-storage-host.sh restarts udisks2. During its start, that would wait for ever.
+After=udisks2.service systemd-udevd.service dbus.service polkit.service ssh.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash /demo/provision.sh
+# The loop devices are the kernel's, which would keep them after the container is gone.
+ExecStop=/bin/bash /detach-drives.sh
+
+[Install]
+WantedBy=multi-user.target

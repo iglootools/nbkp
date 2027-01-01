@@ -152,6 +152,10 @@ def test_images_are_told_by_name_or_label_and_kept_while_used() -> None:
     found = classify_images(
         [
             image("sha256:1", "nbkp-demo-server:latest"),
+            image(
+                "sha256:1d",
+                "ghcr.io/iglootools/nbkp-demo:latest",
+            ),
             image("sha256:2", "nbkp-btrfs-test:latest"),
             image("sha256:3", "nbkp-test-nosystemd:latest"),
             image("sha256:4", labelled=True),
@@ -164,6 +168,7 @@ def test_images_are_told_by_name_or_label_and_kept_while_used() -> None:
     )
     assert _kept(found) == {
         "nbkp-demo-server:latest": KeepReason.IN_USE,
+        "ghcr.io/iglootools/nbkp-demo:latest": None,
         "nbkp-btrfs-test:latest": None,
         "nbkp-test-nosystemd:latest": None,
         "sha256:4": None,
