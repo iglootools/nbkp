@@ -14,9 +14,11 @@ PROGRAMS = frozenset(
             "sed",
             "sh",
             "sleep",
+            "sort",
             "tail",
             "test",
             "tr",
+            "uniq",
         ),
     },
 )

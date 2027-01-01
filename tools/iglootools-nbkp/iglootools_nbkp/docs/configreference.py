@@ -339,7 +339,13 @@ syncs:
 - **It runs on the host that holds the endpoints**, which needs `git`. That host talks
   to the servers itself, with its own SSH keys. A credential is only sent there with
   `allow-remote: true`.
-- **Git LFS files are not mirrored**: a mirror has only the pointers to them.
+- **Files in Git LFS are fetched too**, those of every commit, into the mirror. Cloning
+  it brings them back.
+  - The host needs `git-lfs` for that, but only when a repository uses it. Without it,
+    the rest is mirrored, and the run warns.
+  - A run also warns about files that the server no longer has.
+  - They can be large, and some forges limit how much you download. `lfs: false` leaves
+    them out.
 - `nbkp sh` does not support git syncs yet."""
 
 _GITHUB_SERVICE_NOTES = """\
@@ -417,7 +423,8 @@ syncs:
 
 - **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
 - **This machine asks the forge for the list, and the host that holds the destination
-  runs `git`.** So a remote host needs `git` and `ssh`, and nothing else.
+  runs `git`.** So a remote host needs `git` and `ssh`, and `git-lfs` if a repository
+  uses it.
 - **git signs in with that host's SSH key**, which your account on the forge must have.
   nbkp cannot answer a prompt, so:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
@@ -449,8 +456,9 @@ syncs:
   `credential-id` leaves the token of the environment unused.
 - **When the forge does not answer, the sync is skipped**, like one whose drive is
   absent. When it refuses the token, such as one that expired, that is an error.
-- **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions
-  or releases.
+- **Only the repositories are mirrored**, with their
+  [LFS files](#syncsslug--git-sync), and not wikis, issues, pull request discussions or
+  releases.
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
 - `nbkp sh` does not support forge syncs yet."""

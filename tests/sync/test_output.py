@@ -4,6 +4,7 @@ import subprocess
 from datetime import UTC, datetime
 from io import StringIO
 
+import pytest
 from rich.console import Console, RenderableType
 
 from nbkp.config import (
@@ -352,6 +353,22 @@ def test_a_long_list_of_kept_mirrors_is_cut_short() -> None:
     )
     message = sync_warning_message(warning)
     assert "a.git, b.git, c.git, d.git, e.git and 2 more" in message
+
+
+@pytest.mark.parametrize(
+    ("kind", "says"),
+    [
+        (SyncWarningKind.LFS_NOT_INSTALLED, "the host has no git-lfs"),
+        (SyncWarningKind.LFS_FILES_GONE, "no longer on the server"),
+    ],
+)
+def test_missing_lfs_files_are_told_with_their_mirrors(
+    kind: SyncWarningKind,
+    says: str,
+) -> None:
+    message = sync_warning_message(SyncWarning(kind=kind, mirrors=("a.git",)))
+    assert says in message
+    assert message.endswith(": a.git")
 
 
 class TestRunResultsSnapshot:

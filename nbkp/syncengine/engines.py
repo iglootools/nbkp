@@ -21,7 +21,7 @@ from nbkp.syncengine.command import availability as command_availability, comman
 from nbkp.syncengine.database import engine as database
 from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror
-from nbkp.syncengine.git.repositories import MINIMUM_GIT_VERSION
+from nbkp.syncengine.git.repositories import LFS_PROGRAM, MINIMUM_GIT_VERSION
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
@@ -50,6 +50,19 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
         case InPlaceSnapshotSyncConfig():
             # What its engine runs is a need of the endpoint that has the snapshots.
             return ("find", "mount")
+
+
+def optional_programs(sync: SyncConfig) -> tuple[str, ...]:
+    """
+    Return the programs that only some of what *sync* backs up needs, if any.
+
+    Only a run finds out, and warns when one is missing.
+    """
+    return (
+        (LFS_PROGRAM,)
+        if isinstance(sync, GitSyncConfig | ForgeSyncConfig) and sync.lfs
+        else ()
+    )
 
 
 def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:

@@ -18,7 +18,11 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.preflight.status.ssh import SshEndpointToolNeeds
-from nbkp.syncengine.engines import minimum_versions, required_programs
+from nbkp.syncengine.engines import (
+    minimum_versions,
+    optional_programs,
+    required_programs,
+)
 
 
 def _endpoints_on(
@@ -70,12 +74,27 @@ def programs_on(
     )
 
 
+def optional_programs_on(
+    config: Config,
+    vol_slugs: list[VolumeSlug],
+    syncs: Mapping[SyncSlug, SyncConfig],
+) -> tuple[str, ...]:
+    """Return the programs that syncs on *vol_slugs* may need, and can do without."""
+    return tuple(
+        dict.fromkeys(
+            program
+            for sync in _syncs_on(config, vol_slugs, syncs)
+            for program in optional_programs(sync)
+        ),
+    )
+
+
 def versioned_programs_on(
     config: Config,
     vol_slugs: list[VolumeSlug],
     syncs: Mapping[SyncSlug, SyncConfig],
 ) -> tuple[str, ...]:
-    """Return those of the programs above whose version matters to some sync."""
+    """Return those of the programs they need whose version matters to some sync."""
     return tuple(
         dict.fromkeys(
             program

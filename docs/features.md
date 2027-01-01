@@ -153,6 +153,8 @@ rsync only.
   exclude
   - A mirror has every branch, tag and other ref with their history, and only
     fetches what changed. Snapshots keep what was rewritten or deleted since
+  - The files that [Git LFS](https://git-lfs.com/) keeps out of a repository are
+    fetched too, those of every commit. A run warns when it cannot get them
   - The mirror of a repository that is gone is kept, and reported
   - A server that does not answer makes the sync inactive, like an absent drive
   - Your own git setup signs in, or a token from the credential provider, which

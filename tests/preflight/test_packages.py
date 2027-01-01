@@ -67,9 +67,24 @@ def test_each_engine_brings_its_tools() -> None:
         ),
         [VolumeSlug("v")],
     )
-    assert tools.apt == ("rsync", "btrfs-progs", "git", "openssh-client", "rclone")
-    assert tools.dnf == ("rsync", "btrfs-progs", "git", "openssh-clients", "rclone")
+    for_all = ("rsync", "btrfs-progs", "git")
+    assert tools.apt == (*for_all, "openssh-client", "rclone", "git-lfs")
+    assert tools.dnf == (*for_all, "openssh-clients", "rclone", "git-lfs")
     assert tools.unpackaged == ()
+
+
+@pytest.mark.parametrize(
+    ("lfs", "packages"),
+    [(True, ("git", "git-lfs")), (False, ("git",))],
+)
+def test_git_lfs_is_for_syncs_that_fetch_its_files(
+    packages: tuple[str, ...],
+    *,
+    lfs: bool,
+) -> None:
+    sync = GitSyncConfig(slug="g", destination="git", repositories=["/a"], lfs=lfs)
+    tools = backup_tools_on(_config(sync), [VolumeSlug("v")])
+    assert tools.apt == tools.dnf == packages
 
 
 def test_an_encrypted_folder_needs_gocryptfs_and_fuse() -> None:

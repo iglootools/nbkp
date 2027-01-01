@@ -17,6 +17,7 @@ LABEL io.github.iglootools.project=nbkp
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     git \
+    git-lfs \
     rclone \
     postgresql \
     mariadb-server \

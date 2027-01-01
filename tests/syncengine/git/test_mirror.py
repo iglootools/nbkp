@@ -15,7 +15,7 @@ from nbkp.syncengine.git.mirror import (
     required_programs,
     server_urls,
 )
-from nbkp.syncengine.git.repositories import kept_mirrors
+from nbkp.syncengine.git.repositories import MirrorNoteKind, parse_notes
 
 
 def _sync(*repositories: str) -> GitSyncConfig:
@@ -79,10 +79,14 @@ def test_each_server_is_asked_once_and_the_host_itself_never() -> None:
     )
 
 
-def test_kept_mirrors_are_read_from_the_output() -> None:
+def test_what_a_run_says_of_a_mirror_is_read_from_its_output() -> None:
     output = (
         "updating a.git\n"
+        "no LFS files in a.git, as git-lfs is not installed\n"
         "kept b c.git, which the sync no longer mirrors\n"
         "kept d.git, which the sync no longer mirrors\n"
     )
-    assert kept_mirrors(output) == ("b c.git", "d.git")
+    assert parse_notes(output) == {
+        MirrorNoteKind.KEPT: ("b c.git", "d.git"),
+        MirrorNoteKind.LFS_NOT_INSTALLED: ("a.git",),
+    }
