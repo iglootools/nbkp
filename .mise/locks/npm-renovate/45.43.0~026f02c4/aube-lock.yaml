@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       renovate:
-        specifier: 45.41.4
-        version: 45.41.4(supports-color@7.2.0)(typanion@3.14.0)
+        specifier: 45.43.0
+        version: 45.43.0(supports-color@7.2.0)(typanion@3.14.0)
 
 packages:
 
@@ -1943,8 +1943,8 @@ packages:
   remark@15.0.1:
     resolution: {integrity: sha512-Eht5w30ruCXgFmxVUSlNWQ9iiimq07URKeFS3hNc8cUWy1llX4KDWfyEDZRycMc+znsN9Ux5/tJ/BFdgdOwA3A==}
 
-  renovate@45.41.4:
-    resolution: {integrity: sha512-NMapiI/7TALteLlIoT4Wxx7NAQ9WwwuJ57bYsSBYcI0PewXA5oP9YfkbeYvka64w7NTU65JDCyLMWq4gzzpPsw==}
+  renovate@45.43.0:
+    resolution: {integrity: sha512-zwB69Kjec93UoR5of+xFJCoRhvk5PBQTdHr00M2rT8CQ7QrJGWRU8TxeWI3UpCVHWEda68VfZa2o2O05b3pBGQ==}
     engines: {node: ^24.22.3 || ^26.13.1, pnpm: ^11.0.0}
     hasBin: true
 
@@ -4714,7 +4714,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  renovate@45.41.4(supports-color@7.2.0)(typanion@3.14.0):
+  renovate@45.43.0(supports-color@7.2.0)(typanion@3.14.0):
     dependencies:
       '@aws-sdk/client-codecommit': 3.1176.0
       '@aws-sdk/client-ec2': 3.1176.0
