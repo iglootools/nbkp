@@ -460,6 +460,15 @@ def mapper_name_caveat(level: int) -> Lines:
     ]
 
 
+def _filesystem_spec(mount: UdisksMountConfig) -> str:
+    """Return how fstab names the filesystem of a volume without encryption."""
+    return (
+        f"PARTUUID={mount.partition_uuid.lower()}"
+        if mount.partition_uuid is not None
+        else f"UUID={mount.device_uuid or '<fs-uuid>'}"
+    )
+
+
 def fstab_line(
     vol: LocalVolume | RemoteVolume,
     mount: UdisksMountConfig | None,
@@ -469,10 +478,10 @@ def fstab_line(
 ) -> Lines:
     """Return the fstab line that mounts *vol* at *path*, for its kind of device."""
     match mount:
-        case UdisksMountConfig(encryption=None):
+        case UdisksMountConfig(encryption=None, logical_volume=None):
             return [
                 format_command(
-                    f"UUID={mount.device_uuid}  {path}  {fs_and_options}",
+                    f"{_filesystem_spec(mount)}  {path}  {fs_and_options}",
                     STEP,
                 ),
             ]

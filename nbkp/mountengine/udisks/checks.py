@@ -205,7 +205,8 @@ def fstab_source_matches(
     the benefit of the doubt: rejecting them would flag valid setups.
 
     - Unencrypted: ``UUID=<x>`` / ``/dev/disk/by-uuid/<x>`` must name
-      ``device-uuid``.
+      ``device-uuid``. With a ``partition-uuid`` instead, that UUID is not known, and
+      ``PARTUUID=<x>`` / ``/dev/disk/by-partuuid/<x>`` must name the partition.
     - Encrypted: the entry must not name the LUKS container itself (it
       cannot be mounted), and a ``/dev/mapper/<name>`` must be the cleartext
       device — the discovered one when unlocked, else udisks's default name.
@@ -233,6 +234,10 @@ def fstab_source_matches(
             )
         case None if logical_volume is not None:
             return not spec.startswith("/dev/mapper/") or spec == logical_volume.path
+        case None if mount.partition_uuid is not None:
+            return not lowered.startswith(
+                ("partuuid=", "/dev/disk/by-partuuid/"),
+            ) or _names_partition(lowered, mount.partition_uuid)
         case None:
             return not is_uuid_spec or names_uuid == uuid
         case LuksEncryptionConfig():

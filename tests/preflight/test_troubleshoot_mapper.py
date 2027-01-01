@@ -124,6 +124,33 @@ class TestCleartextDeviceRendering:
         assert f"{_LABELLED}  /mnt/seagate8tb" in out
         assert "The container is locked" not in out
 
+    @pytest.mark.parametrize(
+        ("mount", "spec"),
+        [
+            (UdisksMountConfig(device_uuid=_UUID), f"UUID={_UUID}"),
+            (UdisksMountConfig(partition_uuid="A3AFAC02-02"), "PARTUUID=a3afac02-02"),
+            (
+                UdisksMountConfig(image="/srv/vm.img", logical_volume="vg/docs"),
+                "/dev/mapper/vg-docs",
+            ),
+        ],
+    )
+    def test_fstab_fix_names_a_volume_without_encryption(
+        self,
+        mount: UdisksMountConfig,
+        spec: str,
+    ) -> None:
+        vol = LocalVolume(slug="stick", path="/mnt/stick", mount=mount)
+        ctx = rem.TroubleshootContext(invocation=Invocation(), config=_config(vol))
+        buf = StringIO()
+        Console(file=buf, width=200, color_system=None).print(
+            ts.format_issues(
+                _issues(vol, VolumeErrorKind.FSTAB_MOUNTPOINT_MISMATCH),
+                ctx,
+            ),
+        )
+        assert f" {spec}  /mnt/stick  " in buf.getvalue()
+
 
 class TestCleartextDeviceGathering:
     def test_gathers_the_discovered_mapper(self) -> None:

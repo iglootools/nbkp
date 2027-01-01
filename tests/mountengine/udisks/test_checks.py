@@ -338,6 +338,28 @@ class TestFstabSourceMatches:
         )
         assert fstab_source_matches(source, mount, cleartext) is expected
 
+    @pytest.mark.parametrize(
+        ("source", "expected"),
+        [
+            ("PARTUUID=a3afac02-02", True),
+            ("/dev/disk/by-partuuid/a3afac02-02", True),
+            ("PARTUUID=a3afac02-01", False),
+            ("/dev/disk/by-partuuid/a3afac02-01", False),
+            # The filesystem's UUID is not in the config: accept.
+            ("UUID=1234-ABCD", True),
+            ("/dev/disk/by-uuid/1234-ABCD", True),
+            ("LABEL=stick", True),
+        ],
+    )
+    def test_source_compared_with_a_partition_without_encryption(
+        self,
+        source: str,
+        *,
+        expected: bool,
+    ) -> None:
+        mount = UdisksMountConfig(partition_uuid="A3AFAC02-02")
+        assert fstab_source_matches(source, mount, None) is expected
+
     def test_entry_for_another_device_is_a_mismatch(self) -> None:
         run = _fstab_line("UUID=11111111-2222-3333-4444-555555555555", "/mnt/usb").on(
             "findmnt",
