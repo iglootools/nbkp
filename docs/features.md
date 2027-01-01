@@ -213,7 +213,7 @@ snapshots at both ends:
 | The folder itself | Holds nothing but its versions | Stays an ordinary folder |
 | Good for | Going back when the original is lost or damaged | Undoing a mistake on the spot, without the backup at hand |
 | Need a backup? | Yes, they are its history | No. They work for any folder you name |
-| Filesystems | All but FAT and exFAT | btrfs, ZFS, XFS and APFS |
+| Filesystems | All but FAT, exFAT, and NTFS on Linux | btrfs, ZFS, XFS and APFS |
 
 ### In-Place Snapshots
 
@@ -252,7 +252,7 @@ depends on its filesystem:
 | ZFS, on Linux | `zfs` | Yes | A mounted dataset |
 | XFS made with reflinks | `reflink` | No | Any folder |
 | APFS, on a drive of the Mac that runs nbkp | `reflink` | No | Any folder |
-| ext4, HFS+, FAT, exFAT and others | none | | |
+| ext4, HFS+, NTFS, FAT, exFAT and others | none | | |
 
 Before you rely on them, know that:
 
@@ -280,14 +280,16 @@ destination decides which one to use:
 | XFS | `reflink` | Files that share their data. XFS formatted with xfsprogs before 5.1 (2019) usually lacks it: use `hard-link` there |
 | APFS, on a drive of the Mac that runs nbkp | `reflink` | As on XFS |
 | ext4 and other filesystems with hard links | `hard-link` | Unchanged files are shared whole |
+| NTFS, on a Windows drive in WSL2 | `hard-link` | As on ext4, [with a setting of WSL](installation.md#windows-in-wsl2) |
+| NTFS, on Linux | none yet | A drive that was pulled out may need a repair: [what we wait for](internals.md#ntfs-on-linux) |
 | FAT, exFAT | none | No way to share files: use a plain destination |
 
 When you have snapshots with a weaker engine than this table gives,
 `preflight check` suggests the better one, and the older versions can be kept:
 [how to switch](usage.md#switch-to-a-stronger-engine).
 
-NILFS2, LVM thin, bcachefs and APFS's own snapshots are left out, mainly because
-nbkp runs as a normal user, who cannot take most of them safely:
+NILFS2, LVM thin, bcachefs, and the own snapshots of APFS and NTFS are left out,
+mainly because nbkp runs as a normal user, who cannot take most of them safely:
 [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out).
 
 - **A complete copy at every step of the graph**: a sync that fails halfway
@@ -711,6 +713,7 @@ is missing without having been rejected is in the README's
 | Bidirectional syncs | A backup is a one-way copy: [Known Limitations](../README.md#known-limitations) |
 | Snapshots with bcachefs or LVM thin | Hard to install for one, hard to read for the other: [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin) |
 | Snapshots with NILFS2, or APFS's own | A normal user cannot take them, or not of one volume: [what is in the way of each](internals.md#which-snapshots-nbkp-leaves-out) |
+| Snapshots with the shadow copies of Windows (VSS) | Only an administrator of Windows can take them, and they cover a whole volume: [details](internals.md#shadow-copies-of-windows) |
 
 ### MergerFS
 

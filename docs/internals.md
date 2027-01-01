@@ -103,12 +103,77 @@ user can take one, and for most of these the answer is no, or not safely:
 | APFS's own, through `tmutil localsnapshot` | Yes, but not of one volume | It snapshots every volume Time Machine backs up, macOS decides when to delete the result, and they have to be mounted | `reflink` |
 | LVM thin | Only with a permission that also allows deleting any logical volume of the host | They cover a whole volume, and have to be mounted | that of the filesystem on the volume |
 | bcachefs | Yes | It is no longer in the kernel, and most distributions do not package it | `hard-link` |
+| NTFS's own, the shadow copies of Windows (VSS) | No, only an administrator of Windows | They cover a whole volume, and Linux can neither take nor delete them: [details](#shadow-copies-of-windows) | `hard-link` in WSL2, [none on Linux yet](#ntfs-on-linux) |
 
 - **Why a snapshot that has to be mounted does not fit:** `latest` would point
   to nothing after a reboot.
 - **For bcachefs and LVM thin**,
   [ADR-001](architecture-decision-record.md#adr-001--support-btrfs-zfs-reflink-and-hard-link-snapshots-and-leave-out-bcachefs-and-lvm-thin)
   has the details, and what would reopen the question.
+
+#### Shadow copies of Windows
+
+The Volume Shadow Copy Service (VSS) takes the snapshots of NTFS. It is a
+service of Windows, not a part of the filesystem that another system could use,
+and it fails what nbkp
+[needs of an engine](guidelines/snapshot-engines.md#check-that-a-normal-user-can-take-the-snapshots):
+
+- **Only an administrator can take or delete one.** nbkp never runs as root, and
+  a run cannot wait for somebody to accept a prompt of Windows.
+- **Linux cannot take one at all.**
+  [libvshadow](https://github.com/libyal/libvshadow) reads those that Windows
+  took, and the drivers of Linux know nothing of them. What Linux writes to the
+  volume may damage those already there.
+- **Each covers a whole volume,** not one destination.
+- **On Linux, each has to be mounted before it can be read,** so `latest` would
+  point to nothing after a reboot.
+- **Windows deletes the oldest by itself** when the space set aside for them is
+  full, whatever `max-snapshots` says.
+
+Nothing foreseen would reopen this, since the reasons are in how VSS works.
+Reading a Windows drive from a shadow copy, so that files in use are copied
+whole, would be another feature. It needs an administrator too.
+
+#### NTFS on Linux
+
+NTFS is not supported on Linux yet, neither for a drive that nbkp creates nor
+for snapshots. Windows drives in WSL2 are another matter: Windows itself writes
+to them, and `hard-link` [works there](installation.md#windows-in-wsl2).
+
+The filesystem has what the `hard-link` engine needs. Linux has three drivers
+for it, tried by hand in January 2027 on Ubuntu 26.04, with its kernel 7.3:
+
+| | `ntfs`, new in Linux 7.1 | `ntfs3` | `ntfs-3g` |
+|---|---|---|---|
+| Hard links, and symlinks such as `latest` | Yes | Yes | Yes |
+| Keeps permissions, so that snapshots share unchanged files | Yes | Yes | Only with an option, such as `acl` |
+| A drive pulled out during a sync | Mounts again, but read-only with errors in 1 of 4 tries | Most often refuses to mount until root repairs it. The driver also crashed in the kernel | Not tried |
+
+In every try where the drive could be read again, the older snapshot was whole.
+What is in the way is the rest:
+
+- **A pulled drive may need root to repair it.** The new driver does not replay
+  the journal of NTFS: it checks it, then empties it. ext4, in the same test,
+  always mounted again by itself.
+- **udisks refuses the names of the snapshots.** It mounts NTFS with
+  `windows_names`, which forbids the colons of `2026-03-06T14:30:00.000Z`, with
+  all three drivers. An entry in `/etc/fstab` does not have that option.
+- **CI cannot test the new driver.** Its runners and the test VMs have Linux
+  7.0.
+- **The new driver is not the one that gets used.** udisks prefers `ntfs3`, and
+  `mount -t ntfs` starts `ntfs-3g` where that is installed.
+
+What we wait for, before trying again:
+
+1. The new driver replays the journal, or a drive pulled out during a sync
+   otherwise mounts again without a repair.
+2. The runners of GitHub have Linux 7.1 or later.
+3. udisks mounts NTFS with the new driver.
+
+nbkp then has to name snapshots without colons there, as it does on a Mac, and
+`disks create-script` has to format a drive as NTFS. Until then, use exFAT
+without snapshots for a drive shared with Windows, or a
+[disk image](usage.md#a-disk-image-on-a-drive) on it to have them.
 
 #### How each engine works
 
@@ -387,10 +452,10 @@ With `btrfs` and `zfs`:
 - **ZFS has no permission for snapshots only.** `destroy`, which pruning needs,
   covers the dataset itself too.
 
-On ext4, HFS+, FAT, exFAT and other filesystems, there are none. Hard links do
-not help: an edit in the folder would reach the snapshot too. Keep a full copy
-on the same volume instead: an rsync sync into a folder beside the first, with
-`engine: hard-link` in its `snapshots`.
+On ext4, HFS+, NTFS, FAT, exFAT and other filesystems, there are none. Hard
+links do not help: an edit in the folder would reach the snapshot too. Keep a
+full copy on the same volume instead: an rsync sync into a folder beside the
+first, with `engine: hard-link` in its `snapshots`.
 
 #### How nbkp finds other filesystems in a folder
 

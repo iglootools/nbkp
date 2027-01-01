@@ -186,6 +186,9 @@ If you need server-to-server replication:
 - A remote host has to run Linux -- preflight asks it, and fails for any other
   system, such as macOS or FreeBSD. nbkp itself runs on macOS too, so the files
   of a Mac are backed up from that Mac. A bastion host can run anything.
+- No NTFS on Linux yet -- a drive that is pulled out during a backup may need
+  root to repair it, and CI has no Linux with the new driver. See
+  [what we wait for](https://github.com/iglootools/nbkp/blob/main/docs/internals.md#ntfs-on-linux).
 - Encrypted folders on Linux only -- fscrypt is for filesystems of Linux, and on
   a Mac, gocryptfs does not work with FUSE-T. It needs macFUSE, which nbkp
   avoids: it is a kernel extension, and allowing one lowers the security of the
