@@ -5,7 +5,7 @@ name: demo
 
 # Records the demo for each release, once release.yml has tagged it (or when a v* tag is
 # pushed), and keeps the cast as the demo-recording artifact. Uploading it to asciinema.org is
-# a manual step, `iglootools repo demo upload`, as runners cannot reach that site.
+# a manual step, `iglootools repo demo publish`, as runners cannot reach that site.
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
     # The job lives in iglootools/common (shared-workflows.md there): it records the demo with
     # `iglootools repo demo record` and keeps the cast as the demo-recording artifact. It skips a
     # workflow_run whose release failed or released nothing.
-    uses: iglootools/common/.github/workflows/reusable-demo.yml@528a1d1a48b9cb40a91d4a9c0aeca9d64837ddc6 # v10.2.0
+    uses: iglootools/common/.github/workflows/reusable-demo.yml@16a848cf9bb82a405c47cff4763cb0f6562a5961 # v10.3.0
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise
