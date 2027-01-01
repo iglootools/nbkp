@@ -28,6 +28,8 @@ from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.retention import PeriodCount, RetentionConfig, RetentionRule
 from nbkp.config.protocol.service import (
     DatabaseService,
+    ForgeKind,
+    ForgeService,
     GithubService,
     RcloneService,
     SecretFallback,
@@ -132,6 +134,8 @@ __all__ = [
     "DiskImageMountConfig",
     "DriveConfig",
     "EncryptionConfig",
+    "ForgeKind",
+    "ForgeService",
     "ForgeSyncConfig",
     "FscryptMountConfig",
     "GitSyncConfig",

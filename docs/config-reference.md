@@ -683,6 +683,7 @@ What holds data outside nbkp's volumes, stated once however many syncs use it.
 | `type` | `"github"` | **required** | GitHub |
 | `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. When it is not set, or not found there, the token is the one that the `gh` command would use, from `GH_TOKEN`, `GITHUB_TOKEN` or the account it is signed in to |
 | `url` | string | `"https://github.com"` | Address of the server, for GitHub Enterprise Server |
+| `ssh-url` | string | `null` | Where git signs in over SSH, when that is another host or port than usual, such as `ssh://git@git.example.com:2222`. Without it, `git@` and the host of `url` |
 
 ```yaml
 services:
@@ -1096,6 +1097,8 @@ syncs:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
     can be the agent of this machine, with `forward-agent` on the SSH endpoint.
   - The forge must be a known host: run `ssh -T git@github.com` once, for GitHub.
+  - A server of your own may take SSH on another port or host. Its service then needs an
+    `ssh-url`.
   - Preflight checks both. An organization that uses single sign-on must have authorized
     the key too.
 - **`protocol: https` uses the token instead**, for a host without a key, or for public

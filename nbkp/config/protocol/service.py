@@ -44,13 +44,55 @@ class BaseService(ConfigModel):
         return None
 
 
-class GithubService(BaseService):
+ForgeKind = Literal["github"]
+"""The forges nbkp reads from, as the `type` of a service names them."""
+
+_FORGE_URL = r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$"
+
+
+class ForgeService(BaseService):
+    """A server that hosts git repositories, and the token that opens an account."""
+
+    type: ForgeKind = Field(..., description="Which forge the server runs")
+    url: str = Field(
+        ...,
+        pattern=_FORGE_URL,
+        description="Address of the server",
+    )
+    ssh_url: str | None = Field(
+        default=None,
+        # Neither may start with a hyphen: ssh would take it for an option.
+        pattern=r"^ssh://[A-Za-z0-9_][\w.-]*@[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$",
+        description=(
+            "Where git signs in over SSH, when that is another host or port than usual,"
+            " such as `ssh://git@git.example.com:2222`. Without it, `git@` and the host"
+            " of `url`"
+        ),
+    )
+
+    @property
+    def host(self) -> str:
+        """Return the host of the server's address, in lower case."""
+        return (urlsplit(self.url).hostname or "").lower()
+
+    @property
+    def ssh_address(self) -> str:
+        """Return who to sign in as over SSH, and where, as `ssh` takes it."""
+        return self.ssh_url or f"git@{self.host}"
+
+    def ssh_repository_url(self, full_name: str) -> str:
+        """Return what git clones the repository *full_name* from, over SSH."""
+        separator = "/" if self.ssh_url is not None else ":"
+        return f"{self.ssh_address}{separator}{full_name}.git"
+
+
+class GithubService(ForgeService):
     """A GitHub server, and the token that opens an account on it."""
 
     type: Literal["github"] = Field(..., description="GitHub")
     url: str = Field(
         default="https://github.com",
-        pattern=r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$",
+        pattern=_FORGE_URL,
         description="Address of the server, for GitHub Enterprise Server",
     )
     credential_id: CredentialId | None = Field(
@@ -67,7 +109,7 @@ class GithubService(BaseService):
     @override
     def secret_fallback(self) -> SecretFallback:
         """Return where `gh` has the token of this server (``gh help environment``)."""
-        host = (urlsplit(self.url).hostname or "").lower()
+        host = self.host
         return SecretFallback(
             variables=(
                 ("GH_TOKEN", "GITHUB_TOKEN")

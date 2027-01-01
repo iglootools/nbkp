@@ -380,6 +380,8 @@ syncs:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
     can be the agent of this machine, with `forward-agent` on the SSH endpoint.
   - The forge must be a known host: run `ssh -T git@github.com` once, for GitHub.
+  - A server of your own may take SSH on another port or host. Its service then needs an
+    `ssh-url`.
   - Preflight checks both. An organization that uses single sign-on must have authorized
     the key too.
 - **`protocol: https` uses the token instead**, for a host without a key, or for public

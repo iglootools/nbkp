@@ -1,12 +1,12 @@
 """The choice of the engine for a forge."""
 
-from nbkp.config import GithubService
+from nbkp.config import ForgeKind
 from nbkp.syncengine.forge.engine import ForgeEngine
 from nbkp.syncengine.forge.github.engine import GithubEngine
 
 
-def engine_of(service: GithubService) -> ForgeEngine:
-    """Return the engine that reads from *service*."""
-    match service:
-        case GithubService():
+def engine_of(kind: ForgeKind) -> ForgeEngine:
+    """Return the engine that reads from a forge of *kind*."""
+    match kind:
+        case "github":
             return GithubEngine()

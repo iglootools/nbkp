@@ -22,8 +22,8 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     DatabaseService,
     DatabaseSyncConfig,
+    ForgeService,
     ForgeSyncConfig,
-    GithubService,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     LocalVolume,
@@ -384,9 +384,9 @@ def _services_table(config: Config) -> Table:
     return table
 
 
-def _service_address(service: GithubService | RcloneService | DatabaseService) -> str:
+def _service_address(service: ForgeService | RcloneService | DatabaseService) -> str:
     match service:
-        case GithubService():
+        case ForgeService():
             return service.url
         case RcloneService():
             return f"{service.remote}:"

@@ -1,10 +1,11 @@
 """The config model of a sync of a forge: a server that hosts git repositories."""
 
-from typing import Annotated, Literal, Self, override
+from typing import Annotated, Literal, Self, get_args, override
 
 from pydantic import Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.service import ForgeKind
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
@@ -66,7 +67,7 @@ class ForgeSyncConfig(ServiceSyncConfig):
     @property
     @override
     def service_types(self) -> tuple[str, ...]:
-        return ("github",)
+        return tuple(str(kind) for kind in get_args(ForgeKind))
 
     @model_validator(mode="after")
     def _check_layout(self) -> Self:

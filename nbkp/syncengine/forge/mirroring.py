@@ -5,11 +5,10 @@ import subprocess
 from collections.abc import Callable, Mapping
 from fnmatch import fnmatchcase
 from importlib.util import find_spec
-from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 
-from nbkp.config import Config, ForgeSyncConfig, GithubService, RemoteVolume
+from nbkp.config import Config, ForgeService, ForgeSyncConfig, RemoteVolume
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -53,8 +52,8 @@ def has_client() -> bool:
     return find_spec("github") is not None
 
 
-def _service(sync: ForgeSyncConfig, config: Config) -> GithubService:
-    return config.service_of(sync, GithubService)
+def _service(sync: ForgeSyncConfig, config: Config) -> ForgeService:
+    return config.service_of(sync, ForgeService)
 
 
 def find_token(
@@ -67,8 +66,9 @@ def find_token(
     """
     Return the token to sign in with, ``None`` to see public repositories only.
 
-    A service without a ``credential-id`` gets the one `gh` would use. The config says
-    nothing about that token, so a remote host only gets it with ``allow-remote``.
+    A service without a ``credential-id`` gets the one that the forge's own tool would
+    use, when nbkp can find it. The config says nothing about that token, so a remote
+    host only gets it with ``allow-remote``.
     """
     service = _service(sync, config)
     if service.credential_id is not None:
@@ -77,9 +77,10 @@ def find_token(
         host_volume(sync, config),
         RemoteVolume,
     )
-    if not (stays_here or sync.allow_remote):
+    fallback = service.secret_fallback
+    if fallback is None or not (stays_here or sync.allow_remote):
         return None
-    found = find_fallback(service.secret_fallback, environ, run_command)
+    found = find_fallback(fallback, environ, run_command)
     return found.secret if found is not None else None
 
 
@@ -88,32 +89,23 @@ def required_programs(sync: ForgeSyncConfig) -> tuple[str, ...]:
     return ("git", "ssh") if sync.protocol == "ssh" else ("git",)
 
 
-def ssh_address(service: GithubService) -> str:
-    """Return who to sign in as over SSH, and where: ``git@<host>``."""
-    return f"git@{_host(service)}"
-
-
 def new_token_url(sync: ForgeSyncConfig, config: Config) -> str:
     """Return the page that creates a token with no more than what *sync* needs."""
     service = _service(sync, config)
     # git needs the token too, when it is not to list the repositories only.
-    return engine_of(service).new_token_url(
+    return engine_of(service.type).new_token_url(
         service.url,
         reads_code=sync.protocol == "https",
     )
 
 
-def _host(service: GithubService) -> str:
-    return urlsplit(service.url).hostname or ""
-
-
 def _repository_url(
     full_name: str,
     sync: ForgeSyncConfig,
-    service: GithubService,
+    service: ForgeService,
 ) -> str:
     return (
-        f"{ssh_address(service)}:{full_name}.git"
+        service.ssh_repository_url(full_name)
         if sync.protocol == "ssh"
         else f"{service.url}/{full_name}.git"
     )
@@ -122,12 +114,12 @@ def _repository_url(
 def _mirror_path(
     full_name: str,
     sync: ForgeSyncConfig,
-    service: GithubService,
+    service: ForgeService,
 ) -> str:
     return (
         f"{full_name.partition('/')[2]}.git"
         if sync.layout == "flat"
-        else f"{_host(service)}/{full_name}.git"
+        else f"{service.host}/{full_name}.git"
     )
 
 
@@ -180,7 +172,11 @@ def mirror_accounts(
     service = _service(sync, config)
     token = find_token(sync, config, credential_fn, environ, run_command)
     try:
-        listed = engine_of(service).list_repositories(service.url, token, sync.owners)
+        listed = engine_of(service.type).list_repositories(
+            service.url,
+            token,
+            sync.owners,
+        )
     except ForgeApiError as e:
         raise ForgeListingError(e.detail) from e
     repositories = [
@@ -203,7 +199,7 @@ def mirror_accounts(
         sign_in=(
             SignIn(
                 server=service.url,
-                username=engine_of(service).username,
+                username=engine_of(service.type).username,
                 password=token,
             )
             # A preview signs in to nothing.
@@ -236,7 +232,7 @@ def check_service(
         return ServiceAnswer(ServiceState.EXTRA_MISSING)
     service = _service(sync, config)
     try:
-        engine_of(service).check_access(
+        engine_of(service.type).check_access(
             service.url,
             find_token(sync, config, credential_fn, environ, run_command),
         )

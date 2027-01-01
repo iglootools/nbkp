@@ -2168,6 +2168,10 @@ forge.
   `SERVICE_UNAVAILABLE`, an inactive error. Any other error, such as a token
   that expired, gives `SERVICE_REFUSED`, which fails the run once the other
   syncs have run. The host that clones is asked too.
+- **The address for SSH comes from the config**, `ssh-url` on the service, and
+  by default is the host of `url`. Each forge gives one with every repository,
+  but preflight needs it before anything is listed, and a run would then connect
+  wherever the server says.
 - **SSH by default.** The token then only lists the repositories: it needs no
   access to the code, and never leaves the orchestrator. `signs_in.sh` asks for
   a repository without a prompt, which need not exist. A server that says so has
