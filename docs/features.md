@@ -735,7 +735,8 @@ What was considered and decided against, so that nobody has to look into it
 twice. Ideas that are still open are in the
 [high-level priorities](https://github.com/iglootools/nbkp/issues/12), and what
 is missing without having been rejected is in the README's
-[Known Limitations](../README.md#known-limitations).
+[Known Limitations](../README.md#known-limitations). How nbkp compares with
+other backup tools is in [Related Projects](related-projects.md).
 
 | Rejected | Why |
 |---|---|
