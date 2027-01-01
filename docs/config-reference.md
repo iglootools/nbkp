@@ -96,7 +96,7 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>: <GithubService | RcloneService | DatabaseService>
+  <slug>: <GithubService | GitlabService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
@@ -708,6 +708,32 @@ without one sees public repositories only, and may make 60 requests an hour.
 
 ---
 
+#### `services.<slug>` — GitLab
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"gitlab"` | **required** | GitLab |
+| `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. Without it, only public projects are seen |
+| `url` | string | `"https://gitlab.com"` | Address of the server, for one of your own |
+| `ssh-url` | string | `null` | Where git signs in over SSH, when that is another host or port than usual, such as `ssh://git@git.example.com:2222`. Without it, `git@` and the host of `url` |
+
+```yaml
+services:
+  my-gitlab:
+    type: gitlab
+    credential-id: gitlab-token
+```
+
+The token only has to list the projects, unless a sync has `protocol: https`.
+[How to create it](usage.md#gitlab).
+
+- **It is optional.** Without a `credential-id`, nbkp reads public projects only, and
+  each sync names its `owners`.
+- **nbkp does not look for a token elsewhere**, such as in the setup of `glab`.
+- **The server must be at the root of its host**: an address with a path is refused.
+
+---
+
 #### `services.<slug>` — rclone
 
 | Field | Type | Default | Description |
@@ -1069,15 +1095,15 @@ syncs:
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `service` | string | **required** | Slug of the `services` entry to read from |
-| `owners` | list of strings | `[]` | Users and organizations whose repositories are mirrored. Without any, those of the account the token belongs to |
+| `owners` | list of strings | `[]` | Users, organizations and groups whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
 | `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub, and the `type` of its service says which. The sync mirrors every repository of
-an account, so a new one needs no change in the configuration:
+GitHub or GitLab, and the `type` of its service says which. The sync mirrors every
+repository of an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:
@@ -1104,13 +1130,17 @@ syncs:
 - **`protocol: https` uses the token instead**, for a host without a key, or for public
   repositories without any sign-in.
 - **What it mirrors is what the token can see.** A user in `owners` other than the
-  token's own gives public repositories only.
+  token's own gives public repositories only. Without a token, so does every owner.
+- **On GitLab, an owner can be a group**, written `group/subgroup` when it is inside
+  another. Its subgroups are mirrored with it, but not the projects that other groups
+  share with it. Without a token, GitLab does not say which projects of a user are
+  forks, so a sync with `forks: false` then fails.
 - **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they follow their
   repository, and are kept once it is gone. A renamed repository gets a new mirror, and
   the old one is kept.
 - **They are filed under `github.com/<owner>/<name>.git`**, or under `<name>.git` with
   `layout: flat`. That one takes a single owner, since two may have repositories of the
-  same name.
+  same name. The subgroups of a GitLab group stay, as `<subgroup>/<name>.git`.
 - **Changing the layout clones everything again**, and the old mirrors are kept beside
   the new ones. To avoid that, first move the mirrors in `staging/`, or in the endpoint
   itself when it has no snapshots.
@@ -1541,6 +1571,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `git-shared-mirror` | No two repositories have the same mirror |
 | `forge-whose-repositories` | A forge sync has `owners`, or its service a `credential-id` |
 | `forge-flat-owners` | `layout: flat` has one owner at most |
+| `forge-nested-owner` | An owner inside another, as `group/subgroup`, is on GitLab |
 
 #### rclone syncs
 

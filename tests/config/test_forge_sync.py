@@ -95,6 +95,7 @@ def test_over_ssh_the_token_stays_here() -> None:
     [
         ({"source": "mirrors"}, {}),
         ({"owners": ["../a"]}, {}),
+        ({"owners": ["a/../b"]}, {"type": "gitlab"}),
         ({"protocol": "http"}, {}),
         # The token would travel in clear, or elsewhere than the server.
         ({}, {"url": "http://github.example.com"}),
@@ -137,3 +138,11 @@ def test_git_signs_in_over_ssh_where_the_service_says(
     hub = Config.model_validate(_raw(service=service)).services[ServiceSlug("hub")]
     assert isinstance(hub, ForgeService)
     assert hub.ssh_repository_url("me/mine") == expected
+
+
+def test_only_gitlab_has_groups_inside_groups() -> None:
+    nested = {"owners": ["group/subgroup"]}
+    kind, message = _problem(_raw(nested))
+    assert kind == ConfigValidationErrorKind.FORGE_NESTED_OWNER
+    assert "'group/subgroup'" in message
+    Config.model_validate(_raw(nested, service={"type": "gitlab"}))

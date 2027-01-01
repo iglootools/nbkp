@@ -191,7 +191,7 @@ done by the sync's **engine**, which its `type` names:
   from the repositories below a source.
 - `forge` mirrors every repository of a [forge](#glossary)'s accounts into its
   destination. Its other end is a service, whose `type` says which forge it is,
-  such as `github`.
+  such as `github` or `gitlab`.
 - `rclone` copies a source to cloud storage, or cloud storage into a
   destination. Its other end is a service.
 - `database` dumps databases into its destination, those of a service or the
@@ -583,7 +583,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Dual-role volume** | A volume holding both sources and destinations |
 | **Encryption** | Left to the layers below nbkp: SSH in transit, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
 | **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
-| **Forge** | A server that hosts git repositories for its accounts, such as GitHub |
+| **Forge** | A server that hosts git repositories for its accounts, such as GitHub or GitLab |
 | **Gateway** | A program that stands between a sync's tool and the storage of a service, such as MEGAcmd |
 | **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
 | **`latest`** | Symlink to the newest complete snapshot (`/dev/null` before the first) |

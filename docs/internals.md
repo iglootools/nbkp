@@ -2153,17 +2153,26 @@ forge.
   [PyGithub](https://github.com/PyGithub/PyGithub), so a remote host needs only
   `git` and `ssh`. PyGithub comes with the optional extra `nbkp[forge]`. Without
   it, the sync gets `ENGINE_EXTRA_MISSING`, and the others run.
-- **An owner takes one of three requests.** The listing of a user has public
-  repositories only, even with that user's token. So the token's own account is
-  listed with the request for the signed-in user, and an organization with its
-  own.
+- **Each engine is only the requests and the page that creates a token.** GitHub
+  has a client library. The others need a few `GET` requests, which `rest.py`
+  sends with `requests`, rather than a library each.
+- **On GitHub, an owner takes one of three requests.** The listing of a user has
+  public repositories only, even with that user's token. So the token's own
+  account is listed with the request for the signed-in user, and an organization
+  with its own.
+- **On GitLab, an owner is a group or a user**, and only asking tells which. A
+  group is listed with its subgroups, without the projects that others share
+  with it. A project whose repository is turned off is left out, as git would
+  fail on it. Someone who is not signed in gets a shorter answer for a user's
+  projects, which does not say which are forks: `forks: false` then fails,
+  rather than mirror forks.
 - **A flat layout takes one owner.** `layout: flat` leaves the server and the
   owner out of a mirror's path. Validation refuses it for two owners even when
   no name is shared, since either could create a repository that is, later.
 - **Timeouts and retries.** PyGithub retries 10 times by default, and waits as
-  long as a rate limit asks. nbkp retries 3 times and waits 90 seconds at most
-  when listing. In preflight it does not retry, as being offline must be found
-  quickly.
+  long as a rate limit asks, and so can `requests`. nbkp retries 3 times and
+  waits 90 seconds at most when listing. In preflight it does not retry, as
+  being offline must be found quickly.
 - **No answer or a refusal.** A connection that fails and a server error give
   `SERVICE_UNAVAILABLE`, an inactive error. Any other error, such as a token
   that expired, gives `SERVICE_REFUSED`, which fails the run once the other
@@ -2178,8 +2187,13 @@ forge.
   taken the key. An unknown host key or a refused one gives `SERVICE_REFUSED`,
   since neither will change by itself. Over HTTPS, `reachable.sh` asks a remote
   host whether it reaches the forge, and the token goes to git.
-- **Where the token comes from.** The credential provider first, then the
-  variables `gh` reads (`gh help environment`), then `gh auth token`. That
+- **A refused token is masked** in what the forge says, since some servers
+  repeat it in their message.
+- **No password from `~/.netrc`.** `requests` would use one on its own, even in
+  the place of the token, so `rest.py` always says who signs in, or that nobody
+  does.
+- **Where the token comes from.** The credential provider first, then for GitHub
+  the variables `gh` reads (`gh help environment`), then `gh auth token`. That
   command finds the token wherever `gh` stored it, a keychain or a file. When it
   fails or is not installed, there is no token. `gh` puts the variables first,
   but a `credential-id` is an explicit choice, often of a token that can do less

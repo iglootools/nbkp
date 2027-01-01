@@ -12,6 +12,7 @@ from nbkp.config import (
     DatabaseService,
     DatabaseSyncConfig,
     GithubService,
+    GitlabService,
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
@@ -69,6 +70,16 @@ _ID = CredentialId("my id")
             {"GH_HOST": "git.example.com", "GH_ENTERPRISE_TOKEN": Secret(_ID)},
         ),
         (GithubService(slug="s", type="github"), {"GH_HOST": "github.com"}),
+        (
+            GitlabService(
+                slug="s",
+                type="gitlab",
+                url="https://git.example.com:8443",
+                credential_id=_ID,
+            ),
+            {"GITLAB_HOST": "git.example.com:8443", "GITLAB_TOKEN": Secret(_ID)},
+        ),
+        (GitlabService(slug="s", type="gitlab"), {"GITLAB_HOST": "gitlab.com"}),
         (
             DatabaseService(
                 slug="s",
@@ -193,7 +204,7 @@ def test_rclone_configuration_that_is_sent_is_right_here() -> None:
     assert find_only_host(_config(service, "there"), ServiceSlug("s")) is None
 
 
-def test_github_is_the_same_from_every_host() -> None:
-    config = Config(services={"s": GithubService(slug="s", type="github")})
+def test_a_forge_is_the_same_from_every_host() -> None:
+    config = Config(services={"s": GitlabService(slug="s", type="gitlab")})
 
     assert find_only_host(config, ServiceSlug("s")) is None

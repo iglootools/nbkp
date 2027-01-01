@@ -44,7 +44,7 @@ class BaseService(ConfigModel):
         return None
 
 
-ForgeKind = Literal["github"]
+ForgeKind = Literal["github", "gitlab"]
 """The forges nbkp reads from, as the `type` of a service names them."""
 
 _FORGE_URL = r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$"
@@ -74,6 +74,11 @@ class ForgeService(BaseService):
     def host(self) -> str:
         """Return the host of the server's address, in lower case."""
         return (urlsplit(self.url).hostname or "").lower()
+
+    @property
+    def has_nested_owners(self) -> bool:
+        """Return whether an owner can be inside another, as in ``group/subgroup``."""
+        return False
 
     @property
     def ssh_address(self) -> str:
@@ -119,6 +124,30 @@ class GithubService(ForgeService):
             command=("gh", "auth", "token", "--hostname", host),
             sign_in=("gh", "auth", "login", "--hostname", host),
         )
+
+
+class GitlabService(ForgeService):
+    """A GitLab server, and the token that opens an account on it."""
+
+    type: Literal["gitlab"] = Field(..., description="GitLab")
+    url: str = Field(
+        default="https://gitlab.com",
+        pattern=_FORGE_URL,
+        description="Address of the server, for one of your own",
+    )
+    credential_id: CredentialId | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Id that the access token has in the `credential-provider`. Without it,"
+            " only public projects are seen"
+        ),
+    )
+
+    @property
+    @override
+    def has_nested_owners(self) -> bool:
+        return True
 
 
 class RcloneService(BaseService):
@@ -227,7 +256,7 @@ class DatabaseService(BaseService):
 
 
 Service = Annotated[
-    GithubService | RcloneService | DatabaseService,
+    GithubService | GitlabService | RcloneService | DatabaseService,
     Field(discriminator="type"),
 ]
 """Any service."""

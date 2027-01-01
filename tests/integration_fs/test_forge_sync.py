@@ -1,14 +1,10 @@
 """Integration tests: GitHub syncs against a server that speaks its API and git."""
 
-import base64
-import json
 import subprocess
-import threading
 from collections.abc import Callable, Iterator, Mapping
 from functools import partial
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal
 from urllib.parse import urlsplit
 
 import pytest
@@ -39,6 +35,12 @@ from nbkp.syncengine.process import (
     run_local_process,
 )
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
+from tests.forge_server import (
+    ApiAnswer,
+    SignInToGit,
+    create_repositories,
+    serve_forge,
+)
 
 _TOKEN = "s3cret"
 
@@ -74,58 +76,17 @@ class _Github:
             "/org/repos": [repository("org/public"), *private],
         }.get(path)
 
-
-class _Handler(SimpleHTTPRequestHandler):
-    """Serves the API under ``/api/v3``, and repositories to git elsewhere."""
-
-    def __init__(self, github: _Github, directory: str, *args: object) -> None:
-        self._github = github
-        super().__init__(*args, directory=directory)  # ty: ignore[invalid-argument-type]
-
-    @override
-    def do_GET(self) -> None:
-        url = urlsplit(self.path)
-        authorization = self.headers.get("Authorization", "")
-        if url.path.startswith("/api/v3"):
-            path = url.path.removeprefix("/api/v3")
-            self._api(path, authorization)
-        elif authorization == f"Basic {_basic(_TOKEN)}":
-            super().do_GET()
-        else:
-            self._send(401, b"", {"WWW-Authenticate": 'Basic realm="git"'})
-
-    def _api(self, path: str, authorization: str) -> None:
+    def answer_request(self, path: str, authorization: str) -> ApiAnswer:
+        """Answer as the server does in its present state."""
         signed_in = authorization == f"token {_TOKEN}"
-        body = self._github.answer(path, signed_in=signed_in)
-        if self._github.status != 200:
-            status, body = self._github.status, {"message": "Out of order"}
-        elif authorization and not signed_in:
-            status, body = 401, {"message": "Bad credentials"}
-        elif body is None:
-            status, body = 404, {"message": "Not Found"}
-        else:
-            status = 200
-        self._send(
-            status,
-            json.dumps(body).encode(),
-            {"Content-Type": "application/json"},
-        )
-
-    def _send(self, status: int, body: bytes, headers: Mapping[str, str]) -> None:
-        self.send_response(status)
-        for name, value in headers.items():
-            self.send_header(name, value)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    @override
-    def log_message(self, format: str, *args: object) -> None:
-        """Stay silent."""
-
-
-def _basic(token: str) -> str:
-    return base64.b64encode(f"x-access-token:{token}".encode()).decode()
+        body = self.answer(urlsplit(path).path, signed_in=signed_in)
+        if self.status != 200:
+            return ApiAnswer({"message": "Out of order"}, self.status)
+        if authorization and not signed_in:
+            return ApiAnswer({"message": "Bad credentials"}, 401)
+        if body is None:
+            return ApiAnswer({"message": "Not Found"}, 404)
+        return ApiAnswer(body)
 
 
 @pytest.fixture
@@ -133,23 +94,19 @@ def github(tmp_path: Path) -> Iterator[_Github]:
     served = tmp_path / "served"
     served.mkdir()
     fake = _Github()
-    handler = partial(_Handler, fake, str(served))
-    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
-        fake.url = f"http://127.0.0.1:{server.server_port}"
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+    with serve_forge(
+        served,
+        api_path="/api/v3",
+        answer=fake.answer_request,
+        sign_in=SignInToGit("x-access-token", _TOKEN),
+    ) as url:
+        fake.url = url
         yield fake
-        server.shutdown()
 
 
 def _serve(tmp_path: Path, *names: str) -> None:
     """Create the repositories *names* where the fake server looks for them."""
-    for name in names:
-        repository = tmp_path / "served" / f"{name}.git"
-        subprocess.run(["git", "init", "-q", "--bare", str(repository)], check=True)
-        subprocess.run(
-            ["git", "-C", str(repository), "update-server-info"],
-            check=True,
-        )
+    create_repositories(tmp_path / "served", *names)
 
 
 def _config(

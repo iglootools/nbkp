@@ -35,6 +35,11 @@ from nbkp.syncengine.service import ServiceAnswer, ServiceState
 EXTRA = "forge"
 """The optional extra of nbkp's that has what reads from forges."""
 
+_FORKS_UNKNOWN = (
+    "without a token, this service does not say which repositories are forks: give it a"
+    " `credential-id`, or leave out `forks: false`"
+)
+
 # One to ask for when what matters is who answers. It need not exist.
 _ANY_REPOSITORY = "nbkp/reachable"
 
@@ -117,9 +122,23 @@ def _mirror_path(
     service: ForgeService,
 ) -> str:
     return (
-        f"{full_name.partition('/')[2]}.git"
+        f"{_name_below_owner(full_name, sync)}.git"
         if sync.layout == "flat"
         else f"{service.host}/{full_name}.git"
+    )
+
+
+def _name_below_owner(full_name: str, sync: ForgeSyncConfig) -> str:
+    """
+    Return *full_name* without its owner, for a sync that has one at most.
+
+    The groups between the two stay: a name may be used once in each.
+    """
+    owner = next((f"{owner}/" for owner in sync.owners), "")
+    return (
+        full_name[len(owner) :]
+        if owner and full_name.lower().startswith(owner.lower())
+        else full_name.partition("/")[2]
     )
 
 
@@ -140,8 +159,8 @@ def describe_mirroring(
 
 def _is_wanted(repository: ForgeRepository, sync: ForgeSyncConfig) -> bool:
     full_name = repository.full_name.lower()
-    names = (full_name, full_name.partition("/")[2])
-    return (sync.forks or not repository.fork) and not any(
+    names = (full_name, full_name.rpartition("/")[2])
+    return (sync.forks or repository.fork is False) and not any(
         fnmatchcase(name, pattern.lower()) for pattern in sync.exclude for name in names
     )
 
@@ -179,6 +198,8 @@ def mirror_accounts(
         )
     except ForgeApiError as e:
         raise ForgeListingError(e.detail) from e
+    if not sync.forks and any(repository.fork is None for repository in listed):
+        raise ForgeListingError(_FORKS_UNKNOWN)
     repositories = [
         Repository(
             url=_repository_url(repository.full_name, sync, service),

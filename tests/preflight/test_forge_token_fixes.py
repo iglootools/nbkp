@@ -1,4 +1,4 @@
-"""Tests for what troubleshoot says about the token of a GitHub sync."""
+"""Tests for what troubleshoot says about the token of a forge sync."""
 
 from io import StringIO
 
@@ -8,8 +8,10 @@ from rich.console import Console
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
     Config,
+    ForgeService,
     ForgeSyncConfig,
     GithubService,
+    GitlabService,
     LocalVolume,
     SyncEndpoint,
 )
@@ -18,7 +20,11 @@ from nbkp.preflight.output.remediation.sync import format_sync_error_fix
 from nbkp.preflight.status.sync import SyncErrorKind
 
 
-def _fix(credential_id: str | None, error: SyncErrorKind) -> str:
+def _fix(
+    credential_id: str | None,
+    error: SyncErrorKind,
+    service_type: type[ForgeService] = GithubService,
+) -> str:
     sync = ForgeSyncConfig(
         slug="repos",
         service="hub",
@@ -28,10 +34,12 @@ def _fix(credential_id: str | None, error: SyncErrorKind) -> str:
     config = Config(
         volumes={"v": LocalVolume(slug="v", path="/v")},
         services={
-            "hub": GithubService(
-                slug="hub",
-                type="github",
-                credential_id=credential_id,
+            "hub": service_type.model_validate(
+                {
+                    "slug": "hub",
+                    "type": "github" if service_type is GithubService else "gitlab",
+                    "credential_id": credential_id,
+                },
             ),
         },
         sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="v")},
@@ -84,3 +92,12 @@ def test_the_fix_says_where_the_token_comes_from(
     expected: str,
 ) -> None:
     assert expected in _fix(credential_id, error)
+
+
+@pytest.mark.parametrize("credential_id", ["token", None])
+def test_the_fix_has_the_page_that_creates_a_token(credential_id: str | None) -> None:
+    fix = _fix(credential_id, SyncErrorKind.SERVICE_REFUSED, GitlabService)
+    assert (
+        "https://gitlab.com/-/user_settings/personal_access_tokens"
+        "?name=nbkp&scopes=read_api"
+    ) in fix

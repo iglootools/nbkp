@@ -42,6 +42,7 @@ Some features are still experimental: before choosing one, look up its level in
 - [Set up credentials](#set-up-credentials)
   - [Store a secret](#store-a-secret)
   - [GitHub](#github)
+  - [GitLab](#gitlab)
   - [SSH keys](#ssh-keys)
   - [Git over HTTPS](#git-over-https)
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
@@ -803,7 +804,7 @@ Keyring. They are never in the config file, which only names them:
 | For | The secret to store | Named by |
 |---|---|---|
 | An encrypted drive or disk image | Its passphrase | `passphrase-id` of the volume |
-| [GitHub](#github) | A token that lists your repositories | `credential-id` of the service |
+| [GitHub](#github), [GitLab](#gitlab) | A token that lists your repositories | `credential-id` of the service |
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
@@ -886,6 +887,27 @@ The token only has to list your repositories: git reads them with your
 
 - **Avoid classic tokens.** To list private repositories they need the `repo`
   scope, which can also change them.
+
+### GitLab
+
+The token only has to list your projects: git reads them with your
+[SSH key](#ssh-keys). Public projects need none: leave out the `credential-id`,
+and name the `owners`.
+
+1. Open [this form][gitlab-token], which is filled in with the one scope it
+   needs, `read_api`. On a server of your own, it is at the same path.
+2. Choose when it expires. GitLab wants a date, a year away at most by default,
+   so note when to renew it: preflight says so once it is refused.
+3. Generate the token, and store it: `keyring set nbkp gitlab-token`.
+4. Run `nbkp run --dry-run`, and look for your private projects in the list.
+
+[gitlab-token]:
+https://gitlab.com/-/user_settings/personal_access_tokens?name=nbkp&scopes=read_api
+
+- **The token reads more than names**: `read_api` opens everything that the API
+  shows you, such as issues, but changes nothing.
+- **A sync with `protocol: https` needs more**: the `read_repository` scope too,
+  since git then uses the token to read the code.
 
 ### SSH keys
 
@@ -1077,6 +1099,7 @@ What each kind of service sets:
 |---|---|---|
 | `rclone` | `RCLONE_CONFIG`, `RCLONE_PASSWORD_COMMAND` | `rclone` |
 | `github` | `GH_HOST`, and `GH_TOKEN` or `GH_ENTERPRISE_TOKEN` | `gh` |
+| `gitlab` | `GITLAB_HOST`, `GITLAB_TOKEN` | `glab` |
 | `postgresql` | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | `psql`, `pg_dump`, `pg_restore` |
 | `mysql`, `mariadb` | `MYSQL_PWD` | `mysql`, `mysqldump`, `mariadb`, `mariadb-dump`. nbkp says which options to add for the rest |
 
@@ -1090,7 +1113,7 @@ What each kind of service sets:
   variables, and does not bring back values of your own that they replaced.
 - **The syntax is that of your login shell.** In another one, add
   `--shell bash`, `zsh` or `fish`.
-- **A service that only a remote host uses is refused**, unless it is GitHub:
+- **A service that only a remote host uses is refused**, unless it is a forge:
   the rclone configuration is on that host, and the address of a database may
   mean another server here. Run the tool there, over SSH. An rclone service with
   `send-config-file` works here, as its configuration is on this machine.
