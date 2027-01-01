@@ -29,7 +29,7 @@ app = typer.Typer(
 
 @app.command("check")
 def check_cmd() -> None:
-    """Check that each tutorial shows the graph of its configs, as they are now."""
+    """Check that each example has a tutorial, which shows its graph as it is now."""
     problems = find_problems(_LAYOUT)
     for problem in problems:
         warn(output.format_problem(problem, ROOT))

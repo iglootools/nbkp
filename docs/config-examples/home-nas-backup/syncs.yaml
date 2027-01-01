@@ -33,10 +33,6 @@ syncs:
     source: laptop-photos
     destination: nas-photos
     filters:
-      - include: "*.jpg"
-      - include: "*.png"
-      - include: "*.heic"
-      - include: "*.mp4"
       - exclude: "*.tmp"
       - exclude: ".thumbs/"
 

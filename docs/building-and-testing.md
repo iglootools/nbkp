@@ -164,7 +164,8 @@ installs it here with the other development dependencies.
 
 Each tutorial shows the graph of every config it goes through, as a picture and
 as a video of a run. `iglootools repo checks lint` fails when a config changed
-since its graph was made. To make it again:
+since its graph was made, and when one in `docs/config-examples/` has no
+tutorial. To make the graphs again:
 
 ```bash
 uv run --no-sync iglootools-nbkp tutorial-graphs update

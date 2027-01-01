@@ -7,8 +7,25 @@ and ends with a backup that runs. For one task rather than a whole setup, go to
 
 ## To see what nbkp can do
 
-- [demo.md](demo.md) — learn what nbkp does with nearly every kind of sync,
-  drive and snapshot, on a backup server in Docker that one command starts
+- [demo.md](demo.md) — learn what nbkp does with most kinds of syncs, drives and
+  snapshots, on a backup server in Docker that one command starts
+
+## A first backup
+
+- [home-nas.md](home-nas.md) — learn to back up a laptop to a NAS and a USB
+  drive, at home and on the road
+- [encrypted-drives.md](encrypted-drives.md) — learn to back up a Linux laptop
+  to external drives, which nbkp unlocks for the run
+- [veracrypt-volumes.md](veracrypt-volumes.md) — learn to back up a VeraCrypt
+  volume of a Mac to others on a Linux server
+
+## Several places that feed each other
+
+- [services-and-cloud.md](services-and-cloud.md) — learn to bring documents,
+  GitHub repositories and a database onto one drive, and send them on to a NAS
+  and the cloud
+- [multi-hop-chain.md](multi-hop-chain.md) — learn to chain backups through a
+  server behind a bastion, and what happens when a step fails
 
 ## A whole household
 

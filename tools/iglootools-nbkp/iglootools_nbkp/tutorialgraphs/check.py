@@ -31,6 +31,8 @@ class ProblemKind(StrEnum):
     """No tutorial shows it."""
     NOT_INDEXED = auto()
     """The index of the tutorials does not link to it."""
+    NO_TUTORIAL = auto()
+    """No tutorial goes through this config."""
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,11 @@ def find_problems(layout: Layout) -> list[Problem]:
             Problem(ProblemKind.UNUSED_PICTURE, path)
             for path in sorted(layout.pictures.glob("*"))
             if path.stem not in shown
+        ),
+        *(
+            Problem(ProblemKind.NO_TUTORIAL, path, path.name)
+            for path in sorted(layout.configs.iterdir())
+            if layout.has_config(path.name) and path.name not in shown
         ),
     ]
 

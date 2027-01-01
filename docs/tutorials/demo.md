@@ -5,9 +5,9 @@ One command starts a backup server in Docker, with drives, a database, a git
 server and cloud storage of its own. You back up to it, plug in a drive that was
 missing, and remove it all at the end.
 
-Nobody would want this config. It has one of nearly every kind of sync, volume
-and snapshot, chained together to show how they meet. nbkp's own tests back up
-the same one.
+Nobody would want this config. It has most kinds of syncs, volumes and
+snapshots, chained together to show how they meet. nbkp's own tests back up the
+same one.
 
 <!-- toc -->
 **On this page**
@@ -63,6 +63,16 @@ The same graph during a run:
 <https://github.com/user-attachments/assets/366fcaa9-7796-4956-8e47-3e45df4af163>
 
 <!-- END BACKUP GRAPH: demo -->
+
+**What it does not have:**
+
+- Syncs with [restic](restic-b2.md), and
+  [commands](../usage.md#commands-of-your-own) of your own
+- GitHub, GitLab, MySQL and MariaDB, which work like the Forgejo and the
+  PostgreSQL here
+- ZFS snapshots
+- [VeraCrypt volumes](veracrypt-volumes.md), disk images, encrypted folders and
+  the volumes of a Mac
 
 ## Run it
 

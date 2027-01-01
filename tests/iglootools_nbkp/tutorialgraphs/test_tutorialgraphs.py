@@ -186,8 +186,16 @@ class TestFindProblems:
         tutorial = layout.tutorials / "photos.md"
         tutorial.write_text(tutorial.read_text().replace("examples/photos", "x/photos"))
 
-        assert _kinds(layout) == [ProblemKind.UNKNOWN_CONFIG]
+        assert _kinds(layout) == [ProblemKind.UNKNOWN_CONFIG, ProblemKind.NO_TUTORIAL]
         assert plan_updates(layout, (), force=True) == []
+
+    def test_config_without_a_tutorial(self, layout: Layout) -> None:
+        _update(layout)
+        _write_config(layout, "videos", "syncs: {}\n")
+
+        assert find_problems(layout) == [
+            Problem(ProblemKind.NO_TUTORIAL, layout.configs / "videos", "videos"),
+        ]
 
     def test_picture_that_no_tutorial_shows(self, layout: Layout) -> None:
         _update(layout)
