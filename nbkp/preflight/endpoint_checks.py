@@ -34,6 +34,7 @@ from nbkp.preflight.snapshot_checks import (
     check_owned_by_user,
     probe_btrfs_readonly,
     probe_other_filesystems,
+    probe_snapshot_names_refused,
     probe_zfs_dataset,
     probe_zfs_permissions_missing,
 )
@@ -124,10 +125,11 @@ def observe_destination_endpoint(
 
     Looks for the destination sentinel and whether the directory is writable, and,
     per snapshot mode, the staging directory, snapshot directories, ``latest``
-    symlink, whether the latest btrfs snapshot is read-only, whether a source can be
-    captured by the snapshots this endpoint holds, and whether the
-    filesystem of hard-link snapshots keeps permissions, when the sync that fills them
-    *compares_permissions*. *may_ignore_permissions* asks its host whether
+    symlink, whether the names of hard-link snapshots can be created, where the
+    filesystem may refuse them, whether the latest btrfs snapshot is read-only,
+    whether a source can be captured by the snapshots this endpoint holds, and whether
+    the filesystem of hard-link snapshots keeps permissions, when the sync that fills
+    them *compares_permissions*. *may_ignore_permissions* asks its host whether
     that sync should do without them. *capabilities* and
     *host_tools* skip the probes the volume or its host cannot answer. When the
     sentinel's presence cannot be told, nothing else is probed.
@@ -192,14 +194,20 @@ def observe_destination_endpoint(
         else None
     )
 
+    writable = check_directory_writable(volume, dst_ep, resolved_endpoints, run=run)
+
     return DestinationEndpointDiagnostics(
         endpoint_slug=endpoint.slug,
         sentinel_exists=sentinel_exists,
-        endpoint_writable=check_directory_writable(
-            volume,
-            dst_ep,
-            resolved_endpoints,
-            run=run,
+        endpoint_writable=writable,
+        snapshot_names_refused=(
+            probe_snapshot_names_refused(volume, dst_ep, resolved_endpoints, run=run)
+            if endpoint.snapshot_mode == "hard-link"
+            and capabilities.may_refuse_colons
+            # Nothing is written where the sentinel does not say that it may be.
+            and sentinel_exists
+            and writable
+            else None
         ),
         staging=staging,
         capture=capture,

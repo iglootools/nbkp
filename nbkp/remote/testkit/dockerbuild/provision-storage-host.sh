@@ -16,7 +16,7 @@ passphrase=test-passphrase # LUKS_PASSPHRASE in nbkp/remote/testkit/constants.py
 
 packages=(
     btrfs-progs cryptsetup e2fsprogs exfatprogs fscrypt fuse3 gdisk git git-lfs gocryptfs
-    polkitd rsync udisks2 udisks2-btrfs xfsprogs
+    ntfs-3g polkitd rsync udisks2 udisks2-btrfs xfsprogs
 )
 # NBKP_SERVICES=no where nothing backs up a database, or uses rclone or restic.
 [ "${NBKP_SERVICES:-yes}" = yes ] && packages+=(mariadb-server postgresql rclone restic sqlite3)
@@ -99,6 +99,8 @@ mounted_image() {
 mounted_image btrfs-backups 256M btrfs loop,user_subvol_rm_allowed,commit=1 mkfs.btrfs -q
 mounted_image xfs-backups 320M xfs loop mkfs.xfs -q -m reflink=1
 mounted_image xfs-no-reflink 320M xfs loop mkfs.xfs -q -m reflink=0
+# windows_names: as udisks mounts NTFS. permissions: keeps its root testuser's.
+mounted_image ntfs-backups 64M ntfs-3g loop,windows_names,permissions mkfs.ntfs --quick --quiet --force
 
 # The demo without encryption needs no drive, and then works where the kernel has no dm-crypt.
 [ "${NBKP_DRIVES:-yes}" = yes ] || exit 0

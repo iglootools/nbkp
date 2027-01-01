@@ -519,6 +519,22 @@ def _destination_snapshot_backend_fix(
                     " `engine: btrfs` in its `snapshots` on a btrfs volume.",
                 ),
             ]
+        case DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES:
+            return [
+                format_line(
+                    FIX,
+                    "The destination refuses names with a colon, which those of"
+                    " snapshots have. NTFS does when it is mounted with"
+                    " windows_names, as udisks does, and some versions of the ntfs3"
+                    " driver always do.",
+                ),
+                format_line(
+                    FIX,
+                    "nbkp does not support NTFS on Linux yet. Use a filesystem like"
+                    " ext4, xfs, or btrfs, or remove `snapshots` from the sync"
+                    " endpoint to keep a plain copy.",
+                ),
+            ]
         case DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT:
             return [
                 format_line(

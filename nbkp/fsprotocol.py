@@ -61,6 +61,34 @@ UNSEARCHABLE_EXIT = 3
 #: so hard-link snapshots are rejected on them.
 NO_HARDLINK_FILESYSTEMS = ("vfat", "msdos", "exfat")
 
+#: Filesystem types (``stat -f -c %T``) whose driver may refuse the colons of a
+#: snapshot's name: those of NTFS on Linux. GNU ``stat`` has no name for ntfs3. ntfs-3g
+#: is ``fuse`` on Debian 13 and ``fuseblk`` on Ubuntu 26.04, as others are.
+COLON_REFUSING_FILESYSTEMS = (
+    "ntfs",
+    "ntfs3",
+    "UNKNOWN (0x7366746e)",
+    "fuse",
+    "fuseblk",
+)
+
+#: Shell script run as ``sh -c SNAPSHOT_NAMES_REFUSED_SCRIPT sh <path>``: exit
+#: :data:`SNAPSHOT_NAMES_REFUSED_EXIT` when *path* takes a new directory, but not one
+#: with a colon in its name. It has to create one, and removes it: see "NTFS on Linux"
+#: in docs/internals.md. Its colons are where those of a snapshot are: ntfs3 takes one
+#: at the end. What fails for both names, such as a full disk, is not about
+#: names.
+SNAPSHOT_NAMES_REFUSED_SCRIPT = (
+    'plain="$1/.nbkp-name-$$"; named="$plain-T14:30:00.000Z";'
+    ' mkdir -- "$named" 2>/dev/null && { rmdir -- "$named"; exit 0; };'
+    ' mkdir -- "$plain" 2>/dev/null && { rmdir -- "$plain"; exit 4; };'
+    " exit 0"
+)
+
+#: Exit status of :data:`SNAPSHOT_NAMES_REFUSED_SCRIPT` when colons are refused; kept
+#: apart from a failure of ``sh`` or ssh.
+SNAPSHOT_NAMES_REFUSED_EXIT = 4
+
 #: Filesystem types (``stat -f -c %T``, or macOS's ``mount``) on which nbkp's reflink
 #: snapshots are tested. Any other is refused: on macOS ``cp`` would silently copy the
 #: data, and elsewhere it would fail only once the whole transfer is done.

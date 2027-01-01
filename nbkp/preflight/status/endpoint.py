@@ -82,6 +82,7 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     VOL_FS_TYPE_UNKNOWN = enum.auto()
     VOL_NOT_MOUNTED_USER_SUBVOL_RM = enum.auto()
     VOL_NO_HARDLINK_SUPPORT = enum.auto()
+    VOL_REFUSES_SNAPSHOT_NAMES = enum.auto()
     VOL_NO_REFLINK_SUPPORT = enum.auto()
 
     # Cascade — lower layer inactive
@@ -274,6 +275,10 @@ class DestinationEndpointDiagnostics(BaseModel):
     permissions_ignored: bool = False
     """Whether the sync that fills it runs with ``--no-perms``, as its host is
     sure that the filesystem keeps no permissions."""
+    snapshot_names_refused: bool | None = None
+    """Whether a directory named like a snapshot cannot be created.  ``None`` when not
+    tried (no hard-link snapshots, a filesystem known to take the names, or a
+    directory that is not ready to be written to)."""
 
 
 class SourceEndpointStatus(BaseModel):
@@ -669,7 +674,15 @@ def _hardlink_destination_ep_errors(
         # stat error handled at SSH endpoint level
         return []
     else:
-        return [*_hardlink_support_ep_errors(caps), *_snapshot_dirs_ep_errors(diag)]
+        return [
+            *_hardlink_support_ep_errors(caps),
+            *(
+                [DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES]
+                if diag.snapshot_names_refused is True
+                else []
+            ),
+            *_snapshot_dirs_ep_errors(diag),
+        ]
 
 
 def _reflink_destination_ep_errors(

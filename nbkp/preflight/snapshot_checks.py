@@ -9,14 +9,17 @@ from nbkp.config import (
     resolve_endpoint_path,
 )
 from nbkp.fsprotocol import (
+    COLON_REFUSING_FILESYSTEMS,
     NO_HARDLINK_FILESYSTEMS,
     REFLINK_FILESYSTEMS,
+    SNAPSHOT_NAMES_REFUSED_EXIT,
+    SNAPSHOT_NAMES_REFUSED_SCRIPT,
     XFS_REFLINK_DISABLED_SCRIPT,
     ZFS_PERMISSIONS_MISSING_SCRIPT,
 )
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.snapshotengine.common import build_other_filesystems_args
+from nbkp.snapshotengine.common import build_other_filesystems_args, is_macos_local
 
 
 def probe_filesystem_type(
@@ -119,6 +122,41 @@ def supports_hard_links(fs_type: str | None) -> bool | None:
     Unknown is not assumed fine: a hard-link sync onto FAT/exFAT would fail.
     """
     return fs_type not in NO_HARDLINK_FILESYSTEMS if fs_type is not None else None
+
+
+def may_refuse_colons(volume: Volume, fs_type: str | None, *, platform: str) -> bool:
+    """
+    Return whether *fs_type* may refuse the colons in the names of snapshots.
+
+    Never on a local volume under macOS (*platform* is ``sys.platform``), where the
+    names have none.
+    """
+    return fs_type in COLON_REFUSING_FILESYSTEMS and not is_macos_local(
+        volume,
+        platform,
+    )
+
+
+def probe_snapshot_names_refused(
+    volume: Volume,
+    path: str,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    run: VolumeCommandRunner = run_on_volume,
+) -> bool:
+    """
+    Return whether the directory at *path* refuses the names of snapshots.
+
+    Creates an empty directory there and removes it: no driver of NTFS refuses to look
+    such a name up, and not all show the mount option that forbids it.
+    """
+    result = run(
+        ["sh", "-c", SNAPSHOT_NAMES_REFUSED_SCRIPT, "sh", path],
+        volume,
+        resolved_endpoints,
+        idempotent=True,
+    )
+    return result.returncode == SNAPSHOT_NAMES_REFUSED_EXIT
 
 
 def probe_reflink_support(

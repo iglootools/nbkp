@@ -61,6 +61,15 @@ if [ -z "$NBKP_BASTION_ONLY" ]; then
     make_xfs "${NBKP_XFS_PATH:-/srv/xfs-backups}" 1
     make_xfs "${NBKP_XFS_NO_REFLINK_PATH:-/srv/xfs-no-reflink}" 0
 
+    # windows_names: as udisks mounts NTFS. permissions: keeps its root testuser's.
+    NTFS_PATH="${NBKP_NTFS_PATH:-/srv/ntfs-backups}"
+    NTFS_IMG="${NTFS_PATH}-$(hostname).img"
+    truncate -s 64M "$NTFS_IMG"
+    mkfs.ntfs --quick --quiet --force "$NTFS_IMG"
+    mkdir -p "$NTFS_PATH"
+    mount -t ntfs-3g -o loop,windows_names,permissions "$NTFS_IMG" "$NTFS_PATH"
+    chown testuser:testuser "$NTFS_PATH"
+
     mkdir -p "$BACKUP_PATH"
     chown -R testuser:testuser "$BACKUP_PATH"
     chown -R testuser:testuser "$BTRFS_PATH"
