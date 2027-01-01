@@ -49,6 +49,10 @@ from nbkp.snapshotengine.engines import describe
 
 _TOP_LEVEL_STRUCTURE = """\
 ```yaml
+# disks.yaml only
+credential-provider: <keyring | prompt | env | command>
+credential-command: <list of strings>
+
 # disks.yaml, disks.d/*.yaml
 ssh-endpoints:
   <slug>: <SshEndpoint>

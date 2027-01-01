@@ -78,19 +78,19 @@ class SshConnectionOptions(ConfigModel):
     banner_timeout: float | None = Field(
         default=None,
         ge=0,
-        description="Wait time for SSH banner",
+        description="Wait time in seconds for the SSH banner",
     )
     # Maps to Paramiko's auth_timeout
     auth_timeout: float | None = Field(
         default=None,
         ge=0,
-        description="Wait time for auth response",
+        description="Wait time in seconds for the answer to a sign-in",
     )
     # Maps to Paramiko's channel_timeout (no SSH CLI equivalent)
     channel_timeout: float | None = Field(
         default=None,
         ge=0,
-        description="Wait time for channel open (Paramiko/Fabric only)",
+        description="Wait time in seconds for a channel to open (Paramiko/Fabric only)",
     )
 
     # Maps to ssh's StrictHostKeyChecking and the policy set by Paramiko's
