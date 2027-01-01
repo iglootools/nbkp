@@ -32,7 +32,7 @@ jobs:
       actions: write # running the failed jobs again
     # The shared retry workflow (shared-workflows.md in iglootools/common), which reads the
     # policies from this repository's pyproject.toml.
-    uses: iglootools/common/.github/workflows/reusable-retry-scheduled-workflows.yml@29596135b6bf503e18ded0a4fbedadccdda56c8d # v10.1.0
+    uses: iglootools/common/.github/workflows/reusable-retry-scheduled-workflows.yml@528a1d1a48b9cb40a91d4a9c0aeca9d64837ddc6 # v10.2.0
     with:
       # The version mise.lock was generated with; the shared Renovate preset keeps it current.
       # renovate: datasource=github-releases depName=jdx/mise

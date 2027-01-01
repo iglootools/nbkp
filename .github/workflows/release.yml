@@ -31,11 +31,11 @@ jobs:
   release:
     permissions:
       # Must be granted here: `permissions` in the called workflow is a ceiling on what the
-      # caller allowed, not a grant. github-tag-action pushes the tag, release-action creates
-      # the GitHub release.
+      # caller allowed, not a grant. github-tag-action pushes the tag, and gh creates the
+      # GitHub release.
       contents: write
     # The job lives in iglootools/common (shared-workflows.md there). Keep this workflow named
     # `release`: publish.yml and demo.yml start on its completion.
-    uses: iglootools/common/.github/workflows/reusable-release.yml@29596135b6bf503e18ded0a4fbedadccdda56c8d # v10.1.0
+    uses: iglootools/common/.github/workflows/reusable-release.yml@528a1d1a48b9cb40a91d4a9c0aeca9d64837ddc6 # v10.2.0
     with:
       dry-run: ${{ inputs.dry-run == true }}
