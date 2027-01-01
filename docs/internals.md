@@ -1701,7 +1701,7 @@ for these reasons.
 
 | `failure` | Meaning |
 |---|---|
-| `rsync`, `command`, `sentinel-lost`, `credential`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
+| `rsync`, `command`, `git`, `listing`, `rclone`, `database`, `sentinel-lost`, `credential`, `flush`, `mkdir`, `snapshot`, `symlink`, `orphan-cleanup` | a step failed |
 | `inactive`, `dry-run-pending`, `preflight`, `disabled` | the sync was not attempted |
 | `upstream-failed`, `upstream-skipped`, `upstream-disabled` | the sync was cancelled |
 
