@@ -233,7 +233,7 @@ On Linux, a VeraCrypt volume has `engine: udisks` and `encryption.type: veracryp
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"udisks"` | `"udisks"` | Mounts a drive or a disk image of a Linux host through udisks2 |
+| `engine` | `"udisks"` | **required** on a local volume, `"udisks"` on a remote one | Mounts a drive or a disk image of a Linux host through udisks2 |
 | `device-uuid` | string | `null` | Device UUID for drive detection (from ``/dev/disk/by-uuid/``). For encrypted volumes: the LUKS container UUID (from crypttab/blkid); the unlocked device is named ``luks-<uuid>`` by udisks unless the LUKS2 header carries a label or a crypttab entry overrides it (nbkp discovers the actual name either way). For unencrypted volumes: the filesystem UUID (from fstab/blkid). VeraCrypt volumes, exFAT, and LVM in a disk image without encryption have none. It can be left out until the drive is set up, when `drive` says which one it is: `nbkp disks detect` then finds it. |
 | `partition-uuid` | string | `null` | UUID of the partition that is a VeraCrypt volume (from ``/dev/disk/by-partuuid/``), on a drive or in the disk image `image`. Also of the one that holds LVM in an image without encryption, and of a partition of a drive without encryption whose filesystem has no full UUID, such as exFAT. For these only. |
 | `image` | string | `null` | Absolute path to the disk image that holds the volume, on its host. nbkp attaches it before mounting. `device-uuid` is then the UUID of what the image holds, or of what one of its partitions does. Omit for a drive. |
@@ -267,7 +267,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"apfs"` | `"apfs"` | Mounts an APFS volume of a drive, on macOS |
+| `engine` | `"apfs"` | **required** | Mounts an APFS volume of a drive, on macOS |
 | `volume-uuid` | string | `null` | UUID of the APFS volume, from `diskutil info /Volumes/<name>`. It can be left out until `nbkp disks create-script` has created the volume, which `drive` then describes. |
 | `drive` | object | `null` | The volume to create, while there is no ``volume-uuid``. It can be empty: ``drive: {}``. |
 | `passphrase-id` | string | `null` | Credential lookup key for the passphrase. Omit for unencrypted volumes. |
@@ -283,7 +283,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"disk-image"` | `"disk-image"` | Mounts a disk image, on macOS |
+| `engine` | `"disk-image"` | **required** | Mounts a disk image, on macOS |
 | `image` | string | **required** | Absolute path to the image: a `.dmg` or a `.sparsebundle`, or a `.sparseimage` that is not encrypted. `~` is expanded to the user's home directory. |
 | `on-volume` | string | `null` | Slug of the volume that the disk image is on. nbkp can tell from `image` when that volume has a `path`, and finds out while mounting otherwise. It is only needed when that volume has none, for `nbkp disks mount --mount-deps` and `nbkp snapshots create` to know what to mount. |
 | `passphrase-id` | string | `null` | Credential lookup key for the passphrase of the image. Omit for unencrypted images. |
@@ -297,7 +297,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"veracrypt"` | `"veracrypt"` | Mounts a VeraCrypt volume in a file, on macOS |
+| `engine` | `"veracrypt"` | **required** | Mounts a VeraCrypt volume in a file, on macOS |
 | `image` | string | **required** | Absolute path to the file that is the volume. `~` is expanded to the user's home directory. |
 | `on-volume` | string | `null` | Slug of the volume that the disk image is on. nbkp can tell from `image` when that volume has a `path`, and finds out while mounting otherwise. It is only needed when that volume has none, for `nbkp disks mount --mount-deps` and `nbkp snapshots create` to know what to mount. |
 | `passphrase-id` | string | **required** | Credential lookup key for the password |
@@ -318,7 +318,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"gocryptfs"` | `"gocryptfs"` | Decrypts a folder with gocryptfs, on Linux |
+| `engine` | `"gocryptfs"` | **required** | Decrypts a folder with gocryptfs, on Linux |
 | `encrypted-dir` | string | **required** | Absolute path of the folder with the encrypted files, on the host of the volume. The ``path`` of the volume is where they show decrypted. |
 | `on-volume` | string | `null` | Slug of the volume that the encrypted folder is on. It is only needed when that volume has no ``path``, as for a disk image. |
 | `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
@@ -328,7 +328,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `umount` | <enum 'UmountPolicy'> | `"restore"` | What to do with the volume after a run. `restore` leaves it as it was found: nbkp unmounts it only if it mounted it, and locks it only if it unlocked it. `always` unmounts and locks it, whoever mounted it. `never` leaves it mounted. `--umount` overrides it. |
-| `engine` | `"fscrypt"` | `"fscrypt"` | Unlocks the folder at the ``path`` of the volume with fscrypt, on Linux |
+| `engine` | `"fscrypt"` | **required** | Unlocks the folder at the ``path`` of the volume with fscrypt, on Linux |
 | `on-volume` | string | `null` | Slug of the volume that the folder is on. It is only needed when that volume has no ``path``, as for a disk image. |
 | `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
 
@@ -336,7 +336,7 @@ A VeraCrypt volume has no UUID. It takes `image` or `partition-uuid`, and no
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"luks"` | `"luks"` | Encryption backend |
+| `type` | `"luks"` | **required** | Encryption backend |
 | `passphrase-id` | string | **required** | Credential lookup key for the passphrase |
 | `weak-key-derivation` | boolean | `false` | Make ``nbkp disks create-script`` encrypt the drive so that it unlocks at once, which also makes its passphrase far easier to guess. For tests, not for drives that hold anything of value. |
 
@@ -350,7 +350,7 @@ during a single run.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"veracrypt"` | `"veracrypt"` | Encryption backend |
+| `type` | `"veracrypt"` | **required** | Encryption backend |
 | `passphrase-id` | string | **required** | Credential lookup key for the password |
 | `pim` | integer (>= 1, <= 2147468) | `null` | The PIM the volume was created with. Omit it when none was given: VeraCrypt then used its default. |
 
@@ -891,7 +891,7 @@ A name that ends in `/` is a directory.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"git"` | `"git"` | What moves the data: git |
+| `type` | `"git"` | **required** | What moves the data: git |
 | `source` | string | `null` | Sync endpoint whose repositories are mirrored, wherever they are below it. Give this or `repositories` |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -958,7 +958,7 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"github"` | `"github"` | What moves the data: git, once GitHub has listed the repositories |
+| `type` | `"github"` | **required** | What moves the data: git, once GitHub has listed the repositories |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
@@ -1022,7 +1022,7 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"rclone"` | `"rclone"` | What moves the data: rclone |
+| `type` | `"rclone"` | **required** | What moves the data: rclone |
 | `source` | string | `null` | Sync endpoint to copy to the service. Give this or `destination` |
 | `destination` | string | `null` | Sync endpoint to copy the service's files into |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -1084,7 +1084,7 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"database"` | `"database"` | What moves the data: the dump tools of the database |
+| `type` | `"database"` | **required** | What moves the data: the dump tools of the database |
 | `source` | string | `null` | Sync endpoint that holds SQLite files |
 | `destination` | string | **required** | Sync endpoint the dumps go into |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -1144,7 +1144,7 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"command"` | `"command"` | What moves the data: a command of yours |
+| `type` | `"command"` | **required** | What moves the data: a command of yours |
 | `source` | string | `null` | Sync endpoint the command reads. Optional, but the sync needs a source or a destination |
 | `destination` | string | `null` | Sync endpoint the command writes. Optional, as `source` is |
 | `enabled` | boolean | `true` | Whether this sync is active |

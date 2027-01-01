@@ -21,19 +21,63 @@ from iglootools.api import render_table
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from nbkp.config.protocol.volume import LocalVolume, RemoteVolume
+from nbkp.config import (
+    CommandSyncConfig,
+    DatabaseSyncConfig,
+    GithubSyncConfig,
+    GitSyncConfig,
+    RcloneSyncConfig,
+)
+from nbkp.config.protocol.volume import (
+    ApfsMountConfig,
+    DiskImageMountConfig,
+    FscryptMountConfig,
+    GocryptfsMountConfig,
+    LocalVolume,
+    LuksEncryptionConfig,
+    RemoteVolume,
+    UdisksMountConfig,
+    VeraCryptEncryptionConfig,
+    VeraCryptMountConfig,
+)
 
 # Fields auto-injected by validators, not part of the user-facing config
 _HIDDEN_FIELDS = {"slug"}
 
-# The volume union's discriminator: required in the YAML although each model
-# gives it a default, since pydantic picks the model from it. Keyed by model as
-# well as field, so another model's `type` (the encryption backend) keeps its
-# own default and description.
-_VOLUME_DISCRIMINATOR = ("**required**", "Volume type discriminator")
-_DISCRIMINATOR_OVERRIDES: dict[tuple[type[BaseModel], str], tuple[str, str]] = {
-    (LocalVolume, "type"): _VOLUME_DISCRIMINATOR,
-    (RemoteVolume, "type"): _VOLUME_DISCRIMINATOR,
+_REQUIRED = "**required**"
+
+# The default to document for the discriminators of unions: required in the YAML
+# although each model gives it a default, since pydantic picks the model from it.
+# An rsync sync is left out: a sync without a `type` is one, so its default is real.
+_DISCRIMINATOR_DEFAULTS: dict[tuple[type[BaseModel], str], str] = {
+    **dict.fromkeys(
+        (
+            (LocalVolume, "type"),
+            (RemoteVolume, "type"),
+            (LuksEncryptionConfig, "type"),
+            (VeraCryptEncryptionConfig, "type"),
+            (GitSyncConfig, "type"),
+            (GithubSyncConfig, "type"),
+            (RcloneSyncConfig, "type"),
+            (DatabaseSyncConfig, "type"),
+            (CommandSyncConfig, "type"),
+            (ApfsMountConfig, "engine"),
+            (DiskImageMountConfig, "engine"),
+            (VeraCryptMountConfig, "engine"),
+            (GocryptfsMountConfig, "engine"),
+            (FscryptMountConfig, "engine"),
+        ),
+        _REQUIRED,
+    ),
+    (UdisksMountConfig, "engine"): (
+        f'{_REQUIRED} on a local volume, `"udisks"` on a remote one'
+    ),
+}
+
+# The volume models do not describe their `type`.
+_DISCRIMINATOR_DESCRIPTIONS: dict[tuple[type[BaseModel], str], str] = {
+    (LocalVolume, "type"): "Volume type discriminator",
+    (RemoteVolume, "type"): "Volume type discriminator",
 }
 
 
@@ -138,7 +182,7 @@ def _default_str(info: FieldInfo) -> str:
     # bool before int: a bool is an int, and renders as true/false.
     match default:
         case _ if info.is_required():
-            return "**required**"
+            return _REQUIRED
         case None:
             return "`null`"
         case bool():
@@ -161,9 +205,9 @@ def _table_row(
     info: FieldInfo,
 ) -> tuple[str, ...]:
     """Return the row documenting *model*'s field *name*, under its config key."""
-    default, description = _DISCRIMINATOR_OVERRIDES.get((model, name)) or (
-        _default_str(info),
-        info.description or "",
+    default = _DISCRIMINATOR_DEFAULTS.get((model, name)) or _default_str(info)
+    description = (
+        _DISCRIMINATOR_DESCRIPTIONS.get((model, name)) or info.description or ""
     )
     return f"`{info.alias or name}`", _type_str(info), default, description
 

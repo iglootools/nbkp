@@ -5,7 +5,13 @@ from typing import Literal, NewType
 from iglootools_nbkp.docs.modeltable import generate_table
 from pydantic import Field
 
-from nbkp.config import LocalVolume, LuksEncryptionConfig
+from nbkp.config import (
+    GitSyncConfig,
+    LocalVolume,
+    LuksEncryptionConfig,
+    RsyncSyncConfig,
+    UdisksMountConfig,
+)
 from nbkp.config.protocol.base import ConfigModel
 
 _Name = NewType("_Name", str)
@@ -38,6 +44,21 @@ class TestDiscriminatorRows:
             '| `type` | `"local"` | **required** | Volume type discriminator |' in rows
         )
 
-    def test_encryption_type_keeps_its_own_default_and_description(self) -> None:
+    def test_encryption_type_is_required_and_keeps_its_description(self) -> None:
         row = generate_table(LuksEncryptionConfig).splitlines()[2]
-        assert row.startswith('| `type` | `"luks"` | `"luks"` | Encryption backend')
+        assert row.startswith('| `type` | `"luks"` | **required** | Encryption backend')
+
+    def test_sync_type_is_required_except_for_rsync(self) -> None:
+        git, rsync = (
+            generate_table(model).splitlines()[2]
+            for model in (GitSyncConfig, RsyncSyncConfig)
+        )
+        assert git.startswith('| `type` | `"git"` | **required** |')
+        assert rsync.startswith('| `type` | `"rsync"` | `"rsync"` |')
+
+    def test_mount_engine_has_a_default_on_a_remote_volume_only(self) -> None:
+        table = generate_table(UdisksMountConfig)
+        assert (
+            '| `engine` | `"udisks"` | **required** on a local volume,'
+            ' `"udisks"` on a remote one |' in table
+        )
