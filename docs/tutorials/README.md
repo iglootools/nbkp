@@ -1,9 +1,14 @@
 # Tutorials
 
 For someone who wants to learn nbkp by setting up a backup from start to finish.
-Each tutorial builds one config of [config-examples/](../config-examples/), and
-ends with a backup that runs. For one task rather than a whole setup, go to
+Each tutorial goes through a config of [config-examples/](../config-examples/),
+and ends with a backup that runs. For one task rather than a whole setup, go to
 [usage.md](../usage.md).
+
+## To see what nbkp can do
+
+- [demo.md](demo.md) — learn what nbkp does with nearly every kind of sync,
+  drive and snapshot, on a backup server in Docker that one command starts
 
 ## A whole household
 

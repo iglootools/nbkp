@@ -1,9 +1,15 @@
 """The `iglootools-nbkp docs` commands."""
 
 import typer
-from iglootools.api import CHECK_OPTION, load_settings, regenerate_sections, warn
+from iglootools.api import (
+    CHECK_OPTION,
+    load_settings,
+    regenerate_sections,
+    say,
+    warn,
+)
 
-from iglootools_nbkp.docs import configreference, testmatrix
+from iglootools_nbkp.docs import configreference, demoexample, testmatrix
 from iglootools_nbkp.paths import ROOT
 
 app = typer.Typer(help="Generate documentation.", no_args_is_help=True)
@@ -45,3 +51,26 @@ def generate_test_matrix(
         command="iglootools-nbkp docs test-matrix",
         check=check,
     )
+
+
+@app.command("demo-example")
+def generate_demo_example(
+    *,
+    check: CHECK_OPTION = False,
+) -> None:
+    """Regenerate docs/config-examples/demo/ from the config of `nbkp demo seed`."""
+    directory = ROOT / "docs/config-examples/demo"
+    files = demoexample.render_demo_example()
+    if demoexample.is_current(directory, files):
+        say("The example of the demo is up to date.")
+    elif check:
+        warn(
+            "The example of the demo is out of date."
+            " Run `iglootools-nbkp docs demo-example` to regenerate it.",
+        )
+        raise typer.Exit(1)
+    else:
+        directory.mkdir(exist_ok=True)
+        for name, content in files.items():
+            (directory / name).write_text(content, encoding="utf-8")
+        say("Updated the example of the demo.")

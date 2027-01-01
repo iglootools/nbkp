@@ -72,6 +72,8 @@ Each goes from an empty config to a backup that runs:
 - [Documents in the cloud](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/README.md#documents-in-the-cloud-encrypted)
   — encrypted before they leave your computer, in the free storage of Backblaze
   B2, Infomaniak kDrive or MEGA
+- [Everything at once, with the demo](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/demo.md)
+  — nearly every kind of sync, drive and snapshot, on a backup server in Docker
 
 ## Main Use Cases
 

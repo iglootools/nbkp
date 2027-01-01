@@ -142,12 +142,13 @@ needs. The ones every iglootools project shares are in `iglootools`.
 | Command | What it does | Run by |
 |---|---|---|
 | `iglootools-nbkp docs config-reference` | regenerates the tables and notes of [the configuration reference](config-reference.md) | `iglootools repo checks gen configdocs` |
+| `iglootools-nbkp docs demo-example` | regenerates [the config of the demo](config-examples/demo/), which [its tutorial](tutorials/demo.md) goes through | `iglootools repo checks gen demoexample` |
 | `iglootools-nbkp docs test-matrix` | regenerates [the matrix of tests and test runtimes](test-runtimes.md#the-matrix) | `iglootools repo checks gen testmatrix` |
 | `iglootools-nbkp test-runtime start` | starts the machines of [the `machine` runtime](test-runtimes.md#axis-1-the-runtime) | the first test run on that runtime |
 | `iglootools-nbkp computer clean` | deletes [what development left on this computer](#clean-up-after-development) | `iglootools repo project clean --computer` |
 
 `[tool.iglootools.commands]` in `pyproject.toml` has
-`iglootools repo checks gen` run the first two, `iglootools repo checks lint`
+`iglootools repo checks gen` run the first three, `iglootools repo checks lint`
 check what they write, and `iglootools repo project clean --computer` run the
 last.
 
