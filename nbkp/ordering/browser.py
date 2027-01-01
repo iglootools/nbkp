@@ -238,7 +238,9 @@ def _open_browser(browser: str, directory: Path) -> Generator[_Session]:
 
 
 def _load_page(session: _Session, url: str) -> _EvaluateFn:
-    target = session.call("Target.createTarget", {"url": url})["targetId"]
+    # An empty page first: a tab opened on the URL starts as one, which says that it is
+    # loaded before the graph is.
+    target = session.call("Target.createTarget", {"url": "about:blank"})["targetId"]
     attached = session.call(
         "Target.attachToTarget",
         {"targetId": target, "flatten": True},
@@ -263,6 +265,7 @@ def _load_page(session: _Session, url: str) -> _EvaluateFn:
             )
         return _OBJECT.validate_python(result["result"]).get("value")
 
+    session.call("Page.navigate", {"url": url}, session_id=session_id)
     evaluate(_PAGE_IS_LOADED, _ANSWER_SECONDS)
     return evaluate
 
