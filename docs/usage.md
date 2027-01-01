@@ -1180,7 +1180,8 @@ volume.
 With [fscrypt](https://github.com/google/fscrypt), the filesystem encrypts the
 folder itself. There is no second folder, and it is faster than gocryptfs, but
 the filesystem has to know how. nbkp creates such folders on ext4, the only one
-that it is tested with.
+that it is tested with. The kernel has to know how too, and that of
+[WSL2](installation.md#windows-in-wsl2) does not.
 
 The steps are those for gocryptfs, with this in `disks.yaml`. The files are at
 `path`, locked or not:

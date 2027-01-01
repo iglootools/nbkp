@@ -3,7 +3,7 @@ The wsl2 runtime: the WSL2 distribution that runs the tests, on Windows.
 
 It is the storage host and the bastion too, as the runner is for the machine runtime in
 CI, and is set up by the same code. What differs is its kernel, Microsoft's, which has
-no ZFS, and the Windows drives it sees under /mnt.
+no ZFS and encrypts no folders of ext4, and the Windows drives it sees under /mnt.
 """
 
 import subprocess

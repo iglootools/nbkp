@@ -19,6 +19,7 @@ from nbkp.disks.mounting import mount_volumes, umount_volumes
 from nbkp.disks.output import mount_failure_detail, umount_failure_detail
 from nbkp.disks.session import managed_mount
 from nbkp.disks.status import check_mount_status
+from nbkp.mountengine.folder_create import FSCRYPT_KERNEL_FEATURE
 from nbkp.mountengine.fscrypt.engine import fscrypt_engine
 from nbkp.mountengine.restore import UmountGoal
 from nbkp.mountengine.results import (
@@ -38,7 +39,7 @@ from tests.integration_remote.encrypted_folders import (
     answer_passphrase,
 )
 
-pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS)
+pytestmark = pytest.mark.needs(Capability.THROWAWAY_DISKS, Capability.REMOTE_FSCRYPT)
 
 # fscrypt otherwise measures the host for seconds, to make each passphrase take 1 s.
 _CHEAP_SETUP = "fscrypt setup --quiet --time=1ms"
@@ -201,6 +202,19 @@ def test_a_filesystem_set_up_for_root_only_is_refused(folder: EncryptedFolder) -
 
     assert code == 1
     assert "for root only, and testuser is to use it" in said
+
+
+def test_a_kernel_that_cannot_encrypt_is_refused(folder: EncryptedFolder) -> None:
+    """Before anything is changed, as in WSL2."""
+    script = folder.script()
+    assert script.count(FSCRYPT_KERNEL_FEATURE) == 1
+
+    code, said = folder.run(script.replace(FSCRYPT_KERNEL_FEATURE, "/nowhere"))
+
+    assert code == 1
+    assert "the kernel of this host cannot encrypt folders of ext4" in said
+    assert "Passphrase" not in said
+    assert folder.kind() is CreationKind.READY
 
 
 def test_another_filesystem_is_refused(

@@ -100,6 +100,10 @@ What to expect:
 
 - **WSL2 has no ZFS**, so ZFS snapshots work only on a remote host.
 
+- **WSL2 has no fscrypt**: its kernel is built without what
+  [fscrypt](usage.md#folders-with-fscrypt) needs. Use
+  [gocryptfs](usage.md#encrypted-folders) for encrypted folders.
+
 - **Drives with a Linux filesystem or LUKS** work once Windows hands them to
   WSL2: with
   [`wsl --mount <disk> --bare`](https://learn.microsoft.com/windows/wsl/wsl2-mount-disk),
