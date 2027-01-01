@@ -10,8 +10,8 @@ from nbkp.config.protocol.config import (
 from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, ReferenceKind
+from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
-from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.image_holders import (
     holders,
     possible_holders,
@@ -132,10 +132,10 @@ __all__ = [
     "DiskImageMountConfig",
     "DriveConfig",
     "EncryptionConfig",
+    "ForgeSyncConfig",
     "FscryptMountConfig",
     "GitSyncConfig",
     "GithubService",
-    "GithubSyncConfig",
     "GocryptfsMountConfig",
     "HostSyncConfig",
     "ImageLocation",

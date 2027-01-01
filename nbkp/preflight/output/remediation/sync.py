@@ -10,8 +10,8 @@ from nbkp.config import (
     CommandSyncConfig,
     CredentialId,
     DatabaseSyncConfig,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
     RcloneService,
@@ -266,7 +266,7 @@ def _service_refused_fix(
             format_line(STEP, "create one, for all of the owner's repositories: "),
             format_command(new_token_url(sync, ctx.config), STEP),
         ]
-        if isinstance(sync, GithubSyncConfig)
+        if isinstance(sync, ForgeSyncConfig)
         else []
     )
     return [
@@ -289,7 +289,7 @@ def _service_refused_fix(
 
 def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the fix for a token that the config does not name."""
-    if not isinstance(sync, GithubSyncConfig):
+    if not isinstance(sync, ForgeSyncConfig):
         return []
     fallback = ctx.config.service_of(sync, GithubService).secret_fallback
     return [
@@ -305,7 +305,7 @@ def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
 
 
 def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
-    if not isinstance(sync, GithubSyncConfig) or sync.protocol != "ssh":
+    if not isinstance(sync, ForgeSyncConfig) or sync.protocol != "ssh":
         return []
     return [
         format_line(
@@ -322,8 +322,8 @@ def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     ]
 
 
-def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
-    """Return the command that signs in to GitHub from the host of *sync*."""
+def _ssh_sign_in(sync: ForgeSyncConfig, ctx: TroubleshootContext) -> str:
+    """Return the command that signs in to the forge from the host of *sync*."""
     return wrap_cmd(
         ["ssh", "-T", ssh_address(ctx.config.service_of(sync, GithubService))],
         host_volume(sync, ctx.config),
@@ -457,7 +457,7 @@ def _service_unavailable_fix(
                 on_host(sync, ["git", "ls-remote", url, "HEAD"])
                 for url in server_urls(sync)
             ]
-        case GithubSyncConfig():
+        case ForgeSyncConfig():
             curl = ["curl", "-sSI", ctx.config.service_of(sync, GithubService).url]
             checks = (
                 # From here, which lists the repositories, then from where git runs.

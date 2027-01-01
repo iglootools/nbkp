@@ -22,8 +22,8 @@ from nbkp.config import (
     ConfigValidationErrorKind,
     DatabaseService,
     DatabaseSyncConfig,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     LocalVolume,
@@ -249,8 +249,8 @@ def _engine_summary(sync: SyncConfig) -> str:
             return f"command:{sync.command[0]}"
         case GitSyncConfig():
             return "git"
-        case GithubSyncConfig():
-            return f"github:{sync.service}"
+        case ForgeSyncConfig():
+            return f"forge:{sync.service}"
         case RcloneSyncConfig():
             return f"rclone:{sync.service}"
         case DatabaseSyncConfig():
@@ -564,13 +564,13 @@ type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE,
     ConfigValidationErrorKind.GIT_SHARED_MIRROR,
     ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
-    ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES,
-    ConfigValidationErrorKind.GITHUB_FLAT_OWNERS,
+    ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES,
+    ConfigValidationErrorKind.FORGE_FLAT_OWNERS,
 ]
 
 
 def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
-    """Return the sentence for a rule that only a git or GitHub sync can break."""
+    """Return the sentence for a rule that only a git or forge sync can break."""
     match kind:
         case ConfigValidationErrorKind.INVALID_GIT_URL:
             return (
@@ -596,13 +596,13 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
                 f" ({', '.join(repr(path) for path in ctx['paths'])}): list each once,"
                 " or put them in syncs with different destinations"
             )
-        case ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES:
+        case ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES:
             return (
                 f"Sync '{ctx['sync']}' does not say whose repositories to mirror: list"
                 f" 'owners', or give the service '{ctx['service']}' a 'credential-id'"
                 " to mirror those of its account"
             )
-        case ConfigValidationErrorKind.GITHUB_FLAT_OWNERS:
+        case ConfigValidationErrorKind.FORGE_FLAT_OWNERS:
             return (
                 "'layout: flat' takes one owner, since two may have repositories of the"
                 " same name: use a sync for each owner, or 'layout: nested'"
@@ -998,8 +998,8 @@ def format_validation_problem(
             | ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE
             | ConfigValidationErrorKind.GIT_SHARED_MIRROR
             | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
-            | ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
-            | ConfigValidationErrorKind.GITHUB_FLAT_OWNERS
+            | ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES
+            | ConfigValidationErrorKind.FORGE_FLAT_OWNERS
         ):
             return _git_sync_problem(kind, ctx)
         case (

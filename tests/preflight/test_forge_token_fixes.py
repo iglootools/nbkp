@@ -8,8 +8,8 @@ from rich.console import Console
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
     Config,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     LocalVolume,
     SyncEndpoint,
 )
@@ -19,7 +19,7 @@ from nbkp.preflight.status.sync import SyncErrorKind
 
 
 def _fix(credential_id: str | None, error: SyncErrorKind) -> str:
-    sync = GithubSyncConfig(
+    sync = ForgeSyncConfig(
         slug="repos",
         service="hub",
         owners=["me"],

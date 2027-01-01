@@ -24,7 +24,7 @@ graph, see [Architecture](./architecture.md).
   - [Outputs](#outputs)
   - [Command Syncs](#command-syncs)
   - [Git Syncs](#git-syncs)
-  - [GitHub Syncs](#github-syncs)
+  - [Forge Syncs](#forge-syncs)
   - [rclone Syncs](#rclone-syncs)
   - [Database Syncs](#database-syncs)
   - [Using a Service by Hand](#using-a-service-by-hand)
@@ -489,7 +489,7 @@ older snapshot too, without an error.
 | Engine | Allowed | Why |
 |---|---|---|
 | `rsync` | yes | It fills an empty directory, and `--link-dest` links only the files whose content and attributes are the same. A changed file is a new one |
-| `git`, `github` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest |
+| `git`, `forge` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest |
 | `database` | yes | Each run writes whole dumps into an empty directory, so snapshots share nothing |
 | `rclone` | no | To fetch only what changed, it must start from the previous files. When only the modification time of one differs, rclone changes it in place |
 | `command` | no | nbkp cannot know what the command does to the files it finds |
@@ -2142,15 +2142,17 @@ It travels as an argument of `sh`, so the host needs nothing but `git`.
   know counts as an answer, so that the sync runs and shows it.
 - **Generated scripts** do not support git syncs yet.
 
-### GitHub Syncs
+### Forge Syncs
 
-A GitHub sync (`type: github`) is a git sync whose list of repositories comes
-from GitHub's API.
+A forge sync (`type: forge`) is a git sync whose list of repositories comes from
+the API of a forge, a server that hosts git repositories. The `type` of its
+service picks the engine that reads that API. All the rest is the same for every
+forge.
 
 - **Listing runs on the orchestrator**, with
   [PyGithub](https://github.com/PyGithub/PyGithub), so a remote host needs only
-  `git` and `ssh`. PyGithub comes with the optional extra `nbkp[github]`.
-  Without it, the sync gets `ENGINE_EXTRA_MISSING`, and the others run.
+  `git` and `ssh`. PyGithub comes with the optional extra `nbkp[forge]`. Without
+  it, the sync gets `ENGINE_EXTRA_MISSING`, and the others run.
 - **An owner takes one of three requests.** The listing of a user has public
   repositories only, even with that user's token. So the token's own account is
   listed with the request for the signed-in user, and an organization with its
@@ -2171,7 +2173,7 @@ from GitHub's API.
   a repository without a prompt, which need not exist. A server that says so has
   taken the key. An unknown host key or a refused one gives `SERVICE_REFUSED`,
   since neither will change by itself. Over HTTPS, `reachable.sh` asks a remote
-  host whether it reaches GitHub, and the token goes to git.
+  host whether it reaches the forge, and the token goes to git.
 - **Where the token comes from.** The credential provider first, then the
   variables `gh` reads (`gh help environment`), then `gh auth token`. That
   command finds the token wherever `gh` stored it, a keychain or a file. When it
@@ -2640,7 +2642,7 @@ store:
 |---|---|
 | your `credential-command` | Retrieve a passphrase or a credential, with `{id}` replaced by its id, when `credential-provider` is `command` |
 | `nbkp credentials get -- <id>` | Print a secret for the tool of a service [used by hand](#using-a-service-by-hand). The shell or rclone runs it, not nbkp |
-| `gh auth token --hostname <host>` | Find [the token of a GitHub service](#github-syncs) that neither the provider nor the environment has |
+| `gh auth token --hostname <host>` | Find [the token of a GitHub service](#forge-syncs) that neither the provider nor the environment has |
 
 ### Preflight checks
 
@@ -2655,7 +2657,7 @@ store:
 | `test -e /dev/disk/by-uuid/<UUID>`, or `by-partuuid` for VeraCrypt | Drive detection (mount management) |
 | `test -e /etc/udisks2/tcrypt.conf` | Check that udisks was told to unlock VeraCrypt volumes |
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, systemd-stdio-bridge, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
-| `git --version`, `rclone --version` | Version check on the hosts of git, GitHub and rclone syncs (git >= 2.9, rclone >= 1.46) |
+| `git --version`, `rclone --version` | Version check on the hosts of git, forge and rclone syncs (git >= 2.9, rclone >= 1.46) |
 | `rsync --version` | Rsync version check (>= 3.1, reject macOS openrsync) |
 | `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
@@ -2720,13 +2722,13 @@ All run by `mirror.sh`, on the host of the volumes:
 | `git fetch --prune origin` | Update a mirror |
 | `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
 
-For a GitHub sync that clones over SSH, preflight also runs `signs_in.sh`, on
-the host that holds the mirrors:
+For a forge sync that clones over SSH, preflight also runs `signs_in.sh`, on the
+host that holds the mirrors:
 
 | Command | Purpose |
 |---|---|
 | `git config core.sshCommand` | Use the `ssh` command that git is set to, when `GIT_SSH_COMMAND` is unset |
-| `git ls-remote <url> HEAD` | Ask whether GitHub takes the SSH key, without a prompt |
+| `git ls-remote <url> HEAD` | Ask whether the forge takes the SSH key, without a prompt |
 
 ### rclone syncs
 

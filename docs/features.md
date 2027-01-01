@@ -123,7 +123,7 @@ GitHub → drive → NAS and laptop → drive → cloud, whichever tool makes ea
     would execute.
   - A command sync's command is shown but not run, unless its `dry-run-args` say
     how to make it preview its own work.
-  - A git or GitHub sync lists the repositories it would mirror, and an rclone
+  - A git or forge sync lists the repositories it would mirror, and an rclone
     sync the files it would copy or delete.
 - **Visible**: `ordering graph` draws it as a tree, JSON, a Mermaid diagram, or
   [a page to explore](./usage.md#see-the-backup-graph)
@@ -157,8 +157,8 @@ rsync only.
   - A server that does not answer makes the sync inactive, like an absent drive
   - Your own git setup signs in, or a token from the credential provider, which
     only its server gets
-- **GitHub syncs**: mirror every repository of a user or an organization
-  (`type: github`), new ones included, without listing them
+- **Forge syncs**: mirror every repository of a user or an organization on
+  GitHub (`type: forge`), new ones included, without listing them
   - Private repositories too. A token from the credential provider, or the one
     that `gh` uses, lists them and needs no access to the code: git clones with
     your SSH key, or with the token if you prefer
@@ -530,7 +530,7 @@ filesystem capabilities match the configured snapshot mode.
 - **Volume reachability**: sentinel files, SSH connectivity, DNS resolution
 - **Rsync verification**: checks rsync is installed and version is 3.1+ (rejects
   macOS openrsync)
-- **Programs of command, git, GitHub, rclone and database syncs**: checks that
+- **Programs of command, git, forge, rclone and database syncs**: checks that
   they are installed on the host, and that git, rclone and the dump tools are
   recent enough. A missing or too old one, or a missing rsync, blocks only the
   syncs that need it
@@ -648,7 +648,7 @@ backup.
 | `rsync` syncs: local to local, local to remote, and between two drives of one server | `syncengine.rsync` | Production-ready |
 | `rsync` syncs from a remote volume to a local one | `syncengine.rsync` | Experimental |
 | `git` syncs | `syncengine.git` | Experimental |
-| `github` syncs | `syncengine.github` | Experimental |
+| `forge` syncs, from GitHub | `syncengine.forge.github` | Experimental |
 | `rclone` syncs | `syncengine.rclone` | Experimental |
 | `database` syncs | `syncengine.database` | Experimental |
 | `command` syncs | `syncengine.command` | Experimental |

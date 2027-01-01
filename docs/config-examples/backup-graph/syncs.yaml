@@ -57,7 +57,7 @@ syncs:
     destination: drive-documents
 
   github-to-drive:
-    type: github
+    type: forge
     service: github
     destination: drive-repositories
 

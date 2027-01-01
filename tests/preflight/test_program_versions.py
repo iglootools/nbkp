@@ -8,8 +8,8 @@ import pytest
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     GitSyncConfig,
     LocalVolume,
     RcloneService,
@@ -33,7 +33,7 @@ _GIT = GitSyncConfig(
     destination="c",
     repositories=["https://git.example.com/notes.git"],
 )
-_GITHUB = GithubSyncConfig(
+_GITHUB = ForgeSyncConfig(
     slug="github",
     service="github",
     destination="c",

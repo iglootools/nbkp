@@ -22,7 +22,7 @@ from nbkp.config.protocol.errors import (
     ReferenceKind,
     config_error,
 )
-from nbkp.config.protocol.github import GithubSyncConfig
+from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.image_holders import (
     holders,
     possible_holders,
@@ -421,7 +421,7 @@ class Config(ConfigModel):
         # Over SSH, the token only lists the repositories, which is done from here.
         return (
             sync.credential_ids
-            if isinstance(sync, GithubSyncConfig) and sync.protocol == "ssh"
+            if isinstance(sync, ForgeSyncConfig) and sync.protocol == "ssh"
             else self.credential_ids_of(sync)
         )
 
@@ -691,7 +691,7 @@ class Config(ConfigModel):
                 self._derived_sync_type_errors,
                 self._service_reference_errors,
                 self._service_type_errors,
-                self._github_owner_errors,
+                self._forge_owner_errors,
                 self._self_sync_errors,
                 self._shared_destination_errors,
                 self._shared_rclone_path_errors,
@@ -860,15 +860,15 @@ class Config(ConfigModel):
             and (service := self.services[sync.service]).type not in sync.service_types
         )
 
-    def _github_owner_errors(self) -> Iterator[ValueError]:
+    def _forge_owner_errors(self) -> Iterator[ValueError]:
         return (
             config_error(
-                ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES,
+                ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES,
                 sync=sync_slug,
                 service=sync.service,
             )
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, GithubSyncConfig)
+            if isinstance(sync, ForgeSyncConfig)
             and not sync.owners
             and self.services[sync.service].credential_id is None
         )

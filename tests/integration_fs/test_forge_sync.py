@@ -16,8 +16,8 @@ from pydantic import SecretStr
 
 from nbkp.config import (
     Config,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     LocalVolume,
     RemoteVolume,
     SshEndpoint,
@@ -155,7 +155,7 @@ def _serve(tmp_path: Path, *names: str) -> None:
 def _config(
     tmp_path: Path,
     github: _Github,
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     *,
     token: bool = True,
 ) -> Config:
@@ -179,8 +179,8 @@ def _sync(
     exclude: tuple[str, ...] = (),
     forks: bool = True,
     protocol: Literal["ssh", "https"] = "https",
-) -> GithubSyncConfig:
-    return GithubSyncConfig(
+) -> ForgeSyncConfig:
+    return ForgeSyncConfig(
         slug="s",
         service="hub",
         destination="mirrors",
@@ -194,7 +194,7 @@ def _sync(
 def _preview(config: Config) -> list[str]:
     """Return the repositories a dry run would mirror."""
     sync = config.syncs[SyncSlug("s")]
-    assert isinstance(sync, GithubSyncConfig)
+    assert isinstance(sync, ForgeSyncConfig)
     result = mirror_accounts(
         sync,
         config,
@@ -231,7 +231,7 @@ def _preview(config: Config) -> list[str]:
 def test_it_mirrors_what_the_token_can_see(
     tmp_path: Path,
     github: _Github,
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     expected: list[str],
     *,
     token: bool,
@@ -453,7 +453,7 @@ def test_preflight_tries_the_ssh_key(
 def test_having_nothing_to_mirror_is_a_failure(
     tmp_path: Path,
     github: _Github,
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
 ) -> None:
     """Success would hide a typo in an owner, or a token that lost its access."""
     with pytest.raises(ForgeListingError):

@@ -13,8 +13,8 @@ from nbkp.config.protocol.base import ConfigModel, is_raw_mapping, is_raw_sequen
 from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.forge import ForgeSyncConfig
 from nbkp.config.protocol.git import GitSyncConfig
-from nbkp.config.protocol.github import GithubSyncConfig
 from nbkp.config.protocol.in_place_snapshots import InPlaceSnapshotSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
@@ -175,7 +175,7 @@ class RsyncSyncConfig(BaseSyncConfig):
     type: Literal["rsync"] = Field(
         default="rsync",
         description=(
-            "What moves the data: `rsync`, the default, `git`, `github`, `rclone`,"
+            "What moves the data: `rsync`, the default, `git`, `forge`, `rclone`,"
             " `database` or `command`"
         ),
     )
@@ -388,7 +388,7 @@ class CommandSyncConfig(HostSyncConfig):
 SyncConfig = Annotated[
     RsyncSyncConfig
     | GitSyncConfig
-    | GithubSyncConfig
+    | ForgeSyncConfig
     | RcloneSyncConfig
     | DatabaseSyncConfig
     | CommandSyncConfig

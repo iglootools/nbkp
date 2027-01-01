@@ -3,8 +3,8 @@
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     GitSyncConfig,
     LocalVolume,
     RcloneService,
@@ -569,7 +569,7 @@ SERVICE_REFUSED = Scenario(
     services=(_GITHUB,),
     sync_endpoints=(SyncEndpoint(slug="dst-service-refused", volume="usb-20"),),
     syncs=(
-        GithubSyncConfig(
+        ForgeSyncConfig(
             slug="service-refused",
             service="github",
             destination="dst-service-refused",
@@ -612,7 +612,7 @@ ENGINE_EXTRA_MISSING = Scenario(
     services=(_GITHUB,),
     sync_endpoints=(SyncEndpoint(slug="dst-engine-extra-missing", volume="usb-21"),),
     syncs=(
-        GithubSyncConfig(
+        ForgeSyncConfig(
             slug="engine-extra-missing",
             service="github",
             destination="dst-engine-extra-missing",

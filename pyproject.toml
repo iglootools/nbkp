@@ -45,7 +45,7 @@ dynamic = ["version"]
 docker = ["docker>=7.2.0,<8.0"]
 # requests is what PyGithub reports a failed connection with. It is imported directly, so
 # its major is bounded here.
-github = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0"]
+forge = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0"]
 keyring = ["keyring>=25.0,<26.0"]
 
 [project.scripts]

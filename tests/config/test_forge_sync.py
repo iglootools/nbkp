@@ -1,4 +1,4 @@
-"""Tests for GitHub syncs and services in the config."""
+"""Tests for forge syncs and services in the config."""
 
 from typing import Any
 
@@ -26,7 +26,7 @@ def _raw(
         "sync-endpoints": {"mirrors": {"volume": volume}},
         "syncs": {
             "s": {
-                "type": "github",
+                "type": "forge",
                 "service": "hub",
                 "destination": "mirrors",
                 **(sync or {}),
@@ -58,14 +58,14 @@ def test_an_unknown_service_is_refused() -> None:
 
 def test_without_a_token_the_owners_must_be_named() -> None:
     kind, _ = _problem(_raw(service={"credential-id": None}))
-    assert kind == ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
+    assert kind == ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES
     Config.model_validate(_raw({"owners": ["a"]}, service={"credential-id": None}))
 
 
 def test_a_flat_layout_takes_one_owner() -> None:
     """Two owners may have repositories of the same name."""
     kind, _ = _problem(_raw({"layout": "flat", "owners": ["a", "b"]}))
-    assert kind == ConfigValidationErrorKind.GITHUB_FLAT_OWNERS
+    assert kind == ConfigValidationErrorKind.FORGE_FLAT_OWNERS
     Config.model_validate(_raw({"layout": "flat", "owners": ["a"]}))
     Config.model_validate(_raw({"layout": "flat"}))
 

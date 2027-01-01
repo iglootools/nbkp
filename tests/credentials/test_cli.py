@@ -18,8 +18,8 @@ from nbkp.config import (
     Config,
     CredentialId,
     CredentialProvider,
+    ForgeSyncConfig,
     GithubService,
-    GithubSyncConfig,
     LocalVolume,
     LuksEncryptionConfig,
     SyncEndpoint,
@@ -128,7 +128,7 @@ def _github_config() -> Config:
         },
         sync_endpoints={"mirrors": SyncEndpoint(slug="mirrors", volume="usb")},
         syncs={
-            "repos": GithubSyncConfig(
+            "repos": ForgeSyncConfig(
                 slug="repos",
                 service="hub",
                 owners=["me"],

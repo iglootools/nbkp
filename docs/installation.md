@@ -27,7 +27,7 @@ first config and run it.
   `PATH`: `sudo ln -s /usr/sbin/zfs /usr/local/bin/zfs`
 - `xfsprogs` (only if using reflink snapshots on XFS), so that preflight can
   tell whether the filesystem supports them
-- git 2.9+ and ssh (only for git and GitHub syncs), on the host that holds their
+- git 2.9+ and ssh (only for git and forge syncs), on the host that holds their
   destination
 - [rclone](https://rclone.org/install/) 1.46+ (only for rclone syncs), on the
   host that holds their endpoint
@@ -164,7 +164,7 @@ nbkp ships with optional extras that pull in additional dependencies:
 | Extra | Pulls in | When you need it |
 |---|---|---|
 | `keyring` | `keyring` | Default `credential-provider: keyring` (passphrases of volumes and credentials from macOS Keychain / Linux SecretService). Not needed for `prompt`, `env`, or `command` providers. |
-| `github` | `PyGithub`, `requests` | GitHub syncs (`type: github`). |
+| `forge` | `PyGithub`, `requests` | forge syncs (`type: forge`), which mirror the repositories of a GitHub account. |
 | `docker` | `docker` | `nbkp demo seed --docker` for manual testing against a Docker container, and every `nbkp chaos` command. |
 
 Install with a single extra:
@@ -176,7 +176,7 @@ uv tool install 'nbkp[keyring]'
 Install with all extras:
 
 ```bash
-uv tool install 'nbkp[keyring,github,docker]'
+uv tool install 'nbkp[keyring,forge,docker]'
 ```
 
 Add a package to an existing install without reinstalling

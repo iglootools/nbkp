@@ -162,11 +162,11 @@ set them up from it, and check them against it.
 ### A1. Install nbkp
 
 The `keyring` extra pulls in the macOS Keychain backend for passphrases, and the
-`github` extra lists your repositories:
+`forge` extra lists your repositories:
 
 ```bash
 brew install uv
-uv tool install 'nbkp[keyring,github]'
+uv tool install 'nbkp[keyring,forge]'
 nbkp --version
 ```
 

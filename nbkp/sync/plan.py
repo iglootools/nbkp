@@ -19,7 +19,7 @@ from nbkp.config import (
     CredentialId,
     DatabaseService,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneService,
@@ -336,7 +336,7 @@ def _transfer_summary(
                 resolved_endpoints=resolved_endpoints,
                 dest_suffix=dest_suffix,
             )
-        case GithubSyncConfig():
+        case ForgeSyncConfig():
             return forge.describe_mirroring(
                 sync,
                 config,
@@ -371,7 +371,7 @@ def _planned_credentials(
             return sync.credentials
         case GitSyncConfig(credential_id=str() as credential_id):
             return {"the password": credential_id}
-        case GithubSyncConfig(service=service):
+        case ForgeSyncConfig(service=service):
             token_id = config.services[service].credential_id
             return dict[str, CredentialId](
                 [("the token", token_id)] if token_id is not None else [],
@@ -413,7 +413,7 @@ def _transfer_args(
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
         case (
             GitSyncConfig()
-            | GithubSyncConfig()
+            | ForgeSyncConfig()
             | RcloneSyncConfig()
             | DatabaseSyncConfig()
             | InPlaceSnapshotSyncConfig()

@@ -7,7 +7,7 @@ from functools import partial
 from nbkp.config import (
     CommandSyncConfig,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
@@ -90,7 +90,7 @@ def transfer_step(
             )
         case DatabaseSyncConfig():
             return _dump_step(sync, ctx, dest_suffix=dest_suffix, dry_run=dry_run)
-        case GitSyncConfig() | GithubSyncConfig():
+        case GitSyncConfig() | ForgeSyncConfig():
             return _mirror_step(
                 sync,
                 ctx,
@@ -190,7 +190,7 @@ def _step_keeping_sentinels(
 
 
 def _mirror_step(
-    sync: GitSyncConfig | GithubSyncConfig,
+    sync: GitSyncConfig | ForgeSyncConfig,
     ctx: RunContext,
     *,
     dest_suffix: str | None,
@@ -201,7 +201,7 @@ def _mirror_step(
     match sync:
         case GitSyncConfig():
             run = partial(mirror, sync, ctx.config)
-        case GithubSyncConfig():
+        case ForgeSyncConfig():
             run = partial(mirror_accounts, sync, ctx.config)
     try:
         proc = run(

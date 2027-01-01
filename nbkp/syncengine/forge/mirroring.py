@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 
 from pydantic import SecretStr
 
-from nbkp.config import Config, GithubService, GithubSyncConfig, RemoteVolume
+from nbkp.config import Config, ForgeSyncConfig, GithubService, RemoteVolume
 from nbkp.credentials import (
     CommandFn,
     CredentialFn,
@@ -33,8 +33,8 @@ from nbkp.syncengine.paths import resolve_destination_path
 from nbkp.syncengine.process import ProcessRunner, run_local_process
 from nbkp.syncengine.service import ServiceAnswer, ServiceState
 
-EXTRA = "github"
-"""The optional extra of nbkp's that has PyGithub."""
+EXTRA = "forge"
+"""The optional extra of nbkp's that has what reads from forges."""
 
 # One to ask for when what matters is who answers. It need not exist.
 _ANY_REPOSITORY = "nbkp/reachable"
@@ -53,12 +53,12 @@ def has_client() -> bool:
     return find_spec("github") is not None
 
 
-def _service(sync: GithubSyncConfig, config: Config) -> GithubService:
+def _service(sync: ForgeSyncConfig, config: Config) -> GithubService:
     return config.service_of(sync, GithubService)
 
 
 def find_token(
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     config: Config,
     credential_fn: CredentialFn | None,
     environ: Mapping[str, str],
@@ -83,7 +83,7 @@ def find_token(
     return found.secret if found is not None else None
 
 
-def required_programs(sync: GithubSyncConfig) -> tuple[str, ...]:
+def required_programs(sync: ForgeSyncConfig) -> tuple[str, ...]:
     """Return the programs the host of *sync* needs."""
     return ("git", "ssh") if sync.protocol == "ssh" else ("git",)
 
@@ -93,7 +93,7 @@ def ssh_address(service: GithubService) -> str:
     return f"git@{_host(service)}"
 
 
-def new_token_url(sync: GithubSyncConfig, config: Config) -> str:
+def new_token_url(sync: ForgeSyncConfig, config: Config) -> str:
     """Return the page that creates a token with no more than what *sync* needs."""
     service = _service(sync, config)
     # git needs the token too, when it is not to list the repositories only.
@@ -109,7 +109,7 @@ def _host(service: GithubService) -> str:
 
 def _repository_url(
     full_name: str,
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     service: GithubService,
 ) -> str:
     return (
@@ -121,7 +121,7 @@ def _repository_url(
 
 def _mirror_path(
     full_name: str,
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     service: GithubService,
 ) -> str:
     return (
@@ -132,7 +132,7 @@ def _mirror_path(
 
 
 def describe_mirroring(
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     config: Config,
     *,
     resolved_endpoints: ResolvedEndpoints,
@@ -146,7 +146,7 @@ def describe_mirroring(
     return (f"mirror the repositories of {owners} on {url} into {destination}{host}",)
 
 
-def _is_wanted(repository: ForgeRepository, sync: GithubSyncConfig) -> bool:
+def _is_wanted(repository: ForgeRepository, sync: ForgeSyncConfig) -> bool:
     full_name = repository.full_name.lower()
     names = (full_name, full_name.partition("/")[2])
     return (sync.forks or not repository.fork) and not any(
@@ -155,7 +155,7 @@ def _is_wanted(repository: ForgeRepository, sync: GithubSyncConfig) -> bool:
 
 
 def mirror_accounts(
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     config: Config,
     *,
     dry_run: bool = False,
@@ -217,7 +217,7 @@ def mirror_accounts(
 
 
 def check_service(
-    sync: GithubSyncConfig,
+    sync: ForgeSyncConfig,
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,

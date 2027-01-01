@@ -57,7 +57,7 @@ to each for the hard parts:
 - **git** — mirrors repositories, those of a list or of a directory:
   [Git Syncs](./internals.md#git-syncs).
 - **PyGithub** — lists the repositories of a GitHub account, which git then
-  mirrors: [GitHub Syncs](./internals.md#github-syncs).
+  mirrors: [Forge Syncs](./internals.md#forge-syncs).
 - **rclone** — copies to and from cloud storage:
   [rclone syncs](./internals.md#rclone-syncs).
 - **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —

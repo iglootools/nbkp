@@ -19,7 +19,7 @@ from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
     CommandSyncConfig,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
     RsyncOptions,
@@ -70,7 +70,7 @@ sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | RcloneSyncConfig
+  <slug>: <RsyncSyncConfig | GitSyncConfig | ForgeSyncConfig | RcloneSyncConfig
           | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
@@ -163,7 +163,7 @@ Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 | Sync `type` | {staging} | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
-| `git`, `github` | yes | yes |
+| `git`, `forge` | yes | yes |
 | `database` | yes | yes, but each snapshot takes the space of full dumps |
 | `rclone` | yes | no |
 | `command` | yes | no |
@@ -357,28 +357,29 @@ The token comes from the first of these that has one:
 When none has one, a service with a `credential-id` blocks its syncs. A service
 without one sees public repositories only, and may make 60 requests an hour."""
 
-_GITHUB_SYNC_NOTES = """\
-A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
-one needs no change in the configuration:
+_FORGE_SYNC_NOTES = """\
+A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
+GitHub, and the `type` of its service says which. The sync mirrors every repository of
+an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:
   github-repos:
-    type: github
+    type: forge
     service: my-github
     owners: [iglootools]
     exclude: ["*-archive"]
     destination: github-mirrors
 ```
 
-- **It needs the `github` extra**: `uv tool install 'nbkp[github]'`.
-- **This machine asks GitHub for the list, and the host that holds the destination runs
-  `git`.** So a remote host needs `git` and `ssh`, and nothing else.
-- **git signs in with that host's SSH key**, which your GitHub account must have. nbkp
-  cannot answer a prompt, so:
+- **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
+- **This machine asks the forge for the list, and the host that holds the destination
+  runs `git`.** So a remote host needs `git` and `ssh`, and nothing else.
+- **git signs in with that host's SSH key**, which your account on the forge must have.
+  nbkp cannot answer a prompt, so:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
     can be the agent of this machine, with `forward-agent` on the SSH endpoint.
-  - GitHub must be a known host: run `ssh -T git@github.com` once.
+  - The forge must be a known host: run `ssh -T git@github.com` once, for GitHub.
   - Preflight checks both. An organization that uses single sign-on must have authorized
     the key too.
 - **`protocol: https` uses the token instead**, for a host without a key, or for public
@@ -397,13 +398,13 @@ syncs:
 - **The token stays on this machine**, unless `protocol` is `https`: a remote
   destination then needs `allow-remote: true`. Without it, a sync whose service has no
   `credential-id` leaves the token of the environment unused.
-- **When GitHub does not answer, the sync is skipped**, like one whose drive is absent.
-  When it refuses the token, such as one that expired, that is an error.
+- **When the forge does not answer, the sync is skipped**, like one whose drive is
+  absent. When it refuses the token, such as one that expired, that is an error.
 - **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions
   or releases.
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
-- `nbkp sh` does not support GitHub syncs yet."""
+- `nbkp sh` does not support forge syncs yet."""
 
 _RCLONE_SERVICE_NOTES = """\
 ```yaml
@@ -956,9 +957,9 @@ def _syncs_section() -> str:
         ),
         "---",
         _table_section(
-            "`syncs.<slug>` — GitHub Sync",
-            GithubSyncConfig,
-            _GITHUB_SYNC_NOTES,
+            "`syncs.<slug>` — Forge Sync",
+            ForgeSyncConfig,
+            _FORGE_SYNC_NOTES,
         ),
         "---",
         _table_section(

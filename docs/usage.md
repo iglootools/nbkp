@@ -500,7 +500,7 @@ Set it up, once the drive and the NAS have their
 ```bash
 # 1. On the laptop, install git, rclone and PostgreSQL's client tools with your
 #    package manager. Then nbkp with its extras, and the keyring command
-uv tool install 'nbkp[keyring,github]'
+uv tool install 'nbkp[keyring,forge]'
 uv tool install keyring
 
 # 2. The cloud account, in rclone's own config, which rclone then encrypts
@@ -809,7 +809,7 @@ Keyring. They are never in the config file, which only names them:
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
 | [A command](#commands-of-your-own) | Whatever the command needs | `credentials` of the sync |
 
-Git over SSH, which GitHub syncs use too, needs an [SSH key](#ssh-keys) instead.
+Git over SSH, which forge syncs use too, needs an [SSH key](#ssh-keys) instead.
 
 ### Store a secret
 
@@ -817,7 +817,7 @@ Git over SSH, which GitHub syncs use too, needs an [SSH key](#ssh-keys) instead.
    [does not come with it](installation.md):
 
    ```bash
-   uv tool install 'nbkp[keyring]'   # [keyring,github] for GitHub syncs
+   uv tool install 'nbkp[keyring]'   # [keyring,forge] for forge syncs
    uv tool install keyring
    ```
 
