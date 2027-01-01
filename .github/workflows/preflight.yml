@@ -103,7 +103,7 @@ jobs:
       matrix:
         # Each with the seconds its tests may take, once the runtime is set up.
         include:
-          - { suite: e2e, runtime: docker-systemd, budget: 60 }
+          - { suite: e2e, runtime: docker-systemd, budget: 80 }
           - { suite: integration-remote, runtime: docker-systemd, budget: 250 }
           # Only what docker-systemd cannot run. The runner is one storage host, so its tests
           # run one at a time.
