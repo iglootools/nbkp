@@ -758,6 +758,8 @@ services:
   and each sync names its `owners`.
 - **nbkp does not look for a token elsewhere**, such as in the setup of `tea`.
 - **The server must be at the root of its host**: an address with a path is refused.
+- **The address starts with `https://`**, or the token would travel in clear. Only a
+  server on the same computer may have `http://localhost` or `http://127.0.0.1`.
 - **Gitea is not supported.** Forgejo started as a copy of it, and the two still have
   much of their API in common, but nbkp is not tested with Gitea.
 
