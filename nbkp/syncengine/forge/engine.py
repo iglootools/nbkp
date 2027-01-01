@@ -27,6 +27,8 @@ class ForgeRepository:
     """``<owner>/<name>``, spelled as the forge does."""
     fork: bool | None
     """``None`` when the forge does not tell, which it may not without a token."""
+    may_have_wiki: bool
+    """Whether its wiki is turned on. Most forges do not tell whether it has a page."""
 
 
 class ForgeEngine(Protocol):

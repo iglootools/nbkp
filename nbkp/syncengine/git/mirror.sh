@@ -13,7 +13,8 @@
 #   SOURCE          mirror every repository below this directory
 #   EXCLUDE         a directory to leave out, with all that is below: a pattern of its
 #                   name or, with a slash other than at the end, of its path below SOURCE
-#   URL PATH        a repository, and the path of its mirror below DEST
+#   URL PATH        a repository, and the path of its mirror below DEST. With a slash at
+#                   the start of PATH, its wiki too, if it has one
 #
 # A repository that fails does not keep the others from being mirrored. Exits 1 then.
 #
@@ -205,6 +206,55 @@ mirror() {
   fi
 }
 
+# What git says of a wiki that is not there. Its repository was just read in the same way,
+# so a refused sign-in says so too: a forge does not tell a stranger what is private.
+no_wiki='repository.* not found|could not be found|does not appear to be a git repository'
+refused='Authentication failed|could not read Username|wiki is disabled'
+# What it always says, and all that Forgejo says.
+hints='^$|^(Cloning into|Please make sure you|and the repository exists)|^fatal: Could not read from'
+
+# Mirrors the wiki of a repository, beside it: mirror_wiki URL PATH, those of the
+# repository. A forge keeps it as a repository of its own, which only exists, or only has
+# something in it, once the wiki has a page.
+mirror_wiki() {
+  url=${1%.git}.wiki.git path=${2%.git}.wiki.git
+  known=no
+  { [ -e "$dest/$path/HEAD" ] || { [ -n "$previous" ] && [ -e "$previous/$path/HEAD" ]; }; } &&
+    known=yes
+  if [ "$mode" = preview ]; then
+    mirrored="$mirrored$path$newline"
+    [ "$known" = yes ] && echo "would update $path" ||
+      echo "would look for the wiki of $2"
+    return
+  fi
+  log=$dest/nbkp-wiki.log
+  if [ "$known" = yes ]; then
+    update "$url" "$dest/$path" >"$log" 2>&1
+  else
+    run_git clone --mirror --no-local "$url" "$dest/$path" >"$log" 2>&1
+  fi
+  code=$?
+  said=$(cat "$log")
+  rm -f "$log"
+  if [ "$code" -eq 0 ]; then
+    if [ "$known" = no ] && [ -z "$(git -C "$dest/$path" for-each-ref --count=1)" ]; then
+      rm -rf "${dest:?}/$path"
+      echo "$2 has no wiki"
+    else
+      echo "mirrored the wiki $path"
+      mirrored="$mirrored$path$newline"
+      [ -z "$lfs" ] || fetch_lfs "$url" "$path" || failed="$failed$path$newline"
+    fi
+  elif printf '%s\n' "$said" | grep -Eiq -e "$no_wiki" -e "$refused" ||
+    ! printf '%s\n' "$said" | grep -Evq "$hints"; then
+    echo "$2 has no wiki, or none that the sync may read"
+  else
+    printf '%s\n' "$said" >&2
+    mirrored="$mirrored$path$newline"
+    failed="$failed$path$newline"
+  fi
+}
+
 if [ -n "$previous" ] && [ "$mode" = run ]; then
   start_from_previous || { echo "could not start from $previous" >&2; exit 1; }
 fi
@@ -233,7 +283,18 @@ $found
 EOF
 fi
 while [ -z "$source" ] && [ $# -gt 0 ]; do
-  mirror "$1" "$2"
+  failed_before=$failed
+  mirror "$1" "${2#/}"
+  case $2 in
+  /*)
+    if [ "$failed" = "$failed_before" ]; then
+      mirror_wiki "$1" "${2#/}"
+    else
+      wiki=${2#/}
+      mirrored="$mirrored${wiki%.git}.wiki.git$newline"
+    fi
+    ;;
+  esac
   shift 2
 done
 

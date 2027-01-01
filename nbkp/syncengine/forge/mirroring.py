@@ -204,6 +204,7 @@ def mirror_accounts(
         Repository(
             url=_repository_url(repository.full_name, sync, service),
             mirror_path=_mirror_path(repository.full_name, sync, service),
+            may_have_wiki=sync.wikis and repository.may_have_wiki,
         )
         for repository in listed
         if _is_wanted(repository, sync)

@@ -15,6 +15,7 @@ from nbkp.config import (
     LocalVolume,
     SyncEndpoint,
 )
+from nbkp.syncengine.forge.gitlab.api import list_repositories
 from nbkp.syncengine.forge.mirroring import (
     ForgeListingError,
     check_service,
@@ -38,10 +39,12 @@ def _project(
     *,
     fork: bool = False,
     code: str = "enabled",
+    wiki: str = "enabled",
 ) -> dict[str, object]:
     return {
         "path_with_namespace": name,
         "repository_access_level": code,
+        "wiki_access_level": wiki,
         # Left out, not null, of a project that is not a fork.
         **({"forked_from_project": {"id": 1}} if fork else {}),
     }
@@ -75,7 +78,7 @@ class _Gitlab:
             ],
             "/users/1/projects": [
                 _project("me/mine"),
-                _project("me/fork", fork=True),
+                _project("me/fork", fork=True, wiki="disabled"),
             ],
             # What someone not signed in gets of a user.
             "/users/2/projects": [
@@ -337,3 +340,13 @@ def test_being_offline_or_out_of_order_is_no_answer(
         credential_fn=lambda _: SecretStr(_TOKEN),
     )
     assert answer.state is ServiceState.NO_ANSWER
+
+
+def test_a_wiki_that_is_turned_off_is_not_looked_for(gitlab: _Gitlab) -> None:
+    def may_have_wiki(owner: str, token: SecretStr | None) -> dict[str, bool]:
+        found = list_repositories(gitlab.url, token, [owner])
+        return {each.full_name: each.may_have_wiki for each in found}
+
+    assert may_have_wiki("me", SecretStr(_TOKEN)) == {"me/mine": True, "me/fork": False}
+    # The short answer does not tell.
+    assert may_have_wiki("someone", None) == {"someone/theirs": True}

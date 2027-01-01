@@ -101,6 +101,27 @@ def serve_forge(
             server.shutdown()
 
 
+def write_to(repository: Path) -> None:
+    """Give a bare *repository* of :func:`create_repositories` its first commit."""
+    tree, me = "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "Me <me@example.com> 0 +0000"
+    commit = f"tree {tree}\nauthor {me}\ncommitter {me}\n\nfirst\n"
+    for args, given in (
+        (["hash-object", "-t", "tree", "-w", "--stdin"], ""),
+        (["hash-object", "-t", "commit", "-w", "--stdin"], commit),
+    ):
+        written = subprocess.run(
+            ["git", "-C", str(repository), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            input=given,
+        ).stdout.strip()
+    branch = repository / "refs" / "heads" / "main"
+    branch.write_text(f"{written}\n")
+    (repository / "HEAD").write_text("ref: refs/heads/main\n")
+    subprocess.run(["git", "-C", str(repository), "update-server-info"], check=True)
+
+
 def create_repositories(directory: Path, *names: str) -> None:
     """Create the empty repositories *names* where :func:`serve_forge` finds them."""
     for name in names:

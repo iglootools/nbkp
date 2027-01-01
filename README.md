@@ -197,8 +197,8 @@ If you need server-to-server replication:
   its own snapshots.
 - Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
   their sources.
-- GitHub, GitLab and Forgejo backups hold the repositories and their LFS files,
-  not issues, pull request discussions or wikis.
+- GitHub, GitLab and Forgejo backups hold the repositories, their LFS files and
+  their wikis, not issues or pull request discussions.
 - No bidirectional sync -- one-way copies, on purpose. It could be interesting
   to explore [unison](https://www.cis.upenn.edu/~bcpierce/unison/) integration
   for bidirectional syncs, but I don't have a use case for it for now.

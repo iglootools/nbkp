@@ -46,6 +46,10 @@ class ForgeSyncConfig(ServiceSyncConfig):
         ),
     )
     forks: bool = Field(default=True, description="Whether to mirror forks too")
+    wikis: bool = Field(
+        default=True,
+        description="Whether to mirror the wikis of the repositories too",
+    )
     lfs: bool = Field(
         default=True,
         description=(
