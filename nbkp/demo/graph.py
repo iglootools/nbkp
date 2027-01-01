@@ -23,7 +23,6 @@ from nbkp.config import (
     RsyncSyncConfig,
     Service,
     ServiceSlug,
-    SnapshotsConfig,
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
@@ -31,9 +30,10 @@ from nbkp.config import (
     SyncSlug,
     UdisksMountConfig,
     Volume,
+    VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
 )
-from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
+from nbkp.remote.testkit.constants import REMOTE_BTRFS_PATH, REMOTE_XFS_PATH
 
 REPOSITORIES = ("notes", "website")
 """The repositories that the git server has."""
@@ -49,6 +49,11 @@ S3_REMOTE = "demo-s3"
 RCLONE_CONFIG = ".config/nbkp-demo/rclone.conf"
 """That configuration, below the home directory on the storage host."""
 
+SERVICES_ON_BTRFS = f"{REMOTE_BTRFS_PATH}/services"
+"""Where the git mirrors are, for btrfs to take their in-place snapshots."""
+SERVICES_ON_XFS = f"{REMOTE_XFS_PATH}/services"
+"""Where the dumps are, for reflinks to take theirs."""
+
 DRIVE_PLUGGED_IN = VolumeSlug("drive-plugged-in")
 DRIVE_MISSING = VolumeSlug("drive-missing")
 DRIVE_WRONG = VolumeSlug("drive-wrong")
@@ -58,7 +63,8 @@ WRONG_DRIVE_PATH = f"/media/testuser/{WRONG_DRIVE_LABEL}"
 
 _STORAGE_HOST = SshEndpointSlug("via-bastion")
 """As the chain reaches it."""
-_RECEIVED = VolumeSlug("stage-remote-services")
+_ON_BTRFS = VolumeSlug("stage-remote-services-btrfs")
+_ON_XFS = VolumeSlug("stage-remote-services-xfs")
 _MIRRORS = SyncEndpointSlug("ep-repositories")
 _DUMPS = SyncEndpointSlug("ep-databases")
 _CHAIN_FILES = SyncEndpointSlug("ep-stage-remote-hl")
@@ -113,9 +119,8 @@ def extend_chain_config(
     """
     options = rsync_options if rsync_options is not None else RsyncOptions()
     fragments = [
-        *([_received()] if {GraphPart.GIT, GraphPart.DATABASE} & {*parts} else []),
         *([_git(retention_rules)] if GraphPart.GIT in parts else []),
-        *([_database()] if GraphPart.DATABASE in parts else []),
+        *([_database(retention_rules)] if GraphPart.DATABASE in parts else []),
         *(
             [_drives(drives, options, mirrors=GraphPart.GIT in parts)]
             if GraphPart.DRIVES in parts and drives is not None
@@ -164,30 +169,24 @@ def without_wrong_drive(config: Config) -> Config:
     )
 
 
-def _received() -> _Fragment:
-    """Return the volume for what comes from a server."""
-    return _Fragment(
-        volumes={
-            _RECEIVED: RemoteVolume(
-                slug=_RECEIVED,
-                ssh_endpoint=_STORAGE_HOST,
-                path=f"{REMOTE_BACKUP_PATH}/services",
-            ),
-        },
-    )
-
-
 def _git(retention_rules: RetentionConfig | None) -> _Fragment:
     return _Fragment(
+        volumes={
+            _ON_BTRFS: RemoteVolume(
+                slug=_ON_BTRFS,
+                ssh_endpoint=_STORAGE_HOST,
+                path=SERVICES_ON_BTRFS,
+                in_place_snapshots=VolumeInPlaceSnapshotsConfig(
+                    engine="btrfs",
+                    retention_rules=retention_rules,
+                ),
+            ),
+        },
         sync_endpoints={
             _MIRRORS: SyncEndpoint(
                 slug=_MIRRORS,
-                volume=_RECEIVED,
+                volume=_ON_BTRFS,
                 subdir="repositories",
-                snapshots=SnapshotsConfig(
-                    engine="hard-link",
-                    retention_rules=retention_rules,
-                ),
             ),
         },
         syncs=_by_slug(
@@ -200,8 +199,19 @@ def _git(retention_rules: RetentionConfig | None) -> _Fragment:
     )
 
 
-def _database() -> _Fragment:
+def _database(retention_rules: RetentionConfig | None) -> _Fragment:
     return _Fragment(
+        volumes={
+            _ON_XFS: RemoteVolume(
+                slug=_ON_XFS,
+                ssh_endpoint=_STORAGE_HOST,
+                path=SERVICES_ON_XFS,
+                in_place_snapshots=VolumeInPlaceSnapshotsConfig(
+                    engine="reflink",
+                    retention_rules=retention_rules,
+                ),
+            ),
+        },
         services={
             _DATABASE_SERVER: DatabaseService(
                 slug=_DATABASE_SERVER,
@@ -212,7 +222,7 @@ def _database() -> _Fragment:
             ),
         },
         sync_endpoints={
-            _DUMPS: SyncEndpoint(slug=_DUMPS, volume=_RECEIVED, subdir="databases"),
+            _DUMPS: SyncEndpoint(slug=_DUMPS, volume=_ON_XFS, subdir="databases"),
         },
         syncs=_by_slug(
             DatabaseSyncConfig(

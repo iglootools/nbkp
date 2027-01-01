@@ -119,10 +119,10 @@ container:
 
 | Option of `demo seed` | What it adds |
 |---|---|
-| `--git` | a git server with two repositories, mirrored into snapshots |
+| `--git` | a git server with two repositories, which are mirrored. btrfs takes in-place snapshots of the mirrors, and the drive gets the latest |
 | `--drives` | a drive that is plugged in, one that is missing, and a wrong one where a third belongs. nbkp must skip the last two, and write nothing to the wrong one |
 | `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
-| `--database` | a PostgreSQL server, whose database is dumped |
+| `--database` | a PostgreSQL server, whose database is dumped. Reflinks take in-place snapshots of the dumps, and the S3 server gets the latest |
 
 Each is on by default, for the demo and for the test, since the whole graph
 takes the test less than 15 seconds. The S3 server comes with the two Docker
