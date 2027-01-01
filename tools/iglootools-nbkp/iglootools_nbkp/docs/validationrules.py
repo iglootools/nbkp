@@ -158,7 +158,7 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "`{source}` and `{destination}` are for endpoints that the sync has"
         ),
     },
-    "Git and GitHub syncs": {
+    "Git and forge syncs": {
         Kind.GIT_WHAT_TO_MIRROR: (
             "A git sync has `repositories` or a `source`, not both"
         ),
@@ -170,10 +170,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             " server"
         ),
         Kind.GIT_SHARED_MIRROR: "No two repositories have the same mirror",
-        Kind.GITHUB_WHOSE_REPOSITORIES: (
-            "A GitHub sync has `owners`, or its service a `credential-id`"
+        Kind.FORGE_WHOSE_REPOSITORIES: (
+            "A forge sync has `owners`, or its service a `credential-id`"
         ),
-        Kind.GITHUB_FLAT_OWNERS: "`layout: flat` has one owner at most",
+        Kind.FORGE_FLAT_OWNERS: "`layout: flat` has one owner at most",
     },
     "rclone syncs": {
         Kind.RCLONE_DIRECTION: "The sync has a `source` or a `destination`, not both",

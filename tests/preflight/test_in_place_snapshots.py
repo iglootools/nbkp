@@ -10,7 +10,7 @@ from rich.console import Console, Group
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
     Config,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     InPlaceSnapshotEngine,
     InPlaceSnapshotsConfig,
     LocalVolume,
@@ -272,7 +272,7 @@ def _suggested(tmp_path: Path, sync: SyncConfig) -> list[SyncEndpointSlug]:
 
 def test_suggests_them_for_what_a_service_fills(tmp_path: Path) -> None:
     """It may be the only copy there is."""
-    sync = GithubSyncConfig(slug="github", service="github", destination="photos")
+    sync = ForgeSyncConfig(slug="github", service="github", destination="photos")
     assert _suggested(tmp_path, sync) == ["photos"]
 
 

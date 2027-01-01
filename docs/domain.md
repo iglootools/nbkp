@@ -189,8 +189,9 @@ done by the sync's **engine**, which its `type` names:
   manage, or a destination, when it fetches the data from there.
 - `git` mirrors git repositories into its destination, from a list of URLs or
   from the repositories below a source.
-- `github` mirrors every repository of GitHub accounts into its destination. Its
-  other end is a service.
+- `forge` mirrors every repository of a [forge](#glossary)'s accounts into its
+  destination. Its other end is a service, whose `type` says which forge it is,
+  such as `github`.
 - `rclone` copies a source to cloud storage, or cloud storage into a
   destination. Its other end is a service.
 - `database` dumps databases into its destination, those of a service or the
@@ -221,7 +222,7 @@ credentials describe how *it* reaches each host, not how hosts reach each other.
 Two syncs through a local volume achieve the same result.
 
 A command runs on one host, so both endpoints of a command sync must be there.
-So it is for a git sync, and for GitHub and rclone syncs, which have only one
+So it is for a git sync, and for forge and rclone syncs, which have only one
 endpoint: their other end is a service. A database sync has a service too, or a
 source endpoint for SQLite files.
 
@@ -284,7 +285,7 @@ endpoint sentinels.
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it
 fails, the sync is inactive, as when a drive is absent. A git sync is inactive
-when none of its servers answers, and a GitHub, rclone or database sync when its
+when none of its servers answers, and a forge, rclone or database sync when its
 service does not. A service that answers and refuses the credential is
 **broken**, not inactive: an expired token would otherwise go unnoticed for
 months.
@@ -582,6 +583,7 @@ See the [CLI Reference](./cli-reference.md).
 | **Dual-role volume** | A volume holding both sources and destinations |
 | **Encryption** | Left to the layers below nbkp: SSH in transit, the drive, disk image or folder at rest (LUKS, VeraCrypt, gocryptfs, fscrypt, APFS or a macOS disk image); nbkp only automates the unlock and lock |
 | **Engine** | What moves a sync's data: rsync, git, rclone, a database's tools, or a command of the user's |
+| **Forge** | A server that hosts git repositories for its accounts, such as GitHub |
 | **Gateway** | A program that stands between a sync's tool and the storage of a service, such as MEGAcmd |
 | **In-place snapshot** | A snapshot of a folder that stays as it is, elsewhere on its volume. Syncs read it instead of the folder |
 | **`latest`** | Symlink to the newest complete snapshot (`/dev/null` before the first) |

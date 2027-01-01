@@ -583,7 +583,7 @@ dependencies = [
 docker = [
     { name = "docker" },
 ]
-github = [
+forge = [
     { name = "pygithub" },
     { name = "requests" },
 ]
@@ -618,16 +618,16 @@ requires-dist = [
     { name = "platformdirs", specifier = ">=4.11.0,<5.0" },
     { name = "pydantic", specifier = ">=2.14.1,<3.0.0" },
     { name = "pydantic-core", specifier = ">=2.50,<3.0" },
-    { name = "pygithub", marker = "extra == 'github'", specifier = ">=2.11.0,<3.0" },
+    { name = "pygithub", marker = "extra == 'forge'", specifier = ">=2.11.0,<3.0" },
     { name = "pyperclip", specifier = ">=1.11.0,<2.0" },
     { name = "pyyaml", specifier = ">=6.0,<7.0" },
-    { name = "requests", marker = "extra == 'github'", specifier = ">=2.34,<3.0" },
+    { name = "requests", marker = "extra == 'forge'", specifier = ">=2.34,<3.0" },
     { name = "rich", specifier = ">=15.0,<16.0" },
     { name = "ruamel-yaml", specifier = ">=0.18,<1.0" },
     { name = "tenacity", specifier = ">=9.2.1,<10.0" },
     { name = "typer", specifier = ">=0.29.5,<1.0.0" },
 ]
-provides-extras = ["docker", "github", "keyring"]
+provides-extras = ["docker", "forge", "keyring"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -102,7 +102,7 @@ sync-endpoints:
   <slug>: <SyncEndpoint>
 
 syncs:
-  <slug>: <RsyncSyncConfig | GitSyncConfig | GithubSyncConfig | RcloneSyncConfig
+  <slug>: <RsyncSyncConfig | GitSyncConfig | ForgeSyncConfig | RcloneSyncConfig
           | DatabaseSyncConfig | CommandSyncConfig>
 ```
 
@@ -564,7 +564,7 @@ Each engine has its own requirements: see [Snapshots](features.md#snapshots).
 | Sync `type` | `btrfs`, `reflink`, `zfs` | `hard-link` |
 |---|---|---|
 | `rsync` | yes | yes |
-| `git`, `github` | yes | yes |
+| `git`, `forge` | yes | yes |
 | `database` | yes | yes, but each snapshot takes the space of full dumps |
 | `rclone` | yes | no |
 | `command` | yes | no |
@@ -683,6 +683,7 @@ What holds data outside nbkp's volumes, stated once however many syncs use it.
 | `type` | `"github"` | **required** | GitHub |
 | `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. When it is not set, or not found there, the token is the one that the `gh` command would use, from `GH_TOKEN`, `GITHUB_TOKEN` or the account it is signed in to |
 | `url` | string | `"https://github.com"` | Address of the server, for GitHub Enterprise Server |
+| `ssh-url` | string | `null` | Where git signs in over SSH, when that is another host or port than usual, such as `ssh://git@git.example.com:2222`. Without it, `git@` and the host of `url` |
 
 ```yaml
 services:
@@ -865,7 +866,7 @@ handles `vanished-files` and the other rsync exits the same way.
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `github`, `rclone`, `database` or `command` |
+| `type` | `"rsync"` | `"rsync"` | What moves the data: `rsync`, the default, `git`, `forge`, `rclone`, `database` or `command` |
 | `source` | string | **required** | Source sync endpoint slug |
 | `destination` | string | **required** | Destination sync endpoint slug |
 | `enabled` | boolean | `true` | Whether this sync is active |
@@ -1059,11 +1060,11 @@ syncs:
 
 ---
 
-#### `syncs.<slug>` — GitHub Sync
+#### `syncs.<slug>` — Forge Sync
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `type` | `"github"` | **required** | What moves the data: git, once GitHub has listed the repositories |
+| `type` | `"forge"` | **required** | What moves the data: git, once the forge has listed the repositories |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
@@ -1071,30 +1072,33 @@ syncs:
 | `owners` | list of strings | `[]` | Users and organizations whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
-| `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to GitHub: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
+| `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
-A GitHub sync has `type: github`. It mirrors every repository of an account, so a new
-one needs no change in the configuration:
+A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
+GitHub, and the `type` of its service says which. The sync mirrors every repository of
+an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:
   github-repos:
-    type: github
+    type: forge
     service: my-github
     owners: [iglootools]
     exclude: ["*-archive"]
     destination: github-mirrors
 ```
 
-- **It needs the `github` extra**: `uv tool install 'nbkp[github]'`.
-- **This machine asks GitHub for the list, and the host that holds the destination runs
-  `git`.** So a remote host needs `git` and `ssh`, and nothing else.
-- **git signs in with that host's SSH key**, which your GitHub account must have. nbkp
-  cannot answer a prompt, so:
+- **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
+- **This machine asks the forge for the list, and the host that holds the destination
+  runs `git`.** So a remote host needs `git` and `ssh`, and nothing else.
+- **git signs in with that host's SSH key**, which your account on the forge must have.
+  nbkp cannot answer a prompt, so:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
     can be the agent of this machine, with `forward-agent` on the SSH endpoint.
-  - GitHub must be a known host: run `ssh -T git@github.com` once.
+  - The forge must be a known host: run `ssh -T git@github.com` once, for GitHub.
+  - A server of your own may take SSH on another port or host. Its service then needs an
+    `ssh-url`.
   - Preflight checks both. An organization that uses single sign-on must have authorized
     the key too.
 - **`protocol: https` uses the token instead**, for a host without a key, or for public
@@ -1113,13 +1117,13 @@ syncs:
 - **The token stays on this machine**, unless `protocol` is `https`: a remote
   destination then needs `allow-remote: true`. Without it, a sync whose service has no
   `credential-id` leaves the token of the environment unused.
-- **When GitHub does not answer, the sync is skipped**, like one whose drive is absent.
-  When it refuses the token, such as one that expired, that is an error.
+- **When the forge does not answer, the sync is skipped**, like one whose drive is
+  absent. When it refuses the token, such as one that expired, that is an error.
 - **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions
   or releases.
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
-- `nbkp sh` does not support GitHub syncs yet.
+- `nbkp sh` does not support forge syncs yet.
 
 ---
 
@@ -1525,7 +1529,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `sync-without-endpoint` | The sync has a source, a destination or both |
 | `command-placeholder-without-endpoint` | `{source}` and `{destination}` are for endpoints that the sync has |
 
-#### Git and GitHub syncs
+#### Git and forge syncs
 
 | Code | Rule |
 |---|---|
@@ -1535,8 +1539,8 @@ Each failure nbkp reports itself carries a stable error code:
 | `git-url-with-password` | No URL has a password in it |
 | `git-credential-server` | `credential-id` comes with `repositories` that are all `https://`, on one server |
 | `git-shared-mirror` | No two repositories have the same mirror |
-| `github-whose-repositories` | A GitHub sync has `owners`, or its service a `credential-id` |
-| `github-flat-owners` | `layout: flat` has one owner at most |
+| `forge-whose-repositories` | A forge sync has `owners`, or its service a `credential-id` |
+| `forge-flat-owners` | `layout: flat` has one owner at most |
 
 #### rclone syncs
 

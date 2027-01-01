@@ -1,24 +1,27 @@
-"""The config model of a GitHub sync."""
+"""The config model of a sync of a forge: a server that hosts git repositories."""
 
-from typing import Annotated, Literal, Self, override
+from typing import Annotated, Literal, Self, get_args, override
 
 from pydantic import Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.service import ForgeKind
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
-class GithubSyncConfig(ServiceSyncConfig):
-    """A sync that mirrors the repositories of GitHub accounts, new ones included."""
+class ForgeSyncConfig(ServiceSyncConfig):
+    """A sync that mirrors the repositories of a forge's accounts, new ones included."""
 
-    type: Literal["github"] = Field(
-        default="github",
-        description="What moves the data: git, once GitHub has listed the repositories",
+    type: Literal["forge"] = Field(
+        default="forge",
+        description=(
+            "What moves the data: git, once the forge has listed the repositories"
+        ),
     )
     source: None = Field(
         default=None,
-        description="A GitHub sync has none: it reads from its `service`",
+        description="A forge sync has none: it reads from its `service`",
     )
     service: ServiceSlug = Field(
         ...,
@@ -43,8 +46,8 @@ class GithubSyncConfig(ServiceSyncConfig):
     protocol: Literal["ssh", "https"] = Field(
         default="ssh",
         description=(
-            "How git signs in to GitHub: `ssh`, with the SSH key of the host that holds"
-            " the destination, or `https`, with the token of the service"
+            "How git signs in to the forge: `ssh`, with the SSH key of the host that"
+            " holds the destination, or `https`, with the token of the service"
         ),
     )
     layout: Literal["nested", "flat"] = Field(
@@ -64,11 +67,11 @@ class GithubSyncConfig(ServiceSyncConfig):
     @property
     @override
     def service_types(self) -> tuple[str, ...]:
-        return ("github",)
+        return tuple(str(kind) for kind in get_args(ForgeKind))
 
     @model_validator(mode="after")
     def _check_layout(self) -> Self:
         # Two owners may each have a repository of the same name, now or later.
         if self.layout == "flat" and len(self.owners) > 1:
-            raise config_error(ConfigValidationErrorKind.GITHUB_FLAT_OWNERS)
+            raise config_error(ConfigValidationErrorKind.FORGE_FLAT_OWNERS)
         return self

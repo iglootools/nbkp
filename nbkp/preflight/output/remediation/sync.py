@@ -10,8 +10,8 @@ from nbkp.config import (
     CommandSyncConfig,
     CredentialId,
     DatabaseSyncConfig,
-    GithubService,
-    GithubSyncConfig,
+    ForgeService,
+    ForgeSyncConfig,
     GitSyncConfig,
     HostSyncConfig,
     RcloneService,
@@ -35,8 +35,8 @@ from nbkp.remote.ssh import shell_join, wrap_cmd
 from nbkp.syncengine.command.command import fill_placeholders
 from nbkp.syncengine.database.engine import connect_command
 from nbkp.syncengine.engines import required_extra
+from nbkp.syncengine.forge.mirroring import new_token_url
 from nbkp.syncengine.git.mirror import server_urls
-from nbkp.syncengine.github.engine import new_token_url, ssh_address
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.engine import (
     config_options,
@@ -266,7 +266,7 @@ def _service_refused_fix(
             format_line(STEP, "create one, for all of the owner's repositories: "),
             format_command(new_token_url(sync, ctx.config), STEP),
         ]
-        if isinstance(sync, GithubSyncConfig)
+        if isinstance(sync, ForgeSyncConfig)
         else []
     )
     return [
@@ -289,9 +289,11 @@ def _service_refused_fix(
 
 def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return the fix for a token that the config does not name."""
-    if not isinstance(sync, GithubSyncConfig):
+    if not isinstance(sync, ForgeSyncConfig):
         return []
-    fallback = ctx.config.service_of(sync, GithubService).secret_fallback
+    fallback = ctx.config.service_of(sync, ForgeService).secret_fallback
+    if fallback is None:
+        return []
     return [
         format_line(
             FIX,
@@ -305,7 +307,7 @@ def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
 
 
 def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
-    if not isinstance(sync, GithubSyncConfig) or sync.protocol != "ssh":
+    if not isinstance(sync, ForgeSyncConfig) or sync.protocol != "ssh":
         return []
     return [
         format_line(
@@ -317,15 +319,16 @@ def _ssh_key_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
         format_line(
             STEP,
             "nbkp cannot answer a prompt: load a key that has a passphrase in an SSH"
-            " agent. To use the token instead of a key, set `protocol: https`.",
+            " agent. If git signs in at another address, set `ssh-url` on the service."
+            " To use the token instead of a key, set `protocol: https`.",
         ),
     ]
 
 
-def _ssh_sign_in(sync: GithubSyncConfig, ctx: TroubleshootContext) -> str:
-    """Return the command that signs in to GitHub from the host of *sync*."""
+def _ssh_sign_in(sync: ForgeSyncConfig, ctx: TroubleshootContext) -> str:
+    """Return the command that signs in to the forge from the host of *sync*."""
     return wrap_cmd(
-        ["ssh", "-T", ssh_address(ctx.config.service_of(sync, GithubService))],
+        ["ssh", "-T", ctx.config.service_of(sync, ForgeService).ssh_address],
         host_volume(sync, ctx.config),
         ctx.resolved_endpoints,
     )
@@ -457,8 +460,8 @@ def _service_unavailable_fix(
                 on_host(sync, ["git", "ls-remote", url, "HEAD"])
                 for url in server_urls(sync)
             ]
-        case GithubSyncConfig():
-            curl = ["curl", "-sSI", ctx.config.service_of(sync, GithubService).url]
+        case ForgeSyncConfig():
+            curl = ["curl", "-sSI", ctx.config.service_of(sync, ForgeService).url]
             checks = (
                 # From here, which lists the repositories, then from where git runs.
                 [shlex.join(curl), _ssh_sign_in(sync, ctx)]

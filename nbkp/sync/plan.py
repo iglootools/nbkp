@@ -19,7 +19,7 @@ from nbkp.config import (
     CredentialId,
     DatabaseService,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneService,
@@ -53,8 +53,8 @@ from nbkp.snapshotengine.reflink import engine as reflink
 from nbkp.snapshotengine.zfs import engine as zfs
 from nbkp.syncengine.command.command import build_command, describe_command
 from nbkp.syncengine.database import engine as database
+from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror as git
-from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rsync.command import (
     build_rsync_command,
@@ -336,8 +336,8 @@ def _transfer_summary(
                 resolved_endpoints=resolved_endpoints,
                 dest_suffix=dest_suffix,
             )
-        case GithubSyncConfig():
-            return github.describe_mirroring(
+        case ForgeSyncConfig():
+            return forge.describe_mirroring(
                 sync,
                 config,
                 resolved_endpoints=resolved_endpoints,
@@ -371,7 +371,7 @@ def _planned_credentials(
             return sync.credentials
         case GitSyncConfig(credential_id=str() as credential_id):
             return {"the password": credential_id}
-        case GithubSyncConfig(service=service):
+        case ForgeSyncConfig(service=service):
             token_id = config.services[service].credential_id
             return dict[str, CredentialId](
                 [("the token", token_id)] if token_id is not None else [],
@@ -413,7 +413,7 @@ def _transfer_args(
             args = build_command(sync, config, resolved_endpoints=resolved_endpoints)
         case (
             GitSyncConfig()
-            | GithubSyncConfig()
+            | ForgeSyncConfig()
             | RcloneSyncConfig()
             | DatabaseSyncConfig()
             | InPlaceSnapshotSyncConfig()

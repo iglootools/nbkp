@@ -7,7 +7,7 @@ from nbkp.config import (
     CommandSyncConfig,
     Config,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
@@ -19,9 +19,9 @@ from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.command import availability as command_availability, command
 from nbkp.syncengine.database import engine as database
+from nbkp.syncengine.forge import mirroring as forge
 from nbkp.syncengine.git import mirror
 from nbkp.syncengine.git.repositories import MINIMUM_GIT_VERSION
-from nbkp.syncengine.github import engine as github
 from nbkp.syncengine.rclone import engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
@@ -39,8 +39,8 @@ def required_programs(sync: SyncConfig, config: Config) -> tuple[str, ...]:
             return command.required_programs(sync)
         case GitSyncConfig():
             return mirror.required_programs(sync)
-        case GithubSyncConfig():
-            return github.required_programs(sync)
+        case ForgeSyncConfig():
+            return forge.required_programs(sync)
         case RcloneSyncConfig():
             return (rclone.PROGRAM,)
         case DatabaseSyncConfig():
@@ -60,7 +60,7 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
     dump tools have to be as recent as the server, which ``check.sh`` compares.
     """
     match sync:
-        case GitSyncConfig() | GithubSyncConfig():
+        case GitSyncConfig() | ForgeSyncConfig():
             return {"git": MINIMUM_GIT_VERSION}
         case RcloneSyncConfig():
             return {rclone.PROGRAM: rclone.MINIMUM_VERSION}
@@ -75,7 +75,7 @@ def minimum_versions(sync: SyncConfig) -> Mapping[str, Version]:
 
 def required_extra(sync: BaseSyncConfig) -> str | None:
     """Return the optional extra nbkp must be installed with to run *sync*, if any."""
-    return github.EXTRA if isinstance(sync, GithubSyncConfig) else None
+    return forge.EXTRA if isinstance(sync, ForgeSyncConfig) else None
 
 
 def has_service_check(sync: SyncConfig) -> bool:
@@ -85,7 +85,7 @@ def has_service_check(sync: SyncConfig) -> bool:
             return bool(sync.available_when or sync.config_files)
         case GitSyncConfig():
             return bool(mirror.server_urls(sync))
-        case GithubSyncConfig() | RcloneSyncConfig():
+        case ForgeSyncConfig() | RcloneSyncConfig():
             return True
         case DatabaseSyncConfig():
             return sync.service is not None
@@ -95,7 +95,7 @@ def has_service_check(sync: SyncConfig) -> bool:
 
 def check_needs_credentials(sync: SyncConfig) -> bool:
     """Return whether :func:`check_service` signs in as *sync* does."""
-    return isinstance(sync, RcloneSyncConfig | GithubSyncConfig | DatabaseSyncConfig)
+    return isinstance(sync, RcloneSyncConfig | ForgeSyncConfig | DatabaseSyncConfig)
 
 
 def check_service(
@@ -123,8 +123,8 @@ def check_service(
             )
         case GitSyncConfig():
             return mirror.check_service(sync, config, resolved_endpoints, run=run)
-        case GithubSyncConfig():
-            return github.check_service(
+        case ForgeSyncConfig():
+            return forge.check_service(
                 sync,
                 config,
                 resolved_endpoints,

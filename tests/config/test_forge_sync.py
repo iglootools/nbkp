@@ -1,11 +1,17 @@
-"""Tests for GitHub syncs and services in the config."""
+"""Tests for forge syncs and services in the config."""
 
 from typing import Any
 
 import pydantic
 import pytest
 
-from nbkp.config import Config, ConfigValidationErrorKind, SyncSlug
+from nbkp.config import (
+    Config,
+    ConfigValidationErrorKind,
+    ForgeService,
+    ServiceSlug,
+    SyncSlug,
+)
 from nbkp.config.output import format_validation_problem
 
 
@@ -26,7 +32,7 @@ def _raw(
         "sync-endpoints": {"mirrors": {"volume": volume}},
         "syncs": {
             "s": {
-                "type": "github",
+                "type": "forge",
                 "service": "hub",
                 "destination": "mirrors",
                 **(sync or {}),
@@ -58,14 +64,14 @@ def test_an_unknown_service_is_refused() -> None:
 
 def test_without_a_token_the_owners_must_be_named() -> None:
     kind, _ = _problem(_raw(service={"credential-id": None}))
-    assert kind == ConfigValidationErrorKind.GITHUB_WHOSE_REPOSITORIES
+    assert kind == ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES
     Config.model_validate(_raw({"owners": ["a"]}, service={"credential-id": None}))
 
 
 def test_a_flat_layout_takes_one_owner() -> None:
     """Two owners may have repositories of the same name."""
     kind, _ = _problem(_raw({"layout": "flat", "owners": ["a", "b"]}))
-    assert kind == ConfigValidationErrorKind.GITHUB_FLAT_OWNERS
+    assert kind == ConfigValidationErrorKind.FORGE_FLAT_OWNERS
     Config.model_validate(_raw({"layout": "flat", "owners": ["a"]}))
     Config.model_validate(_raw({"layout": "flat"}))
 
@@ -94,6 +100,10 @@ def test_over_ssh_the_token_stays_here() -> None:
         ({}, {"url": "http://github.example.com"}),
         ({}, {"url": "https://me:secret@github.example.com"}),
         ({}, {"url": "https://github.example.com/path"}),
+        # ssh would take these for options.
+        ({}, {"ssh-url": "ssh://-oProxyCommand=x@git.example.com"}),
+        ({}, {"ssh-url": "ssh://git@-oProxyCommand=x"}),
+        ({}, {"ssh-url": "git@git.example.com"}),
     ],
 )
 def test_a_wrong_field_is_refused(
@@ -107,3 +117,23 @@ def test_a_service_no_sync_uses_is_reported() -> None:
     raw = _raw()
     raw["services"]["spare"] = {"type": "github"}
     assert Config.model_validate(raw).orphan_services() == ["spare"]
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [
+        ({}, "git@github.com:me/mine.git"),
+        ({"url": "https://Git.example.com:8443"}, "git@git.example.com:me/mine.git"),
+        (
+            {"ssh-url": "ssh://forge@ssh.example.com:2222"},
+            "ssh://forge@ssh.example.com:2222/me/mine.git",
+        ),
+    ],
+)
+def test_git_signs_in_over_ssh_where_the_service_says(
+    service: dict[str, Any],
+    expected: str,
+) -> None:
+    hub = Config.model_validate(_raw(service=service)).services[ServiceSlug("hub")]
+    assert isinstance(hub, ForgeService)
+    assert hub.ssh_repository_url("me/mine") == expected

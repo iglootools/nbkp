@@ -7,7 +7,7 @@ from functools import partial
 from nbkp.config import (
     CommandSyncConfig,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     InPlaceSnapshotSyncConfig,
     RcloneSyncConfig,
@@ -34,9 +34,9 @@ from nbkp.sync.results import (
 from nbkp.syncengine.command.command import run_command
 from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.database.engine import dump, inconsistent_dumps
+from nbkp.syncengine.forge.mirroring import ForgeListingError, mirror_accounts
 from nbkp.syncengine.git.mirror import mirror
 from nbkp.syncengine.git.repositories import kept_mirrors
-from nbkp.syncengine.github.engine import GithubListingError, mirror_accounts
 from nbkp.syncengine.rclone import engine as rclone
 
 
@@ -90,7 +90,7 @@ def transfer_step(
             )
         case DatabaseSyncConfig():
             return _dump_step(sync, ctx, dest_suffix=dest_suffix, dry_run=dry_run)
-        case GitSyncConfig() | GithubSyncConfig():
+        case GitSyncConfig() | ForgeSyncConfig():
             return _mirror_step(
                 sync,
                 ctx,
@@ -190,7 +190,7 @@ def _step_keeping_sentinels(
 
 
 def _mirror_step(
-    sync: GitSyncConfig | GithubSyncConfig,
+    sync: GitSyncConfig | ForgeSyncConfig,
     ctx: RunContext,
     *,
     dest_suffix: str | None,
@@ -201,7 +201,7 @@ def _mirror_step(
     match sync:
         case GitSyncConfig():
             run = partial(mirror, sync, ctx.config)
-        case GithubSyncConfig():
+        case ForgeSyncConfig():
             run = partial(mirror_accounts, sync, ctx.config)
     try:
         proc = run(
@@ -215,7 +215,7 @@ def _mirror_step(
         )
     except CredentialError as e:
         return _credential_failure(sync, e)
-    except GithubListingError as e:
+    except ForgeListingError as e:
         return SyncResult.failed(
             sync.slug,
             failure=SyncFailureKind.LISTING,

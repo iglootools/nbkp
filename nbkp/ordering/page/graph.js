@@ -13,7 +13,7 @@ const LANE_HEIGHT = 12;
 /** More services than this in one card, and they are dots instead of rows. */
 const MAX_SERVICE_ROWS = 8;
 
-const ENGINES = ["rsync", "rclone", "github", "database", "command", "git"];
+const ENGINES = ["rsync", "rclone", "forge", "database", "command", "git"];
 
 // In the SVG itself, so that an exported picture has it too.
 const SVG_STYLE = `

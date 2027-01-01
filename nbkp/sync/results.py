@@ -38,9 +38,9 @@ class SyncFailureKind(StrEnum):
     COMMAND = auto()
     """A command sync's command exited non-zero, or could not be started."""
     GIT = auto()
-    """A git or GitHub sync could not mirror a repository, or could not start git."""
+    """A git or forge sync could not mirror a repository, or could not start git."""
     LISTING = auto()
-    """The repositories of a GitHub sync could not be listed, so nothing ran."""
+    """The repositories of a forge sync could not be listed, so nothing ran."""
     RCLONE = auto()
     """rclone exited non-zero, or could not be started."""
     DATABASE = auto()
@@ -154,7 +154,7 @@ class SyncWarningKind(StrEnum):
     """Files vanished from the source during the transfer, which the sync's
     ``vanished-files: warn`` accepts."""
     MIRROR_KEPT = auto()
-    """A git or GitHub sync kept mirrors whose repository is no longer in its source."""
+    """A git or forge sync kept mirrors whose repository is no longer in its source."""
     DUMP_INCONSISTENT = auto()
     """Some MySQL or MariaDB tables have no transactions, so what changed during the
     dump may be half in it."""
@@ -249,7 +249,8 @@ class SyncResult(BaseModel):
     ``ORPHAN_CLEANUP``), what failed and where."""
     transport_error: str | None = None
     """For an ``RSYNC``, ``COMMAND`` or ``GIT`` failure that kept the engine from
-    running (SSH, spawn), the error's message. For a ``LISTING`` failure, GitHub's."""
+    running (SSH, spawn), the error's message. For a ``LISTING`` failure, the
+    forge's."""
     flush_error: str | None = None
     """For a ``FLUSH`` failure, what the flush said."""
     lost_sentinel: str | None = None

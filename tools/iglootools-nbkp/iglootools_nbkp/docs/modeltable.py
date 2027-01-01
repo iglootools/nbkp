@@ -25,7 +25,7 @@ from pydantic.fields import FieldInfo
 from nbkp.config import (
     CommandSyncConfig,
     DatabaseSyncConfig,
-    GithubSyncConfig,
+    ForgeSyncConfig,
     GitSyncConfig,
     RcloneSyncConfig,
     RsyncSyncConfig,
@@ -60,7 +60,7 @@ _DISCRIMINATOR_DEFAULTS: dict[tuple[type[BaseModel], str], str] = {
             (LuksEncryptionConfig, "type"),
             (VeraCryptEncryptionConfig, "type"),
             (GitSyncConfig, "type"),
-            (GithubSyncConfig, "type"),
+            (ForgeSyncConfig, "type"),
             (RcloneSyncConfig, "type"),
             (DatabaseSyncConfig, "type"),
             (CommandSyncConfig, "type"),

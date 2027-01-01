@@ -334,14 +334,14 @@ syncs:
 
   # github
   github-samidalouche-to-rocketnano1tb:
-    type: github
+    type: forge
     service: github-samidalouche
     owners: [samidalouche]
     layout: flat
     destination: rocketnano1tb-github-samidalouche
 
   github-iglootools-to-rocketnano1tb:
-    type: github
+    type: forge
     service: github-iglootools
     owners: [iglootools]
     layout: flat
