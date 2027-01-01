@@ -7,6 +7,7 @@ from nbkp.config import (
     Config,
     GithubService,
     RcloneService,
+    ResticService,
     RsyncSyncConfig,
     SshEndpoint,
     SshEndpointSlug,
@@ -92,7 +93,7 @@ class Scenario:
     syncs: tuple[SyncConfig, ...] = ()
     sync_endpoints: tuple[SyncEndpoint, ...] = ()
     volumes: tuple[Volume, ...] = ()
-    services: tuple[GithubService | RcloneService, ...] = ()
+    services: tuple[GithubService | RcloneService | ResticService, ...] = ()
     ssh_endpoints: tuple[SshEndpoint, ...] = ()
 
 

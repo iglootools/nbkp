@@ -126,10 +126,14 @@ _FAILED_OUTPUT_LINES = 5
 
 
 def _skip_reason(r: SyncResult) -> str:
-    # Of a folder that another sync has, the service only said which one.
-    is_folder = SyncErrorKind.SERVICE_FOLDER_NOT_MARKED in r.preflight_errors
-    belongs = "it belongs to " if is_folder else ""
-    said = f" ({belongs}{r.service_refusal})" if r.service_refusal else ""
+    # Of some errors, the service only said a name: that of another sync, or an id.
+    if SyncErrorKind.SERVICE_FOLDER_NOT_MARKED in r.preflight_errors:
+        introduction = "it belongs to "
+    elif SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED in r.preflight_errors:
+        introduction = "its id is "
+    else:
+        introduction = ""
+    said = f" ({introduction}{r.service_refusal})" if r.service_refusal else ""
     problems = format_problems(r.preflight_errors) or "unknown"
     return f"Error: Sync not active: {problems}{said}"
 

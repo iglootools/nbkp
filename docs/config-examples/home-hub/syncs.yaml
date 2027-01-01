@@ -32,6 +32,7 @@ services:
   b2-documents:
     type: restic
     repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/documents
+    repository-id: "90af9a3fe7" # replace it with the id that `restic init` prints
     credential-id: documents-restic # the password that encrypts everything
     credentials:
       AWS_ACCESS_KEY_ID: b2-key-id
@@ -41,6 +42,7 @@ services:
   mega-projects:
     type: restic
     repository: rclone:mega-backup:projects # restic starts rclone, which knows MEGA
+    repository-id: "3c81d05eb6" # replace it with the id that `restic init` prints
     credential-id: projects-restic
     credentials:
       RCLONE_CONFIG_PASS: rclone-config

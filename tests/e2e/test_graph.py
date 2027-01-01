@@ -102,13 +102,13 @@ def graph(
     start_forgejo(storage_endpoint)
     start_s3_server(storage_endpoint)
     start_database_server(storage_endpoint)
-    create_restic_repository(storage_endpoint)
     try:
         yield extend_chain_config(
             chain,
             [*GraphPart],
             drives=create_drives(storage_endpoint),
             forge_url=forgejo_url(storage_endpoint),
+            repository_id=create_restic_repository(storage_endpoint),
         ).with_in_place_snapshots()
     finally:
         for drive in (DRIVE_PLUGGED_IN, DRIVE_MISSING, DRIVE_WRONG):

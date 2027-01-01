@@ -53,6 +53,8 @@ _REFUSALS: Mapping[int, RefusalKind] = {
 _RETRY = re.compile(r"returned error, retrying after \S+: (.+)$", re.MULTILINE)
 _FATAL = re.compile(r"^Fatal: (.+)$", re.MULTILINE)
 
+_REPOSITORY_ID = re.compile(r'"id":\s*"([0-9a-f]{64})"')
+
 _KEEP_SENTINELS = ".nbkp-*"
 
 
@@ -198,7 +200,9 @@ def check_service(
     timeout_seconds: int = _CHECK_SECONDS,
 ) -> ServiceAnswer:
     """
-    Return whether restic can open the repository, on the host that will run it.
+    Return whether restic opens the repository that the config names by its id.
+
+    The host that will run the sync asks.
 
     Without *credential_fn* nothing can be asked, and the service passes for ready.
     """
@@ -225,26 +229,52 @@ def check_service(
         )
     except ssh_connection_errors():
         return ServiceAnswer(ServiceState.NO_ANSWER)
-    return classify_answer(result.returncode, result.stdout)
+    answer = classify_answer(result.returncode, result.stderr)
+    return (
+        identify_repository(result.stdout, service.repository_id)
+        if answer.state is ServiceState.READY
+        else answer
+    )
 
 
-def classify_answer(exit_code: int, output: str) -> ServiceAnswer:
+def identify_repository(
+    repository_config: str,
+    expected_id: str | None,
+) -> ServiceAnswer:
     """
-    Return what *output* and *exit_code* of restic say about the repository.
+    Return whether *repository_config*, as restic prints it, has *expected_id*.
+
+    *expected_id* may be only the start of the id.
+    """
+    match _REPOSITORY_ID.search(repository_config):
+        case None:
+            return ServiceAnswer(ServiceState.REFUSED)
+        case found if expected_id is None:
+            refusal = RefusalKind.REPOSITORY_ID_NOT_WRITTEN
+        case found if not found[1].startswith(expected_id):
+            refusal = RefusalKind.ANOTHER_REPOSITORY
+        case _:
+            return SERVICE_READY
+    return ServiceAnswer(ServiceState.REPOSITORY_NOT_CONFIRMED, found[1], refusal)
+
+
+def classify_answer(exit_code: int, messages: str) -> ServiceAnswer:
+    """
+    Return what *messages* and *exit_code* of restic say about the repository.
 
     restic tries again in the same way when nobody answers and when the keys are wrong:
     only the reason it gives tells an expected absence from an error.
     """
-    reasons = [*_FATAL.findall(output)[:1], *_RETRY.findall(output)[-1:]]
+    reasons = [*_FATAL.findall(messages)[:1], *_RETRY.findall(messages)[-1:]]
     reason = reasons[-1] if reasons else ""
     if exit_code == 0:
         return SERVICE_READY
     elif exit_code in _REFUSALS:
         return ServiceAnswer(ServiceState.REFUSED, reason, _REFUSALS[exit_code])
     elif NO_ANSWER.search(reason) or (
-        exit_code == _TIMED_OUT_EXIT_CODE and not _RETRY.search(output)
+        exit_code == _TIMED_OUT_EXIT_CODE and not _RETRY.search(messages)
     ):
         return ServiceAnswer(ServiceState.NO_ANSWER)
     else:
-        last_line = (output.strip().splitlines() or [""])[-1]
+        last_line = (messages.strip().splitlines() or [""])[-1]
         return ServiceAnswer(ServiceState.REFUSED, reason or last_line)

@@ -9,6 +9,8 @@ from nbkp.config import (
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
+    ResticService,
+    ResticSyncConfig,
     SnapshotsConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -604,6 +606,63 @@ SERVICE_FOLDER_NOT_MARKED = Scenario(
             service="my-cloud",
             source="src-service-folder-not-marked",
             path="photos",
+        ),
+    ),
+)
+
+
+def _service_repository_not_confirmed_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED (Layer 4): the other syncs still
+    # run.
+    usb25 = volume_status(
+        config,
+        VolumeSlug("usb-25"),
+        localhost_status(),
+        healthy_caps(),
+    )
+    slug = SyncSlug("service-repository-not-confirmed")
+    return ScenarioStatuses(
+        volumes=(usb25,),
+        syncs=(
+            SyncStatus(
+                slug=slug,
+                config=config.syncs[slug],
+                source_endpoint_status=active_src_ep_status(
+                    SyncEndpointSlug("src-service-repository-not-confirmed"),
+                    usb25,
+                ),
+                destination_endpoint_status=None,
+                errors=[SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED],
+                service_refusal="5d0c1f7b2e" + "0" * 54,
+                refusal_kind=RefusalKind.ANOTHER_REPOSITORY,
+            ),
+        ),
+    )
+
+
+SERVICE_REPOSITORY_NOT_CONFIRMED = Scenario(
+    statuses=_service_repository_not_confirmed_statuses,
+    volumes=(LocalVolume(slug="usb-25", path="/mnt/usb-25"),),
+    services=(
+        ResticService(
+            slug="my-bucket",
+            type="restic",
+            repository="s3:https://s3.example.com/my-bucket/documents",
+            repository_id="90af9a3fe7",
+            credential_id="documents-restic",
+        ),
+    ),
+    sync_endpoints=(
+        SyncEndpoint(slug="src-service-repository-not-confirmed", volume="usb-25"),
+    ),
+    syncs=(
+        ResticSyncConfig(
+            slug="service-repository-not-confirmed",
+            service="my-bucket",
+            source="src-service-repository-not-confirmed",
         ),
     ),
 )

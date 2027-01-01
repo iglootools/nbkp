@@ -92,6 +92,30 @@ def test_a_path_that_depends_on_where_it_runs_is_refused(repository: str) -> Non
     assert kind == "string_pattern_mismatch"
 
 
+def test_a_repository_can_be_created_before_its_id_is_known() -> None:
+    """``services exec`` reads the config to run ``restic init``."""
+    service = Config.model_validate(_raw()).services[ServiceSlug("b2")]
+    assert isinstance(service, ResticService)
+    assert service.repository_id is None
+
+
+@pytest.mark.parametrize("repository_id", ["90af9a3fe7", "0" * 64])
+def test_an_id_is_the_whole_one_or_its_start(repository_id: str) -> None:
+    Config.model_validate(_raw(service={"repository-id": repository_id}))
+
+
+@pytest.mark.parametrize(
+    "repository_id",
+    ["", "90af9a3fe", "0" * 65, "90AF9A3FE7", "latest-one", 9012345678],
+)
+def test_an_id_that_restic_would_not_print_is_refused(
+    repository_id: str | int,
+) -> None:
+    """A number is an id without its quotes, which may have lost a leading zero."""
+    kind, _ = _problem(_raw(service={"repository-id": repository_id}))
+    assert kind in {"string_pattern_mismatch", "string_type"}
+
+
 def test_a_password_in_the_address_is_refused() -> None:
     url = "rest:https://me:hunter2@host/r"
     kind, message = _problem(_raw(service={"repository": url}))

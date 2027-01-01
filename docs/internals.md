@@ -2507,6 +2507,12 @@ wrong password. Why nbkp runs restic itself is in
   gave tells which one it was.
 - **A missing repository is never created**: the address may be wrong, and the
   older snapshots elsewhere. Preflight gives the command.
+- **The id of the repository is in the config** (`repository-id`), and
+  `check.sh` prints the one restic reads. Another id, or none in the config, is
+  an error (`SERVICE_REPOSITORY_NOT_CONFIRMED`) that concerns the syncs of that
+  service only. The config loads without one, as `nbkp services exec` needs it
+  to create the repository. 10 characters are enough, as `restic init` prints no
+  more, and the id guards against mistakes, not against an attacker.
 - **Secrets** go in the variables that restic and its storage read. Those that
   would replace the password or the repository (`RESTIC_PASSWORD_COMMAND` and
   such) are unset in the script, and refused in `credentials`.
@@ -2961,7 +2967,7 @@ host that holds the mirrors:
 
 | Command | Purpose |
 |---|---|
-| `restic cat config --no-lock` | Ask whether the repository opens, in preflight |
+| `restic cat config --no-lock` | Ask whether the repository opens, and its id, in preflight and before each sync |
 | `restic unlock` | Remove the locks that a killed run left |
 | `restic backup . --host <volume> --tag nbkp:<slug> ...` | Add a snapshot; with `--dry-run --no-lock`, only say what it would add |
 | `restic forget --prune --host <volume> --tag nbkp:<slug> --keep-...` | Delete the snapshots that `retention-rules` does not keep, and the data only they used |

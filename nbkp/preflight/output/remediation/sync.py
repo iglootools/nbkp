@@ -48,6 +48,9 @@ from nbkp.syncengine.rclone.mega import reach_command
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
+_SHORT_ID_LENGTH = 10
+"""The characters of the id of a repository that ``restic init`` prints."""
+
 
 def format_sync_error_fix(
     sync: BaseSyncConfig,
@@ -115,6 +118,20 @@ def format_sync_error_fix(
         case SyncErrorKind.SERVICE_FOLDER_NOT_MARKED:
             return [
                 *_folder_not_marked_fix(sync, refusal_kind, service_refusal, ctx),
+                format_line(
+                    FIX,
+                    "Until then, `nbkp run` skips this sync and fails once the others"
+                    " have run.",
+                ),
+            ]
+        case SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED:
+            return [
+                *_repository_not_confirmed_fix(
+                    sync,
+                    refusal_kind,
+                    service_refusal,
+                    ctx,
+                ),
                 format_line(
                     FIX,
                     "Until then, `nbkp run` skips this sync and fails once the others"
@@ -224,6 +241,43 @@ def _folder_not_marked_fix(
             ),
         ),
     ]
+
+
+def _repository_not_confirmed_fix(
+    sync: BaseSyncConfig,
+    kind: RefusalKind,
+    found_id: str,
+    ctx: TroubleshootContext,
+) -> Lines:
+    """Return the fix for a repository, *found_id*, that the config does not name."""
+    if not isinstance(sync, ResticSyncConfig):
+        return []
+    service = ctx.config.service_of(sync, ResticService)
+    match kind:
+        case RefusalKind.ANOTHER_REPOSITORY:
+            problem = (
+                f" is not the repository {service.repository_id} that the config names:"
+                " its id is another one. Correct the `repository` of the service"
+                f" {service.slug}. If you replaced the repository on purpose, look at"
+                " the snapshots of the new one:"
+            )
+        case _:
+            problem = (
+                f" opens, but the service {service.slug} does not say which repository"
+                " to expect there, and nbkp could not tell a wrong address. Check that"
+                " it is the right one, from its snapshots. A new one has none:"
+            )
+    return [
+        format_line(FIX, service.repository, problem),
+        format_command(_restic_command(sync, ctx, "snapshots")),
+        format_line(FIX, f"Then write its id in the service {service.slug}:"),
+        format_line(STEP, _repository_id_line(found_id)),
+    ]
+
+
+def _repository_id_line(repository_id: str) -> str:
+    """Return the line of the config for *repository_id*, as short as restic has it."""
+    return f'repository-id: "{repository_id[:_SHORT_ID_LENGTH]}"'
 
 
 def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:
@@ -541,6 +595,10 @@ def _restic_refused_fix(
                     " of it. If it is new, create it once:",
                 ),
                 format_command(_restic_command(sync, ctx, "init")),
+                format_line(
+                    STEP,
+                    "Write the id that it prints in the service, as `repository-id`.",
+                ),
                 format_line(
                     STEP,
                     "Keep a copy of its password elsewhere than on this machine:"

@@ -1,5 +1,6 @@
 #!/bin/sh
-# Asks whether restic can open a repository. Says why on standard output if not.
+# Prints the config of a restic repository, which has its id. Says why on standard error
+# when restic cannot open it.
 #
 # usage: check.sh <repository> <seconds> <variable>...
 #
@@ -22,7 +23,7 @@ done
 
 # restic tries again for minutes, whether nobody answers or the keys are wrong. It says
 # why each time, so that stopping it loses nothing.
-restic cat config --no-lock </dev/null 2>&1 >/dev/null &
+restic cat config --no-lock </dev/null &
 check=$!
 {
   sleep "$limit"

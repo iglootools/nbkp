@@ -25,6 +25,8 @@ class ServiceState(StrEnum):
     """nbkp lacks the optional package it talks to the service with."""
     FOLDER_NOT_MARKED = auto()
     """It answered, but the sentinel of the folder does not name this sync."""
+    REPOSITORY_NOT_CONFIRMED = auto()
+    """It opened, but the config does not give the id of that repository."""
     FILE_REFUSED = auto()
     """Nobody was asked: the sync cannot use a configuration file it needs."""
 
@@ -56,6 +58,10 @@ class RefusalKind(StrEnum):
     """Its tool saves renewed sign-ins in it, which would be lost with the copy."""
     REPOSITORY_MISSING = auto()
     """There is no restic repository at that address, or no longer."""
+    REPOSITORY_ID_NOT_WRITTEN = auto()
+    """The config has no id to compare with that of the repository, the detail."""
+    ANOTHER_REPOSITORY = auto()
+    """The config has another id than that of the repository, the detail."""
     WRONG_PASSWORD = auto()
     """The password does not open the restic repository."""
 
