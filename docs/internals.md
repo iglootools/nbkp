@@ -1607,9 +1607,10 @@ Checks include:
   - the `50-nbkp.rules` polkit rule;
   - for a volume with a declared `path`, an `/etc/fstab` entry whose mountpoint
     is that path *and* whose device spec designates the volume's device:
-    `UUID=<device-uuid>` or `/dev/disk/by-uuid/…`, or for an encrypted volume
-    the cleartext mapper, never the LUKS container itself. Specs that cannot be
-    resolved without extra probes (`LABEL=`, `/dev/sdX`, an encrypted volume's
+    `UUID=<device-uuid>` or `/dev/disk/by-uuid/…`, the same with `PARTUUID` for
+    a volume with a `partition-uuid`, or for an encrypted volume the cleartext
+    mapper, never the LUKS container itself. Specs that cannot be resolved
+    without extra probes (`LABEL=`, `/dev/sdX`, an encrypted volume's
     inner-filesystem `UUID=`) are accepted;
   - for a drive that is plugged in, its passphrase. One that cannot be retrieved
     is `PASSPHRASE_NOT_AVAILABLE`, an infrastructure error;
