@@ -2476,7 +2476,8 @@ What is retried, and when:
 | Closing an encrypted folder | A program still has something open in it ("busy") | 5 in all, 2 s apart |
 | Closing a volume on macOS | A program still has something open in it ("busy", "Volume failed to eject") | 5 in all, 2 s apart |
 | Closing a new image, in the script of `disks create-script` on macOS | It fails, such as while another program asks `diskutil` about its partitions. That held one for 138 s on a slow Mac | 30 in all, 2 s apart, saying so from the third |
-| Reading the UUID of a new APFS volume, in the same script | macOS does not list the volume yet | 10 in all, 1 s apart |
+| Closing what is new, in the script of `disks create-script` on Linux | The device is in use. udev can activate a volume group again after it was closed, so each attempt closes it again | 40 in all, 0.25 s apart, and then it fails |
+| Reading the UUID of a new APFS volume, in the script for macOS | macOS does not list the volume yet | 10 in all, 1 s apart |
 | Unmounting a volume on macOS | It still shows as open after that | 2 in all, from the state |
 | A hard-link or reflink snapshot deletion | It fails on directories without write permission | 2 in all, after giving the directories their owner's `rwx` |
 

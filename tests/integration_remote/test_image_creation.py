@@ -308,3 +308,27 @@ def test_volumes_that_the_host_activates_late_are_closed_too(
     assert code == 0, said
     _assert_is_detached(storage_endpoint, image)
     assert _kinds(config) == {CreationKind.EXISTS}
+
+
+def test_an_image_that_stays_attached_is_an_error(
+    image: str,
+    storage_endpoint: SshEndpoint,
+) -> None:
+    """Something holds it for longer than the script waits."""
+    mounts = _alone("ext4", "16MiB", device_uuid=_new())
+    config = image_config(storage_endpoint, image, mounts)
+    script = creation_script(config)
+    attempts = '    for _ in $(seq 40); do\n        [ -n "$(losetup'
+    assert script.count(attempts) == 1
+    script = script.replace(attempts, attempts.replace("40", "2"))
+    before, detach, after = script.partition("    detach_image || stop")
+    assert detach
+
+    code, said = run_image_creation(
+        storage_endpoint,
+        f'{before}    sleep 3 <"$image_loop" & sleep 0.5\n{detach}{after}',
+    )
+
+    assert code == 1, said
+    assert "cannot be detached" in said
+    assert _kinds(config) == {CreationKind.READY}
