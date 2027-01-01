@@ -4,11 +4,9 @@ import base64
 import os
 import signal
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Iterator
-from datetime import UTC, datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -17,129 +15,49 @@ from typing import override
 import pytest
 from pydantic import SecretStr
 
-from nbkp.backup.pipeline import run_backup
-from nbkp.cliwiring.runtime import Runtime
-from nbkp.config import (
-    Config,
-    GitSyncConfig,
-    LocalVolume,
-    SnapshotsConfig,
-    SyncEndpoint,
-)
-from nbkp.sync import RunOptions, SyncFailureKind, SyncResult, SyncWarningKind
-from nbkp.sync.testkit.seed import create_seed_sentinels
+from nbkp.config import GitSyncConfig
+from nbkp.sync import SyncFailureKind, SyncWarningKind
 from nbkp.syncengine.git.mirror import check_service
 from nbkp.syncengine.process import run_local_process
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import ServiceState
-
-_ENVIRON = {
-    **os.environ,
-    "GIT_CONFIG_GLOBAL": os.devnull,
-    "GIT_CONFIG_NOSYSTEM": "1",
-    **{f"GIT_{who}_NAME": "Me" for who in ("AUTHOR", "COMMITTER")},
-    **{f"GIT_{who}_EMAIL": "me@example.com" for who in ("AUTHOR", "COMMITTER")},
-}
-
-
-def _git(repository: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repository), *args],
-        check=True,
-        capture_output=True,
-        text=True,
-        env=_ENVIRON,
-    ).stdout.strip()
-
-
-def _commit(repository: Path, message: str) -> str:
-    """Commit to *repository*, made first when it is not there; return the commit."""
-    if not repository.exists():
-        repository.mkdir(parents=True)
-        _git(repository, "init", "--quiet", "--initial-branch=main")
-    _git(repository, "commit", "--quiet", "--allow-empty", "-m", message)
-    return _git(repository, "rev-parse", "HEAD")
-
-
-def _config(tmp_path: Path, sync: GitSyncConfig, *, hard_links: bool = False) -> Config:
-    config = Config(
-        volumes={"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
-        sync_endpoints={
-            "projects": SyncEndpoint(slug="projects", volume="v", subdir="projects"),
-            "mirrors": SyncEndpoint(
-                slug="mirrors",
-                volume="v",
-                subdir="mirrors",
-                snapshots=SnapshotsConfig(engine="hard-link") if hard_links else None,
-            ),
-        },
-        syncs={"s": sync},
-    )
-    (tmp_path / "v").mkdir(exist_ok=True)
-    create_seed_sentinels(config)
-    return config
-
-
-def _run(
-    config: Config,
-    tmp_path: Path,
-    *,
-    day: int = 1,
-    dry_run: bool = False,
-) -> SyncResult:
-    """Run *config* and return the result of its sync."""
-    outcome = run_backup(
-        config,
-        RunOptions(
-            clock=lambda: datetime(2026, 3, day, tzinfo=UTC),
-            platform=sys.platform,
-            resolved_endpoints={},
-            dry_run=dry_run,
-        ),
-        Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
-    )
-    [result] = outcome.pipeline.results
-    return result
-
-
-def _from(*repositories: Path) -> GitSyncConfig:
-    return GitSyncConfig(
-        slug="s",
-        destination="mirrors",
-        repositories=[str(r) for r in repositories],
-    )
-
-
-def _mirror_of(repository: Path, mirrors: Path) -> Path:
-    return mirrors / f"{str(repository).lstrip('/')}.git"
+from tests.integration_fs.git_syncs import (
+    GIT_ENVIRON,
+    commit_to,
+    config_of,
+    git,
+    mirror_of,
+    mirroring,
+    run,
+)
 
 
 def test_a_mirror_follows_its_repository(tmp_path: Path) -> None:
     """Every ref does: new, deleted and rewritten ones, and the default branch."""
     repository = tmp_path / "origin"
-    _commit(repository, "first")
-    _git(repository, "tag", "v1")
-    _git(repository, "branch", "old")
-    config = _config(tmp_path, _from(repository))
-    mirror = _mirror_of(repository, tmp_path / "v" / "mirrors")
+    commit_to(repository, "first")
+    git(repository, "tag", "v1")
+    git(repository, "branch", "old")
+    config = config_of(tmp_path, mirroring(repository))
+    mirror = mirror_of(repository, tmp_path / "v" / "mirrors")
 
-    first = _run(config, tmp_path)
+    first = run(config, tmp_path)
     assert first.success, first.output
-    assert _git(mirror, "for-each-ref", "--format=%(refname)").splitlines() == [
+    assert git(mirror, "for-each-ref", "--format=%(refname)").splitlines() == [
         "refs/heads/main",
         "refs/heads/old",
         "refs/tags/v1",
     ]
 
-    _git(repository, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rewritten")
-    _git(repository, "branch", "-D", "old")
-    _git(repository, "branch", "-m", "main", "trunk")
-    second = _run(config, tmp_path, day=2)
+    git(repository, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rewritten")
+    git(repository, "branch", "-D", "old")
+    git(repository, "branch", "-m", "main", "trunk")
+    second = run(config, tmp_path, day=2)
 
     assert second.success, second.output
-    assert _git(mirror, "rev-parse", "HEAD") == _git(repository, "rev-parse", "trunk")
-    assert _git(mirror, "symbolic-ref", "HEAD") == "refs/heads/trunk"
-    assert _git(mirror, "for-each-ref", "--format=%(refname)").splitlines() == [
+    assert git(mirror, "rev-parse", "HEAD") == git(repository, "rev-parse", "trunk")
+    assert git(mirror, "symbolic-ref", "HEAD") == "refs/heads/trunk"
+    assert git(mirror, "for-each-ref", "--format=%(refname)").splitlines() == [
         "refs/heads/trunk",
         "refs/tags/v1",
     ]
@@ -147,16 +65,16 @@ def test_a_mirror_follows_its_repository(tmp_path: Path) -> None:
 
 def test_every_repository_below_a_source_is_mirrored(tmp_path: Path) -> None:
     sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
-    config = _config(tmp_path, sync)
+    config = config_of(tmp_path, sync)
     projects = tmp_path / "v" / "projects"
-    commit = _commit(projects / "work" / "my app", "first")
-    _commit(projects / "work" / "my app" / "nested", "first")
+    commit = commit_to(projects / "work" / "my app", "first")
+    commit_to(projects / "work" / "my app" / "nested", "first")
     subprocess.run(
         ["git", "init", "--quiet", "--bare", str(projects / "bare.git")],
         check=True,
     )
 
-    result = _run(config, tmp_path)
+    result = run(config, tmp_path)
 
     assert result.success, result.output
     mirrors = tmp_path / "v" / "mirrors"
@@ -165,7 +83,7 @@ def test_every_repository_below_a_source_is_mirrored(tmp_path: Path) -> None:
         "work/my app.git",
         "work/my app/nested.git",
     ]
-    assert _git(mirrors / "work" / "my app.git", "rev-parse", "HEAD") == commit
+    assert git(mirrors / "work" / "my app.git", "rev-parse", "HEAD") == commit
 
 
 @pytest.mark.parametrize(
@@ -202,12 +120,12 @@ def test_excluded_folders_are_left_out(
         destination="mirrors",
         exclude=exclude,
     )
-    config = _config(tmp_path, sync)
+    config = config_of(tmp_path, sync)
     for repository in sorted(everything):
-        _commit(tmp_path / "v" / "projects" / repository, "first")
+        commit_to(tmp_path / "v" / "projects" / repository, "first")
 
-    preview = _run(config, tmp_path, dry_run=True)
-    result = _run(config, tmp_path)
+    preview = run(config, tmp_path, dry_run=True)
+    result = run(config, tmp_path)
 
     assert result.success, result.output
     mirrors = tmp_path / "v" / "mirrors"
@@ -225,14 +143,14 @@ def test_a_folder_that_cannot_be_read_can_be_excluded(tmp_path: Path) -> None:
         destination="mirrors",
         exclude=["private"],
     )
-    config = _config(tmp_path, sync)
-    _commit(tmp_path / "v" / "projects" / "a", "first")
+    config = config_of(tmp_path, sync)
+    commit_to(tmp_path / "v" / "projects" / "a", "first")
     private = tmp_path / "v" / "projects" / "private"
     private.mkdir(mode=0)
 
     try:
-        with_exclude = _run(config, tmp_path)
-        without = _run(
+        with_exclude = run(config, tmp_path)
+        without = run(
             config.model_copy(
                 update={"syncs": {"s": sync.model_copy(update={"exclude": []})}},
             ),
@@ -247,23 +165,23 @@ def test_a_folder_that_cannot_be_read_can_be_excluded(tmp_path: Path) -> None:
 
 def test_a_mirror_shares_no_file_with_its_repository(tmp_path: Path) -> None:
     repository = tmp_path / "origin"
-    _commit(repository, "first")
-    _run(_config(tmp_path, _from(repository)), tmp_path)
+    commit_to(repository, "first")
+    run(config_of(tmp_path, mirroring(repository)), tmp_path)
 
-    objects = _mirror_of(repository, tmp_path / "v" / "mirrors") / "objects"
+    objects = mirror_of(repository, tmp_path / "v" / "mirrors") / "objects"
     assert all(f.stat().st_nlink == 1 for f in objects.rglob("*") if f.is_file())
 
 
 def test_the_others_are_mirrored_when_one_fails(tmp_path: Path) -> None:
     repository = tmp_path / "origin"
-    _commit(repository, "first")
-    config = _config(tmp_path, _from(tmp_path / "missing", repository))
+    commit_to(repository, "first")
+    config = config_of(tmp_path, mirroring(tmp_path / "missing", repository))
 
-    result = _run(config, tmp_path)
+    result = run(config, tmp_path)
 
     assert result.failure is SyncFailureKind.GIT
     assert result.output.rstrip().endswith("missing.git")
-    assert (_mirror_of(repository, tmp_path / "v" / "mirrors") / "HEAD").exists()
+    assert (mirror_of(repository, tmp_path / "v" / "mirrors") / "HEAD").exists()
 
 
 @pytest.mark.parametrize("hard_links", [False, True])
@@ -273,45 +191,45 @@ def test_the_mirror_of_a_repository_that_is_gone_stays(
     hard_links: bool,
 ) -> None:
     sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
-    config = _config(tmp_path, sync, hard_links=hard_links)
+    config = config_of(tmp_path, sync, hard_links=hard_links)
     projects = tmp_path / "v" / "projects"
-    _commit(projects / "a", "first")
-    commit = _commit(projects / "b", "first")
-    _run(config, tmp_path)
+    commit_to(projects / "a", "first")
+    commit = commit_to(projects / "b", "first")
+    run(config, tmp_path)
 
     (projects / "b").rename(tmp_path / "elsewhere")
-    result = _run(config, tmp_path, day=2)
+    result = run(config, tmp_path, day=2)
 
     assert result.success, result.output
     assert [(w.kind, w.mirrors) for w in result.warnings] == [
         (SyncWarningKind.MIRROR_KEPT, ("b.git",)),
     ]
     latest = tmp_path / "v" / "mirrors" / ("latest" if hard_links else "")
-    assert _git(latest / "b.git", "rev-parse", "HEAD") == commit
+    assert git(latest / "b.git", "rev-parse", "HEAD") == commit
 
 
 def test_a_hard_link_snapshot_shares_objects_and_leaves_the_older_ones_alone(
     tmp_path: Path,
 ) -> None:
     repository = tmp_path / "origin"
-    old = _commit(repository, "first")
-    config = _config(tmp_path, _from(repository), hard_links=True)
-    first = _run(config, tmp_path)
+    old = commit_to(repository, "first")
+    config = config_of(tmp_path, mirroring(repository), hard_links=True)
+    first = run(config, tmp_path)
 
-    _git(repository, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rewritten")
-    second = _run(config, tmp_path, day=2)
+    git(repository, "commit", "--quiet", "--amend", "--allow-empty", "-m", "rewritten")
+    second = run(config, tmp_path, day=2)
 
     assert first.snapshot_path is not None
     assert second.snapshot_path is not None, second.output
     before, after = (
-        _mirror_of(repository, Path(p))
+        mirror_of(repository, Path(p))
         for p in (first.snapshot_path, second.snapshot_path)
     )
-    assert _git(before, "rev-parse", "HEAD") == old
-    assert _git(after, "rev-parse", "HEAD") == _git(repository, "rev-parse", "HEAD")
-    assert _git(after, "config", "remote.origin.url") == str(repository)
-    _git(before, "fsck", "--strict")
-    _git(after, "fsck", "--strict")
+    assert git(before, "rev-parse", "HEAD") == old
+    assert git(after, "rev-parse", "HEAD") == git(repository, "rev-parse", "HEAD")
+    assert git(after, "config", "remote.origin.url") == str(repository)
+    git(before, "fsck", "--strict")
+    git(after, "fsck", "--strict")
     shared = {f.stat().st_ino for f in (before / "objects").rglob("*") if f.is_file()}
     assert shared & {
         f.stat().st_ino for f in (after / "objects").rglob("*") if f.is_file()
@@ -320,13 +238,13 @@ def test_a_hard_link_snapshot_shares_objects_and_leaves_the_older_ones_alone(
 
 def test_a_dry_run_says_what_it_would_mirror_and_writes_nothing(tmp_path: Path) -> None:
     sync = GitSyncConfig(slug="s", source="projects", destination="mirrors")
-    config = _config(tmp_path, sync)
+    config = config_of(tmp_path, sync)
     projects = tmp_path / "v" / "projects"
-    _commit(projects / "known", "first")
-    _run(config, tmp_path)
-    _commit(projects / "new", "first")
+    commit_to(projects / "known", "first")
+    run(config, tmp_path)
+    commit_to(projects / "new", "first")
 
-    result = _run(config, tmp_path, dry_run=True)
+    result = run(config, tmp_path, dry_run=True)
 
     assert result.success, result.output
     assert "would update known.git" in result.output
@@ -346,7 +264,7 @@ def test_stopping_it_stops_git(tmp_path: Path) -> None:
     proc = subprocess.Popen(
         script,
         env={
-            **_ENVIRON,
+            **GIT_ENVIRON,
             "GIT_SSH_COMMAND": f"echo $$ > '{started}'; exec cat >/dev/null #",
             "GIT_SSH_VARIANT": "ssh",
         },
@@ -412,10 +330,10 @@ def test_only_the_server_it_is_for_gets_the_password(
     *,
     for_this_server: bool,
 ) -> None:
-    _commit(tmp_path / "origin", "first")
+    commit_to(tmp_path / "origin", "first")
     bare = tmp_path / "served" / "a.git"
-    _git(tmp_path, "clone", "--quiet", "--bare", str(tmp_path / "origin"), str(bare))
-    _git(bare, "update-server-info")
+    git(tmp_path, "clone", "--quiet", "--bare", str(tmp_path / "origin"), str(bare))
+    git(bare, "update-server-info")
 
     proc = run_local_process(
         script_command(
@@ -461,5 +379,5 @@ def test_it_check_service_when_a_server_answers(
             for i, server in enumerate(servers)
         ],
     )
-    answer = check_service(sync, _config(tmp_path, sync), {})
+    answer = check_service(sync, config_of(tmp_path, sync), {})
     assert (answer.state is ServiceState.READY) is available
