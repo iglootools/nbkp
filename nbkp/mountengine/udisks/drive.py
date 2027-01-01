@@ -221,7 +221,10 @@ def list_disks(
     run: VolumeCommandRunner,
 ) -> list[AttachedDisk]:
     """
-    Return the disks of the host of *volume*.
+    Return the disks that the host of *volume* can use.
+
+    A container sees the disks of its host in the kernel's list, mostly without a
+    device for them in its ``/dev``. Those are left out.
 
     Raises :class:`DeviceProbeError` when a probe fails.
     """
@@ -229,6 +232,12 @@ def list_disks(
     devices = _read_devices(
         probe("lsblk", "--json", "--bytes", "--output", f"{_COLUMNS},MODEL,MOUNTPOINT"),
     )
+
+    def has_device(path: str) -> bool:
+        command = ["test", "-e", path]
+        result = run(command, volume, resolved_endpoints, idempotent=True)
+        return result.returncode == 0
+
     disks = [d[0] for d in devices if len(d) == 1 and d[0].type == "disk"]
     return [
         AttachedDisk(
@@ -237,7 +246,7 @@ def list_disks(
         )
         for disk in disks
         # Compressed memory is a disk without a size, or used as swap.
-        if disk.size != 0 and not disk.name.startswith("zram")
+        if disk.size != 0 and not disk.name.startswith("zram") and has_device(disk.path)
     ]
 
 
