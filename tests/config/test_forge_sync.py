@@ -140,6 +140,11 @@ def test_git_signs_in_over_ssh_where_the_service_says(
     assert hub.ssh_repository_url("me/mine") == expected
 
 
+def test_a_forgejo_server_has_no_default_address() -> None:
+    kind, _ = _problem(_raw(service={"type": "forgejo"}))
+    assert kind == "missing"
+
+
 def test_only_gitlab_has_groups_inside_groups() -> None:
     nested = {"owners": ["group/subgroup"]}
     kind, message = _problem(_raw(nested))

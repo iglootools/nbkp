@@ -66,8 +66,9 @@ class ForgeEngine(Protocol):
 
     def new_token_url(self, url: str, *, reads_code: bool) -> str:
         """
-        Return the page that creates a token, filled in with no more than needed.
+        Return the page that creates a token.
 
-        That is to list repositories, and with *reads_code*, to clone them too.
+        Where the forge allows it, the form is filled in with no more than needed: to
+        list repositories, and with *reads_code*, to clone them too.
         """
         ...

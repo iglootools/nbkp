@@ -2,6 +2,7 @@
 
 from nbkp.config import ForgeKind
 from nbkp.syncengine.forge.engine import ForgeEngine
+from nbkp.syncengine.forge.forgejo.engine import ForgejoEngine
 from nbkp.syncengine.forge.github.engine import GithubEngine
 from nbkp.syncengine.forge.gitlab.engine import GitlabEngine
 
@@ -13,3 +14,5 @@ def engine_of(kind: ForgeKind) -> ForgeEngine:
             return GithubEngine()
         case "gitlab":
             return GitlabEngine()
+        case "forgejo":
+            return ForgejoEngine()

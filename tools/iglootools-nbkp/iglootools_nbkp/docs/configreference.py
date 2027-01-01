@@ -16,6 +16,7 @@ from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.service import (
     DatabaseService,
+    ForgejoService,
     GithubService,
     GitlabService,
     RcloneService,
@@ -69,7 +70,8 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>: <GithubService | GitlabService | RcloneService | DatabaseService>
+  <slug>:
+    <GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
@@ -378,10 +380,28 @@ The token only has to list the projects, unless a sync has `protocol: https`.
 - **nbkp does not look for a token elsewhere**, such as in the setup of `glab`.
 - **The server must be at the root of its host**: an address with a path is refused."""
 
+_FORGEJO_SERVICE_NOTES = """\
+```yaml
+services:
+  codeberg:
+    type: forgejo
+    url: https://codeberg.org
+    credential-id: codeberg-token
+```
+
+[How to create the token](usage.md#forgejo).
+
+- **It is optional.** Without a `credential-id`, nbkp reads public repositories only,
+  and each sync names its `owners`.
+- **nbkp does not look for a token elsewhere**, such as in the setup of `tea`.
+- **The server must be at the root of its host**: an address with a path is refused.
+- **Gitea is not supported.** Forgejo started as a copy of it, and the two still have
+  much of their API in common, but nbkp is not tested with Gitea."""
+
 _FORGE_SYNC_NOTES = """\
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub or GitLab, and the `type` of its service says which. The sync mirrors every
-repository of an account, so a new one needs no change in the configuration:
+GitHub, GitLab or Forgejo, and the `type` of its service says which. The sync mirrors
+every repository of an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:
@@ -950,6 +970,12 @@ def _services_section() -> str:
             "`services.<slug>` — GitLab",
             GitlabService,
             _GITLAB_SERVICE_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`services.<slug>` — Forgejo",
+            ForgejoService,
+            _FORGEJO_SERVICE_NOTES,
         ),
         "---",
         _table_section(

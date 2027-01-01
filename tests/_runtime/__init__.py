@@ -65,6 +65,7 @@ class Capability(StrEnum):
     REMOTE_FSCRYPT = "a kernel that encrypts folders of ext4, on the storage host"
     THROWAWAY_DISKS = "blank disks to partition, on the storage host"
     REMOTE_S3 = "an S3 server to start on the storage host"
+    FORGEJO = "a Forgejo server, in a container of its own"
     LOCAL_BTRFS = "a btrfs volume where nbkp runs"
     LOCAL_XFS = "an XFS volume where nbkp runs"
     LOCAL_ZFS = "ZFS where nbkp runs"

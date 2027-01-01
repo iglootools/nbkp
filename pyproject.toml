@@ -386,7 +386,7 @@ type = "layers"
 # Keeps each engine readable, and removable, on its own: they share only the modules
 # below them. Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.syncengine.forge"]
-layers = ["mirroring", "engines", "github | gitlab", "rest", "engine"]
+layers = ["mirroring", "engines", "github | gitlab | forgejo", "rest", "engine"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]

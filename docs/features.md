@@ -158,8 +158,8 @@ rsync only.
   - Your own git setup signs in, or a token from the credential provider, which
     only its server gets
 - **Forge syncs**: mirror every repository of a user or an organization on
-  GitHub, or a group on GitLab (`type: forge`), new ones included, without
-  listing them
+  GitHub or Forgejo, or a group on GitLab (`type: forge`), new ones included,
+  without listing them
   - Private repositories too. A token from the credential provider, or the one
     that `gh` uses, lists them and needs no access to the code: git clones with
     your SSH key, or with the token if you prefer
@@ -651,6 +651,7 @@ backup.
 | `git` syncs | `syncengine.git` | Experimental |
 | `forge` syncs, from GitHub | `syncengine.forge.github` | Experimental |
 | `forge` syncs, from GitLab | `syncengine.forge.gitlab` | Experimental |
+| `forge` syncs, from Forgejo | `syncengine.forge.forgejo` | Experimental |
 | `rclone` syncs | `syncengine.rclone` | Experimental |
 | `database` syncs | `syncengine.database` | Experimental |
 | `command` syncs | `syncengine.command` | Experimental |

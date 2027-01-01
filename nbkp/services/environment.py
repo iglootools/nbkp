@@ -16,6 +16,7 @@ from nbkp.config import (
     Config,
     CredentialId,
     DatabaseService,
+    ForgejoService,
     ForgeService,
     GithubService,
     GitlabService,
@@ -89,6 +90,9 @@ def _variables_of(
                 "GITLAB_HOST": urlsplit(service.url).netloc.lower(),
                 "GITLAB_TOKEN": secret,
             }
+        case ForgejoService():
+            # Those of tea, Gitea's tool, which needs both to use them.
+            return {"GITEA_INSTANCE_URL": service.url, "GITEA_TOKEN": secret}
         case DatabaseService(type="postgresql"):
             return {
                 "PGHOST": service.host,

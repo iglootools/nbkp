@@ -15,6 +15,7 @@ and how to run each suite is in
   - [What runs when](#what-runs-when)
   - [Test runtimes](#test-runtimes)
   - [Local volumes](#local-volumes)
+  - [Forges](#forges)
   - [The graph of the demo](#the-graph-of-the-demo)
   - [macOS](#macos)
   - [Parallel test execution](#parallel-test-execution)
@@ -109,6 +110,16 @@ in the integration suite, starts another pytest there with `--beside-volumes`.
 Each of the two leaves out the tests of the other.
 [capabilities.py](../../tests/_runtime/capabilities.py) holds the rule, and what
 each runtime provides.
+
+### Forges
+
+The tests of [forge syncs](../internals.md#forge-syncs) read from a real server
+only where one starts quickly:
+
+| Forge | What the tests read from |
+|---|---|
+| GitHub, GitLab | [forge_server.py](../../tests/forge_server.py), which gives the answers that a test lists. Check a change to these engines by hand too, against github.com or gitlab.com |
+| Forgejo | a real server, in [a container of its own](../../tests/_runtime/shared/forgejo/__init__.py) beside the storage host, on the Docker runtimes |
 
 ### The graph of the demo
 
