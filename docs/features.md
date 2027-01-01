@@ -441,8 +441,8 @@ doesn't:
   - The `keyring` package is an optional dependency
     (`uv tool install 'nbkp[keyring]'`).
 - **Idempotent**: skips already-unlocked and already-mounted volumes
-- **Integrated into `run`, `preflight check`, `preflight troubleshoot`,
-  `snapshots show` and `snapshots prune`**:
+- **Integrated into `run` and every command that needs the drives**, such as
+  `preflight check`, `snapshots show` and `syncs init`:
   - Mount before running, umount in a `finally` block (even on failure).
   - Leave each volume as it was found: only what nbkp mounted is unmounted, and
     only what it unlocked is locked. `umount: always` or `never` changes that

@@ -536,8 +536,9 @@ destination, therefore holds an exclusive, non-blocking `flock(2)` on
 | Command | Holds the lock |
 |---|---|
 | `run` (not `--dry-run`) | from before the first mount to after the last umount, always, since it writes destinations |
-| `snapshots prune` (not `--dry-run`) | the same, always, since it deletes snapshots |
-| `run --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
+| `snapshots create`, `snapshots prune` (not `--dry-run`) | the same, always, since they create or delete snapshots |
+| `syncs init --apply` | the same, always, since it creates sentinels and directories |
+| `run --dry-run`, `snapshots create --dry-run`, `snapshots prune --dry-run`, `snapshots show`, `syncs init` without `--apply`, `preflight check`, `preflight troubleshoot` | from before the first mount to after the last umount, when they mount: `--mount` is on (the default) and a mount-managed volume is in scope |
 | `disks mount`, `disks umount` | while they unlock and mount, or umount and lock; drives `disks mount` mounted stay mounted after it exits, unlocked |
 | `disks compact` (not `--dry-run`) | while it compacts, so that no other command attaches an image meanwhile |
 
@@ -731,9 +732,11 @@ excluded them. All credential-store access therefore happens up front, in one
 burst. See
 [Why prefetch every passphrase](#why-prefetch-every-passphrase).
 
-**Lifecycle** — `run`, `preflight check`, `preflight troubleshoot`,
-`snapshots show` and `snapshots prune` prefetch the passphrases and mount the
-volumes before they start, and umount in a `finally` block, so even on failure.
+**Lifecycle** — `run`, and every command that needs the drives to check or
+change what is on them, prefetch the passphrases and mount the volumes before
+they start, and umount in a `finally` block, so even on failure. They are the
+commands that [The Run Lock](#the-run-lock) lists as holding the lock from
+before the first mount to after the last umount.
 
 - **Mounting is idempotent:** a volume already unlocked is not unlocked again,
   and one already mounted is skipped.

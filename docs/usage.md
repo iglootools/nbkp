@@ -191,15 +191,13 @@ run picks up the work. It prints
 `another nbkp command (a run, a mount, a prune, …) is in progress`
 (`run-in-progress` under `-o json`).
 
-- **Commands that mount or umount drives or delete snapshots** take the same
-  lock: `disks mount` and `umount`, `snapshots show` and `prune`,
-  `preflight check` and `troubleshoot`. They fail the same way while a run is
-  going, and a run fails while one of them is.
+- **Commands that mount or umount drives, or change what is on them,** take the
+  same lock, such as `disks mount`, `snapshots create` and `preflight check`.
+  They fail the same way while a run is going, and a run fails while one of them
+  is. [The Run Lock](./internals.md#the-run-lock) lists them all.
 - **Dry runs and checks that mount no drive** run alongside anything. They mount
   no drive when no mount-managed volume is in scope, or with `--no-mount`.
 - **A generated script** shares the same lock where `flock` is installed.
-
-See [The Run Lock](./internals.md#the-run-lock).
 
 ### What needs root
 
