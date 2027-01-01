@@ -25,7 +25,7 @@ from nbkp.config.protocol.in_place_snapshots import (
     VolumeInPlaceSnapshotsConfig,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
-from nbkp.config.protocol.retention import RetentionConfig, RetentionRule
+from nbkp.config.protocol.retention import PeriodCount, RetentionConfig, RetentionRule
 from nbkp.config.protocol.service import (
     DatabaseService,
     GithubService,
@@ -149,6 +149,7 @@ __all__ = [
     "MountEngineName",
     "NewImageConfig",
     "NewVolumeConfig",
+    "PeriodCount",
     "RcloneService",
     "RcloneSyncConfig",
     "ReferenceKind",

@@ -12,6 +12,7 @@ from nbkp.config import RetentionConfig, RetentionRule
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh.steps import format_rules
 from nbkp.snapshotengine.common import plan_prune
 from tests.nas import nas_config
 
@@ -42,7 +43,7 @@ def _prunable(
     latest: str,
     retention_rules: RetentionConfig,
 ) -> list[str]:
-    rules = " ".join(f"{rule}={count}" for rule, count in retention_rules.rules.items())
+    rules = format_rules(retention_rules)
     call = 'nbkp_prunable_snapshots "$1" "$2"'
     result = subprocess.run(
         ["bash", "-c", f"{_selection()}\n{call}", "-", latest, rules],
@@ -68,9 +69,11 @@ def _random_case(
         for offset in accumulate(gaps)
     ]
     rules = rng.sample(list(RetentionRule), rng.randint(1, len(RetentionRule)))
-    retention_rules = RetentionConfig.model_validate(
-        {r.value: rng.randint(1, 8) for r in rules},
-    )
+    counts: dict[str, int | str] = {rule.value: rng.randint(1, 8) for rule in rules}
+    if rules[0] is not RetentionRule.LAST and rng.random() < 0.3:
+        counts[rules[0].value] = "all"
+    within = f"{rng.randint(1, 60)}{rng.choice('hdw')}" if rng.random() < 0.5 else None
+    retention_rules = RetentionConfig.model_validate({"within": within, **counts})
     # Most often the newest, else one that failed syncs left snapshots after.
     latest = snapshots[-1] if rng.random() < 0.7 else rng.choice(snapshots)
     return snapshots, latest, retention_rules
@@ -104,3 +107,15 @@ def test_script_prunes_nothing_without_a_snapshot() -> None:
 def test_script_counts_every_snapshot_without_a_latest() -> None:
     names = ["2026-01-01T00:00:00.000Z", "2026-01-02T00:00:00.000Z"]
     assert _prunable(names, "", RetentionConfig(last=1)) == names[:1]
+
+
+@pytest.mark.parametrize("within", ["1h", "1d", "1w"])
+def test_script_includes_the_very_start_of_within(within: str) -> None:
+    newest = datetime(2024, 3, 1, 0, 0, 30, 5000, tzinfo=UTC)
+    retention_rules = RetentionConfig(within=within)
+    duration = retention_rules.within_duration
+    assert duration is not None
+    start = newest - duration
+    times = [start - timedelta(milliseconds=1), start, newest]
+    names = [Snapshot.create(time).name for time in times]
+    assert _prunable(names, names[-1], retention_rules) == names[:1]

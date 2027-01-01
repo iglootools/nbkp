@@ -268,8 +268,12 @@ def _snapshot_label(name: str, retention_rules: RetentionConfig | None) -> str:
 
 def format_retention(retention_rules: RetentionConfig) -> str:
     """Return the snapshots *retention_rules* keeps, e.g. ``keep 10 last, 4 weekly``."""
+    within = retention_rules.within
     return "keep " + ", ".join(
-        f"{n} {rule}" for rule, n in retention_rules.rules.items()
+        (
+            *(() if within is None else (f"all within {within}",)),
+            *(f"{n} {rule}" for rule, n in retention_rules.rules.items()),
+        ),
     )
 
 

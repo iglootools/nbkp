@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from nbkp.config import RetentionConfig
+from nbkp.config.output import format_retention
 from nbkp.fsprotocol import Snapshot
 from nbkp.snapshotengine.common import plan_prune
 from nbkp.snapshotengine.retention import select_kept
@@ -123,6 +124,36 @@ class TestSelectKept:
         macos = Snapshot.from_name("2026-01-01T10-30-00.000Z")
         assert select_kept([linux, macos], RetentionConfig(hourly=5)) == {linux}
 
+    def test_all_keeps_one_of_every_period(self) -> None:
+        snapshots = _snapshots(
+            *(
+                f"{year}-{month}-15T10:00"
+                for year in range(2010, 2027)
+                for month in ("01", "02")
+            ),
+        )
+        assert _kept(snapshots, RetentionConfig(yearly="all")) == [
+            f"{year}-01-15T10:00" for year in range(2010, 2027)
+        ]
+
+    @pytest.mark.parametrize("within", ["48h", "2d"])
+    def test_within_counts_from_the_newest_snapshot(self, within: str) -> None:
+        """Years ago as it is, for a drive that was away."""
+        snapshots = _snapshots(
+            "2020-01-01T09:59",
+            "2020-01-01T10:00",
+            "2020-01-01T10:01",
+            "2020-01-03T10:00",
+        )
+        assert _kept(snapshots, RetentionConfig(within=within)) == [
+            "2020-01-01T10:00",
+            "2020-01-01T10:01",
+            "2020-01-03T10:00",
+        ]
+
+    def test_within_of_no_snapshot(self) -> None:
+        assert select_kept([], RetentionConfig(within="1w")) == frozenset()
+
 
 class TestPruningAfterEachRun:
     def test_history_thins_out_with_age(self) -> None:
@@ -152,3 +183,8 @@ class TestPruningAfterEachRun:
         assert set(history) == select_kept(every_day, retention_rules)
         assert len(history) <= 3 + 4 + 6 + 4 + 3
         assert history[0].name.startswith("2024-01-01")
+
+
+def test_every_kind_of_rule_is_displayed() -> None:
+    rules = RetentionConfig(within="2d", last=10, yearly="all")
+    assert format_retention(rules) == "keep all within 2d, 10 last, all yearly"

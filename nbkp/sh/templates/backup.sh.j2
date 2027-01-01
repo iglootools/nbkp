@@ -219,7 +219,7 @@ nbkp_snapshot_after() {
     [ "${1//:/-}" \> "${2//:/-}" ]
 }
 # Filter snapshot names on stdin, oldest first, to those to delete: the ones that no
-# rule of $2 keeps ("last=10 weekly=4"). Never $1, the latest one, nor those after it,
+# rule of $2 keeps ("within=3600 last=10 weekly=all", in seconds). Never $1, the latest one, nor those after it,
 # which failed syncs left. nbkp run makes the same choice, in select_kept.
 nbkp_prunable_snapshots() {
     awk -v latest="$1" -v rules="$2" '
@@ -239,12 +239,22 @@ nbkp_prunable_snapshots() {
             exit 1
         }
         # The number of the week, from Monday, since the first one of the calendar.
-        # It counts years from March, so that February 29 is the last day of one.
-        function week(year, month, day,    days) {
+        function week(year, month, day) {
+            return int((days(year, month, day) + 1) / 7)
+        }
+        # The number of the day since the first one of the calendar. It counts years
+        # from March, so that February 29 is the last day of one.
+        function days(year, month, day,    count) {
             if (month < 3) { year--; month += 12 }
-            days = 365 * year + int(year / 4) - int(year / 100) + int(year / 400)
-            days += int((153 * (month - 3) + 2) / 5) + day
-            return int((days + 1) / 7)
+            count = 365 * year + int(year / 4) - int(year / 100) + int(year / 400)
+            return count + int((153 * (month - 3) + 2) / 5) + day
+        }
+        # When snapshot i was taken, in milliseconds.
+        function instant(i,    time, minutes) {
+            time = times[i]
+            minutes = days(substr(time, 1, 4) + 0, substr(time, 6, 2) + 0, substr(time, 9, 2) + 0) * 1440
+            minutes += substr(time, 12, 2) * 60 + substr(time, 15, 2)
+            return minutes * 60000 + substr(time, 18, 2) * 1000 + substr(time, 21, 3)
         }
         BEGIN { gsub(":", "-", latest) }
         $0 != "" {
@@ -260,7 +270,12 @@ nbkp_prunable_snapshots() {
             rule_count = split(rules, each_rule, " ")
             for (r = 1; r <= rule_count; r++) {
                 split(each_rule[r], rule, "=")
-                left = rule[2] + 0
+                if (rule[1] == "within") {
+                    for (i = count; i >= 1 && instant(count) - instant(i) <= rule[2] * 1000; i--)
+                        kept[i] = 1
+                    continue
+                }
+                left = rule[2] == "all" ? count : rule[2] + 0
                 for (i = count; i >= 1 && left > 0; i--)
                     if (i == 1 || period(rule[1], i) != period(rule[1], i - 1)) {
                         kept[i] = 1

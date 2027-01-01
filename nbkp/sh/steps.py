@@ -135,7 +135,7 @@ def _prune_steps(spec: SyncSpec) -> tuple[Step, ...]:
         case None:
             return ()
         case retention_rules:
-            title = f"Prune old snapshots ({_rules(retention_rules)})"
+            title = f"Prune old snapshots ({format_rules(retention_rules)})"
             return (Step(title, _prune_block(spec, retention_rules)),)
 
 
@@ -538,9 +538,15 @@ def _delete_snapshot_cmds(spec: SyncSpec) -> list[str]:
             return [_rm_snapshot(spec, SNAP)]
 
 
-def _rules(retention_rules: RetentionConfig) -> str:
-    """Return what ``nbkp_prunable_snapshots`` reads, such as ``last=10 weekly=4``."""
-    return " ".join(f"{rule}={count}" for rule, count in retention_rules.rules.items())
+def format_rules(retention_rules: RetentionConfig) -> str:
+    """Return what ``nbkp_prunable_snapshots`` reads, e.g. ``within=3600 last=4``."""
+    duration = retention_rules.within_duration
+    return " ".join(
+        (
+            *(() if duration is None else (f"within={int(duration.total_seconds())}",)),
+            *(f"{rule}={count}" for rule, count in retention_rules.rules.items()),
+        ),
+    )
 
 
 def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
@@ -551,7 +557,7 @@ def _prune_block(spec: SyncSpec, retention_rules: RetentionConfig) -> str:
     ``latest`` that cannot be read, or a listing that fails, stops the pruning (a
     warning) rather than pruning without that protection.
     """
-    rules = _rules(retention_rules)
+    rules = format_rules(retention_rules)
     selection = dedent(f"""\
         NBKP_SNAPS={_list_snapshots(spec)}
         NBKP_LATEST_LINK={_readlink_latest(spec, strict=True)}

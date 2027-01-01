@@ -1348,6 +1348,14 @@ class TestLoadConfig:
                 "greater_than_equal",
             ),
             (
+                {"engine": "btrfs", "retention_rules": {"monthly": "every"}},
+                "literal_error",
+            ),
+            (
+                {"engine": "btrfs", "retention_rules": {"within": "2 months"}},
+                "string_pattern_mismatch",
+            ),
+            (
                 {"engine": "btrfs", "retention_rules": {"decennial": 1}},
                 "extra_forbidden",
             ),

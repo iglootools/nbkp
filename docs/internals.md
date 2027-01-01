@@ -179,12 +179,15 @@ demand.
 - **Each rule of `retention-rules` chooses on its own,** and a snapshot stays
   when one of them chose it. `last` takes the newest snapshots. The others take
   the first one of each hour, day, week, month, quarter or year, for as many of
-  these as the rule says.
+  these as the rule says, or for `all` of them. `within` takes every snapshot of
+  a duration.
 - **The first of a period, not the newest,** as btrbk and Snapper do. The choice
   is then final as soon as the snapshot exists. The newest one of a month would
   change with each run until the month is over, and the history would reach less
   far back: `yearly: 2` would hold little more than the current year each
   January.
+- **`within` counts back from the latest snapshot,** not from now. On a drive
+  that was away for longer, every snapshot would otherwise be too old.
 - **Periods without a snapshot do not count.** Counted from today, the months
   that a drive spent unplugged would push out the history it holds, on the first
   run after it is back.

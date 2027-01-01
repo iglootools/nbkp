@@ -142,7 +142,10 @@ def _type_str(info: FieldInfo) -> str:
         case (None, _):
             return "any"
         case (_, typing.Annotated):
-            return _type_str(_keeping_constraints(info, args[0]))
+            own = [m for a in args[1:] if isinstance(a, FieldInfo) for m in a.metadata]
+            inner = _keeping_constraints(info, args[0])
+            inner.metadata = [*inner.metadata, *own]
+            return _type_str(inner)
         case (_, types.UnionType) if len(non_none) == 1:
             return _type_str(_keeping_constraints(info, non_none[0]))
         case (_, types.UnionType) if all(map(_is_model_class, non_none)):

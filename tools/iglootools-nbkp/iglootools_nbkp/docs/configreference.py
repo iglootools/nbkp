@@ -210,16 +210,20 @@ sync-endpoints:
     snapshots:
       engine: btrfs
       retention-rules:
+        within: 2d
         last: 10
         weekly: 8
         monthly: 12
-        yearly: 5
+        yearly: all
 ```
 
 - **A snapshot is kept when any rule keeps it,** and deleted otherwise
   [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
-- **There are never more than the sum of the rules,** 35 here, and mostly fewer, as
-  one snapshot can count for several rules.
+- **`all` has no end:** `yearly: all` keeps one snapshot of each year forever.
+- **`within` counts from the latest snapshot,** not from now, so a drive that was away
+  for a month keeps the last days that it has.
+- **There are never more than the sum of the rules,** unless `within` or `all` is one
+  of them, and mostly fewer, as one snapshot can count for several rules.
 - **Only periods that have a snapshot count.** `monthly: 12` keeps 12 snapshots even
   when the drive was away for half of the year.
 - **Periods are in UTC,** as the names of the snapshots are."""

@@ -322,9 +322,9 @@ nbkp runs as a normal user, who cannot take most of them safely:
   and
   [why](internals.md#why-some-engines-cannot-write-into-hard-link-snapshots).
 - **Automatic pruning**: `retention-rules` says which snapshots to keep, and
-  each run deletes the others. Keep the last ones, and one for each hour, day,
-  week, month, quarter or year, so that the history reaches years back without
-  growing without end:
+  each run deletes the others. Keep the last ones or those of the last days, and
+  one for each hour, day, week, month, quarter or year, so that the history
+  reaches years back without growing without end:
   [the rules](config-reference.md#sync-endpointsslugsnapshotsretention-rules)
 - **Safety**:
   - The `latest` symlink is only updated after a successful sync.

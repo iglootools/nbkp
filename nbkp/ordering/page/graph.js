@@ -420,7 +420,7 @@ function drawRow(place, i) {
         { class: "badge", transform: `translate(${CARD_WIDTH - 98},13)` },
         svg("path", { d: snapshotIcon(kept), class: "icon" }),
         svg("text", { x: 10, y: 4 }, kept.engine),
-        svg("text", { x: 86, y: 4, "text-anchor": "end" }, kept.retention_rules ? String(mostKept(kept.retention_rules)) : "∞"),
+        svg("text", { x: 86, y: 4, "text-anchor": "end" }, kept.retention_rules ? mostKept(kept.retention_rules) : "∞"),
       ),
     );
   drawn.set(place, row);
@@ -536,15 +536,21 @@ function refresh(hovered = null) {
 
 const describe = (place) => `${place.card.title} · ${place.label}`;
 
-/** The rules that are set, each with how many snapshots it keeps. */
+/** The rules that are set, each with how many snapshots it keeps, or how long. */
 const rules = (retention) => Object.entries(retention).filter(([, n]) => n !== null);
-/** One snapshot can count for several rules, so this is the most there can be. */
-const mostKept = (retention) => rules(retention).reduce((sum, [, n]) => sum + n, 0);
+/**
+ * The most snapshots there can be, as one can count for several rules. No number
+ * limits `within` and `all`.
+ */
+const mostKept = (retention) =>
+  rules(retention).every(([, n]) => typeof n === "number")
+    ? String(rules(retention).reduce((sum, [, n]) => sum + n, 0))
+    : "∞";
 
 function describeSnapshots(kept) {
   const count = kept.retention_rules
     ? rules(kept.retention_rules)
-        .map(([rule, n]) => `${n} ${rule}`)
+        .map(([rule, n]) => (rule === "within" ? `all within ${n}` : `${n} ${rule}`))
         .join(", ")
     : "all";
   const how = kept.inPlace ? "taken in place" : "made by its sync";
