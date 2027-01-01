@@ -71,6 +71,17 @@ For photos that go to a second drive and to MEGA, one folder for each group of
 people, with rclone and snapshots, see
 [docs/tutorial-mega.md](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-mega.md).
 
+For documents in the cloud, encrypted before they leave your computer, in the
+free storage of:
+
+- [Backblaze B2](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-restic-b2.md),
+  with restic
+- [Infomaniak kDrive](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-rclone-crypt-kdrive.md),
+  with rclone `crypt`
+- [MEGA](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-restic-mega.md),
+  with restic through rclone, or
+  [with rclone `crypt`](https://github.com/iglootools/nbkp/blob/main/docs/tutorial-rclone-crypt-mega.md)
+
 ## Main Use Cases
 
 nbkp is made for backups between places that are not always there:

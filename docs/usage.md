@@ -4,8 +4,11 @@ For users setting up and running backups who want worked examples by task:
 installing, a first config, scheduled runs and the common commands. Look up
 every command in the [CLI Reference](cli-reference.md) and every config field in
 the [Configuration Reference](config-reference.md); learn the whole setup end to
-end in the tutorials, for a [backup hub](tutorial.md) or for
-[photos on MEGA](tutorial-mega.md).
+end in the tutorials, for a [backup hub](tutorial.md), for
+[photos on MEGA](tutorial-mega.md), or for documents in the cloud, encrypted:
+[on Backblaze B2](tutorial-restic-b2.md),
+[on kDrive](tutorial-rclone-crypt-kdrive.md) or
+[on MEGA](tutorial-restic-mega.md).
 
 Some features are still experimental: before choosing one, look up its level in
 [Production Readiness](features.md#production-readiness).
@@ -29,6 +32,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Example 4: A Raspberry Pi Backup Hub](#example-4-a-raspberry-pi-backup-hub)
   - [Example 5: A backup graph with GitHub, a database and the cloud](#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
   - [Example 6: Photos on a second drive and on MEGA](#example-6-photos-on-a-second-drive-and-on-mega)
+  - [Example 7: Encrypted documents in the cloud](#example-7-encrypted-documents-in-the-cloud)
 - [See the backup graph](#see-the-backup-graph)
 - [Take in-place snapshots](#take-in-place-snapshots)
   - [Set them up](#set-them-up)
@@ -47,6 +51,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [SSH keys](#ssh-keys)
   - [Git over HTTPS](#git-over-https)
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
+  - [Encrypted copies, with rclone crypt](#encrypted-copies-with-rclone-crypt)
   - [Encrypted backups, with restic](#encrypted-backups-with-restic)
   - [Databases](#databases)
   - [Commands of your own](#commands-of-your-own)
@@ -550,6 +555,19 @@ snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
 by step. See
 [config-examples/photos-to-mega/](config-examples/photos-to-mega/).
 
+### Example 7: Encrypted documents in the cloud
+
+The documents of a laptop, in the free storage of a provider that cannot read
+them. Each has a tutorial that goes from generating the password to getting the
+documents back, and starts with the limits of that provider:
+
+| To | With | Keeps | Tutorial | Config |
+|---|---|---|---|---|
+| Backblaze B2 | restic | older versions | [B2](tutorial-restic-b2.md) | [documents-to-b2/](config-examples/documents-to-b2/) |
+| Infomaniak kDrive | rclone `crypt` | one version | [kDrive](tutorial-rclone-crypt-kdrive.md) | [documents-to-kdrive/](config-examples/documents-to-kdrive/) |
+| MEGA | restic, through rclone | older versions | [MEGA with restic](tutorial-restic-mega.md) | [documents-to-mega-restic/](config-examples/documents-to-mega-restic/) |
+| MEGA | rclone `crypt` and `hasher` | one version | [MEGA with crypt](tutorial-rclone-crypt-mega.md) | [documents-to-mega/](config-examples/documents-to-mega/) |
+
 ## See the backup graph
 
 `nbkp ordering graph` prints where everything goes, as a tree. For a picture,
@@ -809,6 +827,7 @@ Keyring. They are never in the config file, which only names them:
 | [GitHub](#github), [GitLab](#gitlab), [Forgejo](#forgejo) | A token that lists your repositories | `credential-id` of the service |
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
+| [An encrypted copy](#encrypted-copies-with-rclone-crypt) | The same: that config has the password and the salt | `credential-id` of the service |
 | [A restic repository](#encrypted-backups-with-restic) | The password that encrypts it | `credential-id` of the service |
 | The storage of that repository | Its keys, such as those of a bucket | `credentials` of the service |
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
@@ -1035,10 +1054,67 @@ The folder that the remote stands for must exist, such as the one that an alias
 or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 ([why](config-reference.md#servicesslug--rclone)).
 
+### Encrypted copies, with rclone crypt
+
+rclone's [`crypt`](https://rclone.org/crypt/) encrypts what it copies to any
+other remote, names included. The tutorials for
+[kDrive](tutorial-rclone-crypt-kdrive.md) and
+[MEGA](tutorial-rclone-crypt-mega.md) set one up step by step. In short, with a
+remote `my-drive` that works:
+
+1. Generate a password and a salt, and
+   **keep a copy of both outside of this machine**. The files can only be read
+   with the two they were encrypted with.
+
+2. Create the folder: `rclone mkdir my-drive:documents`.
+
+3. In `rclone config`, add a remote of type `crypt` with `my-drive:documents` as
+   its `remote`, the password as `password`, and the salt as `password2`. They
+   are now in rclone's configuration, so
+   [encrypt it](#cloud-storage-with-rclone).
+
+4. Give the name of the `crypt` remote to the service, with an empty `path` in
+   the sync:
+
+   ```yaml
+   services:
+     documents-cloud:
+       type: rclone
+       remote: documents-encrypted # the crypt remote, and not my-drive
+       credential-id: rclone-config # the password of rclone's configuration
+   syncs:
+     documents-to-cloud:
+       type: rclone
+       source: documents
+       service: documents-cloud
+       path: ""
+   ```
+
+**Which one to choose:**
+
+| | rclone `crypt` | [restic](#encrypted-backups-with-restic) |
+|---|---|---|
+| Older versions | none, unless the provider keeps some | as many as `retention-rules` says |
+| What you back up with care | the password and the salt | the password: restic stores its own salt |
+| A file that was renamed | uploaded again | not uploaded again |
+| What the provider sees | how many files and folders, their sizes and dates | how much is stored, and when |
+| To read it | rclone | restic |
+
+⚠️ **Over a storage that keeps no dates, `crypt` alone is only good for adding
+new files.** MEGA through rclone is one. Encrypted files have no checksum to
+compare either, so a file that is edited and keeps its size is not uploaded
+again. Put a [`hasher`](https://rclone.org/hasher/) remote with `auto_size` on
+top, and add `--checksum` to the `options` of the sync, as the
+[MEGA tutorial](tutorial-rclone-crypt-mega.md) does. rclone calls `hasher`
+experimental. restic has neither the problem nor the need:
+[it also goes to MEGA](tutorial-restic-mega.md).
+
 ### Encrypted backups, with restic
 
-A restic repository is encrypted with a password that only you have. For one in
-a bucket of Backblaze B2, or of any storage with an S3 API:
+A restic repository is encrypted with a password that only you have. The
+tutorials for [Backblaze B2](tutorial-restic-b2.md) and
+[MEGA](tutorial-restic-mega.md) set one up step by step. In short, for one in a
+bucket of Backblaze B2, or of any storage with an S3 API:
 
 1. Create a private bucket, and a key that can read and write in it and in no
    other. The name of a bucket is not encrypted.
@@ -1086,9 +1162,9 @@ days, or they are kept, and paid for, forever. Those days are also how long you
 can undo what a stolen key deleted.
 
 **For a storage that restic does not know**, such as Infomaniak kDrive, set up a
-remote of rclone, and use `repository: rclone:my-drive:docs`. rclone's own
+remote of rclone, and use `repository: rclone:my-drive:docs`. rclone's usual
 configuration then has the account, and its password goes in `credentials`, as
-`RCLONE_CONFIG_PASS`.
+`RCLONE_CONFIG_PASS`. The [MEGA tutorial](tutorial-restic-mega.md) does this.
 
 ### Databases
 

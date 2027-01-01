@@ -4,6 +4,10 @@ For someone with photos on a drive who wants copies on a second drive and on
 MEGA. You learn how nbkp ties snapshots, rclone and MEGA together, from an empty
 config to a run that copes with whatever is missing that day.
 
+MEGA's website can show and share these photos. For documents that even someone
+in your MEGA account should not read, follow
+[the tutorial that encrypts them](tutorial-restic-mega.md).
+
 It has two scenarios. Do the first one, and go on to the second only if you need
 it:
 

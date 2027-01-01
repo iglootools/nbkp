@@ -1,0 +1,20 @@
+services:
+  mega-documents:
+    type: rclone
+    remote: documents-checked # the hasher remote, over the crypt one, over the account
+    config-file: ~/.config/nbkp/rclone.conf
+    credential-id: rclone-config # the password of that file
+
+sync-endpoints:
+  documents:
+    volume: laptop
+    subdir: Documents
+
+syncs:
+  documents-to-mega:
+    type: rclone
+    source: documents
+    service: mega-documents
+    path: "" # the whole remote, which is one folder of the account
+    options:
+      - --checksum # MEGA gives rclone no dates: an edit may not show without this
