@@ -22,7 +22,10 @@ from nbkp.config import (
     SyncSlug,
     VolumeSlug,
 )
-from nbkp.fsprotocol import NEAREST_DIR_SEARCHABLE_SCRIPT
+from nbkp.fsprotocol import (
+    NEAREST_DIR_SEARCHABLE_SCRIPT,
+    SNAPSHOT_NAMES_REFUSED_SCRIPT,
+)
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.checks import (
     check_all_syncs,
@@ -34,6 +37,7 @@ from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
     check_btrfs_subvolume,
     is_btrfs_filesystem,
+    may_refuse_colons,
     probe_filesystem_type,
     probe_reflink_support,
     supports_hard_links,
@@ -611,6 +615,12 @@ class TestFilesystemTypeInterpretation:
         assert is_btrfs_filesystem(None) is None
         # Unknown too: a failed probe must not let a hard-link sync onto FAT run.
         assert supports_hard_links(None) is None
+
+    def test_snapshot_names_have_no_colons_to_refuse_on_a_mac(self) -> None:
+        local = LocalVolume(slug="usb", path="/mnt/usb")
+        assert may_refuse_colons(local, "ntfs", platform="linux")
+        assert not may_refuse_colons(local, "ntfs", platform="darwin")
+        assert not may_refuse_colons(local, None, platform="linux")
 
     @pytest.mark.parametrize("fs_type", ["vfat", "msdos", "exfat"])
     def test_no_hard_links(self, fs_type: str) -> None:
@@ -2191,6 +2201,57 @@ class TestCheckHardLinkDest:
             DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT
             in destination_status(status).errors
         )
+
+    @pytest.mark.parametrize(
+        ("fs_type", "exit_status", "errors"),
+        [
+            ("fuseblk", 4, [DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES]),
+            ("fuseblk", 0, []),
+            # Could not be tried, such as when the connection was lost.
+            ("fuseblk", 255, []),
+            # Nothing is created on a filesystem that is known to take the names.
+            ("ext2/ext3", 4, []),
+        ],
+    )
+    def test_names_of_snapshots_refused(
+        self,
+        fs_type: str,
+        exit_status: int,
+        errors: list[DestinationEndpointErrorKind],
+        tmp_path: Path,
+    ) -> None:
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        self._setup_active_sentinels(src, dst)
+        config, sync = self._make_hl_config(src, dst)
+        probe = ("sh", "-c", SNAPSHOT_NAMES_REFUSED_SCRIPT)
+        run = FakeCommandRunner().on(*probe, returns=completed(exit_status))
+        (dst / "backup" / "snapshots").mkdir()
+        (dst / "backup" / "latest").symlink_to("/dev/null")
+
+        status = _check(sync, config, run=run, fs_type=fs_type)
+
+        assert destination_status(status).errors == errors
+
+    def test_names_of_snapshots_not_tried_without_a_sentinel(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        src, dst = tmp_path / "src", tmp_path / "dst"
+        src.mkdir()
+        dst.mkdir()
+        self._setup_active_sentinels(src, dst)
+        config, sync = self._make_hl_config(src, dst)
+        (dst / "backup" / ".nbkp-dst").unlink()
+        run = FakeCommandRunner()
+
+        status = _check(sync, config, run=run, fs_type="fuseblk")
+
+        errors = destination_status(status).errors
+        assert DestinationEndpointErrorKind.SENTINEL_NOT_FOUND in errors
+        probe = ("sh", "-c", SNAPSHOT_NAMES_REFUSED_SCRIPT)
+        assert run.commands_starting_with(*probe) == []
 
     def test_filesystem_type_unknown(self, tmp_path: Path) -> None:
         src = tmp_path / "src"

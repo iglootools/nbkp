@@ -32,6 +32,7 @@ from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
+    REMOTE_NTFS_PATH,
     REMOTE_XFS_NO_REFLINK_PATH,
     REMOTE_XFS_PATH,
 )
@@ -102,6 +103,7 @@ def _storage_container_spec(authorized_key: str, luks_mapper: str) -> _Container
             "NBKP_BTRFS_ENCRYPTED_PATH": REMOTE_BTRFS_ENCRYPTED_PATH,
             "NBKP_XFS_PATH": REMOTE_XFS_PATH,
             "NBKP_XFS_NO_REFLINK_PATH": REMOTE_XFS_NO_REFLINK_PATH,
+            "NBKP_NTFS_PATH": REMOTE_NTFS_PATH,
             "NBKP_LUKS_PASSPHRASE": LUKS_PASSPHRASE,
             "NBKP_LUKS_MAPPER_NAME": luks_mapper,
         },

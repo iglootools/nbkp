@@ -157,13 +157,22 @@ What is in the way is the rest:
 - **A pulled drive may need root to repair it.** The new driver does not replay
   the journal of NTFS: it checks it, then empties it. ext4, in the same test,
   always mounted again by itself.
-- **udisks refuses the names of the snapshots.** It mounts NTFS with
+- **The names of the snapshots are refused.** udisks mounts NTFS with
   `windows_names`, which forbids the colons of `2026-03-06T14:30:00.000Z`, with
-  all three drivers. An entry in `/etc/fstab` does not have that option.
+  all three drivers. An entry in `/etc/fstab` does not have that option, but
+  `ntfs3` refuses colons without it too, on Linux 7.3 and not on 7.0.
 - **CI cannot test the new driver.** Its runners and the test VMs have Linux
   7.0.
 - **The new driver is not the one that gets used.** udisks prefers `ntfs3`, and
   `mount -t ntfs` starts `ntfs-3g` where that is installed.
+
+Until then, preflight refuses hard-link snapshots where their names cannot be
+created (`VOL_REFUSES_SNAPSHOT_NAMES`), as the sync would otherwise fail
+halfway. It finds out by creating an empty directory in the destination, and
+removing it: each driver answers a lookup of such a name as of any other, and
+`ntfs-3g` does not show its options. This is the only check that writes to a
+destination, so it runs only on the filesystems that may refuse, and where the
+sentinel is there.
 
 What we wait for, before trying again:
 
@@ -1917,6 +1926,8 @@ decisions:
 - `is_btrfs_filesystem` and `hardlink_supported` require `has_stat` — need
   `stat -f -c %T`
 - `ZfsDiagnostics` requires `has_zfs` and an existing `staging/`
+- `snapshot_names_refused` requires a filesystem that may refuse them, the
+  sentinel, and a writable destination
 - `reflink_supported` requires a known filesystem type, and asks `xfs_info` only
   on XFS
 - `btrfs_user_subvol_rm` requires `has_findmnt AND is_btrfs`
@@ -2828,10 +2839,11 @@ store:
 | `sh -c 'command -v "$1"' sh <command>` | Command availability on a remote host (rsync, btrfs, stat, findmnt, udisksctl, lsblk, udevadm, systemd-stdio-bridge, and the programs of command and git syncs): the shell builtin, since minimal hosts ship no `which`. A local host is looked up in-process |
 | `git --version`, `rclone --version`, `restic version` | Version check on the hosts of git, forge, rclone and restic syncs (git >= 2.9, rclone >= 1.46, restic >= 0.17.1) |
 | `rsync --version` | Rsync version check (>= 3.1, reject macOS openrsync) |
-| `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT under hard links, xfs under reflinks) |
+| `stat -f -c %T <path>` | Detect the filesystem type (btrfs, FAT/exFAT and NTFS under hard links, xfs under reflinks) |
 | `sh -c <script> sh <path>` | Ask `xfs_info` whether an XFS filesystem was formatted without reflinks (`XFS_REFLINK_DISABLED_SCRIPT`) |
 | `zfs list -H -o name,snapdir <staging>` | Find the dataset at `staging/`, and whether its `.zfs` directory is hidden |
 | `sh -c <script> sh <staging>` | Ask `zfs allow` whether the user lacks a permission on it (`ZFS_PERMISSIONS_MISSING_SCRIPT`) |
+| `sh -c <script> sh <destination>` | Create and remove a directory with a colon in its name, on NTFS under hard links (`SNAPSHOT_NAMES_REFUSED_SCRIPT`) |
 | `df -P <path>`, `mount` | Detect the filesystem type of a local volume on macOS |
 | `stat -c %i <path>` | Check btrfs subvolume (inode == 256) |
 | `test -O <path>` | Check that a btrfs source belongs to the user, for snapshots of it |

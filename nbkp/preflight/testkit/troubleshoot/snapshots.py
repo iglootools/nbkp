@@ -193,6 +193,46 @@ HARDLINK_ISSUES = Scenario(
 )
 
 
+def _snapshot_names_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES (Layer 3)
+    ntfs = volume_status(
+        config,
+        VolumeSlug("usb-ntfs"),
+        LOCALHOST_SSH_STATUS,
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        syncs=(
+            broken_destination(
+                config,
+                shared,
+                SyncSlug("snapshot-names-refused"),
+                ntfs,
+                DestinationEndpointDiagnostics(
+                    endpoint_slug=SyncEndpointSlug("dst-usb-ntfs"),
+                    sentinel_exists=True,
+                    endpoint_writable=True,
+                    snapshot_dirs=SnapshotDirsDiagnostics(exists=True, writable=True),
+                    latest=_LATEST_DEVNULL,
+                    snapshot_names_refused=True,
+                ),
+                errors=[DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES],
+            ),
+        ),
+    )
+
+
+SNAPSHOT_NAMES_REFUSED = Scenario(
+    statuses=_snapshot_names_statuses,
+    volumes=(LocalVolume(slug="usb-ntfs", path="/mnt/usb-ntfs"),),
+    sync_endpoints=(_hard_link_endpoint("dst-usb-ntfs", "usb-ntfs"),),
+    syncs=(sync_from_laptop("snapshot-names-refused", "dst-usb-ntfs"),),
+)
+
+
 def _reflink_issues_statuses(
     config: Config,
     shared: SharedStatuses,

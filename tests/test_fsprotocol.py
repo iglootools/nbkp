@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 import pytest
 
 from nbkp.fsprotocol import (
+    SNAPSHOT_NAMES_REFUSED_SCRIPT,
     InvalidSnapshotNameError,
     Snapshot,
     format_snapshot_name,
@@ -58,6 +59,12 @@ class TestFormatSnapshotName:
         """Its name would lack the Z, so parse_snapshot_name would not see it."""
         with pytest.raises(ValueError, match="UTC-aware"):
             format_snapshot_name(now)
+
+
+def test_the_probe_of_names_has_its_colons_where_a_snapshot_has() -> None:
+    # ntfs3 takes a name that ends with a colon, and refuses that of a snapshot.
+    name = format_snapshot_name(datetime(2026, 3, 6, 14, 30, tzinfo=UTC))
+    assert f'-{name.removeprefix("2026-03-06")}"' in SNAPSHOT_NAMES_REFUSED_SCRIPT
 
 
 class TestSnapshotCreate:

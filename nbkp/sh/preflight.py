@@ -27,11 +27,14 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.fsprotocol import (
+    COLON_REFUSING_FILESYSTEMS,
     DESTINATION_SENTINEL,
     LATEST_LINK,
     NEAREST_DIR_SEARCHABLE_SCRIPT,
     NO_HARDLINK_FILESYSTEMS,
     REFLINK_FILESYSTEMS,
+    SNAPSHOT_NAMES_REFUSED_EXIT,
+    SNAPSHOT_NAMES_REFUSED_SCRIPT,
     SNAPSHOTS_DIR,
     SOURCE_SENTINEL,
     STAGING_DIR,
@@ -55,6 +58,7 @@ from nbkp.sh.quoting import quote, shell_var
 from nbkp.sh.spec import SyncSpec
 from nbkp.snapshotengine.common import (
     build_other_filesystems_args,
+    is_macos_local,
     zfs_snapshots_target,
 )
 from nbkp.snapshotengine.engines import engine_of
@@ -465,13 +469,34 @@ def _filesystem_type_checks(spec: SyncSpec) -> list[str]:
 
 
 def _hardlink_support_checks(spec: SyncSpec) -> list[str]:
-    """Reject FAT/exFAT, and a filesystem whose type cannot be read (as in run)."""
+    """Reject what cannot hold hard-link snapshots, or their names (as in run)."""
     rejected = "|".join(NO_HARDLINK_FILESYSTEMS)
     return [
         *_filesystem_type_checks(spec),
         guard(
             f"! nbkp_matches \"$NBKP_DST_FS_TYPE\" '{rejected}'",
             f"destination volume {spec.dst_vol_path} does not support hard links",
+            BROKEN,
+        ),
+        *_snapshot_names_checks(spec),
+    ]
+
+
+def _snapshot_names_checks(spec: SyncSpec) -> list[str]:
+    """Reject a filesystem that refuses colons, which the names have but on macOS."""
+    if is_macos_local(spec.dst_vol, spec.platform):
+        return []
+    unsure = "|".join(COLON_REFUSING_FILESYSTEMS)
+    probe = vol_cmd(
+        spec.dst_vol,
+        ["sh", "-c", SNAPSHOT_NAMES_REFUSED_SCRIPT, "sh", spec.dst_path],
+        spec.resolved_endpoints,
+    )
+    return [
+        guard(
+            f"! nbkp_matches \"$NBKP_DST_FS_TYPE\" '{unsure}'"
+            f" || {{ {probe}; [ $? -ne {SNAPSHOT_NAMES_REFUSED_EXIT} ]; }}",
+            f"destination {spec.dst_path} refuses the colons in the names of snapshots",
             BROKEN,
         ),
     ]

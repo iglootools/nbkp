@@ -111,6 +111,9 @@ class VolumeCapabilities(BaseModel):
     reflink_supported: bool | None
     """Whether files can be cloned. ``None`` when the filesystem type is unknown."""
     btrfs_user_subvol_rm: bool
+    may_refuse_colons: bool = False
+    """Whether the filesystem is one that may refuse the names of snapshots, which each
+    destination of hard-link snapshots then tries."""
     filesystem_type: str | None = None
     """What the host calls it, such as ``apfs``. ``None`` when that is unknown."""
     mount: MountCapabilities | None = None

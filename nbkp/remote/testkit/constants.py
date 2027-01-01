@@ -17,6 +17,8 @@ REMOTE_BTRFS_ENCRYPTED_PATH = "/srv/btrfs-encrypted-backups"
 REMOTE_XFS_PATH = "/srv/xfs-backups"
 # Formatted without reflinks, as XFS was by default before xfsprogs 5.1.
 REMOTE_XFS_NO_REFLINK_PATH = "/srv/xfs-no-reflink"
+# NTFS mounted as udisks does, which refuses the names of snapshots.
+REMOTE_NTFS_PATH = "/srv/ntfs-backups"
 # Plain (unencrypted) ext4 volume for the udisks unencrypted-mount test.
 REMOTE_UNENCRYPTED_PATH = "/srv/unencrypted-backups"
 # Plain btrfs volume on two devices, for the udisks multi-device test.

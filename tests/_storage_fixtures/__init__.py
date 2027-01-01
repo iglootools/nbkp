@@ -31,6 +31,7 @@ from nbkp.remote.testkit.constants import (
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
     REMOTE_MULTI_DEVICE_PATH,
+    REMOTE_NTFS_PATH,
     REMOTE_UNENCRYPTED_PATH,
     REMOTE_XFS_NO_REFLINK_PATH,
     REMOTE_XFS_PATH,
@@ -309,6 +310,16 @@ def remote_xfs_no_reflink_volume() -> RemoteVolume:
 
 
 @pytest.fixture(scope="session")
+def remote_ntfs_volume() -> RemoteVolume:
+    """RemoteVolume pointing at an NTFS filesystem that refuses colons in names."""
+    return RemoteVolume(
+        slug="test-ntfs",
+        ssh_endpoint="test-server",
+        path=REMOTE_NTFS_PATH,
+    )
+
+
+@pytest.fixture(scope="session")
 def remote_hardlink_volume() -> RemoteVolume:
     """RemoteVolume pointing at /srv/backups."""
     return RemoteVolume(
@@ -475,8 +486,8 @@ delete_btrfs_tree() {{
 rm -rf {REMOTE_BACKUP_PATH}/*
 find {REMOTE_BACKUP_PATH} -name '.nbkp-*' -delete 2>/dev/null || true
 
-for xfs in {REMOTE_XFS_PATH} {REMOTE_XFS_NO_REFLINK_PATH}; do
-    find "$xfs" -mindepth 1 -delete 2>/dev/null || true
+for plain in {REMOTE_XFS_PATH} {REMOTE_XFS_NO_REFLINK_PATH} {REMOTE_NTFS_PATH}; do
+    find "$plain" -mindepth 1 -delete 2>/dev/null || true
 done
 
 clean_btrfs_base {REMOTE_BTRFS_PATH}

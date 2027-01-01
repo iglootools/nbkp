@@ -27,6 +27,7 @@ RUN apt-get update && \
     rsync \
     btrfs-progs \
     xfsprogs \
+    ntfs-3g \
     cryptsetup \
     curl \
     sudo \

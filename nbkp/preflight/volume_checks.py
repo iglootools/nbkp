@@ -36,6 +36,7 @@ from nbkp.fsprotocol import VOLUME_SENTINEL
 from nbkp.preflight.snapshot_checks import (
     check_btrfs_mount_option,
     is_btrfs_filesystem,
+    may_refuse_colons,
     probe_filesystem_type,
     probe_reflink_support,
     supports_hard_links,
@@ -444,6 +445,7 @@ def check_volume_capabilities(
         hardlink_supported=hardlink_supported,
         reflink_supported=probe_reflink_support(volume, fs_type, resolved, run=run),
         btrfs_user_subvol_rm=btrfs_user_subvol_rm,
+        may_refuse_colons=may_refuse_colons(volume, fs_type, platform=platform),
         filesystem_type=fs_type,
         mount=mount_caps,
     )

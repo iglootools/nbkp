@@ -1218,6 +1218,17 @@ class TestHardLink:
         script = generate_script(config, options, now=_NOW, resolved_endpoints={})
         assert 'NBKP_DST_FS_TYPE="$(nbkp_macos_fs_type /mnt/dst)"' in script
         assert "stat -f -c %T" not in script
+        # The names have no colons there.
+        assert "refuses the colons" not in script
+
+    def test_rejects_an_ntfs_that_refuses_the_names_of_snapshots(self) -> None:
+        config = self._hl_config()
+        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        assert (
+            '! nbkp_matches "$NBKP_DST_FS_TYPE"'
+            " 'ntfs|ntfs3|UNKNOWN (0x7366746e)|fuse|fuseblk'" in script
+        )
+        assert "destination /mnt/dst refuses the colons" in script
 
     @pytest.mark.parametrize("remote", [False, True])
     def test_asks_the_destination_whether_it_keeps_permissions(

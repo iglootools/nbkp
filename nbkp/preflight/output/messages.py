@@ -240,6 +240,9 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     DestinationEndpointErrorKind.VOL_NO_HARDLINK_SUPPORT: (
         "volume filesystem does not support hard links"
     ),
+    DestinationEndpointErrorKind.VOL_REFUSES_SNAPSHOT_NAMES: (
+        "volume refuses the colons in the names of snapshots"
+    ),
     DestinationEndpointErrorKind.VOL_NO_REFLINK_SUPPORT: (
         "volume filesystem does not support reflinks"
     ),
