@@ -87,8 +87,8 @@ nbkp is made for backups between places that are not always there:
 
 What you own elsewhere joins the same backups:
 
-- **GitHub and git** — mirror every repository of an account, new ones included,
-  or the repositories you list
+- **GitHub, GitLab and git** — mirror every repository of an account, new ones
+  included, or the repositories you list
 - **Databases** — dump PostgreSQL, MySQL, MariaDB and SQLite
 - **Cloud storage** — copy a backup to any provider rclone supports, or back up
   what is stored there
@@ -194,8 +194,8 @@ If you need server-to-server replication:
   unless the provider keeps versions itself.
 - Generated scripts (`nbkp sh`) handle rsync syncs only, and the snapshots of
   their sources.
-- GitHub backups hold the repositories, not issues, pull request discussions,
-  wikis or LFS files.
+- GitHub and GitLab backups hold the repositories, not issues, pull request
+  discussions, wikis or LFS files.
 - No bidirectional sync -- one-way copies, on purpose. It could be interesting
   to explore [unison](https://www.cis.upenn.edu/~bcpierce/unison/) integration
   for bidirectional syncs, but I don't have a use case for it for now.

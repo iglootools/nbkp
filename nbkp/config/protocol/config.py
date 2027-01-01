@@ -39,6 +39,7 @@ from nbkp.config.protocol.in_place_snapshots import (
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.service import (
     BaseService,
+    ForgeService,
     RcloneService,
     SecretFallback,
     Service,
@@ -692,6 +693,7 @@ class Config(ConfigModel):
                 self._service_reference_errors,
                 self._service_type_errors,
                 self._forge_owner_errors,
+                self._forge_nested_owner_errors,
                 self._self_sync_errors,
                 self._shared_destination_errors,
                 self._shared_rclone_path_errors,
@@ -871,6 +873,20 @@ class Config(ConfigModel):
             if isinstance(sync, ForgeSyncConfig)
             and not sync.owners
             and self.services[sync.service].credential_id is None
+        )
+
+    def _forge_nested_owner_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.FORGE_NESTED_OWNER,
+                owner=owner,
+                service=sync.service,
+            )
+            for sync in self.syncs.values()
+            if isinstance(sync, ForgeSyncConfig)
+            and not self.service_of(sync, ForgeService).has_nested_owners
+            for owner in sync.owners
+            if "/" in owner
         )
 
     def _self_sync_errors(self) -> Iterator[ValueError]:

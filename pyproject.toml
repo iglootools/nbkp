@@ -43,9 +43,10 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 docker = ["docker>=7.2.0,<8.0"]
-# requests is what PyGithub reports a failed connection with. It is imported directly, so
-# its major is bounded here.
-forge = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0"]
+# requests reads from the forges other than GitHub, and is what PyGithub reports a failed
+# connection with. urllib3 makes it try again, and has a limit to how long only from 2.6.3.
+# Both are imported directly, so their major is bounded here.
+forge = ["pygithub>=2.11.0,<3.0", "requests>=2.34,<3.0", "urllib3>=2.6.3,<3.0"]
 keyring = ["keyring>=25.0,<26.0"]
 
 [project.scripts]
@@ -385,7 +386,7 @@ type = "layers"
 # Keeps each engine readable, and removable, on its own: they share only the modules
 # below them. Exhaustive, so a new engine must take its place here, beside the others.
 containers = ["nbkp.syncengine.forge"]
-layers = ["mirroring", "engines", "github", "engine"]
+layers = ["mirroring", "engines", "github | gitlab", "rest", "engine"]
 exhaustive = true
 
 [[tool.importlinter.contracts]]
@@ -440,14 +441,16 @@ layers = [
 exhaustive = true
 
 [[tool.importlinter.contracts]]
-name = "Only the GitHub engine imports PyGithub, an optional extra"
+name = "Only the forge engines import their HTTP clients, an optional extra"
 type = "forbidden"
 source_modules = ["nbkp.*"]
-forbidden_modules = ["github", "requests"]
+forbidden_modules = ["github", "requests", "urllib3"]
 allow_indirect_imports = true
 ignore_imports = [
   "nbkp.syncengine.forge.github.api -> github", # the module that wraps it
   "nbkp.syncengine.forge.github.api -> requests", # the errors PyGithub lets through
+  "nbkp.syncengine.forge.rest -> requests", # what the other engines read with
+  "nbkp.syncengine.forge.rest -> urllib3", # how often requests tries again
 ]
 
 [[tool.importlinter.contracts]]

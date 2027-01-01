@@ -9,6 +9,9 @@ from nbkp.config.protocol.service import ForgeKind
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
+_NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
+_OWNER = rf"^{_NAME}(/{_NAME})*$"
+
 
 class ForgeSyncConfig(ServiceSyncConfig):
     """A sync that mirrors the repositories of a forge's accounts, new ones included."""
@@ -28,11 +31,11 @@ class ForgeSyncConfig(ServiceSyncConfig):
         min_length=1,
         description="Slug of the `services` entry to read from",
     )
-    owners: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]*$")]] = Field(
+    owners: list[Annotated[str, Field(pattern=_OWNER)]] = Field(
         default_factory=list,
         description=(
-            "Users and organizations whose repositories are mirrored. Without any,"
-            " those of the account the token belongs to"
+            "Users, organizations and groups whose repositories are mirrored. Without"
+            " any, those of the account the token belongs to"
         ),
     )
     exclude: list[Annotated[str, Field(min_length=1)]] = Field(

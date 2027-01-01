@@ -16,7 +16,9 @@ from nbkp.config import (
     Config,
     CredentialId,
     DatabaseService,
+    ForgeService,
     GithubService,
+    GitlabService,
     RcloneService,
     RemoteVolume,
     Service,
@@ -80,6 +82,12 @@ def _variables_of(
                 "GH_HOST": (urlsplit(service.url).hostname or "").lower(),
                 # Without one, gh has its own way to sign in, which nbkp uses too.
                 token_variable: secret,
+            }
+        case GitlabService():
+            return {
+                # With the port, if any: glab takes it there, unlike gh.
+                "GITLAB_HOST": urlsplit(service.url).netloc.lower(),
+                "GITLAB_TOKEN": secret,
             }
         case DatabaseService(type="postgresql"):
             return {
@@ -167,7 +175,7 @@ def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
     machine too, or none at all, they are taken to be right here.
     """
     match config.services[slug]:
-        case GithubService() | RcloneService(send_config_file=True):
+        case ForgeService() | RcloneService(send_config_file=True):
             return None
     hosts = [
         volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None

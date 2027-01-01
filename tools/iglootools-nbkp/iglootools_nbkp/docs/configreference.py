@@ -14,7 +14,12 @@ from iglootools_nbkp.docs.modeltable import generate_table
 from iglootools_nbkp.docs.validationrules import generate_rules
 from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
 from nbkp.config.protocol.retention import RetentionConfig
-from nbkp.config.protocol.service import DatabaseService, GithubService, RcloneService
+from nbkp.config.protocol.service import (
+    DatabaseService,
+    GithubService,
+    GitlabService,
+    RcloneService,
+)
 from nbkp.config.protocol.ssh_endpoint import SshConnectionOptions, SshEndpoint
 from nbkp.config.protocol.sync import (
     CommandSyncConfig,
@@ -64,7 +69,7 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>: <GithubService | RcloneService | DatabaseService>
+  <slug>: <GithubService | GitlabService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
@@ -357,10 +362,26 @@ The token comes from the first of these that has one:
 When none has one, a service with a `credential-id` blocks its syncs. A service
 without one sees public repositories only, and may make 60 requests an hour."""
 
+_GITLAB_SERVICE_NOTES = """\
+```yaml
+services:
+  my-gitlab:
+    type: gitlab
+    credential-id: gitlab-token
+```
+
+The token only has to list the projects, unless a sync has `protocol: https`.
+[How to create it](usage.md#gitlab).
+
+- **It is optional.** Without a `credential-id`, nbkp reads public projects only, and
+  each sync names its `owners`.
+- **nbkp does not look for a token elsewhere**, such as in the setup of `glab`.
+- **The server must be at the root of its host**: an address with a path is refused."""
+
 _FORGE_SYNC_NOTES = """\
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub, and the `type` of its service says which. The sync mirrors every repository of
-an account, so a new one needs no change in the configuration:
+GitHub or GitLab, and the `type` of its service says which. The sync mirrors every
+repository of an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:
@@ -387,13 +408,17 @@ syncs:
 - **`protocol: https` uses the token instead**, for a host without a key, or for public
   repositories without any sign-in.
 - **What it mirrors is what the token can see.** A user in `owners` other than the
-  token's own gives public repositories only.
+  token's own gives public repositories only. Without a token, so does every owner.
+- **On GitLab, an owner can be a group**, written `group/subgroup` when it is inside
+  another. Its subgroups are mirrored with it, but not the projects that other groups
+  share with it. Without a token, GitLab does not say which projects of a user are
+  forks, so a sync with `forks: false` then fails.
 - **Mirrors work as those of a [git sync](#syncsslug--git-sync)**: they follow their
   repository, and are kept once it is gone. A renamed repository gets a new mirror, and
   the old one is kept.
 - **They are filed under `github.com/<owner>/<name>.git`**, or under `<name>.git` with
   `layout: flat`. That one takes a single owner, since two may have repositories of the
-  same name.
+  same name. The subgroups of a GitLab group stay, as `<subgroup>/<name>.git`.
 - **Changing the layout clones everything again**, and the old mirrors are kept beside
   the new ones. To avoid that, first move the mirrors in `staging/`, or in the endpoint
   itself when it has no snapshots.
@@ -919,6 +944,12 @@ def _services_section() -> str:
             "`services.<slug>` — GitHub",
             GithubService,
             _GITHUB_SERVICE_NOTES,
+        ),
+        "---",
+        _table_section(
+            "`services.<slug>` — GitLab",
+            GitlabService,
+            _GITLAB_SERVICE_NOTES,
         ),
         "---",
         _table_section(

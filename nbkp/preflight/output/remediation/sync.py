@@ -293,7 +293,14 @@ def _fallback_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
         return []
     fallback = ctx.config.service_of(sync, ForgeService).secret_fallback
     if fallback is None:
-        return []
+        return [
+            format_line(
+                FIX,
+                "The service has no `credential-id`, so nbkp reads what is public. If"
+                " the server asks for a sign-in, name a token there, and create one:",
+            ),
+            format_command(new_token_url(sync, ctx.config)),
+        ]
     return [
         format_line(
             FIX,

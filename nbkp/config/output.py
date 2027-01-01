@@ -566,6 +566,7 @@ type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER,
     ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES,
     ConfigValidationErrorKind.FORGE_FLAT_OWNERS,
+    ConfigValidationErrorKind.FORGE_NESTED_OWNER,
 ]
 
 
@@ -606,6 +607,11 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
             return (
                 "'layout: flat' takes one owner, since two may have repositories of the"
                 " same name: use a sync for each owner, or 'layout: nested'"
+            )
+        case ConfigValidationErrorKind.FORGE_NESTED_OWNER:
+            return (
+                f"the owner {ctx['owner']!r} is a group inside another, which the"
+                f" service '{ctx['service']}' does not have: only GitLab does"
             )
         case ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER:
             return (
@@ -1000,6 +1006,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.GIT_CREDENTIAL_SERVER
             | ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES
             | ConfigValidationErrorKind.FORGE_FLAT_OWNERS
+            | ConfigValidationErrorKind.FORGE_NESTED_OWNER
         ):
             return _git_sync_problem(kind, ctx)
         case (

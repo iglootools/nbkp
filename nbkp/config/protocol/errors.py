@@ -47,6 +47,7 @@ class ConfigValidationErrorKind(StrEnum):
     GIT_SHARED_MIRROR = auto()
     FORGE_WHOSE_REPOSITORIES = auto()
     FORGE_FLAT_OWNERS = auto()
+    FORGE_NESTED_OWNER = auto()
     SERVICE_TYPE = auto()
     RCLONE_DIRECTION = auto()
     RCLONE_SUBDIR_WITHOUT_SOURCE = auto()

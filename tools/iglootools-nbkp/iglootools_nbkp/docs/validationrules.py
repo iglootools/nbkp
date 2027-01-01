@@ -174,6 +174,9 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             "A forge sync has `owners`, or its service a `credential-id`"
         ),
         Kind.FORGE_FLAT_OWNERS: "`layout: flat` has one owner at most",
+        Kind.FORGE_NESTED_OWNER: (
+            "An owner inside another, as `group/subgroup`, is on GitLab"
+        ),
     },
     "rclone syncs": {
         Kind.RCLONE_DIRECTION: "The sync has a `source` or a `destination`, not both",

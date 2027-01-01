@@ -25,7 +25,8 @@ class ForgeRepository:
 
     full_name: str
     """``<owner>/<name>``, spelled as the forge does."""
-    fork: bool
+    fork: bool | None
+    """``None`` when the forge does not tell, which it may not without a token."""
 
 
 class ForgeEngine(Protocol):

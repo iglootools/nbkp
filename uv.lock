@@ -586,6 +586,7 @@ docker = [
 forge = [
     { name = "pygithub" },
     { name = "requests" },
+    { name = "urllib3" },
 ]
 keyring = [
     { name = "keyring" },
@@ -626,6 +627,7 @@ requires-dist = [
     { name = "ruamel-yaml", specifier = ">=0.18,<1.0" },
     { name = "tenacity", specifier = ">=9.2.1,<10.0" },
     { name = "typer", specifier = ">=0.29.5,<1.0.0" },
+    { name = "urllib3", marker = "extra == 'forge'", specifier = ">=2.6.3,<3.0" },
 ]
 provides-extras = ["docker", "forge", "keyring"]
 

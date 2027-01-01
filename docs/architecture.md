@@ -56,8 +56,9 @@ to each for the hard parts:
   [SSH transport](./internals.md#ssh-transport).
 - **git** — mirrors repositories, those of a list or of a directory:
   [Git Syncs](./internals.md#git-syncs).
-- **PyGithub** — lists the repositories of a GitHub account, which git then
-  mirrors: [Forge Syncs](./internals.md#forge-syncs).
+- **PyGithub** and **requests** — list the repositories of an account on GitHub,
+  and on the other forges, which git then mirrors:
+  [Forge Syncs](./internals.md#forge-syncs).
 - **rclone** — copies to and from cloud storage:
   [rclone syncs](./internals.md#rclone-syncs).
 - **Database dump tools** (`pg_dump`, `mysqldump`, `mariadb-dump`, `sqlite3`) —
@@ -594,7 +595,7 @@ Domain cores:
     (`mirroring.py`). It is the one engine that builds on another, `git/`. What
     differs between forges is a package for each, behind the protocol of
     `engine.py`, and `engines.py` picks one. `github/` is the only package that
-    imports PyGithub, in `api.py`.
+    imports PyGithub, in `api.py`. The others read the API through `rest.py`.
   - `rclone/` copies to or from cloud storage (`engine.py`), also with scripts:
     one for the copy (`transfer.sh`), and one that asks whether the service can
     be used (`check.sh`). `mega.py` asks whether MEGA can be reached.

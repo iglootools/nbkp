@@ -158,7 +158,8 @@ rsync only.
   - Your own git setup signs in, or a token from the credential provider, which
     only its server gets
 - **Forge syncs**: mirror every repository of a user or an organization on
-  GitHub (`type: forge`), new ones included, without listing them
+  GitHub, or a group on GitLab (`type: forge`), new ones included, without
+  listing them
   - Private repositories too. A token from the credential provider, or the one
     that `gh` uses, lists them and needs no access to the code: git clones with
     your SSH key, or with the token if you prefer
@@ -454,8 +455,8 @@ doesn't:
   - The `keyring` package is an optional dependency
     (`uv tool install 'nbkp[keyring]'`).
   - [Use a service by hand](usage.md#use-a-service-by-hand) with the same
-    secrets: `nbkp services env` sets up a terminal for rclone, `gh` or the
-    client of a database, and `nbkp services exec` runs one command.
+    secrets: `nbkp services env` sets up a terminal for rclone, `gh`, `glab` or
+    the client of a database, and `nbkp services exec` runs one command.
 - **Idempotent**: skips already-unlocked and already-mounted volumes
 - **Integrated into `run` and every command that needs the drives**, such as
   `preflight check`, `snapshots show` and `syncs init`:
@@ -534,7 +535,7 @@ filesystem capabilities match the configured snapshot mode.
   they are installed on the host, and that git, rclone and the dump tools are
   recent enough. A missing or too old one, or a missing rsync, blocks only the
   syncs that need it
-- **Services that syncs depend on**: checks that a git server, GitHub, cloud
+- **Services that syncs depend on**: checks that a git server, a forge, cloud
   storage or a database server answers, or runs a command of yours for a command
   sync (`available-when`), and skips the sync when it does not. It asks again
   just before each sync, in case the connection is lost during a run
@@ -649,6 +650,7 @@ backup.
 | `rsync` syncs from a remote volume to a local one | `syncengine.rsync` | Experimental |
 | `git` syncs | `syncengine.git` | Experimental |
 | `forge` syncs, from GitHub | `syncengine.forge.github` | Experimental |
+| `forge` syncs, from GitLab | `syncengine.forge.gitlab` | Experimental |
 | `rclone` syncs | `syncengine.rclone` | Experimental |
 | `database` syncs | `syncengine.database` | Experimental |
 | `command` syncs | `syncengine.command` | Experimental |
