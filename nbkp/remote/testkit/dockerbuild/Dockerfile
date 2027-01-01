@@ -36,7 +36,7 @@ RUN systemctl mask getty@tty1.service && \
 COPY --from=versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 /usr/local/bin/versitygw /usr/local/bin/
 COPY --from=code.forgejo.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5 /app/gitea/gitea /usr/local/bin/forgejo
 
-COPY provision-storage-host.sh bastion.sh detach-drives.sh own-device.sh throwaway-disk.sh /
+COPY provision-storage-host.sh unprivileged-storage.sh bastion.sh detach-drives.sh own-device.sh throwaway-disk.sh /
 COPY 56-own-devices.rules /etc/udev/rules.d/
 RUN chmod 755 /own-device.sh /throwaway-disk.sh
 

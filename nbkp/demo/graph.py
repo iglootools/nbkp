@@ -3,6 +3,9 @@ What the demo backs up beside its chain of rsync syncs: the parts of its graph.
 
 Everything is on the storage host, which the config reaches as the chain does. The
 end-to-end tests run the same graph.
+
+A storage host without special rights can mount nothing. Its graph has hard links in
+place of the snapshots of btrfs and reflinks, and folders in place of the drives.
 """
 
 from collections.abc import Collection, Mapping
@@ -29,6 +32,7 @@ from nbkp.config import (
     RsyncSyncConfig,
     Service,
     ServiceSlug,
+    SnapshotsConfig,
     SshEndpointSlug,
     SyncConfig,
     SyncEndpoint,
@@ -39,7 +43,12 @@ from nbkp.config import (
     VolumeInPlaceSnapshotsConfig,
     VolumeSlug,
 )
-from nbkp.remote.testkit.constants import REMOTE_BTRFS_PATH, REMOTE_XFS_PATH
+from nbkp.remote.testkit.constants import (
+    REMOTE_BACKUP_PATH,
+    REMOTE_BTRFS_PATH,
+    REMOTE_DRIVES_PATH,
+    REMOTE_XFS_PATH,
+)
 
 REPOSITORIES = ("notes", "website")
 """The repositories that the git server has, and Forgejo too."""
@@ -68,6 +77,8 @@ SERVICES_ON_BTRFS = f"{REMOTE_BTRFS_PATH}/services"
 """Where the mirrors and the list of packages are, for btrfs to take their snapshots."""
 SERVICES_ON_XFS = f"{REMOTE_XFS_PATH}/services"
 """Where the dumps are, for reflinks to take theirs."""
+SERVICES_IN_FOLDER = f"{REMOTE_BACKUP_PATH}/services"
+"""Where both are without special rights, for hard links to take their snapshots."""
 
 DRIVE_PLUGGED_IN = VolumeSlug("drive-plugged-in")
 DRIVE_MISSING = VolumeSlug("drive-missing")
@@ -80,11 +91,14 @@ _STORAGE_HOST = SshEndpointSlug("via-bastion")
 """As the chain reaches it."""
 _ON_BTRFS = VolumeSlug("stage-remote-services-btrfs")
 _ON_XFS = VolumeSlug("stage-remote-services-xfs")
+_IN_FOLDER = VolumeSlug("stage-remote-services")
 _MIRRORS = SyncEndpointSlug("ep-repositories")
 _FORGE_MIRRORS = SyncEndpointSlug("ep-forge")
 _DUMPS = SyncEndpointSlug("ep-databases")
 _PACKAGES = SyncEndpointSlug("ep-packages")
 _CHAIN_FILES = SyncEndpointSlug("ep-stage-remote-hl")
+_BTRFS_VOLUMES = ("stage-remote-btrfs-snapshots", "stage-remote-btrfs-bare")
+"""Those of the chain."""
 _S3 = ServiceSlug("s3")
 _FORGE = ServiceSlug("forge")
 _DATABASE_SERVER = ServiceSlug("database-server")
@@ -112,6 +126,22 @@ class DriveUuids:
 
 
 @dataclass(frozen=True)
+class _Place:
+    """Where a part keeps what it gets from a server, and with which snapshots."""
+
+    volume: RemoteVolume
+    snapshots: SnapshotsConfig | None = None
+
+    def endpoint(self, slug: SyncEndpointSlug, subdir: str) -> SyncEndpoint:
+        return SyncEndpoint(
+            slug=slug,
+            volume=self.volume.slug,
+            subdir=subdir,
+            snapshots=self.snapshots,
+        )
+
+
+@dataclass(frozen=True)
 class _Fragment:
     """What a part adds to the config."""
 
@@ -132,6 +162,7 @@ def extend_chain_config(
     repository_id: str | None = None,
     rsync_options: RsyncOptions | None = None,
     retention_rules: RetentionConfig | None = None,
+    privileged: bool = True,
 ) -> Config:
     """
     Return *chain*, of ``build_chain_config``, with what each of *parts* backs up.
@@ -142,28 +173,40 @@ def extend_chain_config(
     computer reaches Forgejo, for the forge part, and *repository_id* for the restic
     part: each is left out without it.
     *rsync_options* and *retention_rules* are those of the chain.
+
+    Without *privileged*, the storage host mounts nothing: the parts keep hard-link
+    snapshots, and the drives are folders, which need no *drives*.
     """
     options = rsync_options if rsync_options is not None else RsyncOptions()
     forge = forge_url if GraphPart.FORGE in parts else None
     dumps = GraphPart.DATABASE in parts
+    services_place = _place(_ON_BTRFS, retention_rules, privileged=privileged)
+    dumps_place = _place(_ON_XFS, retention_rules, privileged=privileged)
+    drive_volumes = _drive_volumes(drives) if privileged else _drive_folders()
     for_drive = {
         **({"repositories": _MIRRORS} if GraphPart.GIT in parts else {}),
         **({"forge": _FORGE_MIRRORS} if forge is not None else {}),
         **({"packages": _PACKAGES} if GraphPart.COMMAND in parts else {}),
     }
     fragments = [
-        *([_git(retention_rules)] if GraphPart.GIT in parts else []),
-        *([_forge(forge, retention_rules)] if forge is not None else []),
-        *([_database(retention_rules)] if dumps else []),
-        *([_command(retention_rules)] if GraphPart.COMMAND in parts else []),
+        *([_git(services_place)] if GraphPart.GIT in parts else []),
+        *([_forge(forge, services_place)] if forge is not None else []),
+        *([_database(dumps_place)] if dumps else []),
+        *([_command(services_place)] if GraphPart.COMMAND in parts else []),
         *(
-            [_drives(drives, options, for_drive)]
-            if GraphPart.DRIVES in parts and drives is not None
+            [_drives(drive_volumes, options, for_drive)]
+            if GraphPart.DRIVES in parts and drive_volumes
             else []
         ),
         *([_s3(dumps=dumps)] if GraphPart.S3 in parts else []),
         *(
-            [_restic(repository_id, dumps=dumps)]
+            [
+                _restic(
+                    restic_repository(privileged=privileged),
+                    repository_id,
+                    dumps=dumps,
+                ),
+            ]
             if GraphPart.RESTIC in parts and repository_id is not None
             else []
         ),
@@ -209,33 +252,79 @@ def without_wrong_drive(config: Config) -> Config:
     )
 
 
-def _services_on_btrfs(
+def without_btrfs(chain: Config) -> Config:
+    """
+    Return *chain*, of ``build_chain_config``, without its two volumes on btrfs.
+
+    The syncs through them are left out, and the others are numbered again.
+    """
+    volumes = {s: v for s, v in chain.volumes.items() if s not in _BTRFS_VOLUMES}
+    endpoints = {
+        s: e for s, e in chain.sync_endpoints.items() if e.volume not in _BTRFS_VOLUMES
+    }
+    kept = [s for s in chain.syncs.values() if s.destination in endpoints]
+    sources = [
+        None,
+        *(SyncEndpointSlug(s.destination) for s in kept if s.destination is not None),
+    ]
+    return Config(
+        credential_provider=chain.credential_provider,
+        credential_command=chain.credential_command,
+        ssh_endpoints=chain.ssh_endpoints,
+        volumes=volumes,
+        sync_endpoints=endpoints,
+        syncs=_by_slug(
+            *(
+                sync.model_copy(
+                    update={
+                        "slug": SyncSlug(f"step-{number}"),
+                        "source": previous or sync.source,
+                    },
+                )
+                for number, (sync, previous) in enumerate(
+                    zip(kept, sources, strict=False),
+                    start=1,
+                )
+            ),
+        ),
+    )
+
+
+def _place(
+    volume: VolumeSlug,
     retention_rules: RetentionConfig | None,
-) -> dict[VolumeSlug, Volume]:
-    return {
-        _ON_BTRFS: RemoteVolume(
-            slug=_ON_BTRFS,
+    *,
+    privileged: bool,
+) -> _Place:
+    """Return where *volume* keeps its copies: a plain folder if not *privileged*."""
+    if not privileged:
+        return _Place(
+            RemoteVolume(
+                slug=_IN_FOLDER,
+                ssh_endpoint=_STORAGE_HOST,
+                path=SERVICES_IN_FOLDER,
+            ),
+            SnapshotsConfig(engine="hard-link", retention_rules=retention_rules),
+        )
+    on_btrfs = volume == _ON_BTRFS
+    return _Place(
+        RemoteVolume(
+            slug=volume,
             ssh_endpoint=_STORAGE_HOST,
-            path=SERVICES_ON_BTRFS,
+            path=SERVICES_ON_BTRFS if on_btrfs else SERVICES_ON_XFS,
             in_place_snapshots=VolumeInPlaceSnapshotsConfig(
-                engine="btrfs",
+                engine="btrfs" if on_btrfs else "reflink",
                 retention_rules=retention_rules,
             ),
         ),
-    }
+    )
 
 
-def _git(retention_rules: RetentionConfig | None) -> _Fragment:
+def _git(place: _Place) -> _Fragment:
     """Mirror the repositories by their addresses."""
     return _Fragment(
-        volumes=_services_on_btrfs(retention_rules),
-        sync_endpoints={
-            _MIRRORS: SyncEndpoint(
-                slug=_MIRRORS,
-                volume=_ON_BTRFS,
-                subdir="repositories",
-            ),
-        },
+        volumes={place.volume.slug: place.volume},
+        sync_endpoints={_MIRRORS: place.endpoint(_MIRRORS, "repositories")},
         syncs=_by_slug(
             GitSyncConfig(
                 slug="mirror-repositories",
@@ -246,10 +335,10 @@ def _git(retention_rules: RetentionConfig | None) -> _Fragment:
     )
 
 
-def _forge(url: str, retention_rules: RetentionConfig | None) -> _Fragment:
+def _forge(url: str, place: _Place) -> _Fragment:
     """Mirror every repository of a user, which this computer lists. git uses SSH."""
     return _Fragment(
-        volumes=_services_on_btrfs(retention_rules),
+        volumes={place.volume.slug: place.volume},
         services={
             _FORGE: ForgejoService(
                 slug=_FORGE,
@@ -258,13 +347,7 @@ def _forge(url: str, retention_rules: RetentionConfig | None) -> _Fragment:
                 ssh_url=f"ssh://git@127.0.0.1:{FORGEJO_SSH_PORT}",
             ),
         },
-        sync_endpoints={
-            _FORGE_MIRRORS: SyncEndpoint(
-                slug=_FORGE_MIRRORS,
-                volume=_ON_BTRFS,
-                subdir="forge",
-            ),
-        },
+        sync_endpoints={_FORGE_MIRRORS: place.endpoint(_FORGE_MIRRORS, "forge")},
         syncs=_by_slug(
             ForgeSyncConfig(
                 slug="mirror-forge",
@@ -277,19 +360,9 @@ def _forge(url: str, retention_rules: RetentionConfig | None) -> _Fragment:
     )
 
 
-def _database(retention_rules: RetentionConfig | None) -> _Fragment:
+def _database(place: _Place) -> _Fragment:
     return _Fragment(
-        volumes={
-            _ON_XFS: RemoteVolume(
-                slug=_ON_XFS,
-                ssh_endpoint=_STORAGE_HOST,
-                path=SERVICES_ON_XFS,
-                in_place_snapshots=VolumeInPlaceSnapshotsConfig(
-                    engine="reflink",
-                    retention_rules=retention_rules,
-                ),
-            ),
-        },
+        volumes={place.volume.slug: place.volume},
         services={
             _DATABASE_SERVER: DatabaseService(
                 slug=_DATABASE_SERVER,
@@ -299,9 +372,7 @@ def _database(retention_rules: RetentionConfig | None) -> _Fragment:
                 credential_id=DATABASE_CREDENTIAL,
             ),
         },
-        sync_endpoints={
-            _DUMPS: SyncEndpoint(slug=_DUMPS, volume=_ON_XFS, subdir="databases"),
-        },
+        sync_endpoints={_DUMPS: place.endpoint(_DUMPS, "databases")},
         syncs=_by_slug(
             DatabaseSyncConfig(
                 slug="dump-database",
@@ -315,14 +386,16 @@ def _database(retention_rules: RetentionConfig | None) -> _Fragment:
     )
 
 
-def _command(retention_rules: RetentionConfig | None) -> _Fragment:
+def _command(place: _Place) -> _Fragment:
     """List the packages of the storage host, which no sync engine does."""
     return _Fragment(
-        volumes=_services_on_btrfs(retention_rules),
+        volumes={place.volume.slug: place.volume},
         sync_endpoints={
+            # Without place.snapshots: a command may change a file in place, and with it
+            # the hard links of the older snapshots.
             _PACKAGES: SyncEndpoint(
                 slug=_PACKAGES,
-                volume=_ON_BTRFS,
+                volume=place.volume.slug,
                 subdir="packages",
             ),
         },
@@ -344,13 +417,11 @@ def _command(retention_rules: RetentionConfig | None) -> _Fragment:
     )
 
 
-def _drives(
-    uuids: DriveUuids,
-    options: RsyncOptions,
-    folders: Mapping[str, SyncEndpointSlug],
-) -> _Fragment:
-    """Copy the chain's files to each drive, and *folders*, by name, to the first."""
-    volumes = [
+def _drive_volumes(uuids: DriveUuids | None) -> list[RemoteVolume]:
+    """Return the three drives, or none without the *uuids* of two of them."""
+    if uuids is None:
+        return []
+    return [
         *(
             # Without a path: nbkp finds where udisks mounts it.
             RemoteVolume(
@@ -370,6 +441,31 @@ def _drives(
             path=WRONG_DRIVE_PATH,
         ),
     ]
+
+
+def _drive_folders() -> list[RemoteVolume]:
+    """
+    Return the three drives as folders.
+
+    nbkp knows a drive that it does not mount by its sentinels alone, so a folder
+    stands for one.
+    """
+    return [
+        RemoteVolume(
+            slug=slug,
+            ssh_endpoint=_STORAGE_HOST,
+            path=f"{REMOTE_DRIVES_PATH}/{slug}",
+        )
+        for slug in (DRIVE_PLUGGED_IN, DRIVE_MISSING, DRIVE_WRONG)
+    ]
+
+
+def _drives(
+    volumes: Collection[RemoteVolume],
+    options: RsyncOptions,
+    folders: Mapping[str, SyncEndpointSlug],
+) -> _Fragment:
+    """Copy the chain's files to each drive, and *folders*, by name, to the first."""
     files = {volume.slug: f"ep-{volume.slug}" for volume in volumes}
     return _Fragment(
         volumes={volume.slug: volume for volume in volumes},
@@ -441,14 +537,19 @@ def _s3(*, dumps: bool) -> _Fragment:
     )
 
 
-def _restic(repository_id: str, *, dumps: bool) -> _Fragment:
+def restic_repository(*, privileged: bool) -> str:
+    """Return the folder of the storage host where the restic repository is."""
+    return RESTIC_REPOSITORY if privileged else f"{REMOTE_BACKUP_PATH}/restic"
+
+
+def _restic(repository: str, repository_id: str, *, dumps: bool) -> _Fragment:
     """Back up to one repository, where each sync only deletes its own snapshots."""
     return _Fragment(
         services={
             _RESTIC: ResticService(
                 slug=_RESTIC,
                 type="restic",
-                repository=RESTIC_REPOSITORY,
+                repository=repository,
                 repository_id=repository_id,
                 credential_id=RESTIC_CREDENTIAL,
             ),

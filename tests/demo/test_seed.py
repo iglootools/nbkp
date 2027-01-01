@@ -25,7 +25,7 @@ from nbkp.config import (
 from nbkp.credentials import collect_credential_uses, retrieve_credential
 from nbkp.demo.cli import app
 from nbkp.demo.cli.seed_cmd import commands_script, format_seed_error
-from nbkp.demo.graph import GraphPart
+from nbkp.demo.graph import DriveUuids, GraphPart, extend_chain_config
 from nbkp.demo.seed import (
     SeedError,
     SeedErrorKind,
@@ -78,7 +78,7 @@ class TestDryRun:
         def plan(*options: str) -> list[str]:
             result = CliRunner().invoke(
                 app,
-                ["seed", "--dry-run", *options],
+                ["seed", "--dry-run", "--privileged", *options],
                 env={"COLUMNS": "400"},
             )
             assert result.exit_code == 0, result.output
@@ -86,6 +86,23 @@ class TestDryRun:
 
         assert f"[dry-run] Would {step}" in plan()
         assert f"[dry-run] Would {step}" not in plan(f"--no-{part}")
+
+    def test_nothing_is_mounted_without_special_rights(self) -> None:
+        steps = seed_plan(None, docker=True, luks=True, privileged=False)
+        assert "unplug a drive, and plug the wrong one in" in steps
+        assert "start PostgreSQL in the storage container" in steps
+        assert not [step for step in steps if "mount" in step or "LUKS" in step]
+
+    def test_containers_that_run_already_are_not_started(self) -> None:
+        result = CliRunner().invoke(
+            app,
+            ["seed", "--dry-run", "--no-privileged", "--ssh-key", "key"],
+            env={"COLUMNS": "400"},
+        )
+        assert result.exit_code == 0, result.output
+        assert "wait for the storage container's SSH" in result.stdout
+        assert "start the storage container" not in result.stdout
+        assert "build the Docker image" not in result.stdout
 
     def test_nothing_is_mounted_without_luks_and_drives(self) -> None:
         steps = seed_plan(
@@ -112,6 +129,19 @@ class TestDryRun:
         assert result.exit_code == 0, result.output
         assert result.output.startswith("[dry-run] Would create seed directory")
         assert not target.exists()
+
+
+class TestChoiceOfDemo:
+    def test_both_are_explained_when_there_is_nobody_to_ask(self) -> None:
+        result = CliRunner().invoke(app, ["seed", "--dry-run"])
+        assert result.exit_code == 2
+        assert "--no-privileged " in result.stderr
+        assert "--privileged " in result.stderr
+        assert not result.stdout
+
+    def test_a_demo_without_docker_needs_no_choice(self) -> None:
+        result = CliRunner().invoke(app, ["seed", "--dry-run", "--no-docker"])
+        assert result.exit_code == 0, result.output
 
 
 class TestSteps:
@@ -429,6 +459,53 @@ class TestCommandsScript:
         assert " $CFG" not in script
         # No stray indentation from splicing into a dedent template.
         assert not any(line.startswith(" " * 4 + "#") for line in script.splitlines())
+
+    @pytest.mark.parametrize(
+        ("privileged", "containers_ran", "plug_in"),
+        [
+            (True, False, "docker exec nbkp-demo /throwaway-disk.sh attach "),
+            (True, True, "ssh backup-server sudo /throwaway-disk.sh attach "),
+            (False, False, "docker exec nbkp-demo mv /srv/unplugged/"),
+            (False, True, "ssh backup-server mv /srv/unplugged/"),
+        ],
+    )
+    def test_commands_fit_the_demo(
+        self,
+        *,
+        privileged: bool,
+        containers_ran: bool,
+        plug_in: str,
+        tmp_path: Path,
+    ) -> None:
+        config = extend_chain_config(
+            docker_demo_config(
+                tmp_path,
+                bastion=SshEndpoint(slug="bastion", host="127.0.0.1"),
+                private_key=tmp_path / "id",
+                luks_uuid=UUID if privileged else None,
+                rsync_options=RsyncOptions(),
+                credential_provider=CredentialProvider.ENV,
+                snapshot_source=False,
+                privileged=privileged,
+            ),
+            [GraphPart.DRIVES],
+            drives=DriveUuids(plugged_in=UUID, missing=UUID),
+            privileged=privileged,
+        )
+        script = commands_script(
+            SeedResult(
+                base_dir=tmp_path,
+                config_dir=tmp_path,
+                script_config_dir=tmp_path,
+                config=config,
+            ),
+            docker=True,
+            containers_ran=containers_ran,
+            credential_provider=CredentialProvider.ENV,
+        )
+        assert plug_in in script
+        assert ("nbkp disks mount" in script) is privileged
+        assert ("docker rm -f" in script) is not containers_ran
 
     @pytest.mark.parametrize("provider", list(CredentialProvider))
     def test_every_credential_of_the_config_is_asked_for(

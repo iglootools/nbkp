@@ -18,6 +18,7 @@ from nbkp.demo.graph import (
     DriveUuids,
     GraphPart,
     extend_chain_config,
+    without_btrfs,
     without_wrong_drive,
 )
 from nbkp.sync.testkit.seed import build_chain_config
@@ -125,6 +126,46 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
     assert engine_read_by("copy-packages-to-drive") == "btrfs"
     assert engine_read_by("upload-databases-to-s3") == "reflink"
     assert engine_read_by("back-up-databases-to-restic") == "reflink"
+
+
+class TestWithoutSpecialRights:
+    @pytest.fixture
+    def config(self, rsync_chain: Config) -> Config:
+        return extend_chain_config(
+            without_btrfs(rsync_chain),
+            [*GraphPart],
+            forge_url=_FORGE,
+            repository_id=_REPOSITORY_ID,
+            privileged=False,
+        )
+
+    def test_nothing_has_to_be_mounted(self, config: Config) -> None:
+        assert all(volume.mount is None for volume in config.volumes.values())
+        assert all(v.in_place_snapshots is None for v in config.volumes.values())
+        engines = {e.snapshot_mode for e in config.sync_endpoints.values()}
+        assert engines == {"none", "hard-link"}
+
+    def test_it_keeps_every_sync_but_those_through_btrfs(
+        self,
+        config: Config,
+        rsync_chain: Config,
+    ) -> None:
+        full = extend_chain_config(
+            rsync_chain,
+            [*GraphPart],
+            drives=_DRIVES,
+            forge_url=_FORGE,
+            repository_id=_REPOSITORY_ID,
+        )
+        assert {*full.syncs} - {*config.syncs} == {"step-5", "step-6"}
+
+    def test_each_step_starts_where_the_one_before_ends(self, config: Config) -> None:
+        steps = [config.syncs[SyncSlug(f"step-{n}")] for n in range(1, 5)]
+        assert [s.destination for s in steps[:-1]] == [s.source for s in steps[1:]]
+
+    def test_it_loads(self, config: Config, tmp_path: Path) -> None:
+        directory = write_config(tmp_path / "config", config)
+        assert load_config(str(directory)) == config
 
 
 def test_the_wrong_drive_is_left_out_with_what_goes_there(rsync_chain: Config) -> None:

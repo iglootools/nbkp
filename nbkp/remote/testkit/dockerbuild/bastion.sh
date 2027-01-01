@@ -3,7 +3,7 @@
 # of systemd: bastion.sh <authorized key>
 set -euo pipefail
 
-useradd -m -s /bin/bash testuser
+id testuser >/dev/null 2>&1 || useradd -m -s /bin/bash testuser
 install -d -m 700 -o testuser -g testuser /home/testuser/.ssh
 echo "$1" >/home/testuser/.ssh/authorized_keys
 chown testuser:testuser /home/testuser/.ssh/authorized_keys

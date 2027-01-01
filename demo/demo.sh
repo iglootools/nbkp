@@ -40,7 +40,7 @@ pe "nbkp --version"
 pause
 
 p "# Seed demo data: local folders, a storage server, git repositories, drives, S3, a database, restic and a command"
-pe "nbkp demo seed --base-dir $DEMO_DIR --docker --luks --git --drives --s3 --database --restic --command --credential-provider env"
+pe "nbkp demo seed --base-dir $DEMO_DIR --docker --privileged --luks --git --drives --s3 --database --restic --command --credential-provider env"
 pause
 
 p "# Configure the passphrase, and the passwords of the database and of restic (in non-demo env, this would be a one-time setup step using the system keyring)"

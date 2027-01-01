@@ -311,6 +311,30 @@ def start_storage_container(
 
 
 @_as_docker_error
+def start_unprivileged_storage_container(
+    name: str,
+    network_name: str,
+    authorized_key: str,
+) -> int:
+    """
+    Do as :func:`start_storage_container`, in a container without special rights.
+
+    It can mount nothing, so it has folders alone: no drive, and no volume on btrfs.
+    """
+    remove_container(name)
+    client = dockerlib.from_env()
+    container = client.containers.run(
+        IMAGE_TAG,
+        command=["bash", "/unprivileged-storage.sh", authorized_key],
+        detach=True,
+        name=name,
+        ports=dict.fromkeys((SSH_PORT, WEB_PORT), ANY_PORT_ON_LOOPBACK),
+    )
+    client.networks.get(network_name).connect(container, aliases=["backup-server"])
+    return _ssh_port_of(container)
+
+
+@_as_docker_error
 def start_bastion_container(name: str, network_name: str, authorized_key: str) -> int:
     """
     Replace any container named *name*; return the host port mapped to its SSH.
