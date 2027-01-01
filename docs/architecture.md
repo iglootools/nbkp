@@ -171,6 +171,7 @@ graph TD
     preflight["preflight/"]
     remote["remote/"]
     runlock["runlock"]
+    services["services/"]
     sh["sh/"]
     shelltemplate["shelltemplate"]
     snapshotengine["snapshotengine/"]
@@ -215,6 +216,7 @@ graph TD
     cli --> ordering
     cli --> preflight
     cli --> remote
+    cli --> services
     cli --> sh
     cli --> syncsetup
     cliwiring --> clipboard
@@ -292,6 +294,9 @@ graph TD
     remote --> kebab
     runlock --> config
     runlock --> kebab
+    services --> cliwiring
+    services --> config
+    services --> credentials
     sh --> cliwiring
     sh --> config
     sh --> disks
@@ -456,7 +461,7 @@ Where each concern lives, ordered by the layers above, from the base up:
 | Shared leaves | `policy.py`, `fsprotocol.py`, `runlock.py`, `hostengine/`, `clipboard.py`, `paste.py`, `yamledit.py`, `shelltemplate.py` | `policy`: strictness and severity classification. `fsprotocol`: sentinel names, directory layout, snapshot types. `runlock`: where the run lock lives and how it is held, shared by every command that mounts drives or modifies destinations and by the script `sh` generates. `hostengine`: what is particular to one kind of host that holds volumes, one engine each; only WSL2 has one (`wsl.py`). The host finds its own engine, so the rest never knows which it is. `clipboard`, `paste`: put a script on the clipboard, or upload it for another host to download. `yamledit`: edit a config file that a person wrote, keeping its comments. `shelltemplate`: render the scripts that nbkp generates |
 | Naming | `kebab.py` | How an enum member is written outside the code. Every layer may import it |
 | Transport | `remote/` | Endpoint models and selection (`endpoints.py`, `resolution.py`), SSH argument building (`ssh.py`), Fabric/Paramiko (`fabricssh.py`) and per-command connection reuse (`pool.py`), transport primitives (`dispatch.py`) |
-| Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `hosts/`, `snapshotengine/`, `syncengine/`, `syncsetup/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
+| Domain cores | `credentials/`, `ordering/`, `mountengine/`, `disks/`, `hosts/`, `services/`, `snapshotengine/`, `syncengine/`, `syncsetup/`, `preflight/`, `sync/`, `backup/`, `sh/` (from the base up) | The behavior of each command, described below |
 | CLI wiring | `cliwiring/` | Wiring shared by sub-apps, described below |
 | Demo and faults | `demo/`, `chaos/` | The fixtures and commands of `nbkp demo`, and those of `nbkp chaos`, which breaks a drive of its own on purpose and checks that nbkp copes. They sit on top: nothing but the root app imports them |
 | Presentation | `theme/` | Severity display, dry-run labels |
@@ -485,6 +490,10 @@ Domain cores:
 - **`credentials/`** — credential providers (keyring, env, command, prompt), for
   the passphrases of volumes and the credentials of syncs, and the per-run
   cache.
+
+- **`services/`** — using a service by hand: the environment variables that give
+  its tool the setup nbkp has (`environment.py`), and the lines that set them in
+  each shell (`shell.py`).
 
 - **`mountengine/`** — the engines that unlock, mount, unmount and lock a
   volume, one package per way of doing it (`udisks/`, `apfs/`, `diskimage/`,

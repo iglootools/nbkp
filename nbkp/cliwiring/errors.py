@@ -28,8 +28,9 @@ class UnknownNamesError(ValueError):
     """
     An option names a *kind* of thing the config does not define.
 
-    *kind* is ``sync``, ``source``, ``volume`` or ``location``; *unknown* the values
-    that name nothing, and *known* the names the config defines.
+    *kind* is ``sync``, ``source``, ``volume``, ``location``, ``service`` or
+    ``credential``; *unknown* the values that name nothing, and *known* the names
+    the config defines.
     """
 
     def __init__(

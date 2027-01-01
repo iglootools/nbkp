@@ -26,6 +26,7 @@ $ nbkp [OPTIONS] COMMAND [ARGS]...
 * `hosts`: Set up the machines, before their drives...
 * `ordering`: Backup graph commands
 * `preflight`: Pre-flight check commands
+* `services`: Use a service by hand, with the setup nbkp...
 * `snapshots`: Snapshot management commands
 * `syncs`: Prepare the volumes for the syncs, once...
 * `demo`: Demo CLI: sample output rendering and seed...
@@ -341,7 +342,31 @@ $ nbkp credentials [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
+* `get`: Print one secret of the config, for a...
 * `keyring-status`: Check whether the secrets nbkp needs are...
+
+### `nbkp credentials get`
+
+Print one secret of the config, for a program to read.
+
+It is what `nbkp services env` has a tool run, such as rclone in
+RCLONE_PASSWORD_COMMAND. Refuses to print to a terminal, where the secret would stay
+on the screen. Exits 1 when the secret cannot be retrieved.
+
+**Usage**:
+
+```console
+$ nbkp credentials get [OPTIONS] {credential_id}
+```
+
+**Arguments**:
+
+* `credential_id <str>`: Id of the secret: a `credential-id` or `passphrase-id` of the config  [required]
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `--help`: Show this message and exit.
 
 ### `nbkp credentials keyring-status`
 
@@ -834,6 +859,82 @@ $ nbkp preflight troubleshoot [OPTIONS]
 * `-N, --network <private|public>`: Prefer private (LAN) or public (WAN) endpoints
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--umount <restore|always|never>`: What to do with the volumes when done, instead of what the config says: leave each as it was found (restore), umount and lock them all (always), or leave them mounted (never)
+* `--help`: Show this message and exit.
+
+## `nbkp services`
+
+Use a service by hand, with the setup nbkp has for it
+
+**Usage**:
+
+```console
+$ nbkp services [OPTIONS] COMMAND [ARGS]...
+```
+
+**Options**:
+
+* `--help`: Show this message and exit.
+
+**Commands**:
+
+* `env`: Print what sets up a terminal to use a...
+* `exec`: Run one command on a service, with the...
+
+### `nbkp services env`
+
+Print what sets up a terminal to use a service by hand.
+
+Have the shell evaluate it, and the tool of the service (rclone, gh, psql, ...) uses
+the configuration and the account that nbkp does:
+
+    eval &quot;$(nbkp services env my-cloud)&quot;
+
+In fish: nbkp services env my-cloud | source
+
+No secret is printed. rclone asks nbkp for its password each time. The other tools
+take theirs from a variable, which the terminal then holds until --unset.
+
+**Usage**:
+
+```console
+$ nbkp services env [OPTIONS] [service]
+```
+
+**Arguments**:
+
+* `service <str>`: Name of the service. Not needed with --unset
+
+**Options**:
+
+* `--unset`: Undo it, whichever service it was for
+* `--shell <bash|zsh|fish>`: Shell to write for. Default: that of $SHELL
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
+* `--help`: Show this message and exit.
+
+### `nbkp services exec`
+
+Run one command on a service, with the setup nbkp has for it.
+
+It gets what `nbkp services env` sets, and the terminal keeps nothing of it:
+
+    nbkp services exec my-cloud -- rclone lsf my-cloud:
+
+Exits with the code of the command, or 1 when it could not be started.
+
+**Usage**:
+
+```console
+$ nbkp services exec [OPTIONS] {service} {command}...
+```
+
+**Arguments**:
+
+* `service <str>`: Name of the service  [required]
+* `command... <list[str]>`: Command to run, after `--`  [required]
+
+**Options**:
+
+* `-c, --config DIR`: Directory of the config files, disks.yaml and syncs.yaml. Default: the first that has them of $XDG_CONFIG_HOME/nbkp (~/.config/nbkp), then the platform&#x27;s user and site config directories for nbkp
 * `--help`: Show this message and exit.
 
 ## `nbkp snapshots`

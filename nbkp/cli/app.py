@@ -17,6 +17,7 @@ from nbkp.hosts.cli import app as hosts_app
 from nbkp.ordering.cli import app as ordering_app
 from nbkp.preflight.cli import app as preflight_app
 from nbkp.remote.pool import connection_scope
+from nbkp.services.cli import app as services_app
 from nbkp.sh.cli.sh_cmd import sh_cmd
 from nbkp.syncsetup.cli import app as syncs_app
 
@@ -65,6 +66,7 @@ app.add_typer(disks_app)
 app.add_typer(hosts_app)
 app.add_typer(ordering_app)
 app.add_typer(preflight_app)
+app.add_typer(services_app)
 app.add_typer(snapshots_app)
 app.add_typer(syncs_app)
 app.add_typer(

@@ -74,7 +74,7 @@ def require_known(
     """
     Exit 2 when an option names a *kind* of thing the config does not define.
 
-    The kind is ``sync``, ``volume`` or ``location``.
+    The kind is ``sync``, ``volume``, ``location``, ``service`` or ``credential``.
 
     Without this, a typo (in a timer entry, say) filters everything out and
     the command reports success having done nothing. The error is rendered in

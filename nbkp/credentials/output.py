@@ -1,8 +1,8 @@
 """
 Rendering of credentials for the user.
 
-The sentence that says what to do about a missing one, and
-``credentials keyring-status``'s table and JSON.
+The sentences that say what to do about a missing one, and why none is shown on a
+terminal, and ``credentials keyring-status``'s table and JSON.
 """
 
 import shlex
@@ -21,6 +21,11 @@ from nbkp.credentials import (
 )
 from nbkp.policy import Severity
 from nbkp.theme import severity_style, severity_symbol
+
+TERMINAL_REFUSED = (
+    "the secret would stay on the screen. This command is for a program to read it."
+)
+"""Why ``credentials get`` refuses to print to a terminal."""
 
 
 def credential_error_message(e: CredentialError) -> str:

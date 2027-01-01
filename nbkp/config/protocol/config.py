@@ -425,14 +425,9 @@ class Config(ConfigModel):
             else self.credential_ids_of(sync)
         )
 
-    def secret_fallbacks(self) -> dict[CredentialId, SecretFallback]:
-        """
-        Map credential ids to where else their secret may be.
-
-        An id that something else uses too is left out, a service on another server
-        included: a fallback must not give its secret to what it is not meant for.
-        """
-        uses = [
+    def _secret_uses(self) -> list[tuple[CredentialId, SecretFallback | None]]:
+        """Return each use of a credential, with where else its secret may be."""
+        return [
             *(
                 (service.credential_id, service.secret_fallback)
                 for service in self.services.values()
@@ -450,6 +445,19 @@ class Config(ConfigModel):
                 for passphrase_id in vol.mount.unlock_passphrase_ids
             ),
         ]
+
+    def known_credential_ids(self) -> tuple[CredentialId, ...]:
+        """Return every credential id of the config, disabled syncs' included."""
+        return tuple(dict.fromkeys(used for used, _ in self._secret_uses()))
+
+    def secret_fallbacks(self) -> dict[CredentialId, SecretFallback]:
+        """
+        Map credential ids to where else their secret may be.
+
+        An id that something else uses too is left out, a service on another server
+        included: a fallback must not give its secret to what it is not meant for.
+        """
+        uses = self._secret_uses()
         return {
             credential_id: fallback
             for credential_id, fallback in uses

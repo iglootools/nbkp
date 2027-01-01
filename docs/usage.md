@@ -47,6 +47,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
   - [Databases](#databases)
   - [Commands of your own](#commands-of-your-own)
+- [Use a service by hand](#use-a-service-by-hand)
 - [VeraCrypt volumes](#veracrypt-volumes)
   - [What is not supported](#what-is-not-supported)
 - [Create encrypted volumes](#create-encrypted-volumes)
@@ -1015,6 +1016,50 @@ credentials:
 
 Do not put a secret in `command` itself: it would be in clear in the config
 file, and visible to the other users of the host while the command runs.
+
+## Use a service by hand
+
+To look into a backup or restore from it, run the service's own tool with the
+setup that nbkp has. `nbkp services env` prints what sets up the terminal, and
+`eval` applies it:
+
+```bash
+eval "$(nbkp services env my-cloud)"   # in fish: nbkp services env my-cloud | source
+rclone lsf my-cloud:
+rclone copy my-cloud:documents ~/restored --progress
+eval "$(nbkp services env --unset)"    # undo it, or close the terminal
+```
+
+⚠️ Only read from the service. What you delete there is deleted from the backup.
+
+To run one command and leave the terminal as it is:
+
+```bash
+nbkp services exec my-cloud -- rclone lsf my-cloud:
+```
+
+What each kind of service sets:
+
+| Service | Variables | For |
+|---|---|---|
+| `rclone` | `RCLONE_CONFIG`, `RCLONE_PASSWORD_COMMAND` | `rclone` |
+| `github` | `GH_HOST`, and `GH_TOKEN` or `GH_ENTERPRISE_TOKEN` | `gh` |
+| `postgresql` | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | `psql`, `pg_dump`, `pg_restore` |
+| `mysql`, `mariadb` | `MYSQL_PWD` | `mysql`, `mysqldump`, `mariadb`, `mariadb-dump`. nbkp says which options to add for the rest |
+
+- **Only what the config gives is set.** A `github` service without a
+  `credential-id` leaves `gh` with its own account, for example.
+- **No secret is printed.** rclone asks nbkp for the password each time, so the
+  terminal never holds it. The other tools need theirs in a variable, which
+  every program started from that terminal can read: prefer `services exec` for
+  them.
+- **Setting up another service replaces the first.** `--unset` removes the
+  variables, and does not bring back values of your own that they replaced.
+- **The syntax is that of your login shell.** In another one, add
+  `--shell bash`, `zsh` or `fish`.
+- **A service that only a remote host uses is refused**, unless it is GitHub:
+  the rclone configuration is on that host, and the address of a database may
+  mean another server here. Run the tool there, over SSH.
 
 ## VeraCrypt volumes
 

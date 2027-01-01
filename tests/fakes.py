@@ -8,17 +8,17 @@ between modules does not break them.
 """
 
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from pydantic import SecretStr
 
 from nbkp.clipboard import ClipboardFn
-from nbkp.cliwiring.runtime import Runtime
+from nbkp.cliwiring.runtime import BecomeFn, Runtime
 from nbkp.config import Config, RsyncSyncConfig, Volume
 from nbkp.credentials import CommandFn, PromptFn
 from nbkp.ordering.video import RecordRunFn
@@ -244,6 +244,14 @@ def _no_upload(content: str) -> str:
     raise AssertionError(message)
 
 
+def _no_become(command: Sequence[str], _environ: Mapping[str, str]) -> NoReturn:
+    raise UnexpectedCommandError([*command])
+
+
+OWN_PROGRAM = "/opt/my tools/nbkp"
+"""Where a fake runtime says that nbkp is: a path that has to be quoted."""
+
+
 @dataclass(frozen=True)
 class FakeRunLock:
     """
@@ -278,6 +286,7 @@ def fake_runtime(
     copy_to_clipboard: ClipboardFn | None = None,
     record_run: RecordRunFn | None = None,
     is_terminal: bool = False,
+    become: BecomeFn | None = None,
     platform: str = "linux",
 ) -> Runtime:
     """
@@ -309,5 +318,7 @@ def fake_runtime(
         copy_to_clipboard=copy_to_clipboard or _no_clipboard,
         record_run=record_run or _no_recording,
         is_terminal=lambda: is_terminal,
+        own_program=lambda: OWN_PROGRAM,
+        become=become or _no_become,
         run_lock=run_lock if run_lock is not None else FakeRunLock(),
     )

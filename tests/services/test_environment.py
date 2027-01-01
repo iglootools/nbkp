@@ -1,0 +1,181 @@
+"""Tests for the variables that give a service's tool the setup nbkp has."""
+
+import csv
+from pathlib import Path
+
+import pytest
+from pydantic import SecretStr
+
+from nbkp.config import (
+    Config,
+    CredentialId,
+    DatabaseService,
+    DatabaseSyncConfig,
+    GithubService,
+    LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
+    RemoteVolume,
+    Service,
+    ServiceSlug,
+    SshEndpoint,
+    SyncConfig,
+    SyncEndpoint,
+)
+from nbkp.services import (
+    SERVICE_VARIABLES,
+    Secret,
+    SecretCommand,
+    Variables,
+    build_variables,
+    find_only_host,
+    previous_variables,
+    resolve_variables,
+    without_previous,
+)
+
+_HOME = Path("/home/me")
+_ID = CredentialId("my id")
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [
+        (
+            RcloneService(
+                slug="s",
+                type="rclone",
+                remote="cloud",
+                config_file="~/.config/nbkp/rclone.conf",
+                credential_id=_ID,
+            ),
+            {
+                "RCLONE_CONFIG": "/home/me/.config/nbkp/rclone.conf",
+                "RCLONE_PASSWORD_COMMAND": SecretCommand(_ID),
+            },
+        ),
+        (RcloneService(slug="s", type="rclone", remote="cloud"), {}),
+        (
+            GithubService(slug="s", type="github", credential_id=_ID),
+            {"GH_HOST": "github.com", "GH_TOKEN": Secret(_ID)},
+        ),
+        (
+            GithubService(
+                slug="s",
+                type="github",
+                url="https://git.example.com",
+                credential_id=_ID,
+            ),
+            {"GH_HOST": "git.example.com", "GH_ENTERPRISE_TOKEN": Secret(_ID)},
+        ),
+        (GithubService(slug="s", type="github"), {"GH_HOST": "github.com"}),
+        (
+            DatabaseService(
+                slug="s",
+                type="postgresql",
+                host="db",
+                port=5433,
+                user="backup",
+                credential_id=_ID,
+            ),
+            {
+                "PGHOST": "db",
+                "PGPORT": "5433",
+                "PGUSER": "backup",
+                "PGPASSWORD": Secret(_ID),
+            },
+        ),
+        (
+            DatabaseService(slug="s", type="mariadb", host="db", credential_id=_ID),
+            {"MYSQL_PWD": Secret(_ID)},
+        ),
+    ],
+)
+def test_variables_hold_what_nbkp_knows_of_the_service(
+    service: Service,
+    expected: Variables,
+) -> None:
+    assert build_variables(service, _HOME) == expected
+
+
+def test_resolved_password_command_is_quoted_as_rclone_reads_it() -> None:
+    command = ["/my tools/nbkp", "--config", 'a"b', "--"]
+
+    values = resolve_variables(
+        {"A": "plain", "B": Secret(_ID), "C": SecretCommand(_ID)},
+        lambda credential_id: SecretStr(f"secret of {credential_id}"),
+        command,
+    )
+
+    assert values["A"] == "plain"
+    assert values["B"] == "secret of my id"
+    assert next(csv.reader([values["C"]], delimiter=" ")) == [*command, "my id"]
+
+
+class TestPreviousVariables:
+    def test_only_what_nbkp_set_is_left_out(self) -> None:
+        environ = {"PGHOST": "db", "PGUSER": "me", SERVICE_VARIABLES: "PGHOST"}
+
+        assert without_previous(environ) == {"PGUSER": "me"}
+
+    def test_a_shell_never_gets_what_is_no_name(self) -> None:
+        environ = {SERVICE_VARIABLES: "PGHOST,$(reboot),A;B,"}
+
+        assert previous_variables(environ) == ("PGHOST",)
+
+
+_DATABASE = DatabaseService(slug="s", type="postgresql")
+_RCLONE = RcloneService(slug="s", type="rclone", remote="cloud")
+
+
+def _config(service: Service, *volumes: str) -> Config:
+    def sync(slug: str) -> SyncConfig:
+        if isinstance(service, DatabaseService):
+            return DatabaseSyncConfig(
+                slug=slug,
+                type="database",
+                service="s",
+                destination=slug,
+            )
+        return RcloneSyncConfig(
+            slug=slug,
+            type="rclone",
+            service="s",
+            source=slug,
+            path=slug,
+        )
+
+    return Config(
+        ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.example.com")},
+        volumes={
+            "here": LocalVolume(slug="here", path="/here"),
+            "there": RemoteVolume(slug="there", ssh_endpoint="nas", path="/there"),
+        },
+        services={"s": service},
+        sync_endpoints={v: SyncEndpoint(slug=v, volume=v) for v in volumes},
+        syncs={v: sync(v) for v in volumes},
+    )
+
+
+@pytest.mark.parametrize("service", [_RCLONE, _DATABASE])
+@pytest.mark.parametrize(
+    ("volumes", "expected"),
+    [
+        ((), None),
+        (("here",), None),
+        (("here", "there"), None),
+        (("there",), "nas"),
+    ],
+)
+def test_service_is_for_a_host_when_only_its_syncs_use_it(
+    service: Service,
+    volumes: tuple[str, ...],
+    expected: str | None,
+) -> None:
+    assert find_only_host(_config(service, *volumes), ServiceSlug("s")) == expected
+
+
+def test_github_is_the_same_from_every_host() -> None:
+    config = Config(services={"s": GithubService(slug="s", type="github")})
+
+    assert find_only_host(config, ServiceSlug("s")) is None
