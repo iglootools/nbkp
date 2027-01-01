@@ -289,6 +289,15 @@ nbkp services exec kdrive-documents -- \
 
 It says `0 differences found`.
 
+Of files over 20 MiB, it only compares the size, and says how many
+`hashes could not be checked`. rclone uploads those in pieces, and kDrive gives
+no checksum for them. To compare their contents too, download them:
+
+```bash
+nbkp services exec kdrive-documents -- \
+  rclone check ~/Documents documents-encrypted: --one-way --download --min-size 20M --exclude '.nbkp-*'
+```
+
 ### 10. Get your documents back
 
 Try this now, while you do not need it. It writes to a new folder:
