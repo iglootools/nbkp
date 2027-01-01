@@ -1,6 +1,7 @@
 """Tests for nbkp.syncengine.process: running an engine's command on this machine."""
 
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -11,6 +12,8 @@ from pydantic import SecretStr
 from nbkp.syncengine.process import (
     StopMethod,
     child_environment,
+    command_with_inputs,
+    inputs_text,
     run_local_process,
     run_streaming,
     stoppable_remote_command,
@@ -305,3 +308,116 @@ class TestSecrets:
             secrets={"TOKEN": SecretStr("x" * 200_000)},
         )
         assert (result.returncode, result.stdout) == (255, "refused\n")
+
+
+class TestSentFiles:
+    """What a remote command gets a copy of; ``sh`` stands for the host here."""
+
+    @staticmethod
+    def _temporary(tmp_path: Path, cmd: list[str]) -> list[str]:
+        """Return *cmd* with *tmp_path* as the directory of its temporary files."""
+        return ["env", f"TMPDIR={tmp_path}", *cmd]
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "",
+            "no newline",
+            "one\n",
+            "\n\n it's $HOME `id` \\n %s \" * \r\n=A\n@B\n+\n\n",
+            "é" * 200_000,
+        ],
+        # pytest puts the id in the environment, where Linux takes no long value.
+        ids=["empty", "no-newline", "one-line", "special", "large"],
+    )
+    def test_the_copy_is_exact_and_deleted_afterwards(
+        self,
+        content: str,
+        tmp_path: Path,
+    ) -> None:
+        got, host = tmp_path / "got", tmp_path / "host"
+        host.mkdir()
+        script = 'cat "$CONF" "$OTHER" >"$1"; echo "$TOKEN $CONF"; exit 3'
+
+        result = run_local_process(
+            self._temporary(
+                host,
+                [
+                    "sh",
+                    "-c",
+                    stoppable_remote_command(["sh", "-c", script, "sh", str(got)]),
+                ],
+            ),
+            stop=StopMethod.END_OF_INPUT,
+            secrets={"TOKEN": SecretStr("s3cret")},
+            files={"CONF": content, "OTHER": "|other"},
+        )
+
+        assert result.returncode == 3
+        assert result.stdout.startswith("*** ")
+        assert got.read_bytes().decode() == f"{content}|other"
+        assert list(host.iterdir()) == []
+
+    def test_only_its_owner_can_reach_the_copy(self, tmp_path: Path) -> None:
+        script = 'ls -ld "$(dirname "$CONF")"'
+        result = run_local_process(
+            self._temporary(
+                tmp_path,
+                ["sh", "-c", stoppable_remote_command(["sh", "-c", script])],
+            ),
+            stop=StopMethod.END_OF_INPUT,
+            files={"CONF": "a"},
+        )
+        assert result.stdout.startswith("drwx------")
+
+    def test_the_copy_is_deleted_when_the_run_is_interrupted(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        seen: list[bool] = []
+
+        def on_output(chunk: str) -> None:
+            seen.append(Path(chunk.strip()).exists())
+            raise KeyboardInterrupt
+
+        script = 'echo "$CONF"; exec sleep 60'
+        with pytest.raises(KeyboardInterrupt):
+            run_streaming(
+                self._temporary(
+                    tmp_path,
+                    ["sh", "-c", stoppable_remote_command(["sh", "-c", script])],
+                ),
+                on_output,
+                stop=StopMethod.END_OF_INPUT,
+                files={"CONF": "a"},
+            )
+
+        assert seen == [True]
+        assert list(tmp_path.iterdir()) == []
+
+    def test_nothing_runs_without_its_copy(self, tmp_path: Path) -> None:
+        (tmp_path / "mktemp").write_text("#!/bin/sh\nexit 1\n")
+        (tmp_path / "mktemp").chmod(0o755)
+        result = run_local_process(
+            [
+                "env",
+                f"PATH={tmp_path}:{os.environ['PATH']}",
+                *("sh", "-c", stoppable_remote_command(["echo", "ran"])),
+            ],
+            stop=StopMethod.END_OF_INPUT,
+            files={"CONF": "a"},
+        )
+        assert result.returncode != 0
+        assert "ran" not in result.stdout
+
+    def test_a_short_command_gets_the_same(self, tmp_path: Path) -> None:
+        script = 'cat "$CONF"; echo "|$TOKEN"; cat; exit 3'
+        result = subprocess.run(
+            self._temporary(tmp_path, command_with_inputs(["sh", "-c", script])),
+            input=inputs_text({"TOKEN": SecretStr("s3cret")}, {"CONF": "a\nb"}),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode, result.stdout) == (3, "a\nb|s3cret\n")
+        assert list(tmp_path.iterdir()) == []

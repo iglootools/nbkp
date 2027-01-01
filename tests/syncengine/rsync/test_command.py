@@ -23,8 +23,10 @@ from nbkp.config import (
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.snapshotengine.common import create_snapshot_timestamp
 from nbkp.syncengine.process import (
+    NO_FILES,
     NO_SECRETS,
     Secrets,
+    SentFiles,
     StopMethod,
     stoppable_remote_command,
 )
@@ -1113,6 +1115,7 @@ class _RecordingProcessRunner:
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,  # noqa: ARG002 -- ProcessRunner's
+        files: SentFiles = NO_FILES,  # noqa: ARG002 -- likewise
     ) -> subprocess.CompletedProcess[str]:
         self.calls.append((cmd, on_output, stop))
         return completed(stdout="done")

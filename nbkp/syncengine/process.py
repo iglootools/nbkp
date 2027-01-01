@@ -38,13 +38,20 @@ type Secrets = Mapping[str, SecretStr]
 
 NO_SECRETS: Secrets = MappingProxyType({})
 
+type SentFiles = Mapping[str, str]
+"""Files to give a command on a remote host: what each holds, by the environment
+variable that gets its path there."""
+
+NO_FILES: SentFiles = MappingProxyType({})
+
 
 class ProcessRunner(Protocol):
     """
     Runs a command on the orchestrator.
 
-    Its output goes to *on_output* when given. *stop* is how to stop the command, and
-    *secrets* are the environment variables only it gets.
+    Its output goes to *on_output* when given. *stop* is how to stop the command,
+    *secrets* are the environment variables only it gets, and *files* what a command on
+    a remote host gets a copy of.
     """
 
     def __call__(
@@ -54,41 +61,61 @@ class ProcessRunner(Protocol):
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,
     ) -> subprocess.CompletedProcess[str]:
         """Run *cmd* and return its result."""
 
 
-# What standard input starts with: for each secret, "=" and its variable, then "+" and
-# each line of its value. An empty line ends them. `read`, `case` and `export` are built
-# in every shell, so no value is ever on a command line.
-_READ_SECRETS_SCRIPT = (
-    'nbkp_nl=$(printf "\\nx"); nbkp_nl=${nbkp_nl%x}; '
+# What standard input starts with: "=" and a variable for each secret, or "@" and a
+# variable for each file, then "+" and each line of its value. An empty line ends them.
+# `read`, `case`, `printf` and `export` are built in every shell, so no value is ever on
+# a command line. The copies go when the shell ends, which is once the command has.
+_READ_INPUTS_SCRIPT = (
+    'nbkp_nl=$(printf "\\nx"); nbkp_nl=${nbkp_nl%x}; nbkp_dir=""; '
     'while IFS= read -r nbkp_line <&3 && [ -n "$nbkp_line" ]; do '
     'case "$nbkp_line" in '
-    '=*) nbkp_name="${nbkp_line#=}"; nbkp_value=""; nbkp_sep="";; '
-    '*) nbkp_value="$nbkp_value$nbkp_sep${nbkp_line#+}"; nbkp_sep="$nbkp_nl"; '
-    'export "$nbkp_name=$nbkp_value";; '
+    '=*) nbkp_name="${nbkp_line#=}"; nbkp_file=""; nbkp_value=""; nbkp_sep="";; '
+    '@*) nbkp_name="${nbkp_line#@}"; nbkp_sep=""; '
+    'if [ -z "$nbkp_dir" ]; then nbkp_dir=$(mktemp -d) || exit 1; '
+    "trap 'rm -rf \"$nbkp_dir\"' EXIT; fi; "
+    'nbkp_file="$nbkp_dir/$nbkp_name"; export "$nbkp_name=$nbkp_file";; '
+    '*) if [ -n "$nbkp_file" ]; then '
+    'printf "%s%s" "$nbkp_sep" "${nbkp_line#+}" >>"$nbkp_file" || exit 1; '
+    'else nbkp_value="$nbkp_value$nbkp_sep${nbkp_line#+}"; '
+    'export "$nbkp_name=$nbkp_value"; fi; nbkp_sep="$nbkp_nl";; '
     "esac; done; "
 )
 
 
-def _secrets_preamble(secrets: Secrets) -> bytes:
-    """Return *secrets* as :data:`_READ_SECRETS_SCRIPT` reads them."""
+def inputs_text(secrets: Secrets, files: SentFiles = NO_FILES) -> str:
+    """Return the standard input that gives a command *secrets* and *files*."""
+    values = [
+        *((f"={name}", value.get_secret_value()) for name, value in secrets.items()),
+        *((f"@{name}", content) for name, content in files.items()),
+    ]
     lines = [
         line
-        for name, value in secrets.items()
-        for line in (
-            f"={name}",
-            *(f"+{part}" for part in value.get_secret_value().split("\n")),
-        )
+        for header, value in values
+        for line in (header, *(f"+{part}" for part in value.split("\n")))
     ]
-    return "".join(f"{line}\n" for line in [*lines, ""]).encode()
+    return "".join(f"{line}\n" for line in [*lines, ""])
+
+
+def command_with_inputs(cmd: list[str]) -> list[str]:
+    """
+    Return the argument list that runs *cmd* with what :func:`inputs_text` gives it.
+
+    For a short command: nothing stops it when the run is interrupted. The command
+    itself reads nothing.
+    """
+    script = f'exec 3<&0; {_READ_INPUTS_SCRIPT}"$@" </dev/null 3<&-; exit "$?"'
+    return ["sh", "-c", script, "sh", *cmd]
 
 
 # On one line: csh, when it is the host's login shell, refuses a newline inside quotes.
 # The watcher must not hold stdout, or ssh would wait for it once the command ended.
 _STOP_AT_END_OF_INPUT_SCRIPT = (
-    f"exec 3<&0; {_READ_SECRETS_SCRIPT}"
+    f"exec 3<&0; {_READ_INPUTS_SCRIPT}"
     '"$@" </dev/null 3<&- & command=$!; '
     "{ while read -r _ <&3; do :; done; "
     'kill -TERM "$command"; } >/dev/null 2>&1 & watcher=$!; '
@@ -106,8 +133,9 @@ def stoppable_remote_command(cmd: list[str]) -> str:
     run is over, and keep the drive busy. The input ends when nbkp closes it, and also
     when nbkp is killed or the connection drops. The command itself reads nothing.
 
-    Standard input starts with the command's secrets, or an empty line without any
-    (:func:`run_streaming` sends them).
+    Standard input starts with the command's secrets and files, or an empty line without
+    any (:func:`run_streaming` sends them). The copies of the files are deleted once the
+    command has ended, however it did.
     """
     return shell_join(["sh", "-c", _STOP_AT_END_OF_INPUT_SCRIPT, "sh", *cmd])
 
@@ -118,6 +146,7 @@ def run_local_process(
     *,
     stop: StopMethod = StopMethod.SIGNAL,
     secrets: Secrets = NO_SECRETS,
+    files: SentFiles = NO_FILES,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd*, forwarding its merged stdout/stderr to *on_output* when given.
@@ -127,7 +156,13 @@ def run_local_process(
     no progress) rsync's output is just as long when ``extra-options`` or the progress
     mode make it verbose.
     """
-    return run_streaming(cmd, on_output or _discard, stop=stop, secrets=secrets)
+    return run_streaming(
+        cmd,
+        on_output or _discard,
+        stop=stop,
+        secrets=secrets,
+        files=files,
+    )
 
 
 def _discard(_chunk: str) -> None:
@@ -157,6 +192,7 @@ def run_streaming(
     *,
     stop: StopMethod = StopMethod.SIGNAL,
     secrets: Secrets = NO_SECRETS,
+    files: SentFiles = NO_FILES,
     chunk_size: int = _STREAM_CHUNK_SIZE,
     tail_size: int = _STREAM_TAIL_SIZE,
     stop_grace_seconds: float = _STOP_GRACE_SECONDS,
@@ -169,7 +205,8 @@ def run_streaming(
 
     *secrets* reach *cmd* through its environment, or through its standard input when
     that is how it stops: it is then an ``ssh`` that runs
-    :func:`stoppable_remote_command`. They are masked in the output.
+    :func:`stoppable_remote_command`. They are masked in the output. Only the second way
+    can carry *files*.
 
     When *on_output* raises or the run is interrupted, *cmd* is stopped as *stop* says
     before the exception propagates, and killed after *stop_grace_seconds*.
@@ -192,7 +229,7 @@ def run_streaming(
         tail = _OutputTail(tail_size)
         try:
             if proc.stdin is not None:
-                _send(proc.stdin.fileno(), _secrets_preamble(secrets))
+                _send(proc.stdin.fileno(), inputs_text(secrets, files).encode())
             for chunk in _masked(_decoded(raw_chunks), secrets):
                 _forward(chunk, on_output)
                 tail.append(chunk)

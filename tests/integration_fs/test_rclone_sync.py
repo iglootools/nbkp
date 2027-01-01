@@ -30,8 +30,10 @@ from nbkp.config import (
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.syncengine.process import (
+    NO_FILES,
     NO_SECRETS,
     Secrets,
+    SentFiles,
     StopMethod,
     run_local_process,
 )
@@ -115,6 +117,7 @@ def _run(
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,
     ) -> subprocess.CompletedProcess[str]:
         assert PASSWORD not in " ".join(cmd)
         return run_local_process(
@@ -122,6 +125,7 @@ def _run(
             on_output,
             stop=stop,
             secrets=secrets,
+            files=files,
         )
 
     return transfer(
@@ -444,12 +448,14 @@ def test_a_configuration_of_its_own_is_used(
         *,
         stop: StopMethod,
         secrets: Secrets = NO_SECRETS,
+        files: SentFiles = NO_FILES,
     ) -> subprocess.CompletedProcess[str]:
         return run_local_process(
             ["env", *variables, *cmd],
             on_output,
             stop=stop,
             secrets=secrets,
+            files=files,
         )
 
     def credential_fn(_: str) -> SecretStr:

@@ -7,9 +7,11 @@ from nbkp.config import Config, HostSyncConfig, RemoteVolume, Volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.ssh import build_ssh_base_args, shell_join
 from nbkp.syncengine.process import (
+    NO_FILES,
     NO_SECRETS,
     ProcessRunner,
     Secrets,
+    SentFiles,
     StopMethod,
     run_local_process,
     stoppable_remote_command,
@@ -71,13 +73,14 @@ def run_on_host(
     on_output: Callable[[str], None] | None = None,
     resolved_endpoints: ResolvedEndpoints,
     secrets: Secrets = NO_SECRETS,
+    files: SentFiles = NO_FILES,
     run_process: ProcessRunner = run_local_process,
 ) -> subprocess.CompletedProcess[str]:
     """
     Run *cmd* on the host of *volume*, in a way that lets nbkp stop it.
 
-    *run_process* starts the built command: :func:`run_local_process` by default, a
-    fake in tests.
+    *files* are for a remote host only: this one has them already. *run_process* starts
+    the built command: :func:`run_local_process` by default, a fake in tests.
     """
     return run_process(
         host_command(cmd, volume, resolved_endpoints, stoppable=True),
@@ -88,4 +91,5 @@ def run_on_host(
             else StopMethod.SIGNAL
         ),
         secrets=secrets,
+        files=files,
     )
