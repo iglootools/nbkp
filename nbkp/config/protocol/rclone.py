@@ -6,7 +6,7 @@ from typing import Annotated, Literal, override
 from pydantic import AfterValidator, Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
-from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug, SyncSlug
 from nbkp.config.protocol.subdir import Subdir
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
@@ -101,6 +101,15 @@ class RcloneSyncConfig(ServiceSyncConfig):
         ),
     )
 
+    unsafe_share_folder_with: list[SyncSlug] = Field(
+        default_factory=list,
+        description=(
+            "Other syncs that may write to the same folder although nbkp cannot prove"
+            " that it is safe, such as those of another machine. **You guarantee** that"
+            " no file passes the filters of both: they would delete each other's files"
+        ),
+    )
+
     @property
     @override
     def service_types(self) -> tuple[str, ...]:
@@ -113,7 +122,7 @@ class RcloneSyncConfig(ServiceSyncConfig):
 
     @model_validator(mode="after")
     def validate_direction(self) -> RcloneSyncConfig:
-        """Check that the sync either exports or imports, and only an export a part."""
+        """Check that it exports or imports, and that only an export has its options."""
         if (self.source is None) == (self.destination is None):
             raise config_error(
                 ConfigValidationErrorKind.RCLONE_DIRECTION,
@@ -122,6 +131,13 @@ class RcloneSyncConfig(ServiceSyncConfig):
         if self.source_subdir is not None and self.source is None:
             raise config_error(
                 ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
+                sync=self.slug,
+            )
+        if self.unsafe_share_folder_with and (
+            self.source is None or self.slug in self.unsafe_share_folder_with
+        ):
+            raise config_error(
+                ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
                 sync=self.slug,
             )
         return self

@@ -138,12 +138,17 @@ def _own_filters(sync: RcloneSyncConfig, config: Config) -> list[str]:
     ]
 
 
+def filter_rules(sync: RcloneSyncConfig, config: Config) -> tuple[str, ...]:
+    """Return every filter rule that rclone gets for *sync*, in order."""
+    # nbkp's own first, as the first rule that matches wins.
+    return (*_own_filters(sync, config), *sync.filters)
+
+
 def _options(sync: RcloneSyncConfig, config: Config, *, dry_run: bool) -> list[str]:
     return [
         *_PROGRESS_OPTIONS,
         *([] if _OTHER_SYMLINK_OPTIONS & {*sync.options} else [_KEEP_SYMLINKS]),
-        # First, as the first rule that matches wins.
-        *(f"--filter={rule}" for rule in (*_own_filters(sync, config), *sync.filters)),
+        *(f"--filter={rule}" for rule in filter_rules(sync, config)),
         *sync.options,
         *(["--dry-run"] if dry_run else []),
     ]

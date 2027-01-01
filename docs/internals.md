@@ -1976,8 +1976,8 @@ own timeouts. So the runner asks the service again just before the sync
   the connection dropped still fails.
 - **A refusal** skips it too, and fails the run at the end. The result carries
   what the service said (`service_refusal`), as preflight did not show it.
-- **A folder whose sentinel is gone, or names another sync by now,** does the
-  same. In a dry run, which writes nothing, it is only a warning
+- **A folder whose sentinel is gone, or that the sync can no longer have,** does
+  the same. In a dry run, which writes nothing, it is only a warning
   (`FOLDER_NOT_MARKED`), so that a person can preview a sync before giving it
   the folder.
 
@@ -2398,7 +2398,7 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 
-- **The folder of an export names its sync,** in a `.nbkp-dst`
+- **The folder of an export names its syncs,** in a `.nbkp-dst`
   ([why](domain.md#the-folder-of-a-sync-on-a-service)). `check.sh` reads it
   (`rclone cat`), in preflight and again before the sync, and `sentinel.py` says
   what is in it.
@@ -2415,8 +2415,11 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
     everything once more, beside the first copy. The missing sentinel stops it,
     and `syncs init` does not mark such a folder, even with `--adopt-all`:
     rclone mentions those names among its messages.
-  - **It is version 1.** nbkp refuses a later one, and ignores what it does not
-    know in this one.
+  - **It is version 2,** the first that lists several syncs. nbkp refuses any
+    other, and ignores what it does not know in this one.
+  - **When it names others too,** nbkp checks that they can
+    [share the folder](#sharing-a-folder-on-a-service), each time it reads it:
+    the filters may have changed since.
 
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
   and no retries. rclone has one exit code for most failures, so its message
@@ -2464,6 +2467,46 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
     reach. Set `HTTPS_PROXY` for nbkp too.
 
 - **Generated scripts** do not support rclone syncs yet.
+
+#### Sharing a Folder on a Service
+
+Two exports can [have one folder](domain.md#two-syncs-in-one-folder) when no
+file passes the filters of both. `syncengine/rclone/filters.py` looks for such a
+file, and `sharing.py` says what follows from it.
+
+- **Each rule becomes an automaton**, which reads a path one character at a
+  time. A list of rules is the state of each of them, and the first rule that
+  matches decides, as in rclone.
+- **The search goes through the two lists at once,** breadth first, over every
+  pair of states that some path leads to. When none lets a path through, no such
+  path exists, whatever its length. Otherwise the path that led there is the
+  example of the error, and one of the shortest.
+- **Only the characters that the rules tell apart are tried**, with one that
+  stands for all others, and a letter with an accent.
+- **Two names can be one file.** macOS, Windows and much cloud storage ignore
+  case, or how an accent is encoded, and a remote does not tell. So nbkp
+  compares the names as such storage would, which is why `- *.jpg` and `+ *.jpg`
+  are no proof: one leaves out `a.jpg`, and the other lets `a.JPG` through.
+  `--ignore-case` has rclone's filters ignore it too, and counts here.
+- **What is not understood is no proof:** regular expressions, `***`, a negated
+  class such as `[!a]`, which has changed between versions of rclone, and the
+  options that change the names of the files, such as `--suffix`. So are filters
+  that take more than 50,000 pairs of states, a few seconds.
+- **Directories are ignored.** rclone also skips whole directories that no rule
+  can let through. This only leaves more out than nbkp takes into account.
+- **The tests ask rclone** what it lets through, for the rules of each kind, and
+  compare (`tests/integration_fs/test_rclone_sync.py`).
+
+nbkp compares the filters when it checks the folder, and not when it loads the
+config. Two remotes can lead to one folder, such as one that is encrypted and
+one that is not, or one that adds checksums. Only the sentinel shows it. Hence
+also the single error for two exports on one remote: folders inside one another,
+where no sentinel would show the conflict.
+
+`syncs init --adopt` of a sync adds it to those that the folder has when it can
+share it with them, and takes the folder from the others, which stop. This is
+also how a renamed sync gets its folder back. `--adopt-all` never takes a folder
+from a sync.
 
 ### restic Syncs
 
@@ -2957,7 +3000,7 @@ host that holds the mirrors:
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone config dump` | For a configuration that is sent: tell whether a remote renews its sign-in |
-| `rclone cat --head 4096 <remote:path>/.nbkp-dst` | Read which sync the folder belongs to, in preflight and before an export |
+| `rclone cat --head 65536 <remote:path>/.nbkp-dst` | Read which syncs the folder belongs to, in preflight and before an export |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails, and for an import |
 | `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `syncs init --apply` |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |

@@ -160,6 +160,54 @@ def test_a_dry_run_warns_about_a_folder_that_is_not_marked(tmp_path: Path) -> No
     assert [w.kind for w in other.warnings] == [SyncWarningKind.FOLDER_NOT_MARKED]
 
 
+def _sharing(config: Config, *declared: str) -> Config:
+    """Return *config* with the sync ``a`` that declares it can share with others."""
+    declaring = config.syncs[SyncSlug("a")].model_copy(
+        update={"unsafe_share_folder_with": [*map(SyncSlug, declared)]},
+    )
+    return config.model_copy(update={"syncs": {**config.syncs, "a": declaring}})
+
+
+_SHARED = completed(stdout=sentinel_of("a", "b"))
+
+
+def test_two_syncs_that_write_the_same_files_do_not_share_a_folder(
+    tmp_path: Path,
+) -> None:
+    service = FakeCommandRunner().on("sh", returns=_SHARED)
+
+    results, transfers = _run(_config(tmp_path), service)
+
+    assert transfers == 0
+    assert [r.service_refusal for r in results] == ["b", "a"]
+
+
+def test_a_folder_shared_unsafely_is_a_warning_of_each_run(tmp_path: Path) -> None:
+    service = FakeCommandRunner().on("sh", returns=_SHARED)
+
+    results, transfers = _run(_sharing(_config(tmp_path), "b"), service)
+
+    assert transfers == 2
+    assert all(r.success for r in results)
+    assert [(w.kind, w.other_sync) for r in results for w in r.warnings] == [
+        (SyncWarningKind.FOLDER_OVERLAP, "b"),
+        (SyncWarningKind.FOLDER_OVERLAP, "a"),
+    ]
+
+
+def test_what_is_declared_and_not_known_to_be_wrong_has_no_warning(
+    tmp_path: Path,
+) -> None:
+    """The other sync is that of another machine."""
+    shared = completed(stdout=sentinel_of("a", "elsewhere"))
+    service = FakeCommandRunner().on("sh", returns=shared)
+
+    [first, _], _ = _run(_sharing(_config(tmp_path), "elsewhere"), service)
+
+    assert first.success
+    assert first.warnings == ()
+
+
 def test_a_missing_credential_is_left_to_the_sync_to_report(tmp_path: Path) -> None:
     def no_credential(credential_id: CredentialId) -> None:
         raise CredentialError(

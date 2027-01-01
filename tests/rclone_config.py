@@ -31,12 +31,12 @@ def encrypt(path: Path) -> None:
     )
 
 
-def sentinel_of(sync: str) -> str:
-    """Return the content of the sentinel that gives a folder to *sync*."""
-    return "".join(f"{line}\n" for line in render_sentinel(SyncSlug(sync)))
+def sentinel_of(*syncs: str) -> str:
+    """Return the content of the sentinel that gives a folder to *syncs*."""
+    return "".join(f"{line}\n" for line in render_sentinel(map(SyncSlug, syncs)))
 
 
-def mark(folder: Path, sync: str = "s") -> None:
-    """Give *folder*, created if missing, to *sync*."""
+def mark(folder: Path, *syncs: str) -> None:
+    """Give *folder*, created if missing, to *syncs*, or to ``s``."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / ".nbkp-dst").write_text(sentinel_of(sync), encoding="utf-8")
+    (folder / ".nbkp-dst").write_text(sentinel_of(*(syncs or ("s",))), encoding="utf-8")

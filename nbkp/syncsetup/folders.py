@@ -1,7 +1,7 @@
 """What ``syncs init`` finds in the folders on cloud services, and marking them."""
 
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum, auto
 
 from nbkp.config import Config, RcloneSyncConfig, SyncSlug, VolumeSlug
@@ -12,6 +12,7 @@ from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.check import FolderCheck, check_folder, mark_folder
 from nbkp.syncengine.rclone.engine import remote_path
 from nbkp.syncengine.rclone.mega import MegaReachability
+from nbkp.syncengine.rclone.sharing import Sharing, can_share, compare_syncs
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 
 
@@ -28,6 +29,10 @@ class FolderInitKind(StrEnum):
     HIDES_NAMES = auto()
     """It has names that rclone cannot decrypt, as with another password."""
     OF_ANOTHER_SYNC = auto()
+    CAN_BE_SHARED = auto()
+    """It has other syncs, and this one can write there too."""
+    SHARED_UNSAFELY = auto()
+    """It has this sync and another, which cannot both write there."""
     UNREADABLE = auto()
     """nbkp does not understand its sentinel."""
     NO_ANSWER = auto()
@@ -59,6 +64,10 @@ class FolderInit:
     """Why it failed or, for a folder of another sync, which one."""
     names: tuple[str, ...] = ()
     """What the folder holds."""
+    shared_with: tuple[SyncSlug, ...] = ()
+    """The other syncs that have the folder too, or would once it is marked."""
+    unshareable: tuple[tuple[SyncSlug, Sharing], ...] = ()
+    """Those that cannot share it with this one, and why: they lose it once marked."""
     credential_error: CredentialError | None = None
 
 
@@ -67,9 +76,9 @@ class Adoption:
     """Which folders a person says are the right ones, whatever they hold."""
 
     with_files: bool = False
-    """Every folder with files and no sentinel."""
+    """Every folder with files and no sentinel, or that can be shared."""
     syncs: frozenset[SyncSlug] = frozenset()
-    """The syncs that get their folder, even from another one."""
+    """The syncs that get their folder, even from one that cannot share it."""
 
 
 def folders_failed(results: Sequence[FolderInit]) -> bool:
@@ -149,18 +158,34 @@ def _init(
             mega=mega,
         )
         names = _own_names(check.names)
+        others = [owner for owner in check.owners if owner != sync.slug]
+        sharing = tuple(o for o in others if can_share(sync, o, config))
+        unshareable = tuple(
+            (o, compare_syncs(sync, o, config)) for o in others if o not in sharing
+        )
         kind = folder_init_kind(
             check,
             has_files=bool(names),
+            shares=not unshareable,
             adopts=sync.slug in adoption.syncs,
             adopts_files=adoption.with_files,
         )
+        found = FolderInit(
+            sync.slug,
+            folder,
+            kind,
+            check.answer.detail,
+            names,
+            shared_with=sharing,
+            unshareable=unshareable,
+        )
         if not (apply and kind is FolderInitKind.NOT_MARKED):
-            return FolderInit(sync.slug, folder, kind, check.answer.detail, names)
+            return found
         answer = mark_folder(
             sync,
             config,
             resolved,
+            shared_with=sharing,
             credential_fn=credential_fn,
             run=run,
             mega=mega,
@@ -168,7 +193,7 @@ def _init(
     except CredentialError as e:
         kind = FolderInitKind.NO_CREDENTIAL
         return FolderInit(sync.slug, folder, kind, credential_error=e)
-    return FolderInit(sync.slug, folder, _marked_kind(answer), answer.detail)
+    return replace(found, kind=_marked_kind(answer), detail=answer.detail)
 
 
 def _own_names(names: Sequence[str]) -> tuple[str, ...]:
@@ -180,14 +205,16 @@ def folder_init_kind(
     check: FolderCheck,
     *,
     has_files: bool,
+    shares: bool,
     adopts: bool,
     adopts_files: bool,
 ) -> FolderInitKind:
     """
     Return what to do about a folder in which *check* found *has_files*.
 
-    *adopts* says that a person gives it to the sync, and *adopts_files* that they do
-    with every folder that has files and no sentinel.
+    *shares* says whether the sync can share it with all those that have it. *adopts*
+    says that a person gives it to the sync, and *adopts_files* that they do with every
+    folder that has files and no sentinel, or that can be shared.
     """
     match check.answer.state, check.answer.refusal:
         case ServiceState.READY, _:
@@ -197,7 +224,15 @@ def folder_init_kind(
         case ServiceState.FOLDER_NOT_MARKED, _ if adopts:
             return FolderInitKind.NOT_MARKED
         case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
-            return FolderInitKind.OF_ANOTHER_SYNC
+            if not shares:
+                return FolderInitKind.OF_ANOTHER_SYNC
+            return (
+                FolderInitKind.NOT_MARKED
+                if adopts_files
+                else FolderInitKind.CAN_BE_SHARED
+            )
+        case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_SHARED_UNSAFELY:
+            return FolderInitKind.SHARED_UNSAFELY
         case ServiceState.FOLDER_NOT_MARKED, RefusalKind.SENTINEL_UNREADABLE:
             return FolderInitKind.UNREADABLE
         case ServiceState.FOLDER_NOT_MARKED, _ if check.hides_names:

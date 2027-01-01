@@ -81,8 +81,9 @@ def init_cmd(
             "--adopt",
             metavar="SYNC",
             help=(
-                "Mark the cloud folder of this sync as its own, whatever is there, and"
-                " even if it belongs to another sync. Repeat it for others"
+                "Mark the cloud folder of this sync as its own, whatever is there. It"
+                " shares it with the syncs that have it already where that is safe, and"
+                " takes it from the others, which then stop. Repeat it for others"
             ),
             autocompletion=complete_names(
                 lambda config, _: [
@@ -97,8 +98,9 @@ def init_cmd(
         typer.Option(
             "--adopt-all",
             help=(
-                "Also mark the cloud folders that have files and no marker. Those that"
-                " belong to another sync are left alone"
+                "Also mark the cloud folders that have files and no marker, or that"
+                " their sync can share with those that have them. Others that belong to"
+                " another sync are left alone"
             ),
         ),
     ] = False,
@@ -112,9 +114,10 @@ def init_cmd(
     again, also after it was stopped.
 
     It also marks the folders that rclone syncs write to on cloud services, as no sync
-    writes to one that is not marked as its own. A folder that has files already needs
+    writes to one that is not marked for it. A folder that has files already needs
     --adopt-all, or --adopt with the name of the sync: look first at whether it is the
-    right one, since a sync deletes what its source does not have.
+    right one, since a sync deletes what its source does not have. Two syncs can share a
+    folder when no file passes the filters of both.
 
     Exits with code 1 when something is left that it cannot do. A drive or a service
     that is not there is skipped.
@@ -230,11 +233,15 @@ def _print_next(
     results: list[VolumeInit],
     folders: list[FolderInit],
 ) -> None:
-    if any(folder.kind is FolderInitKind.HAS_FILES for folder in folders):
+    if any(
+        folder.kind in {FolderInitKind.HAS_FILES, FolderInitKind.CAN_BE_SHARED}
+        for folder in folders
+    ):
         console.print(
-            "\nSome folders have files and no marker. Check that each is the right one"
-            " for its sync, which will delete what its source does not have. Then add"
-            " --adopt-all, or --adopt SYNC for only some of them.",
+            "\nSome folders have files and no marker, or those of other syncs. Check"
+            " that each is the right one for its sync, which will delete what its"
+            " source does not have. Then add --adopt-all, or --adopt SYNC for only some"
+            " of them.",
             soft_wrap=True,
         )
     if _has_missing(results) or any(

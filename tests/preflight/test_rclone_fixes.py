@@ -104,8 +104,18 @@ def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
         ),
         (
             RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
-            "photos: belongs to the sync other",
+            "photos: belongs to other",
             "nbkp syncs init -v v --adopt s --apply",
+        ),
+        (
+            RefusalKind.SENTINEL_SHARED_UNSAFELY,
+            "photos: also belongs to other, and other is no sync of this config",
+            "nbkp syncs init -v v --adopt s --apply",
+        ),
+        (
+            RefusalKind.SENTINEL_SHARED_UNSAFELY,
+            "Only if you can guarantee that they never write the same file",
+            "unsafe-share-folder-with: [other]",
         ),
     ],
 )

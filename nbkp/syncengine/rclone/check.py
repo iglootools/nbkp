@@ -3,9 +3,10 @@
 import posixpath
 import re
 import subprocess
+from collections.abc import Iterable
 from dataclasses import KW_ONLY, dataclass, field
 
-from nbkp.config import Config, RcloneSyncConfig, Volume
+from nbkp.config import Config, RcloneSyncConfig, SyncSlug, Volume
 from nbkp.credentials import CredentialFn
 from nbkp.fsprotocol import DESTINATION_SENTINEL
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -29,6 +30,7 @@ from nbkp.syncengine.rclone.engine import (
 )
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.rclone.sentinel import parse_sentinel, render_sentinel
+from nbkp.syncengine.rclone.sharing import unsafe_owner
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     NO_ANSWER,
@@ -78,6 +80,8 @@ class FolderCheck:
     answer: ServiceAnswer
     names: tuple[str, ...] = ()
     """The names in an export's folder that no sentinel gives to a sync."""
+    owners: tuple[SyncSlug, ...] = ()
+    """The syncs that the sentinel of an export's folder names."""
     hides_names: bool = False
     """Whether rclone left out names that it cannot decrypt."""
 
@@ -95,7 +99,7 @@ def check_service(
     Return whether rclone can use the path of *sync*, on the host that will run it.
 
     It has to be able to list it and, for an export, the sentinel there has to name
-    *sync*.
+    *sync*, and no other sync that it cannot share the folder with.
 
     When its configuration has a password and there is no *credential_fn* to get it,
     nothing can be asked, and the service passes for ready. *mega* remembers whether
@@ -155,6 +159,7 @@ def mark_folder(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    shared_with: Iterable[SyncSlug] = (),
     credential_fn: CredentialFn,
     run: VolumeCommandRunner = run_on_volume,
     mega: MegaReachability | None = None,
@@ -162,8 +167,9 @@ def mark_folder(
     """
     Give the folder of *sync*, an export, to it, and return what a check says then.
 
-    The folder is created if missing, and a sentinel that is there is replaced: whether
-    *sync* may have the folder is for the caller to know.
+    The folder is created if missing, and a sentinel that is there is replaced by one
+    that names *sync* and those it is *shared_with*: whether *sync* may have the folder
+    is for the caller to know.
     """
     try:
         asker = _Asker(
@@ -178,7 +184,7 @@ def mark_folder(
         created = asker.ask(
             "create",
             _sentinel_path(sync),
-            *render_sentinel(sync.slug),
+            *render_sentinel({sync.slug, *shared_with}),
         )
         if created.returncode != 0:
             return _failure(asker, created)
@@ -324,8 +330,10 @@ def _check_export(asker: _Asker) -> FolderCheck:
     read = asker.ask("read", _sentinel_path(sync), _SHOW_HEADERS)
     # Some services, such as S3, give nothing for a file that is missing, and no error.
     if read.returncode == 0 and read.output:
-        return FolderCheck(
-            _CUT_OFF if asker.is_cut_off(read) else _owner_answer(sync, read.output),
+        return (
+            FolderCheck(_CUT_OFF)
+            if asker.is_cut_off(read)
+            else _check_owners(sync, asker.config, parse_sentinel(read.output))
         )
     if NO_ANSWER.search(read.messages) and not read.is_from_megacmd:
         return FolderCheck(ServiceAnswer(ServiceState.NO_ANSWER))
@@ -339,7 +347,7 @@ def _check_export(asker: _Asker) -> FolderCheck:
         return FolderCheck(
             _not_marked(RefusalKind.SENTINEL_MISSING),
             names,
-            listed.hides_names,
+            hides_names=listed.hides_names,
         )
     elif read.returncode == 0:
         return FolderCheck(_not_marked(RefusalKind.SENTINEL_UNREADABLE), names)
@@ -347,14 +355,21 @@ def _check_export(asker: _Asker) -> FolderCheck:
         return FolderCheck(_failure(asker, read), names)
 
 
-def _owner_answer(sync: RcloneSyncConfig, content: str) -> ServiceAnswer:
-    match parse_sentinel(content):
-        case None:
-            return _not_marked(RefusalKind.SENTINEL_UNREADABLE)
-        case owner if owner == sync.slug:
-            return SERVICE_READY
-        case owner:
-            return _not_marked(RefusalKind.SENTINEL_OF_ANOTHER_SYNC, owner)
+def _check_owners(
+    sync: RcloneSyncConfig,
+    config: Config,
+    owners: tuple[SyncSlug, ...] | None,
+) -> FolderCheck:
+    """Return what the *owners* that the sentinel names mean for *sync*."""
+    if owners is None:
+        answer = _not_marked(RefusalKind.SENTINEL_UNREADABLE)
+    elif sync.slug not in owners:
+        answer = _not_marked(RefusalKind.SENTINEL_OF_ANOTHER_SYNC, ", ".join(owners))
+    elif (other := unsafe_owner(sync, owners, config)) is not None:
+        answer = _not_marked(RefusalKind.SENTINEL_SHARED_UNSAFELY, other)
+    else:
+        answer = SERVICE_READY
+    return FolderCheck(answer, owners=owners or ())
 
 
 def _not_marked(kind: RefusalKind, detail: str = "") -> ServiceAnswer:

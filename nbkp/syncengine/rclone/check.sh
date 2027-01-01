@@ -82,7 +82,7 @@ ask() {
 
 case $action in
 list) ask lsf --max-depth 1 "$@" </dev/null ;;
-read) ask cat --head 4096 "$@" </dev/null ;;
+read) ask cat --head 65536 "$@" </dev/null ;;
 # A folder left by a check that got no answer is there already: deleting it asks too.
 write) ask mkdir "$@" </dev/null && ask rmdir "$@" </dev/null ;;
 create)

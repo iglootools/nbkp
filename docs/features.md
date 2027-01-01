@@ -136,7 +136,9 @@ rsync only.
   - A sync fails before it starts when the folder of its remote no longer exists
   - MEGA can also be reached through MEGAcmd: nbkp notices when MEGA is out of
     reach
-  - Two exports cannot overlap, and an import that finds nothing deletes nothing
+  - Two exports can share a folder only when
+    [no file passes the filters of both](domain.md#two-syncs-in-one-folder)
+  - An import that finds nothing deletes nothing
 - **restic syncs**: back up an endpoint to an encrypted
   [restic](https://restic.net/) repository (`type: restic`), in a bucket, on a
   server or on a drive

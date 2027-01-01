@@ -1804,7 +1804,7 @@ nbkp syncs init -v usb --apply      # for one volume
 
 #### Mark the folders on cloud storage
 
-An rclone sync only writes to a cloud folder that is marked as its own, with a
+An rclone sync only writes to a cloud folder that is marked for it, with a
 `.nbkp-dst` that [names the sync](domain.md#the-folder-of-a-sync-on-a-service).
 `syncs init --apply` marks the folders that are new or empty. The others need
 your word, since a sync deletes what its source does not have:
@@ -1813,7 +1813,8 @@ your word, since a sync deletes what its source does not have:
 |---|---|
 | is new or empty | `--apply` |
 | has files, and no marker | `--apply --adopt-all` for all such folders, or `--apply --adopt <sync>` for one |
-| belongs to another sync, as after you renamed the sync | `--apply --adopt <sync>` |
+| belongs to a sync that [can share it](domain.md#two-syncs-in-one-folder) | the same: both then have the folder |
+| belongs to another sync, as after you renamed the sync | `--apply --adopt <sync>`, which takes the folder from that one |
 | has a marker that nbkp does not understand | `--apply --adopt <sync>` |
 | has names that rclone cannot decrypt, as with a wrong password | `--apply --adopt <sync>`, once you know that the password is right |
 

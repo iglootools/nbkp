@@ -139,7 +139,7 @@ def test_the_service_must_be_of_the_syncs_type() -> None:
 
 @pytest.mark.parametrize(
     ("first", "second"),
-    [("bucket", "bucket"), ("bucket", "/bucket//photos/"), ("", "bucket")],
+    [("bucket", "/bucket//photos/"), ("", "bucket")],
 )
 @pytest.mark.parametrize("service", ["b2", "same"])
 def test_two_exports_cannot_overlap(first: str, second: str, service: str) -> None:
@@ -158,12 +158,27 @@ def test_two_exports_cannot_overlap(first: str, second: str, service: str) -> No
     [
         {"source": "in2", "path": "bucket-2"},
         {"source": "in2", "service": "other"},
+        # Whether the two can share it is found out when it is checked.
+        {"source": "in2", "path": "/bucket/", "service": "same"},
         # Reading what another sync writes deletes nothing there.
         {"destination": "out"},
     ],
 )
 def test_exports_that_do_not_overlap_are_accepted(second: dict[str, Any]) -> None:
     assert Config.model_validate(_raw({"source": "in"}, second)).syncs
+
+
+@pytest.mark.parametrize(
+    "sync",
+    [
+        {"source": "in", "unsafe-share-folder-with": ["s0"]},
+        {"destination": "out", "unsafe-share-folder-with": ["elsewhere"]},
+    ],
+)
+def test_only_an_export_shares_its_folder_and_with_others(sync: dict[str, Any]) -> None:
+    kind, message = _problem(_raw(sync))
+    assert kind == ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER
+    assert "'s0'" in message
 
 
 @pytest.mark.parametrize(

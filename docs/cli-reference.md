@@ -1062,9 +1062,10 @@ and writes nothing where a drive should be mounted and is not. It is safe to run
 again, also after it was stopped.
 
 It also marks the folders that rclone syncs write to on cloud services, as no sync
-writes to one that is not marked as its own. A folder that has files already needs
+writes to one that is not marked for it. A folder that has files already needs
 --adopt-all, or --adopt with the name of the sync: look first at whether it is the
-right one, since a sync deletes what its source does not have.
+right one, since a sync deletes what its source does not have. Two syncs can share a
+folder when no file passes the filters of both.
 
 Exits with code 1 when something is left that it cannot do. A drive or a service
 that is not there is skipped.
@@ -1086,8 +1087,8 @@ $ nbkp syncs init [OPTIONS]
 * `--mount / --no-mount`: Mount/umount volumes with mount config  [default: mount]
 * `--apply`: Create what is missing, not only show it
 * `--allow-system-disk VOLUME`: This volume is meant to be on the disk of the system, and not on a drive that is not mounted. Repeat it for others
-* `--adopt SYNC`: Mark the cloud folder of this sync as its own, whatever is there, and even if it belongs to another sync. Repeat it for others
-* `--adopt-all`: Also mark the cloud folders that have files and no marker. Those that belong to another sync are left alone
+* `--adopt SYNC`: Mark the cloud folder of this sync as its own, whatever is there. It shares it with the syncs that have it already where that is safe, and takes it from the others, which then stop. Repeat it for others
+* `--adopt-all`: Also mark the cloud folders that have files and no marker, or that their sync can share with those that have them. Others that belong to another sync are left alone
 * `--help`: Show this message and exit.
 
 ## `nbkp demo`

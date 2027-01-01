@@ -852,9 +852,11 @@ have been renamed or moved, and an export would then fill a new one. Create the 
 of a new remote with `rclone mkdir <remote>:`. `nbkp syncs init --apply`
 creates that of the `path` of an export.
 
-**The folder that an export writes to must be marked as its own,** with a `.nbkp-dst`
-that names the sync. Without it, or when it names another sync, the sync fails before
-anything runs. `nbkp syncs init` creates it, and
+**The folder that an export writes to must be marked for it,** with a `.nbkp-dst`
+that names the sync. Without it, or when it only names other syncs, the sync fails
+before anything runs. Two syncs can have the same folder when
+[no file passes the filters of both](domain.md#two-syncs-in-one-folder).
+`nbkp syncs init` creates the marker, and
 [asks first when the folder has files](usage.md#mark-the-folders-on-cloud-storage). A
 sync that you rename has to be given its folder again. An import needs no marker.
 
@@ -1279,6 +1281,7 @@ syncs:
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
+| `unsafe-share-folder-with` | list of strings | `[]` | Other syncs that may write to the same folder although nbkp cannot prove that it is safe, such as those of another machine. **You guarantee** that no file passes the filters of both: they would delete each other's files |
 
 An rclone sync has `type: rclone`. With a `source` it copies an endpoint to the
 service, and with a `destination` it copies the service's files into one:
@@ -1757,7 +1760,8 @@ Each failure nbkp reports itself carries a stable error code:
 | `rclone-direction` | The sync has a `source` or a `destination`, not both |
 | `rclone-subdir-without-source` | `source-subdir` comes with a `source` |
 | `rclone-send-incomplete` | `send-config-file` comes with a `config-file` and a `credential-id` |
-| `rclone-shared-path` | No two exports have folders that overlap |
+| `rclone-shared-path` | No export writes to a folder below that of another |
+| `rclone-shares-no-folder` | `unsafe-share-folder-with` names other syncs, and is only for an export |
 | `invalid-rclone-path` | A path has no `.` or `..` segment, and no character that cannot be shown |
 | `invalid-rclone-option` | An option is `--name` or `--name=value` |
 | `reserved-rclone-option` | No option is one that nbkp sets, or that could delete what nbkp needs |

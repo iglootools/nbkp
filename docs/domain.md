@@ -292,11 +292,12 @@ endpoint sentinels.
 
 An rclone sync that writes to a service makes a folder there match its source,
 and deletes the rest. So the folder needs a `.nbkp-dst` too, and this one
-**names the sync that the folder belongs to**:
+**names the syncs that the folder belongs to**, most often a single one:
 
 ```yaml
-version: 1
-sync: photos-to-cloud
+version: 2
+syncs:
+  - photos-to-cloud
 ```
 
 Nothing else tells a wrong folder from the right one. On a drive, a path is
@@ -305,9 +306,10 @@ is a new folder, and that of another sync is a folder like any other.
 
 | The folder | The sync |
 |---|---|
-| has a sentinel that names the sync | runs |
+| has a sentinel that names the sync, and no other | runs |
+| has one that also names others | runs if they [can share the folder](#two-syncs-in-one-folder), and is **broken** if not |
 | has none, or does not exist | is **broken**: it is the wrong folder, or something deleted it |
-| has one that names another sync | is **broken**: the two would delete each other's files |
+| has one that only names other syncs | is **broken**: it would delete their files |
 
 It is broken, and not inactive, because the service did answer: nothing will
 change by waiting. The other syncs still run. A run never creates the sentinel,
@@ -317,6 +319,59 @@ The name is the identity of the sync, so a sync that is renamed has to be given
 its folder again. The sentinel does not say what the sync copies: a wrong
 source, or wrong filters, in the right folder go unnoticed. A folder that is
 only read, by a sync that copies from a service, needs no sentinel.
+
+##### Two Syncs in One Folder
+
+Two syncs can write to one folder when each leaves the files of the other alone.
+One might copy the photos, say, and the other the notes beside them, through
+another remote:
+
+```yaml
+photos-to-cloud:
+  filters: ["- *.md"]
+  options: ["--ignore-case"]
+notes-to-cloud:
+  filters: ["+ *.md", "- *"]
+  options: ["--ignore-case"]
+```
+
+rclone neither writes nor deletes what the filters leave out. So nbkp compares
+the filters of the two, and lets them share the folder only when it can prove
+that **no file passes both**. Case counts, as much storage takes `a.MD` and
+`a.md` for the same file: without `--ignore-case`, the first sync would write
+one, and the second the other.
+
+| nbkp | The two syncs |
+|---|---|
+| proves that no file passes both | share the folder |
+| finds a file that does | are **broken**, and the error names such a file |
+| cannot tell | are **broken**, unless the config says that they can share |
+
+It cannot tell when the other sync is not in the same config, as on another
+computer, nor with filters that it does not read, such as regular expressions.
+You may know better, and then say so in either sync:
+
+```yaml
+photos-to-cloud:
+  unsafe-share-folder-with: [notes-from-the-laptop]
+```
+
+It is then **up to you that they never write the same file**. nbkp still warns
+at each run when it finds one that both would write. When each sync is in a
+config of its own, both configs need the setting.
+
+The proof is about the filters, and not about what is in the folder. It supposes
+that:
+
+- a file has the same name through both remotes, which is not so when only one
+  of them encrypts names
+- no name has a line break in it
+- the other computers that write there have the same filters for these syncs
+
+Two syncs cannot have folders inside one another on the same remote, whatever
+their filters. The config is refused.
+
+##### What Needs No Such Sentinel
 
 A restic repository needs no such file, as restic gives each one an id of its
 own. The service has that id (`repository-id`), and a sync whose repository has

@@ -636,6 +636,7 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.RCLONE_DIRECTION,
     ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
     ConfigValidationErrorKind.RCLONE_SHARED_PATH,
+    ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
     ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE,
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
@@ -671,7 +672,13 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             return (
                 f"Syncs {' and '.join(f"'{s}'" for s in ctx['syncs'])} would delete"
                 f" each other's files, as {' and '.join(repr(p) for p in ctx['paths'])}"
-                " overlap: give each a folder of its own"
+                " are one in the other: give each a folder of its own"
+            )
+        case ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER:
+            return (
+                f"'unsafe-share-folder-with' of sync '{ctx['sync']}' has to name other"
+                " syncs, and is only for a sync with a 'source', which writes to the"
+                " service"
             )
         case ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE:
             return (
@@ -1068,6 +1075,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.RCLONE_DIRECTION
             | ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE
             | ConfigValidationErrorKind.RCLONE_SHARED_PATH
+            | ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER
             | ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION

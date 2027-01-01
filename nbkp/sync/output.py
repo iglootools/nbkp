@@ -128,7 +128,7 @@ _FAILED_OUTPUT_LINES = 5
 def _skip_reason(r: SyncResult) -> str:
     # Of some errors, the service only said a name: that of another sync, or an id.
     if SyncErrorKind.SERVICE_FOLDER_NOT_MARKED in r.preflight_errors:
-        introduction = "it belongs to "
+        introduction = "it is the folder of "
     elif SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED in r.preflight_errors:
         introduction = "its id is "
     else:
@@ -366,7 +366,19 @@ def sync_warning_message(warning: SyncWarning) -> str:
         case SyncWarningKind.FOLDER_NOT_MARKED:
             return (
                 "A run without --dry-run would skip this sync: its folder on the"
-                " service is not marked as its own. `nbkp syncs init` says why"
+                " service is not marked for it. `nbkp syncs init` says why"
+            )
+        case SyncWarningKind.FOLDER_OVERLAP:
+            example = (
+                f"the filters of both let {warning.path!r} through, for example"
+                if warning.other_path is None
+                else f"{warning.path!r} and {warning.other_path!r}, for example, are"
+                " one file where the storage ignores case or how accents are encoded"
+            )
+            return (
+                f"This sync and {warning.other_sync} share a folder on the service, and"
+                f" can delete or overwrite each other's files: {example}. The config"
+                " allows it with unsafe-share-folder-with"
             )
 
 
