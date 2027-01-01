@@ -4,11 +4,11 @@ For users setting up and running backups who want worked examples by task:
 installing, a first config, scheduled runs and the common commands. Look up
 every command in the [CLI Reference](cli-reference.md) and every config field in
 the [Configuration Reference](config-reference.md); learn the whole setup end to
-end in the tutorials, for a [backup hub](tutorial.md), for
-[photos on MEGA](tutorial-mega.md), or for documents in the cloud, encrypted:
-[on Backblaze B2](tutorial-restic-b2.md),
-[on kDrive](tutorial-rclone-crypt-kdrive.md) or
-[on MEGA](tutorial-restic-mega.md).
+end in the tutorials, for a [backup hub](tutorials/raspberry-pi-hub.md), for
+[photos on MEGA](tutorials/mega.md), or for documents in the cloud, encrypted:
+[on Backblaze B2](tutorials/restic-b2.md),
+[on kDrive](tutorials/rclone-crypt-kdrive.md) or
+[on MEGA](tutorials/restic-mega.md).
 
 Some features are still experimental: before choosing one, look up its level in
 [Production Readiness](features.md#production-readiness).
@@ -486,11 +486,11 @@ kebab-case token (`unlock-failed`, `destination-endpoint-inactive`,
 ### Example 4: A Raspberry Pi Backup Hub
 
 A multi-volume, multi-snapshot setup, built step by step in the
-[Tutorial](tutorial.md): a macOS laptop backs up to a Raspberry Pi hub of
-LUKS-encrypted btrfs drives that nbkp unlocks and mounts, with a relay drive
-that fans the backups out to the hub's other drives. Encrypted copies go to the
-cloud too. The tutorial explains each choice along the way, from labelling the
-drives to the polkit rule.
+[Tutorial](tutorials/raspberry-pi-hub.md): a macOS laptop backs up to a
+Raspberry Pi hub of LUKS-encrypted btrfs drives that nbkp unlocks and mounts,
+with a relay drive that fans the backups out to the hub's other drives.
+Encrypted copies go to the cloud too. The tutorial explains each choice along
+the way, from labelling the drives to the polkit rule.
 
 Its config is
 [config-examples/home-hub/](config-examples/home-hub/).
@@ -552,7 +552,7 @@ on a later run. When GitHub does not answer, only the repositories wait.
 ### Example 6: Photos on a second drive and on MEGA
 
 One folder for each group of people, in one MEGA account or in several, with
-snapshots on both drives. The [MEGA tutorial](tutorial-mega.md) builds it step
+snapshots on both drives. The [MEGA tutorial](tutorials/mega.md) builds it step
 by step. See [config-examples/photos-to-mega/](config-examples/photos-to-mega/)
 for one account, and
 [config-examples/photos-to-shared-mega/](config-examples/photos-to-shared-mega/)
@@ -566,10 +566,10 @@ documents back, and starts with the limits of that provider:
 
 | To | With | Keeps | Tutorial | Config |
 |---|---|---|---|---|
-| Backblaze B2 | restic | older versions | [B2](tutorial-restic-b2.md) | [documents-to-b2/](config-examples/documents-to-b2/) |
-| Infomaniak kDrive | rclone `crypt` | one version | [kDrive](tutorial-rclone-crypt-kdrive.md) | [documents-to-kdrive/](config-examples/documents-to-kdrive/) |
-| MEGA | restic, through rclone | older versions | [MEGA with restic](tutorial-restic-mega.md) | [documents-to-mega-restic/](config-examples/documents-to-mega-restic/) |
-| MEGA | rclone `crypt` and `hasher` | one version | [MEGA with crypt](tutorial-rclone-crypt-mega.md) | [documents-to-mega/](config-examples/documents-to-mega/) |
+| Backblaze B2 | restic | older versions | [B2](tutorials/restic-b2.md) | [documents-to-b2/](config-examples/documents-to-b2/) |
+| Infomaniak kDrive | rclone `crypt` | one version | [kDrive](tutorials/rclone-crypt-kdrive.md) | [documents-to-kdrive/](config-examples/documents-to-kdrive/) |
+| MEGA | restic, through rclone | older versions | [MEGA with restic](tutorials/restic-mega.md) | [documents-to-mega-restic/](config-examples/documents-to-mega-restic/) |
+| MEGA | rclone `crypt` and `hasher` | one version | [MEGA with crypt](tutorials/rclone-crypt-mega.md) | [documents-to-mega/](config-examples/documents-to-mega/) |
 
 ## See the backup graph
 
@@ -1061,8 +1061,8 @@ or a `crypt` remote names. Create it once with `rclone mkdir <remote>:`
 
 rclone's [`crypt`](https://rclone.org/crypt/) encrypts what it copies to any
 other remote, names included. The tutorials for
-[kDrive](tutorial-rclone-crypt-kdrive.md) and
-[MEGA](tutorial-rclone-crypt-mega.md) set one up step by step. In short, with a
+[kDrive](tutorials/rclone-crypt-kdrive.md) and
+[MEGA](tutorials/rclone-crypt-mega.md) set one up step by step. In short, with a
 remote `my-drive` that works:
 
 1. Generate a password and a salt, and
@@ -1101,15 +1101,15 @@ new files.** MEGA through rclone is one. Encrypted files have no checksum to
 compare either, so a file that is edited and keeps its size is not uploaded
 again. Put a [`hasher`](https://rclone.org/hasher/) remote with `auto_size` on
 top, and add `--checksum` to the `options` of the sync, as the
-[MEGA tutorial](tutorial-rclone-crypt-mega.md) does. rclone calls `hasher`
+[MEGA tutorial](tutorials/rclone-crypt-mega.md) does. rclone calls `hasher`
 experimental. restic has neither the problem nor the need:
-[it also goes to MEGA](tutorial-restic-mega.md).
+[it also goes to MEGA](tutorials/restic-mega.md).
 
 ### Encrypted backups, with restic
 
 A restic repository is encrypted with a password that only you have. The
-tutorials for [Backblaze B2](tutorial-restic-b2.md) and
-[MEGA](tutorial-restic-mega.md) set one up step by step. In short, for one in a
+tutorials for [Backblaze B2](tutorials/restic-b2.md) and
+[MEGA](tutorials/restic-mega.md) set one up step by step. In short, for one in a
 bucket of Backblaze B2, or of any storage with an S3 API:
 
 1. Create a private bucket, and a key that can read and write in it and in no
@@ -1160,7 +1160,7 @@ can undo what a stolen key deleted.
 **For a storage that restic does not know**, such as Infomaniak kDrive, set up a
 remote of rclone, and use `repository: rclone:my-drive:docs`. rclone's usual
 configuration then has the account, and its password goes in `credentials`, as
-`RCLONE_CONFIG_PASS`. The [MEGA tutorial](tutorial-restic-mega.md) does this.
+`RCLONE_CONFIG_PASS`. The [MEGA tutorial](tutorials/restic-mega.md) does this.
 
 ### Databases
 
@@ -1667,7 +1667,7 @@ take the options:
 
 | Option | Installs | For |
 |---|---|---|
-| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `xfsprogs`, `exfatprogs` | [preparing a new drive](tutorial.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
+| `--with-drive-tools` | `cryptsetup`, `gdisk`, `btrfs-progs`, `xfsprogs`, `exfatprogs` | [preparing a new drive](tutorials/raspberry-pi-hub.md#b2-create-the-drives): partitioning, encrypting and formatting it, as btrfs or as exFAT to share it with macOS and Windows |
 | `--with-console-helpers` | `tmux`, `htop`, `ncdu` | working on the host: keeping a long command alive when SSH disconnects, seeing what runs, finding what fills a drive |
 
 #### Set up a Raspberry Pi at its first start
@@ -1707,10 +1707,10 @@ be ready for nbkp without logging in to it:
    is fixed, `nbkp hosts setup-script --copy` does the setup again.
 
 What is left is what is particular to the drives, such as
-[encrypting and formatting them](tutorial.md#b2-create-the-drives). With drives
-that exist already, nothing is:
-[the tutorial](tutorial.md#part-e--rebuild-the-hub-in-one-go) rebuilds a hub
-that way for each new version of Ubuntu.
+[encrypting and formatting them](tutorials/raspberry-pi-hub.md#b2-create-the-drives).
+With drives that exist already, nothing is:
+[the tutorial](tutorials/raspberry-pi-hub.md#part-e--rebuild-the-hub-in-one-go)
+rebuilds a hub that way for each new version of Ubuntu.
 
 - **The settings from Raspberry Pi Imager stay as they are.** They are in
   another file, `user-data`. cloud-init reads both.

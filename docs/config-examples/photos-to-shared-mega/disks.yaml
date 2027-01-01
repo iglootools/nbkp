@@ -1,5 +1,5 @@
 # Photos on a drive, in a folder for each group of people. They go to a second drive and
-# to MEGA, where each folder belongs to another account. docs/tutorial-mega.md builds this
+# to MEGA, where each folder belongs to another account. docs/tutorials/mega.md builds this
 # step by step, in "The harder scenario".
 
 credential-provider: keyring

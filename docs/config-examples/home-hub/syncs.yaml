@@ -21,14 +21,14 @@ services:
     type: github
     credential-id: github-acme
 
-  # Encrypted by rclone: docs/tutorial-rclone-crypt-kdrive.md
+  # Encrypted by rclone: docs/tutorials/rclone-crypt-kdrive.md
   kdrive-documents:
     type: rclone
     remote: documents-encrypted # the crypt remote, and not the drive below it
     config-file: ~/.config/nbkp/rclone.conf
     credential-id: rclone-config # the password of that file
 
-  # Encrypted by restic: docs/tutorial-restic-b2.md
+  # Encrypted by restic: docs/tutorials/restic-b2.md
   b2-documents:
     type: restic
     repository: s3:https://s3.us-west-004.backblazeb2.com/my-bucket/documents
@@ -37,7 +37,7 @@ services:
       AWS_ACCESS_KEY_ID: b2-key-id
       AWS_SECRET_ACCESS_KEY: b2-key
 
-  # Encrypted by restic, in a MEGA account of its own: docs/tutorial-restic-mega.md
+  # Encrypted by restic, in a MEGA account of its own: docs/tutorials/restic-mega.md
   mega-projects:
     type: restic
     repository: rclone:mega-backup:projects # restic starts rclone, which knows MEGA
@@ -46,7 +46,7 @@ services:
       RCLONE_CONFIG_PASS: rclone-config
 
   # Folders that three other MEGA accounts share with the main one. MEGAcmd serves
-  # them to rclone: docs/tutorial-mega.md, "The harder scenario"
+  # them to rclone: docs/tutorials/mega.md, "The harder scenario"
   mega-family:
     type: rclone
     remote: mega-family

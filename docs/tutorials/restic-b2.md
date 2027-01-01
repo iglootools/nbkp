@@ -127,7 +127,7 @@ keyring set nbkp b2-key             # the applicationKey
 ### 5. Describe the backup
 
 Download the two files of
-[config-examples/documents-to-b2/](config-examples/documents-to-b2/):
+[config-examples/documents-to-b2/](../config-examples/documents-to-b2/):
 
 ```bash
 mkdir -p ~/.config/nbkp
@@ -238,7 +238,7 @@ Backblaze's side is on its website, under **Browse Files**: folders called
 `data`, `index`, `keys` and `snapshots`, with files whose names are long
 numbers. It sees how much you store and when you back up, and neither a name nor
 a word of your documents. The
-[reference](config-reference.md#what-the-storage-can-see) has the full list.
+[reference](../config-reference.md#what-the-storage-can-see) has the full list.
 
 ### 10. Get your documents back
 
@@ -264,12 +264,11 @@ step 7: the repository exists. Then restore as above.
 
 ## Where to go next
 
-- **Run it by itself:** [scheduled runs](usage.md#scheduled-runs).
+- **Run it by itself:** [scheduled runs](../usage.md#scheduled-runs).
 - **Stay under 10 GB:** `restic stats --mode raw-data` tells the size, run as
   the commands above. To store less, lower `retention-rules`, or
-  [exclude folders](config-reference.md#syncsslug--restic-sync).
+  [exclude folders](../config-reference.md#syncsslug--restic-sync).
 - **Use another storage**, or share a repository between computers:
-  [encrypted backups with restic](usage.md#encrypted-backups-with-restic).
+  [encrypted backups with restic](../usage.md#encrypted-backups-with-restic).
 - **Keep a second copy with another provider:**
-  [on kDrive](tutorial-rclone-crypt-kdrive.md) or
-  [on MEGA](tutorial-restic-mega.md).
+  [on kDrive](rclone-crypt-kdrive.md) or [on MEGA](restic-mega.md).

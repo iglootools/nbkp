@@ -6,7 +6,7 @@ config to a run that copes with whatever is missing that day.
 
 MEGA's website can show and share these photos. For documents that even someone
 in your MEGA account should not read, follow
-[the tutorial that encrypts them](tutorial-restic-mega.md).
+[the tutorial that encrypts them](restic-mega.md).
 
 It has two scenarios. Do the first one, and go on to the second only if you need
 it:
@@ -113,7 +113,7 @@ made hard to read at a glance. So give nbkp a file of its own, and encrypt it:
 
 rclone asks for the file's password each time you use it by hand. nbkp does not,
 and once the next step has described the service, it can
-[set up a terminal](usage.md#use-a-service-by-hand) so that rclone does not
+[set up a terminal](../usage.md#use-a-service-by-hand) so that rclone does not
 either.
 
 The separate file and its encryption are optional: nbkp also works with rclone's
@@ -130,7 +130,7 @@ file gets your MEGA account.
 ### 3. Describe the backup
 
 Download the two files of
-[config-examples/photos-to-mega/](config-examples/photos-to-mega/):
+[config-examples/photos-to-mega/](../config-examples/photos-to-mega/):
 
 ```bash
 mkdir -p ~/.config/nbkp
@@ -249,7 +249,7 @@ photos
 
 MEGA is up to date, and the drive catches up on a later run. Without internet it
 is the other way around. Neither is an error, so `nbkp run` can be
-[scheduled](usage.md#scheduled-runs).
+[scheduled](../usage.md#scheduled-runs).
 
 To get back a photo that you deleted, copy it from the last snapshot:
 
@@ -342,7 +342,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.iglootools.megacmd.p
 ```
 
 launchd cannot pass connections on to a program that does not know launchd.
-[on-demand-server.py](service-examples/megacmd/macos/on-demand/on-demand-server.py)
+[on-demand-server.py](../service-examples/megacmd/macos/on-demand/on-demand-server.py)
 does that part. It needs Apple's command line tools (`xcode-select --install`).
 
 The file also lets MEGAcmd open 4096 files at once. launchd allows 256 by
@@ -371,8 +371,8 @@ rclone lsf mega-family:
 ```
 
 To keep MEGAcmd running all the time instead, use the files in
-[service-examples/megacmd/](service-examples/megacmd/) under `always`, and serve
-the folders on port 4443. It then takes about 30 MB of memory.
+[service-examples/megacmd/](../service-examples/megacmd/) under `always`, and
+serve the folders on port 4443. It then takes about 30 MB of memory.
 
 ### 10. Point the syncs at the new services
 
@@ -400,7 +400,7 @@ family-to-mega:
 ```
 
 The whole config is in
-[config-examples/photos-to-shared-mega/](config-examples/photos-to-shared-mega/).
+[config-examples/photos-to-shared-mega/](../config-examples/photos-to-shared-mega/).
 
 MEGAcmd lists its folders from memory when MEGA is out of reach. nbkp recognizes
 it and asks further, so such a sync is skipped, as in
@@ -444,9 +444,9 @@ rclone config update mega-friends url=http://127.0.0.1:4443/GhIjKlMn/new-name
 
 ## Where to go next
 
-- **Run it by itself:** [scheduled runs](usage.md#scheduled-runs).
+- **Run it by itself:** [scheduled runs](../usage.md#scheduled-runs).
 - **Add a server that is only there when you are home:** the
-  [Raspberry Pi tutorial](tutorial.md).
+  [Raspberry Pi tutorial](raspberry-pi-hub.md).
 - **Run MEGAcmd on another machine**, and what nbkp can tell about it then:
-  [the reference of rclone services](config-reference.md#servicesslug--rclone).
-- **More about snapshots:** [what they are for](features.md#snapshots).
+  [the reference of rclone services](../config-reference.md#servicesslug--rclone).
+- **More about snapshots:** [what they are for](../features.md#snapshots).

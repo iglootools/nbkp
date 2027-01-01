@@ -18,12 +18,12 @@ This walks through building a real, multi-drive backup setup from scratch:
   drive fans data out to the hub's remaining drives, all on the hub itself (no
   laptop round-trip).
 
-It builds [config-examples/home-hub/](config-examples/home-hub/), the config of
-an invented household. Its names, addresses and accounts are made up: put your
-own in their place. The full reference material lives in
-[domain.md](./domain.md) (the domain model),
-[config-reference.md](./config-reference.md) (every config field),
-[internals.md](./internals.md) (runtime behavior), and [usage.md](./usage.md)
+It builds [config-examples/home-hub/](../config-examples/home-hub/), the config
+of an invented household. Its names, addresses and accounts are made up: put
+your own in their place. The full reference material lives in
+[domain.md](../domain.md) (the domain model),
+[config-reference.md](../config-reference.md) (every config field),
+[internals.md](../internals.md) (runtime behavior), and [usage.md](../usage.md)
 (commands and the udisks mount-management reference) — this tutorial links to
 the relevant sections rather than repeating them.
 
@@ -64,7 +64,7 @@ the relevant sections rather than repeating them.
 ## How nbkp thinks (60-second primer)
 
 Four building blocks, each defined once: the first two in `disks.yaml`, the
-others in `syncs.yaml`. Full detail in [domain.md](./domain.md).
+others in `syncs.yaml`. Full detail in [domain.md](../domain.md).
 
 - **SSH endpoint** — how the laptop reaches a remote host (the backup hub). You
   can give one host several endpoints with `location` tags (e.g. `home` LAN vs
@@ -76,7 +76,7 @@ others in `syncs.yaml`. Full detail in [domain.md](./domain.md).
   enabled.
 - **Sync** — a one-way copy from a source endpoint to a destination endpoint,
   made with rsync here. Other tools can make it too: see
-  [Sync Engines](./features.md#sync-engines).
+  [Sync Engines](../features.md#sync-engines).
 
 Two more concepts you'll meet below:
 
@@ -84,16 +84,16 @@ Two more concepts you'll meet below:
   prove a volume is really mounted and a path is really the one you meant. A
   sync only runs when all of its sentinels are present, so an unmounted drive is
   *skipped*, never silently created. See
-  [Sentinels](./domain.md#sentinels-presence-is-proven).
+  [Sentinels](../domain.md#sentinels-presence-is-proven).
 - **Snapshots** — point-in-time copies. **btrfs** snapshots (on the hub's btrfs
   drives) are copy-on-write and cheap; **reflink** snapshots (on the local SSDs)
   suit a Mac's APFS drives, and XFS. This setup uses neither **hard-link**
   snapshots, which work on almost any filesystem, nor **zfs** ones. See
-  [Snapshots](./domain.md#snapshots).
+  [Snapshots](../domain.md#snapshots).
 - **In-place snapshots** — older versions of a folder that you work in, on its
   own drive, to undo a mistake without the backup. Here, the originals and the
   GitHub mirrors have them. See
-  [In-Place Snapshots](./features.md#in-place-snapshots).
+  [In-Place Snapshots](../features.md#in-place-snapshots).
 
 ---
 
@@ -137,7 +137,7 @@ ORIGINALS — where the only copy of something lives
 ```
 
 Every arrow above is a `sync` in
-[config-examples/home-hub/](config-examples/home-hub/) — 28 of them across 28
+[config-examples/home-hub/](../config-examples/home-hub/) — 28 of them across 28
 sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
 below start from its two files rather than have you retype them.
 
@@ -179,7 +179,7 @@ nbkp --version
 ```
 
 Full options (other extras, shell completion):
-[installation.md](./installation.md).
+[installation.md](../installation.md).
 
 ### A2. SSH access to the Pi
 
@@ -193,12 +193,12 @@ ssh ubuntu@192.168.1.50 true && echo "ssh ok"
 The config declares two endpoints for the same Pi — one tagged `home` (LAN IP)
 and one `travel` (public hostname) — so the same config works from either
 network. nbkp fills in port/user/key from `~/.ssh/config` when not set
-explicitly. See [Endpoint Filtering](./internals.md#endpoint-filtering).
+explicitly. See [Endpoint Filtering](../internals.md#endpoint-filtering).
 
 ### A3. Describe the hub and its drives
 
 Start from the two files of
-[config-examples/home-hub/](config-examples/home-hub/), the config that this
+[config-examples/home-hub/](../config-examples/home-hub/), the config that this
 walkthrough mirrors:
 
 ```bash
@@ -284,7 +284,7 @@ formatted again, it writes nothing to that drive and says what differs.
 **The labels also help you:** `lsblk` then says which drive is which, without
 unlocking anything. The filesystem label is also the mountpoint: udisks mounts
 this drive at `/run/media/ubuntu/hub-relay-btrfs`.
-[How nbkp names a drive](./internals.md#how-nbkp-names-a-drive) says why it
+[How nbkp names a drive](../internals.md#how-nbkp-names-a-drive) says why it
 prefers that name of the disk, why each label is different, and which commands
 it runs to find all this.
 
@@ -310,8 +310,8 @@ keyring set nbkp hub-portable
 ```
 
 The two GitHub syncs need a token each, which only has to list repositories:
-[how to create them](./usage.md#github). To try the setup first, leave them out:
-nbkp then uses the account that `gh` is signed in to.
+[how to create them](../usage.md#github). To try the setup first, leave them
+out: nbkp then uses the account that `gh` is signed in to.
 
 ```bash
 keyring set nbkp github-robin
@@ -327,7 +327,7 @@ nbkp credentials keyring-status     # one row per passphrase-id, found or missin
 
 Passphrases never live in the config. Other providers (`prompt`, `env`,
 `command`) are described in
-[config-reference.md](./config-reference.md#credentials).
+[config-reference.md](../config-reference.md#credentials).
 
 ---
 
@@ -348,7 +348,7 @@ file on the Pi, over SSH, and prints the command that runs it there, which asks
 for your password. Without it, it prints the script, and `--clipboard` puts it
 on the clipboard of the laptop instead. The script is safe to run again. The two
 `--with` options add
-[the tools that B2 takes, and `tmux`](./usage.md#optional-tools).
+[the tools that B2 takes, and `tmux`](../usage.md#optional-tools).
 
 > **Starting with a new card?** nbkp can do all of this the first time the Pi
 > starts, as [Part E](#part-e--rebuild-the-hub-in-one-go) does once the config
@@ -361,11 +361,11 @@ It is done once, not per drive, and does three things:
 - **It lets the backup user mount,** with a polkit rule. nbkp connects over SSH,
   and udisks would otherwise ask an administrator for a password. It is the only
   authorization that nbkp takes:
-  [Why polkit-only](./internals.md#why-polkit-only).
+  [Why polkit-only](../internals.md#why-polkit-only).
 - **It allows deleting btrfs snapshots,** as nbkp prunes the old ones. That
   takes the mount option `user_subvol_rm_allowed`, for every btrfs filesystem
   that udisks mounts there. On a host with several users, you can
-  [give it to some drives only](./internals.md#volume-mount-management), with a
+  [give it to some drives only](../internals.md#volume-mount-management), with a
   section of `/etc/udisks2/mount_options.conf` for each: see `man udisks2.conf`.
 
 There is no crypttab and no fstab to maintain: nbkp discovers where udisks
@@ -379,7 +379,7 @@ mounts each drive.
 > crypttab/fstab correctness is **on you**. nbkp's help for it is limited: it
 > flags a `path` that no fstab entry maps, and little else. The worked examples
 > live in
-> [usage.md → Mount management](./usage.md#mount-management-with-udisks2).
+> [usage.md → Mount management](../usage.md#mount-management-with-udisks2).
 
 ### B2. Create the drives
 
@@ -388,7 +388,7 @@ mounts each drive.
 > that are already encrypted, skip to [B3](#b3-check-the-drives).
 
 This tutorial uses LUKS.
-[Create encrypted volumes](./usage.md#create-encrypted-volumes) lists the other
+[Create encrypted volumes](../usage.md#create-encrypted-volumes) lists the other
 kinds that nbkp creates, on Linux and on a Mac.
 
 As in B1, a script does it. Look at it first, then copy it to the Pi:
@@ -436,7 +436,7 @@ home-hub-lan:hub-relay
 
 This proves the whole path: SSH, the polkit rule, the passphrases and the
 drives. It changes nothing, so run it again whenever you doubt a drive:
-[Check the drives](./usage.md#check-the-drives).
+[Check the drives](../usage.md#check-the-drives).
 
 A wrong label is corrected without touching the data, with a script as in B1:
 
@@ -478,21 +478,21 @@ nbkp ordering graph                 # what is backed up where, and in which orde
   the LUKS2 header label, or `luks-<container-uuid>` for an unlabelled header,
   or a crypttab name if you added one. nbkp finds whichever at runtime, so the
   config needs only the LUKS container UUID and the passphrase id. See
-  [Volume Mount Management](./internals.md#volume-mount-management).
+  [Volume Mount Management](../internals.md#volume-mount-management).
 - **No `path`.** Omitting it selects the discovered `/run/media/<user>/<label>`
   model used throughout this tutorial. Set `path` only if you went the
   fixed-path (fstab) route in B1's advanced note — see the
-  [fstab × crypttab matrix](./usage.md#mount-point-models-fstab--crypttab).
+  [fstab × crypttab matrix](../usage.md#mount-point-models-fstab--crypttab).
 - **Snapshots are per-endpoint.** btrfs on the hub's drives, reflink on the
   local SSDs. Add `retention-rules` to prune automatically. In-place ones are
   set on a volume, for all of its folders that have no `snapshots`.
 - **Filters** trim what each sync copies — `dir-merge: .rsync-filter` reads
   per-directory rule files; you can also inline `+`/`-` rules. See
-  [Filters](./config-reference.md#filters).
+  [Filters](../config-reference.md#filters).
 - **Chained syncs sort themselves.** When one sync's destination is another's
   source (the `hub-relay` relay), nbkp orders them automatically and cancels
   downstream syncs if an upstream one fails. See
-  [The Backup Graph](./domain.md#the-backup-graph).
+  [The Backup Graph](../domain.md#the-backup-graph).
 
 ### C2. Update the setup of the Pi
 
@@ -520,10 +520,10 @@ this config already has that part.
 
 | Service | Tutorial | What differs here |
 |---|---|---|
-| `kdrive-documents` | [kDrive, with rclone crypt](tutorial-rclone-crypt-kdrive.md) | nothing |
-| `b2-documents` | [Backblaze B2, with restic](tutorial-restic-b2.md) | nothing |
-| `mega-projects` | [MEGA, with restic](tutorial-restic-mega.md) | the remote is `mega-backup`, and the password `projects-restic` |
-| `mega-family`, `mega-friends`, `mega-colleagues` | [the harder MEGA scenario](tutorial-mega.md#the-harder-scenario-folders-shared-by-other-accounts) | nothing |
+| `kdrive-documents` | [kDrive, with rclone crypt](rclone-crypt-kdrive.md) | nothing |
+| `b2-documents` | [Backblaze B2, with restic](restic-b2.md) | nothing |
+| `mega-projects` | [MEGA, with restic](restic-mega.md) | the remote is `mega-backup`, and the password `projects-restic` |
+| `mega-family`, `mega-friends`, `mega-colleagues` | [the harder MEGA scenario](mega.md#the-harder-scenario-folders-shared-by-other-accounts) | nothing |
 
 All of the remotes are in one rclone configuration, with one password. Create
 the two restic repositories:
@@ -550,7 +550,7 @@ mounted:
 | `.nbkp-dst` | each path written *to* | this destination is ready |
 
 A destination with snapshots also needs a `staging`, a `snapshots` directory and
-a `latest` link: [Snapshot Lifecycle](./internals.md#snapshot-lifecycle).
+a `latest` link: [Snapshot Lifecycle](../internals.md#snapshot-lifecycle).
 
 nbkp creates all of it, on the hub and on the laptop:
 
@@ -580,7 +580,7 @@ nbkp run
 ```
 
 `nbkp run` is the everyday command. Useful variants (full list in the
-[CLI reference](./cli-reference.md)):
+[CLI reference](../cli-reference.md)):
 
 ```bash
 nbkp run --location home            # prefer the home-LAN endpoint
@@ -593,7 +593,7 @@ nbkp disks umount  --volume hub-relay
 Inactive syncs (a drive that isn't plugged in, a hub that's unreachable) are
 **skipped**, not errors — that's the nomadic design. Tighten that with
 `--strictness` when you expect everything to be present; see
-[Strictness](./internals.md#strictness).
+[Strictness](../internals.md#strictness).
 
 ---
 
@@ -642,7 +642,7 @@ ssh ubuntu@192.168.1.50 cloud-init status --wait --long
 
 The last command asks you to accept the new key, and says whether the setup
 worked. Accept the key once for the other address too, from outside.
-[Set up a Raspberry Pi at its first start](./usage.md#set-up-a-raspberry-pi-at-its-first-start)
+[Set up a Raspberry Pi at its first start](../usage.md#set-up-a-raspberry-pi-at-its-first-start)
 says where to look if it did not.
 
 ### E3. Check it and run
@@ -665,16 +665,16 @@ config, and looks for all that the syncs need.
 
 ## Where to go next
 
-- [usage.md](./usage.md) — every command, more examples, and the full udisks
+- [usage.md](../usage.md) — every command, more examples, and the full udisks
   mount-management reference
-- [domain.md](./domain.md) — the domain model behind the config
-- [config-reference.md](./config-reference.md) — the complete configuration
+- [domain.md](../domain.md) — the domain model behind the config
+- [config-reference.md](../config-reference.md) — the complete configuration
   reference (every field)
-- [internals.md](./internals.md) — what nbkp does at runtime and why; the
+- [internals.md](../internals.md) — what nbkp does at runtime and why; the
   external commands it invokes
-- [features.md](./features.md) — the full feature list
-- [tutorial-mega.md](./tutorial-mega.md) — photos on a second drive and on MEGA
-- [Example 7](./usage.md#example-7-encrypted-documents-in-the-cloud) — documents
-  in the cloud, encrypted, with a tutorial for each provider
-- [Example 5](./usage.md#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
+- [features.md](../features.md) — the full feature list
+- [mega.md](mega.md) — photos on a second drive and on MEGA
+- [Example 7](../usage.md#example-7-encrypted-documents-in-the-cloud) —
+  documents in the cloud, encrypted, with a tutorial for each provider
+- [Example 5](../usage.md#example-5-a-backup-graph-with-github-a-database-and-the-cloud)
   — add GitHub, a database and cloud storage to a setup like this one

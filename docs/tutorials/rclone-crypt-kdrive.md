@@ -10,7 +10,7 @@ free plan of my kSuite has 15 GB of kDrive.
 
 This is a mirror, with one version of each file. If you would rather have a
 history of your documents, follow
-[the same tutorial with restic](tutorial-restic-b2.md).
+[the same tutorial with restic](restic-b2.md).
 
 The commands are for a Mac. What differs on Linux is said along the way.
 
@@ -67,7 +67,7 @@ salt makes the key yours alone, even if someone else has the same password.
 | The sign-in | is with your account, so rclone can reach the whole drive, and not only this folder |
 
 Because kDrive keeps dates, this needs no remembered checksums, unlike
-[the same setup on MEGA](tutorial-rclone-crypt-mega.md).
+[the same setup on MEGA](rclone-crypt-mega.md).
 
 ## Set it up
 
@@ -185,7 +185,7 @@ encrypts the file.
 ### 6. Describe the backup
 
 Download the two files of
-[config-examples/documents-to-kdrive/](config-examples/documents-to-kdrive/):
+[config-examples/documents-to-kdrive/](../config-examples/documents-to-kdrive/):
 
 ```bash
 mkdir -p ~/.config/nbkp
@@ -317,8 +317,8 @@ empty the copy too.
 
 ## Where to go next
 
-- **Run it by itself:** [scheduled runs](usage.md#scheduled-runs).
+- **Run it by itself:** [scheduled runs](../usage.md#scheduled-runs).
 - **Use another provider**, or a server that runs the copy:
-  [encrypted copies with rclone](usage.md#encrypted-copies-with-rclone-crypt).
+  [encrypted copies with rclone](../usage.md#encrypted-copies-with-rclone-crypt).
 - **Keep a history of your documents**, which a mirror does not have:
-  [on Backblaze B2](tutorial-restic-b2.md), with restic.
+  [on Backblaze B2](restic-b2.md), with restic.

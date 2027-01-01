@@ -1,5 +1,5 @@
 # The documents of a laptop, which go to Infomaniak's kDrive, encrypted by rclone.
-# docs/tutorial-rclone-crypt-kdrive.md builds this step by step.
+# docs/tutorials/rclone-crypt-kdrive.md builds this step by step.
 
 credential-provider: keyring
 

@@ -1,7 +1,7 @@
 # MEGAcmd as a Service
 
 Find here the files that run MEGAcmd as a service of your user, for rclone syncs
-to MEGA. The [tutorial](../../tutorial-mega.md) installs the ones that start it
+to MEGA. The [tutorial](../../tutorials/mega.md) installs the ones that start it
 on demand, step by step.
 
 | | On demand | Always |
