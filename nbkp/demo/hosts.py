@@ -29,6 +29,7 @@ from nbkp.demo.graph import (
     FORGEJO_USER,
     RCLONE_CONFIG,
     REPOSITORIES,
+    RESTIC_REPOSITORY,
     S3_BUCKET,
     S3_PORT,
     S3_REMOTE,
@@ -42,6 +43,7 @@ from nbkp.remote.testkit.constants import (
     DATABASE_PASSWORD,
     FORGEJO_PASSWORD,
     FORGEJO_PORT,
+    RESTIC_PASSWORD,
     S3_SECRET_KEY,
 )
 lazy from nbkp.remote.testkit.throwaway import attach_disk, detach_disk, format_disk
@@ -82,6 +84,11 @@ def start_database_server(host: SshEndpoint) -> None:
         [DATABASE_USER, DATABASE],
         secret=DATABASE_PASSWORD,
     )
+
+
+def create_restic_repository(host: SshEndpoint) -> None:
+    """Create an empty restic repository on *host*, which nbkp never does."""
+    _start(host, "restic.sh", [RESTIC_REPOSITORY], secret=RESTIC_PASSWORD)
 
 
 def create_drives(host: SshEndpoint) -> DriveUuids:

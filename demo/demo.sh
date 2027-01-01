@@ -39,13 +39,14 @@ p "# Display nbkp version"
 pe "nbkp --version"
 pause
 
-p "# Seed demo data: local folders, a storage server, git repositories, drives, S3 and a database"
-pe "nbkp demo seed --base-dir $DEMO_DIR --docker --luks --git --drives --s3 --database --credential-provider env"
+p "# Seed demo data: local folders, a storage server, git repositories, drives, S3, a database, restic and a command"
+pe "nbkp demo seed --base-dir $DEMO_DIR --docker --luks --git --drives --s3 --database --restic --command --credential-provider env"
 pause
 
-p "# Configure the passphrase and the database password (in non-demo env, this would be a one-time setup step using the system keyring)"
+p "# Configure the passphrase, and the passwords of the database and of restic (in non-demo env, this would be a one-time setup step using the system keyring)"
 pe "export NBKP_PASSPHRASE_TEST_LUKS=test-passphrase"
 pe "export NBKP_PASSPHRASE_DEMO_DATABASE=test-passphrase"
+pe "export NBKP_PASSPHRASE_DEMO_RESTIC=test-passphrase"
 pause
 
 p "# Show parsed configuration"
