@@ -2,13 +2,14 @@
 # Mirrors git repositories into a directory, each as a bare repository that holds every
 # ref of the original. Runs on the host of the volumes.
 #
-# Usage: mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME "" [URL PATH]...
-#        mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME SOURCE [EXCLUDE]...
+# Usage: mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME LFS "" [URL PATH]...
+#        mirror.sh MODE DEST PREVIOUS CREDENTIAL_URL USERNAME LFS SOURCE [EXCLUDE]...
 #
 #   MODE            "run", or "preview" to say what a run would do and change nothing
 #   DEST            the directory the mirrors go into
 #   PREVIOUS        where the previous mirrors are, for a DEST that starts empty, or ""
 #   CREDENTIAL_URL  the only place that gets USERNAME and $NBKP_GIT_PASSWORD, or ""
+#   LFS             "lfs" to fetch the files that Git LFS keeps out of a repository, or ""
 #   SOURCE          mirror every repository below this directory
 #   EXCLUDE         a directory to leave out, with all that is below: a pattern of its
 #                   name or, with a slash other than at the end, of its path below SOURCE
@@ -20,8 +21,8 @@
 # quote: script.py says why.
 set -u
 
-mode=$1 dest=$2 previous=$3 credential_url=$4 username=$5 source=$6
-shift 6
+mode=$1 dest=$2 previous=$3 credential_url=$4 username=$5 lfs=$6 source=$7
+shift 7
 
 newline='
 '
@@ -29,8 +30,8 @@ newline='
 # Out of any repository, whose own settings would apply, and off the drives.
 cd / || exit 1
 
-# Never ask: nobody is there to answer.
-export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true
+# Never ask: nobody is there to answer. In English, for what fetch_lfs reads.
+export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=true LC_ALL=C
 ssh=${GIT_SSH_COMMAND:-$(git config core.sshCommand || echo ssh)}
 export GIT_SSH_COMMAND="$ssh -oBatchMode=yes -oConnectTimeout=10 -oServerAliveInterval=15"
 # Set when nbkp itself was started by a git hook, they name another repository.
@@ -99,6 +100,12 @@ start_from_previous() {
     run_git clone --quiet --mirror --local "$repository" "$dest/$path" || return 1
     url=$(git -C "$repository" config remote.origin.url) || continue
     git -C "$dest/$path" remote set-url origin "$url" || return 1
+    [ -d "$repository/lfs/objects" ] || continue
+    # Hard-linked, as git lfs never edits them either. The rest of lfs/ it does edit.
+    mkdir -p "$dest/$path/lfs" || return 1
+    cp -Rl "$repository/lfs/objects" "$dest/$path/lfs/" || return 1
+    refs=$(git -C "$repository" config nbkp.lfs-refs) || continue
+    git -C "$dest/$path" config nbkp.lfs-refs "$refs" || return 1
   done <<EOF
 $found
 EOF
@@ -113,6 +120,69 @@ update() {
   [ -z "$head" ] || git -C "$2" symbolic-ref HEAD "$head"
 }
 
+# Tells whether any commit of a mirror has files that Git LFS keeps elsewhere.
+uses_lfs() {
+  [ -d "$1/lfs/objects" ] || [ -n "$(git -C "$1" -c log.showRoot=true log --all -1 \
+    --format=%h -m --no-ext-diff --no-textconv -G'filter=lfs' -- ':(glob)**/.gitattributes')" ]
+}
+
+# Lists the LFS files of a repository on this host, as "INODE PATH".
+lfs_inodes() {
+  [ ! -d "$1" ] || (cd "$1" && find . -type f -links +1 -exec ls -i {} + | sed 's/^ *//')
+}
+
+# Replaces the files that a mirror shares with the repository it is of, on the same disk,
+# by copies: git lfs hard-links them, and has no option against it.
+unshare_lfs() {
+  originals=$(git -C "${1#file://}" lfs env | sed -n 's/^LocalMediaDir=//p')
+  { lfs_inodes "$originals"; lfs_inodes "$2/lfs/objects"; } | sort | uniq -d |
+    while read -r _ path; do
+      cp "$2/lfs/objects/$path" "$2/lfs/nbkp-copy" &&
+        mv -f "$2/lfs/nbkp-copy" "$2/lfs/objects/$path" || exit 1
+    done
+}
+
+# What git lfs says of a file that is gone for good, and then what it says anyway.
+gone=': \[4(04|10)\] |remote missing object'
+usual='^[[:space:]]*$|^Fetching all references|objects? found, done|^error: failed to fetch some'
+
+without_lfs=
+lfs_gone=
+# Fetches the LFS files of every commit: fetch_lfs URL PATH.
+fetch_lfs() {
+  mirror=$dest/$2
+  refs=$(git -C "$mirror" for-each-ref | git hash-object --stdin) || return 1
+  # Nothing new since a run that got them all. Looking takes long in a large repository.
+  [ "$refs" != "$(git -C "$mirror" config nbkp.lfs-refs)" ] || return 0
+  if uses_lfs "$mirror"; then
+    if ! git lfs version >/dev/null 2>&1; then
+      without_lfs="$without_lfs$2$newline"
+      return 0
+    fi
+    echo "fetching the LFS files of $2"
+    # In the mirror, also when the user's git has them all in one place.
+    git -C "$mirror" config lfs.storage lfs || return 1
+    log=$mirror/nbkp-lfs.log
+    run_git -C "$mirror" lfs fetch --all origin >"$log" 2>&1
+    fetched=$?
+    case $1 in
+    /* | file://*) unshare_lfs "$1" "$mirror" || fetched=1 ;;
+    esac
+    if [ "$fetched" -ne 0 ]; then
+      problems=$(tr '\r' '\n' <"$log" | grep -Ev "$usual")
+      rm -f "$log"
+      others=$(printf '%s\n' "$problems" | grep -Ev "$gone")
+      printf '%s\n' "$problems" >&2
+      [ -n "$problems" ] && [ -z "$others" ] || return 1
+      # The others are there. Failing would keep every later backup from being made.
+      lfs_gone="$lfs_gone$2$newline"
+      return 0
+    fi
+    rm -f "$log"
+  fi
+  git -C "$mirror" config nbkp.lfs-refs "$refs"
+}
+
 mirrored=
 failed=
 mirror() {
@@ -124,12 +194,14 @@ mirror() {
     [ "$known" = yes ] && echo "would update $2" || echo "would clone $1 into $2"
   elif [ "$known" = yes ]; then
     echo "updating $2"
-    update "$1" "$dest/$2" || failed="$failed$2$newline"
+    update "$1" "$dest/$2" && { [ -z "$lfs" ] || fetch_lfs "$1" "$2"; } ||
+      failed="$failed$2$newline"
   else
     echo "cloning $1 into $2"
     # Not hard-linked to the original, even on the same disk: a copy that shares its
     # files with what it protects is no backup.
-    run_git clone --mirror --no-local "$1" "$dest/$2" || failed="$failed$2$newline"
+    run_git clone --mirror --no-local "$1" "$dest/$2" &&
+      { [ -z "$lfs" ] || fetch_lfs "$1" "$2"; } || failed="$failed$2$newline"
   fi
 }
 
@@ -179,6 +251,13 @@ if [ -d "$kept" ]; then
 $found
 EOF
 fi
+
+# say_of_each PATHS PREFIX SUFFIX
+say_of_each() {
+  printf '%s' "$1" | while IFS= read -r path; do echo "$2$path$3"; done
+}
+say_of_each "$without_lfs" "no LFS files in " ", as git-lfs is not installed"
+say_of_each "$lfs_gone" "LFS files missing in " ", as its server no longer has them"
 
 # Last, since the end of the output is what a report shows.
 if [ -n "$failed" ]; then

@@ -155,6 +155,11 @@ class SyncWarningKind(StrEnum):
     ``vanished-files: warn`` accepts."""
     MIRROR_KEPT = auto()
     """A git or forge sync kept mirrors whose repository is no longer in its source."""
+    LFS_NOT_INSTALLED = auto()
+    """Some mirrors lack the files that Git LFS keeps elsewhere: the host has no
+    ``git-lfs``."""
+    LFS_FILES_GONE = auto()
+    """Some mirrors lack LFS files that their server no longer has."""
     DUMP_INCONSISTENT = auto()
     """Some MySQL or MariaDB tables have no transactions, so what changed during the
     dump may be half in it."""
@@ -168,8 +173,8 @@ class SyncWarning(BaseModel):
 
     A best-effort snapshot step sets *op*, *path* and *stderr* from the
     :class:`SnapshotOperationError` it caught; ``VANISHED_FILES`` sets *exit_code*,
-    rsync's, ``MIRROR_KEPT`` the *mirrors* it is about, and ``DUMP_INCONSISTENT`` the
-    *databases*. The message users see is
+    rsync's, ``MIRROR_KEPT``, ``LFS_NOT_INSTALLED`` and ``LFS_FILES_GONE`` the *mirrors*
+    they are about, and ``DUMP_INCONSISTENT`` the *databases*. The message users see is
     rendered by ``nbkp.sync.output``.
     """
 

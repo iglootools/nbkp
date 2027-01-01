@@ -29,6 +29,8 @@ first config and run it.
   tell whether the filesystem supports them
 - git 2.9+ and ssh (only for git and forge syncs), on the host that holds their
   destination
+- [git-lfs](https://git-lfs.com/) (only for git and forge syncs of repositories
+  that use it), on the same host
 - [rclone](https://rclone.org/install/) 1.46+ (only for rclone syncs), on the
   host that holds their endpoint
 - The dump tools of your databases (only for database syncs), on the host that

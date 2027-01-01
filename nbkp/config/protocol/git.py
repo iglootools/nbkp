@@ -119,6 +119,13 @@ class GitSyncConfig(HostSyncConfig):
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",
     )
+    lfs: bool = Field(
+        default=True,
+        description=(
+            "Whether to also fetch the files that Git LFS keeps out of a repository."
+            " Only a repository that uses it needs `git-lfs`"
+        ),
+    )
     credential_id: CredentialId | None = Field(
         default=None,
         min_length=1,

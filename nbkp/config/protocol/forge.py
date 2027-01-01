@@ -46,6 +46,13 @@ class ForgeSyncConfig(ServiceSyncConfig):
         ),
     )
     forks: bool = Field(default=True, description="Whether to mirror forks too")
+    lfs: bool = Field(
+        default=True,
+        description=(
+            "Whether to also fetch the files that Git LFS keeps out of a repository."
+            " Only a repository that uses it needs `git-lfs`"
+        ),
+    )
     protocol: Literal["ssh", "https"] = Field(
         default="ssh",
         description=(

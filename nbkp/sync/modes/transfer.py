@@ -36,7 +36,7 @@ from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.database.engine import dump, inconsistent_dumps
 from nbkp.syncengine.forge.mirroring import ForgeListingError, mirror_accounts
 from nbkp.syncengine.git.mirror import mirror
-from nbkp.syncengine.git.repositories import kept_mirrors
+from nbkp.syncengine.git.repositories import MirrorNoteKind, parse_notes
 from nbkp.syncengine.rclone import engine as rclone
 
 
@@ -234,11 +234,23 @@ def _mirror_step(
             exit_code=proc.returncode,
             output=process_output(proc),
         )
-    kept = kept_mirrors(process_output(proc))
     return Transfer(
         proc,
-        (SyncWarning(kind=SyncWarningKind.MIRROR_KEPT, mirrors=kept),) if kept else (),
+        tuple(
+            SyncWarning(kind=_warning_kind(note), mirrors=mirrors)
+            for note, mirrors in parse_notes(process_output(proc)).items()
+        ),
     )
+
+
+def _warning_kind(note: MirrorNoteKind) -> SyncWarningKind:
+    match note:
+        case MirrorNoteKind.KEPT:
+            return SyncWarningKind.MIRROR_KEPT
+        case MirrorNoteKind.LFS_NOT_INSTALLED:
+            return SyncWarningKind.LFS_NOT_INSTALLED
+        case MirrorNoteKind.LFS_FILES_GONE:
+            return SyncWarningKind.LFS_FILES_GONE
 
 
 def _credential_failure(sync: SyncConfig, error: CredentialError) -> SyncResult:

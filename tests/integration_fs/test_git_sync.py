@@ -258,7 +258,7 @@ def test_stopping_it_stops_git(tmp_path: Path) -> None:
     script = script_command(
         "nbkp.syncengine.git",
         "mirror.sh",
-        *("run", str(tmp_path / "mirrors"), "", "", "git", ""),
+        *("run", str(tmp_path / "mirrors"), "", "", "git", "lfs", ""),
         *("ssh://example.com/a", "a.git"),
     )
     proc = subprocess.Popen(
@@ -341,7 +341,7 @@ def test_only_the_server_it_is_for_gets_the_password(
             "mirror.sh",
             *("run", str(tmp_path / "mirrors"), ""),
             private_server if for_this_server else "http://127.0.0.1:1",
-            *("git", ""),
+            *("git", "lfs", ""),
             *(f"{private_server}/a.git", "a.git"),
         ),
         secrets={"NBKP_GIT_PASSWORD": SecretStr("s3cret")},

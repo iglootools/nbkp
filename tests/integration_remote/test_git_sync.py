@@ -87,6 +87,49 @@ def test_it_mirrors_into_a_snapshot_then_from_the_previous_one(
     assert messages == ["first", "second"]
 
 
+def test_it_fetches_the_lfs_files_with_the_git_lfs_of_the_host(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    remote_backup_volume: RemoteVolume,
+) -> None:
+    base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
+    repository = f"{base}/in dir/app"
+    commit = """
+    set -e
+    git init --quiet "$1"; cd "$1"
+    git lfs install --local >/dev/null; git lfs track "*.bin" >/dev/null
+    echo large >a.bin; git add --all
+    git -c user.name=Me -c user.email=me@a.b commit --quiet -m first
+    """
+    ssh_run(storage_endpoint, ["mkdir", "-p", f"{base}/out/snapshots"])
+    ssh_run(storage_endpoint, ["sh", "-c", commit, "sh", repository])
+    sync = GitSyncConfig(slug="s", source="in", destination="out")
+    config = _config(storage_endpoint, remote_backup_volume, tmp_path.name, sync)
+
+    results = [
+        mirror(
+            sync,
+            config,
+            dest_suffix=f"snapshots/{name}",
+            link_dest=link_dest,
+            resolved_endpoints=resolve_all_endpoints(config),
+        )
+        for name, link_dest in (("1", None), ("2", "../1"))
+    ]
+
+    assert [r.returncode for r in results] == [0, 0], results[-1].stdout
+    # Shared by the two snapshots, and not with the original.
+    found = ssh_run(
+        storage_endpoint,
+        [
+            *("find", f"{base}/out/snapshots", "-path", "*/lfs/objects/*"),
+            *("-type", "f", "-links", "2"),
+        ],
+    ).stdout.splitlines()
+    assert len(found) == len(results)
+    assert ssh_run(storage_endpoint, ["cat", found[0]]).stdout == "large\n"
+
+
 def test_whether_a_server_answers_is_asked_from_the_host(
     tmp_path: Path,
     storage_endpoint: SshEndpoint,

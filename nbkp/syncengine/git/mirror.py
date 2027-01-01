@@ -95,6 +95,7 @@ def mirror(
         resolve_destination_path(sync.destination, config, dest_suffix),
         dry_run=dry_run,
         link_dest=link_dest,
+        lfs=sync.lfs,
         sign_in=(
             SignIn(
                 server=sync.urls[0].origin,

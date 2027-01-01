@@ -2,8 +2,9 @@
 
 import posixpath
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum, auto
 
 from pydantic import SecretStr
 
@@ -26,6 +27,9 @@ The first git that an empty ``credential.helper`` tells to forget the others.
 
 An older one asks the user's own helpers first, and may sign in with their password.
 """
+
+LFS_PROGRAM = "git-lfs"
+"""What ``git lfs`` runs. Only a repository that uses Git LFS needs it."""
 
 _PASSWORD_VARIABLE = "NBKP_GIT_PASSWORD"  # noqa: S105 -- a variable's name
 
@@ -65,6 +69,7 @@ def mirror_repositories(
     *,
     dry_run: bool = False,
     link_dest: str | None = None,
+    lfs: bool = True,
     sign_in: SignIn | None = None,
     on_output: Callable[[str], None] | None = None,
     resolved_endpoints: ResolvedEndpoints,
@@ -76,7 +81,8 @@ def mirror_repositories(
     *what* is a list, or a directory of that host. A repository that fails does not
     keep the others from being mirrored, and the result is then a non-zero exit.
     *dry_run* only says what would be mirrored. *link_dest* is where the previous
-    mirrors are, relative to *destination*, when it starts empty.
+    mirrors are, relative to *destination*, when it starts empty. *lfs* also fetches the
+    files that Git LFS keeps out of the repositories.
     """
     if isinstance(what, SourceDirectory):
         source, rest = what.path, [*what.exclude]
@@ -94,6 +100,7 @@ def mirror_repositories(
             else "",
             sign_in.server if sign_in is not None else "",
             sign_in.username if sign_in is not None else "",
+            "lfs" if lfs else "",
             source,
             *rest,
         ),
@@ -105,18 +112,43 @@ def mirror_repositories(
     )
 
 
-# As mirror.sh words it, in lines of their own.
-_KEPT_PREFIX = "kept "
-_KEPT_SUFFIX = ", which the sync no longer mirrors"
+class MirrorNoteKind(StrEnum):
+    """What a run has to say of a mirror that did not fail."""
+
+    KEPT = auto()
+    """Its repository is no longer among those to mirror."""
+    LFS_NOT_INSTALLED = auto()
+    """It uses Git LFS, which the host does not have: its LFS files are missing."""
+    LFS_FILES_GONE = auto()
+    """Some of its LFS files are no longer on the server."""
 
 
-def kept_mirrors(output: str) -> tuple[str, ...]:
-    """Return the mirrors :func:`mirror_repositories` says in *output* it only kept."""
-    return tuple(
-        line.removeprefix(_KEPT_PREFIX).removesuffix(_KEPT_SUFFIX)
-        for line in output.splitlines()
-        if line.startswith(_KEPT_PREFIX) and line.endswith(_KEPT_SUFFIX)
-    )
+# As mirror.sh words them, in lines of their own.
+_NOTES: Mapping[MirrorNoteKind, tuple[str, str]] = {
+    MirrorNoteKind.KEPT: ("kept ", ", which the sync no longer mirrors"),
+    MirrorNoteKind.LFS_NOT_INSTALLED: (
+        "no LFS files in ",
+        ", as git-lfs is not installed",
+    ),
+    MirrorNoteKind.LFS_FILES_GONE: (
+        "LFS files missing in ",
+        ", as its server no longer has them",
+    ),
+}
+
+
+def parse_notes(output: str) -> Mapping[MirrorNoteKind, tuple[str, ...]]:
+    """Return the mirrors :func:`mirror_repositories` has a note on in its *output*."""
+    lines = output.splitlines()
+    found = {
+        kind: tuple(
+            line.removeprefix(prefix).removesuffix(suffix)
+            for line in lines
+            if line.startswith(prefix) and line.endswith(suffix)
+        )
+        for kind, (prefix, suffix) in _NOTES.items()
+    }
+    return {kind: mirrors for kind, mirrors in found.items() if mirrors}
 
 
 def a_server_answers(

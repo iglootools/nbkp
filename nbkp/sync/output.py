@@ -318,13 +318,21 @@ def sync_warning_message(warning: SyncWarning) -> str:
                 f" (rsync exit code {warning.exit_code}); everything else was copied"
             )
         case SyncWarningKind.MIRROR_KEPT:
-            mirrors = warning.mirrors or ()
-            shown = ", ".join(mirrors[:_MIRRORS_SHOWN])
-            more = len(mirrors) - _MIRRORS_SHOWN
             return (
                 "Kept the mirrors of repositories that the sync no longer mirrors:"
-                f" {shown}{f' and {more} more' if more > 0 else ''}. Delete those you"
-                " do not want any more"
+                f" {_some_mirrors(warning)}. Delete those you do not want any more"
+            )
+        case SyncWarningKind.LFS_NOT_INSTALLED:
+            return (
+                "Git LFS files are missing from the backup, as the host has no git-lfs."
+                " Install it, or set lfs: false on the sync to do without them:"
+                f" {_some_mirrors(warning)}"
+            )
+        case SyncWarningKind.LFS_FILES_GONE:
+            return (
+                "Some Git LFS files are no longer on the server, so the backup lacks"
+                " them too, unless an older snapshot has them:"
+                f" {_some_mirrors(warning)}"
             )
         case SyncWarningKind.DUMP_INCONSISTENT:
             return (
@@ -337,6 +345,13 @@ def sync_warning_message(warning: SyncWarning) -> str:
                 "Not previewed: a dry run shows the command without running it, unless"
                 " the sync has dry-run-args"
             )
+
+
+def _some_mirrors(warning: SyncWarning) -> str:
+    mirrors = warning.mirrors or ()
+    shown = ", ".join(mirrors[:_MIRRORS_SHOWN])
+    more = len(mirrors) - _MIRRORS_SHOWN
+    return f"{shown}{f' and {more} more' if more > 0 else ''}"
 
 
 def _snapshot_failure(warning: SyncWarning) -> str:

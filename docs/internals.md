@@ -554,7 +554,7 @@ older snapshot too, without an error.
 | Engine | Allowed | Why |
 |---|---|---|
 | `rsync` | yes | It fills an empty directory, and `--link-dest` links only the files whose content and attributes are the same. A changed file is a new one |
-| `git`, `forge` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest |
+| `git`, `forge` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest. So are the files of Git LFS |
 | `database` | yes | Each run writes whole dumps into an empty directory, so snapshots share nothing |
 | `rclone` | no | To fetch only what changed, it must start from the previous files. When only the modification time of one differs, rclone changes it in place |
 | `command` | no | nbkp cannot know what the command does to the files it finds |
@@ -2190,6 +2190,27 @@ It travels as an argument of `sh`, so the host needs nothing but `git`.
 - **A repository that is gone keeps its mirror**, with a `mirror-kept` warning.
   A token that lost a permission sees fewer repositories, and deleting the
   others would spread the loss to the backup.
+- **Git LFS files** are not in a repository, which only has a pointer to each,
+  so a mirror of it looks complete without them. `git lfs fetch --all` gets
+  those of every commit into the mirror, where a clone of it finds them.
+  - **Who uses it** shows in the history: a commit that puts `filter=lfs` in a
+    `.gitattributes`. Searching it takes long in a large repository, so the
+    script keeps a hash of the refs in the mirror's configuration
+    (`nbkp.lfs-refs`) once it has every file, and looks again only when they
+    change.
+  - **Without git-lfs on the host**, the run warns (`lfs-not-installed`) and the
+    sync succeeds. Preflight cannot tell before the repositories are there, and
+    asking everyone for git-lfs would stop syncs that do not need it.
+    `hosts setup` installs it.
+  - **A file that the server no longer has** is a warning too
+    (`lfs-files-gone`), as it will not come back: failing would stop the backups
+    of the sync for good. git lfs has one exit code for all, so the script reads
+    its message. Any other failure fails the sync.
+  - **Copied, never hard-linked to the original.** git lfs links the files of a
+    repository on the same disk, without an option against it. The script finds
+    those links by inode, and puts a copy in their place.
+  - **In hard-link snapshots**, the files are linked from the previous mirror.
+    git lfs writes a file beside its place, then renames it.
 - **Failures.** The script goes on after a repository that fails, and exits 1 at
   the end, so no snapshot is taken from an incomplete run.
 - **Nothing runs on after it.** git's automatic upkeep usually goes to the
@@ -2811,6 +2832,11 @@ All run by `mirror.sh`, on the host of the volumes:
 | `git clone --mirror --local <previous> <mirror>` | Start a hard-link snapshot from the previous mirrors |
 | `git fetch --prune origin` | Update a mirror |
 | `git ls-remote --symref origin HEAD`, `git symbolic-ref HEAD <ref>` | Follow a change of default branch |
+| `git for-each-ref`, `git hash-object --stdin` | Tell whether a mirror changed since its LFS files were fetched |
+| `git log --all -1 -m -G'filter=lfs' -- ':(glob)**/.gitattributes'` | Tell whether a repository uses Git LFS |
+| `git lfs version`, `git lfs fetch --all origin` | Fetch the LFS files of every commit |
+| `git lfs env`, `find <dir> -type f -links +1 -exec ls -i {} +` | Find the LFS files that are hard links to those of the original |
+| `cp -Rl <previous>/lfs/objects <mirror>/lfs/` | Start a hard-link snapshot with the previous LFS files |
 
 For a forge sync that clones over SSH, preflight also runs `signs_in.sh`, on the
 host that holds the mirrors:

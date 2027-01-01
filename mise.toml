@@ -20,6 +20,8 @@ rumdl = "0.4.2"
 # The engine of rclone syncs, for its tests. The test container has the older one of its
 # distribution, so both are covered.
 rclone = "1.76.1"
+# For the tests of git syncs. As for rclone, the test container has an older one.
+git-lfs = "3.8.1"
 # The VMs of the machine test runtime and of `nbkp chaos --on vm`. Only on a Mac: a runner is
 # itself the machine, so CI would download it for nothing.
 lima = { version = "2.3.1", os = ["macos"] }

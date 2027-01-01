@@ -5,7 +5,8 @@ from dataclasses import dataclass
 
 from nbkp.config import Config, VolumeSlug
 from nbkp.hosts import BackupTools
-from nbkp.preflight.needs import programs_on, tool_needs_on
+from nbkp.preflight.needs import optional_programs_on, programs_on, tool_needs_on
+from nbkp.syncengine.git.repositories import LFS_PROGRAM
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ _PACKAGES: Mapping[str, _Package] = {
     "fscrypt": _Package("fscrypt", "fscrypt"),
     "fusermount3": _Package("fuse3", "fuse3"),
     "git": _Package("git", "git"),
+    LFS_PROGRAM: _Package("git-lfs", "git-lfs"),
     "gocryptfs": _Package("gocryptfs", "gocryptfs"),
     "mariadb": _MARIADB,
     "mariadb-dump": _MARIADB,
@@ -62,6 +64,7 @@ def backup_tools_on(config: Config, volumes: list[VolumeSlug]) -> BackupTools:
             *(["fscrypt"] if "fscrypt" in needs.mount_engines else []),
             *(name for name in ("btrfs", "zfs") if name in needs.snapshot_engines),
             *programs_on(config, volumes, config.syncs),
+            *optional_programs_on(config, volumes, config.syncs),
         ],
     )
     packages = dict.fromkeys(_PACKAGES[p] for p in programs if p in _PACKAGES)

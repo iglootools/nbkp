@@ -1061,6 +1061,7 @@ A name that ends in `/` is a directory.
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
 | `repositories` | list of strings | `[]` | URLs of the repositories to mirror, such as `https://github.com/iglootools/nbkp.git` or `git@example.com:notes.git` |
 | `exclude` | list of strings | `[]` | Folders below `source` to leave out, with every repository in them, as patterns such as `["vendor", "*-archive", "work/old"]` |
+| `lfs` | boolean | `true` | Whether to also fetch the files that Git LFS keeps out of a repository. Only a repository that uses it needs `git-lfs` |
 | `credential-id` | string | `null` | Id that the password or token for the server has in the `credential-provider`. Only for `https://` repositories, all on one server. Without it, git uses your own setup: a credential helper, or an SSH key |
 | `username` | string | `"git"` | User name sent with the credential. Most servers accept any with a token |
 
@@ -1112,7 +1113,13 @@ syncs:
 - **It runs on the host that holds the endpoints**, which needs `git`. That host talks
   to the servers itself, with its own SSH keys. A credential is only sent there with
   `allow-remote: true`.
-- **Git LFS files are not mirrored**: a mirror has only the pointers to them.
+- **Files in Git LFS are fetched too**, those of every commit, into the mirror. Cloning
+  it brings them back.
+  - The host needs `git-lfs` for that, but only when a repository uses it. Without it,
+    the rest is mirrored, and the run warns.
+  - A run also warns about files that the server no longer has.
+  - They can be large, and some forges limit how much you download. `lfs: false` leaves
+    them out.
 - `nbkp sh` does not support git syncs yet.
 
 ---
@@ -1129,6 +1136,7 @@ syncs:
 | `owners` | list of strings | `[]` | Users, organizations and groups whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
+| `lfs` | boolean | `true` | Whether to also fetch the files that Git LFS keeps out of a repository. Only a repository that uses it needs `git-lfs` |
 | `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
@@ -1148,7 +1156,8 @@ syncs:
 
 - **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
 - **This machine asks the forge for the list, and the host that holds the destination
-  runs `git`.** So a remote host needs `git` and `ssh`, and nothing else.
+  runs `git`.** So a remote host needs `git` and `ssh`, and `git-lfs` if a repository
+  uses it.
 - **git signs in with that host's SSH key**, which your account on the forge must have.
   nbkp cannot answer a prompt, so:
   - A key that has a passphrase must be in an SSH agent. For a remote destination, that
@@ -1180,8 +1189,9 @@ syncs:
   `credential-id` leaves the token of the environment unused.
 - **When the forge does not answer, the sync is skipped**, like one whose drive is
   absent. When it refuses the token, such as one that expired, that is an error.
-- **Only the code is mirrored**, not wikis, LFS files, issues, pull request discussions
-  or releases.
+- **Only the repositories are mirrored**, with their
+  [LFS files](#syncsslug--git-sync), and not wikis, issues, pull request discussions or
+  releases.
 - **On a remote host, about a thousand repositories fit in one sync.** For more, split
   the owners into several syncs.
 - `nbkp sh` does not support forge syncs yet.
