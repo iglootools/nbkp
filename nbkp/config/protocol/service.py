@@ -44,7 +44,7 @@ class BaseService(ConfigModel):
         return None
 
 
-ForgeKind = Literal["github", "gitlab"]
+ForgeKind = Literal["github", "gitlab", "forgejo"]
 """The forges nbkp reads from, as the `type` of a service names them."""
 
 _FORGE_URL = r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$"
@@ -148,6 +148,25 @@ class GitlabService(ForgeService):
     @override
     def has_nested_owners(self) -> bool:
         return True
+
+
+class ForgejoService(ForgeService):
+    """A Forgejo server, and the token that opens an account on it."""
+
+    type: Literal["forgejo"] = Field(..., description="Forgejo")
+    url: str = Field(
+        ...,
+        pattern=_FORGE_URL,
+        description="Address of the server, such as `https://codeberg.org`",
+    )
+    credential_id: CredentialId | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Id that the access token has in the `credential-provider`. Without it,"
+            " only public repositories are seen"
+        ),
+    )
 
 
 class RcloneService(BaseService):
@@ -256,7 +275,7 @@ class DatabaseService(BaseService):
 
 
 Service = Annotated[
-    GithubService | GitlabService | RcloneService | DatabaseService,
+    GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService,
     Field(discriminator="type"),
 ]
 """Any service."""

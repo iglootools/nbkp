@@ -96,7 +96,8 @@ volumes:
 
 # syncs.yaml, syncs.d/*.yaml
 services:
-  <slug>: <GithubService | GitlabService | RcloneService | DatabaseService>
+  <slug>:
+    <GithubService | GitlabService | ForgejoService | RcloneService | DatabaseService>
 
 sync-endpoints:
   <slug>: <SyncEndpoint>
@@ -734,6 +735,34 @@ The token only has to list the projects, unless a sync has `protocol: https`.
 
 ---
 
+#### `services.<slug>` — Forgejo
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `type` | `"forgejo"` | **required** | Forgejo |
+| `credential-id` | string | `null` | Id that the access token has in the `credential-provider`. Without it, only public repositories are seen |
+| `url` | string | **required** | Address of the server, such as `https://codeberg.org` |
+| `ssh-url` | string | `null` | Where git signs in over SSH, when that is another host or port than usual, such as `ssh://git@git.example.com:2222`. Without it, `git@` and the host of `url` |
+
+```yaml
+services:
+  codeberg:
+    type: forgejo
+    url: https://codeberg.org
+    credential-id: codeberg-token
+```
+
+[How to create the token](usage.md#forgejo).
+
+- **It is optional.** Without a `credential-id`, nbkp reads public repositories only,
+  and each sync names its `owners`.
+- **nbkp does not look for a token elsewhere**, such as in the setup of `tea`.
+- **The server must be at the root of its host**: an address with a path is refused.
+- **Gitea is not supported.** Forgejo started as a copy of it, and the two still have
+  much of their API in common, but nbkp is not tested with Gitea.
+
+---
+
 #### `services.<slug>` — rclone
 
 | Field | Type | Default | Description |
@@ -1102,8 +1131,8 @@ syncs:
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub or GitLab, and the `type` of its service says which. The sync mirrors every
-repository of an account, so a new one needs no change in the configuration:
+GitHub, GitLab or Forgejo, and the `type` of its service says which. The sync mirrors
+every repository of an account, so a new one needs no change in the configuration:
 
 ```yaml
 syncs:

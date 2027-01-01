@@ -11,6 +11,7 @@ from nbkp.config import (
     CredentialId,
     DatabaseService,
     DatabaseSyncConfig,
+    ForgejoService,
     GithubService,
     GitlabService,
     LocalVolume,
@@ -80,6 +81,15 @@ _ID = CredentialId("my id")
             {"GITLAB_HOST": "git.example.com:8443", "GITLAB_TOKEN": Secret(_ID)},
         ),
         (GitlabService(slug="s", type="gitlab"), {"GITLAB_HOST": "gitlab.com"}),
+        (
+            ForgejoService(
+                slug="s",
+                type="forgejo",
+                url="https://codeberg.org",
+                credential_id=_ID,
+            ),
+            {"GITEA_INSTANCE_URL": "https://codeberg.org", "GITEA_TOKEN": Secret(_ID)},
+        ),
         (
             DatabaseService(
                 slug="s",

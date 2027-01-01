@@ -75,6 +75,10 @@ wrong, so nobody notices until then.
 
 **Checked by:** `lint-types`, less the rows marked silent.
 
+A new forge is less work, since it is not a new `type` of sync: a service in
+`nbkp/config/protocol/service.py`, a package beside `github/` in
+`nbkp/syncengine/forge/`, and its documents.
+
 - **Run the tool on the host that holds the endpoint**, through the same
   functions for a local and a remote one. A script that ships with nbkp is sent
   with `script_command`, and holds nothing a login shell would change.

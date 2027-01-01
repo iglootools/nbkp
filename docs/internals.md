@@ -2166,6 +2166,12 @@ forge.
   fail on it. Someone who is not signed in gets a shorter answer for a user's
   projects, which does not say which are forks: `forks: false` then fails,
   rather than mirror forks.
+- **On Forgejo, one request lists a user or an organization**, private
+  repositories included when the token sees them. nbkp does not use the one for
+  the signed-in user, which adds the repositories of others that the user works
+  on. A private organization has an empty list for those who cannot see it, as
+  if it had no repositories, so nbkp asks for the owner first and fails when
+  there is none.
 - **A flat layout takes one owner.** `layout: flat` leaves the server and the
   owner out of a mirror's path. Validation refuses it for two owners even when
   no name is shared, since either could create a repository that is, later.
@@ -2187,8 +2193,8 @@ forge.
   taken the key. An unknown host key or a refused one gives `SERVICE_REFUSED`,
   since neither will change by itself. Over HTTPS, `reachable.sh` asks a remote
   host whether it reaches the forge, and the token goes to git.
-- **A refused token is masked** in what the forge says, since some servers
-  repeat it in their message.
+- **A refused token is masked** in what the forge says, since Forgejo repeats it
+  in its message.
 - **No password from `~/.netrc`.** `requests` would use one on its own, even in
   the place of the token, so `rest.py` always says who signs in, or that nobody
   does.

@@ -43,6 +43,7 @@ Some features are still experimental: before choosing one, look up its level in
   - [Store a secret](#store-a-secret)
   - [GitHub](#github)
   - [GitLab](#gitlab)
+  - [Forgejo](#forgejo)
   - [SSH keys](#ssh-keys)
   - [Git over HTTPS](#git-over-https)
   - [Cloud storage, with rclone](#cloud-storage-with-rclone)
@@ -804,7 +805,7 @@ Keyring. They are never in the config file, which only names them:
 | For | The secret to store | Named by |
 |---|---|---|
 | An encrypted drive or disk image | Its passphrase | `passphrase-id` of the volume |
-| [GitHub](#github), [GitLab](#gitlab) | A token that lists your repositories | `credential-id` of the service |
+| [GitHub](#github), [GitLab](#gitlab), [Forgejo](#forgejo) | A token that lists your repositories | `credential-id` of the service |
 | [Git over HTTPS](#git-over-https) | A token that reads the repositories | `credential-id` of the sync |
 | [Cloud storage](#cloud-storage-with-rclone) | The password of rclone's own config | `credential-id` of the service |
 | [A database](#databases) | The password of a user that can only read | `credential-id` of the service |
@@ -908,6 +909,26 @@ https://gitlab.com/-/user_settings/personal_access_tokens?name=nbkp&scopes=read_
   shows you, such as issues, but changes nothing.
 - **A sync with `protocol: https` needs more**: the `read_repository` scope too,
   since git then uses the token to read the code.
+
+### Forgejo
+
+The token only has to list your repositories: git reads them with your
+[SSH key](#ssh-keys). Public repositories need none: leave out the
+`credential-id`, and name the `owners`.
+
+1. On your server, open **Settings**, then **Applications**. On Codeberg, that
+   is [this page](https://codeberg.org/user/settings/applications).
+2. Name the token, and give it access to all repositories, public and private.
+3. Under the permissions, choose **Read** for **repository** and for **user**,
+   and leave the others without access.
+4. Generate the token, and store it: `keyring set nbkp forgejo-token`.
+5. Run `nbkp run --dry-run`, and look for your private repositories in the list.
+
+- **The token can also read the code**, since Forgejo has one permission for the
+  list and the code. It cannot change anything. A sync with `protocol: https`
+  needs no more.
+- **If SSH is on another port**, as on many servers in a container, give its
+  address in the `ssh-url` of the service.
 
 ### SSH keys
 
@@ -1100,6 +1121,7 @@ What each kind of service sets:
 | `rclone` | `RCLONE_CONFIG`, `RCLONE_PASSWORD_COMMAND` | `rclone` |
 | `github` | `GH_HOST`, and `GH_TOKEN` or `GH_ENTERPRISE_TOKEN` | `gh` |
 | `gitlab` | `GITLAB_HOST`, `GITLAB_TOKEN` | `glab` |
+| `forgejo` | `GITEA_INSTANCE_URL`, `GITEA_TOKEN` | `tea`, the tool of Gitea, which ignores the first without a `credential-id` |
 | `postgresql` | `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` | `psql`, `pg_dump`, `pg_restore` |
 | `mysql`, `mariadb` | `MYSQL_PWD` | `mysql`, `mysqldump`, `mariadb`, `mariadb-dump`. nbkp says which options to add for the rest |
 
