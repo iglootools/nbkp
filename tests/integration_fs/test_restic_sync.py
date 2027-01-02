@@ -40,7 +40,7 @@ _MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
 _PASSWORD = "correct horse"
 _SUBDIR = "da[t]a \\ dir"
 """A name that is hard to quote."""
-_SYNC = ResticSyncConfig(slug="s", service="r", source="data")
+_SYNC = ResticSyncConfig(slug="s", destination="r", source="data")
 _KEYS = {"AWS_ACCESS_KEY_ID": "key-id", "AWS_SECRET_ACCESS_KEY": "key"}
 _SECRETS = {"p": _PASSWORD, "key-id": "kid", "key": "ksecret"}
 

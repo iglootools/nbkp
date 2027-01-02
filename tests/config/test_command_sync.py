@@ -63,7 +63,7 @@ def _problems(raw: dict[str, Any]) -> list[tuple[str, str]]:
 def test_one_endpoint_or_two_on_one_host_are_accepted(sync: dict[str, Any]) -> None:
     config = Config.model_validate(_raw(sync))
     assert isinstance(config.syncs[SyncSlug("s")], CommandSyncConfig)
-    assert config.syncs[SyncSlug("s")].endpoint_slugs == tuple(sync.values())
+    assert config.syncs[SyncSlug("s")].ends == tuple(sync.values())
 
 
 def test_a_sync_without_a_type_runs_rsync() -> None:

@@ -19,7 +19,7 @@ from nbkp.syncengine.restic.engine import (
 )
 from nbkp.syncengine.service import RefusalKind, ServiceState
 
-_SYNC = ResticSyncConfig(slug="s", service="r", source="docs")
+_SYNC = ResticSyncConfig(slug="s", destination="r", source="docs")
 
 
 def _config(repository: str = "/r", sync: ResticSyncConfig = _SYNC) -> Config:

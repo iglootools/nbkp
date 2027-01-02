@@ -11,6 +11,7 @@ from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
     Config,
     ForgeSyncConfig,
+    GithubService,
     InPlaceSnapshotEngine,
     InPlaceSnapshotsConfig,
     LocalVolume,
@@ -73,6 +74,7 @@ def _config(
             ),
             "backup": LocalVolume(slug="backup", path=str(tmp_path / "backup")),
         },
+        services={"github": GithubService(slug="github", type="github")},
         sync_endpoints={
             "photos": SyncEndpoint(
                 slug="photos",
@@ -272,7 +274,7 @@ def _suggested(tmp_path: Path, sync: SyncConfig) -> list[SyncEndpointSlug]:
 
 def test_suggests_them_for_what_a_service_fills(tmp_path: Path) -> None:
     """It may be the only copy there is."""
-    sync = ForgeSyncConfig(slug="github", service="github", destination="photos")
+    sync = ForgeSyncConfig(slug="github", source="github", destination="photos")
     assert _suggested(tmp_path, sync) == ["photos"]
 
 

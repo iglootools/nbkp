@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.service import ForgeKind
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
-from nbkp.config.protocol.sync_base import ServiceSyncConfig
+from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
 
 _NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 _OWNER = rf"^{_NAME}(/{_NAME})*$"
@@ -22,14 +22,10 @@ class ForgeSyncConfig(ServiceSyncConfig):
             "What moves the data: git, once the forge has listed the repositories"
         ),
     )
-    source: None = Field(
-        default=None,
-        description="A forge sync has none: it reads from its `service`",
-    )
-    service: ServiceSlug = Field(
+    source: ServiceSlug = Field(
         ...,
         min_length=1,
-        description="Slug of the `services` entry to read from",
+        description="Service to read from: GitHub, GitLab or Forgejo",
     )
     owners: list[Annotated[str, Field(pattern=_OWNER)]] = Field(
         default_factory=list,
@@ -61,7 +57,7 @@ class ForgeSyncConfig(ServiceSyncConfig):
         default="ssh",
         description=(
             "How git signs in to the forge: `ssh`, with the SSH key of the host that"
-            " holds the destination, or `https`, with the token of the service"
+            " holds the destination, or `https`, with the token of `source`"
         ),
     )
     layout: Literal["nested", "flat"] = Field(
@@ -77,6 +73,11 @@ class ForgeSyncConfig(ServiceSyncConfig):
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",
     )
+
+    @property
+    @override
+    def service_ends(self) -> tuple[SyncEnd, ...]:
+        return ("source",)
 
     @property
     @override

@@ -10,7 +10,7 @@ from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.retention import PeriodCount
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
 from nbkp.config.protocol.subdir import Subdir
-from nbkp.config.protocol.sync_base import ServiceSyncConfig
+from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 # One item for each option, so that no item can be taken for a path to back up.
@@ -104,19 +104,15 @@ class ResticSyncConfig(ServiceSyncConfig):
         default="restic",
         description="What moves the data: restic",
     )
-    service: ServiceSlug = Field(
-        ...,
-        min_length=1,
-        description="Slug of the `services` entry that is the repository",
-    )
     source: SyncEndpointSlug = Field(
         ...,
         min_length=1,
         description="Sync endpoint to back up",
     )
-    destination: None = Field(
-        default=None,
-        description="Always empty: a restic sync writes to its `service`",
+    destination: ServiceSlug = Field(
+        ...,
+        min_length=1,
+        description="Service that is the repository",
     )
     source_subdir: Subdir = Field(
         default=None,
@@ -150,6 +146,11 @@ class ResticSyncConfig(ServiceSyncConfig):
             ' `["--limit-upload=2048", "--compression=max"]`'
         ),
     )
+
+    @property
+    @override
+    def service_ends(self) -> tuple[SyncEnd, ...]:
+        return ("destination",)
 
     @property
     @override

@@ -14,5 +14,5 @@ syncs:
   documents-to-kdrive:
     type: rclone
     source: documents
-    service: kdrive-documents
+    destination: kdrive-documents
     path: "" # the whole remote, which is one folder of the drive

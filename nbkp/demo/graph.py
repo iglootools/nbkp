@@ -246,7 +246,7 @@ def without_wrong_drive(config: Config) -> Config:
             "syncs": {
                 slug: sync
                 for slug, sync in config.syncs.items()
-                if endpoints.keys() >= {*sync.endpoint_slugs}
+                if {*sync.ends} <= {*endpoints, *config.services}
             },
         },
     )
@@ -351,7 +351,7 @@ def _forge(url: str, place: _Place) -> _Fragment:
         syncs=_by_slug(
             ForgeSyncConfig(
                 slug="mirror-forge",
-                service=_FORGE,
+                source=_FORGE,
                 owners=[FORGEJO_USER],
                 layout="flat",
                 destination=_FORGE_MIRRORS,
@@ -376,7 +376,7 @@ def _database(place: _Place) -> _Fragment:
         syncs=_by_slug(
             DatabaseSyncConfig(
                 slug="dump-database",
-                service=_DATABASE_SERVER,
+                source=_DATABASE_SERVER,
                 databases=[DATABASE],
                 destination=_DUMPS,
                 # The password goes to the storage host, which is where the server is.
@@ -524,7 +524,7 @@ def _s3(*, dumps: bool) -> _Fragment:
             *(
                 RcloneSyncConfig(
                     slug=f"upload-{name}-to-s3",
-                    service=_S3,
+                    destination=_S3,
                     source=source,
                     path=f"{S3_BUCKET}/{name}",
                 )
@@ -558,7 +558,7 @@ def _restic(repository: str, repository_id: str, *, dumps: bool) -> _Fragment:
             *(
                 ResticSyncConfig(
                     slug=f"back-up-{name}-to-restic",
-                    service=_RESTIC,
+                    destination=_RESTIC,
                     source=source,
                     retention_rules=ResticRetentionConfig(last=5),
                     # The password goes to the storage host, where restic runs.

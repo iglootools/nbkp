@@ -19,7 +19,6 @@ from nbkp.config import (
     SyncEndpoint,
     SyncSlug,
     UdisksMountConfig,
-    sync_predecessors,
 )
 from tests.fixtures.config import rsync_sync
 
@@ -508,7 +507,7 @@ class TestSyncPredecessors:
             SyncSlug("a"): _sync_between("a", "ep-v1", "ep-v2"),
             SyncSlug("b"): _sync_between("b", "ep-v3", "ep-v4"),
         }
-        preds = sync_predecessors(syncs)
+        preds = Config().sync_predecessors(syncs)
         assert preds == {"a": set(), "b": set()}
 
     def test_chain_dependency(self) -> None:
@@ -517,7 +516,7 @@ class TestSyncPredecessors:
             SyncSlug("b"): _sync_between("b", "ep-v1", "ep-v2"),
             SyncSlug("c"): _sync_between("c", "ep-v2", "ep-v3"),
         }
-        preds = sync_predecessors(syncs)
+        preds = Config().sync_predecessors(syncs)
         assert preds[SyncSlug("a")] == set()
         assert preds[SyncSlug("b")] == {"a"}
         assert preds[SyncSlug("c")] == {"b"}

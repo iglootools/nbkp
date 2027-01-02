@@ -49,8 +49,11 @@ class ConfigValidationErrorKind(StrEnum):
     FORGE_FLAT_OWNERS = auto()
     FORGE_NESTED_OWNER = auto()
     SERVICE_TYPE = auto()
+    SHARED_SLUG = auto()
+    SERVICE_AT_WRONG_END = auto()
+    SYNC_WITHOUT_SERVICE = auto()
     RCLONE_DIRECTION = auto()
-    RCLONE_SUBDIR_WITHOUT_SOURCE = auto()
+    RCLONE_SUBDIR_OF_SERVICE = auto()
     RCLONE_SHARED_PATH = auto()
     RCLONE_SHARES_NO_FOLDER = auto()
     RCLONE_SEND_INCOMPLETE = auto()
@@ -112,12 +115,10 @@ class ReferenceKind(StrEnum):
     """A sync endpoint's volume."""
     ON_VOLUME = auto()
     """The volume that a disk image is on."""
-    SERVICE = auto()
-    """The service a sync talks to."""
     SOURCE = auto()
-    """A sync's source endpoint."""
+    """A sync's source, a sync endpoint or a service."""
     DESTINATION = auto()
-    """A sync's destination endpoint."""
+    """A sync's destination, a sync endpoint or a service."""
 
 
 def config_error(

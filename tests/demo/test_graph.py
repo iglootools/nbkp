@@ -115,9 +115,7 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
     ).with_in_place_snapshots()
 
     def engine_read_by(sync: str) -> str | None:
-        source = config.syncs[SyncSlug(sync)].source
-        assert source is not None
-        endpoint = config.sync_endpoints[source]
+        endpoint = config.source_endpoint(config.syncs[SyncSlug(sync)])
         assert isinstance(endpoint, InPlaceSnapshotsEndpoint)
         return endpoint.snapshot_mode
 

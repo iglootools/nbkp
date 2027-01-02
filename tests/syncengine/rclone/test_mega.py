@@ -82,7 +82,7 @@ def test_each_gateway_is_asked_once() -> None:
 
 def test_every_question_is_asked_where_the_sync_runs() -> None:
     """That host may reach what this one does not, and the other way around."""
-    sync = RcloneSyncConfig(slug="s", service="cloud", source="data", path="")
+    sync = RcloneSyncConfig(slug="s", destination="cloud", source="data", path="")
     config = Config(
         ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.local")},
         volumes=_VOLUMES,

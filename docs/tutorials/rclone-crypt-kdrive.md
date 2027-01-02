@@ -53,7 +53,7 @@ You generate three values, and each has its place:
 rclone makes the encryption key from the password and the salt together. The
 salt makes the key yours alone, even if someone else has the same password.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-kdrive (config: ca2f83168e115b71, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-kdrive (config: 2f92e447d60cfe4e, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-kdrive](../images/backup-graphs/documents-to-kdrive.svg)
 
@@ -260,7 +260,7 @@ nbkp run
 
 ```text
 documents
-└── ✓ documents-to-kdrive -> rclone.documents-to-kdrive
+└── ✓ documents-to-kdrive -> kdrive-documents
 ```
 
 The first run can take hours with thousands of small files. If you stop it, the

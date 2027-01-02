@@ -772,7 +772,7 @@ def _syncs_with_a_check(
         for slug, sync in syncs.items()
         if sync.enabled
         and (
-            has_service_check(sync)
+            has_service_check(sync, config)
             or (config.credential_ids_of(sync) and checks_credentials)
         )
     }
@@ -799,8 +799,16 @@ def _check_services(
                 config,
                 sync,
                 [
-                    *(src_ep_statuses[s] for s in [sync.source] if s is not None),
-                    *(dst_ep_statuses[s] for s in [sync.destination] if s is not None),
+                    *(
+                        src_ep_statuses[s]
+                        for s in [config.source_slug(sync)]
+                        if s is not None
+                    ),
+                    *(
+                        dst_ep_statuses[s]
+                        for s in [config.destination_slug(sync)]
+                        if s is not None
+                    ),
                 ],
                 resolved_endpoints,
                 credential_fn=credential_fn,
@@ -899,11 +907,13 @@ def _sync_statuses(
             sync=_as_run(sync, dst_ep_statuses),
             src_endpoint=config.source_endpoint(sync),
             src_ep_status=(
-                src_ep_statuses[sync.source] if sync.source is not None else None
+                src_ep_statuses[source]
+                if (source := config.source_slug(sync)) is not None
+                else None
             ),
             dst_ep_status=(
-                dst_ep_statuses[sync.destination]
-                if sync.destination is not None
+                dst_ep_statuses[destination]
+                if (destination := config.destination_slug(sync)) is not None
                 else None
             ),
             selected_syncs=syncs,

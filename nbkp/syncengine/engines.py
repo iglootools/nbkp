@@ -103,7 +103,7 @@ def required_extra(sync: BaseSyncConfig) -> str | None:
     return forge.EXTRA if isinstance(sync, ForgeSyncConfig) else None
 
 
-def has_service_check(sync: SyncConfig) -> bool:
+def has_service_check(sync: SyncConfig, config: Config) -> bool:
     """Return whether :func:`check_service` has anything to run for *sync*."""
     match sync:
         case CommandSyncConfig():
@@ -113,7 +113,7 @@ def has_service_check(sync: SyncConfig) -> bool:
         case ForgeSyncConfig() | RcloneSyncConfig() | ResticSyncConfig():
             return True
         case DatabaseSyncConfig():
-            return sync.service is not None
+            return config.service_slug(sync) is not None
         case RsyncSyncConfig() | InPlaceSnapshotSyncConfig():
             return False
 

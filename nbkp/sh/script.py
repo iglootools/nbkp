@@ -26,7 +26,6 @@ from nbkp.config import (
     SyncConfig,
     SyncSlug,
     VolumeSlug,
-    sync_predecessors,
 )
 from nbkp.ordering.graph import sort_syncs
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
@@ -314,7 +313,7 @@ def _build_script_context(
     now: datetime,
     resolved_endpoints: ResolvedEndpoints,
 ) -> dict[str, object]:
-    pred_map = sync_predecessors(config.syncs)
+    pred_map = config.sync_predecessors(config.syncs)
     syncs = [
         _build_sync_context(
             slug,
@@ -324,7 +323,7 @@ def _build_script_context(
             options.platform,
             predecessors=pred_map.get(slug, set()),
         )
-        for slug in sort_syncs(config.syncs)
+        for slug in sort_syncs(config, config.syncs)
     ]
     return {
         "timestamp": now.isoformat(timespec="seconds").replace("+00:00", "Z"),

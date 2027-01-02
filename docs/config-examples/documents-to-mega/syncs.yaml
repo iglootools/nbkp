@@ -14,7 +14,7 @@ syncs:
   documents-to-mega:
     type: rclone
     source: documents
-    service: mega-documents
+    destination: mega-documents
     path: "" # the whole remote, which is one folder of the account
     options:
       - --checksum # MEGA gives rclone no dates: an edit may not show without this

@@ -96,8 +96,8 @@ def syncs_to_mark(
         for sync in config.syncs.values()
         if isinstance(sync, RcloneSyncConfig)
         and sync.enabled
-        and sync.source is not None
-        and config.sync_endpoints[sync.source].volume in volumes
+        and (source := config.source_endpoint(sync)) is not None
+        and source.volume in volumes
     ]
 
 

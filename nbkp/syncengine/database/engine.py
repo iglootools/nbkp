@@ -35,7 +35,9 @@ _INCONSISTENT_PREFIX = "not consistent: "
 
 def _service(sync: DatabaseSyncConfig, config: Config) -> DatabaseService | None:
     return (
-        config.service_of(sync, DatabaseService) if sync.service is not None else None
+        config.service_of(sync, DatabaseService)
+        if config.service_slug(sync) is not None
+        else None
     )
 
 

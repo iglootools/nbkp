@@ -72,7 +72,7 @@ You need four values, and each has its place:
 rclone makes the encryption key from the password and the salt together. The
 salt makes the key yours alone, even if someone else has the same password.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-mega (config: 1d216db90986679b, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-mega (config: f0e644d0785d8b75, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-mega](../images/backup-graphs/documents-to-mega.svg)
 
@@ -276,7 +276,7 @@ The sync has `--checksum`. Without it, rclone would not use the checksums:
 documents-to-mega:
   type: rclone
   source: documents
-  service: mega-documents
+  destination: mega-documents
   path: ""
   options:
     - --checksum
@@ -326,7 +326,7 @@ nbkp run
 
 ```text
 documents
-└── ✓ documents-to-mega -> rclone.documents-to-mega
+└── ✓ documents-to-mega -> mega-documents
 ```
 
 The first run can take hours with thousands of small files. If you stop it, the

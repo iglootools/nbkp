@@ -593,9 +593,9 @@ sync-endpoints:
 syncs:
   drive-import:
     type: rclone
-    service: my-drive
-    path: ""
+    source: my-drive
     destination: drive-files
+    path: ""
   drive-history:
     source: drive-files
     destination: drive-files-history
@@ -1190,30 +1190,31 @@ syncs:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"forge"` | **required** | What moves the data: git, once the forge has listed the repositories |
+| `source` | string | **required** | Service to read from: GitHub, GitLab or Forgejo |
 | `destination` | string | **required** | Sync endpoint the mirrors go into, as bare repositories |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | **required** | Slug of the `services` entry to read from |
 | `owners` | list of strings | `[]` | Users, organizations and groups whose repositories are mirrored. Without any, those of the account the token belongs to |
 | `exclude` | list of strings | `[]` | Repositories to leave out, as patterns that match `name` or `owner/name` without case, such as `["*-archive", "iglootools/scratch"]` |
 | `forks` | boolean | `true` | Whether to mirror forks too |
 | `wikis` | boolean | `true` | Whether to mirror the wikis of the repositories too |
 | `lfs` | boolean | `true` | Whether to also fetch the files that Git LFS keeps out of a repository. Only a repository that uses it needs `git-lfs` |
-| `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of the service |
+| `protocol` | `"ssh"` \| `"https"` | `"ssh"` | How git signs in to the forge: `ssh`, with the SSH key of the host that holds the destination, or `https`, with the token of `source` |
 | `layout` | `"nested"` \| `"flat"` | `"nested"` | Where the mirrors go in `destination`: `nested`, as `<server>/<owner>/<name>.git`, or `flat`, as `<name>.git`, for at most one owner |
 
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub, GitLab or Forgejo, and the `type` of its service says which. The sync mirrors
-every repository of an account, so a new one needs no change in the configuration:
+GitHub, GitLab or Forgejo. Its `source` is a service, whose `type` says which. The sync
+mirrors every repository of an account, so a new one needs no change in the
+configuration:
 
 ```yaml
 syncs:
   github-repos:
     type: forge
-    service: my-github
+    source: my-github
+    destination: github-mirrors
     owners: [iglootools]
     exclude: ["*-archive"]
-    destination: github-mirrors
 ```
 
 - **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
@@ -1271,35 +1272,35 @@ syncs:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"rclone"` | **required** | What moves the data: rclone |
-| `source` | string | `null` | Sync endpoint to copy to the service. Give this or `destination` |
-| `destination` | string | `null` | Sync endpoint to copy the service's files into |
+| `source` | string | **required** | Sync endpoint to copy to a service, or service to copy to a sync endpoint |
+| `destination` | string | **required** | Service to copy into, or sync endpoint when `source` is a service |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | **required** | Slug of the `services` entry to write to or read from |
-| `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The service gets what is in it, without its path, and `filters` start from it |
+| `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it, when that is a sync endpoint. For a part of a service, set `path`. The service gets what is in it, without its path, and `filters` start from it |
 | `path` | string | **required** | Folder on the service, starting with the bucket where there are buckets. `""` is all of it |
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `filters` | list of strings | `[]` | [rclone filter rules](https://rclone.org/filtering/), the first that matches a file wins, such as `["- *.tmp", "- /cache/**"]` |
 | `options` | list of strings | `[]` | More options for `rclone sync`, one an item, such as `["--bwlimit=2M", "--fast-list"]` |
 | `unsafe-share-folder-with` | list of strings | `[]` | Other syncs that may write to the same folder although nbkp cannot prove that it is safe, such as those of another machine. **You guarantee** that no file passes the filters of both: they would delete each other's files |
 
-An rclone sync has `type: rclone`. With a `source` it copies an endpoint to the
-service, and with a `destination` it copies the service's files into one:
+An rclone sync has `type: rclone`. With a service as its `destination`, it
+copies a sync endpoint there. With a service as its `source`, it copies the service's
+files into a sync endpoint:
 
 ```yaml
 syncs:
   photos-offsite:
     type: rclone
     source: photos
-    service: my-bucket
+    destination: my-bucket
     path: my-bucket-name/photos
     filters: ["- *.tmp"]
     options: ["--bwlimit=2M"]
   drive-copy:
     type: rclone
-    service: my-drive
-    path: ""
+    source: my-drive
     destination: drive-files
+    path: ""
 ```
 
 - **One side is made to match the other, deletions included**, with `rclone sync`. Give
@@ -1337,9 +1338,9 @@ syncs:
 |---|---|---|---|
 | `type` | `"restic"` | `"restic"` | What moves the data: restic |
 | `source` | string | **required** | Sync endpoint to back up |
+| `destination` | string | **required** | Service that is the repository |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | **required** | Slug of the `services` entry that is the repository |
 | `source-subdir` | string | `null` | Directory of `source` to back up, rather than all of it. The snapshots hold what is in it, without its path, and `exclude` starts from it |
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
 | `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is backed up, any other for anything in it, and one with `!` brings files back |
@@ -1354,7 +1355,7 @@ syncs:
   docs-to-cloud:
     type: restic
     source: docs
-    service: docs-cloud
+    destination: docs-cloud
     exclude: ["*.tmp", "/cache"]
     retention-rules:
       within: 7d
@@ -1406,11 +1407,10 @@ keeps the **last** snapshot of a period, and there is no `quarterly`.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"database"` | **required** | What moves the data: the dump tools of the database |
-| `source` | string | `null` | Sync endpoint that holds SQLite files |
+| `source` | string | **required** | Service that is the database server, or sync endpoint that holds SQLite files |
 | `destination` | string | **required** | Sync endpoint the dumps go into |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `service` | string | `null` | Slug of the `services` entry of the server. Give this or `source` |
 | `databases` | list of strings | `[]` | Names of the databases to dump. Without any, every one the user may connect to, except those of the server itself. For SQLite, the paths of the files below `source`, which must be listed |
 | `roles` | boolean | `true` | PostgreSQL only: also dump the roles and tablespaces, which are in no database. It takes a superuser, or a user with `pg_read_all_data` |
 
@@ -1421,7 +1421,7 @@ files, each into a file of its own:
 syncs:
   app-dump:
     type: database
-    service: app-db
+    source: app-db
     destination: db-dumps
   home-assistant:
     type: database
@@ -1586,8 +1586,11 @@ that take some explaining; [Error Codes](#error-codes) lists every rule:
   defaults.
 
 - Every slug reference (`ssh-endpoint`, `ssh-endpoints`, `proxy-jump(s)`,
-  `extends`, `volume`, `on-volume`, `service`, `source`, `destination`) must
-  name an existing entry.
+  `extends`, `volume`, `on-volume`, `source`, `destination`) must name an
+  existing entry.
+
+- No service has the name of a sync endpoint (`shared-slug`), as the `source` or
+  the `destination` of a sync could then mean either.
 
 - No circular `extends` or `proxy-jump` chains. Two hops sharing a bastion (e.g.
   `proxy-jumps: [b1, b2]` where `b1` itself jumps through `b2`) is not a cycle.
@@ -1608,7 +1611,7 @@ that take some explaining; [Error Codes](#error-codes) lists every rule:
 
 - A sync endpoint's `subdir` has no `..` segment.
 
-- A sync's `source` and `destination` are different endpoints.
+- A sync's `source` and `destination` are not the same.
 
 - Each sync endpoint is the destination of at most one sync.
 
@@ -1717,7 +1720,10 @@ Each failure nbkp reports itself carries a stable error code:
 | `cross-server-sync` | The two volumes of a remote-to-remote sync have the same SSH endpoints, in the same order |
 | `sync-across-hosts` | Any sync but an rsync one has both of its endpoints on one host |
 | `hard-link-destination` | No command sync or rclone import writes into hard-link snapshots |
-| `service-type` | The `service` of a sync is of the type its engine uses |
+| `shared-slug` | No service has the name of a sync endpoint |
+| `service-at-wrong-end` | A service is the source of a sync only where its type reads from one, and the destination only where it writes to one |
+| `sync-without-service` | The source of a forge sync is a service, and so is the destination of a restic sync |
+| `service-type` | The service of a sync is of the type its engine uses |
 | `derived-sync-type` | No sync has the type `in-place-snapshot`, which only nbkp uses |
 
 #### Rsync syncs
@@ -1757,8 +1763,8 @@ Each failure nbkp reports itself carries a stable error code:
 
 | Code | Rule |
 |---|---|
-| `rclone-direction` | The sync has a `source` or a `destination`, not both |
-| `rclone-subdir-without-source` | `source-subdir` comes with a `source` |
+| `rclone-direction` | One end of the sync is a service, and the other a sync endpoint |
+| `rclone-subdir-of-service` | `source-subdir` is for a `source` that is a sync endpoint |
 | `rclone-send-incomplete` | `send-config-file` comes with a `config-file` and a `credential-id` |
 | `rclone-shared-path` | No export writes to a folder below that of another |
 | `rclone-shares-no-folder` | `unsafe-share-folder-with` names other syncs, and is only for an export |
@@ -1779,7 +1785,7 @@ Each failure nbkp reports itself carries a stable error code:
 
 | Code | Rule |
 |---|---|
-| `database-what-to-dump` | The sync has a `service`, or a `source` and the `databases` there |
+| `database-what-to-dump` | A sync whose `source` is a sync endpoint lists the `databases` there |
 | `invalid-database-name` | The name of a database can be that of a file: no `/`, and no `.` at the start. For SQLite, it is the path of a file below `source` |
 
 <!-- END CONFIGREF:VALIDATION_RULES -->

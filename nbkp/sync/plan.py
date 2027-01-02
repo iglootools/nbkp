@@ -380,8 +380,8 @@ def _planned_credentials(
             return sync.credentials
         case GitSyncConfig(credential_id=str() as credential_id):
             return {"the password": credential_id}
-        case ForgeSyncConfig(service=service):
-            token_id = config.services[service].credential_id
+        case ForgeSyncConfig():
+            token_id = config.services[sync.source].credential_id
             return dict[str, CredentialId](
                 [("the token", token_id)] if token_id is not None else [],
             )
@@ -394,7 +394,7 @@ def _planned_credentials(
             )
         case ResticSyncConfig():
             return config.service_of(sync, ResticService).secret_variables
-        case DatabaseSyncConfig(service=str()):
+        case DatabaseSyncConfig() if config.service_slug(sync) is not None:
             password_id = config.service_of(sync, DatabaseService).credential_id
             return dict[str, CredentialId](
                 [("the password", password_id)] if password_id is not None else [],

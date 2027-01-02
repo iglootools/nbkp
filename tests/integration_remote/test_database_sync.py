@@ -106,7 +106,7 @@ class _Setup:
         self._server = server
         self.sync = DatabaseSyncConfig(
             slug="s",
-            service="db",
+            source="db",
             destination="dumps",
             databases=list(databases),
             allow_remote=True,

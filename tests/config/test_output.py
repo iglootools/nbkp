@@ -129,7 +129,7 @@ class TestFormatValidationProblem:
             (
                 _K.UNKNOWN_REFERENCE,
                 {"reference": ReferenceKind.SOURCE, "referrer": "s", "ref": "x"},
-                "Sync 's' references unknown source endpoint 'x'",
+                "Sync 's' references unknown source 'x'",
             ),
             (
                 _K.UNKNOWN_REFERENCE,
@@ -215,4 +215,4 @@ class TestFormatValidationProblem:
 
         messages = [err["message"] for err in config_error_json(e)["error"]["errors"]]
 
-        assert "Sync 's' references unknown source endpoint 'x'" in messages
+        assert "Sync 's' references unknown source 'x'" in messages

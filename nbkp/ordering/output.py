@@ -21,8 +21,6 @@ from nbkp.config import (
     GocryptfsMountConfig,
     MountConfig,
     RemoteVolume,
-    ServiceSlug,
-    ServiceSyncConfig,
     SyncConfig,
     SyncEndpoint,
     SyncSlug,
@@ -62,17 +60,23 @@ class _Branch:
 
 def _sync_forest(config: Config) -> list[tuple[str, tuple[_Branch, ...]]]:
     """
-    Return each root endpoint, sorted, with the branches out of it.
+    Return each root, sorted, with the branches out of it.
 
     Config validation rejects self-syncs, shared destinations and dependency cycles,
-    so the endpoints form a forest: each one is reached once, from a single root.
+    so the endpoints form a forest: each one is reached once, from a single root. A
+    service ends its branch, and starts a tree of its own where a sync reads it.
     """
-    children, roots = build_adjacency(config.syncs)
+    children, roots = build_adjacency(config)
 
-    def branches(ep_slug: str) -> tuple[_Branch, ...]:
+    def branches(node: str) -> tuple[_Branch, ...]:
         return tuple(
-            _Branch(sync, branches(destination_node(sync)))
-            for sync in children.get(ep_slug, [])
+            _Branch(
+                sync,
+                branches(slug)
+                if (slug := config.destination_slug(sync)) is not None
+                else (),
+            )
+            for sync in children.get(node, [])
         )
 
     return [(root, branches(root)) for root in sorted(roots)]
@@ -95,8 +99,8 @@ def build_mermaid_graph(config: Config) -> str:
     """
     Return the sync graph as mermaid ``graph LR`` source.
 
-    Nodes are sync endpoints, or the outside end of a sync with only one, and each edge
-    is a sync labelled with its slug, walked depth-first from each root in turn.
+    Nodes are sync endpoints, services, or the outside end of a sync with only one. Each
+    edge is a sync labelled with its slug, walked depth-first from each root in turn.
     """
     return "\n".join(
         [
@@ -204,13 +208,16 @@ def build_graph_json(config: Config) -> GraphJson:
     nodes = [
         config.sync_endpoints[slug]
         for slug in sorted(
-            {slug for sync in config.syncs.values() for slug in sync.endpoint_slugs},
+            {
+                ep.slug
+                for sync in config.syncs.values()
+                for ep in config.endpoints_of(sync)
+            },
         )
-        if slug in config.sync_endpoints
     ]
     syncs = config.syncs.values()
     volume_slugs = {ep.volume for ep in nodes}
-    service_slugs = {_service_slug(sync) for sync in syncs}
+    service_slugs = {config.service_slug(sync) for sync in syncs}
 
     return {
         "volumes": [
@@ -239,19 +246,15 @@ def build_graph_json(config: Config) -> GraphJson:
             {
                 "sync": sync.slug,
                 "type": sync.type,
-                "source": sync.source,
-                "destination": sync.destination,
-                "service": _service_slug(sync),
+                "source": config.source_slug(sync),
+                "destination": config.destination_slug(sync),
+                "service": config.service_slug(sync),
                 "enabled": sync.enabled,
             }
             for sync in syncs
         ],
-        "run_order": sort_syncs(config.syncs),
+        "run_order": sort_syncs(config, config.syncs),
     }
-
-
-def _service_slug(sync: SyncConfig) -> ServiceSlug | None:
-    return sync.service if isinstance(sync, ServiceSyncConfig) else None
 
 
 def _is_encrypted(mount: MountConfig | None) -> bool:

@@ -27,7 +27,7 @@ def _fix(
 ) -> str:
     sync = ForgeSyncConfig(
         slug="repos",
-        service="hub",
+        source="hub",
         owners=["me"],
         destination="mirrors",
     )

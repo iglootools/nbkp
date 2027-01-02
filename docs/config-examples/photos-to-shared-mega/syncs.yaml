@@ -42,19 +42,19 @@ syncs:
     type: rclone
     source: photos
     source-subdir: family
-    service: mega-family
+    destination: mega-family
     path: "" # the whole remote, which is the shared folder
 
   friends-to-mega:
     type: rclone
     source: photos
     source-subdir: friends
-    service: mega-friends
+    destination: mega-friends
     path: "" # the whole remote, which is the shared folder
 
   colleagues-to-mega:
     type: rclone
     source: photos
     source-subdir: colleagues
-    service: mega-colleagues
+    destination: mega-colleagues
     path: "" # the whole remote, which is the shared folder

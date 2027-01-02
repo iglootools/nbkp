@@ -141,7 +141,7 @@ Every arrow above is a `sync` in
 sync endpoints. nbkp adds one for each folder with in-place snapshots. The steps
 below start from its two files rather than have you retype them.
 
-<!-- BEGIN BACKUP GRAPH: home-hub (config: 04c8dad5a4e68289, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: home-hub (config: 7617b28107b54f86, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of home-hub](../images/backup-graphs/home-hub.svg)
 

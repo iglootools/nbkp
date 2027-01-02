@@ -41,8 +41,8 @@ def _problem(raw: dict[str, Any]) -> tuple[str, str]:
 @pytest.mark.parametrize(
     ("sync", "credential_ids"),
     [
-        ({"service": "db"}, ("p",)),
-        ({"service": "db", "databases": ["a b"]}, ("p",)),
+        ({"source": "db"}, ("p",)),
+        ({"source": "db", "databases": ["a b"]}, ("p",)),
         ({"source": "apps", "databases": ["x/app.db"]}, ()),
     ],
 )
@@ -54,12 +54,8 @@ def test_it_dumps_a_server_or_files(
     assert config.credential_ids_of(config.syncs[SyncSlug("s")]) == credential_ids
 
 
-@pytest.mark.parametrize(
-    "sync",
-    [{}, {"service": "db", "source": "apps", "databases": ["a"]}, {"source": "apps"}],
-)
-def test_what_to_dump_must_be_clear(sync: dict[str, Any]) -> None:
-    kind, message = _problem(_raw(sync))
+def test_the_sqlite_files_must_be_listed() -> None:
+    kind, message = _problem(_raw({"source": "apps"}))
     assert kind == ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
     assert "'s'" in message
 
@@ -67,7 +63,7 @@ def test_what_to_dump_must_be_clear(sync: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     "sync",
     [
-        *({"service": "db", "databases": [name]} for name in ("a/b", ".nbkp-dst")),
+        *({"source": "db", "databases": [name]} for name in ("a/b", ".nbkp-dst")),
         *(
             {"source": "apps", "databases": [name]}
             for name in ("/etc/app.db", "../app.db", "a//b", "a/")
@@ -81,17 +77,17 @@ def test_a_dump_stays_below_the_destination(sync: dict[str, Any]) -> None:
 
 
 def test_the_service_must_be_a_database() -> None:
-    kind, _ = _problem(_raw({"service": "cloud"}))
+    kind, _ = _problem(_raw({"source": "cloud"}))
     assert kind == ConfigValidationErrorKind.SERVICE_TYPE
 
 
 def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
-    kind, _ = _problem(_raw({"service": "db"}, "there"))
+    kind, _ = _problem(_raw({"source": "db"}, "there"))
     assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
-    Config.model_validate(_raw({"service": "db", "allow-remote": True}, "there"))
+    Config.model_validate(_raw({"source": "db", "allow-remote": True}, "there"))
 
 
 def test_hard_link_snapshots_are_accepted() -> None:
     """Each dump is a new file, renamed into place: nothing is edited."""
-    raw = _raw({"service": "db"}, snapshots={"engine": "hard-link"})
+    raw = _raw({"source": "db"}, snapshots={"engine": "hard-link"})
     assert Config.model_validate(raw).syncs[SyncSlug("s")].destination == "dumps"

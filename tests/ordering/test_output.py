@@ -215,7 +215,7 @@ def _config_of_one_sync(
                 slug="docs-to-cloud",
                 type="rclone",
                 source="docs",
-                service="cloud",
+                destination="cloud",
                 path="docs",
             ),
         },
@@ -558,4 +558,60 @@ class TestSyncsWithOneEndpoint:
             (None, "ep-a"),
             ("ep-a", "ep-b"),
             ("ep-b", None),
+        ]
+
+
+class TestSyncsWithAService:
+    """ep-a → upload → cloud, and cloud → download → ep-b → copy → ep-c."""
+
+    _CONFIG = Config(
+        volumes={"vol": LocalVolume(slug="vol", path="/mnt/vol")},
+        services={"cloud": RcloneService(slug="cloud", type="rclone", remote="b2")},
+        sync_endpoints={
+            slug: SyncEndpoint(slug=slug, volume="vol", subdir=slug)
+            for slug in ("ep-a", "ep-b", "ep-c")
+        },
+        syncs={
+            "upload": RcloneSyncConfig(
+                slug="upload",
+                source="ep-a",
+                destination="cloud",
+                path="a",
+            ),
+            "download": RcloneSyncConfig(
+                slug="download",
+                source="cloud",
+                destination="ep-b",
+                path="b",
+            ),
+            "copy": RsyncSyncConfig(slug="copy", source="ep-b", destination="ep-c"),
+        },
+    )
+
+    def test_mermaid_has_the_service_as_a_node(self) -> None:
+        assert build_mermaid_graph(self._CONFIG).splitlines()[1:] == [
+            "    cloud -->|download| ep-b",
+            "    ep-b -->|copy| ep-c",
+            "    ep-a -->|upload| cloud",
+        ]
+
+    def test_tree_ends_at_the_service_and_starts_again_from_it(self) -> None:
+        lines = _render(format_rich_tree_graph(self._CONFIG)).splitlines()
+        assert [line.rstrip() for line in lines] == [
+            "cloud",
+            "└── download -> ep-b",
+            "    └── copy -> ep-c",
+            "ep-a",
+            "└── upload -> cloud",
+        ]
+
+    def test_json_tells_the_service_from_the_endpoints(self) -> None:
+        graph = build_graph_json(self._CONFIG)
+        assert [n["slug"] for n in graph["nodes"]] == ["ep-a", "ep-b", "ep-c"]
+        assert [
+            (e["source"], e["destination"], e["service"]) for e in graph["edges"]
+        ] == [
+            ("ep-a", None, "cloud"),
+            (None, "ep-b", "cloud"),
+            ("ep-b", "ep-c", None),
         ]

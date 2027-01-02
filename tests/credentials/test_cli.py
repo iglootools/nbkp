@@ -130,7 +130,7 @@ def _github_config() -> Config:
         syncs={
             "repos": ForgeSyncConfig(
                 slug="repos",
-                service="hub",
+                source="hub",
                 owners=["me"],
                 destination="mirrors",
             ),

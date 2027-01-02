@@ -3,12 +3,12 @@
 import re
 from typing import Annotated, Literal, override
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, Field
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
-from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug, SyncSlug
+from nbkp.config.protocol.slugs import SyncEndSlug, SyncSlug
 from nbkp.config.protocol.subdir import Subdir
-from nbkp.config.protocol.sync_base import ServiceSyncConfig
+from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 # One item for each option, so that no item can be taken for a path to copy.
@@ -47,36 +47,32 @@ class RcloneSyncConfig(ServiceSyncConfig):
     """
     A sync that copies between a sync endpoint and a cloud storage service.
 
-    An export has a source endpoint, and an import a destination one.
+    An export has the service as its destination, and an import as its source.
     """
 
     type: Literal["rclone"] = Field(
         default="rclone",
         description="What moves the data: rclone",
     )
-    service: ServiceSlug = Field(
+    source: SyncEndSlug = Field(
         ...,
         min_length=1,
-        description="Slug of the `services` entry to write to or read from",
-    )
-    source: SyncEndpointSlug | None = Field(
-        default=None,
-        min_length=1,
         description=(
-            "Sync endpoint to copy to the service. Give this or `destination`"
+            "Sync endpoint to copy to a service, or service to copy to a sync endpoint"
         ),
     )
     source_subdir: Subdir = Field(
         default=None,
         description=(
-            "Directory of `source` to copy, rather than all of it. The service gets"
+            "Directory of `source` to copy, rather than all of it, when that is a sync"
+            " endpoint. For a part of a service, set `path`. The service gets"
             " what is in it, without its path, and `filters` start from it"
         ),
     )
-    destination: SyncEndpointSlug | None = Field(
-        default=None,
+    destination: SyncEndSlug = Field(
+        ...,
         min_length=1,
-        description="Sync endpoint to copy the service's files into",
+        description="Service to copy into, or sync endpoint when `source` is a service",
     )
     path: Annotated[str, AfterValidator(_check_path)] = Field(
         ...,
@@ -112,6 +108,11 @@ class RcloneSyncConfig(ServiceSyncConfig):
 
     @property
     @override
+    def service_ends(self) -> tuple[SyncEnd, ...]:
+        return ("source", "destination")
+
+    @property
+    @override
     def service_types(self) -> tuple[str, ...]:
         return ("rclone",)
 
@@ -119,25 +120,3 @@ class RcloneSyncConfig(ServiceSyncConfig):
     def path_segments(self) -> tuple[str, ...]:
         """Return the folders ``path`` goes through."""
         return tuple(segment for segment in self.path.split("/") if segment)
-
-    @model_validator(mode="after")
-    def validate_direction(self) -> RcloneSyncConfig:
-        """Check that it exports or imports, and that only an export has its options."""
-        if (self.source is None) == (self.destination is None):
-            raise config_error(
-                ConfigValidationErrorKind.RCLONE_DIRECTION,
-                sync=self.slug,
-            )
-        if self.source_subdir is not None and self.source is None:
-            raise config_error(
-                ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
-                sync=self.slug,
-            )
-        if self.unsafe_share_folder_with and (
-            self.source is None or self.slug in self.unsafe_share_folder_with
-        ):
-            raise config_error(
-                ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
-                sync=self.slug,
-            )
-        return self

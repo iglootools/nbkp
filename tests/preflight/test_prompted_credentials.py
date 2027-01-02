@@ -30,8 +30,8 @@ def _config(tmp_path: Path) -> Config:
             slug: LocalVolume(slug=slug, path=str(tmp_path / slug)) for slug in "ab"
         },
         services={
-            slug: RcloneService(
-                slug=slug,
+            f"cloud-{slug}": RcloneService(
+                slug=f"cloud-{slug}",
                 type="rclone",
                 remote="cloud",
                 credential_id=f"password-{slug}",
@@ -40,7 +40,12 @@ def _config(tmp_path: Path) -> Config:
         },
         sync_endpoints={slug: SyncEndpoint(slug=slug, volume=slug) for slug in "ab"},
         syncs={
-            slug: RcloneSyncConfig(slug=slug, service=slug, source=slug, path=slug)
+            slug: RcloneSyncConfig(
+                slug=slug,
+                source=slug,
+                destination=f"cloud-{slug}",
+                path=slug,
+            )
             for slug in "ab"
         },
     )

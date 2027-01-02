@@ -19,7 +19,7 @@ from nbkp.config import (
 from nbkp.config.output import (
     format_mount_summary,
     format_volume_display,
-    sync_endpoint_display,
+    sync_destination_display,
     sync_options_summary,
     sync_source_display,
 )
@@ -485,7 +485,7 @@ def _build_syncs_section(
         table.add_row(
             ss.slug,
             Text(sync_source_display(ss.config, config)),
-            Text(sync_endpoint_display(config.destination_endpoint(ss.config))),
+            Text(sync_destination_display(ss.config, config)),
             sync_options_summary(ss.config, config),
             _format_source_diagnostics(ss, strictness),
             _format_destination_diagnostics(ss, strictness),

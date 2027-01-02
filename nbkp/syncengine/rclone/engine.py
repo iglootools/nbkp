@@ -59,6 +59,11 @@ def service_of(sync: RcloneSyncConfig, config: Config) -> RcloneService:
     return config.service_of(sync, RcloneService)
 
 
+def is_export(sync: RcloneSyncConfig, config: Config) -> bool:
+    """Return whether *sync* copies to its service, and not from it."""
+    return config.source_slug(sync) is not None
+
+
 def remote_path(sync: RcloneSyncConfig, config: Config) -> str:
     """Return the path of *sync* on its service as rclone takes it: ``remote:path``."""
     return f"{service_of(sync, config).remote}:{sync.path}"
@@ -114,10 +119,11 @@ def config_argument(sync: RcloneSyncConfig, config: Config) -> str:
 
 def _directory(sync: RcloneSyncConfig, config: Config, dest_suffix: str | None) -> str:
     source = config.source_endpoint(sync)
+    destination = config.destination_slug(sync)
     if source is not None:
         return resolve_source_path(config.volumes[source.volume], source)
-    assert sync.destination is not None  # noqa: S101 -- validation: one of the two
-    return resolve_destination_path(sync.destination, config, dest_suffix)
+    assert destination is not None  # noqa: S101 -- validation: one of the two
+    return resolve_destination_path(destination, config, dest_suffix)
 
 
 def _exclude(name: str) -> str:
@@ -180,7 +186,7 @@ def describe_transfer(
     return (
         (
             f"make {remote} match {directory}{host} with rclone"
-            if sync.source is not None
+            if is_export(sync, config)
             else f"make {directory}{host} match {remote} with rclone"
         ),
         *copies,
@@ -215,7 +221,7 @@ def transfer(
             PACKAGE,
             "transfer.sh",
             config_argument(sync, config),
-            "export" if sync.source is not None else "import",
+            "export" if is_export(sync, config) else "import",
             _directory(sync, config, dest_suffix),
             sync.source_subdir or "",
             remote_path(sync, config),

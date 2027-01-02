@@ -147,7 +147,7 @@ def _sync(
 ) -> ForgeSyncConfig:
     return ForgeSyncConfig(
         slug="s",
-        service="hub",
+        source="hub",
         destination="mirrors",
         owners=list(owners),
         exclude=list(exclude),

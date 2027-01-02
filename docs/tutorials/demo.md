@@ -108,7 +108,7 @@ dst-local-bare ◄────────────────────�
 | `list-packages`, `copy-packages-to-drive` | [a command of your own](../config-reference.md#syncsslug--command-sync), for what nbkp has no sync for: here, it lists the packages installed on the server. Its result is then backed up like any other folder |
 | `drive-plugged-in`, `drive-missing`, `drive-wrong` | a drive that is there, one that is not, and another disk where a third belongs |
 
-<!-- BEGIN BACKUP GRAPH: demo (config: 84e9ba4cedcd165b, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: demo (config: dd9cae258b9ae3e6, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of demo](../images/backup-graphs/demo.svg)
 
@@ -185,11 +185,11 @@ command.list-packages
 └── list-packages -> ep-packages
     └── snapshot-ep-packages -> ep-packages-in-place-snapshots (btrfs, keep 5 last)
         └── copy-packages-to-drive -> ep-drive-packages
-database.dump-database
+database-server
 └── dump-database -> ep-databases
     └── snapshot-ep-databases -> ep-databases-in-place-snapshots (reflink, keep 5 last)
-        ├── upload-databases-to-s3 -> rclone.upload-databases-to-s3
-        └── back-up-databases-to-restic -> restic.back-up-databases-to-restic
+        ├── upload-databases-to-s3 -> s3
+        └── back-up-databases-to-restic -> restic
 ep-src-local-bare
 └── snapshot-ep-src-local-bare -> ep-src-local-bare-in-place-snapshots (reflink, keep 5 last)
     └── step-1 -> ep-stage-local-hl (hard-link, keep 5 last)
@@ -203,9 +203,9 @@ ep-src-local-bare
                             ├── copy-to-drive-plugged-in -> ep-drive-plugged-in
                             ├── copy-to-drive-missing -> ep-drive-missing
                             ├── copy-to-drive-wrong -> ep-drive-wrong
-                            ├── upload-files-to-s3 -> rclone.upload-files-to-s3
-                            └── back-up-files-to-restic -> restic.back-up-files-to-restic
-forge.mirror-forge
+                            ├── upload-files-to-s3 -> s3
+                            └── back-up-files-to-restic -> restic
+forge
 └── mirror-forge -> ep-forge
     └── snapshot-ep-forge -> ep-forge-in-place-snapshots (btrfs, keep 5 last)
         └── copy-forge-to-drive -> ep-drive-forge
@@ -273,8 +273,8 @@ ep-src-local-bare
                             ├── ✓ copy-to-drive-plugged-in -> ep-drive-plugged-in
                             ├── ⚠ copy-to-drive-missing -> ep-drive-missing
                             ├── ⚠ copy-to-drive-wrong -> ep-drive-wrong
-                            ├── ✓ upload-files-to-s3 -> rclone.upload-files-to-s3
-                            └── ✓ back-up-files-to-restic -> restic.back-up-files-to-restic
+                            ├── ✓ upload-files-to-s3 -> s3
+                            └── ✓ back-up-files-to-restic -> restic
 ```
 
 The two drives were skipped, everything else was backed up, and the run

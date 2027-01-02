@@ -78,11 +78,10 @@ def test_it_exports_then_imports_there(
     export, import_ = (
         RcloneSyncConfig(
             slug="s",
-            service="cloud",
             path="bucket",
             allow_remote=True,
-            source="data" if exports else None,
-            destination=None if exports else "data",
+            source="data" if exports else "cloud",
+            destination="cloud" if exports else "data",
         )
         for exports in (True, False)
     )
@@ -120,7 +119,7 @@ def test_the_hosts_own_configuration_is_checked(
 ) -> None:
     sync = RcloneSyncConfig(
         slug="s",
-        service="cloud",
+        destination="cloud",
         path="bucket",
         source="data",
         allow_remote=True,
@@ -149,7 +148,7 @@ def sent_config(
     ssh_run(storage_endpoint, ["touch", f"{base}/data/a"])
     sync = RcloneSyncConfig(
         slug="s",
-        service="cloud",
+        destination="cloud",
         path="bucket",
         source="data",
         allow_remote=True,

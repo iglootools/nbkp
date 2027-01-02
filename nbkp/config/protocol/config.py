@@ -17,6 +17,7 @@ from pydantic import Field, field_validator, model_validator
 
 from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
 from nbkp.config.protocol.credentials import CredentialId
+from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.errors import (
     ConfigValidationErrorKind,
     ReferenceKind,
@@ -48,6 +49,7 @@ from nbkp.config.protocol.slugs import (
     ServiceSlug,
     SshEndpointSlug,
     SyncEndpointSlug,
+    SyncEndSlug,
     SyncSlug,
     VolumeSlug,
 )
@@ -58,7 +60,6 @@ from nbkp.config.protocol.sync import (
     HostSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
-    sync_predecessors,
 )
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
@@ -295,15 +296,6 @@ def _location_error(
         return None
 
 
-def _needs_snapshots_of(slug: SyncEndpointSlug, sync: BaseSyncConfig) -> bool:
-    """Return whether *sync* copies *slug* further, or fills it from a service."""
-    return (sync.source == slug and sync.reads_in_place_snapshots) or (
-        sync.destination == slug
-        and isinstance(sync, ServiceSyncConfig)
-        and sync.service is not None
-    )
-
-
 class Config(ConfigModel):
     """
     A whole nbkp config: credentials, SSH endpoints, volumes, services, syncs.
@@ -377,13 +369,32 @@ class Config(ConfigModel):
         """Let rsync syncs omit ``type``."""
         return _default_type(v)
 
+    def _endpoint_slug(self, end: SyncEndSlug | None) -> SyncEndpointSlug | None:
+        return None if end is None or end in self.services else SyncEndpointSlug(end)
+
+    def source_slug(self, sync: BaseSyncConfig) -> SyncEndpointSlug | None:
+        """Return the slug of the sync endpoint *sync* reads from, if it has one."""
+        return self._endpoint_slug(sync.source)
+
+    def destination_slug(self, sync: BaseSyncConfig) -> SyncEndpointSlug | None:
+        """Return the slug of the sync endpoint *sync* writes to, if it has one."""
+        return self._endpoint_slug(sync.destination)
+
+    def service_slug(self, sync: BaseSyncConfig) -> ServiceSlug | None:
+        """Return the slug of the service *sync* reads from or writes to, if any."""
+        return next(
+            (ServiceSlug(end) for end in sync.ends if end in self.services),
+            None,
+        )
+
     @overload
     def source_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
     @overload
     def source_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None: ...
     def source_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None:
         """Return the sync endpoint *sync* reads from, if it has one."""
-        return self.sync_endpoints[sync.source] if sync.source is not None else None
+        slug = self.source_slug(sync)
+        return self.sync_endpoints[slug] if slug is not None else None
 
     @overload
     def destination_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
@@ -391,19 +402,13 @@ class Config(ConfigModel):
     def destination_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None: ...
     def destination_endpoint(self, sync: BaseSyncConfig) -> SyncEndpoint | None:
         """Return the sync endpoint *sync* writes to, if it has one."""
-        return (
-            self.sync_endpoints[sync.destination]
-            if sync.destination is not None
-            else None
-        )
+        slug = self.destination_slug(sync)
+        return self.sync_endpoints[slug] if slug is not None else None
 
     def credential_ids_of(self, sync: BaseSyncConfig) -> tuple[CredentialId, ...]:
         """Return the ids of the credentials *sync* needs, its service's included."""
-        service = (
-            self.services[sync.service]
-            if isinstance(sync, ServiceSyncConfig) and sync.service is not None
-            else None
-        )
+        slug = self.service_slug(sync)
+        service = self.services[slug] if slug is not None else None
         return tuple(
             dict.fromkeys(
                 [
@@ -473,14 +478,38 @@ class Config(ConfigModel):
         Raises :class:`TypeError` for a sync without a service, or a config that was
         not validated.
         """
-        service = self.services[sync.service] if sync.service is not None else None
+        slug = self.service_slug(sync)
+        service = self.services[slug] if slug is not None else None
         if not isinstance(service, service_type):
-            raise TypeError(sync.service)
+            raise TypeError(slug)
         return service
 
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
         """Return the sync endpoints *sync* uses, source first."""
-        return tuple(self.sync_endpoints[slug] for slug in sync.endpoint_slugs)
+        ends = (self.source_endpoint(sync), self.destination_endpoint(sync))
+        return tuple(endpoint for endpoint in ends if endpoint is not None)
+
+    def sync_predecessors(
+        self,
+        syncs: Mapping[SyncSlug, SyncConfig],
+    ) -> dict[SyncSlug, set[SyncSlug]]:
+        """
+        Return the direct upstream syncs of each of *syncs*.
+
+        A sync B depends on sync A when A writes the sync endpoint that B reads. A
+        service orders nothing: what one sync reads from it is rarely what another
+        wrote, as each has a path or databases of its own.
+        """
+        return {
+            slug: {
+                writer
+                for writer, upstream in syncs.items()
+                if (written := self.destination_slug(upstream)) is not None
+                and written == self.source_slug(sync)
+                and writer != slug
+            }
+            for slug, sync in syncs.items()
+        }
 
     def in_place_snapshots(self) -> list[InPlaceSnapshots]:
         """Return the in-place snapshots that the config asks for."""
@@ -508,10 +537,16 @@ class Config(ConfigModel):
             )
             if snapshots.source.slug not in have_some
             and any(
-                sync.enabled and _needs_snapshots_of(snapshots.source.slug, sync)
+                sync.enabled and self._needs_snapshots_of(snapshots.source.slug, sync)
                 for sync in self.syncs.values()
             )
         ]
+
+    def _needs_snapshots_of(self, slug: SyncEndpointSlug, sync: BaseSyncConfig) -> bool:
+        """Return whether *sync* copies *slug* further, or fills it from a service."""
+        return (sync.source == slug and sync.reads_in_place_snapshots) or (
+            sync.destination == slug and self.service_slug(sync) is not None
+        )
 
     def with_in_place_snapshots(self) -> Config:
         """
@@ -536,10 +571,10 @@ class Config(ConfigModel):
                     **{sync.slug: sync for _, sync in derived.values()},
                     **{
                         slug: sync.model_copy(
-                            update={"source": derived[sync.source][0].slug},
+                            update={"source": derived[source][0].slug},
                         )
-                        if sync.source is not None
-                        and sync.source in derived
+                        if (source := self.source_slug(sync)) is not None
+                        and source in derived
                         and sync.reads_in_place_snapshots
                         else sync
                         for slug, sync in self.syncs.items()
@@ -653,16 +688,12 @@ class Config(ConfigModel):
 
     def orphan_services(self) -> list[ServiceSlug]:
         """Return the slugs of services no sync uses, sorted."""
-        used = {
-            sync.service
-            for sync in self.syncs.values()
-            if isinstance(sync, ServiceSyncConfig) and sync.service is not None
-        }
+        used = {end for sync in self.syncs.values() for end in sync.ends}
         return sorted(set(self.services) - used)
 
     def orphan_sync_endpoints(self) -> list[SyncEndpointSlug]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
-        used = {ref for sync in self.syncs.values() for ref in sync.endpoint_slugs}
+        used = {end for sync in self.syncs.values() for end in sync.ends}
         return sorted(set(self.sync_endpoints) - used)
 
     @model_validator(mode="after")
@@ -684,10 +715,13 @@ class Config(ConfigModel):
                 self._on_volume_host_errors,
                 self._circular_image_errors,
                 self._sync_endpoint_location_errors,
+                self._shared_slug_errors,
                 self._sync_reference_errors,
                 self._derived_sync_type_errors,
-                self._service_reference_errors,
+                self._service_end_errors,
                 self._service_type_errors,
+                self._rclone_option_errors,
+                self._database_errors,
                 self._forge_owner_errors,
                 self._forge_nested_owner_errors,
                 self._self_sync_errors,
@@ -805,6 +839,13 @@ class Config(ConfigModel):
         )
         return (error for error in candidates if error is not None)
 
+    def _shared_slug_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(ConfigValidationErrorKind.SHARED_SLUG, slug=slug)
+            for slug in self.services
+            if slug in self.sync_endpoints
+        )
+
     def _sync_reference_errors(self) -> Iterator[ValueError]:
         return (
             _unknown_reference(role, sync_slug, ref)
@@ -813,7 +854,9 @@ class Config(ConfigModel):
                 (ReferenceKind.SOURCE, sync.source),
                 (ReferenceKind.DESTINATION, sync.destination),
             )
-            if ref is not None and ref not in self.sync_endpoints
+            if ref is not None
+            and ref not in self.sync_endpoints
+            and ref not in self.services
         )
 
     def _derived_sync_type_errors(self) -> Iterator[ValueError]:
@@ -831,16 +874,44 @@ class Config(ConfigModel):
         return in_place_snapshot_errors(
             self.in_place_snapshots(),
             self.sync_endpoints,
+            self.services,
             self.syncs,
         )
 
-    def _service_reference_errors(self) -> Iterator[ValueError]:
-        return (
-            _unknown_reference(ReferenceKind.SERVICE, sync_slug, sync.service)
-            for sync_slug, sync in self.syncs.items()
+    def _service_end_errors(self) -> Iterator[ValueError]:
+        yield from (
+            config_error(
+                ConfigValidationErrorKind.SERVICE_AT_WRONG_END,
+                sync=sync.slug,
+                sync_type=sync.type,
+                end=end,
+                service=slug,
+            )
+            for sync in self.syncs.values()
+            for end, slug in (
+                ("source", sync.source),
+                ("destination", sync.destination),
+            )
+            if slug in self.services and end not in sync.service_ends
+        )
+        yield from (
+            config_error(ConfigValidationErrorKind.RCLONE_DIRECTION, sync=sync.slug)
+            for sync in self.syncs.values()
+            if isinstance(sync, RcloneSyncConfig)
+            and (sync.source in self.services) == (sync.destination in self.services)
+        )
+        yield from (
+            config_error(
+                ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE,
+                sync=sync.slug,
+                sync_type=sync.type,
+                end=sync.service_ends[0],
+                service_types=list(sync.service_types),
+            )
+            for sync in self.syncs.values()
             if isinstance(sync, ServiceSyncConfig)
-            and sync.service is not None
-            and sync.service not in self.services
+            and sync.needs_service
+            and self.service_slug(sync) is None
         )
 
     def _service_type_errors(self) -> Iterator[ValueError]:
@@ -849,26 +920,70 @@ class Config(ConfigModel):
                 ConfigValidationErrorKind.SERVICE_TYPE,
                 sync=sync_slug,
                 sync_type=sync.type,
-                service=sync.service,
+                service=slug,
                 service_type=service.type,
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, ServiceSyncConfig)
-            and sync.service is not None
-            and (service := self.services[sync.service]).type not in sync.service_types
+            and (slug := self.service_slug(sync)) is not None
+            and (service := self.services[slug]).type not in sync.service_types
         )
+
+    def _rclone_option_errors(self) -> Iterator[ValueError]:
+        for sync in self.syncs.values():
+            if not isinstance(sync, RcloneSyncConfig):
+                continue
+            is_export = self.source_slug(sync) is not None
+            if sync.source_subdir is not None and not is_export:
+                yield config_error(
+                    ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE,
+                    sync=sync.slug,
+                )
+            if sync.unsafe_share_folder_with and (
+                not is_export or sync.slug in sync.unsafe_share_folder_with
+            ):
+                yield config_error(
+                    ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
+                    sync=sync.slug,
+                )
+
+    def _database_errors(self) -> Iterator[ValueError]:
+        for sync in self.syncs.values():
+            if not isinstance(sync, DatabaseSyncConfig):
+                continue
+            # SQLite has no server to list them.
+            is_file = self.source_slug(sync) is not None
+            if is_file and not sync.databases:
+                yield config_error(
+                    ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
+                    sync=sync.slug,
+                )
+            yield from (
+                config_error(
+                    ConfigValidationErrorKind.INVALID_DATABASE_NAME,
+                    sync=sync.slug,
+                    name=name,
+                    is_file=is_file,
+                )
+                for name in sync.databases
+                if (
+                    {"", ".", ".."} & {*name.split("/")}
+                    if is_file
+                    else "/" in name or name.startswith(".")
+                )
+            )
 
     def _forge_owner_errors(self) -> Iterator[ValueError]:
         return (
             config_error(
                 ConfigValidationErrorKind.FORGE_WHOSE_REPOSITORIES,
                 sync=sync_slug,
-                service=sync.service,
+                service=sync.source,
             )
             for sync_slug, sync in self.syncs.items()
             if isinstance(sync, ForgeSyncConfig)
             and not sync.owners
-            and self.services[sync.service].credential_id is None
+            and self.services[sync.source].credential_id is None
         )
 
     def _forge_nested_owner_errors(self) -> Iterator[ValueError]:
@@ -876,7 +991,7 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.FORGE_NESTED_OWNER,
                 owner=owner,
-                service=sync.service,
+                service=sync.source,
             )
             for sync in self.syncs.values()
             if isinstance(sync, ForgeSyncConfig)
@@ -901,14 +1016,14 @@ class Config(ConfigModel):
             config_error(
                 ConfigValidationErrorKind.SHARED_DESTINATION,
                 syncs=[slug_a, slug_b],
-                endpoint=sync_a.destination,
+                endpoint=destination,
             )
             for (slug_a, sync_a), (slug_b, sync_b) in combinations(
                 self.syncs.items(),
                 2,
             )
-            if sync_a.destination is not None
-            and sync_a.destination == sync_b.destination
+            if (destination := self.destination_slug(sync_a)) is not None
+            and destination == sync_b.destination
         )
 
     def _shared_rclone_path_errors(self) -> Iterator[ValueError]:
@@ -919,7 +1034,7 @@ class Config(ConfigModel):
         exports = [
             (sync, self.service_of(sync, RcloneService))
             for sync in self.syncs.values()
-            if isinstance(sync, RcloneSyncConfig) and sync.source is not None
+            if isinstance(sync, RcloneSyncConfig) and self.source_slug(sync) is not None
         ]
         return (
             config_error(
@@ -941,7 +1056,7 @@ class Config(ConfigModel):
         # Checked here, not only when the syncs are ordered, so that a cycle
         # is a config error reported before anything is mounted or synced.
         try:
-            TopologicalSorter(sync_predecessors(self.syncs)).prepare()
+            TopologicalSorter(self.sync_predecessors(self.syncs)).prepare()
         except CycleError as e:
             yield config_error(
                 ConfigValidationErrorKind.CYCLIC_DEPENDENCY,

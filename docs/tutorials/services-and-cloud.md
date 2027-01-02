@@ -33,7 +33,7 @@ It takes more accounts than the other tutorials. For a first backup, take
 | every GitHub repository of your account | as mirrors, new ones included | the NAS |
 | the database `notes` | as a dump | the NAS |
 
-<!-- BEGIN BACKUP GRAPH: backup-graph (config: d2cedb273a34e032, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: backup-graph (config: 3e968e185603bb2e, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of backup-graph](../images/backup-graphs/backup-graph.svg)
 
@@ -142,11 +142,7 @@ nbkp ordering graph
 ```
 
 ```text
-database.database-to-drive
-└── database-to-drive -> drive-databases
-    └── snapshot-drive-databases -> drive-databases-in-place-snapshots (reflink, keep 30 last)
-        └── databases-to-nas -> nas-databases
-forge.github-to-drive
+github
 └── github-to-drive -> drive-repositories
     └── snapshot-drive-repositories -> drive-repositories-in-place-snapshots (reflink, keep 30 last)
         └── repositories-to-nas -> nas-repositories
@@ -154,7 +150,11 @@ laptop-documents
 └── snapshot-laptop-documents -> laptop-documents-in-place-snapshots (reflink, keep 10 last)
     └── documents-to-drive -> drive-documents (hard-link, keep 30 last)
         ├── documents-to-nas -> nas-documents
-        └── documents-to-cloud -> rclone.documents-to-cloud
+        └── documents-to-cloud -> cloud
+notes-db
+└── database-to-drive -> drive-databases
+    └── snapshot-drive-databases -> drive-databases-in-place-snapshots (reflink, keep 30 last)
+        └── databases-to-nas -> nas-databases
 ```
 
 Nothing in the config says what comes first. nbkp works it out: a sync that
@@ -195,11 +195,7 @@ Away from the NAS, the three syncs that go to it are skipped, and everything
 else is backed up:
 
 ```text
-database.database-to-drive
-└── ✓ database-to-drive -> drive-databases
-    └── ✓ snapshot-drive-databases -> drive-databases-in-place-snapshots (reflink, keep 30 last)
-        └── ⚠ databases-to-nas -> nas-databases
-forge.github-to-drive
+github
 └── ✓ github-to-drive -> drive-repositories
     └── ✓ snapshot-drive-repositories -> drive-repositories-in-place-snapshots (reflink, keep 30 last)
         └── ⚠ repositories-to-nas -> nas-repositories
@@ -207,7 +203,11 @@ laptop-documents
 └── ✓ snapshot-laptop-documents -> laptop-documents-in-place-snapshots (reflink, keep 10 last)
     └── ✓ documents-to-drive -> drive-documents (hard-link, keep 30 last)
         ├── ⚠ documents-to-nas -> nas-documents
-        └── ✓ documents-to-cloud -> rclone.documents-to-cloud
+        └── ✓ documents-to-cloud -> cloud
+notes-db
+└── ✓ database-to-drive -> drive-databases
+    └── ✓ snapshot-drive-databases -> drive-databases-in-place-snapshots (reflink, keep 30 last)
+        └── ⚠ databases-to-nas -> nas-databases
 ```
 
 The NAS catches up on a later run. Without the drive, nothing leaves the laptop,

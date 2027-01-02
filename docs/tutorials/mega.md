@@ -61,7 +61,7 @@ along the way.
 - **The second drive** survives the loss of the first, and keeps older versions.
 - **MEGA** is away from home, and lets each group see its own photos.
 
-<!-- BEGIN BACKUP GRAPH: photos-to-mega (config: 16c8495ad621e3c7, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: photos-to-mega (config: b9b3703b6462530c, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of photos-to-mega](../images/backup-graphs/photos-to-mega.svg)
 
@@ -183,7 +183,7 @@ family-to-mega:
   type: rclone
   source: photos
   source-subdir: family
-  service: mega
+  destination: mega
   path: family
 ```
 
@@ -197,9 +197,9 @@ nbkp ordering graph
 photos
 └── snapshot-photos -> photos-in-place-snapshots (reflink, max: 10)
     ├── photos-to-backup-drive -> photos-backup (reflink, max: 30)
-    ├── family-to-mega -> rclone.family-to-mega
-    ├── friends-to-mega -> rclone.friends-to-mega
-    └── colleagues-to-mega -> rclone.colleagues-to-mega
+    ├── family-to-mega -> mega
+    ├── friends-to-mega -> mega
+    └── colleagues-to-mega -> mega
 ```
 
 nbkp added `snapshot-photos` by itself. The four copies read that one snapshot,
@@ -247,9 +247,9 @@ nbkp run
 photos
 └── ✓ snapshot-photos -> photos-in-place-snapshots (reflink, max: 10)
     ├── ✓ photos-to-backup-drive -> photos-backup (reflink, max: 30)
-    ├── ✓ family-to-mega -> rclone.family-to-mega
-    ├── ✓ friends-to-mega -> rclone.friends-to-mega
-    └── ✓ colleagues-to-mega -> rclone.colleagues-to-mega
+    ├── ✓ family-to-mega -> mega
+    ├── ✓ friends-to-mega -> mega
+    └── ✓ colleagues-to-mega -> mega
 ```
 
 Then share each folder with its people, in MEGA's app.
@@ -262,9 +262,9 @@ Unplug the second drive, and run again:
 photos
 └── ✓ snapshot-photos -> photos-in-place-snapshots (reflink, max: 10)
     ├── ⚠ photos-to-backup-drive -> photos-backup (reflink, max: 30)
-    ├── ✓ family-to-mega -> rclone.family-to-mega
-    ├── ✓ friends-to-mega -> rclone.friends-to-mega
-    └── ✓ colleagues-to-mega -> rclone.colleagues-to-mega
+    ├── ✓ family-to-mega -> mega
+    ├── ✓ friends-to-mega -> mega
+    └── ✓ colleagues-to-mega -> mega
 ```
 
 MEGA is up to date, and the drive catches up on a later run. Without internet it
@@ -294,7 +294,7 @@ nbkp ──► rclone ──► port 4443 ──► MEGAcmd ──► MEGA
 
 The drives, the snapshots and the sync to the second drive stay as they are.
 
-<!-- BEGIN BACKUP GRAPH: photos-to-shared-mega (config: e88da73ebf7c981b, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: photos-to-shared-mega (config: 8239eacbb90001ee, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of photos-to-shared-mega](../images/backup-graphs/photos-to-shared-mega.svg)
 
@@ -425,7 +425,7 @@ family-to-mega:
   type: rclone
   source: photos
   source-subdir: family
-  service: mega-family
+  destination: mega-family
   path: ""
 ```
 

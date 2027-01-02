@@ -61,7 +61,7 @@ older versions.
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-mega-restic (config: ca247f889a60187f, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-mega-restic (config: 3145863ee43f611f, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-mega-restic](../images/backup-graphs/documents-to-mega-restic.svg)
 
@@ -264,7 +264,7 @@ nbkp run
 
 ```text
 documents
-└── ✓ documents-to-mega -> restic.documents-to-mega
+└── ✓ documents-to-mega -> mega-documents
 ```
 
 The first run uploads everything. The next ones upload what changed.

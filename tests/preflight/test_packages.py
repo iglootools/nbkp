@@ -26,7 +26,11 @@ _RSYNC = RsyncSyncConfig(slug="rsync", source="a", destination="b")
 
 
 def _database(service: str) -> DatabaseSyncConfig:
-    return DatabaseSyncConfig(slug=service, service=service, destination=service)
+    return DatabaseSyncConfig(
+        slug=service,
+        source=service,
+        destination=f"{service}-dumps",
+    )
 
 
 def _config(*syncs: SyncConfig, snapshots: SnapshotEngine | None = None) -> Config:
@@ -40,7 +44,7 @@ def _config(*syncs: SyncConfig, snapshots: SnapshotEngine | None = None) -> Conf
         sync_endpoints={
             **{
                 slug: SyncEndpoint(slug=slug, volume="v", subdir=slug)
-                for slug in ("a", "git", "mysql", "mariadb")
+                for slug in ("a", "git", "mysql-dumps", "mariadb-dumps")
             },
             "b": SyncEndpoint(
                 slug="b",
@@ -62,7 +66,7 @@ def test_each_engine_brings_its_tools() -> None:
                 destination="git",
                 repositories=["ssh://git@git.example.com/notes.git"],
             ),
-            RcloneSyncConfig(slug="rclone", service="cloud", source="a", path="x"),
+            RcloneSyncConfig(slug="rclone", destination="cloud", source="a", path="x"),
             snapshots="btrfs",
         ),
         [VolumeSlug("v")],

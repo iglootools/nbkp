@@ -16,7 +16,7 @@ syncs:
   documents-to-mega:
     type: restic
     source: documents
-    service: mega-documents
+    destination: mega-documents
     retention-rules: # which snapshots restic keeps. It deletes the others
       daily: 7
       weekly: 4

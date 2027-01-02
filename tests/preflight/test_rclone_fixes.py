@@ -32,7 +32,7 @@ def _fix(
 ) -> str:
     sync = RcloneSyncConfig(
         slug="s",
-        service="cloud",
+        destination="cloud",
         source="data",
         path="",
         allow_remote=sent,

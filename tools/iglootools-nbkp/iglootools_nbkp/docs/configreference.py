@@ -200,9 +200,9 @@ sync-endpoints:
 syncs:
   drive-import:
     type: rclone
-    service: my-drive
-    path: ""
+    source: my-drive
     destination: drive-files
+    path: ""
   drive-history:
     source: drive-files
     destination: drive-files-history
@@ -410,17 +410,18 @@ services:
 
 _FORGE_SYNC_NOTES = """\
 A forge sync has `type: forge`. A forge is a server that hosts git repositories, such as
-GitHub, GitLab or Forgejo, and the `type` of its service says which. The sync mirrors
-every repository of an account, so a new one needs no change in the configuration:
+GitHub, GitLab or Forgejo. Its `source` is a service, whose `type` says which. The sync
+mirrors every repository of an account, so a new one needs no change in the
+configuration:
 
 ```yaml
 syncs:
   github-repos:
     type: forge
-    service: my-github
+    source: my-github
+    destination: github-mirrors
     owners: [iglootools]
     exclude: ["*-archive"]
-    destination: github-mirrors
 ```
 
 - **It needs the `forge` extra**: `uv tool install 'nbkp[forge]'`.
@@ -569,23 +570,24 @@ host, nbkp learns whether it reaches MEGA by creating and deleting an empty fold
 `.nbkp-health-check`, in the remote. Dry runs and `preflight check` do that too."""
 
 _RCLONE_SYNC_NOTES = """\
-An rclone sync has `type: rclone`. With a `source` it copies an endpoint to the
-service, and with a `destination` it copies the service's files into one:
+An rclone sync has `type: rclone`. With a service as its `destination`, it
+copies a sync endpoint there. With a service as its `source`, it copies the service's
+files into a sync endpoint:
 
 ```yaml
 syncs:
   photos-offsite:
     type: rclone
     source: photos
-    service: my-bucket
+    destination: my-bucket
     path: my-bucket-name/photos
     filters: ["- *.tmp"]
     options: ["--bwlimit=2M"]
   drive-copy:
     type: rclone
-    service: my-drive
-    path: ""
+    source: my-drive
     destination: drive-files
+    path: ""
 ```
 
 - **One side is made to match the other, deletions included**, with `rclone sync`. Give
@@ -672,7 +674,7 @@ syncs:
   docs-to-cloud:
     type: restic
     source: docs
-    service: docs-cloud
+    destination: docs-cloud
     exclude: ["*.tmp", "/cache"]
     retention-rules:
       within: 7d
@@ -721,7 +723,7 @@ files, each into a file of its own:
 syncs:
   app-dump:
     type: database
-    service: app-db
+    source: app-db
     destination: db-dumps
   home-assistant:
     type: database

@@ -120,13 +120,13 @@ one can read. Here, everything goes to a drive that keeps snapshots, then on to
 a NAS, and the documents to the cloud too. `nbkp ordering graph` shows it:
 
 ```text
-github.github-to-drive
+github
 └── github-to-drive -> drive-repositories (hard-link, max: 30)
     └── repositories-to-nas -> nas-repositories
 laptop-documents
 └── documents-to-drive -> drive-documents (hard-link, max: 30)
     ├── documents-to-nas -> nas-documents
-    └── documents-to-cloud -> rclone.documents-to-cloud
+    └── documents-to-cloud -> cloud
 ```
 
 At home with the drive plugged in, all of it runs. Without the drive, nothing

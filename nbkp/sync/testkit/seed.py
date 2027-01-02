@@ -126,12 +126,12 @@ def create_seed_sentinels(
     for slug, sentinel_name in (
         *(
             (slug, SOURCE_SENTINEL)
-            for slug in dict.fromkeys(s.source for s in syncs)
+            for slug in dict.fromkeys(config.source_slug(s) for s in syncs)
             if slug is not None
         ),
         *(
             (slug, DESTINATION_SENTINEL)
-            for slug in dict.fromkeys(s.destination for s in syncs)
+            for slug in dict.fromkeys(config.destination_slug(s) for s in syncs)
             if slug is not None
         ),
     ):

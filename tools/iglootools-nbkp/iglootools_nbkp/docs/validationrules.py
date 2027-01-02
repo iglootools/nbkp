@@ -129,7 +129,16 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.HARD_LINK_DESTINATION: (
             "No command sync or rclone import writes into hard-link snapshots"
         ),
-        Kind.SERVICE_TYPE: "The `service` of a sync is of the type its engine uses",
+        Kind.SHARED_SLUG: "No service has the name of a sync endpoint",
+        Kind.SERVICE_AT_WRONG_END: (
+            "A service is the source of a sync only where its type reads from one, and"
+            " the destination only where it writes to one"
+        ),
+        Kind.SYNC_WITHOUT_SERVICE: (
+            "The source of a forge sync is a service, and so is the destination of a"
+            " restic sync"
+        ),
+        Kind.SERVICE_TYPE: "The service of a sync is of the type its engine uses",
         Kind.DERIVED_SYNC_TYPE: (
             "No sync has the type `in-place-snapshot`, which only nbkp uses"
         ),
@@ -179,8 +188,12 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         ),
     },
     "rclone syncs": {
-        Kind.RCLONE_DIRECTION: "The sync has a `source` or a `destination`, not both",
-        Kind.RCLONE_SUBDIR_WITHOUT_SOURCE: "`source-subdir` comes with a `source`",
+        Kind.RCLONE_DIRECTION: (
+            "One end of the sync is a service, and the other a sync endpoint"
+        ),
+        Kind.RCLONE_SUBDIR_OF_SERVICE: (
+            "`source-subdir` is for a `source` that is a sync endpoint"
+        ),
         Kind.RCLONE_SEND_INCOMPLETE: (
             "`send-config-file` comes with a `config-file` and a `credential-id`"
         ),
@@ -212,7 +225,7 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
     },
     "Database syncs": {
         Kind.DATABASE_WHAT_TO_DUMP: (
-            "The sync has a `service`, or a `source` and the `databases` there"
+            "A sync whose `source` is a sync endpoint lists the `databases` there"
         ),
         Kind.INVALID_DATABASE_NAME: (
             "The name of a database can be that of a file: no `/`, and no `.` at the"

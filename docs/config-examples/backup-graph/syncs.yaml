@@ -58,15 +58,15 @@ syncs:
 
   github-to-drive:
     type: forge
-    service: github
+    source: github
     destination: drive-repositories
 
   database-to-drive:
     type: database
-    service: notes-db
+    source: notes-db
+    destination: drive-databases
     databases: [notes]
     roles: false # the notes alone, without the roles of the server
-    destination: drive-databases
 
   # From the drive to the NAS
   documents-to-nas:
@@ -85,5 +85,5 @@ syncs:
   documents-to-cloud:
     type: rclone
     source: drive-documents
-    service: cloud
+    destination: cloud
     path: my-bucket/documents

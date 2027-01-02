@@ -26,8 +26,8 @@ def _export(slug: str, *filters: str, **fields: object) -> RcloneSyncConfig:
     return RcloneSyncConfig.model_validate(
         {
             "slug": slug,
-            "service": "cloud",
             "source": "photos",
+            "destination": "cloud",
             "path": "",
             "filters": filters,
             **fields,
@@ -74,7 +74,7 @@ def _config(*syncs: RcloneSyncConfig) -> Config:
         ),
         (
             _ONLY_JPG,
-            _export("b", source=None, destination="restored"),
+            _export("b", source="cloud", destination="restored"),
             Sharing(SharingKind.NOT_IN_CONFIG),
         ),
         (_ONLY_JPG, _export("c", "- /jpg/**"), Sharing(SharingKind.NOT_IN_CONFIG)),

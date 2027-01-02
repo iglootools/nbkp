@@ -50,7 +50,7 @@ copy in your system's keyring:
 There is no salt to make up: restic generates its own, and keeps it in the
 repository.
 
-<!-- BEGIN BACKUP GRAPH: documents-to-b2 (config: 337bd2e77db21ce3, by: iglootools-nbkp tutorial-graphs update) -->
+<!-- BEGIN BACKUP GRAPH: documents-to-b2 (config: 0d10b25a9c2f3fde, by: iglootools-nbkp tutorial-graphs update) -->
 
 ![The backup graph of documents-to-b2](../images/backup-graphs/documents-to-b2.svg)
 
@@ -234,7 +234,7 @@ nbkp run
 
 ```text
 documents
-└── ✓ documents-to-b2 -> restic.documents-to-b2
+└── ✓ documents-to-b2 -> b2-documents
 ```
 
 The first run uploads everything. The next ones upload what changed.
