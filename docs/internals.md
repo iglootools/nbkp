@@ -264,7 +264,9 @@ demand.
 - **The oldest snapshot too, until a rule has as many as it says,** also as they
   do. Otherwise `monthly: 12` would hold a single snapshot for the first month.
 - **`within` counts back from the latest snapshot,** not from now. On a drive
-  that was away for longer, every snapshot would otherwise be too old.
+  that was away for longer, every snapshot would otherwise be too old. Its
+  months and years are those of the calendar: a month before March 31 is the
+  last day of February.
 - **Periods without a snapshot do not count.** Counted from today, the months
   that a drive spent unplugged would push out the history it holds, on the first
   run after it is back.

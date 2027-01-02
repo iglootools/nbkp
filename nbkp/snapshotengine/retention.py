@@ -6,9 +6,8 @@ The script that ``nbkp sh`` generates makes the same choice in awk: see
 """
 
 from collections.abc import Callable, Hashable, Iterable, Mapping
-from datetime import timedelta
 
-from nbkp.config import PeriodCount, RetentionConfig, RetentionRule
+from nbkp.config import CalendarDuration, PeriodCount, RetentionConfig, RetentionRule
 from nbkp.fsprotocol import Snapshot
 
 _PERIODS: Mapping[RetentionRule, Callable[[Snapshot], Hashable]] = {
@@ -45,7 +44,7 @@ def select_kept(
 
 def _within(
     oldest_first: list[Snapshot],
-    duration: timedelta | None,
+    duration: CalendarDuration | None,
 ) -> Iterable[Snapshot]:
     """
     Return the snapshots at most *duration* older than the newest one.
@@ -55,7 +54,7 @@ def _within(
     if duration is None or not oldest_first:
         return ()
     else:
-        since = oldest_first[-1].timestamp - duration
+        since = duration.before(oldest_first[-1].timestamp)
         return (s for s in oldest_first if s.timestamp >= since)
 
 

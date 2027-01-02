@@ -607,7 +607,7 @@ syncs:
 
 | Field | Type | Default | Description |
 |---|---|---|---|
-| `within` | string | `null` | Keep every snapshot of this long before the latest one, in hours, days or weeks: `36h`, `2d`, `1w` |
+| `within` | string | `null` | Keep every snapshot of this long before the latest one, in hours, days, weeks, months or years: `36h`, `2d`, `1w`, `3m`, `1y` |
 | `last` | integer (>= 1) | `null` | Keep this many of the newest snapshots |
 | `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many hours |
 | `daily` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many days |

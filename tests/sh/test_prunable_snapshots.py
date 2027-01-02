@@ -72,7 +72,9 @@ def _random_case(
     counts: dict[str, int | str] = {rule.value: rng.randint(1, 8) for rule in rules}
     if rules[0] is not RetentionRule.LAST and rng.random() < 0.3:
         counts[rules[0].value] = "all"
-    within = f"{rng.randint(1, 60)}{rng.choice('hdw')}" if rng.random() < 0.5 else None
+    within = (
+        f"{rng.randint(1, 60)}{rng.choice('hdwmy')}" if rng.random() < 0.5 else None
+    )
     retention_rules = RetentionConfig.model_validate({"within": within, **counts})
     # Most often the newest, else one that failed syncs left snapshots after.
     latest = snapshots[-1] if rng.random() < 0.7 else rng.choice(snapshots)
@@ -109,13 +111,20 @@ def test_script_counts_every_snapshot_without_a_latest() -> None:
     assert _prunable(names, "", RetentionConfig(last=1)) == names[:1]
 
 
-@pytest.mark.parametrize("within", ["1h", "1d", "1w"])
+@pytest.mark.parametrize("within", ["1h", "1d", "1w", "1m", "13m", "1y"])
 def test_script_includes_the_very_start_of_within(within: str) -> None:
-    newest = datetime(2024, 3, 1, 0, 0, 30, 5000, tzinfo=UTC)
+    # There is no February 31, and in 2024 there is a 29.
+    newest = datetime(2024, 3, 31, 0, 0, 30, 5000, tzinfo=UTC)
     retention_rules = RetentionConfig(within=within)
     duration = retention_rules.within_duration
     assert duration is not None
-    start = newest - duration
+    start = duration.before(newest)
     times = [start - timedelta(milliseconds=1), start, newest]
     names = [Snapshot.create(time).name for time in times]
     assert _prunable(names, names[-1], retention_rules) == names[:1]
+
+
+@pytest.mark.parametrize("within", ["99999m", "99999y", "99999w"])
+def test_script_keeps_all_within_more_than_the_calendar(within: str) -> None:
+    names = ["1999-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z"]
+    assert not _prunable(names, names[-1], RetentionConfig(within=within))

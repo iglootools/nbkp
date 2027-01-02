@@ -219,8 +219,8 @@ nbkp_snapshot_after() {
     [ "${1//:/-}" \> "${2//:/-}" ]
 }
 # Filter snapshot names on stdin, oldest first, to those to delete: the ones that no
-# rule of $2 keeps ("within=3600 last=10 weekly=all", in seconds). Never $1, the latest one, nor those after it,
-# which failed syncs left. nbkp run makes the same choice, in select_kept.
+# rule of $2 keeps ("within=3600 last=10 weekly=all", in seconds, or "within-months=3"). Never $1, the latest
+# one, nor those after it, which failed syncs left. nbkp run makes the same choice, in select_kept.
 nbkp_prunable_snapshots() {
     awk -v latest="$1" -v rules="$2" '
         # The period of snapshot i: a rule keeps the last snapshot of each.
@@ -249,9 +249,20 @@ nbkp_prunable_snapshots() {
             count = 365 * year + int(year / 4) - int(year / 100) + int(year / 400)
             return count + int((153 * (month - 3) + 2) / 5) + day
         }
-        # When snapshot i was taken, in milliseconds.
-        function instant(i,    time, minutes) {
-            time = times[i]
+        # The time this many months of the calendar before: a month before March 31 is
+        # the last day of February, and the start of the calendar comes before all.
+        function months_before(time, months,    total, year, month, day, length_of_month) {
+            total = substr(time, 1, 4) * 12 + substr(time, 6, 2) - 1 - months
+            if (total < 12) return "0001-01-01T00-00-00.000"
+            year = int(total / 12)
+            month = total % 12 + 1
+            day = substr(time, 9, 2) + 0
+            length_of_month = days(year + int(month / 12), month % 12 + 1, 1) - days(year, month, 1)
+            if (day > length_of_month) day = length_of_month
+            return sprintf("%04d-%02d-%02d%s", year, month, day, substr(time, 11))
+        }
+        # That time in milliseconds.
+        function instant(time,    minutes) {
             minutes = days(substr(time, 1, 4) + 0, substr(time, 6, 2) + 0, substr(time, 9, 2) + 0) * 1440
             minutes += substr(time, 12, 2) * 60 + substr(time, 15, 2)
             return minutes * 60000 + substr(time, 18, 2) * 1000 + substr(time, 21, 3)
@@ -270,8 +281,10 @@ nbkp_prunable_snapshots() {
             rule_count = split(rules, each_rule, " ")
             for (r = 1; r <= rule_count; r++) {
                 split(each_rule[r], rule, "=")
-                if (rule[1] == "within") {
-                    for (i = count; i >= 1 && instant(count) - instant(i) <= rule[2] * 1000; i--)
+                if (rule[1] == "within" || rule[1] == "within-months") {
+                    if (rule[1] == "within") since = instant(times[count]) - rule[2] * 1000
+                    else since = instant(months_before(times[count], rule[2]))
+                    for (i = count; i >= 1 && instant(times[i]) >= since; i--)
                         kept[i] = 1
                     continue
                 }

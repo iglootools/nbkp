@@ -171,6 +171,27 @@ class TestSelectKept:
             "2020-01-03T10:00",
         ]
 
+    @pytest.mark.parametrize(
+        ("within", "newest", "start"),
+        [
+            ("1m", "2026-03-15T10:00", "2026-02-15T10:00"),
+            ("1m", "2026-03-31T10:00", "2026-02-28T10:00"),
+            ("3m", "2026-01-31T10:00", "2025-10-31T10:00"),
+            ("1y", "2024-02-29T10:00", "2023-02-28T10:00"),
+            ("99999y", "2026-01-01T00:00", "0001-01-01T00:00"),
+        ],
+    )
+    def test_months_and_years_are_those_of_the_calendar(
+        self,
+        within: str,
+        newest: str,
+        start: str,
+    ) -> None:
+        duration = RetentionConfig(within=within).within_duration
+        assert duration is not None
+        moments = _snapshots(newest, start)
+        assert duration.before(moments[0].timestamp) == moments[1].timestamp
+
     def test_within_of_no_snapshot(self) -> None:
         assert select_kept([], RetentionConfig(within="1w")) == frozenset()
 

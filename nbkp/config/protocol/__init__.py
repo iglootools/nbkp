@@ -27,7 +27,12 @@ from nbkp.config.protocol.in_place_snapshots import (
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.repository import REPOSITORY_DIR, RepositorySyncConfig
 from nbkp.config.protocol.restic import ResticRetentionConfig, ResticSyncConfig
-from nbkp.config.protocol.retention import PeriodCount, RetentionConfig, RetentionRule
+from nbkp.config.protocol.retention import (
+    CalendarDuration,
+    PeriodCount,
+    RetentionConfig,
+    RetentionRule,
+)
 from nbkp.config.protocol.service import (
     DatabaseService,
     ForgejoService,
@@ -129,6 +134,7 @@ __all__ = [
     "ApfsMountConfig",
     "BaseMountConfig",
     "BaseSyncConfig",
+    "CalendarDuration",
     "CommandSyncConfig",
     "Config",
     "ConfigModel",
