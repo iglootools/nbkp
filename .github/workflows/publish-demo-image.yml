@@ -1,0 +1,124 @@
+name: publish-demo-image
+
+# Publishes the image of demo/compose.yaml to ghcr.io/iglootools/nbkp-demo for each release, once
+# release.yml has tagged it (or when a v* tag is pushed). Each processor has a runner of its own,
+# which runs both demos before it uploads the image.
+
+on:
+  push:
+    tags:
+      - "v*"
+  # Tags created by a workflow using GITHUB_TOKEN do not trigger other workflows,
+  # so we use workflow_run to publish after the release workflow creates a tag.
+  workflow_run:
+    workflows: ["release"]
+    types:
+      - completed
+  # Publish the image of a release again with
+  # gh workflow run publish-demo-image.yml -f tag=<tag>   (or --ref <tag>)
+  # gh run list --workflow publish-demo-image.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, such as v1.2.0. Defaults to the v* tag on the dispatched commit.
+        type: string
+        required: false
+  repository_dispatch:
+
+concurrency:
+  # Queued, never cancelled, as publish.yml is (workflows.md › Queue runs whose partial state
+  # cannot be redone, in iglootools/common).
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  MISE_EXPERIMENTAL: true
+  # Fail on a stale uv.lock instead of silently re-resolving on the runner.
+  UV_LOCKED: 1
+  IMAGE: ghcr.io/iglootools/nbkp-demo
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    # workflow_run fires on both success and failure; skip if the release workflow failed.
+    if: >-
+      github.event.workflow_run.conclusion == 'success'
+      || github.event_name != 'workflow_run'
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-latest }
+          # GitHub has no `latest` for ARM: https://github.com/actions/runner-images/issues/13885
+          - { arch: arm64, runner: ubuntu-26.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read # checkout
+      packages: write # pushes the image of one processor
+    outputs:
+      # The same from both.
+      skip: ${{ steps.release.outputs.skip }}
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      # Only what the iglootools command needs, as in publish.yml.
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5
+        with:
+          # renovate: datasource=github-releases depName=jdx/mise
+          version: 2026.12.15
+          install_args: python uv
+          # No cache in a publishing job: a poisoned entry would build the release
+          # (workflows.md › Turn the mise cache off, in iglootools/common).
+          cache: false
+      # The release tag, never what the branch head has become (publish.yml says more).
+      - name: Check out the release tag
+        id: release
+        env:
+          REQUESTED: ${{ inputs.tag || github.event.client_payload.tag }}
+        run: uv run iglootools repo github-workflows checkout-release --tag "$REQUESTED"
+      - name: Install the project's tools
+        if: steps.release.outputs.skip != 'true'
+        run: mise install --locked
+      - run: mise deps install
+        if: steps.release.outputs.skip != 'true'
+      - run: uv run --no-sync iglootools repo python build
+        if: steps.release.outputs.skip != 'true'
+      - run: docker buildx bake
+        if: steps.release.outputs.skip != 'true'
+      - run: demo/image/smoke-test.sh
+        if: steps.release.outputs.skip != 'true'
+      - name: Push the image
+        if: steps.release.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ env.IMAGE }}:${{ steps.release.outputs.tag }}-${{ matrix.arch }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:latest" "$TARGET"
+          docker push "$TARGET"
+
+  # One name for both processors, once both demos ran on each.
+  publish:
+    needs: build
+    if: needs.build.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # reads which release is the latest
+      packages: write # pushes the tags that users pull
+    steps:
+      - name: Tag the image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          names=(--tag "$IMAGE:$TAG")
+          # Publishing an older release again must not move `latest` back.
+          latest=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          if [ "$latest" = "$TAG" ]; then names+=(--tag "$IMAGE:latest"); fi
+          docker buildx imagetools create "${names[@]}" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"

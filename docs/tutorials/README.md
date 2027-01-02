@@ -8,7 +8,8 @@ and ends with a backup that runs. For one task rather than a whole setup, go to
 ## To see what nbkp can do
 
 - [demo.md](demo.md) — learn what nbkp does with most kinds of syncs, drives and
-  snapshots, on a backup server in Docker that one command starts
+  snapshots, on a backup server in Docker that one command starts, with or
+  without special rights
 
 ## A first backup
 

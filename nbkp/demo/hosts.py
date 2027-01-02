@@ -44,6 +44,8 @@ from nbkp.remote.testkit.constants import (
     DATABASE_PASSWORD,
     FORGEJO_PASSWORD,
     FORGEJO_PORT,
+    REMOTE_DRIVES_PATH,
+    REMOTE_UNPLUGGED_PATH,
     RESTIC_PASSWORD,
     S3_SECRET_KEY,
 )
@@ -87,13 +89,16 @@ def start_database_server(host: SshEndpoint) -> None:
     )
 
 
-def create_restic_repository(host: SshEndpoint) -> str:
+def create_restic_repository(
+    host: SshEndpoint,
+    repository: str = RESTIC_REPOSITORY,
+) -> str:
     """
     Create an empty restic repository on *host*, which nbkp never does.
 
     Returns its id, which the config has to name.
     """
-    created = _start(host, "restic.sh", [RESTIC_REPOSITORY], secret=RESTIC_PASSWORD)
+    created = _start(host, "restic.sh", [repository], secret=RESTIC_PASSWORD)
     return str(json.loads(created)["id"])
 
 
@@ -141,6 +146,19 @@ def mix_up_drives(host: SshEndpoint) -> MountResult:
     return result
 
 
+def mix_up_drive_folders(host: SshEndpoint) -> None:
+    """
+    Do as :func:`mix_up_drives`, with the folders that stand for the drives.
+
+    The missing one is moved away, and the wrong one has files but no sentinel.
+    """
+    wrong = f"{REMOTE_DRIVES_PATH}/{DRIVE_WRONG}"
+    missing = f"{REMOTE_DRIVES_PATH}/{DRIVE_MISSING}"
+    _run(host, ["mv", missing, f"{REMOTE_UNPLUGGED_PATH}/"])
+    _run(host, ["mkdir", "-p", wrong])
+    _run(host, ["touch", f"{wrong}/somebody-else.txt"])
+
+
 def plug_in_missing_drive(host: SshEndpoint) -> None:
     """Plug the drive that :func:`mix_up_drives` pulled out back in."""
     attach_disk(host, DRIVE_MISSING)
@@ -169,15 +187,27 @@ def _start(
     it when the script fails.
     """
     text = (_SCRIPTS_DIR / script).read_text(encoding="utf-8")
-    result = run_remote_command(
+    return _run(
         host,
         ["bash", "-c", text, script, *args],
+        shown=[script, *args],
         stdin=f"{secret}\n",
     )
+
+
+def _run(
+    host: SshEndpoint,
+    command: list[str],
+    *,
+    shown: list[str] | None = None,
+    stdin: str | None = None,
+) -> str:
+    """Run *command* on *host*, which an error calls *shown*, and return its output."""
+    result = run_remote_command(host, command, stdin=stdin)
     if result.returncode != 0:
         raise subprocess.CalledProcessError(
             result.returncode,
-            [script, *args],
+            shown or command,
             result.stdout,
             result.stderr,
         )

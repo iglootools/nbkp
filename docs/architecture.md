@@ -658,6 +658,10 @@ Outside the runtime layers, `demo/` implements `nbkp demo`:
   servers, and makes the drives and the restic repository for it, with the
   scripts of `services/`. The [end-to-end tests](../tests/e2e/test_graph.py) run
   the same graph.
+- With `--no-privileged`, both leave out what has to be mounted. With
+  `--ssh-key`, `seed.py` starts no container: those of
+  [compose.yaml](../demo/compose.yaml) already run, with the image of
+  `demo/image/`.
 - `cli/` holds its Typer sub-app and the `nbkp-demo` entry point. The entry
   point lives there so that importing `nbkp.demo.seed` does not load Typer.
 

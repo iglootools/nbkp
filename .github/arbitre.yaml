@@ -7,3 +7,8 @@ ignores:
     reason: >-
       workflow_run names only this repository's own release workflow, which
       needs write access to start; see pypi-publishing.md in iglootools/common.
+  - rule: dangerous-triggers
+    file: .github/workflows/publish-demo-image.yml
+    reason: >-
+      as for publish.yml: workflow_run names only this repository's own release
+      workflow.

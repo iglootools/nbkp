@@ -1128,6 +1128,9 @@ $ nbkp demo output [OPTIONS]
 
 Create a temp folder with config and test data.
 
+There are two demos: one in containers without special rights, and one with
+everything, which needs a privileged container.
+
 **Usage**:
 
 ```console
@@ -1138,10 +1141,11 @@ $ nbkp demo seed [OPTIONS]
 
 * `--big-file-size <int>`: Size in MB for large files (e.g. 100, 1024). When set, large files are written at this size to slow down syncs. Set to 0 to disable.  [default: 1]
 * `--docker / --no-docker`: Start a Docker container for remote syncs.  [default: docker]
-* `--luks / --no-luks`: Use LUKS-encrypted btrfs volume (requires --docker and dm-crypt kernel module).  [default: luks]
+* `--privileged / --no-privileged`: Which demo: everything, with a container as powerful as root on the machine that runs Docker, or what containers without special rights can show. Explained and asked for when not given (requires --docker).
+* `--luks / --no-luks`: Use LUKS-encrypted btrfs volume (requires --privileged and dm-crypt kernel module).  [default: luks]
 * `--git / --no-git`: Mirror git repositories of a local server (requires --docker).  [default: git]
 * `--forge / --no-forge`: Mirror every repository of a user of a local Forgejo server (requires --docker, and the &#x27;forge&#x27; extra when nbkp runs).  [default: forge]
-* `--drives / --no-drives`: Back up to three drives: one plugged in, one missing, and a wrong one in the place of the third (requires --docker).  [default: drives]
+* `--drives / --no-drives`: Back up to three drives: one plugged in, one missing, and a wrong one in the place of the third (requires --docker). Folders stand for them with --no-privileged.  [default: drives]
 * `--s3 / --no-s3`: Upload to a local S3 server with rclone (requires --docker).  [default: s3]
 * `--database / --no-database`: Dump a PostgreSQL database (requires --docker).  [default: database]
 * `--restic / --no-restic`: Back up to an encrypted restic repository (requires --docker).  [default: restic]
@@ -1149,5 +1153,6 @@ $ nbkp demo seed [OPTIONS]
 * `--bandwidth-limit <int>`: Rsync bandwidth limit in KiB/s (e.g. 100 for ~100 KiB/s). Set to 0 to disable.  [default: 250]
 * `--credential-provider <keyring|prompt|env|command>`: How the LUKS passphrase and the passwords of the database and of the restic repository are retrieved at runtime. Only relevant with --luks, --database or --restic.  [default: keyring]
 * `--base-dir <dir>`: Use a fixed directory instead of a random temp folder. Created if it does not exist.
+* `--ssh-key <file>`: Use the containers &#x27;bastion&#x27; and &#x27;backup-server&#x27;, which run already and accept this private key, rather than start some. For the containers of Docker Compose.
 * `-n, --dry-run`: List the steps without creating directories or containers.
 * `--help`: Show this message and exit.

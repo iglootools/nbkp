@@ -35,18 +35,20 @@ the demo. What each one runs is in
 
 - [Release Process](#release-process)
   - [Why the demo is uploaded by hand](#why-the-demo-is-uploaded-by-hand)
+- [The image of the demo](#the-image-of-the-demo)
 - [PyPI Config](#pypi-config)
 <!-- tocstop -->
 
 ## Release Process
 
 - Trigger the `release` workflow: `gh workflow run release.yml`. The `release`,
-  `publish` and `demo` workflows take care of the rest — tag, GitHub release,
-  PyPI upload, demo recording; see
+  `publish`, `publish-demo-image` and `demo` workflows take care of the rest —
+  tag, GitHub release, PyPI upload, image of the demo, demo recording; see
   [Continuous Integration](continuous-integration.md#workflows) for what each
   one runs.
 - When the release went through but the publish did not, re-run it for the
-  release's tag: `gh workflow run publish.yml -f tag=<tag>`.
+  release's tag: `gh workflow run publish.yml -f tag=<tag>`, or
+  `publish-demo-image.yml` for the image.
 - When this is a major release, manually:
   - include additional demo scenarios in `demo/demo.sh` (before triggering the
     release, so the recording shows them)
@@ -76,6 +78,31 @@ Once it prints `200`:
 1. Add the upload to the `reusable-demo.yml` workflow of
    [iglootools/common](https://github.com/iglootools/common).
 2. Remove the manual step from the release process, and this section.
+
+## The image of the demo
+
+`publish-demo-image.yml` publishes `ghcr.io/iglootools/nbkp-demo`, which
+[compose.yaml](../demo/compose.yaml) runs, for amd64 and arm64. `latest` follows
+the latest release. It logs in with the workflow's own token, so there is no
+secret to keep.
+
+**Make the package public once**, after its first publish: GitHub creates it
+private, and no workflow can change that. It is in the settings of the package,
+under
+[the packages of iglootools](https://github.com/orgs/iglootools/packages).
+
+To try a change to the image, build it from your clone with
+[docker-bake.hcl](../docker-bake.hcl), and run either demo:
+
+```bash
+uv run --no-sync iglootools repo python build
+docker buildx bake
+demo/image/smoke-test.sh   # both demos, without a shell
+docker compose -f demo/compose.yaml run --rm demo
+```
+
+Your build takes the name of the published image. To go back to that one, run
+`docker compose -f demo/compose.yaml pull`.
 
 ## PyPI Config
 

@@ -24,6 +24,17 @@ snapshots, and passwords kept in your keyring.
 
 [![asciicast](https://asciinema.org/a/9TfDFADSMmG0TsjX.svg)](https://asciinema.org/a/9TfDFADSMmG0TsjX)
 
+To try it without installing anything but Docker:
+
+```bash
+docker compose -f https://github.com/iglootools/nbkp.git#main:demo run --rm demo
+```
+
+This seeds a demo, backs it up and leaves you in a shell to go on. It needs no
+special rights. `demo-privileged` in place of `demo` also shows encrypted and
+removable drives, but needs a container as powerful as root on your computer.
+[What each shows](https://github.com/iglootools/nbkp/blob/main/docs/tutorials/demo.md#see-it-live-with-docker-compose).
+
 <!-- toc -->
 **On this page**
 

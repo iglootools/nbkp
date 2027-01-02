@@ -24,6 +24,11 @@ REMOTE_UNENCRYPTED_PATH = "/srv/unencrypted-backups"
 # Plain btrfs volume on two devices, for the udisks multi-device test.
 REMOTE_MULTI_DEVICE_PATH = "/srv/multi-device-backups"
 
+# Folders that stand for drives, where nothing may be mounted.
+REMOTE_DRIVES_PATH = "/srv/drives"
+# Where the folder of a drive is while the drive is unplugged.
+REMOTE_UNPLUGGED_PATH = "/srv/unplugged"
+
 LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo LUKS passphrase
 
 # The same, since the demo's credential-command prints one secret whatever it is asked.
@@ -44,5 +49,5 @@ NETWORK_NAME = "nbkp-demo-net"
 
 # To run in the storage container before it is removed.
 DETACH_DRIVES = ["bash", "/detach-drives.sh"]
-# To run in the storage container with the name of one of its throwaway disks.
+# To run in the storage container with the name of one of its throwaway disks, as root.
 PLUG_IN_DRIVE = ["/throwaway-disk.sh", "attach"]

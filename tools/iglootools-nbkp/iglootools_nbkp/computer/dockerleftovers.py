@@ -39,8 +39,12 @@ _TEST_NAME = re.compile(r"nbkp-test-[0-9a-f]{8,12}")
 """The containers and networks of a test run."""
 _IMAGE = re.compile(
     # The last one is of former versions, as are several that nbkp-test- matches.
-    r"nbkp-(test-[\w.-]+|demo-server|local-volumes-test|btrfs-test):[\w.-]+",
+    r"nbkp-(test-[\w.-]+|demo-server|local-volumes-test|btrfs-test):[\w.-]+"
+    # Of demo/compose.yaml.
+    r"|ghcr\.io/iglootools/nbkp-demo:[\w.-]+",
 )
+_COMPOSE_NETWORKS = ("nbkp-demo-compose_demo", "nbkp-demo-compose_demo-privileged")
+"""Of demo/compose.yaml. Its containers have the label of their image."""
 _RANDOM_NAME = re.compile(r"[a-z]+_[a-z]+\d?")
 """The name Docker gives a container that is created without one."""
 _VOLUMES = (
@@ -161,7 +165,10 @@ def _is_labelled(listed: Listed) -> bool:
 
 
 def _is_network(name: str) -> bool:
-    return name == NETWORK_NAME or _TEST_NAME.fullmatch(name) is not None
+    return (
+        name in {NETWORK_NAME, *_COMPOSE_NETWORKS}
+        or _TEST_NAME.fullmatch(name) is not None
+    )
 
 
 def classify_networks(inspected: Sequence[Listed], now: datetime) -> list[Found]:

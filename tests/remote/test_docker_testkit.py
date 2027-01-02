@@ -13,6 +13,7 @@ from nbkp.remote.testkit.docker import (
     generate_ssh_keypair,
     start_bastion_container,
     start_storage_container,
+    start_unprivileged_storage_container,
 )
 from nbkp.remote.testkit.errors import DockerError, DockerErrorKind
 
@@ -47,6 +48,21 @@ class TestStartContainer:
         assert port == 32768
         ports = docker_client.containers.run.call_args.kwargs["ports"]
         assert ports == {"22/tcp": ("127.0.0.1", 0), "3000/tcp": ("127.0.0.1", 0)}
+
+    def test_unprivileged_storage_gets_no_special_right(
+        self,
+        docker_client: MagicMock,
+    ) -> None:
+        port = start_unprivileged_storage_container("name", "net", _PUBLIC_KEY)
+
+        assert port == 32768
+        options = docker_client.containers.run.call_args.kwargs
+        assert options["ports"] == {
+            "22/tcp": ("127.0.0.1", 0),
+            "3000/tcp": ("127.0.0.1", 0),
+        }
+        # Every other option is one that grants something.
+        assert options.keys() == {"command", "detach", "name", "ports"}
 
     def test_bastion_publishes_ssh_on_loopback_only(
         self,

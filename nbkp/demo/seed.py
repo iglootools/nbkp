@@ -34,11 +34,14 @@ from nbkp.demo.graph import (
     DriveUuids,
     GraphPart,
     extend_chain_config,
+    restic_repository,
+    without_btrfs,
     without_wrong_drive,
 )
 from nbkp.demo.hosts import (
     create_drives,
     create_restic_repository,
+    mix_up_drive_folders,
     mix_up_drives,
     start_database_server,
     start_forgejo,
@@ -65,6 +68,7 @@ from nbkp.remote.resolution import SshConfigError, resolve_all_endpoints
 from nbkp.remote.testkit.constants import (
     BASTION_CONTAINER_NAME,
     DOCKER_DIR,
+    FORGEJO_PORT,
     LUKS_PASSPHRASE,
     STORAGE_CONTAINER_NAME,
 )
@@ -96,6 +100,7 @@ lazy from nbkp.remote.testkit.docker import (
     ssh_run,
     start_bastion_container,
     start_storage_container,
+    start_unprivileged_storage_container,
     wait_for_ssh,
 )
 
@@ -298,23 +303,25 @@ def seed_steps(
     docker: bool,
     luks: bool,
     parts: Collection[GraphPart] = ALL_PARTS,
+    privileged: bool = True,
+    start_containers: bool = True,
 ) -> list[SeedStep]:
     """Return the steps :func:`seed_demo` reports through its callbacks, in order."""
     drives = GraphPart.DRIVES in parts
+    encrypted = luks and privileged
+    mounts = encrypted or (drives and privileged)
     docker_steps = [
-        _BUILD_IMAGE,
-        _CREATE_NETWORK,
-        _START_BASTION,
+        *([_BUILD_IMAGE, _CREATE_NETWORK, _START_BASTION] if start_containers else []),
         _WAIT_BASTION,
-        _START_STORAGE,
+        *([_START_STORAGE] if start_containers else []),
         _WAIT_STORAGE,
-        *([_READ_LUKS] if luks else []),
+        *([_READ_LUKS] if encrypted else []),
         *(step for part, step, _ in _SERVICES if part in parts),
         *([_CREATE_REPOSITORY] if GraphPart.RESTIC in parts else []),
-        *([_CREATE_DRIVES] if drives else []),
-        *([_MOUNT] if luks or drives else []),
+        *([_CREATE_DRIVES] if drives and privileged else []),
+        *([_MOUNT] if mounts else []),
         _SEED_VOLUMES,
-        *([_UMOUNT] if luks or drives else []),
+        *([_UMOUNT] if mounts else []),
         *([_MIX_UP_DRIVES] if drives else []),
     ]
     return docker_steps if docker else [_SEED_VOLUMES]
@@ -361,14 +368,20 @@ class _Containers:
     private_key: Path
     bastion: SshEndpoint
     storage: SshEndpoint
-    bastion_port: int
-    storage_port: int
+    forge_url: str
 
 
-def _check_docker(base_dir: Path | None, *, has_docker: bool) -> None:
+def _check_docker(
+    base_dir: Path | None,
+    *,
+    has_docker: bool,
+    start_containers: bool,
+) -> None:
     """Fail before anything is created when the demo cannot use Docker."""
     if not has_docker:
         raise SeedError(SeedErrorKind.DOCKER_EXTRA_MISSING)
+    if not start_containers:
+        return
     _require_fresh_seed_dir(base_dir)
     try:
         check_docker()
@@ -405,6 +418,8 @@ def seed_plan(
     docker: bool = True,
     luks: bool = True,
     parts: Collection[GraphPart] = ALL_PARTS,
+    privileged: bool = True,
+    start_containers: bool = True,
 ) -> list[str]:
     """
     Return the steps :func:`seed_demo` would perform, for ``--dry-run``.
@@ -415,7 +430,16 @@ def seed_plan(
     target = str(base_dir) if base_dir is not None else "a new temp dir (nbkp-demo-*)"
     return [
         f"create seed directory {target}",
-        *(step.planned for step in seed_steps(docker=docker, luks=luks, parts=parts)),
+        *(
+            step.planned
+            for step in seed_steps(
+                docker=docker,
+                luks=luks,
+                parts=parts,
+                privileged=privileged,
+                start_containers=start_containers,
+            )
+        ),
         "write disks.yaml and syncs.yaml",
     ]
 
@@ -426,6 +450,8 @@ def seed_demo(
     docker: bool = True,
     luks: bool = True,
     parts: Collection[GraphPart] = ALL_PARTS,
+    privileged: bool = True,
+    ssh_key: Path | None = None,
     big_file_size: int = 1,
     bandwidth_limit: int = 250,
     credential_provider: CredentialProvider = CredentialProvider.KEYRING,
@@ -443,6 +469,14 @@ def seed_demo(
 
     Without *docker*, *luks* and *parts* change nothing: both need the containers.
 
+    Without *privileged*, the storage container has no special rights. It can mount
+    nothing, so *luks* changes nothing either, hard links take every snapshot, and
+    folders stand for the drives.
+
+    With *ssh_key*, the containers run already, as those of ``demo/compose.yaml`` do:
+    ``bastion`` and ``backup-server`` accept the key, and Forgejo answers on the
+    loopback interface.
+
     The first source gets in-place snapshots where the filesystem of *base_dir* can
     clone files. *platform* (``sys.platform``) decides how its type is read.
 
@@ -456,13 +490,19 @@ def seed_demo(
         else RsyncOptions()
     )
     if docker:
-        _check_docker(base_dir, has_docker=has_docker)
+        _check_docker(
+            base_dir,
+            has_docker=has_docker,
+            start_containers=ssh_key is None,
+        )
     with as_seed_errors():
         return _seed(
             _seed_dir(base_dir),
             docker=docker,
-            luks=luks,
+            luks=luks and privileged,
             parts=parts,
+            privileged=privileged,
+            ssh_key=ssh_key,
             big_file_size=big_file_size,
             rsync_opts=rsync_opts,
             credential_provider=credential_provider,
@@ -517,13 +557,25 @@ def _seed(
     docker: bool,
     luks: bool,
     parts: Collection[GraphPart],
+    privileged: bool,
+    ssh_key: Path | None,
     big_file_size: int,
     rsync_opts: RsyncOptions,
     credential_provider: CredentialProvider,
     steps: _Steps,
     platform: str,
 ) -> SeedResult:
-    containers = _start_containers(base_dir, luks=luks, steps=steps) if docker else None
+    containers = (
+        _provide_containers(
+            base_dir,
+            ssh_key,
+            luks=luks,
+            privileged=privileged,
+            steps=steps,
+        )
+        if docker
+        else None
+    )
     snapshot_source = supports_reflinks(base_dir, platform=platform)
     provider = (
         credential_provider
@@ -539,6 +591,7 @@ def _seed(
             rsync_options=rsync_opts,
             credential_provider=provider,
             snapshot_source=snapshot_source,
+            privileged=privileged,
         )
         if containers is not None
         else build_local_chain_config(
@@ -549,14 +602,21 @@ def _seed(
         )
     )
     file_config = (
-        _extend(chain, containers.storage, parts, rsync_opts, steps)
+        _extend(
+            chain,
+            containers,
+            parts,
+            rsync_opts,
+            steps,
+            privileged=privileged,
+        )
         if containers is not None
         else chain
     )
     with _mounted(without_wrong_drive(file_config), steps) as config:
         _seed_data(config, containers, big_file_size, steps)
     if containers is not None and GraphPart.DRIVES in parts:
-        _mix_up_drives(containers.storage, steps)
+        _mix_up_drives(containers.storage, steps, privileged=privileged)
     config_dir = write_config(base_dir, file_config)
     return SeedResult(
         base_dir=base_dir,
@@ -567,8 +627,8 @@ def _seed(
             else write_config(base_dir / "rsync-only", chain)
         ),
         config=file_config,
-        bastion_port=containers.bastion_port if containers else None,
-        storage_port=containers.storage_port if containers else None,
+        bastion_port=containers.bastion.port if containers and not ssh_key else None,
+        storage_port=containers.storage.port if containers and not ssh_key else None,
     )
 
 
@@ -590,23 +650,33 @@ def _mounted(
 
 def _extend(
     chain: Config,
-    storage: SshEndpoint,
+    containers: _Containers,
     parts: Collection[GraphPart],
     rsync_options: RsyncOptions,
     steps: _Steps,
+    *,
+    privileged: bool,
 ) -> Config:
-    """Return *chain* with *parts*, once what they need on *storage* is there."""
+    """Return *chain* with *parts*, once what they need on the storage host is there."""
+    storage = containers.storage
     _start_services(storage, parts, steps)
     return extend_chain_config(
         chain,
         parts,
         repository_id=(
-            _create_repository(storage, steps) if GraphPart.RESTIC in parts else None
+            _create_repository(storage, steps, privileged=privileged)
+            if GraphPart.RESTIC in parts
+            else None
         ),
-        drives=_create_drives(storage, steps) if GraphPart.DRIVES in parts else None,
-        forge_url=forgejo_url(storage) if GraphPart.FORGE in parts else None,
+        drives=(
+            _create_drives(storage, steps)
+            if GraphPart.DRIVES in parts and privileged
+            else None
+        ),
+        forge_url=containers.forge_url,
         rsync_options=rsync_options,
         retention_rules=RETENTION_RULES,
+        privileged=privileged,
     )
 
 
@@ -621,9 +691,17 @@ def _start_services(
                 start(storage)
 
 
-def _create_repository(storage: SshEndpoint, steps: _Steps) -> str:
+def _create_repository(
+    storage: SshEndpoint,
+    steps: _Steps,
+    *,
+    privileged: bool,
+) -> str:
     with steps.run(_CREATE_REPOSITORY):
-        return create_restic_repository(storage)
+        return create_restic_repository(
+            storage,
+            restic_repository(privileged=privileged),
+        )
 
 
 def _create_drives(storage: SshEndpoint, steps: _Steps) -> DriveUuids:
@@ -631,9 +709,12 @@ def _create_drives(storage: SshEndpoint, steps: _Steps) -> DriveUuids:
         return create_drives(storage)
 
 
-def _mix_up_drives(storage: SshEndpoint, steps: _Steps) -> None:
+def _mix_up_drives(storage: SshEndpoint, steps: _Steps, *, privileged: bool) -> None:
     with steps.run(_MIX_UP_DRIVES):
-        _require_mounted([mix_up_drives(storage)])
+        if privileged:
+            _require_mounted([mix_up_drives(storage)])
+        else:
+            mix_up_drive_folders(storage)
 
 
 def supports_reflinks(
@@ -648,7 +729,40 @@ def supports_reflinks(
     return probe_reflink_support(volume, fs_type, {}, run=run) is True
 
 
-def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containers:
+def _provide_containers(
+    base_dir: Path,
+    ssh_key: Path | None,
+    *,
+    luks: bool,
+    privileged: bool,
+    steps: _Steps,
+) -> _Containers:
+    """Start the containers, or with *ssh_key*, find those that run already."""
+    if ssh_key is None:
+        return _start_containers(
+            base_dir,
+            luks=luks,
+            privileged=privileged,
+            steps=steps,
+        )
+    bastion, storage = (
+        create_test_ssh_endpoint(slug, host, 22, ssh_key)
+        for slug, host in (("bastion", "bastion"), ("storage", "backup-server"))
+    )
+    with steps.run(_WAIT_BASTION):
+        wait_for_ssh(bastion)
+    with steps.run(_WAIT_STORAGE):
+        wait_for_ssh(storage)
+    return _Containers(ssh_key, bastion, storage, f"http://127.0.0.1:{FORGEJO_PORT}")
+
+
+def _start_containers(
+    base_dir: Path,
+    *,
+    luks: bool,
+    privileged: bool,
+    steps: _Steps,
+) -> _Containers:
     private_key, public_key = generate_ssh_keypair(base_dir)
     authorized_key = public_key.read_text().strip()
 
@@ -674,14 +788,20 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
         wait_for_ssh(bastion)
 
     with steps.run(_START_STORAGE):
-        storage_port = start_storage_container(
-            STORAGE_CONTAINER_NAME,
-            network_name,
-            authorized_key,
-            generate_polkit_rules(
-                {"testuser": [UdisksFeature.FIXED_PATH, UdisksFeature.ENCRYPTION]},
-            ),
-            drives=luks,
+        storage_port = (
+            start_storage_container(
+                STORAGE_CONTAINER_NAME,
+                network_name,
+                authorized_key,
+                demo_polkit_rules(),
+                drives=luks,
+            )
+            if privileged
+            else start_unprivileged_storage_container(
+                STORAGE_CONTAINER_NAME,
+                network_name,
+                authorized_key,
+            )
         )
     storage = create_test_ssh_endpoint(
         "storage",
@@ -691,7 +811,14 @@ def _start_containers(base_dir: Path, *, luks: bool, steps: _Steps) -> _Containe
     )
     with steps.run(_WAIT_STORAGE):
         wait_for_ssh(storage)
-    return _Containers(private_key, bastion, storage, bastion_port, storage_port)
+    return _Containers(private_key, bastion, storage, forgejo_url(storage))
+
+
+def demo_polkit_rules() -> str:
+    """Return the polkit rules that let nbkp mount on the storage host."""
+    return generate_polkit_rules(
+        {"testuser": [UdisksFeature.FIXED_PATH, UdisksFeature.ENCRYPTION]},
+    )
 
 
 def _read_luks_uuid(containers: _Containers, steps: _Steps) -> str:
@@ -714,13 +841,15 @@ def docker_demo_config(
     rsync_options: RsyncOptions,
     credential_provider: CredentialProvider,
     snapshot_source: bool,
+    privileged: bool = True,
 ) -> Config:
     """
     Chain layout matching the integration test, through *bastion*.
 
     The storage container is reached as ``backup-server`` behind the bastion,
     with *private_key*. Without *luks_uuid* there is no encrypted volume.
-    *snapshot_source* asks for in-place snapshots of the first source.
+    *snapshot_source* asks for in-place snapshots of the first source. Without
+    *privileged* there is no volume on btrfs.
     """
     proxied = create_test_ssh_endpoint(
         "via-bastion",
@@ -729,7 +858,7 @@ def docker_demo_config(
         private_key,
         proxy_jump="bastion",
     )
-    return build_chain_config(
+    chain = build_chain_config(
         base_dir,
         bastion,
         proxied,
@@ -744,6 +873,7 @@ def docker_demo_config(
             else None
         ),
     )
+    return chain if privileged else without_btrfs(chain)
 
 
 def mark_cloud_folders(config: Config, resolved: ResolvedEndpoints) -> None:

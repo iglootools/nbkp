@@ -1,6 +1,8 @@
 """The ``nbkp-demo seed`` command."""
 
 import shlex
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 from textwrap import dedent
 from typing import Annotated
@@ -8,6 +10,7 @@ from typing import Annotated
 import typer
 from rich.console import Console
 from rich.panel import Panel
+from rich.prompt import Prompt
 from rich.syntax import Syntax
 from rich.text import Text
 
@@ -33,11 +36,27 @@ lazy from nbkp.remote.testkit.constants import (
     LUKS_PASSPHRASE,
     NETWORK_NAME,
     PLUG_IN_DRIVE,
+    REMOTE_DRIVES_PATH,
+    REMOTE_UNPLUGGED_PATH,
     STORAGE_CONTAINER_NAME,
 )
 
 _console = Console()
 _err_console = Console(stderr=True)
+
+_TWO_DEMOS = dedent("""\
+    --no-privileged   Without special rights
+      Ordinary containers, without access to the devices of your computer.
+      Shows a server behind a bastion, rsync, git, Forgejo, S3, PostgreSQL, restic
+      and a command, hard-link snapshots, and a drive that is missing. Folders
+      stand for the drives.
+
+    --privileged      Everything
+      One container gets --privileged, which makes it as powerful as root on the
+      machine that runs Docker. Adds what has to be mounted: an encrypted (LUKS)
+      volume and drives that nbkp unlocks and mounts, and btrfs and reflink
+      snapshots.""")
+"""What each demo shows, and what it asks for, for the user to pick one."""
 
 
 def _credential_instructions(
@@ -90,11 +109,21 @@ def seed_cmd(
             help="Start a Docker container for remote syncs.",
         ),
     ] = True,
+    privileged: Annotated[
+        bool | None,
+        typer.Option(
+            "--privileged/--no-privileged",
+            help="Which demo: everything, with a container as powerful as root on the"
+            " machine that runs Docker, or what containers without special rights can"
+            " show. Explained and asked for when not given (requires --docker).",
+            show_default=False,
+        ),
+    ] = None,
     luks: Annotated[
         bool,
         typer.Option(
             "--luks/--no-luks",
-            help="Use LUKS-encrypted btrfs volume (requires --docker"
+            help="Use LUKS-encrypted btrfs volume (requires --privileged"
             " and dm-crypt kernel module).",
         ),
     ] = True,
@@ -118,7 +147,8 @@ def seed_cmd(
         typer.Option(
             "--drives/--no-drives",
             help="Back up to three drives: one plugged in, one missing, and a wrong"
-            " one in the place of the third (requires --docker).",
+            " one in the place of the third (requires --docker). Folders stand for"
+            " them with --no-privileged.",
         ),
     ] = True,
     s3: Annotated[
@@ -179,6 +209,17 @@ def seed_cmd(
             callback=expand_user_path,
         ),
     ] = None,
+    ssh_key: Annotated[
+        Path | None,
+        typer.Option(
+            "--ssh-key",
+            help="Use the containers 'bastion' and 'backup-server', which run already"
+            " and accept this private key, rather than start some. For the"
+            " containers of Docker Compose.",
+            dir_okay=False,
+            callback=expand_user_path,
+        ),
+    ] = None,
     dry_run: Annotated[
         bool,
         typer.Option(
@@ -188,7 +229,15 @@ def seed_cmd(
         ),
     ] = False,
 ) -> None:
-    """Create a temp folder with config and test data."""
+    """
+    Create a temp folder with config and test data.
+
+    There are two demos: one in containers without special rights, and one with
+    everything, which needs a privileged container.
+    """
+    full = docker and (
+        privileged if privileged is not None else _ask_for_demo_or_exit()
+    )
     chosen = {
         GraphPart.GIT: git,
         GraphPart.FORGE: forge,
@@ -200,9 +249,24 @@ def seed_cmd(
     }
     parts = frozenset(part for part, wanted in chosen.items() if wanted)
     if dry_run:
-        _print_plan(seed_plan(base_dir, docker=docker, luks=luks, parts=parts))
+        _print_plan(
+            seed_plan(
+                base_dir,
+                docker=docker,
+                luks=luks,
+                parts=parts,
+                privileged=full,
+                start_containers=ssh_key is None,
+            ),
+        )
         return
-    steps = seed_steps(docker=docker, luks=luks, parts=parts)
+    steps = seed_steps(
+        docker=docker,
+        luks=luks,
+        parts=parts,
+        privileged=full,
+        start_containers=ssh_key is None,
+    )
     with StepProgressBar(len(steps)) as bar:
         try:
             result = seed_demo(
@@ -210,6 +274,8 @@ def seed_cmd(
                 docker=docker,
                 luks=luks,
                 parts=parts,
+                privileged=full,
+                ssh_key=ssh_key,
                 big_file_size=big_file_size,
                 bandwidth_limit=bandwidth_limit,
                 credential_provider=credential_provider,
@@ -217,10 +283,39 @@ def seed_cmd(
                 on_step_end=bar.on_end,
             )
         except SeedError as e:
-            _print_seed_error(e, docker=docker)
+            _print_seed_error(e, docker=docker and ssh_key is None, privileged=full)
             raise typer.Exit(1) from e
 
-    _print_summary(result, docker=docker, credential_provider=credential_provider)
+    _print_summary(
+        result,
+        docker=docker,
+        containers_ran=ssh_key is not None,
+        credential_provider=credential_provider,
+    )
+
+
+def _ask_for_demo_or_exit() -> bool:
+    """
+    Explain the two demos, and return whether the user picks the privileged one.
+
+    Exits with a usage error when there is nobody to ask.
+    """
+    if not (sys.stdin.isatty() and _err_console.is_terminal):
+        _err_console.print(
+            Text("Pick a demo with --privileged or --no-privileged:\n"),
+        )
+        _err_console.print(Text(_TWO_DEMOS), highlight=False)
+        raise typer.Exit(2)
+    _err_console.print(
+        Panel(Text(_TWO_DEMOS), title="Two demos", border_style="blue", padding=(0, 1)),
+    )
+    answer = Prompt.ask(
+        "Which one?",
+        choices=["no-privileged", "privileged"],
+        default="no-privileged",
+        console=_err_console,
+    )
+    return answer == "privileged"
 
 
 def format_seed_error(e: SeedError) -> str:
@@ -246,7 +341,7 @@ def format_seed_error(e: SeedError) -> str:
             return (
                 f"Setting up the storage container failed: {e.detail}\n"
                 "If Docker's kernel has no dm-crypt, --no-luks leaves the encrypted"
-                " volume out."
+                " volume out. --no-privileged mounts nothing at all."
             )
         case SeedErrorKind.MOUNT_FAILED:
             return f"Mount failed: {_lifecycle_failure(e)}"
@@ -280,13 +375,16 @@ def _lifecycle_failure(e: SeedError) -> str:
     return detail or e.detail or "unknown error"
 
 
-def _print_seed_error(e: SeedError, *, docker: bool) -> None:
+def _print_seed_error(e: SeedError, *, docker: bool, privileged: bool) -> None:
     _err_console.print(Text(format_seed_error(e), style="red"), highlight=False)
     if docker and e.may_leave_containers:
         _err_console.print(
             Text("The demo containers may still be running. To remove them:"),
         )
-        _err_console.print(Text(_docker_teardown()), highlight=False)
+        _err_console.print(
+            Text(_docker_teardown(privileged=privileged)),
+            highlight=False,
+        )
 
 
 def _print_plan(steps: list[str]) -> None:
@@ -298,6 +396,7 @@ def _print_summary(
     result: SeedResult,
     *,
     docker: bool,
+    containers_ran: bool,
     credential_provider: CredentialProvider,
 ) -> None:
     rows = [
@@ -318,7 +417,12 @@ def _print_summary(
     )
     _console.print(Panel(summary, border_style="blue", padding=(0, 1)))
 
-    _print_commands(result, docker=docker, credential_provider=credential_provider)
+    _print_commands(
+        result,
+        docker=docker,
+        containers_ran=containers_ran,
+        credential_provider=credential_provider,
+    )
 
 
 _BACKUP_COMMANDS = dedent("""\
@@ -341,18 +445,20 @@ _OTHER_COMMANDS = dedent("""\
     # Show snapshot details
     nbkp snapshots show --config "$CFG"
 
-    # Prune old btrfs snapshots
+    # Prune old snapshots
     nbkp snapshots prune --config "$CFG"
 
+    # Generate standalone bash script to stdout (it only runs rsync syncs)
+    nbkp sh --config "$SH_CFG\"""")
+
+_MOUNT_COMMANDS = dedent("""\
     # Mount the disks (the standalone bash script does not handle disk management)
     nbkp disks mount --config "$CFG"
 
     # Show the status of the disks
-    nbkp disks status --config "$CFG"
+    nbkp disks status --config "$CFG\"""")
 
-    # Generate standalone bash script to stdout (it only runs rsync syncs)
-    nbkp sh --config "$SH_CFG"
-
+_SCRIPT_COMMANDS = dedent("""\
     # Write script to file, validate, and run
     nbkp sh --config "$SH_CFG" -o "$SH" \\
       && bash -n "$SH" \\
@@ -363,32 +469,60 @@ _OTHER_COMMANDS = dedent("""\
     nbkp sh --config "$SH_CFG" -o "$SH" --relative-src --relative-dst \\
       && bash -n "$SH" \\
       && "$SH" --dry-run \\
-      && "$SH"
+      && "$SH\"""")
 
+_UMOUNT_COMMANDS = dedent("""\
     # Unmount the disks
     nbkp disks umount --config "$CFG\"""")
 
 
-def _plug_in_commands() -> str:
-    plug_in = shlex.join([*PLUG_IN_DRIVE, DRIVE_MISSING])
+def _plug_in_commands(*, mounted: bool, containers_ran: bool) -> str:
+    plug_in = (
+        [*(["sudo"] if containers_ran else []), *PLUG_IN_DRIVE, DRIVE_MISSING]
+        if mounted
+        else [
+            "mv",
+            f"{REMOTE_UNPLUGGED_PATH}/{DRIVE_MISSING}",
+            f"{REMOTE_DRIVES_PATH}/",
+        ]
+    )
     return dedent(f"""\
         # Plug the missing drive in, and back up to it
-        docker exec {STORAGE_CONTAINER_NAME} {plug_in}
+        {_on_storage_host(plug_in, containers_ran=containers_ran)}
         nbkp run --config "$CFG" --sync copy-to-{DRIVE_MISSING}""")
 
 
-def _docker_teardown() -> str:
-    return dedent(f"""\
-        # Teardown containers and network
-        docker exec {STORAGE_CONTAINER_NAME} {shlex.join(DETACH_DRIVES)}
-        docker rm -f {STORAGE_CONTAINER_NAME} {BASTION_CONTAINER_NAME}
-        docker network rm {NETWORK_NAME}""")
+def _on_storage_host(command: Sequence[str], *, containers_ran: bool) -> str:
+    """Return how to run *command* there: Compose's laptop has SSH, but no Docker."""
+    return shlex.join(
+        [
+            *(
+                ["ssh", "backup-server"]
+                if containers_ran
+                else ["docker", "exec", STORAGE_CONTAINER_NAME]
+            ),
+            *command,
+        ],
+    )
+
+
+def _docker_teardown(*, privileged: bool) -> str:
+    detach = f"docker exec {STORAGE_CONTAINER_NAME} {shlex.join(DETACH_DRIVES)}"
+    return "\n".join(
+        [
+            "# Teardown containers and network",
+            *([detach] if privileged else []),
+            f"docker rm -f {STORAGE_CONTAINER_NAME} {BASTION_CONTAINER_NAME}",
+            f"docker network rm {NETWORK_NAME}",
+        ],
+    )
 
 
 def commands_script(
     result: SeedResult,
     *,
     docker: bool,
+    containers_ran: bool = False,
     credential_provider: CredentialProvider,
 ) -> str:
     """
@@ -397,7 +531,13 @@ def commands_script(
     Blocks are joined *after* dedenting — splicing multi-line text into a
     dedent template would need the template's indent hardcoded — and the
     paths are shell-quoted, with every use of ``$CFG`` / ``$SH`` in quotes.
+
+    *containers_ran* says that the seed did not start the containers, so that there is
+    no teardown for them.
     """
+    volumes = result.config.volumes
+    missing = volumes.get(DRIVE_MISSING)
+    mounts = any(volume.mount is not None for volume in volumes.values())
     variables = "\n".join(
         [
             f"CFG={shlex.quote(str(result.config_dir))}",
@@ -413,9 +553,25 @@ def commands_script(
             "\n".join(_credential_instructions(credential_provider, credential_ids)),
             _BACKUP_COMMANDS,
             # Before the disks are mounted, which fails for one that is missing.
-            *([_plug_in_commands()] if DRIVE_MISSING in result.config.volumes else []),
+            *(
+                [
+                    _plug_in_commands(
+                        mounted=missing.mount is not None,
+                        containers_ran=containers_ran,
+                    ),
+                ]
+                if missing is not None
+                else []
+            ),
             _OTHER_COMMANDS,
-            *([_docker_teardown()] if docker else []),
+            *([_MOUNT_COMMANDS] if mounts else []),
+            _SCRIPT_COMMANDS,
+            *([_UMOUNT_COMMANDS] if mounts else []),
+            *(
+                [_docker_teardown(privileged=mounts)]
+                if docker and not containers_ran
+                else []
+            ),
         ],
     )
 
@@ -424,6 +580,7 @@ def _print_commands(
     result: SeedResult,
     *,
     docker: bool,
+    containers_ran: bool,
     credential_provider: CredentialProvider,
 ) -> None:
     _console.print(
@@ -432,6 +589,7 @@ def _print_commands(
                 commands_script(
                     result,
                     docker=docker,
+                    containers_ran=containers_ran,
                     credential_provider=credential_provider,
                 ),
                 "bash",
