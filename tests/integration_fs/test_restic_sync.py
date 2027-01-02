@@ -36,6 +36,7 @@ from nbkp.syncengine.process import (
 )
 from nbkp.syncengine.restic.engine import check_service, transfer
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
+from tests.integration_fs.cheap_repository import make_cheap
 from tests.rclone_config import Storage
 
 _MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
@@ -70,6 +71,7 @@ def empty_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """
     path = tmp_path_factory.mktemp("restic") / "repository"
     _restic(str(path), "init")
+    make_cheap(path, _PASSWORD)
     return path
 
 
