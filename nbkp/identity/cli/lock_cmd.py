@@ -144,7 +144,13 @@ def lock_cmd(
         require_known_syncs(cfg, sync, output) or (),
         require_known_services(cfg, service, output) or (),
     )
-    request = LockRequest(lock_file, scope, is_reset=reset, dry_run=dry_run)
+    request = LockRequest(
+        lock_file,
+        scope,
+        is_reset=reset,
+        dry_run=dry_run,
+        platform=runtime.platform,
+    )
     if not reset:
         exit_on_leftovers(lock_file, cfg, output)
     resolved = resolve_endpoints(

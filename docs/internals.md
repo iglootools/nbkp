@@ -2035,12 +2035,6 @@ says what to run.
 3. **A conflict stops what it concerns, and a person handles it.** nbkp neither
    repairs it nor chooses.
 
-#### Not in Place Yet
-
-All of it works as described here, but for one part that is decided and not
-written: neither command shows the model, the size and the labels of a drive.
-See `disks status` for those.
-
 #### The Ids
 
 A place has its id in its sentinel (`sentinel.py`): `.nbkp-vol` at the root of a
@@ -2143,6 +2137,13 @@ commands: # one for all of them
    | anything | something that nbkp does not understand | `NOT_UNDERSTOOD` |
    | anything | two ids, in `.nbkp-src` and `.nbkp-dst` | `TWO_IDS` |
 
+**`init` and `lock` also show what a person can recognize the drive by**
+(`identity/drives.py`): the disk with its model and size, the filesystem with
+its labels and UUID, where it is mounted, the free space, and the names of the
+first folders. Nothing is counted, as a drive can hold millions of files. It is
+only shown: a fact that cannot be read is left out, and decides nothing. The
+checks before a run do not ask for it.
+
 - **The volume comes first.** When it is not the right one, its folders are not
   those of the config, and nbkp leaves them out.
 - **The other names count as well,** those of the lock and those that were just
@@ -2240,10 +2241,10 @@ then exits with code 1.
 
 #### What Left the Config
 
-The lock has nothing that the config does not have. An entry without a volume or
-an endpoint, or a source that no sync copies any more, says that the lock is not
-the one of this config (`leftovers`). Something was renamed or removed, or the
-file belongs to another config.
+The lock has nothing that the config does not have. An entry whose volume,
+endpoint, service, cloud folder or git server is gone, or a source that no sync
+copies any more, says that the lock is not the one of this config (`leftovers`).
+Something was renamed or removed, or the file belongs to another config.
 
 - **It stops everything,** and not one sync, as it belongs to none. It happens
   right after an edit, when somebody is there.
@@ -3544,22 +3545,26 @@ full path in `/Applications/VeraCrypt.app`, and `--text --non-interactive`:
 
 ### Ids of volumes and folders
 
-`init` and `lock` run two scripts on the host of each volume, with `sh -c`. The
-first finds where the volume is. The second says what its syncs need, and what
-its sentinels say. nbkp then
+`init` and `lock` run three scripts on the host of each volume, with `sh -c`.
+The first finds where the volume is. The second says what its syncs need, and
+what its sentinels say. nbkp then
 [decides](#how-nbkp-tells-drives-and-folders-apart). `init` runs the second once
-more to create what is missing, with the sentinels to write:
+more to create what is missing, with the sentinels to write. The third describes
+the drive for a person:
 
 | Command | Purpose |
 |---|---|
 | `df -P <path>`, `df -P /`, `df -P "$HOME"` | Tell the drive of the volume from that of the system |
+| `df -Pk <path>` | Show the size of the drive and its free space |
 | `ls -A <directory>` | Check that a source has files, and that no snapshot is left without a `latest` |
 | `mkdir -p <directory>`, `btrfs subvolume create <staging>` | Create the directories of a destination |
 | `ln -s <target> <latest>` | Create the `latest` symlink |
 
 It reads the sentinels with `tr` and `head`, writes them with the shell and
 `mv`, and reads the drive with the commands of `disks check`, in
-[Preflight checks](#preflight-checks). On cloud storage, it runs the commands of
+[Preflight checks](#preflight-checks). The model and the labels of the drives
+come from `lsblk --json` on Linux, and from `diskutil list` and `diskutil info`
+on macOS, once for each host. On cloud storage, it runs the commands of
 [rclone syncs](#rclone-syncs-1).
 
 ### The picture and the video of the backup graph

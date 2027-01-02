@@ -40,6 +40,7 @@ from nbkp.identity.script import (
     volume_step,
 )
 from nbkp.lockfile import Lock, LockedPlace
+from nbkp.mountengine.attached import Lineage
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.remote.errors import describe_error, ssh_connection_errors
@@ -95,6 +96,22 @@ class PlaceLook:
 
 
 @dataclass(frozen=True)
+class VolumeDrive:
+    """What a person can recognize the drive of a volume by."""
+
+    location: str
+    """The device that is mounted there, then the mountpoint."""
+    devices: Lineage
+    """The device, after those that hold it. Empty when the host does not list it."""
+    size: int
+    """In bytes, as is what is free."""
+    free: int
+    folders: tuple[str, ...]
+    """The names of the first ones at the path of the volume."""
+    has_more_folders: bool
+
+
+@dataclass(frozen=True)
 class VolumeLook:
     """What was found on one volume."""
 
@@ -106,6 +123,8 @@ class VolumeLook:
     detail: str | None = None
     location: str = ""
     """Where :attr:`path` led, for :func:`run_steps`."""
+    drive: VolumeDrive | None = None
+    """Only read for a person to see, by :mod:`.drives`."""
 
 
 @dataclass(frozen=True)
@@ -120,6 +139,8 @@ class Surroundings:
     """The volumes that are meant to be on the disk of the system."""
     only_markers: bool = False
     """Leave out the folders and the snapshot layout that the syncs need."""
+    platform: str | None = None
+    """That of the machine nbkp runs on, whose disks are not read without it."""
     run: VolumeCommandRunner = run_on_volume
 
 

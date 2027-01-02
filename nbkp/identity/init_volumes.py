@@ -6,15 +6,16 @@ from enum import StrEnum, auto
 from uuid import UUID, uuid4
 
 from nbkp.config import SyncEndpointSlug, VolumeSlug, is_identified
+from nbkp.identity.drives import look_closely
 from nbkp.identity.look import (
     AWAY,
     PlaceLook,
     StepResult,
     StepsError,
     Surroundings,
+    VolumeDrive,
     VolumeLook,
     VolumeLookKind,
-    look_at_volumes,
     run_steps,
 )
 from nbkp.identity.places import FoundPlace, PlaceStatus
@@ -105,6 +106,7 @@ class VolumeInit:
     path: str | None = None
     places: tuple[PlaceInit, ...] = ()
     detail: str | None = None
+    drive: VolumeDrive | None = None
 
     @property
     def is_stopped(self) -> bool:
@@ -157,7 +159,7 @@ def init_volumes(
     """
     work = _Work(around, apply, consent or Consent(), new_id)
     results: list[VolumeInit] = []
-    for look in look_at_volumes(around):
+    for look in look_closely(around):
         result = _init(look, work)
         results.append(result)
         on_result(result)
@@ -174,7 +176,14 @@ class _Work:
 
 def _init(look: VolumeLook, work: _Work) -> VolumeInit:
     places = tuple(_decide_all(look.places, work))
-    found = VolumeInit(look.volume_slug, look.kind, look.path, places, look.detail)
+    found = VolumeInit(
+        look.volume_slug,
+        look.kind,
+        look.path,
+        places,
+        look.detail,
+        look.drive,
+    )
     if not work.apply or found.is_stopped:
         return found
     try:

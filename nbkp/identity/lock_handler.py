@@ -12,6 +12,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.credentials import CredentialError, CredentialFn
+from nbkp.identity.drives import look_closely
 from nbkp.identity.lock_update import (
     Forgotten,
     Leftovers,
@@ -26,7 +27,6 @@ from nbkp.identity.look import (
     Surroundings,
     VolumeLook,
     VolumeLookKind,
-    look_at_volumes,
 )
 from nbkp.identity.scope import Scope
 from nbkp.identity.services import ServiceLook, tell_service
@@ -47,6 +47,8 @@ class LockRequest:
     is_reset: bool = False
     """Start from an empty lock."""
     dry_run: bool = False
+    platform: str | None = None
+    """That of the machine nbkp runs on."""
 
 
 @dataclass(frozen=True)
@@ -136,8 +138,15 @@ def update_lock(
     """
     former = read_lock_file(request.lock_file)
     lock = Lock() if request.is_reset else former
-    around = Surroundings(config, resolved, request.scope, lock, run=run)
-    looks = list(look_at_volumes(around))
+    around = Surroundings(
+        config,
+        resolved,
+        request.scope,
+        lock,
+        platform=request.platform,
+        run=run,
+    )
+    looks = list(look_closely(around))
     services = _look_at_services(around, looks, credential_fn, on_service)
     found = [service.look for service in services if service.look is not None]
     answered = [s.sync_slug for s in services if s.answer.state is ServiceState.READY]

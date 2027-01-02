@@ -285,6 +285,7 @@ graph TD
     identity --> disks
     identity --> fsprotocol
     identity --> lockfile
+    identity --> mountengine
     identity --> policy
     identity --> remote
     identity --> sentinel

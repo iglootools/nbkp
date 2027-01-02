@@ -175,6 +175,34 @@ def _read(
     )
 
 
+def disks_of_host(
+    volume: Volume,
+    resolved: ResolvedEndpoints,
+    *,
+    platform: str | None,
+    run: VolumeCommandRunner = run_on_volume,
+) -> tuple[AttachedDisk, ...]:
+    """
+    Return the disks of the host of *volume*, none when they cannot be read.
+
+    *platform* is that of the machine nbkp runs on.
+    """
+    engine = (
+        "udisks"
+        if isinstance(volume, RemoteVolume)
+        else local_drive_engine(platform)
+        if platform is not None
+        else None
+    )
+    if engine is None:
+        return ()
+    found = probe_drive(
+        volume,
+        lambda: list_disks(engine, volume, resolved, run=run),
+    )
+    return () if isinstance(found, ProbeProblem) else tuple(found)
+
+
 def volumes_with(device: BlockDevice, config: Config) -> list[VolumeSlug]:
     """Return the volumes of *config* that are found by the UUID of *device*."""
     return [

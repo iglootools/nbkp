@@ -10,6 +10,7 @@ from nbkp.identity.init_handler import InitRequest, InitResult
 from nbkp.identity.init_volumes import WAITING, LeftOut, PlaceInit, VolumeInit
 from nbkp.identity.look import AWAY, StepResult, VolumeLookKind
 from nbkp.identity.output.cloud import folder_conflicts
+from nbkp.identity.output.drives import describe_drive, drive_json
 from nbkp.identity.output.places import (
     line,
     look_refusal,
@@ -26,12 +27,14 @@ def format_volume_init(result: VolumeInit, name: str) -> Text:
     """Return the lines for one volume: its *name*, then each thing it needs."""
     if result.kind is not VolumeLookKind.READY:
         severity = Severity.WARNING if result.kind in AWAY else Severity.ERROR
-        return titled(name, [line(severity, look_refusal(result.kind, result))])
+        refusal = line(severity, look_refusal(result.kind, result))
+        return titled(name, [*describe_drive(result.drive), refusal])
     lines = [line for place in result.places for line in _place_lines(place, result)]
     stopped = "nothing is written to this volume until that is corrected"
     return titled(
         f"{name} ({result.path})",
         [
+            *describe_drive(result.drive),
             *(lines or [line(Severity.OK, "has its id, and all that its syncs need")]),
             *([line(Severity.ERROR, stopped)] if result.is_stopped else []),
         ],
@@ -103,6 +106,7 @@ def volume_init_json(result: VolumeInit) -> dict[str, object]:
         "status": result.kind,
         "path": result.path,
         "detail": result.detail,
+        "drive": drive_json(result.drive),
         "places": [_place_json(place) for place in result.places],
     }
 
