@@ -16,6 +16,7 @@ from nbkp.identity.lock_update import (
     SourceConflict,
 )
 from nbkp.identity.look import AWAY, VolumeLook, VolumeLookKind
+from nbkp.identity.output.drives import describe_drive, drive_json
 from nbkp.identity.output.places import (
     line,
     look_refusal,
@@ -100,7 +101,8 @@ def _unanswered(service: ServiceResult) -> str:
 def _volume_lines(look: VolumeLook, result: LockResult, name: str) -> Text:
     if look.kind is not VolumeLookKind.READY:
         severity = Severity.WARNING if look.kind in AWAY else Severity.ERROR
-        return titled(name, [line(severity, look_refusal(look.kind, look))])
+        refusal = line(severity, look_refusal(look.kind, look))
+        return titled(name, [*describe_drive(look.drive), refusal])
     here = {place.name for place in look.places}
     lines = [
         *(
@@ -116,7 +118,10 @@ def _volume_lines(look: VolumeLook, result: LockResult, name: str) -> Text:
     ]
     return titled(
         f"{name} ({look.path})",
-        lines or [line(Severity.OK, "as the lock has it")],
+        [
+            *describe_drive(look.drive),
+            *(lines or [line(Severity.OK, "as the lock has it")]),
+        ],
     )
 
 
@@ -190,6 +195,7 @@ def lock_json(result: LockResult, request: LockRequest) -> dict[str, object]:
                 "status": look.kind,
                 "path": look.path,
                 "detail": look.detail,
+                "drive": drive_json(look.drive),
                 "places": [
                     {
                         "kind": "volume" if place.is_volume else "sync-endpoint",

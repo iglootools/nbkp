@@ -37,6 +37,8 @@ class InitRequest:
     """Destinations that have files already get an id too."""
     system_disk: tuple[VolumeSlug, ...] = ()
     """The volumes that are meant to be on the disk of the system."""
+    platform: str | None = None
+    """That of the machine nbkp runs on."""
 
     @property
     def writes(self) -> bool:
@@ -120,6 +122,7 @@ def init_places(
             request.scope,
             lock,
             system_disk=request.system_disk,
+            platform=request.platform,
             run=run,
         ),
         apply=request.writes,

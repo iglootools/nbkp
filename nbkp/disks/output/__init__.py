@@ -9,6 +9,7 @@ from nbkp.disks.output.attached import (
     format_unread_host,
     format_unused_disks,
     host_disks_json,
+    human_size,
 )
 from nbkp.disks.output.check import (
     describe_problem,
@@ -72,6 +73,7 @@ __all__ = [
     "format_update",
     "format_volume_status_label",
     "host_disks_json",
+    "human_size",
     "mount_detail",
     "mount_failure_detail",
     "mount_result_json",

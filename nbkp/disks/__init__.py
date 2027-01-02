@@ -9,6 +9,7 @@ here, so importing ``nbkp.disks`` never loads Rich: display code imports
 ``nbkp.disks.output`` explicitly.
 """
 
+from nbkp.disks.attached import disks_of_host
 from nbkp.disks.check import DriveCheck, DriveCheckKind, check_failed, read_drive
 from nbkp.disks.create import creation_scripts, plan_creation
 from nbkp.disks.fix import fixable, not_fixable
@@ -19,6 +20,7 @@ from nbkp.disks.plan import (
     VolumePlan,
     plan_incomplete,
 )
+from nbkp.disks.probing import host_of
 from nbkp.disks.selection import format_volume_name, mount_count
 from nbkp.disks.session import (
     MountedSession,
@@ -133,11 +135,13 @@ __all__ = [
     "container_device",
     "creation_scripts",
     "device_fail_severity",
+    "disks_of_host",
     "engine_of",
     "find_left_over",
     "fixable",
     "format_volume_name",
     "generate_polkit_rules",
+    "host_of",
     "managed_mount",
     "managed_session",
     "managed_volumes",

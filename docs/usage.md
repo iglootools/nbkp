@@ -1784,8 +1784,18 @@ nbkp lock                          # records what is new, as the next run does
 ```
 
 Run `init` without an option first, and check that each drive and folder is the
-right one: a sync deletes what its source does not have. With `--dry-run`, the
-others show what they would do.
+right one: a sync deletes what its source does not have. It shows what you can
+recognize a drive by:
+
+```text
+usb
+    on /dev/sdb (Example T7, 2 TB)
+    btrfs, encrypted, label usb, UUID 0b4f3a5e-5b1f-4a52-9c0e-0f6a7f0f5c11
+    mounted at /mnt/usb, 1.2 TB free of 2 TB
+    has the folders documents, photos
+```
+
+With `--dry-run`, the other options show what they would do.
 
 - **A drive can get its id before any sync uses it,** and without a
   `syncs.yaml`.

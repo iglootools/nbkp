@@ -473,9 +473,10 @@ doesn't:
   - `disks detect` adds what the config leaves out of a drive of a Linux host.
 - **An id for each drive and folder**, so that another one in its place is
   noticed:
-  - `init` shows what it finds, and gives the right ones an id. It writes
-    nothing to a drive that is not the one of the config, and has you name what
-    it cannot be sure of. It creates the folders and the snapshot layout too.
+  - `init` shows each drive by its model, size, labels and folders, and gives
+    the right ones an id. It writes nothing to a drive that is not the one of
+    the config, and has you name what it cannot be sure of. It creates the
+    folders and the snapshot layout too.
   - The folders that rclone syncs use on cloud storage have one as well. A
     database, a forge or a git server is known by its address.
   - `run` records the ids beside the config, in `nbkp.lock`, with what each

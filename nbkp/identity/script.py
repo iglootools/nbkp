@@ -186,6 +186,25 @@ def _join(folder: str, name: str) -> str:
     return name if folder == "." else f"{folder}/{name}"
 
 
+FOLDERS_SHOWN = 5
+"""How many folders of a volume are named, for a person to recognize it by."""
+
+
+def describe_script() -> str:
+    """
+    Return the script to run as ``sh -c SCRIPT sh <path>`` to describe a volume.
+
+    It prints where the path is, as :func:`locate_script` does, then the size and the
+    free space there, then the names of the first folders, and of one more than are
+    shown.
+    """
+    return render(
+        "nbkp.identity",
+        "describe-volume.sh.j2",
+        names_shown=FOLDERS_SHOWN,
+    )
+
+
 def locate_script() -> str:
     """
     Return the script to run as ``sh -c SCRIPT sh <path>`` before the other one.

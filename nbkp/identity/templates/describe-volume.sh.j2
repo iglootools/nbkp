@@ -1,0 +1,12 @@
+<% include "where.sh.j2" %>
+
+cd -- "$1" 2>/dev/null || exit 3
+where .
+# What there is, then what is free, in KiB.
+df -Pk . | sed -n '2,$s/^.* \([0-9][0-9]*\)  *[0-9][0-9]*  *\([0-9][0-9]*\)  *[0-9]*% .*$/\1 \2/p'
+# The first folders, by name alone. In ASCII, as a name can be anything.
+for name in */; do
+    [ -d "./$name" ] || continue
+    printf '%s' "${name%/}" | LC_ALL=C tr -c '\40-\176' '?'
+    echo
+done | head -n ${{ names_shown + 1 }}

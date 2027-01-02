@@ -154,6 +154,7 @@ def init_cmd(
         existing_files=allow_existing_files,
         dry_run=dry_run,
         system_disk=tuple(on_system_disk or ()),
+        platform=runtime.platform,
     )
     with managed_mount_or_exit(
         # The drives of the others stay as they are.
