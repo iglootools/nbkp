@@ -172,3 +172,8 @@ def test_the_line_to_write_comes_after_a_look_at_the_repository(
     assert problem in fix
     look = fix.index("-- restic snapshots")
     assert look < fix.index('repository-id: "90af9a3fe7"')
+
+
+def test_a_remote_that_is_a_local_folder_becomes_a_sync_endpoint() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_LOCAL_FOLDER, repository="rclone:drive:docs")
+    assert "replace `repository` with `sync-endpoint`" in fix

@@ -63,8 +63,11 @@ drive, nor check its sentinels, nor skip the sync while the drive is absent, nor
 run what reads the folder after what writes it. The tool may even fill the empty
 directory where the drive goes, on the disk of the system.
 
-An address can still hide a path where only the tool can tell, such as a remote
-of rclone that leads to a local folder.
+Where only the tool can tell that an address is a path, as for a remote of
+rclone that is an alias of a folder, have the check of the service find out, and
+answer `ServiceState.LOCAL_FOLDER`. `check.sh` in `nbkp/syncengine/rclone/` does
+this, and `check_service` in `nbkp/syncengine/engines.py` asks it for a
+repository that is reached with rclone.
 
 **Not checked:** judgement.
 

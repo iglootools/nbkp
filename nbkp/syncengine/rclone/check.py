@@ -6,7 +6,14 @@ import subprocess
 from collections.abc import Iterable
 from dataclasses import KW_ONLY, dataclass, field
 
-from nbkp.config import Config, RcloneSyncConfig, SyncSlug, Volume
+from nbkp.config import (
+    Config,
+    RcloneSyncConfig,
+    RepositoryService,
+    RepositorySyncConfig,
+    SyncSlug,
+    Volume,
+)
 from nbkp.credentials import CredentialFn
 from nbkp.fsprotocol import DESTINATION_SENTINEL
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
@@ -32,6 +39,7 @@ from nbkp.syncengine.rclone.engine import (
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.rclone.sentinel import parse_sentinel, render_sentinel
 from nbkp.syncengine.rclone.sharing import unsafe_owner
+from nbkp.syncengine.repository import through_rclone
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
     NO_ANSWER,
@@ -43,6 +51,9 @@ from nbkp.syncengine.service import (
 
 _RENEWS_SIGN_IN_EXIT_CODE = 70
 """How ``check.sh`` ends when a remote of the file would save a renewed sign-in."""
+
+_LOCAL_FOLDER_EXIT_CODE = 71
+"""How ``check.sh`` ends when the remote leads to a folder of the host."""
 
 # A missing folder, and a missing file in a folder that is there.
 _NOT_FOUND_EXIT_CODES = frozenset({3, 4})
@@ -377,6 +388,54 @@ def _not_marked(kind: RefusalKind, detail: str = "") -> ServiceAnswer:
     return ServiceAnswer(ServiceState.FOLDER_NOT_MARKED, detail, kind)
 
 
+def check_repository_remote(
+    sync: RepositorySyncConfig,
+    config: Config,
+    resolved_endpoints: ResolvedEndpoints,
+    *,
+    credential_fn: CredentialFn | None,
+    run: VolumeCommandRunner = run_on_volume,
+) -> ServiceAnswer:
+    """
+    Return whether the repository of *sync* is on no remote that is a local folder.
+
+    It is for a repository that its tool reaches with rclone, and ready for any other.
+    When rclone's configuration does not open, that tool is left to say so.
+    """
+    service = config.service_of(sync, RepositoryService)
+    if not through_rclone(service.repository) or credential_fn is None:
+        return SERVICE_READY
+    try:
+        result = run(
+            command_with_inputs(
+                script_command(
+                    PACKAGE,
+                    "check.sh",
+                    *("", "any", "locate"),
+                    (service.repository or "").removeprefix("rclone:"),
+                ),
+            ),
+            host_volume(sync, config),
+            resolved_endpoints,
+            # Those of its configuration: rclone is asked for nothing else.
+            stdin=inputs_text(
+                {
+                    name: credential_fn(credential_id)
+                    for name, credential_id in service.secret_variables.items()
+                    if name.startswith("RCLONE_")
+                },
+            ),
+            idempotent=True,
+        )
+    except ssh_connection_errors():
+        return ServiceAnswer(ServiceState.NO_ANSWER)
+    return (
+        ServiceAnswer(ServiceState.LOCAL_FOLDER, result.stderr.strip())
+        if result.returncode == _LOCAL_FOLDER_EXIT_CODE
+        else SERVICE_READY
+    )
+
+
 def _listing_answer(asker: _Asker, listed: _Reply) -> ServiceAnswer:
     """Return what *listed*, the folder of the sync, says of the service."""
     sync = asker.sync
@@ -402,6 +461,8 @@ def _failure(asker: _Asker, reply: _Reply) -> ServiceAnswer:
             ", ".join(dict.fromkeys(reply.messages.splitlines())),
             RefusalKind.FILE_RENEWS_SIGN_IN,
         )
+    elif reply.returncode == _LOCAL_FOLDER_EXIT_CODE:
+        return ServiceAnswer(ServiceState.LOCAL_FOLDER, reply.messages.strip())
     elif NO_ANSWER.search(reply.messages) or (
         _MEGA_SIGN_IN_FAILED in reply.messages and not asker.mega_answers()
     ):

@@ -846,6 +846,12 @@ the host.
 
 ##### What an rclone remote needs
 
+**It must not lead to a folder of the host that runs the sync**, be it a remote of type
+`local`, or an alias, `crypt` or `union` of a path. nbkp would not know the volume the
+folder is on, so it could not mount it, or skip the sync while it is absent.
+`nbkp preflight check` and each run read rclone's configuration, and refuse such a
+remote. Make the folder a sync endpoint instead, and the sync an rsync one.
+
 **The folder of the remote itself must exist,** such as `Photos` for an alias of
 `drive:Photos`. When it does not, the sync fails before anything runs: the folder may
 have been renamed or moved, and an export would then fill a new one. Create the folder

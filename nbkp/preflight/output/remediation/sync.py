@@ -6,6 +6,7 @@ from collections.abc import Callable
 from rich.padding import Padding
 
 from nbkp.config import (
+    REPOSITORY_DIR,
     BaseSyncConfig,
     CommandSyncConfig,
     CredentialId,
@@ -146,6 +147,15 @@ def format_sync_error_fix(
         case SyncErrorKind.CONFIG_FILE_REFUSED:
             return [
                 *_config_file_fix(refusal_kind, service_refusal),
+                format_line(
+                    FIX,
+                    "Until then, `nbkp run` skips this sync and fails once the others"
+                    " have run.",
+                ),
+            ]
+        case SyncErrorKind.SERVICE_LOCAL_FOLDER:
+            return [
+                *_local_folder_fix(sync, service_refusal),
                 format_line(
                     FIX,
                     "Until then, `nbkp run` skips this sync and fails once the others"
@@ -314,6 +324,42 @@ def _init_command(sync: BaseSyncConfig, ctx: TroubleshootContext, *args: str) ->
         ),
         *args,
     )
+
+
+def _local_folder_fix(sync: BaseSyncConfig, folder: str) -> Lines:
+    """Return the fix for a remote of rclone that is *folder*, on the sync's host."""
+    return [
+        format_line(
+            FIX,
+            "The remote of rclone leads to a folder of the host that runs the sync: ",
+            folder,
+            ". nbkp does not know the volume it is on: it cannot mount it, nor skip the"
+            " sync while it is absent, nor have other syncs wait for this one.",
+        ),
+        *(
+            [
+                format_line(
+                    STEP,
+                    "For a copy, replace the service with a sync endpoint on that"
+                    " volume, and make the sync an rsync one.",
+                ),
+                format_line(
+                    STEP,
+                    "For an encrypted copy, back up to a restic service that has a"
+                    " `sync-endpoint`, or use a sync endpoint on an encrypted volume.",
+                ),
+            ]
+            if isinstance(sync, RcloneSyncConfig)
+            else [
+                format_line(
+                    STEP,
+                    "In the service, replace `repository` with `sync-endpoint`, a sync"
+                    f" endpoint on that volume. Its directory `{REPOSITORY_DIR}` is the"
+                    " repository: move an existing one there.",
+                ),
+            ]
+        ),
+    ]
 
 
 def _config_file_fix(kind: RefusalKind, detail: str) -> Lines:

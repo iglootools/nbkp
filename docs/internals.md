@@ -2427,6 +2427,17 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   `SERVICE_REFUSED`. The message also tells when the configuration has no such
   remote, which has a fix of its own (`RefusalKind`).
 
+- **A remote that leads to a folder of the host is refused**
+  (`SERVICE_LOCAL_FOLDER`), as nbkp would know nothing of its volume
+  ([the rule](guidelines/sync-engines.md#reach-data-on-a-volume-through-a-sync-endpoint-only)).
+  Only rclone's configuration tells, so this is a check and not a config error.
+  `check.sh` reads it with `rclone config dump`, and follows the `remote` and
+  the `upstreams` of each remote, as an alias, `crypt`, `union` or `combine` has
+  one. Before a restic repository at `rclone:<remote>:<path>` is opened, the
+  same script looks at that remote. It does not see a remote that is only in the
+  environment (`RCLONE_CONFIG_<NAME>_TYPE`), nor one that reaches the host
+  through a server on it, such as SFTP.
+
 - **A folder that does not exist** has its own exit code. For an export, nbkp
   then asks about the remote alone, as `syncs init` creates the folder of the
   `path`, and not the remote's own. That one has to exist
@@ -3008,7 +3019,7 @@ host that holds the mirrors:
 | Command | Purpose |
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
-| `rclone config dump` | For a configuration that is sent: tell whether a remote renews its sign-in |
+| `rclone config dump` | Tell whether the remote leads to a folder of the host and, for a configuration that is sent, whether a remote renews its sign-in |
 | `rclone cat --head 65536 <remote:path>/.nbkp-dst` | Read which syncs the folder belongs to, in preflight and before an export |
 | `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails, and for an import |
 | `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `syncs init --apply` |

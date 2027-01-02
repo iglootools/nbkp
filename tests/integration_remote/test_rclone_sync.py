@@ -5,6 +5,8 @@ That host has the rclone of its distribution, which is much older than the one t
 other tests use.
 """
 
+import secrets
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -24,9 +26,9 @@ from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
 from nbkp.syncengine.rclone.check import check_service, mark_folder
 from nbkp.syncengine.rclone.engine import transfer
-from nbkp.syncengine.service import RefusalKind, ServiceState
+from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests._storage_fixtures import ssh_run
-from tests.rclone_config import PASSWORD, encrypt, write_config
+from tests.rclone_config import PASSWORD, Storage, encrypt, write_config
 
 
 def _config(
@@ -53,11 +55,40 @@ def _config(
     )
 
 
+# Prints its process id and port, once it listens.
+_SERVE = """
+mkdir -p "$1" && cd "$1" || exit 1
+rclone serve sftp "$1" --addr 127.0.0.1:0 --user me --pass "$2" --config /dev/null \\
+  --cache-dir "$1/cache" --dir-cache-time 1ms </dev/null >server.log 2>&1 &
+for _ in $(seq 100); do
+  port=$(sed -n 's/.*listening on 127.0.0.1:\\([0-9]*\\).*/\\1/p' server.log)
+  [ -z "$port" ] || { echo "$! $port"; exit; }
+  sleep 0.1
+done
+cat server.log >&2
+exit 1
+"""
+
+
 @pytest.fixture
-def remote_base(tmp_path: Path, storage_endpoint: SshEndpoint) -> str:
+def storage(tmp_path: Path, storage_endpoint: SshEndpoint) -> Iterator[Storage]:
+    """Serve a directory of the host to itself, for its rclone to reach."""
+    base, password = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}", secrets.token_hex(16)
+    started = ssh_run(storage_endpoint, ["sh", "-c", _SERVE, "sh", base, password])
+    pid, port = started.stdout.split()
+    yield Storage(base, int(port), password)
+    ssh_run(storage_endpoint, ["kill", pid])
+
+
+@pytest.fixture
+def remote_base(
+    tmp_path: Path,
+    storage_endpoint: SshEndpoint,
+    storage: Storage,
+) -> str:
     """Set up rclone's own configuration on the host, and return a directory there."""
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
-    write_config(tmp_path / "rclone.conf", f"{base}/cloud")
+    write_config(tmp_path / "rclone.conf", f"{base}/cloud", storage)
     install = (
         'mkdir -p "$2/data" "$2/cloud" "$HOME/.config/rclone";'
         ' printf %s "$1" >"$HOME/.config/rclone/rclone.conf"'
@@ -140,10 +171,11 @@ def sent_config(
     tmp_path: Path,
     storage_endpoint: SshEndpoint,
     remote_backup_volume: RemoteVolume,
+    storage: Storage,
 ) -> Config:
     """Return a config whose rclone configuration is here, and nowhere on the host."""
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
-    write_config(tmp_path / "rclone.conf", f"{base}/cloud")
+    write_config(tmp_path / "rclone.conf", f"{base}/cloud", storage)
     ssh_run(storage_endpoint, ["mkdir", "-p", f"{base}/data", f"{base}/cloud"])
     ssh_run(storage_endpoint, ["touch", f"{base}/data/a"])
     sync = RcloneSyncConfig(
@@ -204,13 +236,32 @@ def test_a_configuration_is_sent_and_leaves_nothing_behind(
     assert _copies(storage_endpoint) == ""
 
 
-def test_an_old_rclone_tells_that_a_sign_in_is_renewed(
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        (
+            '[my drive]\ntype = drive\ntoken = {"access_token":"a"}\n',
+            ServiceAnswer(
+                ServiceState.FILE_REFUSED,
+                "my drive",
+                RefusalKind.FILE_RENEWS_SIGN_IN,
+            ),
+        ),
+        (
+            '[cloud]\ntype = union\nupstreams = s3:a "/mnt/my usb"\n',
+            ServiceAnswer(ServiceState.LOCAL_FOLDER, "/mnt/my usb"),
+        ),
+    ],
+)
+def test_an_old_rclone_tells_what_a_configuration_has(
     tmp_path: Path,
     storage_endpoint: SshEndpoint,
     sent_config: Config,
+    content: str,
+    expected: ServiceAnswer,
 ) -> None:
     path = tmp_path / "rclone.conf"
-    path.write_text('[my drive]\ntype = drive\ntoken = {"access_token":"a"}\n')
+    path.write_text(content)
     encrypt(path)
     sync = sent_config.syncs[SyncSlug("s")]
     assert isinstance(sync, RcloneSyncConfig)
@@ -222,6 +273,5 @@ def test_an_old_rclone_tells_that_a_sign_in_is_renewed(
         credential_fn=lambda _: SecretStr(PASSWORD),
     )
 
-    assert answer.refusal is RefusalKind.FILE_RENEWS_SIGN_IN
-    assert answer.detail == "my drive"
+    assert answer == expected
     assert _copies(storage_endpoint) == ""

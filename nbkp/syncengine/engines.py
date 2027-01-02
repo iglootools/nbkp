@@ -26,7 +26,7 @@ from nbkp.syncengine.git.repositories import LFS_PROGRAM, MINIMUM_GIT_VERSION
 from nbkp.syncengine.rclone import check as rclone_check, engine as rclone
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.restic import engine as restic
-from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer
+from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 from nbkp.syncengine.versions import Version
 
 
@@ -160,6 +160,15 @@ def check_service(
                 run=run,
             )
         case ResticSyncConfig():
+            remote = rclone_check.check_repository_remote(
+                sync,
+                config,
+                resolved_endpoints,
+                credential_fn=credential_fn,
+                run=run,
+            )
+            if remote.state is not ServiceState.READY:
+                return remote
             return restic.check_service(
                 sync,
                 config,

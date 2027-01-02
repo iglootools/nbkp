@@ -29,6 +29,8 @@ class ServiceState(StrEnum):
     """It opened, but the config does not give the id of that repository."""
     FILE_REFUSED = auto()
     """Nobody was asked: the sync cannot use a configuration file it needs."""
+    LOCAL_FOLDER = auto()
+    """Nobody was asked: it is a folder of the host that runs the sync, the detail."""
 
 
 class RefusalKind(StrEnum):

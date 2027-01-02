@@ -23,8 +23,9 @@ from nbkp.config import (
     SyncEndpoint,
     Volume,
 )
-from nbkp.remote.dispatch import run_on_volume
+from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.syncengine import engines
 from nbkp.syncengine.process import (
     NO_FILES,
     NO_SECRETS,
@@ -35,6 +36,7 @@ from nbkp.syncengine.process import (
 )
 from nbkp.syncengine.restic.engine import back_up, check_service
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
+from tests.rclone_config import Storage
 
 _MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
 _PASSWORD = "correct horse"
@@ -150,7 +152,7 @@ def _config(
 
 def _with_cache(tmp_path: Path, cmd: list[str]) -> list[str]:
     """
-    Return *cmd* with a cache of its own, rather than that of the user.
+    Return *cmd* with a cache and remotes of its own, rather than those of the user.
 
     Backups run in their source, where a shim of mise finds no version of restic
     without the project's configuration.
@@ -158,6 +160,7 @@ def _with_cache(tmp_path: Path, cmd: list[str]) -> list[str]:
     return [
         "env",
         f"RESTIC_CACHE_DIR={tmp_path}/cache",
+        f"RCLONE_CONFIG={tmp_path}/rclone.conf",
         f"MISE_GLOBAL_CONFIG_FILE={_MISE_CONFIG}",
         *cmd,
     ]
@@ -199,15 +202,9 @@ def _run(
     )
 
 
-def _check(
-    tmp_path: Path,
-    repository: str,
-    password: str = _PASSWORD,
-    *,
-    key: str | None = None,
-    seconds: int = 15,
-    repository_id: str | None = None,
-) -> ServiceAnswer:
+def _runner(tmp_path: Path, password: str = _PASSWORD) -> VolumeCommandRunner:
+    """Return what runs a check, which must not show *password*."""
+
     def run(
         cmd: list[str],
         volume: Volume,
@@ -225,6 +222,18 @@ def _check(
             idempotent=idempotent,
         )
 
+    return run
+
+
+def _check(
+    tmp_path: Path,
+    repository: str,
+    password: str = _PASSWORD,
+    *,
+    key: str | None = None,
+    seconds: int = 15,
+    repository_id: str | None = None,
+) -> ServiceAnswer:
     secrets = {**_SECRETS, "p": password, "key": key or ""}
     config = _config(
         tmp_path,
@@ -237,7 +246,7 @@ def _check(
         config,
         {},
         credential_fn=lambda i: SecretStr(secrets[i]),
-        run=run,
+        run=_runner(tmp_path, password),
         timeout_seconds=seconds,
     )
 
@@ -506,10 +515,16 @@ def test_a_missing_repository_is_not_created(tmp_path: Path) -> None:
     assert not missing.exists()
 
 
-def test_a_repository_on_a_remote_of_rclone(tmp_path: Path, data: Path) -> None:
+def test_a_repository_on_a_remote_of_rclone(
+    tmp_path: Path,
+    data: Path,
+    storage: Storage,
+) -> None:
     """How restic reaches a storage it does not know, such as kDrive."""
     (data / "a").touch()
-    repository = f"rclone::local:{tmp_path}/through-rclone"
+    repository = (
+        f"rclone:{storage.address(str(tmp_path / 'through-rclone'), inline=True)}"
+    )
     assert _check(tmp_path, repository).refusal is RefusalKind.REPOSITORY_MISSING
     _restic(repository, "init")
 
@@ -519,6 +534,30 @@ def test_a_repository_on_a_remote_of_rclone(tmp_path: Path, data: Path) -> None:
     answer = _check(tmp_path, repository, repository_id=_id_of(repository))
     assert answer.state is ServiceState.READY
     assert len(_files(repository)) == 1
+
+
+@pytest.mark.parametrize(
+    ("folder", "state"),
+    [
+        ("/mnt/usb", ServiceState.LOCAL_FOLDER),
+        # restic is then asked, and finds nothing there.
+        (":memory:", ServiceState.REFUSED),
+    ],
+)
+def test_a_remote_of_rclone_that_is_a_local_folder_is_found(
+    tmp_path: Path,
+    folder: str,
+    state: ServiceState,
+) -> None:
+    (tmp_path / "rclone.conf").write_text(f"[drive]\ntype = alias\nremote = {folder}\n")
+    answer = engines.check_service(
+        _SYNC,
+        _config(tmp_path, "rclone:drive:docs"),
+        {},
+        credential_fn=lambda i: SecretStr(_SECRETS[i]),
+        run=_runner(tmp_path),
+    )
+    assert answer.state is state
 
 
 def _free_port() -> int:

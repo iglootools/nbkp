@@ -2,8 +2,9 @@
 
 PROGRAMS = frozenset(
     {
-        *("base64", "cat", "chmod", "cp", "dirname", "find", "grep", "head", "ln"),
+        *("awk", "base64", "cat", "chmod", "cp", "dirname", "find", "grep", "head"),
         *(
+            "ln",
             "ls",
             "mkdir",
             "mkfifo",

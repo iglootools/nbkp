@@ -258,7 +258,11 @@ def _require_remote_repository(repository: str) -> str:
     nbkp would know nothing of the volume that directory is on: whether it is mounted,
     nor what reads the repository next. A sync endpoint tells it.
     """
-    if not re.match(r"(?!local:|file:)[a-z0-9]+:", repository):
+    # rclone takes what has no remote for a path, and ":local:" is one too.
+    if not re.match(
+        r"(?!local:|file:|rclone:(:local[:,]|[^:]*$|[^:]*/))[a-z0-9]+:",
+        repository,
+    ):
         raise config_error(
             ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH,
             repository=repository,

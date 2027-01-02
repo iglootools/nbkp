@@ -86,7 +86,13 @@ def test_a_repository_has_a_password() -> None:
 
 @pytest.mark.parametrize(
     "repository",
-    ["b2:bucket:r", "rclone:kdrive:docs", "sftp:me@nas:/r", "rest:https://me@host/r"],
+    [
+        "b2:bucket:r",
+        "rclone:kdrive:docs",
+        "rclone::sftp,host=nas:r",
+        "sftp:me@nas:/r",
+        "rest:https://me@host/r",
+    ],
 )
 def test_a_repository_is_where_restic_can_put_one(repository: str) -> None:
     Config.model_validate(_raw(service={"repository": repository}))
@@ -100,7 +106,17 @@ def test_an_address_is_one_line(repository: str) -> None:
 
 @pytest.mark.parametrize(
     "repository",
-    ["/mnt/usb/r", "local:/mnt/usb/r", "file:///mnt/usb/r", "docs", "./docs", "~/docs"],
+    [
+        "/mnt/usb/r",
+        "local:/mnt/usb/r",
+        "file:///mnt/usb/r",
+        "docs",
+        "./docs",
+        "~/docs",
+        "rclone:/mnt/usb/r",
+        "rclone:docs",
+        "rclone::local:/r",
+    ],
 )
 def test_a_path_is_refused_for_a_sync_endpoint(repository: str) -> None:
     """With a path, nbkp would not know that the backup needs the drive."""

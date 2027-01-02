@@ -10,19 +10,20 @@ import pytest
 from nbkp.config import Config, CredentialProvider, RcloneService
 from nbkp.config.testkit import write_config
 from tests import rclone_config
+from tests.rclone_config import Storage
 
 _NBKP = str(Path(sys.executable).with_name("nbkp"))
 
 
 @pytest.fixture
-def config_path(tmp_path: Path) -> Path:
+def config_path(tmp_path: Path, storage: Storage) -> Path:
     """Return a config whose service needs the password of an encrypted file."""
     cloud = tmp_path / "cloud"
     cloud.mkdir()
     (cloud / "photo.jpg").touch()
     config_file = tmp_path / "my files" / "rclone.conf"
     config_file.parent.mkdir()
-    rclone_config.write_config(config_file, str(cloud))
+    rclone_config.write_config(config_file, str(cloud), storage)
     return write_config(
         tmp_path,
         Config(
