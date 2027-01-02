@@ -254,14 +254,15 @@ demand.
   cannot be read, pruning stops with an error rather than lose that protection.
 - **Each rule of `retention-rules` chooses on its own,** and a snapshot stays
   when one of them chose it. `last` takes the newest snapshots. The others take
-  the first one of each hour, day, week, month, quarter or year, for as many of
+  the last one of each hour, day, week, month, quarter or year, for as many of
   these as the rule says, or for `all` of them. `within` takes every snapshot of
   a duration.
-- **The first of a period, not the newest,** as btrbk and Snapper do. The choice
-  is then final as soon as the snapshot exists. The newest one of a month would
-  change with each run until the month is over, and the history would reach less
-  far back: `yearly: 2` would hold little more than the current year each
-  January.
+- **The last of a period, as restic and Borg do,** so that the same rules keep
+  the same days in a snapshot and in a restic repository. btrbk and Snapper keep
+  the first. The one of the current period changes with each run until the
+  period is over.
+- **The oldest snapshot too, until a rule has as many as it says,** also as they
+  do. Otherwise `monthly: 12` would hold a single snapshot for the first month.
 - **`within` counts back from the latest snapshot,** not from now. On a drive
   that was away for longer, every snapshot would otherwise be too old.
 - **Periods without a snapshot do not count.** Counted from today, the months
@@ -2529,8 +2530,8 @@ wrong password. Why nbkp runs restic itself is in
 
 - **restic has the history.** nbkp takes no snapshot of the repository and
   prunes none. `retention-rules` looks like that of a sync endpoint, but restic
-  applies it, and keeps the last snapshot of a period where nbkp keeps the
-  first. Its rules are a model of their own for that reason.
+  applies it, in the time zone of the host and not in UTC. It has no quarters,
+  so its rules are a model of their own.
 - **The sync finds its snapshots by a tag and a host,** `nbkp:<slug>` and the
   slug of the volume. It forgets no others, so a repository can be shared. The
   name of the machine is not used, as that of a laptop changes with the network.

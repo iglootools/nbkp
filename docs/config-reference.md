@@ -609,12 +609,12 @@ syncs:
 |---|---|---|---|
 | `within` | string | `null` | Keep every snapshot of this long before the latest one, in hours, days or weeks: `36h`, `2d`, `1w` |
 | `last` | integer (>= 1) | `null` | Keep this many of the newest snapshots |
-| `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many hours |
-| `daily` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many days |
-| `weekly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many weeks, which start on Monday |
-| `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many months |
-| `quarterly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many quarters, which start in January, April, July and October |
-| `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the first snapshot of this many years |
+| `hourly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many hours |
+| `daily` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many days |
+| `weekly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many weeks, which start on Monday |
+| `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many months |
+| `quarterly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many quarters, which start in January, April, July and October |
+| `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many years |
 
 The `retention-rules` of `in-place-snapshots` is the same. It needs at least one rule:
 
@@ -633,6 +633,10 @@ sync-endpoints:
         yearly: all
 ```
 
+- **Each rule keeps the last snapshot of its periods,** as restic and Borg do. That of
+  today or of this month is replaced at each run, until the day or the month is over.
+- **Until a rule has as many as it says, it also keeps the oldest one.** So `yearly: 5`
+  reaches back to the first snapshot for the first years.
 - **A snapshot is kept when any rule keeps it,** and deleted otherwise
   [after each run](internals.md#snapshot-lifecycle). The latest one is always kept.
 - **`all` has no end:** `yearly: all` keeps one snapshot of each year forever.
@@ -1447,8 +1451,8 @@ syncs:
 
 These are the `--keep-*` options of
 [`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). A snapshot
-is kept when one rule keeps it. Unlike the `retention-rules` of a sync endpoint, each
-keeps the **last** snapshot of a period, and there is no `quarterly`.
+is kept when one rule keeps it, as with the `retention-rules` of a sync endpoint, but
+there is no `quarterly`, and a period is that of the time zone of the host.
 
 ---
 

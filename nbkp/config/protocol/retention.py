@@ -41,7 +41,8 @@ class RetentionConfig(ConfigModel):
     """
     Which snapshots to keep: those that at least one rule keeps.
 
-    The latest one is kept whatever the rules say.
+    A rule keeps the last snapshot of each period, and the oldest one of all until it
+    has as many as it says. The latest one is kept whatever the rules say.
     """
 
     within: str | None = Field(
@@ -57,19 +58,19 @@ class RetentionConfig(ConfigModel):
         ge=1,
         description="Keep this many of the newest snapshots",
     )
-    hourly: PeriodCount | None = _periods("Keep the first snapshot of this many hours")
-    daily: PeriodCount | None = _periods("Keep the first snapshot of this many days")
+    hourly: PeriodCount | None = _periods("Keep the last snapshot of this many hours")
+    daily: PeriodCount | None = _periods("Keep the last snapshot of this many days")
     weekly: PeriodCount | None = _periods(
-        "Keep the first snapshot of this many weeks, which start on Monday",
+        "Keep the last snapshot of this many weeks, which start on Monday",
     )
     monthly: PeriodCount | None = _periods(
-        "Keep the first snapshot of this many months",
+        "Keep the last snapshot of this many months",
     )
     quarterly: PeriodCount | None = _periods(
-        "Keep the first snapshot of this many quarters, which start in January, April,"
+        "Keep the last snapshot of this many quarters, which start in January, April,"
         " July and October",
     )
-    yearly: PeriodCount | None = _periods("Keep the first snapshot of this many years")
+    yearly: PeriodCount | None = _periods("Keep the last snapshot of this many years")
 
     @property
     def within_duration(self) -> timedelta | None:

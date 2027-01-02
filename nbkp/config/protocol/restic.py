@@ -49,8 +49,8 @@ class ResticRetentionConfig(ConfigModel):
     """
     Which snapshots restic keeps: those that at least one rule keeps.
 
-    Apart from ``RetentionConfig``, as restic applies them: it keeps the last snapshot
-    of a period and not the first, and knows neither quarters nor a time in weeks.
+    Apart from ``RetentionConfig``, as restic applies them, and knows neither quarters
+    nor a time in weeks.
     """
 
     within: str | None = Field(

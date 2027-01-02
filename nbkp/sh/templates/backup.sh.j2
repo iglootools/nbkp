@@ -223,7 +223,7 @@ nbkp_snapshot_after() {
 # which failed syncs left. nbkp run makes the same choice, in select_kept.
 nbkp_prunable_snapshots() {
     awk -v latest="$1" -v rules="$2" '
-        # The period of snapshot i: a rule keeps the first snapshot of each.
+        # The period of snapshot i: a rule keeps the last snapshot of each.
         function period(rule, i,    time, year, month, day) {
             time = times[i]
             year = substr(time, 1, 4) + 0
@@ -277,10 +277,12 @@ nbkp_prunable_snapshots() {
                 }
                 left = rule[2] == "all" ? count : rule[2] + 0
                 for (i = count; i >= 1 && left > 0; i--)
-                    if (i == 1 || period(rule[1], i) != period(rule[1], i - 1)) {
+                    if (i == count || period(rule[1], i) != period(rule[1], i + 1)) {
                         kept[i] = 1
                         left--
                     }
+                # Until a rule has as many as it says, it also keeps the oldest one.
+                if (left > 0 || rule[2] == "all") kept[1] = 1
             }
             for (i = 1; i <= count; i++)
                 if (!(i in kept) && times[i] != latest) print names[i]
