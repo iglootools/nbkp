@@ -138,8 +138,14 @@ _SYNC: dict[SyncErrorKind, str] = {
     SyncErrorKind.ENGINE_TOOL_UNAVAILABLE: "a program it runs is missing or too old",
     SyncErrorKind.CREDENTIAL_UNAVAILABLE: "a credential could not be retrieved",
     SyncErrorKind.SERVICE_REFUSED: "the service it talks to refuses access",
-    SyncErrorKind.SERVICE_FOLDER_NOT_MARKED: (
-        "its folder on the service is not marked for it, or is shared unsafely"
+    SyncErrorKind.SERVICE_ID_CONFLICT: (
+        f"the id of its cloud folder is missing, or not the one of {LOCK_FILE}"
+    ),
+    SyncErrorKind.SERVICE_SOURCE_CONFLICT: (
+        f"{LOCK_FILE} has its cloud folder as the copy of another source"
+    ),
+    SyncErrorKind.SERVICE_SHARED_UNSAFELY: (
+        "another sync writes to its cloud folder, and would delete its files"
     ),
     SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED: (
         "the config does not give the id of the repository at its address"

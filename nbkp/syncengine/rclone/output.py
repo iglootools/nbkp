@@ -22,11 +22,6 @@ def sharing_reason(sharing: Sharing, other: SyncSlug) -> str:
                 f"this sync and {other} would delete or overwrite each other's files:"
                 f" the filters of both let {sharing.detail!r} through, for example"
             )
-        case SharingKind.NOT_IN_CONFIG:
-            return (
-                f"{other} is no sync of this config that writes to a cloud folder, so"
-                " nbkp cannot compare the filters"
-            )
         case SharingKind.UNREADABLE:
             return (
                 f"nbkp cannot compare this sync with {other}, as it does not know all"

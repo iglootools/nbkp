@@ -1633,9 +1633,9 @@ Checks include:
     searchable.
   - When an endpoint's sentinel cannot be read, nothing else in its directory is
     probed.
-  - The one on [cloud storage](#rclone-syncs) is read, as it names its sync. A
-    missing or wrong one is an error (`SERVICE_FOLDER_NOT_MARKED`) that concerns
-    its sync only.
+  - The one on [cloud storage](#rclone-syncs) is read with the check of its
+    service. A missing or wrong one is an error (`SERVICE_ID_CONFLICT`) that
+    concerns its syncs only.
 - **Disk images** — a missing image makes the volume inactive, as a missing
   drive does. One behind a directory the user cannot search is an error
   (`IMAGE_UNREADABLE`), told apart by the same probe as for a sentinel.
@@ -1988,10 +1988,9 @@ own timeouts. So the runner asks the service again just before the sync
   the connection dropped still fails.
 - **A refusal** skips it too, and fails the run at the end. The result carries
   what the service said (`service_refusal`), as preflight did not show it.
-- **A folder whose sentinel is gone, or that the sync can no longer have,** does
-  the same. In a dry run, which writes nothing, it is only a warning
-  (`FOLDER_NOT_MARKED`), so that a person can preview a sync before giving it
-  the folder.
+- **A folder whose sentinel is gone, or has another id than in preflight,** does
+  the same. In a dry run, which writes nothing, preflight only warned, and the
+  sync goes on, so that a person can preview it before giving the folder an id.
 
 The answer about MEGA is not kept here, unlike in preflight: it would hide the
 change that this looks for.
@@ -2038,19 +2037,22 @@ says what to run.
 
 #### Not in Place Yet
 
-Volumes and sync endpoints work as described here. These parts are decided and
-not written:
+Volumes, sync endpoints and cloud folders work as described here. These parts
+are decided and not written:
 
-- **Nothing on services is in the lock.** The sentinel of a cloud folder still
-  [names its syncs](domain.md#the-folder-of-a-sync-on-a-service), and
-  `repository-id` is still in the config.
+- **Of what is on services, the lock has only the cloud folders.**
+  `repository-id` is still in the config, and a source that only has an address,
+  such as a database, has no id.
+- **An import from a folder that nbkp cannot write to** has no other way yet,
+  and so does not run.
 - **Neither command shows the model, the size and the labels of a drive.** See
   `disks status` for those.
 
 #### The Ids
 
 A place has its id in its sentinel (`sentinel.py`): `.nbkp-vol` at the root of a
-volume, `.nbkp-src` and `.nbkp-dst` in the folder of a sync endpoint.
+volume, `.nbkp-src` and `.nbkp-dst` in the folder of a sync endpoint, or in a
+cloud folder.
 
 ```yaml
 version: 3
@@ -2086,6 +2088,12 @@ sync-endpoints:
     id: 9d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6
     sources:
       - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b # the id of photos
+services:
+  my-cloud:
+    backup/photos:
+      id: 2c4e6a80-1b3d-4f5a-9c7e-8d0f2a4b6c8e
+      sources:
+        - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b
 ```
 
 - **The name of the config is the key,** so nbkp knows which id a name should
@@ -2271,8 +2279,24 @@ file belongs to another config.
 #### On Services
 
 - **A cloud folder** has a `.nbkp-dst`, or a `.nbkp-src` for an import, as a
-  folder on a drive does. The lock has it under its service and its path. nbkp
-  proves each time, from the filters, that the syncs that share one can.
+  folder on a drive does (`identity/cloud.py`). The config has no name for it,
+  so the lock has it under its service and its path (`CloudFolder`). Another
+  spelling of a path is the same folder, and the whole remote has an empty path.
+  - **The engine only says what is in the sentinel,** in its answer about the
+    service, and `identity` compares it with the lock. So a run asks the service
+    once for both.
+  - **Another `path` is another folder,** and not a conflict. The former one is
+    a leftover, which only `--prune` removes, so an edit is noticed all the
+    same.
+  - **Two remotes can lead to one folder,** which its id shows. It is no mistake
+    when its syncs [can share it](#sharing-a-folder-on-a-service), so nbkp
+    decides once it knows all the folders. If they cannot, it stops both, as
+    nothing says whose files these are.
+  - **The folder of an import is a source,** and its id is in the `sources` of
+    the endpoint that it is copied to. `init` gives it an id only when it has
+    files, or when another sync fills it.
+  - **The sentinels of nbkp before the lock** named the syncs, and had no id.
+    They count as having none.
 - **A restic or Borg repository** has an id already, which the lock takes. One
   on a volume is in a sync endpoint, which has its own id too, and the sources.
 - **Where nothing can be written,** such as a database, a git server or a
@@ -2690,18 +2714,18 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
 
 - **An empty source empties the other side**, as `rclone sync` does. What tells
   that a source is the right one is its sentinel, and not its files. An import
-  has none yet, and some storage, such as S3, shows a folder that does not exist
-  as an empty one: there, a wrong `path` deletes what was imported.
+  needs one too: some storage, such as S3, shows a folder that does not exist as
+  an empty one, and a wrong `path` would delete what was imported.
 
 - **A missing `source-subdir` fails the export**, as the script cannot enter it.
 
 - **No hard-link destination**, since rclone may change files in place
   ([why](#why-some-engines-cannot-write-into-hard-link-snapshots)).
 
-- **The folder of an export names its syncs,** in a `.nbkp-dst`
-  ([why](domain.md#the-folder-of-a-sync-on-a-service)). `check.sh` reads it
-  (`rclone cat`), in preflight and again before the sync, and `sentinel.py` says
-  what is in it.
+- **The folder has an id,** in a `.nbkp-dst` for an export and a `.nbkp-src` for
+  an import ([why](domain.md#the-folder-of-a-sync-on-a-service)). `check.sh`
+  reads it (`rclone cat`), in preflight and again before the sync, and
+  [the lock](#on-services) says whether it is the right one.
   - **When it can be read, nothing else is asked**, which also tells that the
     service answers and that the remote is the right one.
   - **When it cannot, nbkp lists the folder**, as below, to find out why. Some
@@ -2715,10 +2739,8 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
     everything once more, beside the first copy. The missing sentinel stops it,
     and `init` does not mark such a folder with `--all`: rclone mentions those
     names among its messages.
-  - **It is version 2,** the first that lists several syncs. nbkp refuses any
-    other, and ignores what it does not know in this one.
-  - **When it names others too,** nbkp checks that they can
-    [share the folder](#sharing-a-folder-on-a-service), each time it reads it:
+  - **When another export has the same folder,** nbkp checks that they can
+    [share it](#sharing-a-folder-on-a-service), each time it reads the sentinel:
     the filters may have changed since.
 
 - **No answer or a refusal.** `check.sh` lists the folder, with short timeouts
@@ -2810,15 +2832,13 @@ file, and `sharing.py` says what follows from it.
 
 nbkp compares the filters when it checks the folder, and not when it loads the
 config. Two remotes can lead to one folder, such as one that is encrypted and
-one that is not, or one that adds checksums. Only the sentinel shows it. Hence
-also the single error for two exports on one remote: folders inside one another,
+one that is not, or one that adds checksums. Only the id shows it. Hence also
+the single error for two exports on one remote: folders inside one another,
 where no sentinel would show the conflict.
 
-`init --sync` adds the sync to those that the folder has when it can share it
-with them, and takes the folder from those that the config no longer has. This
-is how a renamed sync gets its folder back. It never takes a folder from another
-sync of the config: whoever names a new sync may have a wrong `path`, and both
-would then delete the files of the other.
+No option accepts two syncs that cannot share a folder. Only the config can
+change that, or `unsafe-share-folder-with`, which names an export of the same
+config.
 
 ### restic Syncs
 
@@ -3324,9 +3344,9 @@ host that holds the mirrors:
 |---|---|
 | `rclone config file` | Find rclone's configuration file, whose first lines tell whether it is encrypted |
 | `rclone config dump` | Tell whether the remote leads to a folder of the host and, for a configuration that is sent, whether a remote renews its sign-in |
-| `rclone cat --head 65536 <remote:path>/.nbkp-dst` | Read which syncs the folder belongs to, in preflight and before an export |
-| `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails, and for an import |
-| `rclone rcat <remote:path>/.nbkp-dst` | Give the folder to a sync, in `init` |
+| `rclone cat --head 65536 <remote:path>/.nbkp-dst` | Read the id of the folder, in preflight and before the sync. `.nbkp-src` for an import |
+| `rclone lsf --max-depth 1 <remote:path>` | Ask the service for the folder, when that fails |
+| `rclone rcat <remote:path>/.nbkp-dst` | Give the folder its id, in `init`. `.nbkp-src` for an import |
 | `rclone lsf --config /dev/null --http-url https://g.api.mega.co.nz/cs :http:` | Ask whether MEGA can be reached, when the answer above does not tell |
 | `rclone sync --links --filter='- .nbkp-*' ... <from> <to>` | Make one side match the other; with `--dry-run`, only say how |
 

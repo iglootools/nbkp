@@ -1,5 +1,6 @@
 """The commands that `preflight troubleshoot` starts with."""
 
+from dataclasses import replace
 from io import StringIO
 
 import pytest
@@ -13,10 +14,17 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    ServiceSlug,
     SnapshotsConfig,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
+from nbkp.identity.cloud import FolderLook
+from nbkp.identity.findings import IdentityFindings
+from nbkp.identity.lock_update import LockUpdate
+from nbkp.identity.places import FoundPlace, PlaceStatus
+from nbkp.lockfile import CloudFolder, Lock
 from nbkp.policy import Severity
 from nbkp.preflight import Layer, TroubleshootIssue
 from nbkp.preflight.output import TroubleshootContext, format_human_troubleshoot
@@ -29,7 +37,6 @@ from nbkp.preflight.status.ssh import (
 )
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.syncengine.service import RefusalKind
 
 _SYNC = CommandSyncConfig(slug="dump", destination="to", command=["pg_dump"])
 _CONFIG = Config(
@@ -121,30 +128,37 @@ _UPLOAD = RcloneSyncConfig(slug="upload", destination="cloud", source="to", path
 
 
 @pytest.mark.parametrize(
-    ("kind", "commands"),
+    ("status", "commands"),
     [
-        (
-            RefusalKind.SENTINEL_MISSING,
-            ["nbkp init --sync upload --dry-run -l home"],
-        ),
-        (RefusalKind.SENTINEL_OF_ANOTHER_SYNC, []),
-        (RefusalKind.SENTINEL_SHARED_UNSAFELY, []),
-        (RefusalKind.SENTINEL_UNREADABLE, []),
+        (PlaceStatus.WITHOUT_ID, ["nbkp init --sync upload --dry-run -l home"]),
+        (PlaceStatus.LOST_ID, []),
+        (PlaceStatus.ANOTHER, []),
+        (PlaceStatus.NOT_UNDERSTOOD, []),
     ],
 )
-def test_only_a_cloud_folder_without_a_sentinel_has_a_command(
-    kind: RefusalKind,
+def test_only_a_cloud_folder_that_never_had_an_id_has_a_command(
+    status: PlaceStatus,
     commands: list[str],
 ) -> None:
     issue = TroubleshootIssue(
         Layer.SYNC,
         "upload",
-        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
+        SyncErrorKind.SERVICE_ID_CONFLICT,
         Severity.ERROR,
         sync=_UPLOAD,
-        refusal_kind=kind,
     )
-    assert [s.command for s in shortcuts_for([issue], _context())] == commands
+    look = FolderLook(
+        SyncSlug("upload"),
+        CloudFolder(ServiceSlug("cloud"), ""),
+        "cloud:",
+        ".nbkp-dst",
+        FoundPlace(status),
+    )
+    context = replace(
+        _context(),
+        identity=IdentityFindings((), LockUpdate(Lock(), folders=(look,))),
+    )
+    assert [s.command for s in shortcuts_for([issue], context)] == commands
 
 
 def test_a_mac_has_no_setup_script() -> None:

@@ -1,5 +1,7 @@
 """The ``nbkp lock`` command."""
 
+from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Annotated
 
@@ -28,8 +30,11 @@ from nbkp.cliwiring.options import (
     VOLUME_OPTION,
 )
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
+from nbkp.cliwiring.preflight import asked_off_screen
+from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config, SyncsFile
+from nbkp.credentials import CredentialFn
 from nbkp.disks import format_volume_name
 from nbkp.identity.lock_handler import (
     LockRequest,
@@ -145,12 +150,32 @@ def lock_cmd(
         mounted = {**cfg.volumes, **session.config.volumes}
         cfg = cfg.model_copy(update={"volumes": mounted})
         try:
-            result = update_lock(request, cfg, resolved, run=runtime.run)
+            result = _update_with_progress(
+                partial(update_lock, request, cfg, resolved, run=runtime.run),
+                cfg,
+                request,
+                session.credential_fn,
+            )
         except LockFileError as e:
             exit_on_error(e, output)
         _show(result, request, cfg, output)
         if not result.is_done:
             raise typer.Exit(1)
+
+
+def _update_with_progress(
+    update: Callable[..., LockResult],
+    cfg: Config,
+    request: LockRequest,
+    credential_fn: CredentialFn,
+) -> LockResult:
+    """Look at the cloud folders with a bar, as each takes a few seconds."""
+    cloud_syncs = request.scope.cloud_syncs
+    with StepProgressBar(len(cloud_syncs)) as bar:
+        return update(
+            credential_fn=asked_off_screen(credential_fn, cfg.credential_provider, bar),
+            on_folder=lambda slug: bar.on_start(f"Looking at the folder of {slug}..."),
+        )
 
 
 def _show(

@@ -3,22 +3,27 @@
 import posixpath
 import re
 import subprocess
-from collections.abc import Iterable
-from dataclasses import KW_ONLY, dataclass, field
+from dataclasses import KW_ONLY, dataclass, field, replace
+from uuid import UUID
 
 from nbkp.config import (
     Config,
     RcloneSyncConfig,
     RepositoryService,
     RepositorySyncConfig,
-    SyncSlug,
     Volume,
 )
 from nbkp.credentials import CredentialFn
-from nbkp.fsprotocol import DESTINATION_SENTINEL
+from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.remote.errors import ssh_connection_errors
+from nbkp.sentinel import (
+    Sentinel,
+    UnknownSentinelError,
+    parse_sentinel,
+    render_sentinel,
+)
 from nbkp.syncengine.configfile import ConfigFileError
 from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.process import (
@@ -37,8 +42,6 @@ from nbkp.syncengine.rclone.engine import (
     service_of,
 )
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
-from nbkp.syncengine.rclone.sentinel import parse_sentinel, render_sentinel
-from nbkp.syncengine.rclone.sharing import unsafe_owner
 from nbkp.syncengine.repository import through_rclone
 from nbkp.syncengine.script import script_command
 from nbkp.syncengine.service import (
@@ -91,9 +94,9 @@ class FolderCheck:
 
     answer: ServiceAnswer
     names: tuple[str, ...] = ()
-    """The names in an export's folder that no sentinel gives to a sync."""
-    owners: tuple[SyncSlug, ...] = ()
-    """The syncs that the sentinel of an export's folder names."""
+    """The names in a folder whose sentinel has no id, or is missing."""
+    other_sentinel: str | None = None
+    """What the sentinel for the other direction says, in a folder that has only it."""
     hides_names: bool = False
     """Whether rclone left out names that it cannot decrypt."""
 
@@ -110,8 +113,8 @@ def check_service(
     """
     Return whether rclone can use the path of *sync*, on the host that will run it.
 
-    It has to be able to list it and, for an export, the sentinel there has to name
-    *sync*, and no other sync that it cannot share the folder with.
+    It has to be able to list it. What the sentinel there says is in the answer: which
+    folder it has to be is for the caller to know.
 
     When its configuration has a password and there is no *credential_fn* to get it,
     nothing can be asked, and the service passes for ready. *mega* remembers whether
@@ -157,11 +160,7 @@ def check_folder(
         mega=mega or MegaReachability(),
     )
     try:
-        return (
-            _check_export(asker)
-            if is_export(sync, config)
-            else FolderCheck(_listing_answer(asker, asker.list_folder(sync.path)))
-        )
+        return _check(asker)
     except ssh_connection_errors():
         return FolderCheck(ServiceAnswer(ServiceState.NO_ANSWER))
 
@@ -171,17 +170,16 @@ def mark_folder(
     config: Config,
     resolved_endpoints: ResolvedEndpoints,
     *,
-    shared_with: Iterable[SyncSlug] = (),
+    folder_id: UUID,
     credential_fn: CredentialFn,
     run: VolumeCommandRunner = run_on_volume,
     mega: MegaReachability | None = None,
 ) -> ServiceAnswer:
     """
-    Give the folder of *sync*, an export, to it, and return what a check says then.
+    Write *folder_id* to the folder of *sync*, and return what a check says then.
 
-    The folder is created if missing, and a sentinel that is there is replaced by one
-    that names *sync* and those it is *shared_with*: whether *sync* may have the folder
-    is for the caller to know.
+    The folder is created if missing, and a sentinel that is there is replaced: whether
+    it is the right folder is for the caller to know.
     """
     try:
         asker = _Asker(
@@ -195,8 +193,8 @@ def mark_folder(
         )
         created = asker.ask(
             "create",
-            _sentinel_path(sync),
-            *render_sentinel({sync.slug, *shared_with}),
+            _path_in_folder(sync, sentinel_name(sync, config)),
+            *render_sentinel(Sentinel(id=folder_id)).splitlines(),
         )
         if created.returncode != 0:
             return _failure(asker, created)
@@ -227,8 +225,13 @@ def _secrets(
     )
 
 
-def _sentinel_path(sync: RcloneSyncConfig) -> str:
-    return posixpath.join(sync.path, DESTINATION_SENTINEL)
+def sentinel_name(sync: RcloneSyncConfig, config: Config) -> str:
+    """Return the name of the sentinel that *sync* needs in its folder."""
+    return DESTINATION_SENTINEL if is_export(sync, config) else SOURCE_SENTINEL
+
+
+def _path_in_folder(sync: RcloneSyncConfig, name: str) -> str:
+    return posixpath.join(sync.path, name)
 
 
 @dataclass(frozen=True)
@@ -337,55 +340,50 @@ class _Asker:
 _CUT_OFF = ServiceAnswer(ServiceState.NO_ANSWER, refusal=RefusalKind.GATEWAY_CUT_OFF)
 
 
-def _check_export(asker: _Asker) -> FolderCheck:
+def _check(asker: _Asker) -> FolderCheck:
     sync = asker.sync
-    read = asker.ask("read", _sentinel_path(sync), _SHOW_HEADERS)
+    name = sentinel_name(sync, asker.config)
+    read = asker.ask("read", _path_in_folder(sync, name), _SHOW_HEADERS)
     # Some services, such as S3, give nothing for a file that is missing, and no error.
-    if read.returncode == 0 and read.output:
-        return (
-            FolderCheck(_CUT_OFF)
-            if asker.is_cut_off(read)
-            else _check_owners(sync, asker.config, parse_sentinel(read.output))
+    said = read.output if read.returncode == 0 else ""
+    if _has_id(said):
+        return FolderCheck(
+            _CUT_OFF if asker.is_cut_off(read) else ServiceAnswer(sentinel=said),
         )
     if NO_ANSWER.search(read.messages) and not read.is_from_megacmd:
         return FolderCheck(ServiceAnswer(ServiceState.NO_ANSWER))
-    # A missing sentinel does not tell whether the remote is right, nor what is there.
+    # Without an id, nothing tells whether the remote is right, nor what is there.
     listed = asker.list_folder(sync.path)
     answer = _listing_answer(asker, listed)
     names = tuple(listed.output.splitlines()) if listed.returncode == 0 else ()
     if answer.state is not ServiceState.READY:
         return FolderCheck(answer)
-    elif DESTINATION_SENTINEL not in names:
+    elif name in names and read.returncode != 0:
+        return FolderCheck(_failure(asker, read), names)
+    else:
         return FolderCheck(
-            _not_marked(RefusalKind.SENTINEL_MISSING),
+            replace(answer, sentinel=said),
             names,
+            _other_sentinel(asker, names),
             hides_names=listed.hides_names,
         )
-    elif read.returncode == 0:
-        return FolderCheck(_not_marked(RefusalKind.SENTINEL_UNREADABLE), names)
-    else:
-        return FolderCheck(_failure(asker, read), names)
 
 
-def _check_owners(
-    sync: RcloneSyncConfig,
-    config: Config,
-    owners: tuple[SyncSlug, ...] | None,
-) -> FolderCheck:
-    """Return what the *owners* that the sentinel names mean for *sync*."""
-    if owners is None:
-        answer = _not_marked(RefusalKind.SENTINEL_UNREADABLE)
-    elif sync.slug not in owners:
-        answer = _not_marked(RefusalKind.SENTINEL_OF_ANOTHER_SYNC, ", ".join(owners))
-    elif (other := unsafe_owner(sync, owners, config)) is not None:
-        answer = _not_marked(RefusalKind.SENTINEL_SHARED_UNSAFELY, other)
-    else:
-        answer = SERVICE_READY
-    return FolderCheck(answer, owners=owners or ())
+def _has_id(text: str) -> bool:
+    try:
+        return parse_sentinel(text) is not None
+    except UnknownSentinelError:
+        return False
 
 
-def _not_marked(kind: RefusalKind, detail: str = "") -> ServiceAnswer:
-    return ServiceAnswer(ServiceState.FOLDER_NOT_MARKED, detail, kind)
+def _other_sentinel(asker: _Asker, names: tuple[str, ...]) -> str | None:
+    """Return what the sentinel for the other direction says, if it is in *names*."""
+    own = sentinel_name(asker.sync, asker.config)
+    other = SOURCE_SENTINEL if own == DESTINATION_SENTINEL else DESTINATION_SENTINEL
+    if other not in names:
+        return None
+    read = asker.ask("read", _path_in_folder(asker.sync, other), _SHOW_HEADERS)
+    return read.output if read.returncode == 0 else None
 
 
 def check_repository_remote(

@@ -3,6 +3,7 @@
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
@@ -28,10 +29,11 @@ from nbkp.syncengine.process import (
     StopMethod,
 )
 from tests.fakes import FakeCommandRunner, completed
-from tests.rclone_config import sentinel_of
+from tests.rclone_config import FOLDER_ID, sentinel_of
 from tests.sync.runner_helpers import active_src_ep_status, run_syncs
 
-_READY = completed(stdout=sentinel_of("a"))
+_OTHER_ID = UUID(int=7, version=4)
+_READY = completed(stdout=sentinel_of())
 _OFFLINE = completed(1, stderr="dial tcp: lookup cloud.example.com: no such host")
 _EXPIRED = completed(1, stderr="2026/12/24 13:05:40 NOTICE: token expired")
 
@@ -92,6 +94,7 @@ def _run(
             source_endpoint_status=active_src_ep_status(config, sync),
             destination_endpoint_status=None,
             errors=[],
+            folder_id=FOLDER_ID,
         )
         for slug, sync in config.syncs.items()
     }
@@ -136,33 +139,28 @@ def test_a_service_that_starts_to_refuse_is_an_error_that_says_why(
     assert transfers == 1
 
 
-@pytest.mark.parametrize(
-    ("said", "detail"),
-    [(completed(), ""), (completed(stdout=sentinel_of("b")), "b")],
-)
-def test_a_folder_that_is_not_marked_for_a_sync_is_not_written_to(
+@pytest.mark.parametrize("says", ["", sentinel_of(_OTHER_ID), "?"])
+def test_another_folder_than_the_one_of_preflight_is_not_written_to(
     tmp_path: Path,
-    said: subprocess.CompletedProcess[str],
-    detail: str,
+    says: str,
 ) -> None:
-    service = FakeCommandRunner().on("sh", returns=said)
+    service = FakeCommandRunner().on("sh", returns=completed(stdout=says))
 
-    [first, _], _ = _run(_config(tmp_path), service)
+    [first, _], transfers = _run(_config(tmp_path), service)
 
     assert first.failure is SyncFailureKind.PREFLIGHT
-    assert first.preflight_errors == (SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,)
-    assert first.service_refusal == detail
+    assert first.preflight_errors == (SyncErrorKind.SERVICE_ID_CONFLICT,)
+    assert transfers == 0
 
 
-def test_a_dry_run_warns_about_a_folder_that_is_not_marked(tmp_path: Path) -> None:
-    service = FakeCommandRunner().on("sh", returns=completed(stdout=sentinel_of("a")))
+def test_a_dry_run_goes_on_with_another_folder(tmp_path: Path) -> None:
+    other = completed(stdout=sentinel_of(_OTHER_ID))
+    service = FakeCommandRunner().on("sh", returns=other)
 
-    [marked, other], transfers = _run(_config(tmp_path), service, dry_run=True)
+    results, transfers = _run(_config(tmp_path), service, dry_run=True)
 
     assert transfers == 2
-    assert marked.warnings == ()
-    assert other.success
-    assert [w.kind for w in other.warnings] == [SyncWarningKind.FOLDER_NOT_MARKED]
+    assert all(result.success for result in results)
 
 
 def _sharing(config: Config, *declared: str) -> Config:
@@ -173,22 +171,8 @@ def _sharing(config: Config, *declared: str) -> Config:
     return config.model_copy(update={"syncs": {**config.syncs, "a": declaring}})
 
 
-_SHARED = completed(stdout=sentinel_of("a", "b"))
-
-
-def test_two_syncs_that_write_the_same_files_do_not_share_a_folder(
-    tmp_path: Path,
-) -> None:
-    service = FakeCommandRunner().on("sh", returns=_SHARED)
-
-    results, transfers = _run(_config(tmp_path), service)
-
-    assert transfers == 0
-    assert [r.service_refusal for r in results] == ["b", "a"]
-
-
 def test_a_folder_shared_unsafely_is_a_warning_of_each_run(tmp_path: Path) -> None:
-    service = FakeCommandRunner().on("sh", returns=_SHARED)
+    service = FakeCommandRunner().on("sh", returns=_READY)
 
     results, transfers = _run(_sharing(_config(tmp_path), "b"), service)
 
@@ -198,19 +182,6 @@ def test_a_folder_shared_unsafely_is_a_warning_of_each_run(tmp_path: Path) -> No
         (SyncWarningKind.FOLDER_OVERLAP, "b"),
         (SyncWarningKind.FOLDER_OVERLAP, "a"),
     ]
-
-
-def test_what_is_declared_and_not_known_to_be_wrong_has_no_warning(
-    tmp_path: Path,
-) -> None:
-    """The other sync is that of another machine."""
-    shared = completed(stdout=sentinel_of("a", "elsewhere"))
-    service = FakeCommandRunner().on("sh", returns=shared)
-
-    [first, _], _ = _run(_sharing(_config(tmp_path), "elsewhere"), service)
-
-    assert first.success
-    assert first.warnings == ()
 
 
 def test_a_missing_credential_is_left_to_the_sync_to_report(tmp_path: Path) -> None:

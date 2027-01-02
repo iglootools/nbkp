@@ -3,7 +3,7 @@
 from rich.console import RenderableType
 from rich.text import Text
 
-from nbkp.config import SyncEndpointSlug, VolumeSlug
+from nbkp.config import BaseSyncConfig, Config, SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.fsprotocol import VOLUME_SENTINEL
 from nbkp.identity.findings import (
     IdentityFindings,
@@ -12,6 +12,10 @@ from nbkp.identity.findings import (
     volume_problem,
 )
 from nbkp.identity.look import VolumeLook, VolumeLookKind
+from nbkp.identity.output.cloud import (
+    folder_conflict,
+    folder_conflicts,
+)
 from nbkp.identity.output.lock import place_conflict, source_conflict
 from nbkp.identity.output.places import line, look_refusal, titled
 from nbkp.lockfile import LOCK_FILE
@@ -66,6 +70,32 @@ def source_conflict_message(
     )
 
 
+def source_conflict_message_of(
+    findings: IdentityFindings | None,
+    sync: BaseSyncConfig,
+    config: Config,
+) -> str:
+    """Return why *sync* may not copy to its cloud folder, and what to do."""
+    conflict = (
+        findings.source_conflict_of(sync, config) if findings is not None else None
+    )
+    return (
+        source_conflict(conflict)
+        if conflict is not None
+        else "its cloud folder is the copy of something else: see nbkp lock --dry-run"
+    )
+
+
+def folder_conflict_message(findings: IdentityFindings | None, slug: SyncSlug) -> str:
+    """Return why the sync *slug* may not use its cloud folder, and what to do."""
+    look = findings.folder_conflict(slug) if findings is not None else None
+    return (
+        folder_conflict(look)
+        if look is not None
+        else "its cloud folder could not be told from another: see nbkp lock --dry-run"
+    )
+
+
 def format_identity(
     findings: IdentityFindings | None,
     *,
@@ -112,7 +142,7 @@ def _new_places(findings: IdentityFindings) -> Text:
     return titled(
         title,
         [
-            line(severity, f"{kind}: {', '.join(names)}")
+            line(severity, f"{kind}: {', '.join(map(str, names))}")
             for kind, names in kinds.items()
             if names
         ],
@@ -135,6 +165,7 @@ def _conflicts(findings: IdentityFindings, severity: Severity) -> list[Text]:
             line(severity, f"{conflict.volume_slug}: {place_conflict(conflict)}")
             for conflict in findings.endpoint_conflicts.values()
         ),
+        *(line(severity, text) for text in folder_conflicts(findings.update.folders)),
         *(line(severity, source_conflict(c)) for c in findings.update.sources),
     ]
 
@@ -144,7 +175,7 @@ def identity_json(findings: IdentityFindings) -> dict[str, object]:
     return {
         "recording": findings.recording.kind,
         "new": [
-            {"kind": c.kind, "name": c.name, "sources": list(c.sources)}
+            {"kind": c.kind, "name": str(c.name), "sources": list(c.sources)}
             for c in findings.update.changes
         ],
         "conflicts": [
@@ -169,7 +200,17 @@ def identity_json(findings: IdentityFindings) -> dict[str, object]:
             ),
             *(
                 {
-                    "sync_endpoint": c.destination,
+                    "sync": look.sync_slug,
+                    "cloud_folder": str(look.folder),
+                    "status": look.found.status,
+                    "cannot_share_with": [other for other, _ in look.unshareable],
+                    "message": "; ".join(folder_conflicts([look])),
+                }
+                for look in findings.update.folders
+            ),
+            *(
+                {
+                    "destination": str(c.destination),
                     "status": "another-source",
                     "syncs": list(c.syncs),
                     "message": source_conflict(c),

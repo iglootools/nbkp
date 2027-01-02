@@ -257,6 +257,7 @@ graph TD
     demo --> disks
     demo --> identity
     demo --> kebab
+    demo --> lockfile
     demo --> ordering
     demo --> policy
     demo --> preflight
@@ -362,6 +363,7 @@ graph TD
     syncengine --> credentials
     syncengine --> fsprotocol
     syncengine --> remote
+    syncengine --> sentinel
     theme --> policy
 ```
 <!-- END MODULE OVERVIEW -->

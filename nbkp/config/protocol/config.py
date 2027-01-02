@@ -988,13 +988,21 @@ class Config(ConfigModel):
                     ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE,
                     sync=sync.slug,
                 )
-            if sync.unsafe_share_folder_with and (
-                not is_export or sync.slug in sync.unsafe_share_folder_with
+            if sync.unsafe_share_folder_with and not (
+                is_export
+                and all(
+                    other != sync.slug and self._is_rclone_export(other)
+                    for other in sync.unsafe_share_folder_with
+                )
             ):
                 yield config_error(
                     ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
                     sync=sync.slug,
                 )
+
+    def _is_rclone_export(self, slug: SyncSlug) -> bool:
+        sync = self.syncs.get(slug)
+        return isinstance(sync, RcloneSyncConfig) and self.source_slug(sync) is not None
 
     def _database_errors(self) -> Iterator[ValueError]:
         for sync in self.syncs.values():

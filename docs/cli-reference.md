@@ -51,8 +51,8 @@ replaces an id, never changes nor deletes your files, and never creates a folder
 back up. It is safe to run again, also after it was stopped: a drive or a service
 that is not there is skipped, until the next time.
 
-The folders that rclone syncs write to on cloud services are marked too. Two syncs
-can share a folder when no file passes the filters of both.
+The folders of rclone syncs on cloud services get an id too. Two syncs can write to
+the same one when no file passes the filters of both.
 
 The next run records the ids in nbkp.lock. Exits with code 1 when something is left
 that it cannot do, or that has to be named.

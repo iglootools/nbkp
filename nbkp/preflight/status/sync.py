@@ -3,6 +3,7 @@
 import enum
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, computed_field
 
@@ -14,6 +15,8 @@ from nbkp.config import (
     SyncSlug,
 )
 from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
+from nbkp.identity.cloud import FolderLook
+from nbkp.identity.places import PlaceStatus, identify
 from nbkp.preflight.status.endpoint import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
@@ -64,9 +67,14 @@ class SyncErrorKind(enum.StrEnum):
     SERVICE_REFUSED = enum.auto()
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
-    SERVICE_FOLDER_NOT_MARKED = enum.auto()
-    """No sentinel gives the folder that the sync writes to on the service to it. The
-    other syncs can still run, and a dry run of this one, which writes nothing."""
+    SERVICE_ID_CONFLICT = enum.auto()
+    """Its cloud folder has no id, or not the one of the lock. The other syncs can still
+    run, and a dry run of this one, which writes nothing."""
+    SERVICE_SOURCE_CONFLICT = enum.auto()
+    """It would make its cloud folder the copy of something else. As above."""
+    SERVICE_SHARED_UNSAFELY = enum.auto()
+    """Another sync of the config writes to the same cloud folder, and they would delete
+    each other's files. As above."""
     SERVICE_REPOSITORY_NOT_CONFIRMED = enum.auto()
     """The config has no id for the repository that answers, or that of another one. The
     other syncs can still run."""
@@ -98,7 +106,9 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.ENGINE_TOOL_UNAVAILABLE,
         SyncErrorKind.CREDENTIAL_UNAVAILABLE,
         SyncErrorKind.SERVICE_REFUSED,
-        SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
+        SyncErrorKind.SERVICE_ID_CONFLICT,
+        SyncErrorKind.SERVICE_SOURCE_CONFLICT,
+        SyncErrorKind.SERVICE_SHARED_UNSAFELY,
         SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
         SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.SERVICE_LOCAL_FOLDER,
@@ -107,6 +117,15 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
     },
 )
 """What only this sync lacks: its errors say nothing about the other syncs."""
+
+_CONFLICTS: frozenset[SyncErrorKind] = frozenset(
+    {
+        SyncErrorKind.SERVICE_ID_CONFLICT,
+        SyncErrorKind.SERVICE_SOURCE_CONFLICT,
+        SyncErrorKind.SERVICE_SHARED_UNSAFELY,
+    },
+)
+"""What a dry run only warns of."""
 
 INACTIVE_SYNC_ERRORS: frozenset[SyncErrorKind] = frozenset(
     {
@@ -124,7 +143,6 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
     ServiceState.READY: (),
     ServiceState.NO_ANSWER: (SyncErrorKind.SERVICE_UNAVAILABLE,),
     ServiceState.REFUSED: (SyncErrorKind.SERVICE_REFUSED,),
-    ServiceState.FOLDER_NOT_MARKED: (SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,),
     ServiceState.REPOSITORY_NOT_CONFIRMED: (
         SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
     ),
@@ -142,6 +160,10 @@ class ServiceDiagnostics:
     """What the service it talks to said, if it has one."""
     missing_credentials: tuple[CredentialId, ...] = ()
     """The ids of the credentials that could not be retrieved."""
+    folder: FolderLook | None = None
+    """Which cloud folder it is, if it has one and it was looked at."""
+    has_source_conflict: bool = False
+    """Whether its cloud folder is the copy of something else."""
 
     @property
     def errors(self) -> list[SyncErrorKind]:
@@ -153,7 +175,20 @@ class ServiceDiagnostics:
                 if self.missing_credentials
                 else []
             ),
+            *(_folder_errors(self.folder) if self.folder is not None else []),
+            *(
+                [SyncErrorKind.SERVICE_SOURCE_CONFLICT]
+                if self.has_source_conflict
+                else []
+            ),
         ]
+
+
+def _folder_errors(folder: FolderLook) -> list[SyncErrorKind]:
+    return [
+        *([SyncErrorKind.SERVICE_ID_CONFLICT] if folder.found.is_conflict else []),
+        *([SyncErrorKind.SERVICE_SHARED_UNSAFELY] if folder.unshareable else []),
+    ]
 
 
 class SyncStatus(BaseModel):
@@ -182,19 +217,29 @@ class SyncStatus(BaseModel):
     """The ids of the credentials it needs that could not be retrieved."""
     service_refusal: str = ""
     """What the service it talks to said when it refused, what is wrong with the
-    configuration file it cannot use (its path, or remotes in it), or the other sync
-    that its folder belongs to."""
+    configuration file it cannot use (its path, or remotes in it), or the id of another
+    repository."""
     refusal_kind: RefusalKind = RefusalKind.OTHER
-    """Why it refused, when nbkp can tell. A dry run has one for a folder without the
-    right sentinel, which is no error there."""
+    """Why it refused, when nbkp can tell."""
+    folder_id: UUID | None = None
+    """The id of the cloud folder that it may use, if it has one."""
 
     def with_answer(self, answer: ServiceAnswer, *, dry_run: bool) -> SyncStatus:
         """Return a copy of an active sync's status with what its service says since."""
+        # Another folder may have taken the place of the one that was looked at.
+        is_another = answer.sentinel is not None and (
+            identify([answer.sentinel], self.folder_id, ()).status
+            is not PlaceStatus.LOCKED
+        )
+        errors = [
+            *_ERRORS_OF_STATE[answer.state],
+            *([SyncErrorKind.SERVICE_ID_CONFLICT] if is_another else []),
+        ]
         return self.model_copy(
             update={
                 "errors": [
                     *self.errors,
-                    *_errors_of_run(_ERRORS_OF_STATE[answer.state], dry_run=dry_run),
+                    *_errors_of_run(errors, dry_run=dry_run),
                 ],
                 "service_refusal": answer.detail,
                 "refusal_kind": answer.refusal,
@@ -368,6 +413,11 @@ class SyncStatus(BaseModel):
             refusal_kind=(
                 service.answer.refusal if service is not None else RefusalKind.OTHER
             ),
+            folder_id=(
+                service.folder.found.found_id
+                if service is not None and service.folder is not None
+                else None
+            ),
         )
 
 
@@ -377,11 +427,7 @@ def _errors_of_run(
     dry_run: bool,
 ) -> list[SyncErrorKind]:
     """Return those of *errors* that stop a run: a dry one writes to no folder."""
-    return [
-        error
-        for error in errors
-        if not (dry_run and error is SyncErrorKind.SERVICE_FOLDER_NOT_MARKED)
-    ]
+    return [error for error in errors if not (dry_run and error in _CONFLICTS)]
 
 
 def _present(

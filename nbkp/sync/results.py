@@ -169,9 +169,6 @@ class SyncWarningKind(StrEnum):
     dump may be half in it."""
     NOT_PREVIEWED = auto()
     """Dry run: the command was not run, since the sync has no ``dry-run-args``."""
-    FOLDER_NOT_MARKED = auto()
-    """Dry run: a run would not write to the folder on the service, as no sentinel
-    gives it to the sync."""
     FOLDER_OVERLAP = auto()
     """The sync shares its folder on the service with *other_sync*, as the config asks,
     and both write *path*."""

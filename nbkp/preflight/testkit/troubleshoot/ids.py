@@ -5,14 +5,20 @@ from uuid import UUID
 from nbkp.config import (
     Config,
     LocalVolume,
+    RcloneService,
+    RcloneSyncConfig,
+    ServiceSlug,
     SyncEndpoint,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
 )
+from nbkp.fsprotocol import DESTINATION_SENTINEL
+from nbkp.identity.cloud import FolderLook
 from nbkp.identity.lock_update import PlaceConflict, SourceConflict
 from nbkp.identity.look import PlaceLook
 from nbkp.identity.places import FoundPlace, PlaceStatus
+from nbkp.lockfile import CloudFolder
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -39,6 +45,7 @@ from nbkp.preflight.testkit.troubleshoot.scenario import (
     sync_from_laptop,
     volume_status,
 )
+from nbkp.syncengine.rclone.sharing import Sharing, SharingKind
 
 _LOCKED_ID = UUID("3b0c8f4e-6a57-4d0e-9a3f-1f2d5c7b8e90")
 _FOUND_ID = UUID("c41e0d52-7b68-4f1a-a2d9-6e3f8b907c15")
@@ -184,6 +191,89 @@ ID_CONFLICTS = Scenario(
         sync_from_laptop("swapped-drive", "dst-swapped-drive"),
         sync_from_laptop("unknown-drive", "dst-unknown-drive"),
         sync_from_laptop("swapped-folders", "dst-swapped-folders"),
+    ),
+)
+
+
+def _cloud_folder_conflicts_statuses(
+    config: Config,
+    shared: SharedStatuses,
+) -> ScenarioStatuses:
+    # Layer 4, by sync: the others still run.
+    source = SourceEndpointStatus(
+        endpoint_slug=LAPTOP_SRC,
+        volume_status=shared.laptop_active,
+        diagnostics=None,
+        errors=[],
+    )
+    conflicts = {
+        SyncSlug("other-cloud-folder"): (
+            SyncErrorKind.SERVICE_ID_CONFLICT,
+            FoundPlace(PlaceStatus.ANOTHER, _FOUND_ID),
+            (),
+        ),
+        SyncSlug("shared-cloud-folder"): (
+            SyncErrorKind.SERVICE_SHARED_UNSAFELY,
+            FoundPlace(PlaceStatus.LOCKED, _LOCKED_ID),
+            (
+                (
+                    SyncSlug("sharing-cloud-folder"),
+                    Sharing(SharingKind.OVERLAPPING, "a.jpg"),
+                ),
+            ),
+        ),
+    }
+    copy_of_another = SyncSlug("swapped-cloud-source")
+    return ScenarioStatuses(
+        syncs=tuple(
+            SyncStatus(
+                slug=slug,
+                config=config.syncs[slug],
+                source_endpoint_status=source,
+                destination_endpoint_status=None,
+                errors=[error],
+            )
+            for slug, error in (
+                *((slug, error) for slug, (error, _, _) in conflicts.items()),
+                (copy_of_another, SyncErrorKind.SERVICE_SOURCE_CONFLICT),
+            )
+        ),
+        folder_conflicts=tuple(
+            FolderLook(
+                slug,
+                CloudFolder(ServiceSlug("photos-cloud"), slug),
+                f"photos:{slug}",
+                DESTINATION_SENTINEL,
+                found,
+                unshareable,
+            )
+            for slug, (_, found, unshareable) in conflicts.items()
+        ),
+        source_conflicts=(
+            SourceConflict(
+                CloudFolder(ServiceSlug("photos-cloud"), copy_of_another),
+                (copy_of_another,),
+                ("other-src",),
+            ),
+        ),
+    )
+
+
+CLOUD_FOLDER_CONFLICTS = Scenario(
+    statuses=_cloud_folder_conflicts_statuses,
+    services=(RcloneService(slug="photos-cloud", type="rclone", remote="photos"),),
+    syncs=tuple(
+        RcloneSyncConfig(
+            slug=slug,
+            source=LAPTOP_SRC,
+            destination="photos-cloud",
+            path=slug,
+        )
+        for slug in (
+            "other-cloud-folder",
+            "shared-cloud-folder",
+            "swapped-cloud-source",
+        )
     ),
 )
 

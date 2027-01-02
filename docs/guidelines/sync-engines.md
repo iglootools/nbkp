@@ -42,7 +42,7 @@ has to follow.
 |---|---|
 | Can it edit in place a file that a previous run wrote? | Then [no hard-link destination](../internals.md#why-some-engines-cannot-write-into-hard-link-snapshots): refuse it in the config, in `nbkp/config/protocol/config.py`, and add the row to that table |
 | Can it delete the [sentinels](../domain.md#sentinels-presence-is-proven)? | Then exclude them, and run it through `_step_keeping_sentinels`, in `nbkp/sync/modes/transfer.py` |
-| Does it delete what its source lacks? | Then refuse two syncs into one place. On a service, also [mark the folder](../domain.md#the-folder-of-a-sync-on-a-service) with the name of its sync |
+| Does it delete what its source lacks? | Then refuse two syncs into one place. On a service, also [give the folder an id](../domain.md#the-folder-of-a-sync-on-a-service) |
 | Does it need a secret? | Then pass it as one of the `secrets` of `run_on_host`, in `nbkp/syncengine/host.py`, which masks it in the output. Never as an argument, which other users of the host can read |
 | Does it need a configuration file of this machine? | Then pass it as one of the `files` of `run_on_host`, which deletes the copy afterwards. Refuse one that holds secrets in clear, and one that the tool changes, since the change is lost |
 

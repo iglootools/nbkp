@@ -174,8 +174,8 @@ address and the credential once, however many syncs use them.
 Preflight asks the service whether the sync can use it: one that does not answer
 makes its syncs inactive, and one that refuses access is broken (see
 [Inactive vs Broken](#inactive-vs-broken)). The service itself has no sentinel,
-but [the folders that rclone syncs write to](#the-folder-of-a-sync-on-a-service)
-have one.
+but [the folders that rclone syncs use](#the-folder-of-a-sync-on-a-service) have
+one.
 
 A service may be reached through a **gateway**, a program that stands between
 the sync's tool and the storage, such as MEGAcmd. It can run on the host of the
@@ -343,35 +343,44 @@ has all the cases.
 
 #### The Folder of a Sync on a Service
 
-An rclone sync that writes to a service makes a folder there match its source,
-and deletes the rest. So the folder needs a `.nbkp-dst` too, and this one
-**names the syncs that the folder belongs to**, most often a single one:
-
-```yaml
-version: 2
-syncs:
-  - photos-to-cloud
-```
+An rclone sync makes one side match the other, and deletes the rest. So a folder
+on a service needs a sentinel with an id too, as one on a drive does:
+`.nbkp-dst` in the folder that an export writes to, and `.nbkp-src` in the one
+that an import reads.
 
 Nothing else tells a wrong folder from the right one. On a drive, a path is
 checked against the drive that is plugged in. On a service, a path with a typo
-is a new folder, and that of another sync is a folder like any other.
+is a new folder, and that of another sync is a folder like any other. An import
+from a folder that does not exist would even empty its destination, as some
+storage shows such a folder as an empty one.
+
+The folder has no name of its own in the config. So the lock has it under its
+service and its path:
+
+```yaml
+services:
+  my-cloud:
+    backup/photos:
+      id: 2c4e6a80-1b3d-4f5a-9c7e-8d0f2a4b6c8e
+      sources:
+        - 7f3a1b2c-5d4e-4f60-9a8b-0c1d2e3f4a5b # photos
+```
 
 | The folder | The sync |
 |---|---|
-| has a sentinel that names the sync, and no other | runs |
-| has one that also names others | runs if they [can share the folder](#two-syncs-in-one-folder), and is **broken** if not |
-| has none, or does not exist | is **broken**: it is the wrong folder, or something deleted it |
-| has one that only names other syncs | is **broken**: it would delete their files |
+| has the id of the lock, or one that is new to it | runs |
+| has another id | is **broken**: it is another folder |
+| has none, or does not exist | is **broken**: it is the wrong folder, or something deleted its sentinel |
+| would become the copy of something else | is **broken** |
+| is also that of another export | runs if they [can share the folder](#two-syncs-in-one-folder). Both are **broken** if not |
 
 It is broken, and not inactive, because the service did answer: nothing will
 change by waiting. The other syncs still run. A run never creates the sentinel,
 only `init` does.
 
-The name is the identity of the sync, so a sync that is renamed has to be given
-its folder again. The sentinel does not say what the sync copies: a wrong
-source, or wrong filters, in the right folder go unnoticed. A folder that is
-only read, by a sync that copies from a service, needs no sentinel.
+Renaming a sync changes nothing. With another `path`, the folder is another
+entry of the lock: `nbkp lock --prune` removes the former one. The sentinel does
+not say what the sync copies: wrong filters in the right folder go unnoticed.
 
 ##### Two Syncs in One Folder
 
@@ -400,18 +409,19 @@ one, and the second the other.
 | finds a file that does | are **broken**, and the error names such a file |
 | cannot tell | are **broken**, unless the config says that they can share |
 
-It cannot tell when the other sync is not in the same config, as on another
-computer, nor with filters that it does not read, such as regular expressions.
+It cannot tell with filters that it does not read, such as regular expressions.
 You may know better, and then say so in either sync:
 
 ```yaml
 photos-to-cloud:
-  unsafe-share-folder-with: [notes-from-the-laptop]
+  unsafe-share-folder-with: [notes-to-cloud]
 ```
 
 It is then **up to you that they never write the same file**. nbkp still warns
-at each run when it finds one that both would write. When each sync is in a
-config of its own, both configs need the setting.
+at each run when it finds one that both would write.
+
+nbkp only knows the syncs of its own config. It does not notice that another
+computer writes to the folder, so give each computer a folder of its own.
 
 The proof is about the filters, and not about what is in the folder. It supposes
 that:

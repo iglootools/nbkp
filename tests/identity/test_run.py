@@ -140,7 +140,7 @@ def test_a_destination_does_not_become_the_copy_of_something_else(
     assert result.exit_code == 1
     assert _failures(result) == {"docs": "preflight", "photos": None}
     [conflict] = _lock_said(result)["conflicts"]
-    assert conflict["sync_endpoint"] == "docs-copy"
+    assert conflict["destination"] == "docs-copy"
     assert conflict["status"] == "another-source"
 
 
@@ -151,7 +151,7 @@ def test_what_is_left_over_fails_before_any_check(
 ) -> None:
     write_lock_file(
         locked.config_dir / "nbkp.lock",
-        locked.lock.with_endpoint(
+        locked.lock.with_end(
             SyncEndpoint(slug="former", volume="usb").slug,
             uuid4(),
         ),

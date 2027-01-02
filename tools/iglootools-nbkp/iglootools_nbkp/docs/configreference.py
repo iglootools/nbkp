@@ -564,13 +564,12 @@ have been renamed or moved, and an export would then fill a new one. Create the 
 of a new remote with `rclone mkdir <remote>:`. `nbkp init`
 creates that of the `path` of an export.
 
-**The folder that an export writes to must be marked for it,** with a `.nbkp-dst`
-that names the sync. Without it, or when it only names other syncs, the sync fails
-before anything runs. Two syncs can have the same folder when
+**The folder of each sync needs an id,** in a `.nbkp-dst` for an export and a
+`.nbkp-src` for an import. Without it, or with another id than `nbkp.lock` has, the
+sync fails before anything runs. Two exports can have the same folder when
 [no file passes the filters of both](domain.md#two-syncs-in-one-folder).
-`nbkp init` creates the marker, and
-[asks first when the folder has files](usage.md#mark-the-folders-on-cloud-storage). A
-sync that you rename has to be given its folder again. An import needs no marker.
+`nbkp init` gives the id, and
+[asks first when an export would delete files](usage.md#the-folders-on-cloud-storage).
 
 **A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
 which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or
@@ -614,8 +613,8 @@ syncs:
   what a run replaces or deletes with
   `options: ["--backup-dir=my-remote:my-bucket-name/replaced"]`.
 - **An export reads the latest snapshot** of a source that has snapshots.
-- **An import of an empty folder deletes what was imported before.** On some storage,
-  such as S3, so does one with a wrong `path`: a folder that does not exist looks empty.
+- **An import of an emptied folder deletes what was imported before.** One with a wrong
+  `path` does not run, as the folder there has no id, or another one.
 - **An import cannot go into an endpoint with hard-link snapshots**: see
   [what to do instead](#which-syncs-can-write-into-snapshots).
 - **It runs on the host that holds the endpoint**, with that host's rclone and rclone

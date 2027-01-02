@@ -22,11 +22,15 @@ from nbkp.config import (
     RepositorySyncConfig,
     ResticService,
     ResticSyncConfig,
-    SyncSlug,
 )
 from nbkp.config.output import endpoint_path
-from nbkp.fsprotocol import DESTINATION_SENTINEL, LATEST_LINK
+from nbkp.fsprotocol import LATEST_LINK
+from nbkp.identity.output.cloud import shared_unsafely_message
 from nbkp.lockfile import LOCK_FILE
+from nbkp.preflight.output.identity import (
+    folder_conflict_message,
+    source_conflict_message_of,
+)
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -50,8 +54,6 @@ from nbkp.syncengine.rclone.engine import (
     sends_config_file,
 )
 from nbkp.syncengine.rclone.mega import reach_command
-from nbkp.syncengine.rclone.output import sharing_reason
-from nbkp.syncengine.rclone.sharing import compare_syncs
 from nbkp.syncengine.service import RefusalKind
 from nbkp.syncengine.versions import OutdatedProgram
 
@@ -122,15 +124,14 @@ def format_sync_error_fix(
                 ),
                 *_service_refused_fix(sync, refusal_kind, ctx),
             ]
-        case SyncErrorKind.SERVICE_FOLDER_NOT_MARKED:
-            return [
-                *_folder_not_marked_fix(sync, refusal_kind, service_refusal, ctx),
-                format_line(
-                    FIX,
-                    "Until then, `nbkp run` skips this sync and fails once the others"
-                    " have run.",
-                ),
-            ]
+        case SyncErrorKind.SERVICE_ID_CONFLICT:
+            message = folder_conflict_message(ctx.identity, sync.slug)
+            return [format_line(FIX, f"{message}."), _until_then()]
+        case SyncErrorKind.SERVICE_SOURCE_CONFLICT:
+            message = source_conflict_message_of(ctx.identity, sync, ctx.config)
+            return [format_line(FIX, f"{message}."), _until_then()]
+        case SyncErrorKind.SERVICE_SHARED_UNSAFELY:
+            return [*_shared_unsafely_fix(sync, ctx), _until_then()]
         case SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED:
             return [
                 *_repository_not_confirmed_fix(
@@ -139,11 +140,7 @@ def format_sync_error_fix(
                     service_refusal,
                     ctx,
                 ),
-                format_line(
-                    FIX,
-                    "Until then, `nbkp run` skips this sync and fails once the others"
-                    " have run.",
-                ),
+                _until_then(),
             ]
         case SyncErrorKind.CONFIG_FILE_REFUSED:
             return [
@@ -220,44 +217,11 @@ def format_sync_error_fix(
             return [format_line(FIX, "Fix the endpoint errors reported above.")]
 
 
-def _folder_not_marked_fix(
-    sync: BaseSyncConfig,
-    kind: RefusalKind,
-    owner: str,
-    ctx: TroubleshootContext,
-) -> Lines:
-    """Return the fix for a folder that is not marked, or that *owner* has."""
-    folder = remote_path(sync, ctx.config) if isinstance(sync, RcloneSyncConfig) else ""
-    match kind:
-        case RefusalKind.SENTINEL_OF_ANOTHER_SYNC:
-            problem = (
-                f" belongs to {owner}. Correct the `path` of this sync. If"
-                f" {owner} is no longer in the config, or can share the folder, give it"
-                " to this one:"
-            )
-            options = ()
-        case RefusalKind.SENTINEL_SHARED_UNSAFELY if isinstance(sync, RcloneSyncConfig):
-            return _shared_unsafely_fix(sync, SyncSlug(owner), folder, ctx)
-        case RefusalKind.SENTINEL_UNREADABLE:
-            problem = (
-                f" has a {DESTINATION_SENTINEL} that nbkp does not understand: somebody"
-                " changed it, or a newer nbkp wrote it. If the folder is the right one,"
-                " replace it:"
-            )
-            options = ()
-        case _:
-            problem = (
-                f" has no {DESTINATION_SENTINEL} to say that it belongs to this sync."
-                " If you never marked it, see what is there, and mark it with the same"
-                " command without --dry-run. Otherwise,"
-                " the `path` of the sync may be wrong, or something deleted the"
-                " folder:"
-            )
-            options = ("--dry-run",)
-    return [
-        format_line(FIX, folder, problem),
-        format_command(_init_command(sync, ctx, *options)),
-    ]
+def _until_then() -> Padding:
+    return format_line(
+        FIX,
+        "Until then, `nbkp run` skips this sync and fails once the others have run.",
+    )
 
 
 def _repository_not_confirmed_fix(
@@ -298,34 +262,21 @@ def _repository_id_line(repository_id: str) -> str:
     return f'repository-id: "{repository_id[:_SHORT_ID_LENGTH]}"'
 
 
-def _shared_unsafely_fix(
-    sync: RcloneSyncConfig,
-    other: SyncSlug,
-    folder: str,
-    ctx: TroubleshootContext,
-) -> Lines:
-    reason = sharing_reason(compare_syncs(sync, other, ctx.config), other)
+def _shared_unsafely_fix(sync: BaseSyncConfig, ctx: TroubleshootContext) -> Lines:
+    """Return the fix for the other syncs that write to the cloud folder of *sync*."""
+    look = ctx.identity.folder_conflict(sync.slug) if ctx.identity is not None else None
+    if look is None:
+        return []
+    others = ", ".join(other for other, _ in look.unshareable)
     return [
-        format_line(FIX, folder, f" also belongs to {other}, and {reason}."),
-        format_line(
-            FIX,
-            "Change the `filters` so that no file passes those of both, or give each a"
-            f" folder of its own. If {other} no longer writes there, remove it from the"
-            f" config or delete {DESTINATION_SENTINEL} in the folder, then run:",
-        ),
-        format_command(_init_command(sync, ctx)),
+        format_line(FIX, f"{shared_unsafely_message(look)}."),
         format_line(
             FIX,
             "Only if you can guarantee that they never write the same file, add to this"
             " sync:",
         ),
-        format_line(STEP, f"unsafe-share-folder-with: [{other}]"),
+        format_line(STEP, f"unsafe-share-folder-with: [{others}]"),
     ]
-
-
-def _init_command(sync: BaseSyncConfig, ctx: TroubleshootContext, *args: str) -> str:
-    """Return the command that marks the folder of *sync*, with *args*."""
-    return ctx.invocation.command("init", "--sync", sync.slug, *args)
 
 
 def _local_folder_fix(sync: BaseSyncConfig, folder: str) -> Lines:

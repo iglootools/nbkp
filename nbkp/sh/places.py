@@ -6,7 +6,7 @@ from uuid import UUID
 from nbkp.config import Config, SyncConfig, SyncEndpointSlug, SyncSlug, VolumeSlug
 from nbkp.identity.lock_update import update
 from nbkp.identity.scope import scope_of_run
-from nbkp.lockfile import Lock
+from nbkp.lockfile import CloudFolder, Lock
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,14 @@ class KnownPlaces:
 def known_places(config: Config, lock: Lock) -> KnownPlaces:
     """Return what *lock* has to say to the enabled syncs of *config*."""
     conflicts = update(config, lock, [], scope_of_run(config, None)).sources
-    return KnownPlaces(lock, frozenset(c.destination for c in conflicts))
+    return KnownPlaces(
+        lock,
+        frozenset(
+            c.destination
+            for c in conflicts
+            if not isinstance(c.destination, CloudFolder)
+        ),
+    )
 
 
 def syncs_left_out(config: Config, lock: Lock) -> tuple[SyncSlug, ...]:

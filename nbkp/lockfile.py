@@ -6,15 +6,16 @@ committed with the config.
 """
 
 from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from enum import StrEnum, auto
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal, Self, override
 from uuid import UUID
 
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from nbkp.config import SyncEndpointSlug, VolumeSlug
+from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.kebab import kebab
 
 LOCK_FILE = "nbkp.lock"
@@ -26,8 +27,25 @@ _HEADER = """\
 """
 
 
+@dataclass(frozen=True, order=True)
+class CloudFolder:
+    """A folder on a cloud service, which has no name of its own in the config."""
+
+    service: ServiceSlug
+    path: str
+
+    @override
+    def __str__(self) -> str:
+        """Return how messages call it, which no slug can be mistaken for."""
+        return f"{self.service}:{self.path}"
+
+
+type EndSlug = SyncEndpointSlug | CloudFolder
+"""What a sync can copy from, or to."""
+
+
 class LockedPlace(BaseModel):
-    """What is known of a volume or a sync endpoint."""
+    """What is known of a volume, a sync endpoint or a cloud folder."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -50,41 +68,83 @@ class Lock(BaseModel):
     version: Literal[1] = 1
     volumes: Mapping[VolumeSlug, LockedPlace] = {}
     sync_endpoints: Mapping[SyncEndpointSlug, LockedPlace] = {}
+    services: Mapping[ServiceSlug, Mapping[str, LockedPlace]] = {}
+    """The cloud folders of each, by their path there."""
+
+    @property
+    def cloud_folders(self) -> dict[CloudFolder, LockedPlace]:
+        """Return every cloud folder that has an entry."""
+        return {
+            CloudFolder(service, path): place
+            for service, folders in self.services.items()
+            for path, place in folders.items()
+        }
+
+    def end(self, slug: EndSlug) -> LockedPlace | None:
+        """Return the entry of what a sync copies from or to, if it has one."""
+        match slug:
+            case CloudFolder(service, path):
+                folders = self.services.get(service)
+                return folders.get(path) if folders is not None else None
+            case _:
+                return self.sync_endpoints.get(slug)
 
     def with_volume(self, slug: VolumeSlug, volume_id: UUID) -> Self:
         """Return this with *volume_id* for the volume *slug*."""
         volumes = {**self.volumes, slug: LockedPlace(id=volume_id)}
         return self.model_copy(update={"volumes": volumes})
 
-    def with_endpoint(self, slug: SyncEndpointSlug, endpoint_id: UUID) -> Self:
-        """Return this with *endpoint_id* for the sync endpoint *slug*."""
-        before = self.sync_endpoints.get(slug)
+    def with_end(self, slug: EndSlug, end_id: UUID) -> Self:
+        """Return this with *end_id* for what a sync copies from or to."""
+        before = self.end(slug)
         # Another folder under the same name is still meant to be the same copy.
         sources = before.sources if before is not None else ()
-        place = LockedPlace(id=endpoint_id, sources=sources)
-        return self._with_endpoints({**self.sync_endpoints, slug: place})
+        return self._with_place(slug, LockedPlace(id=end_id, sources=sources))
 
-    def with_sources(self, slug: SyncEndpointSlug, sources: Collection[UUID]) -> Self:
-        """Return this with *sources* for the destination *slug*, which has an id."""
-        place = self.sync_endpoints[slug]
+    def with_sources(self, slug: EndSlug, sources: Collection[UUID]) -> Self:
+        """Return this with *sources* for the destination *slug*, if it has an id."""
+        place = self.end(slug)
+        if place is None:
+            return self
         changed = place.model_copy(update={"sources": tuple(sorted(sources))})
-        return self._with_endpoints({**self.sync_endpoints, slug: changed})
+        return self._with_place(slug, changed)
 
     def without(
         self,
         volumes: Collection[VolumeSlug],
-        endpoints: Collection[SyncEndpointSlug],
+        ends: Collection[EndSlug],
     ) -> Self:
-        """Return this without the entries of *volumes* and *endpoints*."""
-        kept = {s: p for s, p in self.volumes.items() if s not in volumes}
-        left = {s: p for s, p in self.sync_endpoints.items() if s not in endpoints}
-        return self.model_copy(update={"volumes": kept, "sync_endpoints": left})
+        """Return this without the entries of *volumes* and *ends*."""
+        return self.model_copy(
+            update={
+                "volumes": {s: p for s, p in self.volumes.items() if s not in volumes},
+                "sync_endpoints": {
+                    s: p for s, p in self.sync_endpoints.items() if s not in ends
+                },
+                "services": _by_service(
+                    {f: p for f, p in self.cloud_folders.items() if f not in ends},
+                ),
+            },
+        )
 
-    def _with_endpoints(
-        self,
-        endpoints: Mapping[SyncEndpointSlug, LockedPlace],
-    ) -> Self:
-        return self.model_copy(update={"sync_endpoints": endpoints})
+    def _with_place(self, slug: EndSlug, place: LockedPlace) -> Self:
+        match slug:
+            case CloudFolder():
+                folders = {**self.cloud_folders, slug: place}
+                return self.model_copy(update={"services": _by_service(folders)})
+            case _:
+                endpoints = {**self.sync_endpoints, slug: place}
+                return self.model_copy(update={"sync_endpoints": endpoints})
+
+
+def _by_service(
+    folders: Mapping[CloudFolder, LockedPlace],
+) -> dict[ServiceSlug, dict[str, LockedPlace]]:
+    """Return *folders* as the file has them, sorted, without an empty service."""
+    return {
+        service: {f.path: folders[f] for f in sorted(folders) if f.service == service}
+        for service in sorted({folder.service for folder in folders})
+    }
 
 
 class LockFileErrorKind(StrEnum):

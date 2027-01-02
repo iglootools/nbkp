@@ -6,10 +6,18 @@ from enum import StrEnum, auto
 from functools import cached_property
 from pathlib import Path
 
-from nbkp.config import Config, SyncEndpointSlug, SyncSlug, VolumeSlug
+from nbkp.config import (
+    BaseSyncConfig,
+    Config,
+    RcloneSyncConfig,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
+)
+from nbkp.identity.cloud import FolderLook, destination_end, folder_of
 from nbkp.identity.lock_update import LockUpdate, PlaceConflict, SourceConflict
 from nbkp.identity.look import VolumeLook, VolumeLookKind
-from nbkp.lockfile import LockFileError, write_lock_file
+from nbkp.lockfile import EndSlug, LockFileError, write_lock_file
 
 
 class RecordingKind(StrEnum):
@@ -72,13 +80,28 @@ class IdentityFindings:
         }
 
     @cached_property
-    def source_conflicts(self) -> dict[SyncEndpointSlug, SourceConflict]:
+    def source_conflicts(self) -> dict[EndSlug, SourceConflict]:
         """Return, by destination, those that would be the copy of something else."""
         return {conflict.destination: conflict for conflict in self.update.sources}
 
+    def folder_conflict(self, slug: SyncSlug) -> FolderLook | None:
+        """Return why the sync *slug* may not use its cloud folder, if it may not."""
+        return next((c for c in self.update.folders if c.sync_slug == slug), None)
+
+    def source_conflict_of(
+        self,
+        sync: BaseSyncConfig,
+        config: Config,
+    ) -> SourceConflict | None:
+        """Return why *sync* may not copy to its destination, if it may not."""
+        destination = destination_end(sync, config)
+        return (
+            self.source_conflicts.get(destination) if destination is not None else None
+        )
+
     def syncs_to_record(self, config: Config) -> frozenset[SyncSlug]:
         """Return the syncs of *config* that use a place that is new to the lock."""
-        new: Collection[str] = {change.name for change in self.update.changes}
+        new: Collection[object] = {change.name for change in self.update.changes}
         return frozenset(
             slug
             for slug, sync in config.syncs.items()
@@ -86,6 +109,7 @@ class IdentityFindings:
                 endpoint.slug in new or endpoint.volume in new
                 for endpoint in config.endpoints_of(sync)
             )
+            or (isinstance(sync, RcloneSyncConfig) and folder_of(sync, config) in new)
         )
 
 

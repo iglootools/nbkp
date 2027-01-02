@@ -1,5 +1,6 @@
 """Tests for what troubleshoot says about the service of an rclone sync."""
 
+from dataclasses import replace
 from io import StringIO
 
 import pytest
@@ -12,14 +13,32 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    ServiceSlug,
     SshEndpoint,
     SyncEndpoint,
+    SyncSlug,
 )
+from nbkp.identity.cloud import FolderLook
+from nbkp.identity.findings import IdentityFindings
+from nbkp.identity.lock_update import LockUpdate
+from nbkp.identity.places import FoundPlace, PlaceStatus
+from nbkp.lockfile import CloudFolder, Lock
 from nbkp.preflight.output import TroubleshootContext
 from nbkp.preflight.output.remediation.sync import format_sync_error_fix
 from nbkp.preflight.status.sync import SyncErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
+from nbkp.syncengine.rclone.sharing import Sharing, SharingKind
 from nbkp.syncengine.service import RefusalKind
+
+
+def _look(status: PlaceStatus) -> FolderLook:
+    return FolderLook(
+        SyncSlug("s"),
+        CloudFolder(ServiceSlug("cloud"), ""),
+        "photos:",
+        ".nbkp-dst",
+        FoundPlace(status),
+    )
 
 
 def _fix(
@@ -29,6 +48,7 @@ def _fix(
     *,
     sent: bool = False,
     detail: str = "",
+    look: FolderLook | None = None,
 ) -> str:
     sync = RcloneSyncConfig(
         slug="s",
@@ -65,6 +85,10 @@ def _fix(
             config=config,
             resolved_endpoints=resolve_all_endpoints(config),
             invocation=Invocation(),
+            identity=IdentityFindings(
+                (),
+                LockUpdate(Lock(), folders=(look,) if look is not None else ()),
+            ),
         ),
         refusal_kind=refusal,
         service_refusal=detail,
@@ -90,43 +114,36 @@ def test_a_missing_folder_is_to_be_found_again_or_created() -> None:
 
 
 @pytest.mark.parametrize(
-    ("refusal", "problem", "command"),
+    ("status", "problem", "command"),
     [
-        (
-            RefusalKind.SENTINEL_MISSING,
-            "photos: has no .nbkp-dst",
-            "nbkp init --sync s --dry-run",
-        ),
-        (
-            RefusalKind.SENTINEL_UNREADABLE,
-            "photos: has a .nbkp-dst that nbkp does not understand",
-            "nbkp init --sync s",
-        ),
-        (
-            RefusalKind.SENTINEL_OF_ANOTHER_SYNC,
-            "photos: belongs to other",
-            "nbkp init --sync s",
-        ),
-        (
-            RefusalKind.SENTINEL_SHARED_UNSAFELY,
-            "photos: also belongs to other, and other is no sync of this config",
-            "nbkp init --sync s",
-        ),
-        (
-            RefusalKind.SENTINEL_SHARED_UNSAFELY,
-            "Only if you can guarantee that they never write the same file",
-            "unsafe-share-folder-with: [other]",
-        ),
+        (PlaceStatus.WITHOUT_ID, "photos: has no id yet", "init --sync s --dry-run"),
+        (PlaceStatus.LOST_ID, "has an id in nbkp.lock, and none", "init --sync s"),
+        (PlaceStatus.NOT_UNDERSTOOD, "does not understand", "init --sync s"),
+        (PlaceStatus.ANOTHER, "not the one that the lock has", "lock --sync s"),
     ],
 )
-def test_a_folder_that_is_not_marked_is_to_be_looked_at_first(
-    refusal: RefusalKind,
+def test_a_folder_that_is_not_the_one_of_the_lock_is_to_be_looked_at(
+    status: PlaceStatus,
     problem: str,
     command: str,
 ) -> None:
-    fix = _fix(SyncErrorKind.SERVICE_FOLDER_NOT_MARKED, refusal, detail="other")
+    fix = _fix(SyncErrorKind.SERVICE_ID_CONFLICT, look=_look(status))
+
     assert problem in fix
-    assert command in [line.strip() for line in fix.splitlines()]
+    assert f"nbkp {command}" in fix
+
+
+def test_syncs_that_cannot_share_a_folder_have_two_ways_out() -> None:
+    look = replace(
+        _look(PlaceStatus.LOCKED),
+        unshareable=((SyncSlug("other"), Sharing(SharingKind.OVERLAPPING, "a.jpg")),),
+    )
+
+    fix = _fix(SyncErrorKind.SERVICE_SHARED_UNSAFELY, look=look)
+
+    assert "photos: is also the folder of other" in fix
+    assert "'a.jpg' through, for example" in fix
+    assert "unsafe-share-folder-with: [other]" in fix
 
 
 @pytest.mark.parametrize(

@@ -590,9 +590,9 @@ nbkp init --volume laptop-home --allow-system-disk laptop-home
   for a volume that is meant to be on the disk of the system.
 - **It never creates a folder to back up,** nor marks an empty one: you would
   otherwise back up nothing without knowing.
-- **It asks before it marks a cloud folder that has files,** as a sync deletes
-  what its source does not have
-  ([what to add](../usage.md#mark-the-folders-on-cloud-storage)).
+- **It asks before it gives an id to a cloud folder that has files,** as a sync
+  deletes what its source does not have
+  ([what to add](../usage.md#the-folders-on-cloud-storage)).
 - **Run both again after adding a sync.** They only add what is missing.
 
 ---

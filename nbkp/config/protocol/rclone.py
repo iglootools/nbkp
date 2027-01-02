@@ -100,9 +100,9 @@ class RcloneSyncConfig(ServiceSyncConfig):
     unsafe_share_folder_with: list[SyncSlug] = Field(
         default_factory=list,
         description=(
-            "Other syncs that may write to the same folder although nbkp cannot prove"
-            " that it is safe, such as those of another machine. **You guarantee** that"
-            " no file passes the filters of both: they would delete each other's files"
+            "Other syncs of the config that may write to the same folder although nbkp"
+            " cannot prove that it is safe. **You guarantee** that no file passes the"
+            " filters of both: they would delete each other's files"
         ),
     )
 

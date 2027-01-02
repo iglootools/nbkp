@@ -216,7 +216,7 @@ nbkp init
 ```
 
 The config only has the paths of the two drives, so check that they are the
-right ones, and name them. `--all` then marks the folders on MEGA:
+right ones, and name them. `--all` then gives the folders on MEGA an id:
 
 ```bash
 nbkp init --volume photos-drive --volume backup-drive
@@ -230,9 +230,9 @@ photos-drive (/Volumes/photos)
   ✓ created .nbkp-snapshots/photos (folder)
   …
 Cloud folders
-✓ family-to-mega: marked mega:family
-✓ friends-to-mega: marked mega:friends
-✓ colleagues-to-mega: marked mega:colleagues
+✓ family-to-mega: gave mega:family an id
+✓ friends-to-mega: gave mega:friends an id
+✓ colleagues-to-mega: gave mega:colleagues an id
 ```
 
 The first run records the ids beside the config, in `nbkp.lock`. Keep that file
@@ -450,9 +450,9 @@ MEGAcmd gives rclone neither checksums nor dates, so a photo that changes and
 keeps its size is not uploaded again.
 
 These are other folders than before, so they need a marker too.
-`--allow-existing-files` also marks those that have photos already. Read the
-preview with care first: unlike in the easy scenario, what is deleted through
-MEGAcmd does not go to MEGA's rubbish bin.
+`--allow-existing-files` is for those that have photos already. Read the preview
+with care first: unlike in the easy scenario, what is deleted through MEGAcmd
+does not go to MEGA's rubbish bin.
 
 ```bash
 nbkp run --dry-run --progress overall

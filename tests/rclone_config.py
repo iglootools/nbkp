@@ -15,11 +15,14 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
+from uuid import UUID
 
-from nbkp.config import SyncSlug
-from nbkp.syncengine.rclone.sentinel import render_sentinel
+from nbkp.sentinel import Sentinel, render_sentinel
 
 PASSWORD = "s3cret"
+
+FOLDER_ID = UUID("91b0c5e2-4d7a-4b1e-8f36-0a2d9c7e5b14")
+"""The id of a cloud folder that a test has no other one for."""
 
 
 def write_config(
@@ -54,15 +57,15 @@ def encrypt(path: Path) -> None:
     )
 
 
-def sentinel_of(*syncs: str) -> str:
-    """Return the content of the sentinel that gives a folder to *syncs*."""
-    return "".join(f"{line}\n" for line in render_sentinel(map(SyncSlug, syncs)))
+def sentinel_of(folder_id: UUID = FOLDER_ID) -> str:
+    """Return the content of the sentinel of a cloud folder with *folder_id*."""
+    return f"{render_sentinel(Sentinel(id=folder_id))}\n"
 
 
-def mark(folder: Path, *syncs: str) -> None:
-    """Give *folder*, created if missing, to *syncs*, or to ``s``."""
+def mark(folder: Path, name: str = ".nbkp-dst") -> None:
+    """Write the sentinel *name* to *folder*, created if missing."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / ".nbkp-dst").write_text(sentinel_of(*(syncs or ("s",))), encoding="utf-8")
+    (folder / name).write_text(sentinel_of(), encoding="utf-8")
 
 
 @contextmanager
