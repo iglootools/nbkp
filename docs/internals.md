@@ -571,6 +571,7 @@ older snapshot too, without an error.
 | `git`, `forge` | yes | The new snapshot starts as a local clone of each previous mirror. git hard-links the object files, which it never edits, and copies the rest. So are the files of Git LFS |
 | `database` | yes | Each run writes whole dumps into an empty directory, so snapshots share nothing |
 | `rclone` | no | To fetch only what changed, it must start from the previous files. When only the modification time of one differs, rclone changes it in place |
+| `restic`, when it restores | no | As `rclone`, it starts from the previous files, and only writes the parts of a file that differ |
 | `command` | no | nbkp cannot know what the command does to the files it finds |
 
 - **Config validation refuses `rclone` and `command`**
@@ -2888,7 +2889,8 @@ config.
 ### restic Syncs
 
 A restic sync (`type: restic`) runs `restic backup` on the host that holds its
-source, through a script (`backup.sh`), then `restic forget --prune` when it has
+source, or `restic restore` on the one that holds its destination, through a
+script (`backup.sh`), then `restic forget --prune` when it has
 `retention-rules`. It needs restic 0.17.1, the first whose exit code tells a
 wrong password. Why nbkp runs restic itself is in
 [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it).
@@ -2943,6 +2945,22 @@ wrong password. Why nbkp runs restic itself is in
   The repository is in the directory `repository` of the endpoint, as the
   endpoint itself already holds the sentinel. Several syncs can write to it, and
   the graph shows what reads it below the first of them.
+- **A restore is the same sync, turned around** (`restore.sh`), for a source
+  that is a repository. `restic restore --delete` makes the destination match
+  the latest snapshot, as the other engines do.
+  - **`snapshots-of` is required**, as the latest snapshot of a repository can
+    be that of any sync. It becomes the tag, without the host: the slug of the
+    volume may have been another one.
+  - **`.nbkp-*` and the system files are excluded**, and restic deletes nothing
+    that it excludes. So the sentinels stay.
+  - **Nothing is deleted without a snapshot.** restic stops when none has the
+    tag, or when it lacks the `source-subdir`. It also deletes nothing when
+    `exclude` leaves nothing to restore.
+  - **The script goes into the destination first**, as restic would create it on
+    the disk of the system when its drive is away.
+  - **The lock has the repository among the `sources`** of the destination. So
+    another repository at that address stops the restore before it replaces
+    anything.
 - **Secrets** go in the variables that restic and its storage read. Those that
   would replace the password or the repository (`RESTIC_PASSWORD_COMMAND` and
   such) are unset in the script, and refused in `credentials`.
@@ -3400,6 +3418,7 @@ host that holds the mirrors:
 | `restic cat config --no-lock` | Ask whether the repository opens, and its id, in preflight and before each sync |
 | `restic unlock` | Remove the locks that a killed run left |
 | `restic backup . --host <volume> --tag nbkp:<slug> ...` | Add a snapshot; with `--dry-run --no-lock`, only say what it would add |
+| `restic restore latest --tag nbkp:<slug> --target . --delete --exclude=.nbkp-* ...` | Make the destination of a restore match the latest snapshot; with `--dry-run --no-lock`, only say what would change |
 | `restic forget --prune --host <volume> --tag nbkp:<slug> --keep-...` | Delete the snapshots that `retention-rules` does not keep, and the data only they used |
 
 ### Database syncs

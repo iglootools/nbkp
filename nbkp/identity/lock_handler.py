@@ -7,7 +7,6 @@ from pathlib import Path
 from nbkp.config import (
     BaseSyncConfig,
     Config,
-    RepositorySyncConfig,
     SyncSlug,
     VolumeSlug,
 )
@@ -34,6 +33,7 @@ from nbkp.lockfile import Lock, read_lock_file, write_lock_file
 from nbkp.remote.dispatch import VolumeCommandRunner, run_on_volume
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.syncengine.engines import check_service
+from nbkp.syncengine.host import host_volume
 from nbkp.syncengine.rclone.mega import MegaReachability
 from nbkp.syncengine.service import SERVICE_READY, ServiceAnswer, ServiceState
 
@@ -194,15 +194,11 @@ def _is_away(
 ) -> bool:
     """Return whether the host of *sync*, or the drive of its repository, is away."""
     config = around.config
-    endpoint = (
-        config.destination_endpoint(sync)
-        if isinstance(sync, RepositorySyncConfig)
-        else None
+    return location_excluded(host_volume(sync, config), around.resolved) or any(
+        config.sync_endpoints[slug].volume not in there
+        for end in sync.ends
+        if (slug := config.repository_endpoint(end)) is not None
     )
-    return location_excluded(
-        config.volumes[config.endpoints_of(sync)[0].volume],
-        around.resolved,
-    ) or (endpoint is not None and endpoint.volume not in there)
 
 
 def _look_at_service(

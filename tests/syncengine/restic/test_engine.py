@@ -13,7 +13,7 @@ from nbkp.config import (
 from nbkp.syncengine.engines import required_programs
 from nbkp.syncengine.restic.engine import (
     classify_answer,
-    describe_backup,
+    describe_transfer,
     retention_options,
 )
 from nbkp.syncengine.service import RefusalKind, ServiceState
@@ -66,10 +66,31 @@ def test_the_plan_says_what_is_deleted() -> None:
     sync = _SYNC.model_copy(
         update={"retention_rules": ResticRetentionConfig(last=3), "exclude": ["*.tmp"]},
     )
-    assert describe_backup(sync, _config(sync=sync), resolved_endpoints={}) == (
+    assert describe_transfer(sync, _config(sync=sync), resolved_endpoints={}) == (
         "back up /v/docs to sftp:nas:/r with restic",
         "without *.tmp",
         "then delete its older snapshots, except for --keep-last=3",
+    )
+
+
+def test_the_plan_of_a_restore_says_what_is_replaced() -> None:
+    sync = ResticSyncConfig(
+        slug="back",
+        source="r",
+        destination="docs",
+        snapshots_of="s",
+        source_subdir="letters",
+    )
+    config = _config(sync=sync)
+    [line] = describe_transfer(
+        sync,
+        config,
+        resolved_endpoints={},
+        dest_suffix="staging",
+    )
+    assert line == (
+        "make /v/docs/staging match letters in the latest snapshot of s in sftp:nas:/r"
+        " with restic"
     )
 
 

@@ -5,7 +5,7 @@ from typing import override
 from pydantic import Field
 
 from nbkp.config.protocol.ends import Repository
-from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndSlug
 from nbkp.config.protocol.subdir import Subdir
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
@@ -23,12 +23,12 @@ class RepositorySyncConfig(ServiceSyncConfig):
     The repository is a ``RepositoryService``, which says what counts as one.
     """
 
-    source: SyncEndpointSlug = Field(
+    source: SyncEndSlug = Field(
         ...,
         min_length=1,
         description="Sync endpoint to back up",
     )
-    destination: ServiceSlug = Field(
+    destination: SyncEndSlug = Field(
         ...,
         min_length=1,
         description="Service that is the repository",
@@ -41,11 +41,6 @@ class RepositorySyncConfig(ServiceSyncConfig):
         ),
     )
     system_filters: SystemFilters = Field(default_factory=every_preset)
-
-    @property
-    @override
-    def keeps_history(self) -> bool:
-        return True
 
     @override
     def end_on(self, service: ServiceSlug) -> Repository:

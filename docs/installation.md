@@ -34,7 +34,7 @@ first config and run it.
 - [rclone](https://rclone.org/install/) 1.46+ (only for rclone syncs), on the
   host that holds their endpoint
 - [restic](https://restic.readthedocs.io/en/stable/020_installation.html)
-  0.17.1+ (only for restic syncs), on the host that holds their source. Debian
+  0.17.1+ (only for restic syncs), on the host that holds their folder. Debian
   12 and Ubuntu 24.04 have an older one. A repository on a remote of rclone
   needs rclone too
 - The dump tools of your databases (only for database syncs), on the host that

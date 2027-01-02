@@ -1039,6 +1039,7 @@ handles `vanished-files` and the other rsync exits the same way.
 | `rclone` | a sync endpoint | a service: `rclone` |
 | `rclone` | a service: `rclone` | a sync endpoint |
 | `restic` | a sync endpoint | a service: `restic` |
+| `restic` | a service: `restic` | a sync endpoint |
 | `database` | a service: `postgresql`, `mysql`, `mariadb` | a sync endpoint |
 | `database` | a sync endpoint | a sync endpoint |
 | `command` | a sync endpoint or none | a sync endpoint or none |
@@ -1406,15 +1407,16 @@ syncs:
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `type` | `"restic"` | `"restic"` | What moves the data: restic |
-| `source` | string | **required** | Sync endpoint to back up |
-| `destination` | string | **required** | Service that is the repository |
+| `source` | string | **required** | Sync endpoint to back up, or repository to restore from |
+| `destination` | string | **required** | Repository, or sync endpoint when `source` is one |
 | `enabled` | boolean | `true` | Whether this sync is active |
 | `allow-remote` | boolean | `false` | Allow the sync's credentials and configuration files to be sent to a remote host, when that is where its volumes are. Without it, such a sync is refused |
-| `source-subdir` | string | `null` | Directory of `source` to back up, rather than all of it. The snapshots hold what is in it, without its path, and `exclude` starts from it |
+| `source-subdir` | string | `null` | Directory of `source` to copy, rather than all of it. The destination gets what is in it, without its path, and `exclude` starts from it |
 | `system-filters` | list of `"macos"` \| `"linux"` \| `"windows"`s | `[macos, linux, windows]` | Whose [system files](#system-files) to leave out, before `filters` apply. `[]`: none |
-| `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is backed up, any other for anything in it, and one with `!` brings files back |
+| `snapshots-of` | string | `null` | Sync whose latest snapshot is restored, by its slug when it made that. Needed when `source` is a repository, which can have those of many syncs |
+| `exclude` | list of strings | `[]` | What to leave out, as [restic's patterns](https://restic.readthedocs.io/en/stable/040_backup.html#excluding-files), such as `["*.tmp", "/cache"]`. One that starts with `/` is for the top of what is copied, any other for anything in it, and one with `!` brings files back |
 | `retention-rules` | object | `null` | Which snapshots to keep, of those this sync made (`null` = all of them). After each backup, restic deletes the others and the data only they use |
-| `options` | list of strings | `[]` | More options for `restic backup`, one an item, such as `["--limit-upload=2048", "--compression=max"]` |
+| `options` | list of strings | `[]` | More options for `restic backup` or `restic restore`, one an item, such as `["--limit-upload=2048", "--compression=max"]` |
 
 A restic sync has `type: restic`. It adds a snapshot of an endpoint to an encrypted
 restic repository:
@@ -1444,11 +1446,34 @@ syncs:
   and the keys reach a remote host only with `allow-remote: true`.
 - **When the storage does not answer, the sync is skipped**, like one whose drive is
   absent. A wrong password or key, or a missing repository, is an error.
-- **To restore**, use restic: see
-  [Use a service by hand](usage.md#use-a-service-by-hand).
+- **To restore**, turn the sync around, as below, or use restic
+  [by hand](usage.md#use-a-service-by-hand) for a few files or an older snapshot.
 - **nbkp does not verify the repository.** Run `restic check --read-data-subset=5%` from
   time to time, in the same way.
 - `nbkp sh` does not support restic syncs yet.
+
+**With a repository as its `source`, it restores.** The destination then matches the
+latest snapshot that the sync in `snapshots-of` added:
+
+```yaml
+syncs:
+  docs-from-cloud:
+    type: restic
+    source: docs-cloud
+    snapshots-of: docs-to-cloud
+    destination: docs-restored
+```
+
+- **It deletes what the snapshot does not have**, as an rsync sync does. What `exclude`
+  leaves out is neither restored nor deleted.
+- **Restore into another folder than the one that is backed up.** The two syncs would
+  otherwise be a loop, which the config refuses.
+- **It is always the latest snapshot.** A sync that made none yet, or a wrong name in
+  `snapshots-of`, fails and deletes nothing. So does a dry run before the first backup.
+- **The snapshots can come from another machine**, or from a sync that is no longer in
+  the config. `snapshots-of` is the name that it had.
+- **`snapshots` of the destination** cannot be hard links, as restic changes files in
+  place.
 
 ---
 
@@ -1868,6 +1893,8 @@ Each failure nbkp reports itself carries a stable error code:
 | `reserved-restic-variable` | No variable of `credentials` is one that nbkp sets, or that changes which repository restic opens, or how |
 | `invalid-restic-option` | An option is `--name` or `--name=value` |
 | `restic-within-in-weeks` | `within` is not in weeks |
+| `restic-whose-snapshots` | A sync that restores from a repository has `snapshots-of` |
+| `restic-field-of-another-way` | `snapshots-of` is for a restore, and `retention-rules` for a backup |
 | `reserved-restic-option` | No option is one that nbkp sets, or that would undo a protection, such as the encryption |
 
 #### Database syncs

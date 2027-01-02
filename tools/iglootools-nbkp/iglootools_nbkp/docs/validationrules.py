@@ -230,6 +230,12 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         ),
         Kind.INVALID_RESTIC_OPTION: "An option is `--name` or `--name=value`",
         Kind.RESTIC_WITHIN_IN_WEEKS: "`within` is not in weeks",
+        Kind.RESTIC_WHOSE_SNAPSHOTS: (
+            "A sync that restores from a repository has `snapshots-of`"
+        ),
+        Kind.RESTIC_FIELD_OF_ANOTHER_WAY: (
+            "`snapshots-of` is for a restore, and `retention-rules` for a backup"
+        ),
         Kind.RESERVED_RESTIC_OPTION: (
             "No option is one that nbkp sets, or that would undo a protection, such as"
             " the encryption"

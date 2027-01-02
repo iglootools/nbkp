@@ -608,13 +608,15 @@ def _repository_command(
 
 def _mount_first(sync: RepositorySyncConfig, ctx: TroubleshootContext) -> Lines:
     """Return how to mount the volume of a repository, if nbkp mounts it."""
-    destination = ctx.config.destination_endpoint(sync)
-    if destination is None or ctx.config.volumes[destination.volume].mount is None:
+    service = ctx.config.service_of(sync, RepositoryService)
+    slug = ctx.config.repository_endpoint(service.slug)
+    volume = ctx.config.sync_endpoints[slug].volume if slug is not None else None
+    if volume is None or ctx.config.volumes[volume].mount is None:
         return []
     return [
         format_line(STEP, "Mount its volume first, as nbkp umounts it after each use:"),
         format_command(
-            ctx.invocation.command("disks", "mount", "--volume", destination.volume),
+            ctx.invocation.command("disks", "mount", "--volume", volume),
         ),
     ]
 
@@ -638,10 +640,6 @@ def _restic_refused_fix(
                 ),
                 *_mount_first(sync, ctx),
                 format_command(_restic_command(sync, ctx, "init")),
-                format_line(
-                    STEP,
-                    "Write the id that it prints in the service, as `repository-id`.",
-                ),
                 format_line(
                     STEP,
                     "Keep a copy of its password elsewhere than on this machine:"

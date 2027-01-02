@@ -1058,6 +1058,10 @@ nbkp services exec docs-cloud -- restic snapshots
 nbkp services exec docs-cloud -- restic restore latest --tag nbkp:docs-to-cloud --target ~/restored
 ```
 
+To restore at each run rather than once, such as to have a copy that opens
+without restic, use
+[a restic sync with the repository as its source](config-reference.md#syncsslug--restic-sync).
+
 ⚠️ Only read from the service. What you delete there is deleted from the backup.
 
 To run one command and leave the terminal as it is:

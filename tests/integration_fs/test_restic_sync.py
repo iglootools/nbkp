@@ -34,8 +34,9 @@ from nbkp.syncengine.process import (
     StopMethod,
     run_local_process,
 )
-from nbkp.syncengine.restic.engine import back_up, check_service
+from nbkp.syncengine.restic.engine import check_service, transfer
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
+from tests.integration_fs.cheap_repository import make_cheap
 from tests.rclone_config import Storage
 
 _MISE_CONFIG = Path(__file__).parents[2] / "mise.toml"
@@ -43,6 +44,12 @@ _PASSWORD = "correct horse"
 _SUBDIR = "da[t]a \\ dir"
 """A name that is hard to quote."""
 _SYNC = ResticSyncConfig(slug="s", destination="r", source="data")
+_RESTORE = ResticSyncConfig(
+    slug="back",
+    source="r",
+    destination="restored",
+    snapshots_of="s",
+)
 _KEYS = {"AWS_ACCESS_KEY_ID": "key-id", "AWS_SECRET_ACCESS_KEY": "key"}
 _SECRETS = {"p": _PASSWORD, "key-id": "kid", "key": "ksecret"}
 
@@ -64,6 +71,7 @@ def empty_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """
     path = tmp_path_factory.mktemp("restic") / "repository"
     _restic(str(path), "init")
+    make_cheap(path, _PASSWORD)
     return path
 
 
@@ -142,8 +150,13 @@ def _config(
                     else None,
                 ),
                 "drive": SyncEndpoint(slug="drive", volume="drive"),
+                "restored": SyncEndpoint(
+                    slug="restored",
+                    volume="v",
+                    subdir="restored here",
+                ),
             },
-            "syncs": {"s": sync},
+            "syncs": {sync.slug: sync},
         },
     )
 
@@ -190,7 +203,7 @@ def _run(
             files=files,
         )
 
-    return back_up(
+    return transfer(
         sync,
         _config(tmp_path, repository, sync, snapshots=snapshots, subdir=subdir),
         dry_run=dry_run,
@@ -198,6 +211,25 @@ def _run(
         credential_fn=lambda i: SecretStr(_SECRETS[i]),
         run_process=run_process,
     )
+
+
+def _tree(directory: Path) -> dict[str, str]:
+    """Return the content of each file, by its path."""
+    return {
+        str(path.relative_to(directory)): path.read_text()
+        for path in directory.rglob("*")
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def restored(tmp_path: Path) -> Path:
+    """Return the directory of the sync endpoint to restore to, which has old files."""
+    directory = tmp_path / "v" / "restored here"
+    (directory / "old").mkdir(parents=True)
+    (directory / "old" / "gone").write_text("gone")
+    (directory / ".nbkp-dst").write_text("id")
+    return directory
 
 
 def _runner(tmp_path: Path, password: str = _PASSWORD) -> VolumeCommandRunner:
@@ -260,6 +292,100 @@ def test_a_backup_can_be_restored(tmp_path: Path, data: Path, repository: str) -
     [letter] = [p for p in (tmp_path / "back").rglob("*") if p.is_file()]
     assert letter.read_text() == "dear"
     assert letter.parent.name == "a b"
+
+
+@pytest.fixture
+def twice_backed_up(tmp_path: Path, data: Path, repository: str) -> Path:
+    """Return the base of a repository with two snapshots, then newer ones of others."""
+    (data / "deep").mkdir()
+    for content in ("1", "2"):
+        for name in ("top", "x.tmp", "deep/top", "deep/kept"):
+            (data / name).write_text(content)
+        assert _run(tmp_path, repository).returncode == 0
+    (data / "top").write_text("other")
+    other = _SYNC.model_copy(update={"slug": "other"})
+    assert _run(tmp_path, repository, other).returncode == 0
+    _restic(repository, "backup", str(data))
+    return tmp_path
+
+
+def test_a_restore_makes_the_destination_match_the_last_snapshot_of_the_sync(
+    twice_backed_up: Path,
+    repository: str,
+    restored: Path,
+) -> None:
+    result = _run(twice_backed_up, repository, _RESTORE)
+
+    assert result.returncode == 0, result.stdout
+    assert _tree(restored) == {
+        ".nbkp-dst": "id",
+        "top": "2",
+        "x.tmp": "2",
+        "deep/top": "2",
+        "deep/kept": "2",
+    }
+    assert not (restored / "old").exists()
+
+
+@pytest.mark.parametrize(
+    ("fields", "names"),
+    [
+        ({"source_subdir": "deep"}, {"top", "kept"}),
+        ({"exclude": ["/top", "*.tmp"]}, {"deep/top", "deep/kept"}),
+        ({"exclude": ["top", "!/deep/top"]}, {"x.tmp", "deep/top", "deep/kept"}),
+        ({"source_subdir": "deep", "exclude": ["/top"]}, {"kept"}),
+    ],
+)
+def test_a_part_of_a_snapshot_is_restored(
+    twice_backed_up: Path,
+    repository: str,
+    restored: Path,
+    fields: dict[str, object],
+    names: set[str],
+) -> None:
+    sync = _RESTORE.model_copy(update=fields)
+    result = _run(twice_backed_up, repository, sync)
+
+    assert result.returncode == 0, result.stdout
+    assert {*_tree(restored)} == {".nbkp-dst", *names}
+
+
+@pytest.mark.parametrize("fields", [{"snapshots_of": "typo"}, {"source_subdir": "no"}])
+def test_a_restore_of_what_is_not_there_deletes_nothing(
+    twice_backed_up: Path,
+    repository: str,
+    restored: Path,
+    fields: dict[str, object],
+) -> None:
+    before = _tree(restored)
+
+    result = _run(twice_backed_up, repository, _RESTORE.model_copy(update=fields))
+
+    assert result.returncode != 0
+    assert _tree(restored) == before
+
+
+def test_a_dry_run_of_a_restore_changes_nothing(
+    twice_backed_up: Path,
+    repository: str,
+    restored: Path,
+) -> None:
+    before = _tree(restored), sorted(Path(repository).rglob("*"))
+
+    result = _run(twice_backed_up, repository, _RESTORE, dry_run=True)
+
+    assert result.returncode == 0, result.stdout
+    assert (_tree(restored), sorted(Path(repository).rglob("*"))) == before
+    assert "deleted 2 files/dirs" in result.stdout
+
+
+def test_a_restore_does_not_create_its_destination(
+    twice_backed_up: Path,
+    repository: str,
+) -> None:
+    """It is missing when its drive is."""
+    assert _run(twice_backed_up, repository, _RESTORE).returncode != 0
+    assert not (twice_backed_up / "v" / "restored here").exists()
 
 
 def test_nothing_in_the_repository_can_be_read(

@@ -95,10 +95,11 @@ def transfer_step(
                 sync,
                 ctx,
                 partial(
-                    restic.back_up,
+                    restic.transfer,
                     sync,
                     ctx.config,
                     dry_run=dry_run,
+                    dest_suffix=dest_suffix,
                     on_output=ctx.on_sync_output,
                     resolved_endpoints=ctx.resolved_endpoints,
                     credential_fn=ctx.credential_fn,

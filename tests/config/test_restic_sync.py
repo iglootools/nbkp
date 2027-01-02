@@ -8,6 +8,7 @@ import pytest
 from nbkp.config import (
     Config,
     ConfigValidationErrorKind,
+    Repository,
     ResticService,
     ResticSyncConfig,
     ServiceSlug,
@@ -361,3 +362,80 @@ def test_the_error_says_what_restic_has_instead(
 def test_what_restic_cannot_keep_is_refused(rules: dict[str, Any]) -> None:
     with pytest.raises(pydantic.ValidationError):
         Config.model_validate(_raw({"retention-rules": rules}))
+
+
+_RESTORE = {"source": "b2", "destination": "docs", "snapshots-of": "docs-to-cloud"}
+
+
+def test_a_restore_has_the_repository_as_its_source() -> None:
+    raw = _raw(_RESTORE | {"source-subdir": "letters"})
+    config = Config.model_validate(raw)
+    sync = _sync(raw)
+    assert config.source_ends(sync) == (Repository(ServiceSlug("b2")),)
+    assert config.destination_end(sync) == "docs"
+    assert sync_source_display(sync, config) == "b2:/letters"
+
+
+@pytest.mark.parametrize(
+    ("sync", "kind", "field"),
+    [
+        (
+            _RESTORE | {"snapshots-of": None},
+            ConfigValidationErrorKind.RESTIC_WHOSE_SNAPSHOTS,
+            "snapshots-of",
+        ),
+        (
+            _RESTORE | {"retention-rules": {"last": 1}},
+            ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY,
+            "retention-rules",
+        ),
+        (
+            {"snapshots-of": "other"},
+            ConfigValidationErrorKind.RESTIC_FIELD_OF_ANOTHER_WAY,
+            "snapshots-of",
+        ),
+        *(
+            (
+                _RESTORE | {"options": [option]},
+                ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
+                option.partition("=")[0],
+            )
+            for option in ("--target=/", "--delete", "--include=a")
+        ),
+    ],
+)
+def test_each_way_has_its_own_fields(
+    sync: dict[str, Any],
+    kind: ConfigValidationErrorKind,
+    field: str,
+) -> None:
+    found, message = _problem(_raw(sync))
+    assert found == kind
+    assert field in message
+
+
+def test_a_restore_does_not_edit_the_files_of_older_snapshots() -> None:
+    raw = _raw(_RESTORE)
+    raw["sync-endpoints"]["docs"]["snapshots"] = {"engine": "hard-link"}
+    assert _problem(raw)[0] == ConfigValidationErrorKind.HARD_LINK_DESTINATION
+
+
+def test_a_restore_does_not_fill_what_is_backed_up_there() -> None:
+    raw = _raw(_RESTORE)
+    raw["syncs"]["docs-to-cloud"] = {
+        "type": "restic",
+        "source": "docs",
+        "destination": "b2",
+    }
+    assert _problem(raw)[0] == ConfigValidationErrorKind.CYCLIC_DEPENDENCY
+
+
+def test_a_restore_cannot_fill_the_folder_that_has_the_repository() -> None:
+    raw = _on_volume()
+    raw["syncs"]["s"] = {
+        "type": "restic",
+        "source": raw["syncs"]["s"]["destination"],
+        "destination": "drive",
+        "snapshots-of": "docs-to-cloud",
+    }
+    assert _problem(raw)[0] == ConfigValidationErrorKind.SELF_SYNC
