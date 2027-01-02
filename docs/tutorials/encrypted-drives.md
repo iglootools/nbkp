@@ -172,7 +172,6 @@ it from any other one:
 nbkp init                                              # only shows what it finds
 nbkp init --volume laptop --allow-system-disk laptop   # the photos
 nbkp init --all                                        # the drives
-nbkp lock                                              # records the ids
 ```
 
 - **The laptop is named,** as the config only has its path.
@@ -180,8 +179,10 @@ nbkp lock                                              # records the ids
   computer's own disk.
 - **The drives are not,** as the config has their UUIDs. nbkp writes nothing to
   a drive that is another one.
-- **`nbkp.lock` is beside the config.** Keep it with the config. A drive that
-  was not plugged in gets its id when you run the last two again.
+- **The first run records the ids** beside the config, in `nbkp.lock`. Keep that
+  file with the config. From then on, nbkp does not write to another drive.
+- **A drive that was not plugged in** gets its id when you run the last command
+  again.
 
 ### 8. Preview, then run
 

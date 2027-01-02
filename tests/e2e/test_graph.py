@@ -57,6 +57,7 @@ from nbkp.demo.seed import (
     mark_cloud_folders,
     volumes_mounted,
 )
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.preflight import VolumeErrorKind
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -127,6 +128,7 @@ def _run(config: Config, tmp_path: Path, *only: SyncSlug) -> PipelineResult:
             only_syncs=[*only] or None,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        lock_file=tmp_path / LOCK_FILE,
     ).pipeline
     assert not pipeline.has_preflight_errors, pipeline.preflight
     assert not pipeline.has_sync_failures, [

@@ -24,6 +24,7 @@ from nbkp.config.output import (
     sync_source_display,
 )
 from nbkp.fsprotocol import DEVNULL_TARGET
+from nbkp.identity.findings import IdentityFindings
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight.output.commands import SuggestedCommands
 from nbkp.preflight.output.formatting import (
@@ -33,6 +34,7 @@ from nbkp.preflight.output.formatting import (
     join_text,
     status_text,
 )
+from nbkp.preflight.output.identity import format_identity
 from nbkp.preflight.output.messages import format_problem, format_problems
 from nbkp.preflight.output.suggestions import format_suggestions
 from nbkp.preflight.severity import severity_for_errors
@@ -567,12 +569,15 @@ def format_human_check(
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     invocation: SuggestedCommands,
     suggestions: Sequence[Suggestion] = (),
+    identity: IdentityFindings | None = None,
+    dry_run: bool = False,
 ) -> RenderableType:
     """
     Format the human-readable check report.
 
     *invocation* carries the config path and endpoint flags so the ``troubleshoot``
-    suggestion can be copy-pasted as-is. *suggestions* come last, as nothing is wrong
+    suggestion can be copy-pasted as-is. *identity* is what was found of the lock, whose
+    conflicts only warn on *dry_run*. *suggestions* come last, as nothing is wrong
     without them.
     """
     sections = Group(
@@ -584,7 +589,8 @@ def format_human_check(
             resolved_endpoints,
             strictness=strictness,
         ),
-        *_troubleshoot_hint(ssh_statuses, sync_statuses, invocation),
+        *format_identity(identity, dry_run=dry_run),
+        *_troubleshoot_hint(ssh_statuses, sync_statuses, identity, invocation),
         *format_suggestions(suggestions, invocation),
     )
     return (
@@ -602,10 +608,12 @@ def format_human_check(
 def _troubleshoot_hint(
     ssh_statuses: dict[SshEndpointSlug, SshEndpointStatus],
     sync_statuses: dict[SyncSlug, SyncStatus],
+    identity: IdentityFindings | None,
     invocation: SuggestedCommands,
 ) -> list[RenderableType]:
     needs_attention = (
         any(not s.active for s in sync_statuses.values())
+        or (identity is not None and identity.has_conflicts)
         or any(
             (set(s.errors) - INACTIVE_SSH_ERRORS) or s.warnings
             for s in ssh_statuses.values()

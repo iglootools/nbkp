@@ -99,9 +99,9 @@ def _check(
     return result.exit_code, result.output
 
 
-def _destination_sentinel_missing() -> FakeCommandRunner:
+def _destination_missing() -> FakeCommandRunner:
     return healthy_nas(
-        FakeCommandRunner().on("test", "-f", "/backup/photos/.nbkp-dst", returns=FAILS),
+        FakeCommandRunner().on("test", "-f", "/backup/.nbkp-vol", returns=FAILS),
     )
 
 
@@ -125,7 +125,7 @@ class TestCheckCommand:
             write_config(tmp_path, nas_config()),
             "-o",
             "json",
-            run=_destination_sentinel_missing(),
+            run=_destination_missing(),
         )
 
         assert exit_code == 0
@@ -137,7 +137,7 @@ class TestCheckCommand:
             write_config(tmp_path, nas_config()),
             "--strictness",
             "ignore-none",
-            run=_destination_sentinel_missing(),
+            run=_destination_missing(),
         )
 
         assert exit_code == 1
@@ -165,7 +165,7 @@ class TestCheckCommand:
             Path(),
             "-N",
             "private",
-            run=_destination_sentinel_missing(),
+            run=_destination_missing(),
         )
 
         flat = " ".join(
@@ -186,7 +186,7 @@ class TestCheckCommand:
             "-S",
             "ignore-none",
             "--no-mount",
-            run=_destination_sentinel_missing(),
+            run=_destination_missing(),
         )
 
         flat = " ".join(

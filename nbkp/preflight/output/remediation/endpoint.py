@@ -20,6 +20,10 @@ from nbkp.fsprotocol import (
     SOURCE_SENTINEL,
     STAGING_DIR,
 )
+from nbkp.preflight.output.identity import (
+    endpoint_conflict_message,
+    source_conflict_message,
+)
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -28,6 +32,7 @@ from nbkp.preflight.output.remediation.common import (
     chown_lines,
     format_command,
     format_line,
+    id_conflict_fix,
     latest_unreadable_fix,
     mkdir_lines,
     reset_latest,
@@ -70,6 +75,9 @@ def format_source_endpoint_error_fix(
             return sentinel_fix(src_vol, path, ctx)
         case SourceEndpointErrorKind.SENTINEL_UNREADABLE:
             return sentinel_unreadable_fix(src_vol, path, SOURCE_SENTINEL, ctx)
+        case SourceEndpointErrorKind.ID_CONFLICT:
+            message = endpoint_conflict_message(ctx.identity, endpoint.slug)
+            return id_conflict_fix(message)
         case SourceEndpointErrorKind.LATEST_SYMLINK_UNREADABLE:
             return latest_unreadable_fix(src_vol, path, ctx)
         case SourceEndpointErrorKind.LATEST_SYMLINK_NOT_FOUND:
@@ -127,6 +135,12 @@ def format_destination_endpoint_error_fix(
         if fix is not None:
             return fix
     match error:
+        case DestinationEndpointErrorKind.ID_CONFLICT:
+            message = endpoint_conflict_message(ctx.identity, endpoint.slug)
+            return id_conflict_fix(message)
+        case DestinationEndpointErrorKind.SOURCE_CONFLICT:
+            message = source_conflict_message(ctx.identity, endpoint.slug)
+            return id_conflict_fix(message)
         case (
             DestinationEndpointErrorKind.SENTINEL_NOT_FOUND
             | DestinationEndpointErrorKind.SENTINEL_UNREADABLE

@@ -137,7 +137,6 @@ they are on. Check that each one is the right one, and name it:
 ```bash
 nbkp init --volume laptop --allow-system-disk laptop
 nbkp init --volume usb-drive --volume nas-backups
-nbkp lock    # records the ids beside the config, in nbkp.lock
 ```
 
 ```text
@@ -158,6 +157,9 @@ computer's own disk. If nbkp says that another volume is on the disk of the
 system, check first that its drive is mounted. When that is where the backups
 belong, such as on a server with one disk, name it with another
 `--allow-system-disk`.
+
+The first run records the ids beside the config, in `nbkp.lock`. Keep that file
+with the config.
 
 If a folder of the backups has files already, nbkp leaves it out, as the next
 run may delete them. When it is the right one, add `--sync` and the name of its

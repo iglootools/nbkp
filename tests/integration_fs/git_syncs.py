@@ -15,6 +15,7 @@ from nbkp.config import (
     SnapshotsConfig,
     SyncEndpoint,
 )
+from nbkp.lockfile import LOCK_FILE
 from nbkp.sync import RunOptions, SyncResult
 from nbkp.sync.testkit.seed import create_seed_sentinels
 
@@ -87,6 +88,7 @@ def run(
             dry_run=dry_run,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        lock_file=tmp_path / LOCK_FILE,
     )
     [result] = outcome.pipeline.results
     return result

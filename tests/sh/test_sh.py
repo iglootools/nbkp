@@ -29,11 +29,14 @@ from nbkp.remote.dispatch import build_tool_lookup_args
 from nbkp.remote.endpoints import EndpointFilter
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.runlock import resolve_run_lock_path
-from nbkp.sh import ScriptOptions, VolumeWithoutPathError, generate_script
+from nbkp.sh import ScriptOptions, VolumeWithoutPathError
+from nbkp.sh.places import known_places
 from nbkp.sh.quoting import quote, remote_command
 from nbkp.sh.spec import build_sync_spec
 from nbkp.sh.steps import Step, build_steps
 from nbkp.snapshotengine.zfs.bounded import LIMIT_SECONDS
+from nbkp.sync.testkit.seed import seed_lock
+from tests._scripts import script_of
 from tests.fixtures.config import rsync_sync, two_volume_config
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
@@ -282,28 +285,28 @@ def _proxy_jumps_config() -> Config:
 class TestHeader:
     def test_script_starts_with_bash_shebang(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert script.startswith("#!/bin/bash\n")
 
     def test_strict_mode(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "set -euo pipefail" in script
         assert "IFS=$'\\n\\t'" in script
 
     def test_config_path_in_header(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# Config: /etc/nbkp" in script
 
     def test_timestamp_in_header(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "2026-02-21T12:00:00Z" in script
 
     def test_preserved_dropped_comments(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# Preserved from nbkp run:" in script
         assert "# Dropped from nbkp run:" in script
         assert "rsync command variants" in script
@@ -311,7 +314,7 @@ class TestHeader:
 
     def test_arg_parsing(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "NBKP_DRY_RUN=false" in script
         assert 'NBKP_PROGRESS=""' in script
         assert "-n|--dry-run" in script
@@ -319,12 +322,12 @@ class TestHeader:
 
     def test_nbkp_log_helper(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "nbkp_log()" in script
 
     def test_nbkp_log_dry_run_tag(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "[nbkp] [dry-run]" in script
         assert '"[nbkp] $*"' in script
 
@@ -332,14 +335,14 @@ class TestHeader:
 class TestVolumeChecks:
     def test_local_volume_check(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "test -f /mnt/src/.nbkp-vol" in script
         assert "test -f /mnt/dst/.nbkp-vol" in script
 
     def test_remote_volume_check(self) -> None:
         config = _local_to_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -352,19 +355,19 @@ class TestVolumeChecks:
 class TestLocalToLocal:
     def test_rsync_command(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "rsync" in script
         assert "/mnt/src/photos/" in script
         assert "/mnt/dst/backup/" in script
 
     def test_function_name(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "sync_my_sync()" in script
 
     def test_sync_invocation(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert 'nbkp_run_sync my-sync sync_my_sync "$NBKP_PF_sync_my_sync"\n' in script
 
 
@@ -372,7 +375,7 @@ class TestLocalToRemote:
     def test_rsync_with_ssh(self) -> None:
         config = _local_to_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -390,7 +393,7 @@ class TestRemoteToLocal:
     def test_rsync_with_remote_source(self) -> None:
         config = _remote_to_local_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -416,7 +419,7 @@ def _location_excluded_script(*, enabled: bool = True) -> str:
         config,
         EndpointFilter(exclude_locations=["home"]),
     )
-    return generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints=resolved)
+    return script_of(config, _OPTIONS, now=_NOW, resolved_endpoints=resolved)
 
 
 def _run_script(script: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -446,7 +449,7 @@ class TestSharedSshConnection:
     ) -> None:
         config = _remote_to_local_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -475,7 +478,7 @@ class TestSharedSshConnection:
     def test_rsync_keeps_a_connection_of_its_own(self) -> None:
         config = _remote_to_local_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -489,7 +492,7 @@ class TestSharedSshConnection:
 
     def test_a_script_without_remote_volumes_has_no_use_for_ssh(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "ControlMaster" not in script
 
 
@@ -535,7 +538,7 @@ class TestArguments:
     @pytest.mark.parametrize("flag", ["-h", "--help"])
     def test_help_flag_prints_usage(self, flag: str) -> None:
         result = _run_script(
-            generate_script(Config(), _OPTIONS, now=_NOW, resolved_endpoints={}),
+            script_of(Config(), _OPTIONS, now=_NOW, resolved_endpoints={}),
             flag,
         )
         assert result.returncode == 0, result.stderr
@@ -554,7 +557,7 @@ class TestArguments:
     )
     def test_usage_error_exits_2(self, args: list[str], message: str) -> None:
         result = _run_script(
-            generate_script(Config(), _OPTIONS, now=_NOW, resolved_endpoints={}),
+            script_of(Config(), _OPTIONS, now=_NOW, resolved_endpoints={}),
             *args,
         )
         assert result.returncode == 2
@@ -565,13 +568,13 @@ class TestArguments:
 class TestDisabledSync:
     def test_commented_out(self) -> None:
         config = _disabled_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled" in script
         assert "# sync_disabled_sync()" in script
 
     def test_disabled_invocation_commented(self) -> None:
         config = _disabled_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# sync_disabled_sync  # disabled" in script
 
 
@@ -589,12 +592,12 @@ appear in other steps, so matching them alone could not fail."""
 class TestBtrfs:
     def test_no_link_dest(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "RSYNC_LINK_DEST" not in script
 
     def test_snapshot_creation(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "btrfs" in script
         assert "subvolume" in script
         assert "snapshot" in script
@@ -604,7 +607,7 @@ class TestBtrfs:
     def test_snapshot_guarded_by_dry_run(self) -> None:
         """The whole step: the guard also appears in other steps."""
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         step = dedent("""\
             # Btrfs snapshot (skip if dry-run)
             NBKP_TS=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
@@ -624,7 +627,7 @@ class TestBtrfs:
 
     def test_prune_with_keep(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" in script
         assert "last=5" in script
         assert 'nbkp_prunable_snapshots "$NBKP_LATEST_NAME" "last=5"' in script
@@ -636,18 +639,18 @@ class TestBtrfs:
 
     def test_no_prune_without_max(self) -> None:
         config = _btrfs_no_prune_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" not in script
 
     def test_tmp_and_snapshots_dir_checks(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "staging/ directory not found" in script
         assert "snapshots/ directory not found" in script
 
     def test_symlink_update_after_snapshot_guarded_by_dry_run(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert indent(_SYMLINK_STEP, "    ") in script
         assert script.index("# Btrfs snapshot") < script.index(
             "# Update latest symlink",
@@ -657,39 +660,39 @@ class TestBtrfs:
 class TestPreflightChecks:
     def test_source_sentinel(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert ".nbkp-src" in script
         assert "source sentinel" in script
 
     def test_destination_sentinel(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert ".nbkp-dst" in script
         assert "destination sentinel" in script
 
     def test_rsync_availability(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "command -v rsync" in script
         assert "rsync not found" in script
 
     def test_btrfs_availability(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "command -v btrfs" in script
         assert "btrfs not found" in script
 
     def test_source_latest_symlink_check(self) -> None:
         """Source latest check uses test -L (symlink), not -d."""
         config = _btrfs_chain_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "test -L" in script
         assert "latest symlink not found" in script
 
     def test_remote_preflight_uses_ssh(self) -> None:
         config = _local_to_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -701,7 +704,7 @@ class TestPreflightChecks:
     def test_remote_tool_check_asks_the_remote_shell_builtin(self) -> None:
         config = _local_to_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -714,19 +717,19 @@ class TestPreflightChecks:
 class TestDryRunAndProgress:
     def test_dry_run_flag_injected(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "RSYNC_DRY_RUN_FLAG" in script
         assert '${RSYNC_DRY_RUN_FLAG:+"$RSYNC_DRY_RUN_FLAG"}' in script
 
     def test_progress_flags_injected(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "RSYNC_PROGRESS_FLAGS" in script
         assert '${RSYNC_PROGRESS_FLAGS[@]+"${RSYNC_PROGRESS_FLAGS[@]}"}' in script
 
     def test_progress_modes(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "overall" in script
         assert "per-file" in script
         assert "--info=progress2" in script
@@ -736,14 +739,14 @@ class TestDryRunAndProgress:
 class TestFilters:
     def test_filter_args_present(self) -> None:
         config = _filters_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "--filter=+ *.jpg" in script
         assert "--filter=- *.tmp" in script
         assert "--filter=H .git" in script
 
     def test_filter_file_present(self) -> None:
         config = _filters_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         expanded = str(Path("~/.config/nbkp/filters.rules").expanduser())
         assert f"--filter=merge {expanded}" in script
 
@@ -752,7 +755,7 @@ class TestProxyJump:
     def test_proxy_jump_in_ssh(self) -> None:
         config = _proxy_jump_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -764,7 +767,7 @@ class TestProxyJump:
     def test_proxy_jumps_in_ssh(self) -> None:
         config = _proxy_jumps_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -790,7 +793,7 @@ class TestProxyJump:
             },
         )
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -803,7 +806,7 @@ class TestProxyJump:
     def test_proxy_jumps_valid_syntax(self) -> None:
         config = _proxy_jumps_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -847,7 +850,7 @@ class TestSshConnectionOptions:
             },
         )
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -862,13 +865,13 @@ class TestSshConnectionOptions:
 class TestShellValidity:
     def test_local_to_local_valid_syntax(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_local_to_remote_valid_syntax(self) -> None:
         config = _local_to_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -879,7 +882,7 @@ class TestShellValidity:
     def test_remote_to_local_valid_syntax(self) -> None:
         config = _remote_to_local_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -889,23 +892,23 @@ class TestShellValidity:
 
     def test_btrfs_valid_syntax(self) -> None:
         config = _btrfs_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_disabled_valid_syntax(self) -> None:
         config = _disabled_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_filters_valid_syntax(self) -> None:
         config = _filters_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_proxy_jump_valid_syntax(self) -> None:
         config = _proxy_jump_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -930,7 +933,7 @@ class TestEdgeCases:
             VolumeWithoutPathError,
             check=lambda e: e.volume_slug == "dst",
         ):
-            generate_script(
+            script_of(
                 mount_managed_config(),
                 _OPTIONS,
                 now=_NOW,
@@ -946,7 +949,7 @@ class TestEdgeCases:
         config = config.model_copy(
             update={"volumes": {**config.volumes, "spare": spare}},
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "sync_my_sync()" in script
         _bash_n(script)
 
@@ -956,7 +959,7 @@ class TestEdgeCases:
             update={"enabled": False},
         )
         config = config.model_copy(update={"syncs": {"my-sync": sync}})
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled — my-sync (not rendered: volume dst has no 'path')" in (
             script
         )
@@ -965,7 +968,7 @@ class TestEdgeCases:
 
     def test_empty_config(self) -> None:
         config = Config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "#!/bin/bash" in script
         assert "All syncs completed successfully" in script
         _bash_n(script)
@@ -995,7 +998,7 @@ class TestEdgeCases:
                 ),
             },
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "# : disabled" in script
         assert "# sync_s_one" in script
         assert "# sync_s_two" in script
@@ -1007,7 +1010,7 @@ class TestEdgeCases:
             src=LocalVolume(slug="src", path="/mnt/my data"),
             dst=LocalVolume(slug="dst", path="/mnt/my backup"),
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "'/mnt/my data/'" in script
         assert "'/mnt/my backup/'" in script
         _bash_n(script)
@@ -1015,7 +1018,7 @@ class TestEdgeCases:
     def test_no_config_path(self) -> None:
         config = _local_to_local_config()
         options = ScriptOptions(platform="linux", config_path=None)
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "# Config: <stdin>" in script
 
     def test_custom_rsync_options(self) -> None:
@@ -1026,7 +1029,7 @@ class TestEdgeCases:
                 extra_options=["--bwlimit=1000", "--progress"],
             ),
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "--bwlimit=1000" in script
         assert "--progress" in script
         # The override replaces the transfer flags, never the sentinel filters.
@@ -1057,7 +1060,7 @@ class TestEdgeCases:
                 ),
             },
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "sync_active_sync()" in script
         assert "# : disabled — off-sync" in script
         assert (
@@ -1071,7 +1074,7 @@ class TestEdgeCases:
 class TestSummary:
     def test_failure_count_and_exit(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert 'nbkp_log "$NBKP_FAILURES sync(s) failed"' in script
         assert "exit 1" in script
         assert "All syncs completed successfully" in script
@@ -1113,7 +1116,7 @@ class TestRemoteBtrfs:
             },
         )
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -1183,7 +1186,7 @@ class TestHardLink:
     def test_orphan_cleanup(self) -> None:
         """The whole step: other steps also emit readlink/latest/"/dev/null"."""
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         step = dedent("""\
             # Cleanup orphaned snapshots
             if [ "$NBKP_DRY_RUN" = false ]; then
@@ -1204,7 +1207,7 @@ class TestHardLink:
 
     def test_rejects_filesystems_without_hard_links(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         checks = dedent("""\
             NBKP_DST_FS_TYPE="$(stat -f -c %T /mnt/dst 2>/dev/null || true)"
             [ -n "$NBKP_DST_FS_TYPE" ] || { nbkp_log 'ERROR: could not determine the filesystem type of destination volume /mnt/dst'; return 1; }
@@ -1215,7 +1218,7 @@ class TestHardLink:
     def test_reads_the_filesystem_type_with_df_and_mount_on_macos(self) -> None:
         config = self._hl_config()
         options = ScriptOptions(platform="darwin", config_path=None)
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert 'NBKP_DST_FS_TYPE="$(nbkp_macos_fs_type /mnt/dst)"' in script
         assert "stat -f -c %T" not in script
         # The names have no colons there.
@@ -1223,7 +1226,7 @@ class TestHardLink:
 
     def test_rejects_an_ntfs_that_refuses_the_names_of_snapshots(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert (
             '! nbkp_matches "$NBKP_DST_FS_TYPE"'
             " 'ntfs|ntfs3|UNKNOWN (0x7366746e)|fuse|fuseblk'" in script
@@ -1237,7 +1240,7 @@ class TestHardLink:
         remote: bool,
     ) -> None:
         config = self._hl_remote_config() if remote else self._hl_config()
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -1256,36 +1259,36 @@ class TestHardLink:
             dst_snapshots=SnapshotsConfig(engine="hard-link"),
             rsync_options=RsyncOptions(extra_options=[option]),
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "RSYNC_NO_PERMS" not in script
 
     def test_link_dest_resolution(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "RSYNC_LINK_DEST" in script
         assert "--link-dest" in script
 
     def test_mkdir_snapshot_dir(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "mkdir -p /mnt/dst/snapshots\n" in script
         # Plain mkdir: an existing snapshot dir must fail the sync.
         assert 'mkdir "/mnt/dst/snapshots/${NBKP_TS}"' in script
 
     def test_rsync_to_snapshot(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "/mnt/dst/snapshots/${NBKP_TS}/" in script
 
     def test_symlink_update_guarded_by_dry_run(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert indent(_SYMLINK_STEP, "    ") in script
 
     def test_symlink_rename_does_not_follow_latest_on_darwin(self) -> None:
         """BSD mv spells GNU's -T as -h: never move the link into the snapshot."""
         options = ScriptOptions(platform="darwin", config_path="c.yaml")
-        script = generate_script(
+        script = script_of(
             self._hl_config(),
             options,
             now=_NOW,
@@ -1295,42 +1298,42 @@ class TestHardLink:
 
     def test_prune_with_keep(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" in script
         assert "last=5" in script
         assert "rm -rf" in script
 
     def test_no_prune_without_max(self) -> None:
         config = self._hl_no_prune_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "Prune old snapshots" not in script
 
     def test_no_btrfs_commands(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "btrfs subvolume" not in script
         assert "btrfs property" not in script
 
     def test_snapshots_dir_preflight_check(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "snapshots/ directory not found" in script
 
     def test_devnull_guard_in_prune(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert '= "/dev/null"' in script
         assert 'NBKP_LATEST_NAME=""' in script
 
     def test_valid_syntax(self) -> None:
         config = self._hl_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_remote_valid_syntax(self) -> None:
         config = self._hl_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -1341,7 +1344,7 @@ class TestHardLink:
     def test_remote_orphan_cleanup_uses_ssh(self) -> None:
         config = self._hl_remote_config()
         resolved = resolve_all_endpoints(config)
-        script = generate_script(
+        script = script_of(
             config,
             _OPTIONS,
             now=_NOW,
@@ -1362,7 +1365,7 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "/mnt/src/photos/" in script
         assert "${NBKP_SCRIPT_DIR}" in script
         assert "/mnt/dst/backup/" not in script
@@ -1375,7 +1378,7 @@ class TestRelativePaths:
             output_file="/mnt/src/backup.sh",
             relative_src=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "${NBKP_SCRIPT_DIR}" in script
         assert "/mnt/dst/backup/" in script
 
@@ -1388,7 +1391,7 @@ class TestRelativePaths:
             relative_src=True,
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "${NBKP_SCRIPT_DIR}" in script
         assert "/mnt/src/photos/" not in script
         assert "/mnt/dst/backup/" not in script
@@ -1402,7 +1405,7 @@ class TestRelativePaths:
             output_file="/mnt/data/backup.sh",
             relative_src=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints=resolved)
+        script = script_of(config, options, now=_NOW, resolved_endpoints=resolved)
         assert "${NBKP_SCRIPT_DIR}" in script
         # Remote dest stays absolute
         assert "nas.example.com" in script
@@ -1416,7 +1419,7 @@ class TestRelativePaths:
             output_file="/mnt/backup/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints=resolved)
+        script = script_of(config, options, now=_NOW, resolved_endpoints=resolved)
         assert "${NBKP_SCRIPT_DIR}" in script
         # Remote source stays absolute
         assert "admin@remote.example.com" in script
@@ -1429,13 +1432,13 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "NBKP_SCRIPT_DIR=" in script
         assert "BASH_SOURCE[0]" in script
 
     def test_no_script_dir_when_absolute(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "NBKP_SCRIPT_DIR" not in script
 
     def test_relative_shell_valid(self) -> None:
@@ -1446,7 +1449,7 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_relative_both_shell_valid(self) -> None:
@@ -1458,7 +1461,7 @@ class TestRelativePaths:
             relative_src=True,
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
     def test_relative_btrfs(self) -> None:
@@ -1469,7 +1472,7 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "${NBKP_SCRIPT_DIR}" in script
         # Btrfs snapshot uses relative dest paths
         assert "btrfs" in script
@@ -1486,7 +1489,7 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "${NBKP_SCRIPT_DIR}" in script
         assert "test -f /mnt/src/.nbkp-vol" in script
 
@@ -1498,7 +1501,7 @@ class TestRelativePaths:
             output_file="/mnt/dst/backup.sh",
             relative_dst=True,
         )
-        script = generate_script(config, options, now=_NOW, resolved_endpoints={})
+        script = script_of(config, options, now=_NOW, resolved_endpoints={})
         assert "/mnt/src/photos/.nbkp-src" in script
         assert ".nbkp-dst" in script
 
@@ -1528,7 +1531,7 @@ class TestDependencyGuard:
                 ),
             },
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         # step-1 has no upstream syncs
         assert 'nbkp_run_sync step-1 sync_step_1 "$NBKP_PF_sync_step_1"\n' in script
         # step-2 lists upstream step-1, so it is cancelled when step-1 fails
@@ -1538,7 +1541,7 @@ class TestDependencyGuard:
 
     def test_independent_syncs_no_guard(self) -> None:
         config = _local_to_local_config()
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert 'nbkp_run_sync my-sync sync_my_sync "$NBKP_PF_sync_my_sync"\n' in script
 
     def test_dependency_guard_valid_syntax(self) -> None:
@@ -1565,7 +1568,7 @@ class TestDependencyGuard:
                 ),
             },
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         _bash_n(script)
 
 
@@ -1599,7 +1602,7 @@ class TestNoPortable:
 
     def test_uses_declare_a(self) -> None:
         opts = ScriptOptions(platform="linux", config_path="test.yaml", portable=False)
-        script = generate_script(
+        script = script_of(
             self._chain_config(),
             opts,
             now=_NOW,
@@ -1610,7 +1613,7 @@ class TestNoPortable:
 
     def test_associative_array_guard(self) -> None:
         opts = ScriptOptions(platform="linux", config_path="test.yaml", portable=False)
-        script = generate_script(
+        script = script_of(
             self._chain_config(),
             opts,
             now=_NOW,
@@ -1621,7 +1624,7 @@ class TestNoPortable:
 
     def test_valid_bash_syntax(self) -> None:
         opts = ScriptOptions(platform="linux", config_path="test.yaml", portable=False)
-        script = generate_script(
+        script = script_of(
             self._chain_config(),
             opts,
             now=_NOW,
@@ -1634,7 +1637,7 @@ class TestNoPortable:
     ) -> None:
         config = _local_to_local_config()
         opts = ScriptOptions(platform="linux", config_path="test.yaml", portable=False)
-        script = generate_script(config, opts, now=_NOW, resolved_endpoints={})
+        script = script_of(config, opts, now=_NOW, resolved_endpoints={})
         assert "declare -A NBKP_FAILED=()" in script
         assert "NBKP_FAILED[$1]=1" in script
 
@@ -1678,7 +1681,7 @@ def _remote_snapshot_config(engine: SnapshotEngine) -> Config:
 def _remote_script(engine: SnapshotEngine) -> str:
     config = _remote_snapshot_config(engine)
     resolved = resolve_all_endpoints(config)
-    return generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints=resolved)
+    return script_of(config, _OPTIONS, now=_NOW, resolved_endpoints=resolved)
 
 
 class TestBtrfsPruneFailedDelete:
@@ -1701,7 +1704,7 @@ class TestBtrfsPruneFailedDelete:
         """)
 
     def _run_delete(self, *, delete_rc: int, restore_rc: int) -> list[str]:
-        script = generate_script(
+        script = script_of(
             _btrfs_config(),
             _OPTIONS,
             now=_NOW,
@@ -1750,7 +1753,7 @@ class TestBtrfsLatestReadOnlyWarning:
     """Preflight warns, without failing, when ``latest``'s snapshot is writable."""
 
     def _run(self, *, latest: str, ro: str) -> list[str]:
-        script = generate_script(
+        script = script_of(
             _btrfs_config(),
             _OPTIONS,
             now=_NOW,
@@ -1852,9 +1855,9 @@ class TestRemoteCommandQuoting:
                 "s": RsyncSyncConfig(slug="s", source="ep-src", destination="ep-dst"),
             },
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert (
-            'nbkp_log \'INACTIVE: source sentinel /mnt/a "b" $c/.nbkp-src not found'
+            'nbkp_log \'ERROR: source sentinel /mnt/a "b" $c/.nbkp-src not found'
             in script
         )
         assert "test -f '/mnt/a \"b\" $c/.nbkp-src'" in script
@@ -1863,7 +1866,7 @@ class TestRemoteCommandQuoting:
 
 class TestPreflightParity:
     def test_volume_sentinels_gate_sync(self) -> None:
-        script = generate_script(
+        script = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,
@@ -1878,7 +1881,7 @@ class TestPreflightParity:
         )
 
     def test_rsync_version_checked(self) -> None:
-        script = generate_script(
+        script = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,
@@ -1901,7 +1904,7 @@ class TestPreflightParity:
         ],
     )
     def test_rsync_versions_accepted(self, version: str, *, accepted: bool) -> None:
-        script = generate_script(
+        script = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,
@@ -1916,7 +1919,7 @@ class TestPreflightParity:
         assert (result.returncode == 0) is accepted
 
     def test_btrfs_destination_checks(self) -> None:
-        script = generate_script(
+        script = script_of(
             _btrfs_config(),
             _OPTIONS,
             now=_NOW,
@@ -1928,7 +1931,7 @@ class TestPreflightParity:
         assert "destination latest symlink not found" in script
 
     def test_source_devnull_with_upstream_is_pending_in_dry_run(self) -> None:
-        script = generate_script(
+        script = script_of(
             _btrfs_chain_config(),
             _OPTIONS,
             now=_NOW,
@@ -1941,11 +1944,11 @@ class TestPreflightParity:
         config = config.model_copy(
             update={"syncs": {"step-2": rsync_sync(config, SyncSlug("step-2"))}},
         )
-        script = generate_script(config, _OPTIONS, now=_NOW, resolved_endpoints={})
+        script = script_of(config, _OPTIONS, now=_NOW, resolved_endpoints={})
         assert "source latest -> /dev/null with no upstream sync" in script
 
     def test_preflight_runs_before_syncs_with_strictness(self) -> None:
-        script = generate_script(
+        script = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,
@@ -1969,6 +1972,7 @@ def _btrfs_steps() -> tuple[Step, ...]:
             vol_paths,
             {},
             "linux",
+            places=known_places(config, seed_lock(config)),
         ),
     )
 
@@ -2005,7 +2009,7 @@ class TestSyncSteps:
         assert removal.endswith("|| true")
 
     def test_sync_runs_in_errexit_subshell(self) -> None:
-        script = generate_script(
+        script = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,
@@ -2015,7 +2019,7 @@ class TestSyncSteps:
 
     def test_darwin_local_timestamps_avoid_colons(self) -> None:
         options = ScriptOptions(platform="darwin", config_path="c.yaml")
-        script = generate_script(
+        script = script_of(
             _btrfs_config(),
             options,
             now=_NOW,
@@ -2026,7 +2030,7 @@ class TestSyncSteps:
 
 def test_config_path_cannot_inject_shell_lines() -> None:
     options = ScriptOptions(platform="linux", config_path="/tmp/x\nrm -rf ~\n.yaml")  # noqa: S108 -- data only, never written
-    script = generate_script(
+    script = script_of(
         _local_to_local_config(),
         options,
         now=_NOW,
@@ -2040,7 +2044,7 @@ class TestRunLockPath:
     """The script locks the same file as ``nbkp run`` (``resolve_run_lock_path``)."""
 
     def _script_lock_path(self, environ: dict[str, str]) -> str:
-        lines = generate_script(
+        lines = script_of(
             _local_to_local_config(),
             _OPTIONS,
             now=_NOW,

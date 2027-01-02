@@ -13,8 +13,14 @@ them, so a new preflight error is one new :class:`Scenario` added to
   latest → /dev/null interpretation
 """
 
+from dataclasses import replace
+
 from nbkp.config import Config, SyncEndpoint
 from nbkp.config.testkit import base_ssh_endpoints, base_volumes
+from nbkp.identity.findings import IdentityFindings
+from nbkp.identity.lock_update import LockUpdate
+from nbkp.identity.look import VolumeLook, VolumeLookKind
+from nbkp.lockfile import Lock
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.preflight.testkit.common import assemble_preflight_result, demo_ssh_statuses
 from nbkp.preflight.testkit.troubleshoot.host_tools import (
@@ -33,6 +39,10 @@ from nbkp.preflight.testkit.troubleshoot.host_tools import (
     SERVICE_REPOSITORY_NOT_CONFIRMED,
     SERVICE_UNAVAILABLE,
     TOOLS_MISSING,
+)
+from nbkp.preflight.testkit.troubleshoot.ids import (
+    ID_CONFLICTS,
+    LOCK_NOT_WRITTEN,
 )
 from nbkp.preflight.testkit.troubleshoot.in_place_snapshots import (
     IN_PLACE_SNAPSHOTS_ISSUES,
@@ -128,6 +138,8 @@ SCENARIOS: tuple[Scenario, ...] = (
     UNAVAILABLE_VOLUMES,
     MISSING_SENTINELS,
     UNREADABLE_SENTINELS,
+    ID_CONFLICTS,
+    LOCK_NOT_WRITTEN,
     RSYNC_MISSING,
     PROGRAM_MISSING,
     PROGRAM_TOO_OLD,
@@ -254,7 +266,7 @@ def troubleshoot_data(config: Config) -> PreflightResult:
         for vs in (*shared.reported_volumes, *(v for r in results for v in r.volumes))
     }
     sync_statuses = {ss.slug: ss for r in results for ss in r.syncs}
-    return assemble_preflight_result(
+    result = assemble_preflight_result(
         vol_statuses,
         sync_statuses,
         # The troubleshoot output collects the other SSH statuses from the
@@ -263,4 +275,20 @@ def troubleshoot_data(config: Config) -> PreflightResult:
             **{ssh.slug: ssh for r in results for ssh in r.standalone_ssh_endpoints},
             **demo_ssh_statuses(vol_statuses, sync_statuses),
         },
+    )
+    return replace(
+        result,
+        identity=IdentityFindings(
+            tuple(
+                VolumeLook(c.volume_slug, VolumeLookKind.READY, places=(c.look,))
+                for r in results
+                for c in r.place_conflicts
+                if c.look.is_volume
+            ),
+            LockUpdate(
+                Lock(),
+                places=tuple(c for r in results for c in r.place_conflicts),
+                sources=tuple(c for r in results for c in r.source_conflicts),
+            ),
+        ),
     )

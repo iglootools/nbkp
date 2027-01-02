@@ -11,7 +11,7 @@ from nbkp.disks import UmountResult
 from nbkp.disks.output import umount_result_json
 from nbkp.ordering.output import build_rich_tree_sections
 from nbkp.policy import Strictness
-from nbkp.preflight.output import format_problems
+from nbkp.preflight.output import format_problems, identity_json
 from nbkp.remote.endpoints import ResolvedEndpoints
 from nbkp.sync import result_severity
 from nbkp.sync.output import (
@@ -34,14 +34,19 @@ def run_json(
     """
     Build ``run -o json``.
 
-    ``"dry_run": true`` for a dry run, the preflight statuses, the sync results, the
-    umount outcome of each mount-managed volume, and, when preflight aborted the run,
-    the troubleshoot command (*hint*).
+    ``"dry_run": true`` for a dry run, the preflight statuses, what is new to the lock
+    or conflicts with it, the sync results, the umount outcome of each mount-managed
+    volume, and, when preflight aborted the run, the troubleshoot command (*hint*).
     """
     return {
         **({"dry_run": True} if dry_run else {}),
         "volumes": list(pipeline.preflight.volume_statuses.values()),
         "syncs": list(pipeline.preflight.sync_statuses.values()),
+        **(
+            {"lock": identity_json(pipeline.preflight.identity)}
+            if pipeline.preflight.identity is not None
+            else {}
+        ),
         "results": [sync_result_json(r) for r in pipeline.results],
         "umount": [
             {"volume": r.volume_slug, "success": r.success, **umount_result_json(r)}

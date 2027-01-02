@@ -9,6 +9,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 from typing import assert_never
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from nbkp.config import (
     Config,
@@ -40,11 +41,13 @@ from nbkp.fsprotocol import (
     STAGING_DIR,
     VOLUME_SENTINEL,
 )
+from nbkp.lockfile import Lock, LockedPlace
 from nbkp.remote.testkit.constants import (
     REMOTE_BACKUP_PATH,
     REMOTE_BTRFS_ENCRYPTED_PATH,
     REMOTE_BTRFS_PATH,
 )
+from nbkp.sentinel import Sentinel, render_sentinel
 from nbkp.snapshotengine.common import zfs_snapshots_target
 
 _CHUNK_SIZE = 1024 * 1024
@@ -73,6 +76,46 @@ def _write_zeroed_file(path: Path, size_bytes: int) -> None:
             remaining -= len(chunk)
 
 
+def seed_lock(config: Config) -> Lock:
+    """Return the lock of *config* once :func:`create_seed_sentinels` marked it all."""
+    return Lock(
+        volumes={s: LockedPlace(id=_volume_id(s)) for s in config.volumes},
+        sync_endpoints={
+            slug: LockedPlace(
+                id=_endpoint_id(slug),
+                sources=tuple(
+                    sorted(
+                        _endpoint_id(source)
+                        for sync in config.syncs.values()
+                        if config.destination_slug(sync) == slug
+                        and (source := config.source_slug(sync)) is not None
+                    ),
+                ),
+            )
+            for slug in config.sync_endpoints
+        },
+    )
+
+
+def _volume_id(slug: VolumeSlug) -> UUID:
+    return uuid5(NAMESPACE_URL, f"nbkp-seed:volume:{slug}")
+
+
+def _endpoint_id(slug: SyncEndpointSlug) -> UUID:
+    return uuid5(NAMESPACE_URL, f"nbkp-seed:endpoint:{slug}")
+
+
+def _write_sentinel(path: Path, place_id: UUID) -> None:
+    """Write the sentinel at *path*, also over one that another config left there."""
+    path.write_text(f"{render_sentinel(Sentinel(id=place_id))}\n", encoding="utf-8")
+
+
+def _sentinel_command(path: str, place_id: UUID) -> list[str]:
+    """Return the command that does on a host what :func:`_write_sentinel` does."""
+    script = 'printf "%s\\n" "$2" > "$1"'
+    return ["sh", "-c", script, "sh", path, render_sentinel(Sentinel(id=place_id))]
+
+
 def _unless_exists(path: str, *command: str) -> list[str]:
     """
     Run *command* unless *path* exists.
@@ -87,7 +130,7 @@ def create_seed_sentinels(
     remote_exec: Callable[[RemoteVolume, list[str]], object] | None = None,
 ) -> None:
     """
-    Create volume, source, and destination sentinels.
+    Create volume, source, and destination sentinels, with the ids of :func:`seed_lock`.
 
     For local volumes, creates directories and sentinel files directly.  For
     remote volumes, uses *remote_exec(volume, argv)* to run each command on
@@ -109,17 +152,18 @@ def create_seed_sentinels(
                 remote_exec,
             )
 
-    for vol in config.volumes.values():
+    for slug, vol in config.volumes.items():
         match vol:
             case LocalVolume():
                 vol_path = Path(resolve_endpoint_path(vol, None))
                 vol_path.mkdir(parents=True, exist_ok=True)
-                (vol_path / VOLUME_SENTINEL).touch()
+                _write_sentinel(vol_path / VOLUME_SENTINEL, _volume_id(slug))
             case RemoteVolume():
                 if remote_exec is not None:
                     vol_path = resolve_endpoint_path(vol, None)
                     remote_exec(vol, ["mkdir", "-p", vol_path])
-                    remote_exec(vol, ["touch", f"{vol_path}/{VOLUME_SENTINEL}"])
+                    marker = f"{vol_path}/{VOLUME_SENTINEL}"
+                    remote_exec(vol, _sentinel_command(marker, _volume_id(slug)))
 
     # dict.fromkeys drops the repeats: several syncs may share an endpoint.
     syncs = config.syncs.values()
@@ -184,7 +228,7 @@ def _create_endpoint_sentinels(
 def _create_local_sentinels(path: Path, ep: SyncEndpoint, sentinel_name: str) -> None:
     """Create the sentinel and, if the endpoint snapshots, the snapshot layout."""
     path.mkdir(parents=True, exist_ok=True)
-    (path / sentinel_name).touch()
+    _write_sentinel(path / sentinel_name, _endpoint_id(ep.slug))
     match ep.snapshot_mode:
         case "hard-link":
             _create_local_snapshot_layout(path)
@@ -237,7 +281,10 @@ def _remote_sentinel_commands(
     """Return the commands creating an endpoint's sentinel and snapshots at *rp*."""
     latest = f"{rp}/{LATEST_LINK}"
     staging = f"{rp}/{STAGING_DIR}"
-    sentinel_commands = [["mkdir", "-p", rp], ["touch", f"{rp}/{sentinel_name}"]]
+    sentinel_commands = [
+        ["mkdir", "-p", rp],
+        _sentinel_command(f"{rp}/{sentinel_name}", _endpoint_id(ep.slug)),
+    ]
     snapshot_layout = [
         ["mkdir", "-p", f"{rp}/{SNAPSHOTS_DIR}"],
         _unless_exists(latest, "ln", "-sfn", DEVNULL_TARGET, latest),

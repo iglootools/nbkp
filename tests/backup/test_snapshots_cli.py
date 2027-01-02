@@ -9,12 +9,14 @@ the operations, the mount lifecycle and the hint together.
 import json
 from collections.abc import Callable
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
 from nbkp.cli import app
-from nbkp.config import CommandSyncConfig, Config, RetentionConfig
+from nbkp.config import CommandSyncConfig, Config, RetentionConfig, VolumeSlug
 from nbkp.config.testkit import write_config
+from nbkp.lockfile import LOCK_FILE, Lock, write_lock_file
 from nbkp.runlock import hold_run_lock
 from nbkp.syncengine.bounded import bounded_command
 from tests.fakes import FakeCommandRunner, FakeRunLock, completed, fake_runtime
@@ -149,6 +151,22 @@ class TestPruneCommand:
             },
         ]
         assert ["btrfs", "subvolume", "delete", f"{SNAPSHOTS}/{OLD}"] in run.commands
+
+    def test_nothing_deleted_on_another_drive(self, tmp_path: Path) -> None:
+        _write(tmp_path)
+        lock = Lock().with_volume(VolumeSlug("backup"), uuid4())
+        write_lock_file(tmp_path / LOCK_FILE, lock)
+        run = _nas((OLD, MID, NEW))
+
+        exit_code, output = _invoke(run, "prune", "-o", "json")
+
+        assert exit_code == 1
+        [result] = json.loads(output)
+        assert result["deleted"] == []
+        assert run.commands_starting_with("btrfs", "subvolume") == []
+
+        # Looking at them does no harm.
+        assert _invoke(_nas((OLD, MID, NEW)), "show")[0] == 0
 
     def test_nothing_deleted_when_dry_run(self, tmp_path: Path) -> None:
         _write(tmp_path)

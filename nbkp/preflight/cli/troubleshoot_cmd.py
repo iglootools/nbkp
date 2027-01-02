@@ -4,6 +4,7 @@ import typer
 from rich.console import Console
 
 from nbkp.cliwiring.config import load_config_files_or_exit, resolve_endpoints
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.options import (
@@ -18,6 +19,7 @@ from nbkp.cliwiring.options import (
 from nbkp.cliwiring.output_format import OutputFormat, echo_json
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.lockfile import LOCK_FILE, read_lock_file
 from nbkp.policy import Strictness
 from nbkp.preflight.cli.options import STRICTNESS_OPTION
 from nbkp.preflight.issues import TroubleshootIssue
@@ -49,7 +51,8 @@ def troubleshoot_cmd(
     """
     runtime = runtime_of(ctx)
     loaded = load_config_files_or_exit(runtime, config, output)
-    cfg = loaded.config
+    cfg, lock_file = loaded.config, loaded.directory / LOCK_FILE
+    exit_on_leftovers(lock_file, cfg, output, only_warn=True)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -79,6 +82,7 @@ def troubleshoot_cmd(
             strictness=strictness,
             exclude_locations=exclude_location or [],
             credential_fn=session.credential_fn,
+            lock=read_lock_file(lock_file),
             runtime=runtime,
         )
         issues = collect_issues(
@@ -98,6 +102,7 @@ def troubleshoot_cmd(
                 resolved,
                 run=runtime.run,
             ),
+            identity=preflight.identity,
             local_is_linux=runtime.platform == "linux",
         )
         fatal = has_fatal_errors(preflight.sync_statuses, strictness=strictness)

@@ -39,6 +39,11 @@ class FoundPlace:
     other_name: str | None = None
     """The one that has this id already, for ``OF_ANOTHER_NAME``."""
 
+    @property
+    def is_conflict(self) -> bool:
+        """Return whether nothing may use the place before a person handled it."""
+        return self.status not in {PlaceStatus.LOCKED, PlaceStatus.NOT_LOCKED}
+
 
 def identify(
     texts: Sequence[str],

@@ -128,8 +128,8 @@ to each for the hard parts:
 
 - **Sentinel files** (`.nbkp-vol` / `.nbkp-src` / `.nbkp-dst`) — nbkp's own
   guard, not an external tool: a sync runs only when all its sentinels are
-  present, so an unmounted or wrong drive is skipped rather than written to:
-  [Sentinels](./domain.md#sentinels-presence-is-proven).
+  present with the ids of `nbkp.lock`, so an unmounted or wrong drive is never
+  written to: [Sentinels](./domain.md#sentinels-presence-is-proven).
 - **util-linux / coreutils** (`findmnt`, `lsblk`, `stat`, `test`, …) — the small
   probes behind preflight and mount discovery: `findmnt` (where a device is
   mounted + live mount options), `lsblk` (the unlocked cleartext device), `stat`
@@ -190,6 +190,8 @@ graph TD
     backup --> config
     backup --> disks
     backup --> fsprotocol
+    backup --> identity
+    backup --> lockfile
     backup --> ordering
     backup --> policy
     backup --> preflight
@@ -230,6 +232,7 @@ graph TD
     cliwiring --> config
     cliwiring --> credentials
     cliwiring --> disks
+    cliwiring --> identity
     cliwiring --> kebab
     cliwiring --> lockfile
     cliwiring --> ordering
@@ -307,6 +310,8 @@ graph TD
     preflight --> fsprotocol
     preflight --> hostengine
     preflight --> hosts
+    preflight --> identity
+    preflight --> lockfile
     preflight --> mountengine
     preflight --> policy
     preflight --> remote
@@ -326,9 +331,12 @@ graph TD
     sh --> disks
     sh --> fsprotocol
     sh --> hostengine
+    sh --> identity
+    sh --> lockfile
     sh --> ordering
     sh --> remote
     sh --> runlock
+    sh --> sentinel
     sh --> shelltemplate
     sh --> snapshotengine
     sh --> sync
@@ -341,10 +349,12 @@ graph TD
     sync --> credentials
     sync --> fsprotocol
     sync --> kebab
+    sync --> lockfile
     sync --> ordering
     sync --> policy
     sync --> preflight
     sync --> remote
+    sync --> sentinel
     sync --> snapshotengine
     sync --> syncengine
     sync --> theme

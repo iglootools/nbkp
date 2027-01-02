@@ -71,3 +71,23 @@ def scope_of(
         synced_endpoints=frozenset(of_syncs),
         named_syncs=frozenset(syncs),
     )
+
+
+def scope_of_run(config: Config, syncs: Collection[SyncSlug] | None) -> Scope:
+    """
+    Return what a run of *syncs* uses, or of all of them for ``None``.
+
+    Nothing in it is named, as a run accepts no conflict.
+    """
+    running = [
+        sync
+        for slug, sync in config.syncs.items()
+        if sync.enabled and (syncs is None or slug in syncs)
+    ]
+    used = {e.slug: e.volume for sync in running for e in config.endpoints_of(sync)}
+    return Scope(
+        volumes=tuple(v for v in config.volumes if v in used.values()),
+        endpoints=frozenset(used),
+        syncs=tuple(running),
+        exports=(),
+    )

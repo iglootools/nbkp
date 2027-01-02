@@ -45,6 +45,10 @@ class VolumeErrorKind(enum.StrEnum):
     DRIVE_MISMATCH = enum.auto()
     # What is on the host's drives could not be read, so nothing was compared
     DRIVE_UNREADABLE = enum.auto()
+    # It has no id, or not the one that the lock has for it
+    ID_CONFLICT = enum.auto()
+    # Nothing could tell whether what is at its path is the drive of the config
+    ID_UNKNOWN = enum.auto()
     # Its disk image does not exist
     IMAGE_NOT_FOUND = enum.auto()
     # Nor is it on the volume it should be on, though that one is mounted: the file was
@@ -90,6 +94,11 @@ INACTIVE_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(
         VolumeErrorKind.SSH_ENDPOINT_INACTIVE,
     },
 )
+
+OWN_NEEDS_VOLUME_ERRORS: frozenset[VolumeErrorKind] = frozenset(
+    {VolumeErrorKind.ID_CONFLICT, VolumeErrorKind.ID_UNKNOWN},
+)
+"""What only stops the syncs that use the volume: the others still run."""
 
 
 class VolumeCapabilities(BaseModel):

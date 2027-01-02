@@ -27,6 +27,7 @@ from nbkp.remote.dispatch import VolumeCommandRunner, WhichFn
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
 from nbkp.runlock import RunLockFn
 from nbkp.sync.modes import RsyncRunner
+from tests._marked_places import answer
 
 type Response = subprocess.CompletedProcess[str] | Exception
 
@@ -71,7 +72,8 @@ class FakeCommandRunner:
     optionally restricted to one volume slug, to a response, or to a list of
     responses consumed in order (the last one repeats).  The first matching
     rule wins; unmatched commands succeed with empty output, ``uname -s`` with
-    Linux, and ``lsblk --json`` with no drives.  An ``Exception``
+    Linux, ``lsblk --json`` with no drives, and the looks at the places of a volume
+    with an id for each (:mod:`tests._marked_places`).  An ``Exception``
     response is raised, like a transport failure.
     """
 
@@ -120,7 +122,7 @@ class FakeCommandRunner:
             case None if cmd == ["uname", "-s"]:
                 return completed(stdout="Linux\n")
             case None:
-                return completed()
+                return answer(cmd) or completed()
             case _Rule(responses=[only]):
                 return only
             case _:

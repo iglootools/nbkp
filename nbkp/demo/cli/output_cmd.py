@@ -207,6 +207,7 @@ def _print_troubleshoot(runtime: Runtime) -> None:
         preflight.sync_statuses,
     )
     ctx = TroubleshootContext(
+        identity=preflight.identity,
         config=config,
         invocation=Invocation(),
         resolved_endpoints=resolve_all_endpoints(config),

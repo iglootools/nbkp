@@ -209,7 +209,6 @@ So it never takes an empty folder for your documents, and then empties the copy:
 
 ```bash
 nbkp init --volume laptop --allow-system-disk laptop
-nbkp lock    # records their ids beside the config, in nbkp.lock
 ```
 
 ```text
@@ -220,6 +219,9 @@ laptop (/Users/robin)
 
 `--allow-system-disk` confirms that the files really are on the computer's own
 disk, and not on a drive that you forgot to plug in.
+
+The first run records the ids beside the config, in `nbkp.lock`. Keep that file
+with the config.
 
 ### 7. Create the repository
 

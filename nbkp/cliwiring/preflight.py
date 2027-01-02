@@ -23,6 +23,7 @@ from nbkp.config import (
 )
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
+from nbkp.lockfile import Lock
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     PreflightErrorKind,
@@ -80,6 +81,7 @@ def check_all_with_progress(
     strictness: Strictness = Strictness.IGNORE_INACTIVE,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
+    lock: Lock | None = None,
     credential_fn: CredentialFn | None = None,
     runtime: Runtime,
 ) -> PreflightResult:
@@ -89,7 +91,8 @@ def check_all_with_progress(
     *strictness* picks the per-step icon: errors that are fatal under the current policy
     show ``✗`` (red), errors that are non-fatal (e.g. inactive volumes under
     ``IGNORE_INACTIVE``) show ``⚠`` (orange). Without *with_services*, what syncs talk
-    to outside the volumes is not checked. *credential_fn* retrieves their credentials,
+    to outside the volumes is not checked, and without *lock*, neither is which drives
+    and folders these are. *credential_fn* retrieves their credentials,
     to check that it can. The probes run through *runtime*.
     """
     total = check_step_count(
@@ -116,6 +119,7 @@ def check_all_with_progress(
             mount_observations=mount_observations,
             exclude_locations=exclude_locations,
             with_services=with_services,
+            lock=lock,
             credential_fn=(
                 asked_off_screen(credential_fn, cfg.credential_provider, bar)
                 if bar is not None and credential_fn is not None

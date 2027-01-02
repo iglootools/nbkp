@@ -1,8 +1,8 @@
 """
 Looking at the drives and folders of the config, without changing them.
 
-Both ``nbkp init`` and ``nbkp lock`` start from this: whether each volume is the drive
-that the config says, and what the sentinels on it say.
+``nbkp init``, ``nbkp lock`` and the checks before a run start from this: whether each
+volume is the drive that the config says, and what the sentinels on it say.
 """
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
@@ -118,6 +118,8 @@ class Surroundings:
     lock: Lock
     system_disk: Collection[VolumeSlug] = ()
     """The volumes that are meant to be on the disk of the system."""
+    only_markers: bool = False
+    """Leave out the folders and the snapshot layout that the syncs need."""
     run: VolumeCommandRunner = run_on_volume
 
 
@@ -127,11 +129,21 @@ def look_at_volumes(around: Surroundings) -> Iterator[VolumeLook]:
 
     One after the other, as what one volume is tells that another one is not it.
     """
-    seen: list[tuple[str, UUID]] = []
+    seen: list[VolumeLook] = []
     for slug in around.scope.volumes:
-        look = _look_at(around.config.volumes[slug], seen, around)
-        seen += _ids_of(look.places)
+        look = look_at_volume(around.config.volumes[slug], seen, around)
+        seen.append(look)
         yield look
+
+
+def look_at_volume(
+    volume: Volume,
+    before: Collection[VolumeLook],
+    around: Surroundings,
+) -> VolumeLook:
+    """Return what is on *volume*, after the looks *before* it at other ones."""
+    seen = [found for look in before for found in _ids_of(look.places)]
+    return _look_at(volume, seen, around)
 
 
 _TAKEN = frozenset({PlaceStatus.LOCKED, PlaceStatus.NOT_LOCKED, PlaceStatus.ANOTHER})
@@ -170,7 +182,8 @@ def run_steps(
     errors of an SSH connection.
     """
     script = generate_script(look.path or "", look.location, steps, apply=apply)
-    done = around.run(["sh", "-c", script], volume, around.resolved)
+    command = ["sh", "-c", script]
+    done = around.run(command, volume, around.resolved, idempotent=not apply)
     match done.returncode:
         case 0:
             return _read_results(steps, done.stdout)
@@ -211,11 +224,12 @@ def _subjects(volume: Volume, around: Surroundings) -> Iterator[_Subject]:
     )
     for slug, endpoint in config.sync_endpoints.items():
         if endpoint.volume == volume.slug and slug in scope.endpoints:
+            steps = _endpoint_steps(endpoint, scope, config)
             yield _Subject(
                 slug,
                 is_volume=False,
                 path=endpoint.subdir or ".",
-                steps=tuple(_endpoint_steps(endpoint, scope, config)),
+                steps=tuple(s for s in steps if s.is_marker or not around.only_markers),
                 locked_id=_id_in(lock.sync_endpoints, slug),
                 same=frozenset(
                     other
@@ -370,7 +384,7 @@ def _found(
 def _locate(volume: Volume, path: str, around: Surroundings) -> _Place | None:
     """Return where *path* leads, ``None`` when nothing is there."""
     command = ["sh", "-c", locate_script(), "sh", path]
-    done = around.run(command, volume, around.resolved)
+    done = around.run(command, volume, around.resolved, idempotent=True)
     match done.returncode, done.stdout.splitlines():
         case 0, [real_path, location, root, home, has_id] if location:
             return _Place(

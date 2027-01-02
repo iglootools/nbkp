@@ -117,8 +117,8 @@ def init_cmd(
     The folders that rclone syncs write to on cloud services are marked too. Two syncs
     can share a folder when no file passes the filters of both.
 
-    Then record the ids with nbkp lock. Exits with code 1 when something is left that it
-    cannot do, or that has to be named.
+    The next run records the ids in nbkp.lock. Exits with code 1 when something is left
+    that it cannot do, or that has to be named.
     """
     names_some = bool(volume) or bool(sync)
     if init_all and names_some:

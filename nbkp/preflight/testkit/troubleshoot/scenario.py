@@ -19,6 +19,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks import DriveCheck
+from nbkp.identity.lock_update import PlaceConflict, SourceConflict
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -77,6 +78,9 @@ class ScenarioStatuses:
     """Volume statuses listed in the result, keyed by slug."""
     standalone_ssh_endpoints: tuple[SshEndpointStatus, ...] = ()
     """Endpoints no volume uses; the others are collected from the statuses."""
+    place_conflicts: tuple[PlaceConflict, ...] = ()
+    """What the errors about an id are explained from."""
+    source_conflicts: tuple[SourceConflict, ...] = ()
 
 
 @dataclass(frozen=True)

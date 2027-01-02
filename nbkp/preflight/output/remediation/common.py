@@ -50,6 +50,7 @@ from nbkp.fsprotocol import (
     LATEST_LINK,
     SNAPSHOTS_DIR,
 )
+from nbkp.identity.findings import IdentityFindings
 from nbkp.preflight.issues import RemediationFacts
 from nbkp.preflight.output.commands import SuggestedCommands
 from nbkp.remote.endpoints import ResolvedEndpoint, ResolvedEndpoints
@@ -89,6 +90,8 @@ class TroubleshootContext:
     """Probed and generated facts, gathered beforehand by
     :func:`nbkp.preflight.troubleshoot.gather_remediation_facts`; a fact
     missing here is rendered as unknown."""
+    identity: IdentityFindings | None = None
+    """Which places were found, next to those that the lock has."""
     local_is_linux: bool = False
     """Whether nbkp can write a setup script for the machine it runs on."""
 
@@ -246,6 +249,18 @@ def sentinel_fix(
             " its id and create what is missing:",
         ),
         format_command(ctx.invocation.command("init", "--volume", vol.slug), STEP),
+    ]
+
+
+def id_conflict_fix(message: str) -> Lines:
+    """Return *message*, which says why an id is not as expected, and what follows."""
+    return [
+        format_line(FIX, f"{message}."),
+        format_line(
+            FIX,
+            "Until then, `nbkp run` skips the syncs that use it, and fails once the"
+            " others have run.",
+        ),
     ]
 
 

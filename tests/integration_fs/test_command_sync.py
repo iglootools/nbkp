@@ -21,6 +21,7 @@ from nbkp.config import (
     SyncSlug,
 )
 from nbkp.credentials import PromptFn
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncErrorKind
 from nbkp.sync import (
@@ -95,6 +96,7 @@ def _run(
             environ={"XDG_STATE_HOME": str(tmp_path / "state"), **(environ or {})},
             prompt_credential=prompt,
         ),
+        lock_file=tmp_path / LOCK_FILE,
     )
 
 

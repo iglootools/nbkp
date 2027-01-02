@@ -9,14 +9,16 @@ The phases, in order:
    mountpoints the config leaves to discovery;
 4. **Preflight**: check every sync, reusing what mounting observed, and abort when
    an error is fatal under the strictness (:func:`check_and_run`);
-5. **Syncs**, in dependency order, each followed by its snapshot and prune steps
+5. **Lock**: record the ids of the places that are new to ``nbkp.lock``, unless it is a
+   dry run;
+6. **Syncs**, in dependency order, each followed by its snapshot and prune steps
    (:func:`run_checked`);
-6. **Umount**: umount and lock the volumes, however the run ends, then clear the
+7. **Umount**: umount and lock the volumes, however the run ends, then clear the
    passphrases and release the lock.
 
 Display-agnostic: a caller follows the phases through a :class:`RunObserver`, and
 turns the :class:`RunOutcome` into output and an exit code. ``nbkp sh`` writes the
-same phases, minus 1 to 3 and 6, into the scripts it generates.
+same phases, minus 1 to 3, 5 and 7, into the scripts it generates.
 
 Below :func:`run_backup` are its preflight-then-syncs half, for callers that mount on
 their own terms, and how a run's results are judged.
@@ -25,6 +27,7 @@ their own terms, and how a run's results are judged.
 import shutil
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Protocol
 
 from nbkp.config import Config, SyncSlug, UmountPolicy, VolumeSlug
@@ -36,6 +39,8 @@ from nbkp.disks import (
     any_umount_fatal,
     managed_session,
 )
+from nbkp.identity.findings import record
+from nbkp.lockfile import read_lock_file
 from nbkp.policy import Severity, Strictness
 from nbkp.preflight import (
     PreflightErrorKind,
@@ -140,6 +145,7 @@ def run_backup(
     ports: BackupPorts,
     observer: RunObserver | None = None,
     *,
+    lock_file: Path,
     mount: bool = True,
     umount: UmountPolicy | None = None,
     exclude_locations: Collection[str] = (),
@@ -148,13 +154,15 @@ def run_backup(
     Run every phase of a backup, from the run lock to the umount.
 
     *options* carries the run's choices (strictness, dry run, sync selection,
-    resolved endpoints) and the syncs' ports. *mount* ``False`` leaves the drives as
-    they are; *umount* overrides the umount policy of every volume
-    (``run --umount``). *exclude_locations* are the locations whose endpoints are
-    left out (``--exclude-location``).
+    resolved endpoints) and the syncs' ports. *lock_file* has the ids of the places that
+    the syncs are meant to use, and gets those that are new. *mount* ``False`` leaves
+    the drives as they are; *umount* overrides the umount policy of every volume
+    (``run --umount``). *exclude_locations* are the locations whose endpoints are left
+    out (``--exclude-location``).
 
     Raises :class:`~nbkp.runlock.RunLockError`, before anything is mounted, when
-    another command holds the run lock. Whatever else a phase raises propagates
+    another command holds the run lock, and :class:`~nbkp.lockfile.LockFileError` when
+    *lock_file* cannot be read. Whatever else a phase raises propagates
     after the volumes are unmounted; *observer* has seen their umount results.
     """
     watch = observer if observer is not None else RunObserver()
@@ -171,6 +179,7 @@ def run_backup(
         pipeline = check_and_run(
             session.config,
             replace(options, credential_fn=session.credential_fn),
+            lock_file=lock_file,
             on_check_start=watch.on_check_start,
             on_check_end=watch.on_check_end,
             on_checks_done=lambda preflight: watch.on_checks_done(
@@ -258,6 +267,7 @@ def check_and_run(
     config: Config,
     options: RunOptions,
     *,
+    lock_file: Path,
     on_check_start: Callable[[str], None] | None = None,
     on_check_end: Callable[[str, Sequence[PreflightErrorKind]], None] | None = None,
     on_checks_done: Callable[[PreflightResult], None] | None = None,
@@ -277,6 +287,9 @@ def check_and_run(
         The run's choices, shared by preflight and the syncs; its
         ``strictness`` controls how preflight errors are treated (see
         :class:`~nbkp.policy.Strictness`).
+    lock_file:
+        Has the ids of the places that the syncs are meant to use. What is new is added
+        to it before any sync starts, but in a dry run.
     on_check_start:
         Called before each check with its label (e.g. ``"ssh:localhost"``).
     on_check_end:
@@ -304,11 +317,15 @@ def check_and_run(
         dry_run=options.dry_run,
         mount_observations=mount_observations,
         exclude_locations=exclude_locations,
+        lock=read_lock_file(lock_file),
         credential_fn=options.credential_fn,
         platform=options.platform,
         run=options.run_command,
         which=which,
     )
+    if preflight.identity is not None and not options.dry_run:
+        recorded = record(lock_file, preflight.identity)
+        preflight = preflight.with_recorded(recorded, config)
     if on_checks_done is not None:
         on_checks_done(preflight)
     return run_checked(config, preflight, options, callbacks)

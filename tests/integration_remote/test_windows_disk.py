@@ -29,8 +29,10 @@ from nbkp.config import (
     SyncEndpoint,
     UdisksMountConfig,
 )
+from nbkp.lockfile import LOCK_FILE
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.sync import RunOptions, SyncOutcome
+from nbkp.sync.testkit.seed import create_seed_sentinels
 from tests._runtime import Capability
 from tests._runtime.wsl2 import WITHOUT_PERMISSIONS
 from tests._runtime.wsl2.disk import WindowsDisk, open_windows_disk
@@ -54,7 +56,9 @@ cryptsetup open "$1" nbkp-windows-disk -
 root=$(mktemp -d)
 mkfs.ext4 -q /dev/mapper/nbkp-windows-disk
 mount /dev/mapper/nbkp-windows-disk "$root"
-touch "$root"/.nbkp-{vol,src,dst}
+identify() { printf 'version: 3\\nid: "%s"\\n' "$(cat /proc/sys/kernel/random/uuid)"; }
+identify > "$root"/.nbkp-vol
+identify | tee "$root"/.nbkp-src > "$root"/.nbkp-dst
 mkdir "$root"/snapshots
 ln -s /dev/null "$root"/latest
 chown -Rh "$2:$2" "$root"
@@ -116,15 +120,15 @@ def test_the_disk_is_backed_up_to_while_windows_attaches_it(
     )
     (tmp_path / "src" / "data").write_text("content")
 
-    assert _run(config) == _NOT_ATTACHED
+    assert _run(config, tmp_path) == _NOT_ATTACHED
 
     encrypted_disk.disk.attach()
-    assert _run(config) == _ATTACHED
+    assert _run(config, tmp_path) == _ATTACHED
     assert (tmp_path / "back" / "data").read_text() == "content"
 
     # The run has unmounted and locked it, or it could not go.
     encrypted_disk.disk.detach()
-    assert _run(config) == _NOT_ATTACHED
+    assert _run(config, tmp_path) == _NOT_ATTACHED
 
 
 def test_an_image_on_a_windows_drive_keeps_what_the_drive_does_not(
@@ -149,7 +153,7 @@ def test_an_image_on_a_windows_drive_keeps_what_the_drive_does_not(
         data.chmod(0o640)
 
         for _ in range(2):
-            assert _run(config) == _ATTACHED
+            assert _run(config, tmp_path) == _ATTACHED
 
         assert stat.S_IMODE((tmp_path / "back" / "data").stat().st_mode) == 0o640
         # Both snapshots have the same file.
@@ -172,11 +176,7 @@ def _config(
     mount: UdisksMountConfig,
 ) -> Config:
     """Return a sync from ``src`` to the disk, and one from the disk to ``back``."""
-    for name, sentinel_name in (("src", ".nbkp-src"), ("back", ".nbkp-dst")):
-        (tmp_path / name).mkdir()
-        (tmp_path / name / ".nbkp-vol").touch()
-        (tmp_path / name / sentinel_name).touch()
-    return Config(
+    config = Config(
         credential_provider=CredentialProvider.PROMPT,
         ssh_endpoints={endpoint.slug: endpoint},
         volumes={
@@ -210,9 +210,12 @@ def _config(
             ),
         },
     )
+    # Those of the disk are on it already.
+    create_seed_sentinels(config)
+    return config
 
 
-def _run(config: Config) -> list[SyncOutcome]:
+def _run(config: Config, tmp_path: Path) -> list[SyncOutcome]:
     outcome = run_backup(
         config,
         RunOptions(
@@ -221,5 +224,6 @@ def _run(config: Config) -> list[SyncOutcome]:
             resolved_endpoints=resolve_all_endpoints(config),
         ),
         Runtime(prompt_credential=lambda _: SecretStr(LUKS_PASSPHRASE)),
+        lock_file=tmp_path / LOCK_FILE,
     )
     return [result.outcome for result in outcome.pipeline.results]

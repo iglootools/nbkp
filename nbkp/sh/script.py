@@ -27,10 +27,12 @@ from nbkp.config import (
     SyncSlug,
     VolumeSlug,
 )
+from nbkp.lockfile import Lock
 from nbkp.ordering.graph import sort_syncs
 from nbkp.remote.endpoints import ResolvedEndpoints, location_excluded
 from nbkp.runlock import RUN_LOCK_STATE_SUBPATH
 from nbkp.sh.commands import INACTIVE
+from nbkp.sh.places import KnownPlaces, known_places
 from nbkp.sh.preflight import build_preflight_block
 from nbkp.sh.quoting import (
     SCRIPT_DIR,
@@ -99,9 +101,12 @@ def generate_script(
     *,
     now: datetime,
     resolved_endpoints: ResolvedEndpoints,
+    lock: Lock,
 ) -> str:
     """
     *now* is the generation time written to the header.
+
+    The script only uses the drives and folders that have their id in *lock*.
 
     Raises :class:`VolumeWithoutPathError` when a volume an enabled sync uses
     has no ``path``, and :class:`UnsupportedEngineError` when one has an
@@ -109,7 +114,14 @@ def generate_script(
     """
     resolved = resolved_endpoints
     vol_paths = _build_vol_paths(config, options)
-    ctx = _build_script_context(config, options, vol_paths, now, resolved)
+    ctx = _build_script_context(
+        config,
+        options,
+        vol_paths,
+        now,
+        resolved,
+        places=known_places(config, lock),
+    )
     return render("nbkp.sh", "backup.sh.j2", **ctx) + "\n"
 
 
@@ -215,6 +227,7 @@ def _build_sync_context(
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
     *,
+    places: KnownPlaces,
     predecessors: set[SyncSlug],
 ) -> _SyncContext:
     """
@@ -252,7 +265,14 @@ def _build_sync_context(
     if without_path:
         reason = _stub_reason(_StubKind.NO_PATH, without_path)
         return _stub_context(slug, sync, predecessors, reason, preflight="")
-    spec = build_sync_spec(sync, config, vol_paths, resolved_endpoints, platform)
+    spec = build_sync_spec(
+        sync,
+        config,
+        vol_paths,
+        resolved_endpoints,
+        platform,
+        places=places,
+    )
     return _SyncContext(
         slug=slug,
         fn_name=_slug_to_fn(slug),
@@ -312,6 +332,8 @@ def _build_script_context(
     vol_paths: dict[VolumeSlug, str],
     now: datetime,
     resolved_endpoints: ResolvedEndpoints,
+    *,
+    places: KnownPlaces,
 ) -> dict[str, object]:
     pred_map = config.sync_predecessors(config.syncs)
     syncs = [
@@ -321,6 +343,7 @@ def _build_script_context(
             vol_paths,
             resolved_endpoints,
             options.platform,
+            places=places,
             predecessors=pred_map.get(slug, set()),
         )
         for slug in sort_syncs(config, config.syncs)

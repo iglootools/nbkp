@@ -1616,9 +1616,12 @@ place. The `preflight check` command runs these validations independently; the
 Checks include:
 
 - **Sentinel files** — `.nbkp-vol`, `.nbkp-src` and `.nbkp-dst` must exist at
-  the expected paths. Only `init` and `lock` read
-  [their ids](#how-nbkp-tells-drives-and-folders-apart).
-  - A missing sentinel makes the volume or endpoint inactive: an absent drive.
+  the expected paths, with
+  [the ids of the lock](#how-nbkp-tells-drives-and-folders-apart).
+  - A missing `.nbkp-vol` makes the volume inactive: an absent drive.
+  - Without the sentinel of an endpoint, its syncs do not run
+    (`SENTINEL_NOT_FOUND`), and the others do. Its drive is the right one, so
+    the folder is not one that is away. This is an error also in a dry run.
   - A sentinel behind a directory the user cannot search may well be there, so
     it is an infrastructure error instead (`SENTINEL_UNREADABLE`).
   - `test -f` cannot tell the two apart. On a remote host, a failed `test -f` is
@@ -1736,11 +1739,11 @@ to start with in `start_with`.
 
 Pre-flight checks distinguish between two categories of errors:
 
-- **Inactive errors** — Missing sentinel files (`.nbkp-vol`, `.nbkp-src`,
-  `.nbkp-dst`), unavailable volumes, a failed `available-when`, disabled syncs,
-  and pending snapshots in dry-run mode. These represent expected situations
-  where a sync is not ready to run (e.g. a removable drive is not plugged in, a
-  remote host is unreachable, or a volume is not mounted at the expected path).
+- **Inactive errors** — A missing `.nbkp-vol`, unavailable volumes, a failed
+  `available-when`, disabled syncs, and pending snapshots in dry-run mode. These
+  represent expected situations where a sync is not ready to run (e.g. a
+  removable drive is not plugged in, a remote host is unreachable, or a volume
+  is not mounted at the expected path).
 - **Infrastructure errors** — Everything else: missing rsync or other tools (on
   localhost as well as remote hosts), SSH authentication / host key failures,
   wrong or undeterminable filesystem type, broken symlinks, a missing polkit
@@ -1760,6 +1763,7 @@ exit code:
 |---|---|---|
 | **Inactive errors** | Sync is skipped; other syncs still run | Fatal — aborts the entire run before any sync executes |
 | **Infrastructure errors** | Fatal — aborts the entire run before any sync executes | Fatal |
+| **A drive or a folder that is not the one of the lock, or a folder without its sentinel** | Fatal, but only the syncs that use it are skipped; the others run first | Fatal — aborts the entire run |
 | **rsync, or another engine's program or credential, missing or too old** | Fatal, but only the syncs that need it are skipped; the others run first | Fatal — aborts the entire run |
 | **Downstream of a skipped sync** | Cancelled, not fatal | (aborted earlier) |
 | **Downstream of a failed sync** | Cancelled, fatal | Cancelled, fatal |
@@ -1770,6 +1774,9 @@ exit code:
 that some syncs cannot run, not that the rest of the setup is wrong. The host's
 volumes are still checked, and the other syncs run. The run exits 1 at the end,
 so the problem is not missed.
+
+**Why another drive does not abort the run either.** It is a mistake about one
+place. The other drives have shown that they are the right ones.
 
 A cancellation inherits the severity of its root cause:
 
@@ -2029,12 +2036,9 @@ says what to run.
 
 #### Not in Place Yet
 
-`init` and `lock` work as described here, for volumes and sync endpoints. These
-parts are decided and not written:
+Volumes and sync endpoints work as described here. These parts are decided and
+not written:
 
-- **`run`, `preflight check` and the generated script do not read the lock.**
-  They only check that the sentinels are there. Until they do, `nbkp lock` is
-  what adds to the lock and shows the conflicts.
 - **Nothing on services is in the lock.** The sentinel of a cloud folder still
   [names its syncs](domain.md#the-folder-of-a-sync-on-a-service), and
   `repository-id` is still in the config.
@@ -2096,8 +2100,8 @@ sync-endpoints:
 
 #### Looking at a Place
 
-`init` and `lock` start with the same look (`identity/look.py`), which changes
-nothing. For each volume, in turn:
+`init`, `lock` and the checks before a run start with the same look
+(`identity/look.py`), which changes nothing. For each volume, in turn:
 
 1. **Is it the drive of the config?** With a `mount`, nbkp compares the drive
    with all that the config says of it, as `disks check` does, and makes sure
@@ -2236,18 +2240,31 @@ file belongs to another config.
 
 #### What a Run Does
 
-- **Before it copies anything,** it looks at the places as above, and adds what
-  does not conflict to the lock. It says what it added, and never changes or
-  removes an entry.
-- **A conflict makes the syncs that use the place broken,** and the others run.
-  A dry run goes on, with a warning, and adds nothing.
-- **Leftovers fail the whole run,** and `preflight check` too.
-- **When the lock cannot be written,** only the syncs that need a new entry
-  stop.
+- **Before it copies anything,** it looks at the places that its syncs use, and
+  adds what does not conflict to the lock. It says what it added, and never
+  changes or removes an entry. The [pre-flight checks](#pre-flight-checks) do
+  the looking (`preflight/identity_checks.py`), and the run records
+  (`identity/findings.py`) once they are all done.
+- **A conflict stops the syncs that use the place,** and the others run. It is
+  an error of the volume (`ID_CONFLICT`) or of the endpoint (`ID_CONFLICT`, or
+  `SOURCE_CONFLICT` for a copy of something else). A dry run goes on, with a
+  warning, and adds nothing.
+- **A drive that could not be looked at is an error, also in a dry run**
+  (`ID_UNKNOWN`), as nothing says which one it is.
+- **Leftovers fail the whole run,** and `preflight check` too, before anything
+  is mounted. A dry run, `preflight troubleshoot`, `snapshots prune` and `sh`
+  only warn.
+- **When the lock cannot be written,** only the syncs that need a new entry stop
+  (`LOCK_NOT_WRITTEN`). Otherwise, the next run would take whatever is there for
+  new again.
 - **A missing sentinel in the folder of an endpoint is an error,** once the
   volume has shown its own id. Before that, the drive is only away.
-- **The generated script** has the ids of the moment it was generated, and
-  checks them without the lock.
+- **`preflight check` and `troubleshoot` say the same,** and record nothing.
+- **`snapshots create` is a run. `snapshots prune` deletes, so it stops on a
+  conflict too,** and records nothing. `snapshots show` does not look: reading
+  the snapshots of another drive does no harm.
+- **The [generated script](#shell-script-generation)** has the ids of the moment
+  it was generated, and checks them without the lock.
 
 #### On Services
 
@@ -2342,10 +2359,11 @@ It follows the same run structure as `nbkp run`:
 
 1. **Preflight, for every sync, before any sync starts.** Each sync has a
    generated `<sync>_preflight` function that classifies it:
-   - *inactive*, checked first: a missing `.nbkp-vol`, `.nbkp-src` or
-     `.nbkp-dst`, or an unreachable host;
-   - *no tool*: rsync missing, older than 3.1 or openrsync. Checked last, since
-     it skips that sync alone;
+   - *inactive*, checked first: a missing `.nbkp-vol`, or an unreachable host;
+   - *blocked*, which skips that sync alone: a sentinel without the id that
+     `nbkp.lock` had when the script was generated, a missing `.nbkp-src` or
+     `.nbkp-dst`, or rsync missing, older than 3.1 or openrsync. In a dry run, a
+     wrong id is only a warning;
    - *broken*: missing snapshot tools, a wrong filesystem, a missing
      `user_subvol_rm_allowed`, staging not a subvolume, FAT/exFAT under hard
      links, a missing or invalid `latest`, an unwritable directory, or a source
@@ -2369,6 +2387,11 @@ It follows the same run structure as `nbkp run`:
      only rsync, stops that sync before `latest` moves. The script never calls a
      bash function in a `||` or `if` context, since that silently disables
      `set -e` inside it.
+
+**The ids are in the script** (`sh/places.py`), as it runs where there is no
+lock. A place that had none in the lock, or a destination that had another
+source, blocks its syncs in the script too: nothing could tell the right drive.
+`sh` names these syncs on stderr. The script never writes the lock.
 
 The script takes the run lock `nbkp run` holds, with `flock(1)` where it is
 installed (see [The Run Lock](#the-run-lock)).

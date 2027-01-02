@@ -177,7 +177,6 @@ ones, and name them:
 nbkp init --volume laptop --allow-system-disk laptop
 nbkp init --volume drive --volume nas
 nbkp init --all          # the folder in the bucket
-nbkp lock                # records the ids beside the config, in nbkp.lock
 nbkp preflight check
 ```
 
@@ -185,6 +184,9 @@ nbkp preflight check
 computer's own disk. If the folder in the bucket has files already, nbkp first
 wants to know that it is the right one
 ([what it asks](../usage.md#mark-the-folders-on-cloud-storage)).
+
+The first run records the ids beside the config, in `nbkp.lock`. Keep that file
+with the config.
 
 The check signs in to GitHub, the database and the cloud, so a wrong password
 shows now.

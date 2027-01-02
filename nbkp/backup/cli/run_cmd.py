@@ -7,10 +7,11 @@ import typer
 from nbkp.backup.cli.execution import RunCommandOptions, run_and_print
 from nbkp.cliwiring.choices import kebab_choice
 from nbkp.cliwiring.config import (
-    load_config_or_exit,
+    load_config_files_or_exit,
     require_known_syncs,
     resolve_endpoints,
 )
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     DRY_RUN_OPTION,
@@ -25,6 +26,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.sync import ProgressMode
 
@@ -69,11 +71,16 @@ def run_cmd(
     """
     Execute all active syncs in dependency order.
 
+    The drives and folders have to be those of nbkp.lock, beside the config. What is
+    new is added to it. What conflicts with it stops the syncs that use it: see `lock`.
+
     Supports dry-run, progress display, snapshot creation, and automatic pruning.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    loaded = load_config_files_or_exit(runtime, config, output)
+    cfg, lock_file = loaded.config, loaded.directory / LOCK_FILE
     only_syncs = require_known_syncs(cfg, sync, output)
+    exit_on_leftovers(lock_file, cfg, output, only_warn=dry_run)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -88,6 +95,7 @@ def run_cmd(
         resolved,
         RunCommandOptions(
             config=config,
+            lock_file=lock_file,
             output=output,
             dry_run=dry_run,
             only_syncs=(

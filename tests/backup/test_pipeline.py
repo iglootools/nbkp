@@ -35,6 +35,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.disks import MountObservation, UmountResult
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     DestinationEndpointErrorKind,
@@ -90,15 +91,14 @@ def _chain_config() -> Config:
     )
 
 
-def _status(config: Config, slug: SyncSlug, *, src_sentinel: bool = True) -> SyncStatus:
+def _status(config: Config, slug: SyncSlug, *, src_is_there: bool = True) -> SyncStatus:
     ssh = localhost_ssh_status()
     sync = rsync_sync(config, slug)
     src_ep = config.sync_endpoints[sync.source]
     dst_ep = config.sync_endpoints[sync.destination]
     src = src_ep_status(
         src_ep.slug,
-        vol_status(src_ep.volume, config, ssh),
-        sentinel_exists=src_sentinel,
+        vol_status(src_ep.volume, config, ssh, sentinel_exists=src_is_there),
     )
     return SyncStatus(
         slug=slug,
@@ -108,7 +108,7 @@ def _status(config: Config, slug: SyncSlug, *, src_sentinel: bool = True) -> Syn
             dst_ep.slug,
             vol_status(dst_ep.volume, config, ssh),
         ),
-        errors=[] if src_sentinel else [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
+        errors=[] if src_is_there else [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
     )
 
 
@@ -165,7 +165,7 @@ class TestIgnoreInactiveCancellations:
         """Docs: exit 0 if only inactive syncs were skipped — cascades included."""
         config = _chain_config()
         statuses = {
-            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_is_there=False),
             SyncSlug("b"): _status(config, SyncSlug("b")),
         }
 
@@ -203,7 +203,7 @@ class TestAttemptedStatuses:
     def test_leave_out_skipped_and_cancelled(self) -> None:
         config = _chain_config()
         statuses = {
-            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_is_there=False),
             SyncSlug("b"): _status(config, SyncSlug("b")),
         }
 
@@ -310,7 +310,7 @@ class TestFatalSyncErrors:
     def test_lists_only_the_syncs_fatal_under_the_strictness(self) -> None:
         config = _chain_config()
         statuses = {
-            SyncSlug("a"): _status(config, SyncSlug("a"), src_sentinel=False),
+            SyncSlug("a"): _status(config, SyncSlug("a"), src_is_there=False),
             SyncSlug("b"): _infra_broken(_status(config, SyncSlug("b"))),
         }
 
@@ -437,7 +437,7 @@ def _held_lock(path: Path) -> AbstractContextManager[None]:
 
 
 class TestRunBackup:
-    def test_runs_every_phase_in_order(self) -> None:
+    def test_runs_every_phase_in_order(self, tmp_path: Path) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(completed()))
         observer = _Recorder()
@@ -447,6 +447,7 @@ class TestRunBackup:
             _options(config, FakeRsync(), run),
             fake_runtime(run=run, environ=_ENVIRON),
             observer,
+            lock_file=tmp_path / LOCK_FILE,
         )
 
         assert observer.events == [
@@ -462,17 +463,25 @@ class TestRunBackup:
         assert not outcome.failed
         assert [r.outcome for r in outcome.pipeline.results] == [SyncOutcome.SUCCESS]
 
-    def test_holds_the_run_lock_for_a_real_run(self) -> None:
+    def test_holds_the_run_lock_for_a_real_run(self, tmp_path: Path) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(completed()))
         lock = FakeRunLock()
         runtime = fake_runtime(run=run, environ=_ENVIRON, run_lock=lock)
 
-        run_backup(config, _options(config, FakeRsync(), run), runtime)
+        run_backup(
+            config,
+            _options(config, FakeRsync(), run),
+            runtime,
+            lock_file=tmp_path / LOCK_FILE,
+        )
 
         assert lock.paths == [runtime.run_lock_path()]
 
-    def test_a_held_lock_stops_the_run_before_anything_is_mounted(self) -> None:
+    def test_a_held_lock_stops_the_run_before_anything_is_mounted(
+        self,
+        tmp_path: Path,
+    ) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(completed()))
         observer = _Recorder()
@@ -483,11 +492,12 @@ class TestRunBackup:
                 _options(config, FakeRsync(), run),
                 fake_runtime(run=run, environ=_ENVIRON, run_lock=_held_lock),
                 observer,
+                lock_file=tmp_path / LOCK_FILE,
             )
 
         assert observer.events == []
 
-    def test_a_failed_umount_fails_a_successful_run(self) -> None:
+    def test_a_failed_umount_fails_a_successful_run(self, tmp_path: Path) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(BUSY))
 
@@ -495,12 +505,13 @@ class TestRunBackup:
             config,
             _options(config, FakeRsync(), run),
             fake_runtime(run=run, environ=_ENVIRON),
+            lock_file=tmp_path / LOCK_FILE,
         )
 
         assert outcome.umount_results == [LOCK_FAILED]
         assert outcome.failed
 
-    def test_a_run_that_raises_still_umounts(self) -> None:
+    def test_a_run_that_raises_still_umounts(self, tmp_path: Path) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(completed()))
         observer = _Recorder()
@@ -511,11 +522,12 @@ class TestRunBackup:
                 _options(config, FakeRsync(responses=[BodyError()]), run),
                 fake_runtime(run=run, environ=_ENVIRON),
                 observer,
+                lock_file=tmp_path / LOCK_FILE,
             )
 
         assert observer.events[-1] == "umount enc"
 
-    def test_no_mount_leaves_the_drives_alone(self) -> None:
+    def test_no_mount_leaves_the_drives_alone(self, tmp_path: Path) -> None:
         config = _config()
         run = healthy_nas(mounted_drive_host(completed()))
         observer = _Recorder()
@@ -526,6 +538,7 @@ class TestRunBackup:
             fake_runtime(run=run, environ=_ENVIRON),
             observer,
             mount=False,
+            lock_file=tmp_path / LOCK_FILE,
         )
 
         assert "mount enc" not in observer.events
@@ -533,7 +546,10 @@ class TestRunBackup:
 
 
 class TestRetryableCommands:
-    def test_only_the_udisks_actions_and_the_flush_are_never_retried(self) -> None:
+    def test_only_the_udisks_actions_and_the_flush_are_never_retried(
+        self,
+        tmp_path: Path,
+    ) -> None:
         """
         Every probe a run makes is declared idempotent; udisks' actions are not.
 
@@ -546,6 +562,7 @@ class TestRetryableCommands:
             config,
             _options(config, FakeRsync(), run),
             fake_runtime(run=run, environ=_ENVIRON),
+            lock_file=tmp_path / LOCK_FILE,
         )
 
         assert {tuple(c.cmd[:2]) for c in run.calls if not c.idempotent} == {
