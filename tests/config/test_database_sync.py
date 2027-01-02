@@ -78,7 +78,7 @@ def test_a_dump_stays_below_the_destination(sync: dict[str, Any]) -> None:
 
 def test_the_service_must_be_a_database() -> None:
     kind, _ = _problem(_raw({"source": "cloud"}))
-    assert kind == ConfigValidationErrorKind.SERVICE_TYPE
+    assert kind == ConfigValidationErrorKind.UNSUPPORTED_ROUTE
 
 
 def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:

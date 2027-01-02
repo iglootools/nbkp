@@ -1,14 +1,17 @@
 """The config model of an rclone sync."""
 
+import posixpath
 import re
-from typing import Annotated, Literal, override
+from typing import Annotated, ClassVar, Literal, override
 
 from pydantic import AfterValidator, Field
 
+from nbkp.config.protocol.ends import CloudFolder
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
-from nbkp.config.protocol.slugs import SyncEndSlug, SyncSlug
+from nbkp.config.protocol.routes import Route, Unserviced
+from nbkp.config.protocol.slugs import ServiceSlug, SyncEndSlug, SyncSlug
 from nbkp.config.protocol.subdir import Subdir
-from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
 # One item for each option, so that no item can be taken for a path to copy.
@@ -49,6 +52,11 @@ class RcloneSyncConfig(ServiceSyncConfig):
 
     An export has the service as its destination, and an import as its source.
     """
+
+    routes: ClassVar = (
+        Route((Unserviced.SYNC_ENDPOINT,), ("rclone",)),
+        Route(("rclone",), (Unserviced.SYNC_ENDPOINT,)),
+    )
 
     type: Literal["rclone"] = Field(
         default="rclone",
@@ -108,13 +116,16 @@ class RcloneSyncConfig(ServiceSyncConfig):
 
     @property
     @override
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        return ("source", "destination")
+    def edits_in_place(self) -> bool:
+        """Return ``True``: it does when only the time of a file differs."""
+        return True
 
-    @property
     @override
-    def service_types(self) -> tuple[str, ...]:
-        return ("rclone",)
+    def end_on(self, service: ServiceSlug) -> CloudFolder:
+        """Return the folder on *service*."""
+        # Not without a leading slash, which leads elsewhere on a service such as SFTP.
+        path = posixpath.normpath(self.path) if self.path else ""
+        return CloudFolder(service, path)
 
     @property
     def path_segments(self) -> tuple[str, ...]:

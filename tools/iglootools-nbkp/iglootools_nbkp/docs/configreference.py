@@ -12,9 +12,13 @@ from pydantic import BaseModel
 
 from iglootools_nbkp.docs.modeltable import generate_table
 from iglootools_nbkp.docs.validationrules import generate_rules
-from nbkp.config.protocol.in_place_snapshots import VolumeInPlaceSnapshotsConfig
+from nbkp.config.protocol.in_place_snapshots import (
+    InPlaceSnapshotSyncConfig,
+    VolumeInPlaceSnapshotsConfig,
+)
 from nbkp.config.protocol.restic import ResticRetentionConfig, ResticSyncConfig
 from nbkp.config.protocol.retention import RetentionConfig
+from nbkp.config.protocol.routes import EndKind, Unserviced
 from nbkp.config.protocol.service import (
     DatabaseService,
     ForgejoService,
@@ -32,6 +36,7 @@ from nbkp.config.protocol.sync import (
     RcloneSyncConfig,
     RsyncOptions,
     RsyncSyncConfig,
+    sync_models,
 )
 from nbkp.config.protocol.sync_endpoint import (
     InPlaceSnapshotsConfig,
@@ -1168,8 +1173,43 @@ def _services_section() -> str:
     )
 
 
+def _routes_section() -> str:
+    """Return the section that says what each type of sync copies, from its model."""
+    return _blocks(
+        "#### What Each Type of Sync Copies",
+        "`source` and `destination` are each the slug of a sync endpoint, or of a"
+        " service whose `type` is one of those that the sync reads or writes:",
+        render_table(
+            ("`type` of the sync", "`source`", "`destination`"),
+            [
+                (
+                    f"`{model.model_fields['type'].default}`",
+                    _end_kinds(route.sources),
+                    _end_kinds(route.destinations),
+                )
+                for model in sync_models()
+                if model is not InPlaceSnapshotSyncConfig
+                for route in model.routes
+            ],
+        ),
+    )
+
+
+def _end_kinds(kinds: tuple[EndKind, ...]) -> str:
+    services = [f"`{kind}`" for kind in kinds if kind not in {*Unserviced}]
+    return " or ".join(
+        [
+            *(["a sync endpoint"] if Unserviced.SYNC_ENDPOINT in kinds else []),
+            *([f"a service: {', '.join(services)}"] if services else []),
+            *(["none"] if Unserviced.NOTHING in kinds else []),
+        ],
+    )
+
+
 def _syncs_section() -> str:
     return _blocks(
+        _routes_section(),
+        "---",
         _table_section(
             "`syncs.<slug>` — Rsync Sync",
             RsyncSyncConfig,

@@ -1,11 +1,13 @@
 """The config model of a database sync."""
 
-from typing import Annotated, Literal, override
+from typing import Annotated, ClassVar, Literal, get_args, override
 
 from pydantic import Field
 
+from nbkp.config.protocol.routes import BETWEEN_SYNC_ENDPOINTS, Route, Unserviced
+from nbkp.config.protocol.service import DatabaseKind
 from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncEndSlug
-from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 
 class DatabaseSyncConfig(ServiceSyncConfig):
@@ -14,6 +16,12 @@ class DatabaseSyncConfig(ServiceSyncConfig):
 
     They are those of a server, a service, or SQLite files below a sync endpoint.
     """
+
+    routes: ClassVar = (
+        Route(get_args(DatabaseKind), (Unserviced.SYNC_ENDPOINT,)),
+        # SQLite files.
+        BETWEEN_SYNC_ENDPOINTS,
+    )
 
     type: Literal["database"] = Field(
         default="database",
@@ -47,21 +55,6 @@ class DatabaseSyncConfig(ServiceSyncConfig):
         min_length=1,
         description="Sync endpoint the dumps go into",
     )
-
-    @property
-    @override
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        return ("source",)
-
-    @property
-    @override
-    def needs_service(self) -> bool:
-        return False
-
-    @property
-    @override
-    def service_types(self) -> tuple[str, ...]:
-        return ("postgresql", "mysql", "mariadb")
 
     @property
     @override

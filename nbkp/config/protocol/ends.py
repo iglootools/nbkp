@@ -46,7 +46,7 @@ class Repository:
 
 
 @dataclass(frozen=True, order=True)
-class ServiceSource:
+class Server:
     """All that a service has, known by its address, such as a database server."""
 
     service: ServiceSlug
@@ -83,11 +83,11 @@ class Commands:
         return "what a command fetches"
 
 
-type PlaceSlug = SyncEndpointSlug | CloudFolder | ServiceSource | GitServer | Commands
+type PlaceSlug = SyncEndpointSlug | CloudFolder | Server | GitServer | Commands
 """What has an id that nbkp made, and a sync can copy from or to."""
 
 type EndSlug = PlaceSlug | Repository
 """What a sync can copy from, or to."""
 
-type OnService = CloudFolder | Repository | ServiceSource
+type OnService = CloudFolder | Repository | Server
 """What a sync can use on a service that the config names."""

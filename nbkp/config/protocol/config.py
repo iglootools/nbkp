@@ -21,12 +21,8 @@ from nbkp.config.protocol.credentials import CredentialId
 from nbkp.config.protocol.database import DatabaseSyncConfig
 from nbkp.config.protocol.ends import (
     CloudFolder,
-    Commands,
     EndSlug,
-    GitServer,
     OnService,
-    Repository,
-    ServiceSource,
 )
 from nbkp.config.protocol.errors import (
     ConfigValidationErrorKind,
@@ -34,7 +30,6 @@ from nbkp.config.protocol.errors import (
     config_error,
 )
 from nbkp.config.protocol.forge import ForgeSyncConfig
-from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.image_holders import (
     holders,
     possible_holders,
@@ -49,7 +44,8 @@ from nbkp.config.protocol.in_place_snapshots import (
     resolve_in_place_snapshots,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
-from nbkp.config.protocol.repository import REPOSITORY_DIR, RepositorySyncConfig
+from nbkp.config.protocol.repository import REPOSITORY_DIR
+from nbkp.config.protocol.routes import EndKind, Unserviced
 from nbkp.config.protocol.service import (
     BaseService,
     ForgeService,
@@ -73,6 +69,7 @@ from nbkp.config.protocol.sync import (
     HostSyncConfig,
     RsyncSyncConfig,
     SyncConfig,
+    sync_types_between,
 )
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import SyncEndpoint
@@ -424,18 +421,11 @@ class Config(ConfigModel):
 
     def source_ends(self, sync: BaseSyncConfig) -> tuple[EndSlug, ...]:
         """Return what *sync* copies from: most often one thing."""
-        slug, on_service = self.source_slug(sync), self.service_end(sync)
-        match sync:
-            case _ if slug is not None:
-                return (slug,)
-            case GitSyncConfig():
-                # The same server over https and ssh.
-                hosts = dict.fromkeys(url.host for url in sync.urls)
-                return tuple(GitServer(host) for host in hosts)
-            case CommandSyncConfig():
-                return (Commands(),)
-            case _:
-                return (on_service,) if on_service is not None else ()
+        return (
+            (self._end(sync, sync.source),)
+            if sync.source is not None
+            else sync.unnamed_sources
+        )
 
     def destination_end(self, sync: BaseSyncConfig) -> EndSlug | None:
         """
@@ -443,27 +433,22 @@ class Config(ConfigModel):
 
         For a repository on a volume, it is the sync endpoint.
         """
-        slug = self.destination_slug(sync)
-        return slug if slug is not None else self.service_end(sync)
+        return (
+            self._end(sync, sync.destination) if sync.destination is not None else None
+        )
+
+    def _end(self, sync: BaseSyncConfig, end: SyncEndSlug) -> EndSlug:
+        slug = self._endpoint_slug(end)
+        return slug if slug is not None else sync.end_on(ServiceSlug(end))
 
     def service_end(self, sync: BaseSyncConfig) -> OnService | None:
         """Return what *sync* uses on a service, if it uses one."""
         slug = self.service_slug(sync)
-        match sync:
-            case _ if slug is None:
-                return None
-            case RcloneSyncConfig():
-                return self.cloud_folder(sync)
-            case RepositorySyncConfig():
-                return Repository(slug)
-            case _:
-                return ServiceSource(slug)
+        return sync.end_on(slug) if slug is not None else None
 
     def cloud_folder(self, sync: RcloneSyncConfig) -> CloudFolder:
         """Return the cloud folder that *sync* writes to, or reads from."""
-        # Not without a leading slash, which leads elsewhere on a service such as SFTP.
-        path = posixpath.normpath(sync.path) if sync.path else ""
-        return CloudFolder(self.service_of(sync, RcloneService).slug, path)
+        return sync.end_on(self.service_of(sync, RcloneService).slug)
 
     @overload
     def source_endpoint(self, sync: RsyncSyncConfig) -> SyncEndpoint: ...
@@ -829,8 +814,7 @@ class Config(ConfigModel):
                 self._service_reference_errors,
                 self._sync_reference_errors,
                 self._derived_sync_type_errors,
-                self._service_end_errors,
-                self._service_type_errors,
+                self._route_errors,
                 self._rclone_option_errors,
                 self._database_errors,
                 self._forge_owner_errors,
@@ -999,56 +983,27 @@ class Config(ConfigModel):
             self.syncs,
         )
 
-    def _service_end_errors(self) -> Iterator[ValueError]:
-        yield from (
-            config_error(
-                ConfigValidationErrorKind.SERVICE_AT_WRONG_END,
-                sync=sync.slug,
-                sync_type=sync.type,
-                end=end,
-                service=slug,
-            )
-            for sync in self.syncs.values()
-            for end, slug in (
-                ("source", sync.source),
-                ("destination", sync.destination),
-            )
-            if slug in self.services and end not in sync.service_ends
-        )
-        yield from (
-            config_error(ConfigValidationErrorKind.RCLONE_DIRECTION, sync=sync.slug)
-            for sync in self.syncs.values()
-            if isinstance(sync, RcloneSyncConfig)
-            and (sync.source in self.services) == (sync.destination in self.services)
-        )
-        yield from (
-            config_error(
-                ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE,
-                sync=sync.slug,
-                sync_type=sync.type,
-                end=sync.service_ends[0],
-                service_types=list(sync.service_types),
-            )
-            for sync in self.syncs.values()
-            if isinstance(sync, ServiceSyncConfig)
-            and sync.needs_service
-            and self.service_slug(sync) is None
-        )
-
-    def _service_type_errors(self) -> Iterator[ValueError]:
+    def _route_errors(self) -> Iterator[ValueError]:
         return (
             config_error(
-                ConfigValidationErrorKind.SERVICE_TYPE,
-                sync=sync_slug,
+                ConfigValidationErrorKind.UNSUPPORTED_ROUTE,
+                sync=sync.slug,
                 sync_type=sync.type,
-                service=slug,
-                service_type=service.type,
+                ends=list(zip(kinds, ends, strict=True)),
+                routes=sync.routes,
+                types=sync_types_between(*kinds),
             )
-            for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, ServiceSyncConfig)
-            and (slug := self.service_slug(sync)) is not None
-            and (service := self.services[slug]).type not in sync.service_types
+            for sync in self.syncs.values()
+            for ends in [(sync.source, sync.destination)]
+            for kinds in [(self._kind_of(ends[0]), self._kind_of(ends[1]))]
+            if not any(route.connects(*kinds) for route in sync.routes)
         )
+
+    def _kind_of(self, end: SyncEndSlug | None) -> EndKind:
+        if end is None:
+            return Unserviced.NOTHING
+        service = self.services.get(ServiceSlug(end))
+        return service.type if service is not None else Unserviced.SYNC_ENDPOINT
 
     def _rclone_option_errors(self) -> Iterator[ValueError]:
         for sync in self.syncs.values():
@@ -1162,9 +1117,8 @@ class Config(ConfigModel):
             and destination == self.destination_slug(sync_b)
             # Each adds its own snapshots to a repository, and deletes no other.
             and not (
-                isinstance(sync_a, RepositorySyncConfig)
-                and isinstance(sync_b, RepositorySyncConfig)
-                and sync_a.destination == sync_b.destination
+                sync_a.destination == sync_b.destination
+                and sync_a.destination in self.services
             )
         )
 
@@ -1265,8 +1219,7 @@ class Config(ConfigModel):
 
     def _hard_link_destination_errors(self) -> Iterator[ValueError]:
         # A hard-link snapshot shares its unchanged files with the older ones, so a
-        # command that edits a file in place would change them too. rclone does it when
-        # only the modification time of a file differs.
+        # engine that edits a file in place would change them too.
         return (
             config_error(
                 ConfigValidationErrorKind.HARD_LINK_DESTINATION,
@@ -1274,7 +1227,7 @@ class Config(ConfigModel):
                 endpoint=destination.slug,
             )
             for sync_slug, sync in self.syncs.items()
-            if isinstance(sync, CommandSyncConfig | RcloneSyncConfig)
+            if sync.edits_in_place
             and (destination := self.destination_endpoint(sync)) is not None
             and destination.snapshot_mode == "hard-link"
         )

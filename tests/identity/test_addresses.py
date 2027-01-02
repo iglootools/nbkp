@@ -13,9 +13,9 @@ from nbkp.config import (
     GitSyncConfig,
     RcloneService,
     RcloneSyncConfig,
+    Server,
     Service,
     ServiceSlug,
-    ServiceSource,
     SyncConfig,
     Volume,
 )
@@ -25,7 +25,7 @@ from tests.identity.fake_cloud import FakeCloud
 from tests.identity.places import PlacesSetup, run_with
 from tests.preflight.fake_hosts import healthy_host
 
-_SHOP = ServiceSource(ServiceSlug("shop"))
+_SHOP = Server(ServiceSlug("shop"))
 _OLD = CloudFolder(ServiceSlug("cloud"), "old")
 
 
@@ -119,7 +119,7 @@ def test_a_server_gets_an_id_next_to_its_address(
 
     assert "dump: shop: new" in _locked(setup)
 
-    shop = setup.lock.service_sources[_SHOP]
+    shop = setup.lock.servers[_SHOP]
     assert shop.address == "db.example.com"
     copy = setup.lock.sync_endpoints[setup.endpoint("docs-copy").slug]
     assert copy.sources == (shop.id,)
@@ -148,9 +148,9 @@ def test_another_address_stops_the_sync_until_it_is_accepted(
 
     result = setup.record(*accepted)
     assert result.exit_code == 0, result.output
-    shop = setup.lock.service_sources[_SHOP]
+    shop = setup.lock.servers[_SHOP]
     assert shop.address == "db2.example.com:5433"
-    assert shop.id == before.service_sources[_SHOP].id
+    assert shop.id == before.servers[_SHOP].id
     assert setup.lock.sync_endpoints == before.sync_endpoints
     assert _errors(setup) == {}
 
@@ -177,7 +177,7 @@ def test_a_server_that_does_not_answer_is_not_recorded(
     """Its address may be a mistake."""
     servers.offline = True
     setup.record()
-    assert not setup.lock.service_sources
+    assert not setup.lock.servers
 
     _use(setup, None, _mirror("https://git.example.com/a.git"))
     setup.record()

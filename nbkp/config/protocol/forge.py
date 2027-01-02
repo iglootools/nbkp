@@ -1,13 +1,14 @@
 """The config model of a sync of a forge: a server that hosts git repositories."""
 
-from typing import Annotated, Literal, Self, get_args, override
+from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import Field, model_validator
 
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
+from nbkp.config.protocol.routes import Route, Unserviced
 from nbkp.config.protocol.service import ForgeKind
 from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
-from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
+from nbkp.config.protocol.sync_base import ServiceSyncConfig
 
 _NAME = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
 _OWNER = rf"^{_NAME}(/{_NAME})*$"
@@ -15,6 +16,8 @@ _OWNER = rf"^{_NAME}(/{_NAME})*$"
 
 class ForgeSyncConfig(ServiceSyncConfig):
     """A sync that mirrors the repositories of a forge's accounts, new ones included."""
+
+    routes: ClassVar = (Route(get_args(ForgeKind), (Unserviced.SYNC_ENDPOINT,)),)
 
     type: Literal["forge"] = Field(
         default="forge",
@@ -73,16 +76,6 @@ class ForgeSyncConfig(ServiceSyncConfig):
         min_length=1,
         description="Sync endpoint the mirrors go into, as bare repositories",
     )
-
-    @property
-    @override
-    def service_ends(self) -> tuple[SyncEnd, ...]:
-        return ("source",)
-
-    @property
-    @override
-    def service_types(self) -> tuple[str, ...]:
-        return tuple(str(kind) for kind in get_args(ForgeKind))
 
     @model_validator(mode="after")
     def _check_layout(self) -> Self:

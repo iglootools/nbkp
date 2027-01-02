@@ -207,7 +207,9 @@ as no service has the name of a sync endpoint.
 - `database` dumps databases into its destination. Its source is a service, the
   server, or a sync endpoint with SQLite files.
 
-What each can do is in [Features](./features.md#sync-engines).
+What each can do is in [Features](./features.md#sync-engines). Which ways each
+goes is in the
+[config reference](./config-reference.md#what-each-type-of-sync-copies).
 
 A sync can be disabled without being deleted: it then never runs, and never
 fails a run, whatever the [strictness](#inactive-vs-broken).

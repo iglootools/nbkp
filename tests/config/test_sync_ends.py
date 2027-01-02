@@ -1,18 +1,23 @@
 """Tests for the two ends of a sync: each is a sync endpoint or a service."""
 
+import typing
 from typing import Any
 
 import pydantic
 import pytest
 
 from nbkp.config import (
+    BaseSyncConfig,
     Config,
     ConfigValidationErrorKind,
+    Service,
     ServiceSlug,
     SyncEndpointSlug,
     SyncSlug,
 )
 from nbkp.config.output import format_validation_problem
+from nbkp.config.protocol.service import BaseService
+from nbkp.config.protocol.sync import sync_models
 
 _K = ConfigValidationErrorKind
 
@@ -86,45 +91,81 @@ def test_a_volume_can_have_the_name_of_either() -> None:
 
 
 @pytest.mark.parametrize(
-    ("sync", "end"),
-    [
-        ({"source": "cloud", "destination": "copy"}, "source"),
-        ({"source": "docs", "destination": "cloud"}, "destination"),
-        ({"type": "git", "source": "hub", "destination": "mirrors"}, "source"),
-        ({"type": "command", "source": "cloud", "command": ["x"]}, "source"),
-        ({"type": "forge", "source": "hub", "destination": "cloud"}, "destination"),
-        ({"type": "restic", "source": "cloud", "destination": "history"}, "source"),
-    ],
-)
-def test_a_service_is_only_where_the_type_takes_one(
-    sync: dict[str, Any],
-    end: str,
-) -> None:
-    [(kind, message)] = _problems(_raw(s=sync))
-    assert kind == _K.SERVICE_AT_WRONG_END
-    assert f"'{sync[end]}' as its {end}," in message
-
-
-@pytest.mark.parametrize(
-    ("sync", "needed"),
+    ("sync", "goes", "instead"),
     [
         (
-            {"type": "restic", "source": "docs", "destination": "copy"},
-            "its destination has to be a service of type 'restic'",
+            {"source": "cloud", "destination": "copy"},
+            "from 'cloud' (service of type 'rclone') to sync endpoint 'copy'.",
+            "set 'type' to 'rclone'",
+        ),
+        (
+            {"source": "docs", "destination": "cloud"},
+            "from sync endpoint 'docs' to 'cloud' (service of type 'rclone').",
+            "set 'type' to 'rclone'",
+        ),
+        (
+            {"type": "git", "source": "hub", "destination": "mirrors"},
+            "from 'hub' (service of type 'github')",
+            "set 'type' to 'forge'",
+        ),
+        (
+            {
+                "type": "command",
+                "source": "docs",
+                "destination": "history",
+                "command": ["x"],
+            },
+            "to 'history' (service of type 'restic').",
+            "set 'type' to 'restic'",
+        ),
+        (
+            {"type": "forge", "source": "hub", "destination": "cloud"},
+            "to 'cloud' (service of type 'rclone').",
+            "No type goes this way",
         ),
         (
             {"type": "forge", "source": "docs", "destination": "mirrors"},
-            "its source has to be a service of type 'github' or",
+            "from sync endpoint 'docs'",
+            "'rsync' or 'git'",
         ),
     ],
 )
-def test_a_sync_endpoint_is_not_where_the_type_needs_a_service(
+def test_a_sync_goes_only_where_its_type_does(
     sync: dict[str, Any],
-    needed: str,
+    goes: str,
+    instead: str,
 ) -> None:
     [(kind, message)] = _problems(_raw(s=sync))
-    assert kind == _K.SYNC_WITHOUT_SERVICE
-    assert needed in message
+    assert kind == _K.UNSUPPORTED_ROUTE
+    assert goes in message
+    assert instead in message
+
+
+def test_the_message_says_where_the_type_goes() -> None:
+    sync = {"type": "rclone", "source": "docs", "destination": "copy", "path": "a"}
+    [(_, message)] = _problems(_raw(s=sync))
+    assert (
+        "Type 'rclone' only goes from sync endpoint to service of type 'rclone' or from"
+        " service of type 'rclone' to sync endpoint."
+    ) in message
+
+
+@pytest.mark.parametrize("model", sync_models())
+def test_each_type_says_where_it_goes(model: type[BaseSyncConfig]) -> None:
+    """Nothing else tells what a new engine reads and writes."""
+    assert model.routes
+
+
+@pytest.mark.parametrize("model", typing.get_args(typing.get_args(Service)[0]))
+def test_each_service_is_of_use_to_a_sync(model: type[BaseService]) -> None:
+    kinds = typing.get_args(model.model_fields["type"].annotation)
+    used = {
+        kind
+        for sync in sync_models()
+        for route in sync.routes
+        for kind in (*route.sources, *route.destinations)
+    }
+    assert {*kinds} <= used
 
 
 def test_many_syncs_can_write_to_a_service() -> None:

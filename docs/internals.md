@@ -2333,8 +2333,8 @@ Something was renamed or removed, or the file belongs to another config.
     only adds to it, so this is no mistake.
 - **Where nothing can be written,** nbkp makes up the id, and the lock has it
   next to the address (`AddressLook`): for a database server or a forge
-  (`ServiceSource`), and for a folder on a service that is `read-only`. An
-  address never has a user name or a password.
+  (`Server`), and for a folder on a service that is `read-only`. An address
+  never has a user name or a password.
   - **It is added once the service answered,** as an address that never did may
     be a mistake.
   - **Another address is a conflict.** `lock --service` or `--sync` accepts it,

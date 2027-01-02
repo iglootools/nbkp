@@ -7,7 +7,7 @@ from nbkp.config import (
     BaseSyncConfig,
     Config,
     Repository,
-    ServiceSource,
+    Server,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
@@ -166,7 +166,7 @@ def _new_places(findings: IdentityFindings) -> Text:
 
 
 def _is_whole_service(change: LockChange) -> bool:
-    return isinstance(change.name, Repository | ServiceSource)
+    return isinstance(change.name, Repository | Server)
 
 
 def _conflicts(findings: IdentityFindings, severity: Severity) -> list[Text]:

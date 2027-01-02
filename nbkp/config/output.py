@@ -47,6 +47,7 @@ from nbkp.config import (
     is_short_uuid,
     join_subdir,
 )
+from nbkp.config.protocol.routes import EndKind, Route, Unserviced
 from nbkp.config.protocol.volume import (
     ApfsMountConfig,
     DiskImageMountConfig,
@@ -662,11 +663,8 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
 
 
 type _ServiceErrorKind = Literal[
-    ConfigValidationErrorKind.SERVICE_TYPE,
+    ConfigValidationErrorKind.UNSUPPORTED_ROUTE,
     ConfigValidationErrorKind.SHARED_SLUG,
-    ConfigValidationErrorKind.SERVICE_AT_WRONG_END,
-    ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE,
-    ConfigValidationErrorKind.RCLONE_DIRECTION,
     ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE,
     ConfigValidationErrorKind.RCLONE_SHARED_PATH,
     ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
@@ -685,35 +683,51 @@ type _ServiceErrorKind = Literal[
 ]
 
 
+def _end_kind(kind: EndKind) -> str:
+    """Return how a message calls a kind of end."""
+    match kind:
+        case Unserviced.SYNC_ENDPOINT:
+            return "sync endpoint"
+        case Unserviced.NOTHING:
+            return "nothing"
+        case _:
+            return f"service of type '{kind}'"
+
+
+def _route_display(route: Route) -> str:
+    """Return what *route* goes from, and what to."""
+    sources, destinations = (
+        " or ".join(_end_kind(kind) for kind in kinds)
+        for kinds in (route.sources, route.destinations)
+    )
+    return f"from {sources} to {destinations}"
+
+
+def _unsupported_route(ctx: Mapping[str, Any]) -> str:
+    source, destination = (
+        f"{_end_kind(kind)} '{slug}'"
+        if kind == Unserviced.SYNC_ENDPOINT
+        else f"'{slug}' ({_end_kind(kind)})"
+        for kind, slug in ctx["ends"]
+    )
+    goes = " or ".join(_route_display(route) for route in ctx["routes"])
+    types = " or ".join(f"'{name}'" for name in ctx["types"])
+    return (
+        f"Sync '{ctx['sync']}' goes from {source} to {destination}. Type"
+        f" '{ctx['sync_type']}' only goes {goes}."
+        + (f" For this, set 'type' to {types}" if types else " No type goes this way")
+    )
+
+
 def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
     """Return the sentence for a rule on services, or on the syncs that use one."""
     match kind:
-        case ConfigValidationErrorKind.SERVICE_TYPE:
-            return (
-                f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', but its service"
-                f" '{ctx['service']}' has type '{ctx['service_type']}'"
-            )
+        case ConfigValidationErrorKind.UNSUPPORTED_ROUTE:
+            return _unsupported_route(ctx)
         case ConfigValidationErrorKind.SHARED_SLUG:
             return (
                 f"'{ctx['slug']}' is the name of a service and of a sync endpoint. A"
                 " sync could mean either: rename one"
-            )
-        case ConfigValidationErrorKind.SERVICE_AT_WRONG_END:
-            return (
-                f"Sync '{ctx['sync']}' has the service '{ctx['service']}' as its"
-                f" {ctx['end']}, where type '{ctx['sync_type']}' needs a sync endpoint"
-            )
-        case ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE:
-            return (
-                f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', so its"
-                f" {ctx['end']} has to be a service of type"
-                f" {' or '.join(repr(t) for t in ctx['service_types'])}"
-            )
-        case ConfigValidationErrorKind.RCLONE_DIRECTION:
-            return (
-                f"Sync '{ctx['sync']}' needs a service at one end and a sync endpoint"
-                " at the other: the service as 'destination' to copy to it, or as"
-                " 'source' to copy from it"
             )
         case ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE:
             return (
@@ -1185,11 +1199,8 @@ def format_validation_problem(
         ):
             return _git_sync_problem(kind, ctx)
         case (
-            ConfigValidationErrorKind.SERVICE_TYPE
+            ConfigValidationErrorKind.UNSUPPORTED_ROUTE
             | ConfigValidationErrorKind.SHARED_SLUG
-            | ConfigValidationErrorKind.SERVICE_AT_WRONG_END
-            | ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE
-            | ConfigValidationErrorKind.RCLONE_DIRECTION
             | ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE
             | ConfigValidationErrorKind.RCLONE_SHARED_PATH
             | ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER
