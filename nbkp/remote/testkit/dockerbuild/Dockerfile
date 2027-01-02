@@ -13,7 +13,7 @@ LABEL io.github.iglootools.project=nbkp
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    btrfs-progs cryptsetup curl dbus e2fsprogs exfatprogs fdisk fscrypt fuse3 gdisk git git-lfs gocryptfs \
+    btrfs-progs ca-certificates cryptsetup curl dbus e2fsprogs exfatprogs fdisk fscrypt fuse3 gdisk git git-lfs gocryptfs \
     mariadb-server \
     ntfs-3g openssh-server \
     polkitd postgresql rclone restic rsync sqlite3 sudo systemd systemd-sysv udev udisks2 \
@@ -35,6 +35,9 @@ RUN systemctl mask getty@tty1.service && \
 # The S3 server and the forge of the demo and of the tests. Debian has no package of either.
 COPY --from=versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 /usr/local/bin/versitygw /usr/local/bin/
 COPY --from=code.forgejo.org/forgejo/forgejo:17.0.5@sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5 /app/gitea/gitea /usr/local/bin/forgejo
+
+COPY install-borg.sh /
+RUN bash /install-borg.sh
 
 COPY provision-storage-host.sh unprivileged-storage.sh bastion.sh detach-drives.sh own-device.sh throwaway-disk.sh /
 COPY 56-own-devices.rules /etc/udev/rules.d/

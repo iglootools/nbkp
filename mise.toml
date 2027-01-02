@@ -24,6 +24,10 @@ rclone = "1.76.1"
 git-lfs = "3.8.1"
 # The engine of restic syncs, in the same way.
 restic = "0.20.0"
+# The engine of Borg syncs. The release's folder rather than its single file, which unpacks
+# itself at each start, for seconds. It is the oldest that nbkp takes: MINIMUM_VERSION in
+# nbkp/syncengine/borg/engine.py and install-borg.sh change with it.
+"github:borgbackup/borg" = { version = "2.0.0b25", prerelease = true, rename_exe = "borg", platforms = { linux-x64 = { asset_pattern = "borg-linux-glibc239-x86_64-gh.tgz" }, linux-arm64 = { asset_pattern = "borg-linux-glibc239-arm64-gh.tgz" }, macos-x64 = { asset_pattern = "borg-macos-15-x86_64-gh.tgz" }, macos-arm64 = { asset_pattern = "borg-macos-15-arm64-gh.tgz" } } }
 # The VMs of the machine test runtime and of `nbkp chaos --on vm`. Only on a Mac: a runner is
 # itself the machine, so CI would download it for nothing.
 lima = { version = "2.3.1", os = ["macos"] }

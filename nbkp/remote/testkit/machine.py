@@ -53,7 +53,12 @@ class RootShell:
 
 def machine_scripts() -> dict[str, str]:
     """Return, by name, the scripts that :func:`provision_machine` uses."""
-    names = ("provision-storage-host.sh", "install-veracrypt.sh", "throwaway-disk.sh")
+    names = (
+        "provision-storage-host.sh",
+        "install-veracrypt.sh",
+        "install-borg.sh",
+        "throwaway-disk.sh",
+    )
     return {name: (DOCKER_DIR / name).read_text(encoding="utf-8") for name in names}
 
 
@@ -68,5 +73,6 @@ def provision_machine(root: RootShell, authorized_key: str, polkit_rules: str) -
     scripts = machine_scripts()
     root.run(scripts["provision-storage-host.sh"], authorized_key)
     root.run(scripts["install-veracrypt.sh"])
+    root.run(scripts["install-borg.sh"])
     root.write("/throwaway-disk.sh", scripts["throwaway-disk.sh"], "755")
     root.write(_POLKIT_RULES, polkit_rules)
