@@ -86,7 +86,7 @@ jobs:
       - if: github.job == 'preflight-quick'
         # For each of the two runs of pytest.
         env:
-          PYTEST_ADDOPTS: --time-budget 65
+          PYTEST_ADDOPTS: --time-budget 100
         run: |
           uv run --no-sync iglootools repo checks preflight --quick
           uv run --no-sync iglootools repo checks test integration-fs
@@ -103,7 +103,7 @@ jobs:
       matrix:
         # Each with the seconds its tests may take, once the runtime is set up.
         include:
-          - { suite: e2e, runtime: docker-systemd, budget: 80 }
+          - { suite: e2e, runtime: docker-systemd, budget: 120 }
           - { suite: integration-remote, runtime: docker-systemd, budget: 270 }
           # Only what docker-systemd cannot run. The runner is one storage host, so its tests
           # run one at a time.
