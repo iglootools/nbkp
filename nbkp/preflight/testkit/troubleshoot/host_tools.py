@@ -50,7 +50,7 @@ from nbkp.preflight.testkit.troubleshoot.ssh import (
     nas_status,
 )
 from nbkp.syncengine.service import RefusalKind
-from nbkp.syncengine.versions import OutdatedProgram
+from nbkp.syncengine.versions import OutdatedProgram, Version
 
 # btrfs-not-detected and tools-missing keep the destination volume's errors empty
 # although its SSH endpoint has tool errors, so the destination endpoint shows its own
@@ -339,7 +339,9 @@ PROGRAM_MISSING = Scenario(
 
 
 _LOCALHOST_PROGRAM_TOO_OLD_SSH = localhost_status(
-    host_tools=HOST_TOOLS.model_copy(update={"program_versions": {"git": (2, 7, 4)}}),
+    host_tools=HOST_TOOLS.model_copy(
+        update={"program_versions": {"git": Version((2, 7, 4))}},
+    ),
 )
 
 

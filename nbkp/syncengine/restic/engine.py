@@ -34,7 +34,7 @@ _PACKAGE = "nbkp.syncengine.restic"
 
 PROGRAM = "restic"
 
-MINIMUM_VERSION: Version = (0, 17, 1)
+MINIMUM_VERSION = Version((0, 17, 1))
 """The first restic whose exit code tells a missing repository and a wrong password."""
 
 # Enough for its first two or three attempts, each of which says what went wrong.
