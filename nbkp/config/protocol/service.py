@@ -255,8 +255,8 @@ def _require_remote_repository(repository: str) -> str:
     """
     Return *repository*, unless it is a directory of the host that runs the sync.
 
-    nbkp would know nothing of the volume that directory is on: whether it is mounted,
-    nor what reads the repository next. A sync endpoint tells it.
+    A path would hide that the sync depends on a volume, and on the syncs that read or
+    write there. A sync endpoint says so, in the config.
     """
     # rclone takes what has no remote for a path, and ":local:" is one too.
     if not re.match(

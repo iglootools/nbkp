@@ -810,7 +810,7 @@ def test_a_remote_that_is_a_local_folder_is_found(
     settings: str,
     folder: str | None,
 ) -> None:
-    """Whatever stands between, as nbkp knows nothing of the volume it is on."""
+    """Whatever stands between, as it hides which volume the sync depends on."""
     (tmp_path / "rclone.conf").write_text(
         f"[cloud]\n{settings}\n"
         "[between]\ntype = alias\nremote = /mnt/usb\n"

@@ -67,8 +67,8 @@ class SyncErrorKind(enum.StrEnum):
     """A configuration file of this machine that the sync's tool needs is missing, or
     not safe to send to the host. The other syncs can still run."""
     SERVICE_LOCAL_FOLDER = enum.auto()
-    """The remote of rclone that the sync uses is a folder of the host, whose volume
-    nbkp knows nothing of. The other syncs can still run."""
+    """The remote of rclone that the sync uses is a folder of the host, which hides from
+    the config which volume the sync depends on. The other syncs can still run."""
     ENGINE_EXTRA_MISSING = enum.auto()
     """nbkp was installed without the optional package this sync's engine needs. The
     other syncs can still run."""
