@@ -565,6 +565,51 @@ CONFIG_FILE_REFUSED = Scenario(
 )
 
 
+def _service_local_folder_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_LOCAL_FOLDER (Layer 4): the other syncs still run.
+    usb26 = volume_status(
+        config,
+        VolumeSlug("usb-26"),
+        localhost_status(),
+        healthy_caps(),
+    )
+    return ScenarioStatuses(
+        volumes=(usb26,),
+        syncs=(
+            SyncStatus(
+                slug="service-local-folder",
+                config=config.syncs[SyncSlug("service-local-folder")],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    SyncEndpointSlug("dst-service-local-folder"),
+                    usb26,
+                ),
+                errors=[SyncErrorKind.SERVICE_LOCAL_FOLDER],
+                service_refusal="/mnt/usb/documents",
+            ),
+        ),
+    )
+
+
+SERVICE_LOCAL_FOLDER = Scenario(
+    statuses=_service_local_folder_statuses,
+    volumes=(LocalVolume(slug="usb-26", path="/mnt/usb-26"),),
+    services=(RcloneService(slug="my-alias", type="rclone", remote="my-alias"),),
+    sync_endpoints=(SyncEndpoint(slug="dst-service-local-folder", volume="usb-26"),),
+    syncs=(
+        RcloneSyncConfig(
+            slug="service-local-folder",
+            source="my-alias",
+            destination="dst-service-local-folder",
+            path="",
+        ),
+    ),
+)
+
+
 def _service_folder_not_marked_statuses(
     config: Config,
     shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature

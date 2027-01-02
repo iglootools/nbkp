@@ -6,9 +6,8 @@ import shlex
 import shutil
 import socket
 import subprocess
-import time
 from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from functools import partial
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -47,7 +46,16 @@ from nbkp.syncengine.rclone.engine import describe_transfer, transfer
 from nbkp.syncengine.rclone.filters import FilterRules, find_common_file
 from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
-from tests.rclone_config import PASSWORD, encrypt, mark, sentinel_of, write_config
+from tests.rclone_config import (
+    PASSWORD,
+    Storage,
+    encrypt,
+    mark,
+    obscure,
+    sentinel_of,
+    serving_folder,
+    write_config,
+)
 
 _EXPORT = RcloneSyncConfig(
     slug="s",
@@ -64,9 +72,9 @@ _IMPORT = RcloneSyncConfig(
 
 
 @pytest.fixture
-def cloud(tmp_path: Path) -> Path:
+def cloud(tmp_path: Path, storage: Storage) -> Path:
     """Return the folder on the service that the syncs use, not made yet."""
-    write_config(tmp_path / "rclone.conf", str(tmp_path / "cloud"))
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "cloud"), storage)
     return tmp_path / "cloud" / "bucket" / "a b"
 
 
@@ -259,32 +267,12 @@ def test_an_import_makes_the_destination_match(
     assert _tree(data) == [".nbkp-dst", "a"]
 
 
-@contextmanager
-def _serving_folder(protocol: str, folder: Path, *options: str) -> Generator[str]:
-    """Serve *folder* with rclone, and yield the address."""
-    with socket.create_server(("127.0.0.1", 0)) as free:
-        port = free.getsockname()[1]
-    command = ("rclone", "serve", protocol, "--addr", f"127.0.0.1:{port}", *options)
-    with subprocess.Popen([*command, folder]) as server:
-        for _ in range(100):
-            with (
-                suppress(OSError),
-                socket.create_connection(("127.0.0.1", port), timeout=1),
-            ):
-                break
-            time.sleep(0.05)
-        try:
-            yield f"http://127.0.0.1:{port}"
-        finally:
-            server.terminate()
-
-
 @pytest.fixture
 def web_cloud(tmp_path: Path) -> Iterator[Path]:
     """Serve a folder over WebDAV, as storage that knows no symlink does."""
     folder = tmp_path / "web"
     folder.mkdir()
-    with _serving_folder("webdav", folder) as url:
+    with serving_folder("webdav", folder) as url:
         (tmp_path / "rclone.conf").write_text(
             f"[cloud]\ntype = webdav\nurl = {url}\n",
         )
@@ -427,12 +415,13 @@ def test_a_configuration_of_its_own_is_used(
     tmp_path: Path,
     data: Path,
     config_file: str,
+    storage: Storage,
 ) -> None:
     """Even when the environment names another one."""
     home = tmp_path / "home"
     home.mkdir()
-    write_config(home / "nbkp's.conf", str(tmp_path / "own"))
-    write_config(tmp_path / "rclone.conf", str(tmp_path / "other"))
+    write_config(home / "nbkp's.conf", str(tmp_path / "own"), storage)
+    write_config(tmp_path / "rclone.conf", str(tmp_path / "other"), storage)
     used = tmp_path / "own"
     mark(used / "bucket" / "a b")
     (data / "a").touch()
@@ -558,8 +547,14 @@ def _mark(tmp_path: Path, sync: RcloneSyncConfig = _EXPORT) -> ServiceAnswer:
 def test_marking_a_folder_makes_its_sync_ready(
     tmp_path: Path,
     before: str | None,
+    storage: Storage,
 ) -> None:
-    write_config(tmp_path / "rclone.conf", str(tmp_path / "cloud"), encrypted=False)
+    write_config(
+        tmp_path / "rclone.conf",
+        str(tmp_path / "cloud"),
+        storage,
+        encrypted=False,
+    )
     (tmp_path / "cloud").mkdir()
     if before is not None:
         mark(tmp_path / "cloud" / "bucket" / "a b", before)
@@ -578,7 +573,7 @@ def s3_cloud(tmp_path: Path) -> Iterator[Path]:
     """Serve a folder over S3, which gives nothing for a missing file, and no error."""
     folder = tmp_path / "s3"
     (folder / "photos").mkdir(parents=True)
-    with _serving_folder("s3", folder, "--auth-key", "demokey1,demosecret1") as url:
+    with serving_folder("s3", folder, "--auth-key", "demokey1,demosecret1") as url:
         (tmp_path / "rclone.conf").write_text(
             "[cloud]\ntype = alias\nremote = s3:photos\n"
             f"[s3]\ntype = s3\nprovider = Rclone\nendpoint = {url}\n"
@@ -599,22 +594,25 @@ def test_a_bucket_is_marked_and_checked(tmp_path: Path, s3_cloud: Path) -> None:
     assert unreadable.refusal is RefusalKind.SENTINEL_UNREADABLE
 
 
-def _crypt_config(tmp_path: Path, password: str) -> None:
-    obscured = _obscure(password)
+def _crypt_config(tmp_path: Path, password: str, storage: Storage) -> None:
+    folder = storage.address(str(tmp_path / "encrypted"))
     (tmp_path / "rclone.conf").write_text(
-        f"[cloud]\ntype = crypt\nremote = {tmp_path / 'encrypted'}\n"
-        f"password = {obscured}\n",
+        f"[cloud]\ntype = crypt\nremote = {folder}\n"
+        f"password = {obscure(password)}\n{storage.section}",
     )
 
 
-def test_names_encrypted_with_another_password_are_told(tmp_path: Path) -> None:
+def test_names_encrypted_with_another_password_are_told(
+    tmp_path: Path,
+    storage: Storage,
+) -> None:
     """Rclone lists the folder as empty, and a sync would fill it a second time."""
     (tmp_path / "encrypted").mkdir()
     sync = _EXPORT.model_copy(update={"path": ""})
-    _crypt_config(tmp_path, "first")
+    _crypt_config(tmp_path, "first", storage)
     assert _mark(tmp_path, sync) == ServiceAnswer()
 
-    _crypt_config(tmp_path, "second")
+    _crypt_config(tmp_path, "second", storage)
     check = check_folder(
         sync,
         _config(tmp_path, sync, password=False),
@@ -773,14 +771,72 @@ def test_a_configuration_that_does_not_open_is_a_refusal(
     assert detail in answer.detail
 
 
-def test_a_password_for_a_configuration_in_clear_is_a_refusal(tmp_path: Path) -> None:
+def test_a_password_for_a_configuration_in_clear_is_a_refusal(
+    tmp_path: Path,
+    storage: Storage,
+) -> None:
     """By itself rclone ignores the password, and the user would never know."""
-    write_config(tmp_path / "rclone.conf", str(tmp_path), encrypted=False)
+    write_config(tmp_path / "rclone.conf", str(tmp_path), storage, encrypted=False)
     mark(tmp_path / "bucket" / "a b")
     answer = _check(tmp_path, _EXPORT)
     assert answer.state is ServiceState.REFUSED
     assert "is not encrypted" in answer.detail
     assert _check(tmp_path, _EXPORT, None) == ServiceAnswer()
+
+
+@pytest.mark.parametrize(
+    ("settings", "folder"),
+    [
+        ("type = local", "cloud:bucket/a b"),
+        ("type = alias\nremote = /mnt/usb/my docs", "/mnt/usb/my docs"),
+        ("type = alias\nremote = docs", "docs"),
+        ("type = alias\nremote = :local:/mnt/usb", ":local:/mnt/usb"),
+        ("type = alias\nremote = my disk:/mnt/usb", "my disk:/mnt/usb"),
+        ("type = crypt\nremote = between:secret", "/mnt/usb"),
+        ("type = union\nupstreams = bucket:a /mnt/usb:ro", "/mnt/usb:ro"),
+        (
+            'type = combine\nupstreams = "a b=bucket:c d" "e=/mnt/usb/my docs"',
+            "/mnt/usb/my docs",
+        ),
+        ("type = alias\nremote = bucket:/mnt/usb", None),
+        ("type = alias\nremote = bucket,no_check_bucket=true:b", None),
+        ("type = alias\nremote = :memory:b", None),
+        ("type = combine\nupstreams = a=bucket:b c=bucket:d", None),
+        ("type = alias\nremote = cloud:", None),
+    ],
+)
+def test_a_remote_that_is_a_local_folder_is_found(
+    tmp_path: Path,
+    settings: str,
+    folder: str | None,
+) -> None:
+    """Whatever stands between, as nbkp knows nothing of the volume it is on."""
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\n{settings}\n"
+        "[between]\ntype = alias\nremote = /mnt/usb\n"
+        "[my disk]\ntype = local\n"
+        "[bucket]\ntype = memory\n",
+    )
+    answer = _check(tmp_path, _EXPORT, None)
+    assert (answer.state is ServiceState.LOCAL_FOLDER) is (folder is not None)
+    if folder is not None:
+        assert answer.detail == folder
+
+
+def test_a_local_folder_is_not_marked(tmp_path: Path) -> None:
+    (tmp_path / "rclone.conf").write_text(
+        f"[cloud]\ntype = alias\nremote = {tmp_path / 'cloud'}\n",
+    )
+    assert _mark(tmp_path).state is ServiceState.LOCAL_FOLDER
+    assert not (tmp_path / "cloud").exists()
+
+
+def test_a_local_folder_in_a_configuration_that_is_sent_is_found(
+    tmp_path: Path,
+) -> None:
+    content = _remote("cloud", type="alias", remote="/mnt/usb")
+    answer = _check_sent(tmp_path, content)
+    assert answer == ServiceAnswer(ServiceState.LOCAL_FOLDER, "/mnt/usb")
 
 
 def test_a_remote_that_is_not_set_up_is_a_refusal(tmp_path: Path) -> None:
@@ -796,19 +852,10 @@ def test_being_offline_is_no_answer(tmp_path: Path, url: str) -> None:
     assert _check(tmp_path, _EXPORT, None).state is ServiceState.NO_ANSWER
 
 
-def _obscure(password: str) -> str:
-    return subprocess.run(
-        ["rclone", "obscure", password],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
-
-
 @pytest.fixture
 def mega_remote(tmp_path: Path) -> None:
     """Set up a remote of rclone's own MEGA backend."""
-    obscured = _obscure("wrong")
+    obscured = obscure("wrong")
     (tmp_path / "rclone.conf").write_text(
         f"[cloud]\ntype = mega\nuser = nobody@example.com\npass = {obscured}\n",
     )
@@ -1127,9 +1174,14 @@ def _remote(name: str, **settings: str) -> str:
     return f"[{name}]\n" + "".join(f"{k} = {v}\n" for k, v in settings.items())
 
 
-def test_a_configuration_that_is_sent_is_used(tmp_path: Path) -> None:
+def test_a_configuration_that_is_sent_is_used(tmp_path: Path, storage: Storage) -> None:
     mark(tmp_path / "cloud" / "bucket" / "a b")
-    content = _remote("cloud", type="alias", remote=str(tmp_path / "cloud"))
+    content = _remote(
+        "cloud",
+        type="alias",
+        remote=storage.address(str(tmp_path / "cloud")),
+    )
+    content += storage.section
     # A sign-in that is not there yet cannot be renewed.
     content += _remote("other", type="drive", token="")
     assert _check_sent(tmp_path, content) == ServiceAnswer()
@@ -1150,8 +1202,7 @@ def test_a_configuration_that_renews_a_sign_in_is_not_sent(
     settings: dict[str, str],
 ) -> None:
     """Even for another remote than the one the sync uses, which may lead to it."""
-    (tmp_path / "cloud").mkdir()
-    content = _remote("cloud", type="alias", remote=str(tmp_path / "cloud"))
+    content = _remote("cloud", type="memory")
     answer = _check_sent(tmp_path, content + _remote("my drive", **settings))
     assert answer == ServiceAnswer(
         ServiceState.FILE_REFUSED,

@@ -191,3 +191,9 @@ def test_a_configuration_that_is_not_sent_has_a_fix(
 ) -> None:
     fix = _fix(SyncErrorKind.CONFIG_FILE_REFUSED, kind, detail="a.conf")
     assert expected in fix
+
+
+def test_a_remote_that_is_a_local_folder_becomes_a_sync_endpoint() -> None:
+    fix = _fix(SyncErrorKind.SERVICE_LOCAL_FOLDER, detail="/mnt/usb/docs")
+    assert "a folder of the host that runs the sync: /mnt/usb/docs." in fix
+    assert "make the sync an rsync one" in fix

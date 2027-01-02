@@ -66,6 +66,9 @@ class SyncErrorKind(enum.StrEnum):
     CONFIG_FILE_REFUSED = enum.auto()
     """A configuration file of this machine that the sync's tool needs is missing, or
     not safe to send to the host. The other syncs can still run."""
+    SERVICE_LOCAL_FOLDER = enum.auto()
+    """The remote of rclone that the sync uses is a folder of the host, whose volume
+    nbkp knows nothing of. The other syncs can still run."""
     ENGINE_EXTRA_MISSING = enum.auto()
     """nbkp was installed without the optional package this sync's engine needs. The
     other syncs can still run."""
@@ -88,6 +91,7 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.SERVICE_FOLDER_NOT_MARKED,
         SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
         SyncErrorKind.CONFIG_FILE_REFUSED,
+        SyncErrorKind.SERVICE_LOCAL_FOLDER,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
     },
 )
@@ -114,6 +118,7 @@ _ERRORS_OF_STATE: Mapping[ServiceState, tuple[SyncErrorKind, ...]] = {
         SyncErrorKind.SERVICE_REPOSITORY_NOT_CONFIRMED,
     ),
     ServiceState.FILE_REFUSED: (SyncErrorKind.CONFIG_FILE_REFUSED,),
+    ServiceState.LOCAL_FOLDER: (SyncErrorKind.SERVICE_LOCAL_FOLDER,),
     ServiceState.EXTRA_MISSING: (SyncErrorKind.ENGINE_EXTRA_MISSING,),
 }
 

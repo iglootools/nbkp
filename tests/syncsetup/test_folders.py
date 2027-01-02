@@ -326,6 +326,7 @@ def test_names_that_do_not_decrypt_need_the_sync_to_be_named(
     [
         (ServiceState.REFUSED, FolderInitKind.REFUSED),
         (ServiceState.FILE_REFUSED, FolderInitKind.REFUSED),
+        (ServiceState.LOCAL_FOLDER, FolderInitKind.REFUSED),
         (ServiceState.NO_ANSWER, FolderInitKind.NO_ANSWER),
     ],
 )

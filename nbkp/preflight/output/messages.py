@@ -142,6 +142,9 @@ _SYNC: dict[SyncErrorKind, str] = {
         "the config does not give the id of the repository at its address"
     ),
     SyncErrorKind.CONFIG_FILE_REFUSED: "a configuration file it needs cannot be used",
+    SyncErrorKind.SERVICE_LOCAL_FOLDER: (
+        "its remote of rclone is a local folder, which needs a sync endpoint"
+    ),
     SyncErrorKind.ENGINE_EXTRA_MISSING: "nbkp lacks a package this sync needs",
     SyncErrorKind.SERVICE_UNAVAILABLE: "the service it talks to does not answer",
     SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM: (
