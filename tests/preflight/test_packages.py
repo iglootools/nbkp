@@ -86,7 +86,12 @@ def test_git_lfs_is_for_syncs_that_fetch_its_files(
     *,
     lfs: bool,
 ) -> None:
-    sync = GitSyncConfig(slug="g", destination="git", repositories=["/a"], lfs=lfs)
+    sync = GitSyncConfig(
+        slug="g",
+        destination="git",
+        repositories=["git://h/a"],
+        lfs=lfs,
+    )
     tools = backup_tools_on(_config(sync), [VolumeSlug("v")])
     assert tools.apt == tools.dnf == packages
 

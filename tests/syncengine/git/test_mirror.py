@@ -54,7 +54,7 @@ def test_a_plan_names_each_mirror_and_its_host() -> None:
         ("https://example.com/a", ("git",)),
         ("git@example.com:a", ("git", "ssh")),
         ("ssh://example.com/a", ("git", "ssh")),
-        ("/srv/a", ("git",)),
+        ("git://example.com/a", ("git",)),
     ],
 )
 def test_ssh_is_only_needed_for_a_url_that_uses_it(
@@ -64,12 +64,11 @@ def test_ssh_is_only_needed_for_a_url_that_uses_it(
     assert required_programs(_sync(url)) == programs
 
 
-def test_each_server_is_asked_once_and_the_host_itself_never() -> None:
+def test_each_server_is_asked_once() -> None:
     sync = _sync(
         "https://a.com/1",
         "https://a.com/2",
         "https://a.com:8443/3",
-        "/srv/4",
         "git@a.com:5",
     )
     assert server_urls(sync) == (

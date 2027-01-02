@@ -52,8 +52,6 @@ def _problem(raw: dict[str, Any]) -> tuple[ConfigValidationErrorKind, str]:
         ),
         ("git@example.com:me/a.git", "example.com/me/a.git", "ssh://example.com"),
         ("nas:/srv/a", "nas/srv/a.git", "ssh://nas"),
-        ("/srv/git/a.git", "srv/git/a.git", "file://"),
-        ("file:///srv/a", "srv/a.git", "file://"),
     ],
 )
 def test_a_mirror_is_filed_under_its_server_and_path(
@@ -70,16 +68,13 @@ def test_a_mirror_is_filed_under_its_server_and_path(
     "url",
     [
         "",
-        "notes",
-        "./notes",
         "https://",
         "https://example.com",
         "https://example.com/",
         # Out of the destination, or over a repository's own files.
         "https://example.com/../../a",
         "https://../a",
-        "/srv/../a",
-        "/srv/a/.git",
+        "https://example.com/a/.git",
         # Would run a program, or be read as an option.
         "ext::sh -c id",
         "--upload-pack=id",
@@ -90,6 +85,17 @@ def test_a_mirror_is_filed_under_its_server_and_path(
 def test_a_url_git_should_not_get_is_refused(url: str) -> None:
     kind, _ = _problem(_raw({"repositories": [url]}))
     assert kind == ConfigValidationErrorKind.INVALID_GIT_URL
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["/srv/git/a.git", "file:///srv/a", "notes", "./notes", "../a:b", "~/notes"],
+)
+def test_a_repository_on_the_host_itself_is_refused(url: str) -> None:
+    kind, message = _problem(_raw({"repositories": [_NBKP, url]}))
+    assert kind == ConfigValidationErrorKind.GIT_LOCAL_PATH
+    assert url in message
+    assert "'source'" in message
 
 
 def test_a_password_in_a_url_is_refused_and_not_repeated() -> None:

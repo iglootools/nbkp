@@ -118,13 +118,12 @@ def required_programs(sync: GitSyncConfig) -> tuple[str, ...]:
 
 
 def server_urls(sync: GitSyncConfig) -> tuple[str, ...]:
-    """Return the first repository of each server; none for one on the host itself."""
+    """Return the first repository of each server."""
     first = {
         parsed.origin: url
         for url, parsed in reversed(
             [*zip(sync.repositories, sync.urls, strict=True)],
         )
-        if parsed.scheme != "file"
     }
     return tuple(reversed(first.values()))
 

@@ -315,6 +315,9 @@ syncs:
 - **Mirrors are filed by server and path**, such as
   `git.example.com/me/notes.git`. Those of a `source` keep their place below it:
   `work/app` becomes `work/app.git`. To restore one, `git clone` it.
+- **Repositories on a volume are given as a `source`.** A path or a `file://` address in
+  `repositories` is refused: nbkp would not know the volume it is on, so it could not
+  mount it, skip the sync while it is absent, or wait for the syncs that write there.
 - **A `source` gives what is committed.** Changes that are not, and all stashes but the
   last, are left out: use an rsync sync if they matter. It finds the working copies, and
   the bare repositories whose name ends in `.git`. Linked worktrees and submodules are

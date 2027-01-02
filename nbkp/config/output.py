@@ -590,6 +590,7 @@ def _command_sync_problem(kind: _CommandSyncErrorKind, ctx: Mapping[str, Any]) -
 
 type _GitSyncErrorKind = Literal[
     ConfigValidationErrorKind.INVALID_GIT_URL,
+    ConfigValidationErrorKind.GIT_LOCAL_PATH,
     ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD,
     ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR,
     ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE,
@@ -607,8 +608,15 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
         case ConfigValidationErrorKind.INVALID_GIT_URL:
             return (
                 f"{ctx['url']!r} is not the URL of a git repository: use https://,"
-                " http://, ssh://, git:// or file://, or the forms"
-                " user@host:path and /absolute/path"
+                " http://, ssh:// or git://, or the form user@host:path"
+            )
+        case ConfigValidationErrorKind.GIT_LOCAL_PATH:
+            return (
+                f"{ctx['url']!r} is a directory of the host that runs the sync, and"
+                " 'repositories' is for those on a server. Replace 'repositories' with"
+                " 'source', the name of a sync endpoint that has the repository in it."
+                " nbkp then mounts the volume, skips the sync while it is absent, and"
+                " has it wait for the syncs that write there"
             )
         case ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD:
             return (
@@ -1141,6 +1149,7 @@ def format_validation_problem(
             return _command_sync_problem(kind, ctx)
         case (
             ConfigValidationErrorKind.INVALID_GIT_URL
+            | ConfigValidationErrorKind.GIT_LOCAL_PATH
             | ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD
             | ConfigValidationErrorKind.GIT_WHAT_TO_MIRROR
             | ConfigValidationErrorKind.GIT_EXCLUDE_WITHOUT_SOURCE
