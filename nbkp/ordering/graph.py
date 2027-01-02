@@ -37,20 +37,14 @@ def destination_node(config: Config, sync: SyncConfig) -> str:
     )
 
 
-def build_adjacency(config: Config) -> tuple[dict[str, list[SyncConfig]], set[str]]:
+def upstream_of(config: Config) -> dict[SyncSlug, SyncSlug]:
     """
-    Return the children of each node of the graph of *config*, and its roots.
+    Return the sync that each one of *config* is drawn after, if it is after any.
 
-    A node is a sync endpoint, a service, or the outside end of a sync that has only one
-    (see :func:`source_node`). ``children`` maps a node to the syncs that start from it;
-    ``roots`` is the set of nodes that start a tree: no sync writes them, or they are a
-    service, which passes nothing on from one sync to another.
+    Several can write what it reads, in one repository or cloud folder: it is the first.
     """
-    syncs = config.syncs.values()
-    sources = dict.fromkeys(source_node(sync) for sync in syncs)
-    written = {config.destination_slug(sync) for sync in syncs}
-    children = {
-        source: [sync for sync in syncs if source_node(sync) == source]
-        for source in sources
+    return {
+        slug: next(writer for writer in config.syncs if writer in writers)
+        for slug, writers in config.sync_predecessors(config.syncs).items()
+        if writers
     }
-    return children, {source for source in sources if source not in written}

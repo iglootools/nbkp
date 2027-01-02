@@ -11,9 +11,11 @@ from nbkp.config import (
     LocalVolume,
     RcloneService,
     RcloneSyncConfig,
+    Repository,
     ResticService,
     ResticSyncConfig,
     ServiceSlug,
+    ServiceSource,
     SnapshotsConfig,
     SyncEndpoint,
     SyncEndpointSlug,
@@ -22,7 +24,6 @@ from nbkp.config import (
 )
 from nbkp.identity.places import FoundPlace, PlaceStatus
 from nbkp.identity.services import AddressLook, RepositoryLook
-from nbkp.lockfile import Repository, ServiceSource
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,

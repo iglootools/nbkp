@@ -676,6 +676,22 @@ class TestSyncsWithAService:
             "└── upload -> cloud",
         ]
 
+    def test_tree_goes_on_from_a_cloud_folder_that_another_sync_reads(self) -> None:
+        download = self._CONFIG.syncs[SyncSlug("download")]
+        relayed = download.model_copy(update={"path": "a"})
+        syncs = {**self._CONFIG.syncs, relayed.slug: relayed}
+        config = self._CONFIG.model_copy(update={"syncs": syncs})
+
+        lines = _render(format_rich_tree_graph(config)).splitlines()
+
+        assert [line.rstrip() for line in lines] == [
+            "ep-a",
+            "└── upload -> cloud",
+            "    └── download -> ep-b",
+            "        └── copy -> ep-c",
+        ]
+        assert build_graph_json(config)["run_order"] == ["upload", "download", "copy"]
+
     def test_json_tells_the_service_from_the_endpoints(self) -> None:
         graph = build_graph_json(self._CONFIG)
         assert [n["slug"] for n in graph["nodes"]] == ["ep-a", "ep-b", "ep-c"]

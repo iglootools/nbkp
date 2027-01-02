@@ -8,6 +8,7 @@ from rich.console import Console
 
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.config import (
+    CloudFolder,
     CommandSyncConfig,
     Config,
     LocalVolume,
@@ -24,7 +25,7 @@ from nbkp.identity.cloud import FolderLook
 from nbkp.identity.findings import IdentityFindings
 from nbkp.identity.lock_update import LockUpdate
 from nbkp.identity.places import FoundPlace, PlaceStatus
-from nbkp.lockfile import CloudFolder, Lock
+from nbkp.lockfile import Lock
 from nbkp.policy import Severity
 from nbkp.preflight import Layer, TroubleshootIssue
 from nbkp.preflight.output import TroubleshootContext, format_human_troubleshoot

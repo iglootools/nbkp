@@ -10,14 +10,20 @@ from enum import StrEnum, auto
 from uuid import UUID, uuid4
 
 from nbkp.config import (
+    CloudFolder,
+    Commands,
     Config,
+    EndSlug,
+    GitServer,
     RcloneSyncConfig,
+    Repository,
     RepositoryService,
+    ServiceSource,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
 )
-from nbkp.identity.cloud import FolderLook, folder_of
+from nbkp.identity.cloud import FolderLook
 from nbkp.identity.look import PlaceLook, VolumeLook
 from nbkp.identity.places import PlaceStatus
 from nbkp.identity.scope import Scope
@@ -25,21 +31,9 @@ from nbkp.identity.services import (
     AddressLook,
     RepositoryLook,
     ServiceLook,
-    destination_end,
-    source_ends,
     tell_all,
 )
-from nbkp.lockfile import (
-    CloudFolder,
-    Commands,
-    EndSlug,
-    GitServer,
-    Lock,
-    PlaceSlug,
-    Repository,
-    RepositoryId,
-    ServiceSource,
-)
+from nbkp.lockfile import Lock, RepositoryId
 
 
 class SourcesStatus(StrEnum):
@@ -91,7 +85,7 @@ def sources_of(config: Config, lock: Lock) -> dict[EndSlug, ConfigSources]:
     """Return the sources of each destination, also of the syncs that are disabled."""
     sources: dict[EndSlug, ConfigSources] = {}
     for sync in config.syncs.values():
-        destination, ends = destination_end(sync, config), source_ends(sync, config)
+        destination, ends = config.destination_end(sync), config.source_ends(sync)
         if destination is None:
             continue
         before = sources.get(destination, ConfigSources())
@@ -133,7 +127,7 @@ class Leftovers:
 def leftovers(config: Config, lock: Lock) -> Leftovers:
     """Return what *lock* has and *config* does not, which needs no drive to tell."""
     used = {
-        folder_of(sync, config)
+        config.cloud_folder(sync)
         for sync in config.syncs.values()
         if isinstance(sync, RcloneSyncConfig)
     }
@@ -179,8 +173,8 @@ def leftovers(config: Config, lock: Lock) -> Leftovers:
     )
 
 
-def _git_servers(config: Config) -> set[PlaceSlug]:
-    return {end for sync in config.syncs.values() for end in source_ends(sync, config)}
+def _git_servers(config: Config) -> set[EndSlug]:
+    return {end for sync in config.syncs.values() for end in config.source_ends(sync)}
 
 
 def prune(lock: Lock, left: Leftovers) -> Lock:
@@ -285,13 +279,13 @@ def update(
     refused = {look.end for look in result.services}
     destinations = {
         *scope.endpoints,
-        *(destination_end(sync, config) for sync in scope.service_syncs),
+        *(config.destination_end(sync) for sync in scope.service_syncs),
     }
     unnamed = [
         end
         for sync in scope.syncs
-        if destination_end(sync, config) in destinations - refused
-        for end in source_ends(sync, config)
+        if config.destination_end(sync) in destinations - refused
+        for end in config.source_ends(sync)
         if isinstance(end, Commands)
         or (isinstance(end, GitServer) and sync.slug in answered)
     ]

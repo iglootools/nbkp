@@ -1677,7 +1677,9 @@ that take some explaining; [Error Codes](#error-codes) lists every rule:
   holds a repository: several syncs can back up to it.
 
 - Syncs must not depend on each other in a cycle (e.g. `a: x → y` and
-  `b: y → x`): the backup graph must have a topological order.
+  `b: y → x`): the backup graph must have a topological order. A cloud folder
+  links two syncs as a sync endpoint does, also when one folder is inside the
+  other.
 
 - A remote-to-remote sync must stay on one server: both volumes must offer the
   same SSH endpoints, in the same order (their `ssh-endpoints` lists, or their

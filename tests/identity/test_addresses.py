@@ -6,6 +6,7 @@ from subprocess import CompletedProcess
 import pytest
 
 from nbkp.config import (
+    CloudFolder,
     CommandSyncConfig,
     DatabaseService,
     DatabaseSyncConfig,
@@ -14,10 +15,10 @@ from nbkp.config import (
     RcloneSyncConfig,
     Service,
     ServiceSlug,
+    ServiceSource,
     SyncConfig,
     Volume,
 )
-from nbkp.lockfile import CloudFolder, ServiceSource
 from nbkp.remote.endpoints import ResolvedEndpoints
 from tests.fakes import FakeCommandRunner, completed
 from tests.identity.fake_cloud import FakeCloud

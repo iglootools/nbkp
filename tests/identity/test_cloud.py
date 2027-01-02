@@ -7,8 +7,13 @@ from uuid import UUID, uuid4
 import pytest
 from typer.testing import Result
 
-from nbkp.config import RcloneService, RcloneSyncConfig, ServiceSlug, SyncSlug
-from nbkp.lockfile import CloudFolder
+from nbkp.config import (
+    CloudFolder,
+    RcloneService,
+    RcloneSyncConfig,
+    ServiceSlug,
+    SyncSlug,
+)
 from tests.fakes import FakeCommandRunner, completed
 from tests.identity.fake_cloud import FakeCloud
 from tests.identity.places import PlacesSetup, run_with

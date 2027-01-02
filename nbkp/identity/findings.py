@@ -9,14 +9,15 @@ from pathlib import Path
 from nbkp.config import (
     BaseSyncConfig,
     Config,
+    EndSlug,
     SyncEndpointSlug,
     SyncSlug,
     VolumeSlug,
 )
 from nbkp.identity.lock_update import LockUpdate, PlaceConflict, SourceConflict
 from nbkp.identity.look import VolumeLook, VolumeLookKind
-from nbkp.identity.services import ServiceLook, destination_end, service_end
-from nbkp.lockfile import EndSlug, LockFileError, write_lock_file
+from nbkp.identity.services import ServiceLook
+from nbkp.lockfile import LockFileError, write_lock_file
 
 
 class RecordingKind(StrEnum):
@@ -93,7 +94,7 @@ class IdentityFindings:
         config: Config,
     ) -> SourceConflict | None:
         """Return why *sync* may not copy to its destination, if it may not."""
-        destination = destination_end(sync, config)
+        destination = config.destination_end(sync)
         return (
             self.source_conflicts.get(destination) if destination is not None else None
         )
@@ -108,7 +109,7 @@ class IdentityFindings:
                 endpoint.slug in new or endpoint.volume in new
                 for endpoint in config.endpoints_of(sync)
             )
-            or service_end(sync, config) in new
+            or config.service_end(sync) in new
         )
 
 

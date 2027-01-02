@@ -3,7 +3,15 @@
 from rich.console import RenderableType
 from rich.text import Text
 
-from nbkp.config import BaseSyncConfig, Config, SyncEndpointSlug, SyncSlug, VolumeSlug
+from nbkp.config import (
+    BaseSyncConfig,
+    Config,
+    Repository,
+    ServiceSource,
+    SyncEndpointSlug,
+    SyncSlug,
+    VolumeSlug,
+)
 from nbkp.fsprotocol import VOLUME_SENTINEL
 from nbkp.identity.findings import (
     IdentityFindings,
@@ -20,7 +28,7 @@ from nbkp.identity.output.services import (
     service_conflicts,
     unshareable_with,
 )
-from nbkp.lockfile import LOCK_FILE, Repository, ServiceSource
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Severity
 
 

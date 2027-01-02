@@ -1,15 +1,14 @@
 """Which cloud folder a sync found, next to the one that the lock has for its path."""
 
-import posixpath
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from uuid import UUID
 
-from nbkp.config import Config, RcloneSyncConfig, ServiceSlug, SyncSlug
+from nbkp.config import CloudFolder, Config, RcloneSyncConfig, SyncSlug
 from nbkp.identity.places import FoundPlace, identify
-from nbkp.lockfile import CloudFolder, Lock
+from nbkp.lockfile import Lock
 from nbkp.syncengine.rclone.check import sentinel_name
-from nbkp.syncengine.rclone.engine import is_export, remote_path, service_of
+from nbkp.syncengine.rclone.engine import is_export, remote_path
 from nbkp.syncengine.rclone.sharing import (
     Sharing,
     can_share,
@@ -43,13 +42,6 @@ class FolderLook:
         return bool(self.unshareable)
 
 
-def folder_of(sync: RcloneSyncConfig, config: Config) -> CloudFolder:
-    """Return the cloud folder that *sync* writes to, or reads from."""
-    # Not without a leading slash, which leads elsewhere on a service such as SFTP.
-    path = posixpath.normpath(sync.path) if sync.path else ""
-    return CloudFolder(ServiceSlug(service_of(sync, config).slug), path)
-
-
 def tell_folder(
     sync: RcloneSyncConfig,
     sentinels: Sequence[str],
@@ -62,7 +54,7 @@ def tell_folder(
 
     *before* has the folders that other syncs found, as two remotes can lead to one.
     """
-    folder = folder_of(sync, config)
+    folder = config.cloud_folder(sync)
     locked = lock.end(folder)
     look = FolderLook(
         sync.slug,
@@ -120,7 +112,7 @@ def _unshareable(
         for other in exports_of(config)
         if other.slug != sync.slug
         and (
-            (elsewhere := folder_of(other, config)) == folder
+            (elsewhere := config.cloud_folder(other)) == folder
             or (found_id is not None and ids.get(elsewhere) == found_id)
         )
         and not can_share(sync, other, config)
