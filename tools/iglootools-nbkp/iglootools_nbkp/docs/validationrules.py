@@ -96,6 +96,9 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.NESTED_ENDPOINT: "No sync endpoint is inside another one",
         Kind.INVALID_SUBDIR: "A `subdir` has no `..` segment",
         Kind.RETENTION_WITHOUT_RULE: "`retention-rules` has at least one rule",
+        Kind.RETENTION_RULE_OF_ANOTHER_TOOL: (
+            "`retention-rules` only has rules of the tool that applies them"
+        ),
         Kind.TWO_KINDS_OF_SNAPSHOTS: (
             "A sync endpoint has one of `snapshots` and `in-place-snapshots`"
         ),
@@ -233,6 +236,7 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
             " repository restic opens, or how"
         ),
         Kind.INVALID_RESTIC_OPTION: "An option is `--name` or `--name=value`",
+        Kind.RESTIC_WITHIN_IN_WEEKS: "`within` is not in weeks",
         Kind.RESERVED_RESTIC_OPTION: (
             "No option is one that nbkp sets, or that would undo a protection, such as"
             " the encryption"

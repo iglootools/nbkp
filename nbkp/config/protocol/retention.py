@@ -8,7 +8,7 @@ from typing import Annotated, Literal, Self
 
 from pydantic import Discriminator, Field, Tag, model_validator
 
-from nbkp.config.protocol.base import ConfigModel
+from nbkp.config.protocol.base import ConfigModel, is_raw_mapping
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 
 
@@ -62,6 +62,18 @@ PeriodCount = Annotated[
 
 def _periods(description: str) -> PeriodCount | None:
     return Field(default=None, description=description)
+
+
+def refuse_rules_of_other_tools(rules: object, model: type[ConfigModel]) -> None:
+    """Raise an error for one of *rules* that *model* lacks and another tool has."""
+    if is_raw_mapping(rules):
+        for name in rules:
+            if name in RetentionConfig.model_fields and name not in model.model_fields:
+                raise config_error(
+                    ConfigValidationErrorKind.RETENTION_RULE_OF_ANOTHER_TOOL,
+                    rule=name,
+                    rules=list(model.model_fields),
+                )
 
 
 class RetentionConfig(ConfigModel):

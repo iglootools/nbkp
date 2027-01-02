@@ -26,6 +26,8 @@ class ConfigValidationErrorKind(StrEnum):
     NESTED_ENDPOINT = auto()
     INVALID_SUBDIR = auto()
     RETENTION_WITHOUT_RULE = auto()
+    RETENTION_RULE_OF_ANOTHER_TOOL = auto()
+    RESTIC_WITHIN_IN_WEEKS = auto()
     TWO_KINDS_OF_SNAPSHOTS = auto()
     IN_PLACE_SNAPSHOTS_SLUG_TAKEN = auto()
     IN_PLACE_SNAPSHOTS_NOT_HIDDEN = auto()

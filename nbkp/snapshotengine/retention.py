@@ -30,9 +30,9 @@ def select_kept(
     """
     Return those of *snapshots* that a rule of *retention_rules* keeps.
 
-    A rule keeps the last snapshot of each of the last periods that have one, in UTC,
-    as restic and Borg do. Periods without any do not count, so a drive that was away
-    for a year loses nothing when it comes back.
+    A rule keeps the last snapshot of each of the last periods that have one, in UTC.
+    Periods without any do not count, so a drive that was away for a year loses nothing
+    when it comes back.
     """
     oldest_first = sorted(snapshots, key=lambda snapshot: snapshot.timestamp)
     return frozenset(

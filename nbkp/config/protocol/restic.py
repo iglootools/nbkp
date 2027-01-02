@@ -8,7 +8,7 @@ from pydantic import AfterValidator, Field, model_validator
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
 from nbkp.config.protocol.repository import RepositorySyncConfig
-from nbkp.config.protocol.retention import PeriodCount
+from nbkp.config.protocol.retention import PeriodCount, refuse_rules_of_other_tools
 
 # One item for each option, so that no item can be taken for a path to back up.
 _OPTION = re.compile(r"--(?P<name>[a-z0-9][a-z0-9-]*)(=.*)?", re.DOTALL)
@@ -45,17 +45,26 @@ def _periods(period: str) -> PeriodCount | None:
     )
 
 
+def _check_within(within: str) -> str:
+    if within.endswith("w"):
+        raise config_error(
+            ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
+            within=within,
+            days=f"{7 * int(within[:-1])}d",
+        )
+    return within
+
+
 class ResticRetentionConfig(ConfigModel):
     """
     Which snapshots restic keeps: those that at least one rule keeps.
 
-    Apart from ``RetentionConfig``, as restic applies them, and knows neither quarters
-    nor a time in weeks.
+    Apart from ``RetentionConfig``, as restic applies them, and has other ones.
     """
 
-    within: str | None = Field(
+    within: Annotated[str, AfterValidator(_check_within)] | None = Field(
         default=None,
-        pattern=r"^[1-9][0-9]{0,4}[hdmy]$",
+        pattern=r"^[1-9][0-9]{0,4}[hdwmy]$",
         description=(
             "Keep every snapshot of this long before the latest one, in hours, days,"
             " months or years: `36h`, `7d`, `3m`, `1y`"
@@ -85,6 +94,12 @@ class ResticRetentionConfig(ConfigModel):
             "yearly": self.yearly,
         }
         return {name: value for name, value in rules.items() if value is not None}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _check_rules(cls, data: object) -> object:
+        refuse_rules_of_other_tools(data, cls)
+        return data
 
     @model_validator(mode="after")
     def _require_a_rule(self) -> Self:

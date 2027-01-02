@@ -633,8 +633,8 @@ sync-endpoints:
         yearly: all
 ```
 
-- **Each rule keeps the last snapshot of its periods,** as restic and Borg do. That of
-  today or of this month is replaced at each run, until the day or the month is over.
+- **Each rule keeps the last snapshot of its periods.** That of today or of this month
+  is replaced at each run, until the day or the month is over.
 - **Until a rule has as many as it says, it also keeps the oldest one.** So `yearly: 5`
   reaches back to the first snapshot for the first years.
 - **A snapshot is kept when any rule keeps it,** and deleted otherwise
@@ -1449,10 +1449,19 @@ syncs:
 | `monthly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many months, or of `all` |
 | `yearly` | integer (>= 1) \| `"all"` | `null` | Keep the last snapshot of this many years, or of `all` |
 
-These are the `--keep-*` options of
-[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). A snapshot
-is kept when one rule keeps it, as with the `retention-rules` of a sync endpoint, but
-there is no `quarterly`, and a period is that of the time zone of the host.
+restic applies these rules, and not nbkp: each is the `--keep-*` option with its name of
+[`restic forget`](https://restic.readthedocs.io/en/stable/060_forget.html). Only the
+snapshots that this sync made count. At least one rule is needed:
+
+- **A snapshot is kept when any rule keeps it.** `{last: 3, daily: 7}` keeps 7 snapshots
+  when there is one a day, as the 3 newest count as days too.
+- **Each rule keeps the last snapshot of its periods,** and only periods that have one
+  count.
+- **Until a rule has as many as it says, it also keeps the oldest one.**
+- **`within` counts from the latest snapshot,** not from now. It does not take weeks:
+  give `14d` for two.
+- **Periods are in the time zone of the host** that made the snapshot.
+- **There is no `quarterly`.**
 
 ---
 
@@ -1759,6 +1768,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `nested-endpoint` | No sync endpoint is inside another one |
 | `invalid-subdir` | A `subdir` has no `..` segment |
 | `retention-without-rule` | `retention-rules` has at least one rule |
+| `retention-rule-of-another-tool` | `retention-rules` only has rules of the tool that applies them |
 | `two-kinds-of-snapshots` | A sync endpoint has one of `snapshots` and `in-place-snapshots` |
 | `in-place-snapshots-slug-taken` | No entry has the name that nbkp gives to the in-place snapshots of an endpoint |
 | `in-place-snapshots-not-hidden` | For an endpoint that is a whole volume, the `directory` of its in-place snapshots starts with `.nbkp-` |
@@ -1842,6 +1852,7 @@ Each failure nbkp reports itself carries a stable error code:
 | `restic-url-with-password` | No password is in the address of a repository: `credentials` has its id |
 | `reserved-restic-variable` | No variable of `credentials` is one that nbkp sets, or that changes which repository restic opens, or how |
 | `invalid-restic-option` | An option is `--name` or `--name=value` |
+| `restic-within-in-weeks` | `within` is not in weeks |
 | `reserved-restic-option` | No option is one that nbkp sets, or that would undo a protection, such as the encryption |
 
 #### Database syncs

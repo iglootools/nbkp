@@ -678,6 +678,7 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
+    ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
     ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
     ConfigValidationErrorKind.INVALID_DATABASE_NAME,
 ]
@@ -756,6 +757,7 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
+            | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
         ):
             return _restic_problem(kind, ctx)
         case (
@@ -827,6 +829,7 @@ type _ResticErrorKind = Literal[
     ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE,
     ConfigValidationErrorKind.INVALID_RESTIC_OPTION,
     ConfigValidationErrorKind.RESERVED_RESTIC_OPTION,
+    ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS,
 ]
 
 
@@ -848,6 +851,11 @@ def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"{ctx['option']!r} is not an option: write each one as an item of its"
                 " own, as '--name' or '--name=value'"
             )
+        case ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS:
+            return (
+                f"restic does not count 'within' in weeks: give '{ctx['days']}' rather"
+                f" than '{ctx['within']}'"
+            )
         case ConfigValidationErrorKind.RESERVED_RESTIC_OPTION:
             return (
                 f"{ctx['option']!r} cannot be set: nbkp sets it itself, or it would"
@@ -857,6 +865,7 @@ def _restic_problem(kind: _ResticErrorKind, ctx: Mapping[str, Any]) -> str:
 
 type _SnapshotsErrorKind = Literal[
     ConfigValidationErrorKind.RETENTION_WITHOUT_RULE,
+    ConfigValidationErrorKind.RETENTION_RULE_OF_ANOTHER_TOOL,
     ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS,
     ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN,
     ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN,
@@ -875,6 +884,11 @@ def _snapshots_problem(
             return (
                 "'retention-rules' has no rule: set one, such as 'last: 10', or leave"
                 " out 'retention-rules' to keep every snapshot"
+            )
+        case ConfigValidationErrorKind.RETENTION_RULE_OF_ANOTHER_TOOL:
+            return (
+                f"'{ctx['rule']}' is not a rule that this tool has. Its rules are"
+                f" {', '.join(ctx['rules'])}"
             )
         case ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS:
             return (
@@ -1110,6 +1124,7 @@ def format_validation_problem(
             )
         case (
             ConfigValidationErrorKind.RETENTION_WITHOUT_RULE
+            | ConfigValidationErrorKind.RETENTION_RULE_OF_ANOTHER_TOOL
             | ConfigValidationErrorKind.TWO_KINDS_OF_SNAPSHOTS
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN
             | ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_NOT_HIDDEN
@@ -1179,6 +1194,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.RESERVED_RESTIC_VARIABLE
             | ConfigValidationErrorKind.INVALID_RESTIC_OPTION
             | ConfigValidationErrorKind.RESERVED_RESTIC_OPTION
+            | ConfigValidationErrorKind.RESTIC_WITHIN_IN_WEEKS
             | ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP
             | ConfigValidationErrorKind.INVALID_DATABASE_NAME
         ):
