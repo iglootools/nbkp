@@ -98,8 +98,11 @@ def sh_cmd(
     """
     Compile the config into a self-contained bash script.
 
-    The generated script performs the same operations as `run` without requiring
-    Python or the config file at runtime.
+    The generated script backs up as `run` does, without requiring Python or the
+    config file at runtime.
+
+    Only rsync syncs are supported yet, with all their snapshots: a config with an
+    enabled sync of another type is refused.
 
     This is useful for deploying to systems without Python, or eyeballing the
     actual commands before letting anything touch your data.
