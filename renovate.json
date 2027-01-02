@@ -19,6 +19,16 @@
         "at any time"
       ],
       "automerge": false
+    },
+    {
+      "description": "Exception to containers.md › Pin every image by digest, in iglootools/common: nbkp-demo is built here, and demo/compose.yaml has to name it by its tag alone. docker-bake.hcl gives that tag to the image it builds, for Compose to run it. With a digest, Compose would pull the published image instead, so demo/image/smoke-test.sh would no longer test the one just built, and users would get the demo of an older release until the next update. Retires if demo/compose.yaml stops being what runs a local build.",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "ghcr.io/iglootools/nbkp-demo"
+      ],
+      "enabled": false
     }
   ],
   "dependencyDashboard": {
