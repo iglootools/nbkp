@@ -35,6 +35,8 @@ LUKS_PASSPHRASE = "test-passphrase"  # noqa: S105 -- the throwaway test and demo
 DATABASE_PASSWORD = LUKS_PASSPHRASE
 # The same, for the demo's restic repository.
 RESTIC_PASSWORD = LUKS_PASSPHRASE
+# The same, for its Borg repository.
+BORG_PASSWORD = LUKS_PASSPHRASE
 # The same, for what the demo's forge has.
 FORGEJO_PASSWORD = LUKS_PASSPHRASE
 # Long enough for an S3 server to take it. It is in rclone's configuration.

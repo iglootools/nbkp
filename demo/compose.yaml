@@ -1,8 +1,8 @@
 # The demo of nbkp, without installing anything but Docker. Pick one of the two:
 #
 #   demo             containers without special rights: a server behind a bastion, rsync, git,
-#                    Forgejo, S3, PostgreSQL, restic, a command, hard-link snapshots, and a
-#                    missing drive. Folders stand for the drives
+#                    Forgejo, S3, PostgreSQL, restic, Borg 2, a command, hard-link snapshots, and
+#                    a missing drive. Folders stand for the drives
 #   demo-privileged  everything: also an encrypted (LUKS) volume and drives that nbkp unlocks and
 #                    mounts, and btrfs and reflink snapshots. One container gets `privileged`,
 #                    which makes it as powerful as root on the machine that runs Docker

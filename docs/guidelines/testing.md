@@ -137,6 +137,7 @@ container:
 | `--s3` | an S3 server ([Versity S3 Gateway](https://github.com/versity/versitygw)), which rclone uploads to |
 | `--database` | a PostgreSQL server, whose database is dumped. Reflinks take in-place snapshots of the dumps, and the S3 server gets the latest |
 | `--restic` | a [restic](https://restic.net) repository on the storage host, which gets the files of the chain and the dumps |
+| `--borg` | a [Borg 2](https://www.borgbackup.org) repository there too, which gets the same |
 | `--command` | a command sync, which lists the packages of the storage host. btrfs takes in-place snapshots of the list, and the drive gets the latest |
 
 With `--no-privileged`, `demo seed` leaves out what has to be mounted, which a

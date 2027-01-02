@@ -77,6 +77,7 @@ class TestExtendChainConfig:
             ({GraphPart.FORGE, GraphPart.DRIVES}, "copy-forge-to-drive"),
             ({GraphPart.DATABASE, GraphPart.S3}, "upload-databases-to-s3"),
             ({GraphPart.DATABASE, GraphPart.RESTIC}, "back-up-databases-to-restic"),
+            ({GraphPart.DATABASE, GraphPart.BORG}, "back-up-databases-to-borg"),
             ({GraphPart.COMMAND, GraphPart.DRIVES}, "copy-packages-to-drive"),
         ],
     )
@@ -120,6 +121,7 @@ def test_what_comes_from_a_server_is_copied_further_from_its_snapshots(
     assert engine_read_by("copy-packages-to-drive") == "btrfs"
     assert engine_read_by("upload-databases-to-s3") == "reflink"
     assert engine_read_by("back-up-databases-to-restic") == "reflink"
+    assert engine_read_by("back-up-databases-to-borg") == "reflink"
 
 
 class TestWithoutSpecialRights:

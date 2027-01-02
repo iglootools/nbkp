@@ -1195,9 +1195,10 @@ $ nbkp demo seed [OPTIONS]
 * `--s3 / --no-s3`: Upload to a local S3 server with rclone (requires --docker).  [default: s3]
 * `--database / --no-database`: Dump a PostgreSQL database (requires --docker).  [default: database]
 * `--restic / --no-restic`: Back up to an encrypted restic repository (requires --docker).  [default: restic]
+* `--borg / --no-borg`: Back up to an encrypted repository of Borg 2, a beta (requires --docker).  [default: borg]
 * `--command / --no-command`: Run a command of your own as a sync: one that lists the packages of the server (requires --docker).  [default: command]
 * `--bandwidth-limit <int>`: Rsync bandwidth limit in KiB/s (e.g. 100 for ~100 KiB/s). Set to 0 to disable.  [default: 250]
-* `--credential-provider <keyring|prompt|env|command>`: How the LUKS passphrase and the passwords of the database and of the restic repository are retrieved at runtime. Only relevant with --luks, --database or --restic.  [default: keyring]
+* `--credential-provider <keyring|prompt|env|command>`: How the LUKS passphrase and the passwords of the database and of the restic and Borg repositories are retrieved at runtime. Only relevant with --luks, --database, --restic or --borg.  [default: keyring]
 * `--base-dir <dir>`: Use a fixed directory instead of a random temp folder. Created if it does not exist.
 * `--ssh-key <file>`: Use the containers &#x27;bastion&#x27; and &#x27;backup-server&#x27;, which run already and accept this private key, rather than start some. For the containers of Docker Compose.
 * `-n, --dry-run`: List the steps without creating directories or containers.

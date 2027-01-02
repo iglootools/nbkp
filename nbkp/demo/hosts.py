@@ -20,6 +20,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.demo.graph import (
+    BORG_REPOSITORY,
     DATABASE,
     DATABASE_USER,
     DRIVE_MISSING,
@@ -40,6 +41,7 @@ from nbkp.disks import MountResult, mount_phase
 from nbkp.remote.fabricssh import run_remote_command
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import (
+    BORG_PASSWORD,
     DATABASE_PASSWORD,
     FORGEJO_PASSWORD,
     FORGEJO_PORT,
@@ -94,6 +96,14 @@ def create_restic_repository(
 ) -> None:
     """Create an empty restic repository on *host*, which nbkp never does."""
     _start(host, "restic.sh", [repository], secret=RESTIC_PASSWORD)
+
+
+def create_borg_repository(
+    host: SshEndpoint,
+    repository: str = BORG_REPOSITORY,
+) -> None:
+    """Do as :func:`create_restic_repository`, with Borg."""
+    _start(host, "borg.sh", [repository], secret=BORG_PASSWORD)
 
 
 def create_drives(host: SshEndpoint) -> DriveUuids:
