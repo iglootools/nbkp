@@ -344,6 +344,9 @@ backup that it holds.
 - **What differs is a conflict.** The syncs that use it do not run, and the lock
   keeps what it has, until a person
   [accepts the change by its name](usage.md#when-something-conflicts-with-the-lock).
+- **A copy does not go back to what it is a copy of** without such a word, also
+  through other locations. That is what a restore does, and what a sync with its
+  two ends swapped does by mistake.
 - **The lock has nothing that the config does not have.** After a rename,
   nothing runs until `nbkp lock --prune` removes what is left over.
 

@@ -230,6 +230,8 @@ class SourceConflict:
     syncs: tuple[SyncSlug, ...]
     locked: tuple[str, ...]
     """The names of the sources that the lock has."""
+    reversed_from: tuple[str, ...] = ()
+    """The names of the new sources that are themselves copies of it."""
 
 
 @dataclass(frozen=True)
@@ -292,7 +294,7 @@ def update(
     result = replace(result, lock=_with_unnamed(result.lock, unnamed))
     for slug, current in sources_of(config, result.lock).items():
         if slug in destinations - refused and result.lock.end(slug) is not None:
-            result = _with_sources(result, slug, current, scope)
+            result = _with_sources(result, slug, current, config, scope)
     return result
 
 
@@ -330,6 +332,8 @@ def _with_service(result: LockUpdate, look: ServiceLook, scope: Scope) -> LockUp
         isinstance(look, RepositoryLook) and look.end.service in scope.named_services
     )
     match look.found.status:
+        case PlaceStatus.TWO_IDS:
+            return replace(result, services=(*result.services, look))
         case _ if look.is_mistake or found_id is None:
             return replace(result, services=(*result.services, look))
         # Another sync that shares the folder may have been first.
@@ -418,45 +422,97 @@ def _with_sources(
     result: LockUpdate,
     slug: EndSlug,
     current: ConfigSources,
+    config: Config,
     scope: Scope,
 ) -> LockUpdate:
     lock = result.lock
     place = lock.end(slug)
     locked = place.sources if place is not None else ()
-    match compare_sources(locked, current.ids, has_unknown=current.has_unknown):
-        case SourcesStatus.SAME | SourcesStatus.LEFT_OVER:
-            return result
-        case SourcesStatus.MORE:
-            kind, sources = ChangeKind.SOURCES_ADDED, current.ids | set(locked)
-        case SourcesStatus.REPLACED if scope.named_syncs.intersection(current.syncs):
-            kind, sources = ChangeKind.SOURCES_ACCEPTED, current.ids
-        case SourcesStatus.REPLACED:
-            names = tuple(source_names(lock, locked))
-            conflict = SourceConflict(slug, current.syncs, names)
-            return replace(result, sources=(*result.sources, conflict))
+    status = compare_sources(locked, current.ids, has_unknown=current.has_unknown)
+    if status in {SourcesStatus.SAME, SourcesStatus.LEFT_OVER}:
+        return result
+    is_named = bool(scope.named_syncs.intersection(current.syncs))
+    was_reversed = bool(copies_among(lock, slug, current.ids))
+    if was_reversed and is_named:
+        lock = _without_former_way(lock, slug, config)
+    # Still there when the config itself has a loop, through two names of one folder.
+    reversed_from = copies_among(lock, slug, current.ids)
+    is_replaced = status is SourcesStatus.REPLACED
+    if reversed_from or (is_replaced and not is_named):
+        conflict = SourceConflict(
+            slug,
+            current.syncs,
+            tuple(source_names(lock, locked)),
+            tuple(source_names(lock, reversed_from)),
+        )
+        return replace(result, sources=(*result.sources, conflict))
+    kind = (
+        ChangeKind.SOURCES_ACCEPTED
+        if is_replaced or was_reversed
+        else ChangeKind.SOURCES_ADDED
+    )
     names = tuple(source_names(lock, sorted(current.ids - set(locked))))
     change = LockChange(kind, slug, sources=names)
     return replace(
         result,
-        lock=lock.with_sources(slug, sources),
+        lock=lock.with_sources(slug, current.ids),
         changes=(*result.changes, change),
     )
 
 
+def copies_among(lock: Lock, slug: EndSlug, ids: Collection[UUID]) -> list[UUID]:
+    """
+    Return those of *ids* that the lock has as copies of *slug*, directly or not.
+
+    With one of them as its source, *slug* would get an older state of itself.
+    """
+    place = lock.end(slug)
+    if place is None:
+        return []
+    return sorted(i for i in ids if place.id in _all_sources(lock, i))
+
+
+def _all_sources(lock: Lock, place_id: UUID) -> set[UUID]:
+    """Return what the place with *place_id* is a copy of, directly or not."""
+    sources = _sources_by_id(lock)
+    found, left = set[UUID](), [place_id]
+    while left:
+        new = sources.get(left.pop(), frozenset[UUID]()) - found
+        found.update(new)
+        left.extend(new)
+    return found
+
+
+def _sources_by_id(lock: Lock) -> dict[UUID, frozenset[UUID]]:
+    sources: dict[UUID, frozenset[UUID]] = {}
+    for place in lock.ends.values():
+        # Two names can have one folder, and so one id.
+        before = sources.get(place.id, frozenset[UUID]())
+        sources[place.id] = before.union(place.sources)
+    return sources
+
+
+def _without_former_way(lock: Lock, slug: EndSlug, config: Config) -> Lock:
+    """Return *lock* without what made others a copy of *slug*, and no sync does now."""
+    place = lock.end(slug)
+    if place is None:
+        return lock
+    current = sources_of(config, lock)
+    after = {
+        place.id,
+        *(p.id for p in lock.ends.values() if place.id in _all_sources(lock, p.id)),
+    }
+    for end, copy in lock.ends.items():
+        known = current.get(end, ConfigSources()).ids
+        kept = [i for i in copy.sources if i in known or i not in after]
+        if end != slug and len(kept) < len(copy.sources):
+            lock = lock.with_sources(end, kept)
+    return lock
+
+
 def source_names(lock: Lock, ids: Collection[UUID]) -> Iterator[str]:
     """Yield the names that *lock* has for *ids*, or the id of one that has none."""
-    names = {
-        **{
-            place.id: str(end)
-            for end, place in (
-                *lock.cloud_folders.items(),
-                *lock.service_sources.items(),
-                *((GitServer(h), place) for h, place in lock.git_servers.items()),
-                *([(Commands(), lock.commands)] if lock.commands is not None else []),
-            )
-        },
-        **{place.id: str(slug) for slug, place in lock.sync_endpoints.items()},
-    }
+    names = {place.id: str(end) for end, place in lock.ends.items()}
     for place_id in ids:
         yield names.get(place_id, str(place_id))
 
