@@ -478,7 +478,7 @@ class TestCheckSyncStatusColumn:
         ("error", "expected"),
         [
             (DestinationEndpointErrorKind.NOT_WRITABLE, "✗inactive"),
-            (DestinationEndpointErrorKind.SENTINEL_NOT_FOUND, "⚠inactive"),
+            (DestinationEndpointErrorKind.VOLUME_INACTIVE, "⚠inactive"),
         ],
     )
     def test_the_mark_tells_whether_the_sync_fails_the_run(

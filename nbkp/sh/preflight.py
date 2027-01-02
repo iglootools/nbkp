@@ -4,20 +4,25 @@ Generated preflight checks, mirroring ``nbkp preflight``.
 Each sync gets a ``<fn>_preflight`` shell function returning:
 
 - ``0`` — active;
-- ``INACTIVE`` (2) — an expected, transient condition (missing volume or
-  endpoint sentinel, unreachable host), never a sentinel behind a directory
-  the user cannot search, which is ``BROKEN``;
+- ``INACTIVE`` (2) — an expected, transient condition (missing volume sentinel,
+  unreachable host), never a sentinel behind a directory the user cannot search,
+  which is ``BROKEN``;
 - ``DRY_RUN_PENDING`` (3) — the source snapshot will only exist once the
   upstream sync has really run (dry-run only); skipped without cascading;
-- ``NO_TOOL`` (4) — rsync is missing or too old on a host: skipped and counted as a
-  failure, while the other syncs run. A dry run whose source snapshot is pending
-  returns before this check, so it does not report it;
+- ``BLOCKED`` (4) — something keeps this sync alone from running: a drive or a folder
+  that is not the one of ``nbkp.lock``, a folder without its sentinel, or an rsync
+  that is missing or too old on a host. It is skipped and counted as a failure, while
+  the other syncs run. A dry run only warns of an id, and when its source snapshot is
+  pending, it returns before the check of rsync;
 - ``BROKEN`` (1) — any other infrastructure problem, which aborts the run.
 
 Inactive checks come first so that an absent drive is reported as
 inactive rather than as a cascade of infrastructure errors, matching the
 layered model of ``nbkp preflight``.
 """
+
+from dataclasses import dataclass
+from uuid import UUID
 
 from nbkp.config import (
     InPlaceSnapshotsEndpoint,
@@ -44,12 +49,15 @@ from nbkp.fsprotocol import (
     ZFS_PERMISSIONS_MISSING_SCRIPT,
     ZFS_SNAPSHOTS_SUBDIR,
 )
+from nbkp.lockfile import LOCK_FILE
+from nbkp.sentinel import id_line
 from nbkp.sh.commands import (
+    BLOCKED,
     BROKEN,
     DRY_RUN_PENDING,
     INACTIVE,
-    NO_TOOL,
     guard,
+    guard_but_in_dry_run,
     output_of,
     vol_cmd,
     which_cmd,
@@ -94,9 +102,56 @@ def _test(vol: LocalVolume | RemoteVolume, args: list[str], spec: SyncSpec) -> s
     return vol_cmd(vol, ["test", *args], spec.resolved_endpoints)
 
 
+@dataclass(frozen=True)
+class _Place:
+    """A volume or a folder of a sync, whose sentinel says which one it is."""
+
+    volume: LocalVolume | RemoteVolume
+    sentinel: str
+    role: str
+    missing: int
+    """What the preflight returns without the sentinel."""
+    place_id: UUID | None
+
+
+def _places(spec: SyncSpec) -> tuple[_Place, ...]:
+    """Return the volumes first: without them, nothing is known of the folders."""
+    known, source, destination = spec.places, spec.src_ep, spec.dst_ep
+    return (
+        _Place(
+            spec.src_vol,
+            f"{spec.src_vol_path}/{VOLUME_SENTINEL}",
+            "source volume",
+            INACTIVE,
+            known.volume_id(source.volume),
+        ),
+        _Place(
+            spec.dst_vol,
+            f"{spec.dst_vol_path}/{VOLUME_SENTINEL}",
+            "destination volume",
+            INACTIVE,
+            known.volume_id(destination.volume),
+        ),
+        _Place(
+            spec.src_vol,
+            f"{spec.src_path}/{SOURCE_SENTINEL}",
+            "source",
+            _without_sentinel(source),
+            known.endpoint_id(source.slug),
+        ),
+        _Place(
+            spec.dst_vol,
+            f"{spec.dst_path}/{DESTINATION_SENTINEL}",
+            "destination",
+            _without_sentinel(destination),
+            known.endpoint_id(destination.slug),
+        ),
+    )
+
+
 def _sentinel_checks(spec: SyncSpec) -> list[str]:
     """
-    Volume and endpoint sentinels: missing means inactive, unknown means broken.
+    Check that each place is there, and is the one that the lock had.
 
     ``test -f`` fails alike for a missing sentinel and for one behind a
     directory the user cannot search; the second guard alone would skip the
@@ -104,50 +159,70 @@ def _sentinel_checks(spec: SyncSpec) -> list[str]:
     does. A failed ssh (255) passes the first guard, so an unreachable host
     stays inactive.
     """
-    src_volume = f"{spec.src_vol_path}/{VOLUME_SENTINEL}"
-    dst_volume = f"{spec.dst_vol_path}/{VOLUME_SENTINEL}"
-    source = f"{spec.src_path}/{SOURCE_SENTINEL}"
-    destination = f"{spec.dst_path}/{DESTINATION_SENTINEL}"
-    checks = [
-        (spec.src_vol, src_volume, "source volume", INACTIVE),
-        (spec.dst_vol, dst_volume, "destination volume", INACTIVE),
-        (spec.src_vol, source, "source", _without_sentinel(spec.src_ep)),
-        (spec.dst_vol, destination, "destination", _without_sentinel(spec.dst_ep)),
-    ]
     return [
-        line
-        for vol, sentinel_path, role, missing in checks
-        for line in (
-            guard(
-                f"{_test(vol, ['-f', sentinel_path], spec)}"
-                f" || {_nearest_dir_searchable(vol, sentinel_path, spec)}"
-                f" || [ $? -ne {UNSEARCHABLE_EXIT} ]",
-                f"cannot tell whether {role} sentinel {sentinel_path} exists:"
-                " a directory on its path is not searchable",
-                BROKEN,
-            ),
-            guard(
-                _test(vol, ["-f", sentinel_path], spec),
-                (
-                    f"in-place snapshots are not set up: {sentinel_path} not found"
-                    if missing == BROKEN
-                    else f"{role} sentinel {sentinel_path} not found"
-                    " (or host unreachable)"
+        *(line for place in _places(spec) for line in _place_checks(place, spec)),
+        *(
+            [
+                guard_but_in_dry_run(
+                    "false",
+                    f"when this script was generated, {LOCK_FILE} had other sources"
+                    f" for {spec.dst_path}: see nbkp lock, then generate it again",
                 ),
-                missing,
-            ),
-        )
+            ]
+            if spec.dst_ep.slug in spec.places.refused
+            else []
+        ),
     ]
+
+
+def _place_checks(place: _Place, spec: SyncSpec) -> list[str]:
+    vol, path, role = place.volume, place.sentinel, place.role
+    return [
+        guard(
+            f"{_test(vol, ['-f', path], spec)}"
+            f" || {_nearest_dir_searchable(vol, path, spec)}"
+            f" || [ $? -ne {UNSEARCHABLE_EXIT} ]",
+            f"cannot tell whether {role} sentinel {path} exists:"
+            " a directory on its path is not searchable",
+            BROKEN,
+        ),
+        guard(
+            _test(vol, ["-f", path], spec),
+            (
+                f"in-place snapshots are not set up: {path} not found"
+                if place.missing == BROKEN
+                else f"{role} sentinel {path} not found (or host unreachable)"
+            ),
+            place.missing,
+        ),
+        _id_check(place, spec),
+    ]
+
+
+def _id_check(place: _Place, spec: SyncSpec) -> str:
+    if place.place_id is None:
+        return guard_but_in_dry_run(
+            "false",
+            f"when this script was generated, {LOCK_FILE} had no id for the"
+            f" {place.role} of {place.sentinel}: run nbkp lock, then generate it again",
+        )
+    args = ["grep", "-Fqx", id_line(place.place_id), place.sentinel]
+    return guard_but_in_dry_run(
+        vol_cmd(place.volume, args, spec.resolved_endpoints),
+        f"{place.sentinel} does not have the id that {LOCK_FILE} had for the"
+        f" {place.role} when this script was generated: this may be another drive"
+        " or folder",
+    )
 
 
 def _without_sentinel(endpoint: SyncEndpoint) -> int:
     """
     Return what a missing sentinel of *endpoint* means, once its volume is there.
 
-    nbkp makes the place for the in-place snapshots, so without it the setup is
-    unfinished, and passing over the syncs would leave backups out.
+    The drive is the right one, so the folder should be too: only its syncs stop. nbkp
+    makes the place for the in-place snapshots, so without it the setup is unfinished.
     """
-    return BROKEN if isinstance(endpoint, InPlaceSnapshotsEndpoint) else INACTIVE
+    return BROKEN if isinstance(endpoint, InPlaceSnapshotsEndpoint) else BLOCKED
 
 
 def _nearest_dir_searchable(
@@ -170,11 +245,11 @@ def _rsync_checks(
     resolved = spec.resolved_endpoints
     version = output_of(vol, ["rsync", "--version"], resolved)
     return [
-        guard(which_cmd(vol, "rsync", resolved), f"rsync not found on {role}", NO_TOOL),
+        guard(which_cmd(vol, "rsync", resolved), f"rsync not found on {role}", BLOCKED),
         guard(
             f"nbkp_rsync_version_ok {version}",
             f"rsync on {role} is too old or openrsync (GNU rsync 3.1+ required)",
-            NO_TOOL,
+            BLOCKED,
         ),
     ]
 

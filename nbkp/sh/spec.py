@@ -16,6 +16,7 @@ from nbkp.config import (
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
 from nbkp.remote.endpoints import ResolvedEndpoints
+from nbkp.sh.places import KnownPlaces
 from nbkp.snapshotengine.common import captured_subdir
 
 
@@ -42,6 +43,7 @@ class SyncSpec:
     has_upstream: bool
     platform: str
     resolved_endpoints: ResolvedEndpoints
+    places: KnownPlaces
 
     @property
     def snapshots_dir(self) -> str:
@@ -70,6 +72,8 @@ def build_sync_spec(
     vol_paths: dict[VolumeSlug, str],
     resolved_endpoints: ResolvedEndpoints,
     platform: str,
+    *,
+    places: KnownPlaces,
 ) -> SyncSpec:
     """
     Return the :class:`SyncSpec` of *sync*.
@@ -95,4 +99,5 @@ def build_sync_spec(
         ),
         platform=platform,
         resolved_endpoints=resolved_endpoints,
+        places=places,
     )

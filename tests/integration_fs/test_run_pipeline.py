@@ -21,6 +21,7 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.sync import (
     RunOptions,
@@ -81,6 +82,7 @@ def _run(
             dry_run=dry_run,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(state)}),
+        lock_file=state.parent / LOCK_FILE,
     )
     pipeline = outcome.pipeline
     assert not pipeline.has_preflight_errors, pipeline.preflight.sync_statuses

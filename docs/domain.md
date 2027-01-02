@@ -289,9 +289,12 @@ has. It says nothing else, and never changes.
 
 A sync is **active** only when all four sentinels it needs are present
 (`.nbkp-vol` on both volumes, `.nbkp-src` on the source, `.nbkp-dst` on the
-destination) and, for remote volumes, the host is reachable. Otherwise it is
-**inactive** and skipped. Sentinels are hidden from and protected against rsync,
-so a sync never copies or deletes them.
+destination), with the ids that [the lock](#what-nbkp-has-seen-nbkplock) has,
+and, for remote volumes, the host is reachable. Without a volume or its host, it
+is **inactive** and skipped. When the drive is there, a folder without its
+sentinel or a wrong id is an error, which stops the syncs that use it. Sentinels
+are hidden from and protected against rsync, so a sync never copies or deletes
+them.
 
 The split between volume and endpoint sentinels separates two questions:
 *is the drive there?* (`.nbkp-vol`) and
@@ -324,16 +327,17 @@ nbkp knows which of them is the right one: another drive at a known path is not
 new, it is wrong. And a destination that gets another source would lose the
 backup that it holds.
 
-- **What is new is added,** as nothing says that it is wrong: its id was given
-  on purpose.
-- **What differs is a conflict.** The lock keeps what it has, until a person
+- **What is new is added,** by the next run or by `nbkp lock`, as nothing says
+  that it is wrong: its id was given on purpose.
+- **What differs is a conflict.** The syncs that use it do not run, and the lock
+  keeps what it has, until a person
   [accepts the change by its name](usage.md#when-something-conflicts-with-the-lock).
 - **The lock has nothing that the config does not have.** After a rename,
-  `nbkp lock --prune` removes what is left over.
+  nothing runs until `nbkp lock --prune` removes what is left over.
 
-Only `nbkp lock` writes the file. Keep it with the config, also in its
-repository: a new computer then knows the drives too. Without it, nothing can be
-compared, and the next one is filled with the locations as they are.
+Only nbkp writes the file. Keep it with the config, also in its repository: a
+new computer then knows the drives too. Without it, nothing can be compared, and
+the next one is filled with the locations as they are.
 [How nbkp tells drives and folders apart](internals.md#how-nbkp-tells-drives-and-folders-apart)
 has all the cases.
 
@@ -619,16 +623,17 @@ to clone from a mirror, or stands for an original that is elsewhere.
    approval prompts all happen up front.
 2. **Mount** — unlock and mount the mount-managed volumes whose drives are
    present.
-3. **Preflight** — probe every volume, endpoint, and sync: sentinels,
-   reachability, tool versions, filesystem capabilities, snapshot layout. Each
-   sync ends up active, inactive, or broken.
+3. **Preflight** — probe every volume, endpoint, and sync: sentinels and their
+   ids, reachability, tool versions, filesystem capabilities, snapshot layout.
+   Each sync ends up active, inactive, or broken. What is new is added to
+   [`nbkp.lock`](#what-nbkp-has-seen-nbkplock).
 4. **Sync** — run active syncs in dependency order, taking in-place snapshots
    before the folders are read, and snapshotting and pruning snapshot-enabled
    destinations.
 5. **Unmount** — unmount and lock every mount-managed volume, even if an earlier
    step failed.
 
-`preflight check` performs steps 1–3 and 5 without syncing;
+`preflight check` performs steps 1–3 and 5 without syncing, and records nothing;
 `preflight troubleshoot` does the same and explains how to fix each problem.
 `--dry-run` previews step 4.
 
@@ -636,19 +641,20 @@ to clone from a mirror, or stands for an original that is elsewhere.
 
 Preflight findings fall into two categories, mirroring the problem space:
 
-- **Inactive** — the situation is expected and transient: a sentinel is missing,
-  a drive is not plugged in, a host is unreachable or excluded by location. The
-  sync is not ready *now*.
+- **Inactive** — the situation is expected and transient: a drive is not plugged
+  in, so that its `.nbkp-vol` is missing, or a host is unreachable or excluded
+  by location. The sync is not ready *now*.
 - **Infrastructure** (broken) — something is misconfigured and will not fix
   itself: a tool missing or too old, wrong filesystem for the snapshot mode,
-  broken `latest` symlink, missing mount authorization.
+  broken `latest` symlink, missing mount authorization, another drive in the
+  place of one.
 
 **Strictness** decides what each category does to the run:
 
 - **`ignore-inactive`** (the default): inactive syncs are skipped silently and
-  infrastructure problems are fatal. A missing rsync still lets the syncs that
-  do not need it run first. It fits sources and destinations that come and go,
-  where a drive not plugged in is the normal state.
+  infrastructure problems are fatal. A missing rsync or a wrong drive still lets
+  the syncs that do not need it run first. It fits sources and destinations that
+  come and go, where a drive not plugged in is the normal state.
 - **`ignore-none`**: inactivity is fatal too. It fits runs a script or a timer
   schedules expecting every drive to be there, where a missing one should be
   reported, not skipped.

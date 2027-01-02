@@ -5,7 +5,8 @@ from collections.abc import Collection, Sequence
 import typer
 from rich.console import Console
 
-from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
+from nbkp.cliwiring.config import load_config_files_or_exit, resolve_endpoints
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.invocation import Invocation
 from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.options import (
@@ -23,6 +24,7 @@ from nbkp.cliwiring.runtime import Runtime, runtime_of
 from nbkp.config import Config, SyncSlug, VolumeSlug
 from nbkp.credentials import CredentialFn
 from nbkp.disks import MountObservation
+from nbkp.lockfile import LOCK_FILE, Lock, read_lock_file
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     Suggestion,
@@ -30,7 +32,7 @@ from nbkp.preflight import (
     has_fatal_errors,
 )
 from nbkp.preflight.cli.options import STRICTNESS_OPTION
-from nbkp.preflight.output import format_human_check, suggestions_json
+from nbkp.preflight.output import format_human_check, identity_json, suggestions_json
 from nbkp.preflight.status.result import PreflightResult
 from nbkp.remote.endpoints import ResolvedEndpoints
 
@@ -50,11 +52,14 @@ def check_cmd(
     """
     Verify that volumes are reachable and ready for a run.
 
-    Checks that sentinel files exist, SSH connectivity works, and required tools
-    are available. Use this before `run` to confirm everything is ready.
+    Checks that the drives and folders are those of nbkp.lock, SSH connectivity
+    works, and required tools are available. Use this before `run` to confirm
+    everything is ready.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    loaded = load_config_files_or_exit(runtime, config, output)
+    cfg, lock_file = loaded.config, loaded.directory / LOCK_FILE
+    exit_on_leftovers(lock_file, cfg, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -91,6 +96,7 @@ def check_cmd(
             invocation=invocation,
             exclude_locations=exclude_location or [],
             credential_fn=session.credential_fn,
+            lock=read_lock_file(lock_file),
             runtime=runtime,
         )
         if output is OutputFormat.JSON:
@@ -118,6 +124,11 @@ def check_json(
         "ssh_endpoints": list(preflight.ssh_endpoint_statuses.values()),
         "volumes": list(preflight.volume_statuses.values()),
         "syncs": list(preflight.sync_statuses.values()),
+        **(
+            {"lock": identity_json(preflight.identity)}
+            if preflight.identity is not None
+            else {}
+        ),
         "suggestions": suggestions_json(suggestions),
     }
 
@@ -134,6 +145,7 @@ def _check_and_display(
     invocation: Invocation,
     exclude_locations: Collection[str] = (),
     credential_fn: CredentialFn,
+    lock: Lock,
     runtime: Runtime,
 ) -> tuple[PreflightResult, bool]:
     """
@@ -153,6 +165,7 @@ def _check_and_display(
         strictness=strictness,
         exclude_locations=exclude_locations,
         credential_fn=credential_fn,
+        lock=lock,
         runtime=runtime,
     )
 
@@ -167,6 +180,7 @@ def _check_and_display(
                 strictness=strictness,
                 invocation=invocation,
                 suggestions=find_suggestions(cfg, preflight.volume_statuses),
+                identity=preflight.identity,
             ),
         )
 

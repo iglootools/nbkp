@@ -9,6 +9,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 
 from nbkp.config import LOCAL_HOST_SLUG, SshEndpointSlug, VolumeSlug
+from nbkp.identity.places import PlaceStatus
 from nbkp.preflight.issues import TroubleshootIssue
 from nbkp.preflight.output.remediation import TroubleshootContext
 from nbkp.preflight.packages import has_package
@@ -61,6 +62,15 @@ _VOLUME_SETUP: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
         DestinationEndpointErrorKind.IN_PLACE_SNAPSHOTS_NOT_SET_UP,
         DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND,
         DestinationEndpointErrorKind.STAGING_NOT_FOUND,
+    },
+)
+
+
+_ID_CONFLICTS: frozenset[PreflightErrorKind | PreflightWarningKind] = frozenset(
+    {
+        VolumeErrorKind.ID_CONFLICT,
+        SourceEndpointErrorKind.ID_CONFLICT,
+        DestinationEndpointErrorKind.ID_CONFLICT,
     },
 )
 
@@ -149,7 +159,7 @@ def _volumes_to_prepare(
     issue: TroubleshootIssue,
     ctx: TroubleshootContext,
 ) -> Iterator[VolumeSlug]:
-    if issue.error not in _VOLUME_SETUP:
+    if issue.error not in _VOLUME_SETUP and not _has_no_id(issue, ctx):
         return
     if issue.vol_status is not None:
         yield issue.vol_status.slug
@@ -166,6 +176,17 @@ def _volumes_to_prepare(
         and endpoint.snapshot_mode == "zfs"
     ):
         yield endpoint.volume
+
+
+def _has_no_id(issue: TroubleshootIssue, ctx: TroubleshootContext) -> bool:
+    """Return whether the place of *issue* never had an id, as its sentinel is older."""
+    if ctx.identity is None or issue.error not in _ID_CONFLICTS:
+        return False
+    conflict = next(
+        (c for c in ctx.identity.update.places if c.look.name == issue.subject),
+        None,
+    )
+    return conflict is not None and conflict.look.found.status is PlaceStatus.WITHOUT_ID
 
 
 def _unique[S: str](slugs: Iterable[S]) -> list[S]:

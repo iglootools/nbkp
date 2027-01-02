@@ -116,7 +116,12 @@ class Lab:
             self.options,
             resolved_endpoints=resolve_all_endpoints(self.config),
         )
-        done = run_backup(self.config, options, self.ports)
+        done = run_backup(
+            self.config,
+            options,
+            self.ports,
+            lock_file=config_dir(self.folder) / LOCK_FILE,
+        )
         errors = {
             error
             for status in done.pipeline.preflight.volume_statuses.values()

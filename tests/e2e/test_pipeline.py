@@ -43,6 +43,7 @@ from nbkp.config import (
     SyncSlug,
 )
 from nbkp.disks.session import managed_mount
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
 from nbkp.remote.testkit.constants import REMOTE_BACKUP_PATH
@@ -96,6 +97,7 @@ class TestChainSync:
                     resolved_endpoints=resolved,
                 ),
                 mount_observations=mount_observations,
+                lock_file=tmp_path / LOCK_FILE,
             )
             assert not pipeline.has_preflight_errors, {
                 slug: [e.value for e in s.errors]
@@ -145,11 +147,11 @@ class TestChainSync:
         ):
             setup_chain(config, tmp_path, resolved)
 
-            # Without the .nbkp-dst sentinel on its destination
-            # (ep-stage-remote-bare), step-2 is inactive.
+            # Without the .nbkp-vol sentinel on the volume of its destination
+            # (stage-remote-bare), step-2 is inactive.
             ssh_exec(
                 storage_endpoint,
-                f"rm -f {REMOTE_BACKUP_PATH}/bare/.nbkp-dst",
+                f"rm -f {REMOTE_BACKUP_PATH}/bare/.nbkp-vol",
             )
 
             # IGNORE_INACTIVE, so the missing sentinel causes skips rather than
@@ -163,6 +165,7 @@ class TestChainSync:
                     resolved_endpoints=resolved,
                 ),
                 mount_observations=mount_observations,
+                lock_file=tmp_path / LOCK_FILE,
             )
             # Only the expected-inactive skips are tolerated: any other
             # preflight error aborts the run before a sync starts.
@@ -176,7 +179,7 @@ class TestChainSync:
             # step-1 (local->local) has no dependency on step-2
             assert results_by_slug[SyncSlug("step-1")].success is True
 
-            # step-2 is skipped because its destination sentinel is missing
+            # step-2 is skipped: the sentinel of its destination volume is missing
             assert results_by_slug[SyncSlug("step-2")].outcome == SyncOutcome.SKIPPED
 
             # step-3 through step-6 are cancelled because they depend

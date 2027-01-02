@@ -464,6 +464,12 @@ def _source_sentinel_missing() -> FakeCommandRunner:
     )
 
 
+def _source_volume_missing() -> FakeCommandRunner:
+    return healthy_nas(
+        FakeCommandRunner().on("test", "-f", "/data/.nbkp-vol", returns=FAILS),
+    )
+
+
 class TestPreflightAbort:
     def test_infrastructure_error_aborts_before_any_sync(
         self,
@@ -509,7 +515,28 @@ class TestPreflightAbort:
         assert results == {"music": tool_error, "photos": tool_error}
         assert rsync.calls == []
 
-    def test_inactive_sync_is_skipped_by_default(self, nas_config_file: str) -> None:
+    def test_inactive_syncs_are_skipped_by_default(self, nas_config_file: str) -> None:
+        rsync = FakeRsync()
+
+        exit_code, output = _invoke(
+            nas_config_file,
+            "-o",
+            "json",
+            run=_source_volume_missing(),
+            rsync=rsync,
+        )
+
+        assert exit_code == 0
+        outcomes = {r["sync_slug"]: r["failure"] for r in json.loads(output)["results"]}
+        inactive = SyncFailureKind.INACTIVE.value
+        assert outcomes == {"music": inactive, "photos": inactive}
+        assert rsync.calls == []
+
+    def test_a_folder_without_its_sentinel_stops_its_sync_alone(
+        self,
+        nas_config_file: str,
+    ) -> None:
+        """Its drive is the right one, so the folder is not one that is away."""
         rsync = FakeRsync()
 
         exit_code, output = _invoke(
@@ -520,9 +547,9 @@ class TestPreflightAbort:
             rsync=rsync,
         )
 
-        assert exit_code == 0
+        assert exit_code == 1
         outcomes = {r["sync_slug"]: r["failure"] for r in json.loads(output)["results"]}
-        assert outcomes == {"music": None, "photos": SyncFailureKind.INACTIVE.value}
+        assert outcomes == {"music": None, "photos": SyncFailureKind.PREFLIGHT.value}
         assert rsync.synced == ["music"]
 
     def test_inactive_sync_aborts_under_ignore_none(self, nas_config_file: str) -> None:
@@ -532,12 +559,12 @@ class TestPreflightAbort:
             nas_config_file,
             "--strictness",
             "ignore-none",
-            run=_source_sentinel_missing(),
+            run=_source_volume_missing(),
             rsync=rsync,
         )
 
         assert exit_code == 1
-        assert "found errors in 1 sync:" in output
+        assert "found errors in 2 syncs:" in output
         assert "photos: source endpoint inactive" in output
         assert "nbkp preflight troubleshoot -S ignore-none -c conf" in output
         assert rsync.calls == []

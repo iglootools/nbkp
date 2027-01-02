@@ -32,9 +32,11 @@ from tests.fakes import FakeCommandRunner, completed
 from tests.fixtures.preflight import (
     destination_status,
     local_vol_statuses,
+    localhost_ssh_status,
     source_status,
     src_ep_status,
     sync_status,
+    vol_status,
 )
 from tests.nas import nas_config
 
@@ -77,14 +79,18 @@ def infra_error_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
 
 
 def inactive_statuses(config: Config) -> dict[SyncSlug, SyncStatus]:
-    """Source sentinel missing: expected inactivity."""
+    """Source volume missing: expected inactivity."""
     return {
         name: ss.model_copy(
             update={
                 "source_endpoint_status": src_ep_status(
                     source_status(ss).endpoint_slug,
-                    source_status(ss).volume_status,
-                    sentinel_exists=False,
+                    vol_status(
+                        source_status(ss).volume_status.slug,
+                        config,
+                        localhost_ssh_status(),
+                        sentinel_exists=False,
+                    ),
                 ),
                 "errors": [SyncErrorKind.SOURCE_ENDPOINT_INACTIVE],
             },

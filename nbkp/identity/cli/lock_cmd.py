@@ -13,6 +13,7 @@ from nbkp.cliwiring.config import (
     resolve_endpoints,
 )
 from nbkp.cliwiring.errors import exit_on_error
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.lock import run_lock_or_exit
 from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.options import (
@@ -34,14 +35,12 @@ from nbkp.identity.lock_handler import (
     LockRequest,
     LockResult,
     prune_lock,
-    read_leftovers,
     update_lock,
 )
 from nbkp.identity.output.lock import (
     format_lock_result,
     format_pruned,
     leftovers_json,
-    leftovers_message,
     lock_json,
 )
 from nbkp.identity.scope import scope_of
@@ -87,6 +86,9 @@ def lock_cmd(
     They are kept in nbkp.lock, beside the config: keep it with the config. Only that
     file is written, never a drive.
 
+    Each run adds what is new for its syncs. This command does it without a backup, for
+    the whole config, and is what accepts a change.
+
     It mounts the drives, and adds what is new. What conflicts with the lock is left as
     it is, and shown: another drive or folder than before, or a destination that gets
     another source. Correct the config or the drive. If it is meant, accept it by its
@@ -122,7 +124,7 @@ def lock_cmd(
     )
     request = LockRequest(lock_file, scope, is_reset=reset, dry_run=dry_run)
     if not reset:
-        _exit_on_leftovers(lock_file, cfg, output)
+        exit_on_leftovers(lock_file, cfg, output)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -185,21 +187,3 @@ def _prune(
             echo_json(leftovers_json(left, dry_run=dry_run))
         case OutputFormat.HUMAN:
             Console().print(format_pruned(left, dry_run=dry_run), soft_wrap=True)
-
-
-def _exit_on_leftovers(lock_file: Path, cfg: Config, output: OutputFormat) -> None:
-    """Exit when the lock has what the config does not, before any drive is mounted."""
-    try:
-        left = read_leftovers(lock_file, cfg)
-    except LockFileError as e:
-        exit_on_error(e, output)
-    if not left:
-        return
-    message = leftovers_message(left)
-    match output:
-        case OutputFormat.JSON:
-            detail = {"reason": "lock-has-leftovers", "message": message}
-            echo_json({"error": {**detail, "left": leftovers_json(left)}})
-        case OutputFormat.HUMAN:
-            typer.echo(f"Error: {message}", err=True)
-    raise typer.Exit(1)

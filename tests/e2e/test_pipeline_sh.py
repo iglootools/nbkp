@@ -20,8 +20,9 @@ from nbkp.config import (
 )
 from nbkp.disks.session import managed_mount
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh import ScriptOptions
 from nbkp.sync.testkit.seed import build_chain_config
+from tests._scripts import script_of
 from tests._storage_fixtures import LUKS_PASSPHRASE
 from tests.e2e._pipeline_helpers import (
     assert_chain_results,
@@ -59,7 +60,7 @@ class TestChainSyncSh:
         with managed_mount(config, resolved, lambda _: SecretStr(LUKS_PASSPHRASE)):
             src = setup_chain(config, tmp_path, resolved)
 
-            script = generate_script(
+            script = script_of(
                 config,
                 ScriptOptions(platform=sys.platform, config_path="test.yaml"),
                 now=datetime.now(UTC),

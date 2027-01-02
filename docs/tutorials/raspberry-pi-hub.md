@@ -574,17 +574,17 @@ nbkp init --all   # the drives of the hub, as the config has their UUIDs
 ```
 
 The config only has the paths of the volumes of the laptop, so check that they
-are the right ones, and name them. Then record the ids:
+are the right ones, and name them:
 
 ```bash
 nbkp init --volume laptop-documents --volume work-ssd --volume photo-ssd
 nbkp init --volume laptop-home --allow-system-disk laptop-home
-nbkp lock         # writes nbkp.lock, beside the config: keep it with the config
 ```
 
-- **Each sentinel has an id,** so nbkp tells a drive from any other. When
-  another one is at its place, `nbkp lock`
-  [says so](../usage.md#when-something-conflicts-with-the-lock).
+- **Each sentinel has an id,** so nbkp tells a drive from any other. The first
+  run records the ids beside the config, in `nbkp.lock`. Keep that file with the
+  config. When another drive is in the place of one, the syncs that use it
+  [stop](../usage.md#when-something-conflicts-with-the-lock).
 - **It first makes sure that each volume is the right drive,** and writes
   nothing where a drive should be mounted and is not. `--allow-system-disk` is
   for a volume that is meant to be on the disk of the system.

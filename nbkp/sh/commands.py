@@ -11,7 +11,7 @@ from nbkp.sh.quoting import quote, quote_args, remote_command
 BROKEN = 1
 INACTIVE = 2
 DRY_RUN_PENDING = 3
-NO_TOOL = 4
+BLOCKED = 4
 
 
 def vol_cmd(
@@ -59,9 +59,17 @@ def guard(condition: str, message: str, code: int) -> str:
     *message* is passed to ``nbkp_log`` as a single quoted word, so paths
     inside it are never interpreted by the shell.
     """
-    level = "ERROR" if code == BROKEN else "INACTIVE"
+    level = "INACTIVE" if code in {INACTIVE, DRY_RUN_PENDING} else "ERROR"
     return (
         f"{condition} || {{ nbkp_log {quote(f'{level}: {message}')}; return {code}; }}"
+    )
+
+
+def guard_but_in_dry_run(condition: str, message: str) -> str:
+    """Return a :func:`guard` that blocks the sync, and only warns in a dry run."""
+    return (
+        f"{condition} || {{ nbkp_log {quote(f'ERROR: {message}')};"
+        f' [ "$NBKP_DRY_RUN" = true ] || return {BLOCKED}; }}'
     )
 
 

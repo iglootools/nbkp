@@ -38,7 +38,7 @@ from nbkp.identity.init_volumes import VolumeInit, init_volumes
 from nbkp.identity.look import Surroundings, VolumeLookKind
 from nbkp.identity.scope import scope_of
 from nbkp.identity.script import StepOutcome
-from nbkp.lockfile import Lock
+from nbkp.lockfile import LOCK_FILE, Lock
 from nbkp.mountengine.comparison import CheckOutcome, DriveField
 from nbkp.policy import Strictness
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -505,6 +505,7 @@ def test_a_blank_disk_becomes_a_backup(
                 "NBKP_PASSPHRASE_NEW": LUKS_PASSPHRASE,
             },
         ),
+        lock_file=tmp_path / LOCK_FILE,
     )
     assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight
     [result] = outcome.pipeline.results

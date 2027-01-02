@@ -18,11 +18,13 @@ from nbkp.config import (
     SyncSlug,
     VolumeInPlaceSnapshotsConfig,
 )
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh import ScriptOptions
+from nbkp.sh.places import known_places
 from nbkp.sh.preflight import build_preflight_block
 from nbkp.sh.spec import SyncSpec, build_sync_spec
 from nbkp.sh.steps import build_steps
-from nbkp.sync.testkit.seed import create_seed_sentinels
+from nbkp.sync.testkit.seed import create_seed_sentinels, seed_lock
+from tests._scripts import script_of
 
 _OPTIONS = ScriptOptions(platform="linux", config_path="/etc/nbkp")
 _PLACE = "/drive/.nbkp-snapshots"
@@ -58,11 +60,18 @@ def _spec(config: Config) -> SyncSpec:
     paths = {
         slug: vol.path for slug, vol in config.volumes.items() if vol.path is not None
     }
-    return build_sync_spec(sync, config, paths, {}, "linux")
+    return build_sync_spec(
+        sync,
+        config,
+        paths,
+        {},
+        "linux",
+        places=known_places(config, seed_lock(config)),
+    )
 
 
 def _script(config: Config) -> str:
-    return generate_script(
+    return script_of(
         config,
         _OPTIONS,
         now=datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC),

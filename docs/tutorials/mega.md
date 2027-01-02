@@ -221,7 +221,6 @@ right ones, and name them. `--all` then marks the folders on MEGA:
 ```bash
 nbkp init --volume photos-drive --volume backup-drive
 nbkp init --all
-nbkp lock          # records the drives beside the config, in nbkp.lock
 ```
 
 ```text
@@ -235,6 +234,9 @@ Cloud folders
 ✓ friends-to-mega: marked mega:friends
 ✓ colleagues-to-mega: marked mega:colleagues
 ```
+
+The first run records the ids beside the config, in `nbkp.lock`. Keep that file
+with the config.
 
 If a folder on MEGA has photos already, nbkp leaves it to you, as it would
 delete those that your folder does not have. Once you have read

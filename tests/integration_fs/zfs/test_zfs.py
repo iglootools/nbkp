@@ -13,12 +13,14 @@ from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, SyncSlug
 from nbkp.fsprotocol import SNAPSHOTS_DIR
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.preflight import DestinationEndpointErrorKind
 from nbkp.preflight.testkit import check_sync
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh import ScriptOptions
 from nbkp.sync import RunOptions, SyncOutcome, SyncResult, SyncWarningKind
 from tests._runtime import Capability
+from tests._scripts import script_of
 from tests._whole_runs import run_nbkp
 from tests._zfs_helpers import ZfsDestination, ZfsPool
 from tests.integration_fs._local_backups import T0, local_config
@@ -41,6 +43,7 @@ def _nbkp(config: Config, tmp_path: Path, now: datetime) -> list[SyncResult]:
             strictness=Strictness.IGNORE_NONE,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        lock_file=tmp_path / LOCK_FILE,
     )
     assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight
     return list(outcome.pipeline.results)
@@ -53,7 +56,7 @@ def _script(
 ) -> subprocess.CompletedProcess[str]:
     script = tmp_path / "backup.sh"
     script.write_text(
-        generate_script(
+        script_of(
             config,
             ScriptOptions(platform=sys.platform, config_path="test.yaml"),
             now=now,

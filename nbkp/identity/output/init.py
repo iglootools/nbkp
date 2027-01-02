@@ -283,7 +283,7 @@ def init_end(result: InitResult, request: InitRequest) -> str:
         return "The config has no volumes."
     if not result.has_changes:
         return (
-            "Nothing is missing. nbkp lock records the ids."
+            "Nothing is missing. The next run records what is new in nbkp.lock."
             if result.is_done() and not result.skips_some
             else "See above what is left."
         )
@@ -292,8 +292,8 @@ def init_end(result: InitResult, request: InitRequest) -> str:
             return "Nothing was written: see above what is left."
         left = "" if result.is_done() else " See above what is left."
         return (
-            "Record the ids with nbkp lock. Before the next run, see what it would do"
-            f" with nbkp run --dry-run.{left}"
+            "See what the next run would do with nbkp run --dry-run. It records the ids"
+            f" in nbkp.lock, and then only uses these drives and folders.{left}"
         )
     if request.dry_run:
         return "Nothing was changed. To do it, leave out --dry-run."

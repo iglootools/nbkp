@@ -17,6 +17,7 @@ from nbkp.fsprotocol import (
     STAGING_DIR,
     VOLUME_SENTINEL,
 )
+from nbkp.lockfile import LOCK_FILE
 from nbkp.preflight.severity import PreflightErrorKind, PreflightWarningKind
 from nbkp.preflight.status import (
     DestinationEndpointErrorKind,
@@ -38,6 +39,8 @@ _VOLUME: dict[VolumeErrorKind, str] = {
     VolumeErrorKind.DRIVE_NOT_SET_UP: "drive not set up yet: its config has no UUID",
     VolumeErrorKind.DRIVE_MISMATCH: "drive is not what the config says",
     VolumeErrorKind.DRIVE_UNREADABLE: "cannot read the drives, to compare this one",
+    VolumeErrorKind.ID_CONFLICT: f"its id is missing, or not the one of {LOCK_FILE}",
+    VolumeErrorKind.ID_UNKNOWN: "cannot tell which drive it is",
     VolumeErrorKind.IMAGE_NOT_FOUND: "disk image or encrypted folder not found",
     VolumeErrorKind.IMAGE_NOT_ON_VOLUME: (
         "disk image or encrypted folder is gone from its volume, which is mounted"
@@ -147,6 +150,7 @@ _SYNC: dict[SyncErrorKind, str] = {
     ),
     SyncErrorKind.ENGINE_EXTRA_MISSING: "nbkp lacks a package this sync needs",
     SyncErrorKind.SERVICE_UNAVAILABLE: "the service it talks to does not answer",
+    SyncErrorKind.LOCK_NOT_WRITTEN: f"its ids could not be written to {LOCK_FILE}",
     SyncErrorKind.SRC_EP_LATEST_DEVNULL_NO_UPSTREAM: (
         "source latest → /dev/null with no upstream sync in the run"
     ),
@@ -161,6 +165,9 @@ _SOURCE_ENDPOINT: dict[SourceEndpointErrorKind, str] = {
     SourceEndpointErrorKind.SENTINEL_NOT_FOUND: f"{SOURCE_SENTINEL} sentinel not found",
     SourceEndpointErrorKind.SENTINEL_UNREADABLE: (
         f"cannot tell whether the {SOURCE_SENTINEL} sentinel exists"
+    ),
+    SourceEndpointErrorKind.ID_CONFLICT: (
+        f"its id is missing, or not the one of {LOCK_FILE}"
     ),
     SourceEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND: (
         f"{SNAPSHOTS_DIR}/ directory not found"
@@ -186,6 +193,12 @@ _DESTINATION_ENDPOINT: dict[DestinationEndpointErrorKind, str] = {
     ),
     DestinationEndpointErrorKind.SENTINEL_UNREADABLE: (
         f"cannot tell whether the {DESTINATION_SENTINEL} sentinel exists"
+    ),
+    DestinationEndpointErrorKind.ID_CONFLICT: (
+        f"its id is missing, or not the one of {LOCK_FILE}"
+    ),
+    DestinationEndpointErrorKind.SOURCE_CONFLICT: (
+        f"{LOCK_FILE} has it as the copy of another source"
     ),
     DestinationEndpointErrorKind.NOT_WRITABLE: "endpoint directory not writable",
     DestinationEndpointErrorKind.SNAPSHOTS_DIR_NOT_FOUND: (

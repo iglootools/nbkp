@@ -103,7 +103,6 @@ See [Installation instructions](./installation.md)
    ```bash
    nbkp init          # only shows what it finds, and what is missing
    nbkp init --all    # gives them an id, and creates what is missing
-   nbkp lock          # records the ids beside the config
    ```
 
    `--all` leaves out what has to be named, such as a volume that only has a
@@ -207,9 +206,9 @@ anything.
 - **`disks.d/` and `syncs.d/` hold more of each, if you want:** every `.yaml`
   file there adds its entries. Use them to split a long config, or for entries
   that a script generates, so that it never has to edit a file of yours.
-- **`nbkp.lock` has the ids of your drives and folders.**
-  [`nbkp lock`](#prepare-the-drives-and-folders) writes it. Keep it with the
-  others, and do not edit it.
+- **`nbkp.lock` has the ids of your drives and folders.** The first run
+  [writes it](#prepare-the-drives-and-folders). Keep it with the others, and do
+  not edit it.
 
 ```text
 ~/.config/nbkp/
@@ -340,6 +339,9 @@ nbkp sh -o /mnt/usb/backup.sh --relative-dst   # paths relative to the script
 The script behaves like `nbkp run`:
 
 - It checks every sync first (sentinels, tools, snapshot layout).
+- It only uses the drives and folders that `nbkp.lock` had when it was
+  generated. Generate it again when one of them changes, or after a new one got
+  its id: `nbkp sh` names the syncs that the script leaves out until then.
 - It skips inactive syncs without failing (`--strictness ignore-inactive`, the
   default).
 - It aborts on infrastructure errors before syncing anything, under either
@@ -444,7 +446,6 @@ filesystem can do, and what to know first:
    ```bash
    nbkp init --volume photos-drive --dry-run    # shows what is missing
    nbkp init --volume photos-drive              # creates it
-   nbkp lock                                    # records the new folder
    ```
 
 4. Check, then back up. `run` takes the snapshots first:
@@ -486,7 +487,7 @@ change from `snapshots` to `in-place-snapshots`, while nbkp does not run:
 1. Move the content of `staging/` to where the folder is to be.
 2. Move `snapshots/` and `latest` to `<directory>/<subdir>/`, to keep the
    versions you have. With btrfs and ZFS, start afresh instead.
-3. Change the config, then run `nbkp init --all` and `nbkp lock`.
+3. Change the config, then run `nbkp init --all`.
 
 ### Prepare a btrfs or ZFS folder
 
@@ -1765,22 +1766,22 @@ drive is the wrong one, and only you can tell which.
 
 ### Prepare the drives and folders
 
-nbkp only uses the drives and folders that you said are the right ones. This
-takes two commands:
+nbkp only uses the drives and folders that you said are the right ones:
 
 - **`nbkp init` gives each one an id,** in a small file, its
   [sentinel](domain.md#sentinels-presence-is-proven). It also creates the
   folders and the snapshot layout that the syncs need.
-- **`nbkp lock` records the ids** in
+- **The next run records the ids** in
   [`nbkp.lock`](domain.md#what-nbkp-has-seen-nbkplock), beside the config, with
-  what each destination is a copy of. It never writes to a drive.
+  what each destination is a copy of. `nbkp lock` does so without a backup. From
+  then on, a sync does not run with another drive or folder.
 
 ```bash
 nbkp init                          # mounts the drives, and only shows what it finds
 nbkp init --volume usb             # a drive, and the folders that syncs use on it
 nbkp init --sync photos-to-usb     # a sync, with its source and destination
 nbkp init --all                    # all that has no id yet
-nbkp lock                          # records what is new
+nbkp lock                          # records what is new, as the next run does
 ```
 
 Run `init` without an option first, and check that each drive and folder is the
@@ -1797,9 +1798,9 @@ others show what they would do.
 - **It never creates a folder to back up,** nor marks an empty one, except where
   another sync is about to fill it.
 - **It never changes nor deletes your files,** and never replaces an id. So run
-  both again after adding a sync.
-- **A drive that is away is skipped.** Run both again once it is plugged in. The
-  lock keeps what it has of the others.
+  it again after adding a sync.
+- **A drive that is away is skipped.** Run `init` again once it is plugged in.
+  The lock keeps what it has of a drive that is away.
 - **Keep `nbkp.lock` with the config,** also in its repository.
 
 #### What has to be named
@@ -1824,9 +1825,10 @@ Once a volume has its id, `--all` is enough for what you add to it.
 
 #### When something conflicts with the lock
 
-`nbkp lock` adds what is new. It leaves the rest as it is, says what differs,
-and exits with code 1. `nbkp run` does not read the lock yet, so run `nbkp lock`
-first after you changed a drive or the config:
+`nbkp run` and `nbkp lock` add what is new to the lock, and leave the rest as it
+is. When something differs, they say so and exit with code 1. The syncs that use
+it do not run, and the others do. A dry run goes on with a warning, to show what
+the syncs would do:
 
 | What is there | What to do |
 |---|---|
@@ -1849,17 +1851,16 @@ copies too, with `nbkp lock --sync <sync>`.
 #### When you rename or remove something
 
 The lock has nothing that the config does not have. So after you rename or
-remove a volume or a sync endpoint, `nbkp lock` stops, until you remove what is
-left over:
+remove a volume or a sync endpoint, `nbkp run`, `nbkp preflight check` and
+`nbkp lock` stop, until you remove what is left over:
 
 ```bash
 nbkp lock --prune --dry-run    # shows what is not in the config any more
 nbkp lock --prune              # removes it, and needs no drive
-nbkp lock                      # adds the new name
 ```
 
-A folder keeps its id when it is renamed in the config. Renaming a sync changes
-nothing in the lock.
+The next run adds the new name. A folder keeps its id when it is renamed in the
+config. Renaming a sync changes nothing in the lock.
 
 ⚠️ **`nbkp lock --reset` starts from an empty lock,** and is for exceptional
 cases, such as a lock that is for another config. It also forgets the drives
@@ -2088,7 +2089,6 @@ afterwards. This example creates an encrypted one:
 
    ```bash
    nbkp init --volume docs
-   nbkp lock
    ```
 
 What changes from one kind of image to another:
@@ -2747,7 +2747,6 @@ volumes:
 
    ```bash
    nbkp init --volume docs
-   nbkp lock
    ```
 
 3. **Check the whole config:** `nbkp preflight check`.

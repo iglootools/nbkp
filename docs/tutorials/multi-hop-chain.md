@@ -183,12 +183,9 @@ nbkp init --volume stage-remote-bare --allow-system-disk stage-remote-bare
 nbkp init --volume stage-remote-hl --allow-system-disk stage-remote-hl
 ```
 
-Then record the ids beside the config, in `nbkp.lock`. It also says that each
-step is a copy of the one before, and `nbkp lock` says so when that changes:
-
-```bash
-nbkp lock
-```
+The first run records the ids beside the config, in `nbkp.lock`, and that each
+step is a copy of the one before. When one of them changes, the syncs that use
+it stop. Keep that file with the config.
 
 ### 6. Preview, then run
 

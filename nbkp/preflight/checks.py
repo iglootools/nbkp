@@ -11,7 +11,8 @@ Five-phase check hierarchy (each level gates the next):
    ``SshEndpointStatus.from_diagnostics``)
 2. **Volumes** — ``VolumeDiagnostics`` (observation) →
    ``VolumeStatus`` (interpretation via
-   ``VolumeStatus.from_diagnostics``)
+   ``VolumeStatus.from_diagnostics``), then the ids of those that are there and of
+   the folders on them (:mod:`.identity_checks`)
 3. **Sync endpoints** — ``SourceEndpointDiagnostics`` /
    ``DestinationEndpointDiagnostics`` (observation) →
    ``SourceEndpointStatus`` / ``DestinationEndpointStatus``
@@ -48,6 +49,10 @@ from nbkp.config import (
 )
 from nbkp.credentials import CredentialError, CredentialFn, is_prefetchable
 from nbkp.disks import MountObservation
+from nbkp.identity.findings import IdentityFindings
+from nbkp.identity.look import Surroundings
+from nbkp.identity.scope import scope_of_run
+from nbkp.lockfile import Lock
 from nbkp.preflight.endpoint_checks import (
     observe_destination_endpoint,
     observe_source_endpoint,
@@ -58,6 +63,11 @@ from nbkp.preflight.endpoint_scope import (
     standalone_candidates,
     standalone_endpoints,
     volumes_by_ssh_endpoint,
+)
+from nbkp.preflight.identity_checks import (
+    IdentityChecks,
+    destination_with_conflicts,
+    source_with_conflicts,
 )
 from nbkp.preflight.missing_images import with_images_gone_from_their_volume
 from nbkp.preflight.needs import (
@@ -149,6 +159,7 @@ def check_all_syncs(
     mount_observations: dict[VolumeSlug, MountObservation] | None = None,
     exclude_locations: Collection[str] = (),
     with_services: bool = True,
+    lock: Lock | None = None,
     credential_fn: CredentialFn | None = None,
     run: VolumeCommandRunner = run_on_volume,
     which: WhichFn = shutil.which,
@@ -170,6 +181,10 @@ def check_all_syncs(
     out, for a command that only reads or prunes what earlier syncs wrote.
     *credential_fn* retrieves the credentials of the syncs, which are left unchecked
     without it.
+
+    *lock* has the ids of the places that the syncs are meant to use. Without it, which
+    places these are is not checked, for a command that writes to none. What is new to
+    it is in the result, and recorded by the caller.
 
     *resolved_endpoints* maps each remote volume to its endpoint
     (:func:`remote.resolution.resolve_all_endpoints`; ``{}`` for a local-only
@@ -200,6 +215,21 @@ def check_all_syncs(
         progress=progress,
         host=_Host(run, which, partial(enrich_from_ssh_config, ssh_config=ssh_config)),
     )
+    identity = (
+        IdentityChecks(
+            Surroundings(
+                config,
+                resolved,
+                scope_of_run(config, only_syncs),
+                lock,
+                only_markers=True,
+                run=run,
+            ),
+            dry_run=dry_run,
+        )
+        if lock is not None
+        else None
+    )
     volume_statuses = _check_volumes(
         config,
         needed_volumes,
@@ -208,14 +238,18 @@ def check_all_syncs(
         mount_observations or {},
         progress=progress,
         platform=platform,
+        identity=identity,
         run=run,
     )
+    findings = identity.findings() if identity is not None else None
     src_ep_statuses, dst_ep_statuses = _check_sync_endpoints(
         config,
         syncs,
         volume_statuses,
         resolved,
         progress,
+        # A dry run copies nothing, so it goes on.
+        conflicts=findings if not dry_run else None,
         run=run,
     )
     services = _check_services(
@@ -248,6 +282,7 @@ def check_all_syncs(
             services,
             dry_run=dry_run,
         ),
+        identity=findings,
     )
 
 
@@ -496,6 +531,7 @@ def _check_volumes(
     *,
     progress: _Progress,
     platform: str,
+    identity: IdentityChecks | None,
     run: VolumeCommandRunner,
 ) -> dict[VolumeSlug, VolumeStatus]:
     """Observe and interpret every needed volume (sorted for stable output)."""
@@ -513,6 +549,7 @@ def _check_volumes(
                 resolved_endpoints,
                 mount_observations.get(slug),
                 platform=platform,
+                identity=identity,
                 run=run,
             ),
         )
@@ -528,6 +565,7 @@ def _check_volume(
     mount_observation: MountObservation | None,
     *,
     platform: str,
+    identity: IdentityChecks | None,
     run: VolumeCommandRunner,
 ) -> VolumeStatus:
     """Observe one volume unless its (remote) SSH endpoint is unusable."""
@@ -549,12 +587,13 @@ def _check_volume(
         )
     except ssh_connection_errors() as e:
         return _disconnected_volume_status(vol, ssh_status, e)
-    return VolumeStatus.from_diagnostics(
+    status = VolumeStatus.from_diagnostics(
         slug=vol.slug,
         config=vol,
         ssh_endpoint_status=ssh_status,
         diagnostics=diagnostics,
     )
+    return identity.identified(status) if identity is not None else status
 
 
 def _disconnected_volume_status(
@@ -611,6 +650,7 @@ def _check_sync_endpoints(
     resolved_endpoints: ResolvedEndpoints,
     progress: _Progress,
     *,
+    conflicts: IdentityFindings | None,
     run: VolumeCommandRunner,
 ) -> tuple[
     dict[SyncEndpointSlug, SourceEndpointStatus],
@@ -625,6 +665,7 @@ def _check_sync_endpoints(
                 volume_statuses[ep.volume],
                 _endpoint_probe(config, ep, volume_statuses),
                 resolved_endpoints,
+                conflicts=conflicts,
                 run=run,
             ),
         )
@@ -645,6 +686,7 @@ def _check_sync_endpoints(
                 _endpoint_probe(config, ep, volume_statuses),
                 resolved_endpoints,
                 writer=writers.get(slug),
+                conflicts=conflicts,
                 run=run,
             ),
         )
@@ -659,6 +701,7 @@ def _check_source_endpoint(
     probe: _EndpointProbe | None,
     resolved_endpoints: ResolvedEndpoints,
     *,
+    conflicts: IdentityFindings | None,
     run: VolumeCommandRunner,
 ) -> SourceEndpointStatus:
     diagnostics, observed_volume_status = _observe_endpoint(
@@ -666,11 +709,12 @@ def _check_source_endpoint(
         lambda p: observe_source_endpoint(ep, p.volume, resolved_endpoints, run=run),
         probe,
     )
-    return SourceEndpointStatus.from_diagnostics(
+    status = SourceEndpointStatus.from_diagnostics(
         endpoint=ep,
         volume_status=observed_volume_status,
         diagnostics=diagnostics,
     )
+    return source_with_conflicts(status, conflicts) if conflicts is not None else status
 
 
 def _check_destination_endpoint(
@@ -680,6 +724,7 @@ def _check_destination_endpoint(
     resolved_endpoints: ResolvedEndpoints,
     *,
     writer: RsyncSyncConfig | None,
+    conflicts: IdentityFindings | None,
     run: VolumeCommandRunner,
 ) -> DestinationEndpointStatus:
     diagnostics, observed_volume_status = _observe_endpoint(
@@ -698,10 +743,15 @@ def _check_destination_endpoint(
         ),
         probe,
     )
-    return DestinationEndpointStatus.from_diagnostics(
+    status = DestinationEndpointStatus.from_diagnostics(
         endpoint=ep,
         volume_status=observed_volume_status,
         diagnostics=diagnostics,
+    )
+    return (
+        destination_with_conflicts(status, conflicts)
+        if conflicts is not None
+        else status
     )
 
 

@@ -39,7 +39,7 @@ def format_lock_result(
     ]
     sources = [
         *(line(Severity.OK, _change(c)) for c in result.update.changes if c.sources),
-        *(line(Severity.ERROR, _source_conflict(c)) for c in result.update.sources),
+        *(line(Severity.ERROR, source_conflict(c)) for c in result.update.sources),
     ]
     lost = [
         *(
@@ -120,7 +120,8 @@ def place_conflict(conflict: PlaceConflict) -> str:
             return place_problem(look.found, what, posixpath.normpath(path))
 
 
-def _source_conflict(conflict: SourceConflict) -> str:
+def source_conflict(conflict: SourceConflict) -> str:
+    """Return why a destination may not get another source, and what to do."""
     sync = conflict.syncs[-1]
     return (
         f"{conflict.destination} is a copy of {', '.join(conflict.locked)}, and"

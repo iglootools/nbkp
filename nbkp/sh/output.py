@@ -1,8 +1,10 @@
 """The messages ``nbkp sh`` prints on stderr while it writes a script."""
 
+from collections.abc import Collection
 from pathlib import Path
 
-from nbkp.config import VolumeSlug
+from nbkp.config import SyncSlug, VolumeSlug
+from nbkp.lockfile import LOCK_FILE
 from nbkp.sh.mountpoints import (
     DiscoveredMountpoints,
     MountpointErrorKind,
@@ -70,6 +72,16 @@ def format_discovered_mountpoint(slug: VolumeSlug, path: str) -> str:
     return (
         f"Volume '{slug}' has no 'path': using its current mountpoint {path}."
         " Generate the script again if the drive is mounted elsewhere."
+    )
+
+
+def format_syncs_left_out(syncs: Collection[SyncSlug]) -> str:
+    """Return the warning that the script never runs *syncs*."""
+    return (
+        f"Warning: the script leaves out {', '.join(syncs)}, and fails because of it:"
+        f" {LOCK_FILE} has no id for a drive or a folder that it uses, or has other"
+        " sources for its destination. Run 'nbkp lock' with the drives connected, then"
+        " generate the script again."
     )
 
 

@@ -66,8 +66,11 @@ own case renders an empty or generic fix and nothing else fails.
   covered.
 - **Inactive-errors sets** (`INACTIVE_*_ERRORS`, defined next to each error enum
   in `nbkp/preflight/status/`: `ssh.py`, `volume.py`, `endpoint.py`, `sync.py`):
-  add a new error that is a non-fatal skip, like missing sentinels, to its
-  layer's set.
+  add a new error that is a non-fatal skip, like the missing sentinel of a
+  volume, to its layer's set.
+- **Errors that stop only the syncs that have them** (`OWN_NEEDS_*`, next to
+  these sets): add a new error that says nothing of the rest of the setup, like
+  another drive in the place of one.
 - **The demo CLI** (`nbkp/demo/`): generate new test data that reflects the
   change.
 - **The CLI**: support the new functionality in the commands, and update their

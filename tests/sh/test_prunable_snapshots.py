@@ -11,9 +11,10 @@ import pytest
 from nbkp.config import RetentionConfig, RetentionRule
 from nbkp.fsprotocol import Snapshot
 from nbkp.remote.resolution import resolve_all_endpoints
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh import ScriptOptions
 from nbkp.sh.steps import format_rules
 from nbkp.snapshotengine.common import plan_prune
+from tests._scripts import script_of
 from tests.nas import nas_config
 
 _EPOCH = datetime(1999, 12, 20, tzinfo=UTC)
@@ -23,7 +24,7 @@ _EPOCH = datetime(1999, 12, 20, tzinfo=UTC)
 def _selection() -> str:
     """Return the shell function that selects, from a whole generated script."""
     config = nas_config(snapshots="btrfs", retention_rules=RetentionConfig(last=1))
-    script = generate_script(
+    script = script_of(
         config,
         ScriptOptions(platform="linux", config_path="c.yaml"),
         now=datetime(2026, 1, 1, tzinfo=UTC),

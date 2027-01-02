@@ -369,6 +369,9 @@ not always be mounted.
 
 - **Sentinel files**: volumes require `.nbkp-vol`, sources require `.nbkp-src`,
   destinations require `.nbkp-dst`
+- **An id in each of them**: a sync stops when another drive or folder is in the
+  place of the one that it used before, or when a destination would become the
+  copy of something else
 - **Removable drive awareness**: syncs only activate when both source and
   destination sentinels are present, preventing data loss from unmounted drives
 - **Remote reachability checks**: SSH connectivity verified before attempting
@@ -475,9 +478,10 @@ doesn't:
     nothing to a drive that is not the one of the config, and has you name what
     it cannot be sure of. It creates the folders and the snapshot layout too,
     and marks the folders that rclone syncs write to on cloud storage.
-  - `lock` records the ids beside the config, in `nbkp.lock`, with what each
-    destination is a copy of. It adds what is new, and another drive, folder or
-    source is only accepted by its name.
+  - `run` records the ids beside the config, in `nbkp.lock`, with what each
+    destination is a copy of, and stops the syncs for which one differs.
+  - `lock` does so without a backup, and accepts another drive, folder or source
+    by its name.
 - **Standalone commands**: `disks mount` and `disks umount` for manual lifecycle
   management
 - **Disk images that shrink**: on macOS, a sparse bundle gives the space of
@@ -602,7 +606,7 @@ snapshots.
   `--strictness` and `--help`, and exit with `nbkp run`'s codes (2 on a usage
   error)
 - **Full feature parity for rsync syncs**: rsync, SSH options, filters,
-  snapshots, pre-flight checks (sentinels gate syncs exactly as in `run`),
+  snapshots, pre-flight checks (sentinels and their ids gate syncs as in `run`),
   strictness, dependency ordering, failure propagation
 - **The same snapshots as `run`**: the script takes them with any engine (btrfs,
   ZFS, reflinks or hard links), points `latest` to the new one, and deletes the

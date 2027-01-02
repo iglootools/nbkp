@@ -13,10 +13,12 @@ from nbkp.backup.pipeline import run_backup
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config
 from nbkp.config.protocol import SnapshotEngine
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.remote.endpoints import ResolvedEndpoints
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sh import ScriptOptions
 from nbkp.sync import RunOptions, SyncOutcome
+from tests._scripts import script_of
 
 ENGINES = cast("tuple[SnapshotEngine, ...]", get_args(SnapshotEngine))
 """Every snapshot engine, for the tests that each must pass."""
@@ -40,6 +42,7 @@ def run_nbkp(
             strictness=Strictness.IGNORE_NONE,
         ),
         Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+        lock_file=tmp_path / LOCK_FILE,
     )
     assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight
     for result in outcome.pipeline.results:
@@ -57,7 +60,7 @@ def run_script(
 ) -> str | None:
     script = tmp_path / "backup.sh"
     script.write_text(
-        generate_script(
+        script_of(
             config,
             ScriptOptions(platform=sys.platform, config_path="test.yaml"),
             now=now,

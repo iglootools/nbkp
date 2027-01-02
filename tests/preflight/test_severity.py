@@ -71,14 +71,14 @@ class TestSeverityForError:
         )
         assert (
             severity_for_error(
-                SourceEndpointErrorKind.SENTINEL_NOT_FOUND,
+                SourceEndpointErrorKind.VOLUME_INACTIVE,
                 Strictness.IGNORE_INACTIVE,
             )
             is Severity.WARNING
         )
         assert (
             severity_for_error(
-                DestinationEndpointErrorKind.SENTINEL_NOT_FOUND,
+                DestinationEndpointErrorKind.VOLUME_INACTIVE,
                 Strictness.IGNORE_INACTIVE,
             )
             is Severity.WARNING

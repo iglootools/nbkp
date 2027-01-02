@@ -17,7 +17,11 @@ from nbkp.fsprotocol import DEVNULL_TARGET, Snapshot
 from nbkp.preflight.status.endpoint import (
     INACTIVE_DST_ENDPOINT_ERRORS,
     INACTIVE_SRC_ENDPOINT_ERRORS,
+    OWN_NEEDS_DST_ENDPOINT_ERRORS,
+    OWN_NEEDS_SRC_ENDPOINT_ERRORS,
+    DestinationEndpointErrorKind,
     DestinationEndpointStatus,
+    SourceEndpointErrorKind,
     SourceEndpointStatus,
 )
 from nbkp.preflight.status.ssh import (
@@ -25,7 +29,10 @@ from nbkp.preflight.status.ssh import (
     INACTIVE_SSH_ERRORS,
     HostToolCapabilities,
 )
-from nbkp.preflight.status.volume import INACTIVE_VOLUME_ERRORS
+from nbkp.preflight.status.volume import (
+    INACTIVE_VOLUME_ERRORS,
+    OWN_NEEDS_VOLUME_ERRORS,
+)
 from nbkp.syncengine.service import (
     SERVICE_READY,
     RefusalKind,
@@ -75,6 +82,9 @@ class SyncErrorKind(enum.StrEnum):
     CREDENTIAL_UNAVAILABLE = enum.auto()
     """The credential provider does not give a secret this sync needs. As with a
     missing tool, the other syncs can still run."""
+    LOCK_NOT_WRITTEN = enum.auto()
+    """It uses a place that is new, and the lock file could not be written. The other
+    syncs can still run."""
     SRC_EP_LATEST_DEVNULL_NO_UPSTREAM = enum.auto()
     DRY_RUN_SRC_EP_SNAPSHOT_PENDING = enum.auto()
 
@@ -93,6 +103,7 @@ OWN_NEEDS_ERRORS: frozenset[SyncErrorKind] = frozenset(
         SyncErrorKind.CONFIG_FILE_REFUSED,
         SyncErrorKind.SERVICE_LOCAL_FOLDER,
         SyncErrorKind.ENGINE_EXTRA_MISSING,
+        SyncErrorKind.LOCK_NOT_WRITTEN,
     },
 )
 """What only this sync lacks: its errors say nothing about the other syncs."""
@@ -219,29 +230,43 @@ class SyncStatus(BaseModel):
         conditions (missing sentinels, offline volumes) from those with
         real infrastructure errors.
         """
-        return not self.active and self._has_only(INACTIVE_SYNC_ERRORS)
+        return not self.active and not self._other_errors and not self._own_needs
 
     def is_blocked_by_its_own_needs(self) -> bool:
         """
         Return whether all that keeps the sync from running concerns it alone.
 
-        It lacks its tool or a credential (:data:`OWN_NEEDS_ERRORS`), and its other
-        errors, if any, are the expected-inactive ones.
+        It lacks its tool or a credential (:data:`OWN_NEEDS_ERRORS`), or what it uses
+        is not the place that the lock has. Its other errors, if any, are the
+        expected-inactive ones.
         """
-        return not OWN_NEEDS_ERRORS.isdisjoint(self.errors) and self._has_only(
-            INACTIVE_SYNC_ERRORS | OWN_NEEDS_ERRORS,
+        return self._own_needs and not self._other_errors
+
+    @property
+    def _own_needs(self) -> bool:
+        """Return whether any layer has an error that concerns few syncs."""
+        src_ep, dst_ep = self.source_endpoint_status, self.destination_endpoint_status
+        return bool(
+            OWN_NEEDS_ERRORS.intersection(self.errors)
+            or any(
+                OWN_NEEDS_VOLUME_ERRORS.intersection(ep.volume_status.errors)
+                for ep in self.endpoint_statuses
+            )
+            or (src_ep and OWN_NEEDS_SRC_ENDPOINT_ERRORS.intersection(src_ep.errors))
+            or (dst_ep and OWN_NEEDS_DST_ENDPOINT_ERRORS.intersection(dst_ep.errors)),
         )
 
-    def _has_only(self, sync_errors: frozenset[SyncErrorKind]) -> bool:
+    @property
+    def _other_errors(self) -> bool:
         """
-        Return whether no layer has an error beyond the expected-inactive ones.
+        Return whether any layer has an error that is neither expected nor its own.
 
-        *sync_errors* are those accepted at the sync level. A host's missing engine
-        tool is left to that level: it only matters to the syncs that use it.
+        A host's missing engine tool is left to the sync level: it only matters to the
+        syncs that use it.
         """
         src_ep = self.source_endpoint_status
         dst_ep = self.destination_endpoint_status
-        return all(
+        return not all(
             [
                 *(
                     set(ep.volume_status.ssh_endpoint_status.errors)
@@ -249,12 +274,20 @@ class SyncStatus(BaseModel):
                     for ep in self.endpoint_statuses
                 ),
                 *(
-                    set(ep.volume_status.errors) <= INACTIVE_VOLUME_ERRORS
+                    set(ep.volume_status.errors)
+                    <= INACTIVE_VOLUME_ERRORS | OWN_NEEDS_VOLUME_ERRORS
                     for ep in self.endpoint_statuses
                 ),
-                src_ep is None or set(src_ep.errors) <= INACTIVE_SRC_ENDPOINT_ERRORS,
-                dst_ep is None or set(dst_ep.errors) <= INACTIVE_DST_ENDPOINT_ERRORS,
-                set(self.errors) <= sync_errors,
+                src_ep is None
+                # Without it, what else the folder lacks comes from the same cause.
+                or SourceEndpointErrorKind.SENTINEL_NOT_FOUND in src_ep.errors
+                or set(src_ep.errors)
+                <= INACTIVE_SRC_ENDPOINT_ERRORS | OWN_NEEDS_SRC_ENDPOINT_ERRORS,
+                dst_ep is None
+                or DestinationEndpointErrorKind.SENTINEL_NOT_FOUND in dst_ep.errors
+                or set(dst_ep.errors)
+                <= INACTIVE_DST_ENDPOINT_ERRORS | OWN_NEEDS_DST_ENDPOINT_ERRORS,
+                set(self.errors) <= INACTIVE_SYNC_ERRORS | OWN_NEEDS_ERRORS,
             ],
         )
 

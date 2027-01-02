@@ -231,7 +231,6 @@ So it never takes an empty folder for your documents, and then empties the copy:
 ```bash
 nbkp init --volume laptop --allow-system-disk laptop
 nbkp init --all    # the folder in the cloud
-nbkp lock          # records their ids beside the config, in nbkp.lock
 ```
 
 ```text
@@ -244,6 +243,9 @@ Cloud folders
 
 `--allow-system-disk` confirms that the files really are on the computer's own
 disk, and not on a drive that you forgot to plug in.
+
+The first run records the ids beside the config, in `nbkp.lock`. Keep that file
+with the config.
 
 The marker on kDrive says which sync the folder belongs to. nbkp also stops when
 it cannot find it, as with a wrong password: rclone would then take the folder

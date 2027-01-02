@@ -47,6 +47,7 @@ from nbkp.disks.output import format_field_check
 from nbkp.fsprotocol import (
     VOLUME_SENTINEL,
 )
+from nbkp.preflight.output.identity import volume_conflict_message
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -58,6 +59,7 @@ from nbkp.preflight.output.remediation.common import (
     format_command,
     format_line,
     fstab_line,
+    id_conflict_fix,
     sentinel_fix,
     sentinel_unreadable_fix,
     volume_command,
@@ -85,6 +87,9 @@ def format_volume_error_fix(
                 VOLUME_SENTINEL,
                 ctx,
             )
+        case VolumeErrorKind.ID_CONFLICT | VolumeErrorKind.ID_UNKNOWN:
+            message = volume_conflict_message(ctx.identity, vol_status.slug)
+            return id_conflict_fix(message)
         case VolumeErrorKind.VOLUME_NOT_MOUNTED:
             return [
                 format_line(FIX, "Volume is not mounted. Mount it with:"),

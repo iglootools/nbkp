@@ -56,14 +56,14 @@ class TestTroubleshootCommand:
                 FakeCommandRunner().on(
                     "test",
                     "-f",
-                    "/data/photos/.nbkp-src",
+                    "/data/.nbkp-vol",
                     returns=FAILS,
                 ),
             )
 
         exit_code, output = _troubleshoot(tmp_path, sentinel_missing())
         assert exit_code == 0
-        assert ".nbkp-src" in output
+        assert ".nbkp-vol" in output
 
         exit_code, _ = _troubleshoot(tmp_path, sentinel_missing(), "-S", "ignore-none")
         assert exit_code == 1

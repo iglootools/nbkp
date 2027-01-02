@@ -34,6 +34,7 @@ from nbkp.cliwiring.progress import StepProgressBar
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, SyncSlug, UmountPolicy, VolumeSlug
 from nbkp.disks import MountObservation, UmountResult
+from nbkp.lockfile import LockFileError
 from nbkp.policy import Strictness
 from nbkp.preflight import (
     PreflightErrorKind,
@@ -52,6 +53,7 @@ class RunCommandOptions:
     """What the command line says about a run."""
 
     config: Path | None
+    lock_file: Path
     output: OutputFormat
     dry_run: bool
     only_syncs: list[SyncSlug] | None
@@ -99,6 +101,7 @@ def run_and_print(
         human=human,
         strictness=strictness,
         invocation=invocation,
+        dry_run=options.dry_run,
     )
     run_options = RunOptions(
         clock=runtime.clock,
@@ -119,12 +122,15 @@ def run_and_print(
                 run_options,
                 hiding_progress(runtime, display.hidden),
                 display,
+                lock_file=options.lock_file,
                 mount=options.mount,
                 umount=options.umount,
                 exclude_locations=exclude_locations,
             )
         except RunLockError as e:
             exit_on_error(e, output, only_mounting=options.dry_run)
+        except LockFileError as e:
+            exit_on_error(e, output)
         except BaseException:
             # The run failed (or was interrupted) and exits with its own
             # error, but a drive left mounted or unlocked must still be
@@ -168,6 +174,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         human: bool,
         strictness: Strictness,
         invocation: Invocation,
+        dry_run: bool,
     ) -> None:
         """Show the bars on the console when *human*."""
         super().__init__(lifecycle, show_status=human)
@@ -177,6 +184,7 @@ class _RunDisplay(MountProgressObserver, RunObserver):
         self._human = human
         self._strictness = strictness
         self._invocation = invocation
+        self._dry_run = dry_run
         self._use_spinner = progress in (None, ProgressMode.NONE)
         self._console = Console()
         self._check_bar: StepProgressBar | None = None
@@ -264,6 +272,8 @@ class _RunDisplay(MountProgressObserver, RunObserver):
                 resolved_endpoints=self._resolved,
                 strictness=self._strictness,
                 invocation=self._invocation,
+                identity=preflight.identity,
+                dry_run=self._dry_run,
             ),
         )
 

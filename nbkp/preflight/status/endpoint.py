@@ -21,6 +21,8 @@ class SourceEndpointErrorKind(enum.StrEnum):
     SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search.
     SENTINEL_UNREADABLE = enum.auto()
+    # It has no id, or not the one that the lock has for it.
+    ID_CONFLICT = enum.auto()
     SNAPSHOTS_DIR_NOT_FOUND = enum.auto()
     LATEST_SYMLINK_NOT_FOUND = enum.auto()
     LATEST_SYMLINK_INVALID = enum.auto()
@@ -34,11 +36,17 @@ class SourceEndpointErrorKind(enum.StrEnum):
 
 
 INACTIVE_SRC_ENDPOINT_ERRORS: frozenset[SourceEndpointErrorKind] = frozenset(
+    {SourceEndpointErrorKind.VOLUME_INACTIVE},
+)
+
+OWN_NEEDS_SRC_ENDPOINT_ERRORS: frozenset[SourceEndpointErrorKind] = frozenset(
     {
+        # Its volume is there, and the right one, so this is no drive that is away.
         SourceEndpointErrorKind.SENTINEL_NOT_FOUND,
-        SourceEndpointErrorKind.VOLUME_INACTIVE,
+        SourceEndpointErrorKind.ID_CONFLICT,
     },
 )
+"""What only stops the syncs that read the endpoint: the others still run."""
 
 
 class DestinationEndpointErrorKind(enum.StrEnum):
@@ -54,6 +62,10 @@ class DestinationEndpointErrorKind(enum.StrEnum):
     SENTINEL_NOT_FOUND = enum.auto()
     # The sentinel may exist behind a directory nbkp cannot search.
     SENTINEL_UNREADABLE = enum.auto()
+    # It has no id, or not the one that the lock has for it.
+    ID_CONFLICT = enum.auto()
+    # It is the copy of something else, and its syncs would replace that.
+    SOURCE_CONFLICT = enum.auto()
     NOT_WRITABLE = enum.auto()
     SNAPSHOTS_DIR_NOT_FOUND = enum.auto()
     SNAPSHOTS_DIR_NOT_WRITABLE = enum.auto()
@@ -90,11 +102,18 @@ class DestinationEndpointErrorKind(enum.StrEnum):
 
 
 INACTIVE_DST_ENDPOINT_ERRORS: frozenset[DestinationEndpointErrorKind] = frozenset(
+    {DestinationEndpointErrorKind.VOLUME_INACTIVE},
+)
+
+OWN_NEEDS_DST_ENDPOINT_ERRORS: frozenset[DestinationEndpointErrorKind] = frozenset(
     {
+        # Its volume is there, and the right one, so this is no drive that is away.
         DestinationEndpointErrorKind.SENTINEL_NOT_FOUND,
-        DestinationEndpointErrorKind.VOLUME_INACTIVE,
+        DestinationEndpointErrorKind.ID_CONFLICT,
+        DestinationEndpointErrorKind.SOURCE_CONFLICT,
     },
 )
+"""What only stops the syncs that write to the endpoint: the others still run."""
 
 
 class DestinationEndpointWarningKind(enum.StrEnum):

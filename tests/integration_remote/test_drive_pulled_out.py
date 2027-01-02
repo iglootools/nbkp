@@ -28,6 +28,7 @@ from nbkp.config import (
     SyncEndpoint,
 )
 from nbkp.config.protocol.sync_endpoint import SnapshotEngine
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.remote.dispatch import run_on_volume
 from nbkp.remote.resolution import resolve_all_endpoints
@@ -167,6 +168,7 @@ def test_the_sync_fails(
                 run_command=_in_less_time,
             ),
             Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+            lock_file=tmp_path / LOCK_FILE,
         )
 
     assert not outcome.pipeline.has_preflight_errors, outcome.pipeline.preflight

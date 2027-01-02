@@ -8,7 +8,8 @@ from typing import Annotated
 
 import typer
 
-from nbkp.cliwiring.config import load_config_or_exit, resolve_endpoints
+from nbkp.cliwiring.config import load_config_files_or_exit, resolve_endpoints
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.invocation import relative_path
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
@@ -17,17 +18,22 @@ from nbkp.cliwiring.options import (
     NETWORK_OPTION,
     expand_user_path,
 )
-from nbkp.cliwiring.runtime import runtime_of
+from nbkp.cliwiring.output_format import OutputFormat
+from nbkp.cliwiring.runtime import Runtime, runtime_of
+from nbkp.config import Config
+from nbkp.lockfile import LOCK_FILE, Lock, read_lock_file
 from nbkp.sh import (
     ScriptOptions,
     UnsupportedEngineError,
     VolumeWithoutPathError,
     discover_mountpoints,
     generate_script,
+    syncs_left_out,
 )
 from nbkp.sh.output import (
     format_discovered_mountpoint,
     format_relative_needs_output_file,
+    format_syncs_left_out,
     format_unsupported_engine,
     format_volume_without_path,
     format_write_failed,
@@ -101,6 +107,9 @@ def sh_cmd(
     The generated script backs up as `run` does, without requiring Python or the
     config file at runtime.
 
+    It only uses the drives and folders that nbkp.lock, beside the config, has now.
+    Generate it again when they change.
+
     Only rsync syncs are supported yet, with all their snapshots: a config with an
     enabled sync of another type is refused.
 
@@ -112,7 +121,7 @@ def sh_cmd(
         raise typer.Exit(2)
 
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config)
+    cfg, lock = _load_or_exit(runtime, config)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -134,6 +143,7 @@ def sh_cmd(
             ),
             now=runtime.clock(),
             resolved_endpoints=resolved,
+            lock=lock,
         )
     except UnsupportedEngineError as e:
         typer.echo(format_unsupported_engine(e), err=True)
@@ -145,6 +155,8 @@ def sh_cmd(
         raise typer.Exit(2) from e
     for slug, path in mountpoints.discovered.items():
         typer.echo(format_discovered_mountpoint(slug, path), err=True)
+    if left_out := syncs_left_out(cfg, lock):
+        typer.echo(format_syncs_left_out(left_out), err=True)
     if output_file is not None:
         try:
             write_script_file(output_file, script)
@@ -154,6 +166,14 @@ def sh_cmd(
         typer.echo(format_written(relative_path(output_file)), err=True)
     else:
         typer.echo(script)
+
+
+def _load_or_exit(runtime: Runtime, config: Path | None) -> tuple[Config, Lock]:
+    """Return the config and its lock, with a warning when they do not agree."""
+    loaded = load_config_files_or_exit(runtime, config)
+    lock_file = loaded.directory / LOCK_FILE
+    exit_on_leftovers(lock_file, loaded.config, OutputFormat.HUMAN, only_warn=True)
+    return loaded.config, read_lock_file(lock_file)
 
 
 def write_script_file(path: Path, script: str) -> None:

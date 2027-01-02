@@ -54,8 +54,8 @@ that is not there is skipped, until the next time.
 The folders that rclone syncs write to on cloud services are marked too. Two syncs
 can share a folder when no file passes the filters of both.
 
-Then record the ids with nbkp lock. Exits with code 1 when something is left that it
-cannot do, or that has to be named.
+The next run records the ids in nbkp.lock. Exits with code 1 when something is left
+that it cannot do, or that has to be named.
 
 **Usage**:
 
@@ -85,6 +85,9 @@ Record the ids of the drives and folders, and what each destination is a copy of
 
 They are kept in nbkp.lock, beside the config: keep it with the config. Only that
 file is written, never a drive.
+
+Each run adds what is new for its syncs. This command does it without a backup, for
+the whole config, and is what accepts a change.
 
 It mounts the drives, and adds what is new. What conflicts with the lock is left as
 it is, and shown: another drive or folder than before, or a destination that gets
@@ -123,6 +126,9 @@ $ nbkp lock [OPTIONS]
 
 Execute all active syncs in dependency order.
 
+The drives and folders have to be those of nbkp.lock, beside the config. What is
+new is added to it. What conflicts with it stops the syncs that use it: see `lock`.
+
 Supports dry-run, progress display, snapshot creation, and automatic pruning.
 
 **Usage**:
@@ -153,6 +159,9 @@ Compile the config into a self-contained bash script.
 
 The generated script backs up as `run` does, without requiring Python or the
 config file at runtime.
+
+It only uses the drives and folders that nbkp.lock, beside the config, has now.
+Generate it again when they change.
 
 Only rsync syncs are supported yet, with all their snapshots: a config with an
 enabled sync of another type is refused.
@@ -907,8 +916,9 @@ $ nbkp preflight [OPTIONS] COMMAND [ARGS]...
 
 Verify that volumes are reachable and ready for a run.
 
-Checks that sentinel files exist, SSH connectivity works, and required tools
-are available. Use this before `run` to confirm everything is ready.
+Checks that the drives and folders are those of nbkp.lock, SSH connectivity
+works, and required tools are available. Use this before `run` to confirm
+everything is ready.
 
 **Usage**:
 

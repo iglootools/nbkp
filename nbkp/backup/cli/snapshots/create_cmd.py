@@ -7,11 +7,12 @@ from rich.console import Console
 
 from nbkp.backup.cli.execution import RunCommandOptions, run_and_print
 from nbkp.cliwiring.config import (
-    load_config_or_exit,
+    load_config_files_or_exit,
     require_known,
     resolve_endpoints,
 )
 from nbkp.cliwiring.errors import NoInPlaceSnapshotsError, exit_on_error
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.options import (
     CONFIG_OPTION,
     DRY_RUN_OPTION,
@@ -25,6 +26,7 @@ from nbkp.cliwiring.options import (
 )
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import runtime_of
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.sync import SyncOutcome
 
@@ -62,7 +64,8 @@ def create_cmd(
     no backup, and pruning removes them like any other.
     """
     runtime = runtime_of(ctx)
-    cfg = load_config_or_exit(runtime, config, output)
+    loaded = load_config_files_or_exit(runtime, config, output)
+    cfg, lock_file = loaded.config, loaded.directory / LOCK_FILE
     known = [snapshots.slug for snapshots in cfg.snapshotted_endpoints()]
     if not known:
         exit_on_error(NoInPlaceSnapshotsError(), output)
@@ -72,6 +75,7 @@ def create_cmd(
         known,
         output,
     )
+    exit_on_leftovers(lock_file, cfg, output, only_warn=dry_run)
     resolved = resolve_endpoints(
         cfg,
         location,
@@ -88,6 +92,7 @@ def create_cmd(
         resolved,
         RunCommandOptions(
             config=config,
+            lock_file=lock_file,
             output=output,
             dry_run=dry_run,
             only_syncs=None,

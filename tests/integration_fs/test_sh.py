@@ -6,9 +6,11 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from textwrap import dedent
+from uuid import uuid4
 
 import pytest
 
@@ -26,16 +28,24 @@ from nbkp.config import (
     SyncSlug,
     VolumeSlug,
 )
-from nbkp.fsprotocol import LATEST_LINK, SNAPSHOTS_DIR, VOLUME_SENTINEL
+from nbkp.fsprotocol import (
+    DESTINATION_SENTINEL,
+    LATEST_LINK,
+    SNAPSHOTS_DIR,
+    VOLUME_SENTINEL,
+)
+from nbkp.lockfile import LOCK_FILE
 from nbkp.policy import Strictness
 from nbkp.runlock import hold_run_lock, resolve_run_lock_path
-from nbkp.sh import ScriptOptions, generate_script
+from nbkp.sentinel import Sentinel, render_sentinel
+from nbkp.sh import ScriptOptions
 from nbkp.sync import RunOptions, SyncFailureKind
 from nbkp.sync.testkit.seed import (
     SEED_EXCLUDE_FILTERS,
     create_seed_sentinels,
     seed_volume,
 )
+from tests._scripts import script_of
 
 _NOW = datetime(2026, 2, 21, 12, 0, 0, tzinfo=UTC)
 
@@ -131,7 +141,7 @@ def _run_script(
     *args: str,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    script = generate_script(
+    script = script_of(
         config,
         ScriptOptions(platform=sys.platform, config_path="test.yaml"),
         now=_NOW,
@@ -263,7 +273,7 @@ class TestGeneratedScriptSyntax:
     def test_chain_config_valid_bash_no_portable(self, tmp_path: Path) -> None:
         """--no-portable script passes bash -n (bash 4+)."""
         config = _seeded_chain(tmp_path)
-        script = generate_script(
+        script = script_of(
             config,
             ScriptOptions(platform=sys.platform, config_path="t.yaml", portable=False),
             now=_NOW,
@@ -286,7 +296,7 @@ class TestGeneratedScriptSyntax:
         the generated script avoids bash 4+ features.
         """
         config = _seeded_chain(tmp_path)
-        script = generate_script(
+        script = script_of(
             config,
             ScriptOptions(platform=sys.platform, config_path="test.yaml"),
             now=_NOW,
@@ -504,6 +514,43 @@ class TestGeneratedScriptExecution:
         assert "Completed sync: step-1" in result.stderr
         assert not (tmp_path / _DST_DIR / "sample.txt").exists()
 
+    def test_another_drive_blocks_its_sync_alone(self, tmp_path: Path) -> None:
+        """Like `nbkp run`: a wrong id is a failure, and a warning of a dry run."""
+        config = _seeded_chain(tmp_path)
+        assert _run_script(config, tmp_path).returncode == 0
+        # The script names snapshots by the second, and refuses to take one twice.
+        time.sleep(1)
+        (tmp_path / _DST_DIR / "sample.txt").unlink()
+        marker = tmp_path / _DST_DIR / VOLUME_SENTINEL
+        marker.write_text(render_sentinel(Sentinel(id=uuid4())))
+
+        preview = _run_script(config, tmp_path, "--dry-run")
+        result = _run_script(config, tmp_path)
+
+        said = f"{marker} does not have the id that nbkp.lock had"
+        assert preview.returncode == 0, preview.stderr
+        assert said in preview.stderr
+        assert "Starting sync: step-2" in preview.stderr
+        assert result.returncode == 1
+        assert said in result.stderr
+        assert "Completed sync: step-1" in result.stderr
+        assert "SKIPPED step-2: it cannot run" in result.stderr
+        assert not (tmp_path / _DST_DIR / "sample.txt").exists()
+
+    def test_a_folder_without_its_sentinel_blocks_its_sync(
+        self,
+        tmp_path: Path,
+    ) -> None:
+        """Like `nbkp run`: its drive is there, so it is not away."""
+        config = _seeded_chain(tmp_path)
+        (tmp_path / _DST_DIR / DESTINATION_SENTINEL).unlink()
+
+        result = _run_script(config, tmp_path)
+
+        assert result.returncode == 1
+        assert "Completed sync: step-1" in result.stderr
+        assert "SKIPPED step-2: it cannot run" in result.stderr
+
     @pytest.mark.skipif(os.geteuid() == 0, reason="root searches every directory")
     def test_unsearchable_destination_breaks_sync(self, tmp_path: Path) -> None:
         """Like `nbkp run`: a sentinel nobody can tell about is not inactive."""
@@ -572,6 +619,7 @@ class TestGeneratedScriptExecution:
                 resolved_endpoints={},
             ),
             Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+            lock_file=tmp_path / LOCK_FILE,
         ).pipeline
 
         assert "SKIPPED step-1: disabled" in result.stderr
@@ -602,6 +650,7 @@ class TestGeneratedScriptExecution:
                 strictness=Strictness.IGNORE_NONE,
             ),
             Runtime(environ={"XDG_STATE_HOME": str(tmp_path / "state")}),
+            lock_file=tmp_path / LOCK_FILE,
         ).pipeline
 
         assert result.returncode == 0, result.stderr
@@ -750,7 +799,7 @@ class TestGeneratedScriptExecution:
 
         assert result.returncode == 1
         assert "Aborting" not in result.stderr
-        assert "SKIPPED step-1: rsync missing or too old on a host" in result.stderr
+        assert "SKIPPED step-1: it cannot run" in result.stderr
         assert "Starting sync" not in result.stderr
 
         strict = _run_script(config, tmp_path, "--strictness", "ignore-none", env=env)

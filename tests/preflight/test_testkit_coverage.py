@@ -61,6 +61,7 @@ def _remediations() -> dict[enum.Enum, tuple[str, ...]]:
     )
     # Facts given up front: gathering them would probe hosts for a mapper name.
     ctx = TroubleshootContext(
+        identity=data.identity,
         invocation=Invocation(),
         config=config,
         resolved_endpoints=resolve_all_endpoints(config),

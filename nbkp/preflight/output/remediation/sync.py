@@ -26,6 +26,7 @@ from nbkp.config import (
 )
 from nbkp.config.output import endpoint_path
 from nbkp.fsprotocol import DESTINATION_SENTINEL, LATEST_LINK
+from nbkp.lockfile import LOCK_FILE
 from nbkp.preflight.output.remediation.common import (
     FIX,
     STEP,
@@ -151,6 +152,16 @@ def format_sync_error_fix(
                     FIX,
                     "Until then, `nbkp run` skips this sync and fails once the others"
                     " have run.",
+                ),
+            ]
+        case SyncErrorKind.LOCK_NOT_WRITTEN:
+            return [
+                format_line(
+                    FIX,
+                    "The sync uses a drive or a folder for the first time, and its id"
+                    f" could not be written to {LOCK_FILE}, beside the config. Make the"
+                    " file and its directory writable. Until then, `nbkp run` skips"
+                    " this sync and fails once the others have run.",
                 ),
             ]
         case SyncErrorKind.SERVICE_LOCAL_FOLDER:

@@ -20,6 +20,11 @@ class UnknownSentinelError(ValueError):
     """Somebody changed a sentinel, or another version of nbkp wrote it."""
 
 
+def id_line(place_id: UUID) -> str:
+    """Return the line that says *place_id*, which a generated script looks for."""
+    return f'id: "{place_id}"'
+
+
 def render_sentinel(content: Sentinel) -> str:
     """Return the text of the file for *content*, in ASCII."""
     return "\n".join(
@@ -27,7 +32,7 @@ def render_sentinel(content: Sentinel) -> str:
             "# Written by nbkp, which tells this place from any other by its id.",
             "# Without this file, or with another id, the backups that use it stop.",
             f"version: {content.version}",
-            f'id: "{content.id}"',
+            id_line(content.id),
         ),
     )
 

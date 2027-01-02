@@ -17,16 +17,18 @@ from rich.console import Console
 from nbkp.backup.snapshots_disposition import failed_in_preflight, has_errors
 from nbkp.backup.snapshots_models import PruneResult, ShowResult
 from nbkp.cliwiring.config import (
-    load_config_or_exit,
+    load_config_files_or_exit,
     require_known_syncs,
     resolve_endpoints,
 )
+from nbkp.cliwiring.identity import exit_on_leftovers
 from nbkp.cliwiring.invocation import Invocation, format_troubleshoot_hint
 from nbkp.cliwiring.mount import managed_mount_or_exit
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.preflight import check_all_with_progress
 from nbkp.cliwiring.runtime import runtime_of
 from nbkp.config import Config, SyncSlug, UmountPolicy
+from nbkp.lockfile import LOCK_FILE, read_lock_file
 from nbkp.policy import Strictness
 from nbkp.preflight import SyncStatus
 from nbkp.remote.dispatch import VolumeCommandRunner
@@ -76,7 +78,10 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
     """
     runtime = runtime_of(ctx)
     output = options.output
-    cfg = load_config_or_exit(runtime, options.config, output)
+    loaded = load_config_files_or_exit(runtime, options.config, output)
+    cfg, lock_file = loaded.config, loaded.directory / LOCK_FILE
+    if writes:
+        exit_on_leftovers(lock_file, cfg, output, only_warn=True)
     only_syncs = require_known_syncs(cfg, options.sync, output)
     resolved = resolve_endpoints(
         cfg,
@@ -111,6 +116,8 @@ def run_snapshot_operation_or_exit[R: ShowResult | PruneResult](
             strictness=options.strictness,
             exclude_locations=options.exclude_location or [],
             with_services=False,
+            # To look at the snapshots of another drive does no harm.
+            lock=read_lock_file(lock_file) if writes else None,
             runtime=runtime,
         )
         results = operation_fn(

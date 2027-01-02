@@ -6,6 +6,7 @@ from nbkp.sh.mountpoints import (
     UnresolvedMountpoint,
     discover_mountpoints,
 )
+from nbkp.sh.places import syncs_left_out
 from nbkp.sh.script import (
     ScriptOptions,
     UnsupportedEngineError,
@@ -22,4 +23,5 @@ __all__ = [
     "VolumeWithoutPathError",
     "discover_mountpoints",
     "generate_script",
+    "syncs_left_out",
 ]
