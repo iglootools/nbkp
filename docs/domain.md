@@ -175,7 +175,7 @@ Preflight asks the service whether the sync can use it: one that does not answer
 makes its syncs inactive, and one that refuses access is broken (see
 [Inactive vs Broken](#inactive-vs-broken)). The service itself has no sentinel,
 but [the folders that rclone syncs use](#the-folder-of-a-sync-on-a-service) have
-one.
+one, and [the lock](#what-nbkp-has-seen-nbkplock) has an id for the others.
 
 A service may be reached through a **gateway**, a program that stands between
 the sync's tool and the storage, such as MEGAcmd. It can run on the host of the
@@ -444,6 +444,34 @@ backup only adds snapshots to it, and it did open with the password.
 
 A repository on a volume is in the folder of a sync endpoint, which has a
 sentinel and the sources as any destination does. The lock has both ids.
+
+**A source that only has an address** cannot hold a sentinel: a database server,
+a forge, a git server, or a folder on a service that is `read-only`. nbkp makes
+up an id for it, and the lock has it next to the address:
+
+```yaml
+services:
+  shop-db:
+    id: 4b6d8f02-3c5e-4a7b-8d9f-0e1a2b3c4d5f
+    address: db.example.com:5432
+git-servers:
+  git.example.com:
+    id: 6e8fa0b2-5d7c-4b9e-a1f3-2c4d6e8fa0b2
+```
+
+With another address in the config, the syncs of the service are **broken**. The
+source may have moved, or the address may be a mistake, and only you can tell.
+`nbkp lock --service shop-db` says that it moved: it keeps its id, and the
+backups are still of it. A git server has no name in the config, so another one
+is another source.
+
+Such an id names an address, and does not prove what answers there. Another
+database behind the same address goes unnoticed.
+
+**What a command fetches** is unknown to nbkp. All commands without a source
+share one id, `commands` in the lock. So a destination that a command filled is
+not taken over by a sync of another kind, or the other way round. Two commands
+that swap their destinations go unnoticed.
 
 A command sync may also depend on something no sentinel can mark, such as a
 server it downloads from. Its `available-when` command answers for that: when it

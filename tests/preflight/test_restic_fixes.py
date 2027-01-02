@@ -171,7 +171,7 @@ def test_an_absence_can_be_tried_by_hand() -> None:
 def test_another_repository_is_looked_at_before_it_is_accepted() -> None:
     fix = _fix(SyncErrorKind.SERVICE_ID_CONFLICT)
     assert f"its id is {_FOUND_ID}" in fix
-    assert "nbkp lock --sync s" in fix
+    assert "nbkp lock --service r." in fix
     assert "-- restic snapshots" in fix
 
 

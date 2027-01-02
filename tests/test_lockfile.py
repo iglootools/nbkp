@@ -8,11 +8,11 @@ import pytest
 from nbkp.config import ServiceSlug, SyncEndpointSlug, VolumeSlug
 from nbkp.lockfile import (
     CloudFolder,
-    FolderSlug,
     Lock,
     LockedPlace,
     LockFileError,
     LockFileErrorKind,
+    PlaceSlug,
     Repository,
     read_lock_file,
     write_lock_file,
@@ -90,7 +90,7 @@ def test_a_file_that_cannot_be_read_or_written_says_so(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("end", [SyncEndpointSlug("photos"), _FOLDER])
-def test_sources_are_kept_in_order_and_outlive_another_id(end: FolderSlug) -> None:
+def test_sources_are_kept_in_order_and_outlive_another_id(end: PlaceSlug) -> None:
     lock = _LOCK.with_sources(end, [_B, _A]).with_end(end, _A)
 
     assert lock.end(end) == LockedPlace(id=_A, sources=(_A, _B))

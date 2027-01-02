@@ -5,23 +5,32 @@ from dataclasses import dataclass
 
 from nbkp.config import (
     BaseSyncConfig,
+    CommandSyncConfig,
     Config,
+    GitSyncConfig,
+    RcloneService,
     RcloneSyncConfig,
     RepositoryService,
     RepositorySyncConfig,
+    ServiceSlug,
     SyncSlug,
 )
 from nbkp.identity.cloud import FolderLook, folder_of, tell_folder, tell_together
-from nbkp.identity.places import FoundPlace, compare_id
+from nbkp.identity.places import FoundPlace, PlaceStatus, compare_id
 from nbkp.lockfile import (
     CloudFolder,
+    Commands,
     EndSlug,
-    FolderSlug,
+    GitServer,
     Lock,
+    OnService,
+    PlaceSlug,
     Repository,
     RepositoryId,
+    ServiceSource,
 )
-from nbkp.syncengine.service import ServiceAnswer
+from nbkp.syncengine.rclone.engine import remote_path
+from nbkp.syncengine.service import ServiceAnswer, ServiceState
 
 
 @dataclass(frozen=True)
@@ -39,7 +48,29 @@ class RepositoryLook:
         return False
 
 
-type ServiceLook = FolderLook | RepositoryLook
+@dataclass(frozen=True)
+class AddressLook:
+    """Where a source is that only its address tells from another."""
+
+    sync_slug: SyncSlug
+    end: ServiceSource | CloudFolder
+    address: str
+    locked_address: str | None
+    """The one that the lock has, if it has one."""
+    found: FoundPlace
+
+    @property
+    def service(self) -> ServiceSlug:
+        """Return the service that it is on."""
+        return self.end.service
+
+    @property
+    def is_mistake(self) -> bool:
+        """Return ``False``: a source can always have moved."""
+        return False
+
+
+type ServiceLook = FolderLook | RepositoryLook | AddressLook
 
 
 def repository_of(sync: RepositorySyncConfig, config: Config) -> Repository:
@@ -47,12 +78,21 @@ def repository_of(sync: RepositorySyncConfig, config: Config) -> Repository:
     return Repository(config.service_of(sync, RepositoryService).slug)
 
 
-def source_end(sync: BaseSyncConfig, config: Config) -> FolderSlug | None:
-    """Return what *sync* copies from, if it is something that can have an id."""
-    slug = config.source_slug(sync)
-    if slug is None and isinstance(sync, RcloneSyncConfig):
-        return folder_of(sync, config)
-    return slug
+def source_ends(sync: BaseSyncConfig, config: Config) -> tuple[PlaceSlug, ...]:
+    """Return what *sync* copies from: most often one thing."""
+    slug, on_service = config.source_slug(sync), service_end(sync, config)
+    match sync:
+        case _ if slug is not None:
+            return (slug,)
+        case GitSyncConfig():
+            # The same server over https and ssh.
+            return tuple(GitServer(h) for h in dict.fromkeys(u.host for u in sync.urls))
+        case CommandSyncConfig():
+            return (Commands(),)
+        case _ if on_service is not None and not isinstance(on_service, Repository):
+            return (on_service,)
+        case _:
+            return ()
 
 
 def destination_end(sync: BaseSyncConfig, config: Config) -> EndSlug | None:
@@ -65,18 +105,56 @@ def destination_end(sync: BaseSyncConfig, config: Config) -> EndSlug | None:
     return slug if slug is not None else service_end(sync, config)
 
 
-def service_end(
-    sync: BaseSyncConfig,
-    config: Config,
-) -> CloudFolder | Repository | None:
-    """Return what *sync* uses on a service, if it is something that can have an id."""
+def service_end(sync: BaseSyncConfig, config: Config) -> OnService | None:
+    """Return what *sync* uses on a service, if it uses one."""
+    service = config.service_slug(sync)
     match sync:
         case RcloneSyncConfig():
             return folder_of(sync, config)
         case RepositorySyncConfig():
             return repository_of(sync, config)
+        case _ if service is not None:
+            return ServiceSource(service)
         case _:
             return None
+
+
+def address_of(sync: BaseSyncConfig, config: Config) -> str | None:
+    """Return the address of what *sync* copies from, if nothing else tells it."""
+    slug = config.service_slug(sync)
+    if slug is None:
+        return None
+    match sync, config.services[slug]:
+        case RcloneSyncConfig(), RcloneService(read_only=True):
+            return remote_path(sync, config)
+        case _, service:
+            return service.server
+
+
+def _tell_address(
+    sync: BaseSyncConfig,
+    address: str,
+    config: Config,
+    lock: Lock,
+) -> AddressLook | None:
+    end = service_end(sync, config)
+    if end is None or isinstance(end, Repository):
+        return None
+    locked = lock.end(end)
+    status = (
+        PlaceStatus.NOT_LOCKED
+        if locked is None
+        else PlaceStatus.LOCKED
+        if locked.address == address
+        else PlaceStatus.ANOTHER
+    )
+    return AddressLook(
+        sync.slug,
+        end,
+        address,
+        locked.address if locked is not None else None,
+        FoundPlace(status, locked.id if locked is not None else None),
+    )
 
 
 def tell_service(
@@ -91,7 +169,10 @@ def tell_service(
 
     *before* has what other syncs found, as two remotes can lead to one folder.
     """
+    address = address_of(sync, config)
     match sync:
+        case _ if address is not None and answer.state is ServiceState.READY:
+            return _tell_address(sync, address, config, lock)
         case RcloneSyncConfig() if answer.sentinel is not None:
             folders = [look for look in before if isinstance(look, FolderLook)]
             return tell_folder(sync, [answer.sentinel], folders, config, lock)
@@ -120,5 +201,5 @@ def tell_all(
     folders = [look for look in looks if isinstance(look, FolderLook)]
     return [
         *tell_together(folders, config, lock),
-        *(look for look in looks if isinstance(look, RepositoryLook)),
+        *(look for look in looks if not isinstance(look, FolderLook)),
     ]

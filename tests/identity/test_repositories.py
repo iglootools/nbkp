@@ -121,9 +121,11 @@ def test_the_lock_has_an_id_next_to_the_one_that_restic_gave(
     assert setup.lock.repositories[_REPOSITORY] == locked
 
 
+@pytest.mark.parametrize("accepted", [("--service", "vault"), ("--sync", "docs")])
 def test_another_repository_stops_its_sync_until_it_is_accepted(
     setup: PlacesSetup,
     restic: FakeRestic,
+    accepted: tuple[str, str],
 ) -> None:
     _locked(setup)
     before = setup.lock
@@ -135,7 +137,7 @@ def test_another_repository_stops_its_sync_until_it_is_accepted(
     assert f"its id is {_OTHER_ID}" in refused.output
     assert setup.lock == before
 
-    assert setup.record("--sync", "docs").exit_code == 0
+    assert setup.record(*accepted).exit_code == 0
     locked = setup.lock.repositories[_REPOSITORY]
     assert locked.repository_id == _OTHER_ID
     assert locked.id == before.repositories[_REPOSITORY].id
@@ -227,7 +229,7 @@ def test_a_service_that_left_the_config_is_left_over(
     stopped = setup.record()
 
     assert stopped.exit_code == 1
-    assert "repositories vault" in stopped.output
+    assert "services vault" in stopped.output
     assert setup.record("--prune").exit_code == 0
     assert not setup.lock.repositories
 

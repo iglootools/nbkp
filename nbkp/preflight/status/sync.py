@@ -69,7 +69,7 @@ class SyncErrorKind(enum.StrEnum):
     """The service answered, and refused, such as a token that expired. The other syncs
     can still run."""
     SERVICE_ID_CONFLICT = enum.auto()
-    """Its cloud folder or repository has not the id of the lock, or a folder has none.
+    """What it has on its service is not what the lock has, or a folder has no id.
     The other syncs can still run, and a dry run of this one, which writes nothing."""
     SERVICE_SOURCE_CONFLICT = enum.auto()
     """It would make its destination the copy of something else. As above."""

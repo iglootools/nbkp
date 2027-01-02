@@ -52,10 +52,48 @@ class Repository:
         return self.service
 
 
-type FolderSlug = SyncEndpointSlug | CloudFolder
-"""What has an id of nbkp, and a sync can copy from or to."""
+@dataclass(frozen=True, order=True)
+class ServiceSource:
+    """All that a service has, known by its address, such as a database server."""
 
-type EndSlug = FolderSlug | Repository
+    service: ServiceSlug
+
+    @override
+    def __str__(self) -> str:
+        """Return how messages call it."""
+        return self.service
+
+
+@dataclass(frozen=True, order=True)
+class GitServer:
+    """A git server that a sync has the URLs of, and that has no name in the config."""
+
+    host: str
+
+    @override
+    def __str__(self) -> str:
+        """Return how messages call it."""
+        return f"the git server {self.host}"
+
+
+@dataclass(frozen=True)
+class Commands:
+    """
+    Whatever the commands of the user fetch, as one source.
+
+    nbkp cannot tell what that is. It can tell that it is none of the others.
+    """
+
+    @override
+    def __str__(self) -> str:
+        """Return how messages call it."""
+        return "what a command fetches"
+
+
+type PlaceSlug = SyncEndpointSlug | CloudFolder | ServiceSource | GitServer | Commands
+"""What has an id that nbkp made, and a sync can copy from or to."""
+
+type EndSlug = PlaceSlug | Repository
 """What a sync can copy from, or to."""
 
 type RepositoryId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
@@ -63,13 +101,15 @@ type RepositoryId = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 
 
 class LockedPlace(BaseModel):
-    """What is known of a volume, a sync endpoint or a cloud folder."""
+    """What is known of a volume, a sync endpoint, or a source on a service."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     id: UUID
     sources: tuple[UUID, ...] = ()
     """The places that it is a copy of, for a destination."""
+    address: str | None = None
+    """Where it is, when nbkp cannot write the id there, and so made it up."""
 
 
 class LockedRepository(LockedPlace):
@@ -86,6 +126,9 @@ class LockedRepository(LockedPlace):
     """What tells it from another one: nbkp can write nothing of its own there."""
 
 
+type OnService = CloudFolder | Repository | ServiceSource
+
+
 class Lock(BaseModel):
     """All that nbkp has seen, by the name it has in the config."""
 
@@ -100,8 +143,14 @@ class Lock(BaseModel):
     version: Literal[1] = 1
     volumes: Mapping[VolumeSlug, LockedPlace] = {}
     sync_endpoints: Mapping[SyncEndpointSlug, LockedPlace] = {}
-    services: Mapping[ServiceSlug, LockedRepository | Mapping[str, LockedPlace]] = {}
-    """Each repository, and the cloud folders of the others by their path there."""
+    services: Mapping[
+        ServiceSlug,
+        LockedRepository | LockedPlace | Mapping[str, LockedPlace],
+    ] = {}
+    """Each repository and server, and the cloud folders of the others, by path."""
+    git_servers: Mapping[str, LockedPlace] = {}
+    """By host."""
+    commands: LockedPlace | None = None
 
     @property
     def cloud_folders(self) -> dict[CloudFolder, LockedPlace]:
@@ -109,7 +158,7 @@ class Lock(BaseModel):
         return {
             CloudFolder(service, path): place
             for service, folders in self.services.items()
-            if not isinstance(folders, LockedRepository)
+            if not isinstance(folders, LockedPlace)
             for path, place in folders.items()
         }
 
@@ -122,6 +171,16 @@ class Lock(BaseModel):
             if isinstance(entry, LockedRepository)
         }
 
+    @property
+    def service_sources(self) -> dict[ServiceSource, LockedPlace]:
+        """Return every service that is a source as a whole, and has an entry."""
+        return {
+            ServiceSource(service): entry
+            for service, entry in self.services.items()
+            if isinstance(entry, LockedPlace)
+            and not isinstance(entry, LockedRepository)
+        }
+
     def end(self, slug: EndSlug) -> LockedPlace | None:
         """Return the entry of what a sync copies from or to, if it has one."""
         match slug:
@@ -129,6 +188,12 @@ class Lock(BaseModel):
                 return self.cloud_folders.get(slug)
             case Repository():
                 return self.repositories.get(slug)
+            case ServiceSource():
+                return self.service_sources.get(slug)
+            case GitServer(host):
+                return self.git_servers.get(host)
+            case Commands():
+                return self.commands
             case _:
                 return self.sync_endpoints.get(slug)
 
@@ -151,12 +216,20 @@ class Lock(BaseModel):
             LockedRepository(id=end_id, repository_id=repository_id, sources=sources),
         )
 
-    def with_end(self, slug: FolderSlug, end_id: UUID) -> Self:
-        """Return this with *end_id* for what a sync copies from or to."""
+    def with_end(
+        self,
+        slug: PlaceSlug,
+        end_id: UUID,
+        address: str | None = None,
+    ) -> Self:
+        """Return this with *end_id*, and its *address*, for what a sync uses."""
         before = self.end(slug)
         # Another folder under the same name is still meant to be the same copy.
         sources = before.sources if before is not None else ()
-        return self._with_place(slug, LockedPlace(id=end_id, sources=sources))
+        return self._with_place(
+            slug,
+            LockedPlace(id=end_id, sources=sources, address=address),
+        )
 
     def with_sources(self, slug: EndSlug, sources: Collection[UUID]) -> Self:
         """Return this with *sources* for the destination *slug*, if it has an id."""
@@ -181,35 +254,47 @@ class Lock(BaseModel):
                 "services": _by_service(
                     {s: p for s, p in self._on_services.items() if s not in ends},
                 ),
+                "git_servers": {
+                    host: place
+                    for host, place in self.git_servers.items()
+                    if GitServer(host) not in ends
+                },
             },
         )
 
     @property
-    def _on_services(self) -> dict[CloudFolder | Repository, LockedPlace]:
-        return {**self.cloud_folders, **self.repositories}
+    def _on_services(self) -> dict[OnService, LockedPlace]:
+        return {**self.cloud_folders, **self.repositories, **self.service_sources}
 
     def _with_place(self, slug: EndSlug, place: LockedPlace) -> Self:
         match slug:
-            case CloudFolder() | Repository():
+            case CloudFolder() | Repository() | ServiceSource():
                 ends = {**self._on_services, slug: place}
                 return self.model_copy(update={"services": _by_service(ends)})
+            case GitServer(host):
+                servers = {**self.git_servers, host: place}
+                return self.model_copy(update={"git_servers": servers})
+            case Commands():
+                return self.model_copy(update={"commands": place})
             case _:
                 endpoints = {**self.sync_endpoints, slug: place}
                 return self.model_copy(update={"sync_endpoints": endpoints})
 
 
 def _by_service(
-    ends: Mapping[CloudFolder | Repository, LockedPlace],
+    ends: Mapping[OnService, LockedPlace],
 ) -> dict[ServiceSlug, LockedPlace | dict[str, LockedPlace]]:
     """Return *ends* as the file has them, sorted, without an empty service."""
+    folders = sorted(end for end in ends if isinstance(end, CloudFolder))
+    whole = {
+        end.service: entry
+        for end, entry in ends.items()
+        if not isinstance(end, CloudFolder)
+    }
     return {
-        service: ends[Repository(service)]
-        if Repository(service) in ends
-        else {
-            end.path: ends[end]
-            for end in sorted(e for e in ends if isinstance(e, CloudFolder))
-            if end.service == service
-        }
+        service: whole[service]
+        if service in whole
+        else {f.path: ends[f] for f in folders if f.service == service}
         for service in sorted({end.service for end in ends})
     }
 

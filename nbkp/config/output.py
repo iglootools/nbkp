@@ -670,6 +670,7 @@ type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE,
     ConfigValidationErrorKind.RCLONE_SHARED_PATH,
     ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
+    ConfigValidationErrorKind.RCLONE_READ_ONLY,
     ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE,
     ConfigValidationErrorKind.INVALID_RCLONE_PATH,
     ConfigValidationErrorKind.INVALID_RCLONE_OPTION,
@@ -730,6 +731,11 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"'unsafe-share-folder-with' of sync '{ctx['sync']}' has to name other"
                 " rclone syncs of this config that write to a service, and is only for"
                 " such a sync"
+            )
+        case ConfigValidationErrorKind.RCLONE_READ_ONLY:
+            return (
+                f"Sync '{ctx['sync']}' writes to service '{ctx['service']}', which is"
+                " 'read-only'"
             )
         case ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE:
             return (
@@ -1187,6 +1193,7 @@ def format_validation_problem(
             | ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE
             | ConfigValidationErrorKind.RCLONE_SHARED_PATH
             | ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER
+            | ConfigValidationErrorKind.RCLONE_READ_ONLY
             | ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE
             | ConfigValidationErrorKind.INVALID_RCLONE_PATH
             | ConfigValidationErrorKind.INVALID_RCLONE_OPTION

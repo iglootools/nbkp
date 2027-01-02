@@ -90,10 +90,10 @@ Each run adds what is new for its syncs. This command does it without a backup, 
 the whole config, and is what accepts a change.
 
 It mounts the drives, and adds what is new. What conflicts with the lock is left as
-it is, and shown: another drive or folder than before, or a destination that gets
-another source. Correct the config or the drive. If it is meant, accept it by its
-name, with --volume or --sync. A drive that is not there keeps what the lock has of
-it, until the next time.
+it is, and shown: another drive or folder than before, a service at another address,
+or a destination that gets another source. Correct the config or the drive. If it is
+meant, accept it by its name, with --volume, --sync or --service. A drive that is
+not there keeps what the lock has of it, until the next time.
 
 When something was renamed in the config, or removed from it, run it with --prune
 first.
@@ -113,6 +113,7 @@ $ nbkp lock [OPTIONS]
 * `-o, --output <human|json>`: Output format  [default: human]
 * `-v, --volume <list[str]>`: Volume name(s) to include
 * `-s, --sync <list[str]>`: Sync name(s) to include
+* `--service <list[str]>`: Service(s) to accept the new address of, such as a database that moved, or the new repository of
 * `--prune`: Remove what the config no longer has, and do nothing else. It needs no drive
 * `--reset`: Start from an empty lock. It also forgets the drives that are away, so keep it for exceptional cases
 * `-n, --dry-run`: Perform a dry run

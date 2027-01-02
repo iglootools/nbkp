@@ -58,6 +58,7 @@ class ConfigValidationErrorKind(StrEnum):
     RCLONE_SUBDIR_OF_SERVICE = auto()
     RCLONE_SHARED_PATH = auto()
     RCLONE_SHARES_NO_FOLDER = auto()
+    RCLONE_READ_ONLY = auto()
     RCLONE_SEND_INCOMPLETE = auto()
     INVALID_RCLONE_PATH = auto()
     INVALID_RCLONE_OPTION = auto()

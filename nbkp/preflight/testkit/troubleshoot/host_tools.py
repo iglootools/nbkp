@@ -3,6 +3,8 @@
 from nbkp.config import (
     CommandSyncConfig,
     Config,
+    DatabaseService,
+    DatabaseSyncConfig,
     ForgeSyncConfig,
     GithubService,
     GitSyncConfig,
@@ -19,8 +21,8 @@ from nbkp.config import (
     VolumeSlug,
 )
 from nbkp.identity.places import FoundPlace, PlaceStatus
-from nbkp.identity.services import RepositoryLook
-from nbkp.lockfile import Repository
+from nbkp.identity.services import AddressLook, RepositoryLook
+from nbkp.lockfile import Repository, ServiceSource
 from nbkp.preflight import (
     DestinationEndpointDiagnostics,
     DestinationEndpointErrorKind,
@@ -668,6 +670,67 @@ ANOTHER_REPOSITORY = Scenario(
             slug="another-repository",
             destination="my-bucket",
             source="src-another-repository",
+        ),
+    ),
+)
+
+
+def _moved_database_statuses(
+    config: Config,
+    shared: SharedStatuses,  # noqa: ARG001 -- a scenario's signature
+) -> ScenarioStatuses:
+    # SyncErrorKind.SERVICE_ID_CONFLICT (Layer 4): the other syncs still run.
+    usb27 = volume_status(
+        config,
+        VolumeSlug("usb-27"),
+        localhost_status(),
+        healthy_caps(),
+    )
+    slug = SyncSlug("moved-database")
+    return ScenarioStatuses(
+        volumes=(usb27,),
+        syncs=(
+            SyncStatus(
+                slug=slug,
+                config=config.syncs[slug],
+                source_endpoint_status=None,
+                destination_endpoint_status=active_dst_ep_status(
+                    SyncEndpointSlug("dst-moved-database"),
+                    usb27,
+                ),
+                errors=[SyncErrorKind.SERVICE_ID_CONFLICT],
+            ),
+        ),
+        service_conflicts=(
+            AddressLook(
+                slug,
+                ServiceSource(ServiceSlug("shop-db")),
+                address="db2.example.com:5432",
+                locked_address="db.example.com:5432",
+                found=FoundPlace(PlaceStatus.ANOTHER),
+            ),
+        ),
+    )
+
+
+MOVED_DATABASE = Scenario(
+    statuses=_moved_database_statuses,
+    volumes=(LocalVolume(slug="usb-27", path="/mnt/usb-27"),),
+    services=(
+        DatabaseService(
+            slug="shop-db",
+            type="postgresql",
+            host="db2.example.com",
+            port=5432,
+            user="backup",
+        ),
+    ),
+    sync_endpoints=(SyncEndpoint(slug="dst-moved-database", volume="usb-27"),),
+    syncs=(
+        DatabaseSyncConfig(
+            slug="moved-database",
+            source="shop-db",
+            destination="dst-moved-database",
         ),
     ),
 )

@@ -570,6 +570,7 @@ sync fails before anything runs. Two exports can have the same folder when
 [no file passes the filters of both](domain.md#two-syncs-in-one-folder).
 `nbkp init` gives the id, and
 [asks first when an export would delete files](usage.md#the-folders-on-cloud-storage).
+A service that is `read-only` needs none: `nbkp.lock` has the address of its folders.
 
 **A remote may be on the WebDAV server of [MEGAcmd](https://github.com/meganz/MEGAcmd),**
 which reaches MEGA. nbkp recognizes it by its answers. When MEGAcmd does not answer, or

@@ -342,6 +342,8 @@ _CUT_OFF = ServiceAnswer(ServiceState.NO_ANSWER, refusal=RefusalKind.GATEWAY_CUT
 
 def _check(asker: _Asker) -> FolderCheck:
     sync = asker.sync
+    if service_of(sync, asker.config).read_only:
+        return FolderCheck(_listing_answer(asker, asker.list_folder(sync.path)))
     name = sentinel_name(sync, asker.config)
     read = asker.ask("read", _path_in_folder(sync, name), _SHOW_HEADERS)
     # Some services, such as S3, give nothing for a file that is missing, and no error.

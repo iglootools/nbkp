@@ -183,6 +183,18 @@ def test_exports_that_do_not_overlap_are_accepted(second: dict[str, Any]) -> Non
     assert Config.model_validate(_raw({"source": "in"}, second)).syncs
 
 
+def test_no_sync_writes_to_a_read_only_service() -> None:
+    raw = _raw({"source": "in"})
+    raw["services"]["b2"]["read-only"] = True
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.RCLONE_READ_ONLY
+    assert "'s0' writes to service" in message
+
+    raw = _raw({"destination": "out"})
+    raw["services"]["b2"]["read-only"] = True
+    assert Config.model_validate(raw).syncs
+
+
 @pytest.mark.parametrize(
     "sync",
     [

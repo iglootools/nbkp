@@ -11,6 +11,7 @@ from nbkp.identity.findings import (
     VolumeProblem,
     volume_problem,
 )
+from nbkp.identity.lock_update import LockChange
 from nbkp.identity.look import VolumeLook, VolumeLookKind
 from nbkp.identity.output.lock import place_conflict, source_conflict
 from nbkp.identity.output.places import line, look_refusal, titled
@@ -19,7 +20,7 @@ from nbkp.identity.output.services import (
     service_conflicts,
     unshareable_with,
 )
-from nbkp.lockfile import LOCK_FILE, Repository
+from nbkp.lockfile import LOCK_FILE, Repository, ServiceSource
 from nbkp.policy import Severity
 
 
@@ -139,11 +140,9 @@ def _new_places(findings: IdentityFindings) -> Text:
         "folders": [
             c.name
             for c in changes
-            if not (c.is_volume or c.sources or isinstance(c.name, Repository))
+            if not (c.is_volume or c.sources or _is_whole_service(c))
         ],
-        "repositories": [
-            c.name for c in changes if isinstance(c.name, Repository) and not c.sources
-        ],
+        "services": [c.name for c in changes if _is_whole_service(c) and not c.sources],
         "copies": [
             f"{c.name} (of {', '.join(c.sources)})" for c in changes if c.sources
         ],
@@ -156,6 +155,10 @@ def _new_places(findings: IdentityFindings) -> Text:
             if names
         ],
     )
+
+
+def _is_whole_service(change: LockChange) -> bool:
+    return isinstance(change.name, Repository | ServiceSource)
 
 
 def _conflicts(findings: IdentityFindings, severity: Severity) -> list[Text]:

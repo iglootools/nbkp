@@ -11,6 +11,7 @@ from nbkp.config import (
     ConfigError,
     ConfigErrorKind,
     LoadedConfig,
+    ServiceSlug,
     SshEndpoint,
     SshEndpointSlug,
     SyncsFile,
@@ -100,6 +101,15 @@ def require_known_volumes(
 ) -> list[VolumeSlug] | None:
     """Return the volumes ``--volume`` names, or exit 2 when one is unknown."""
     return _require_slugs("volume", names, cfg.volumes, output_format)
+
+
+def require_known_services(
+    cfg: Config,
+    names: list[str] | None,
+    output_format: OutputFormat,
+) -> list[ServiceSlug] | None:
+    """Return the services ``--service`` names, or exit 2 when one is unknown."""
+    return _require_slugs("service", names, cfg.services, output_format)
 
 
 def _require_slugs[S: str](
