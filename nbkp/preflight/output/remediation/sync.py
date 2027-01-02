@@ -333,8 +333,9 @@ def _local_folder_fix(sync: BaseSyncConfig, folder: str) -> Lines:
             FIX,
             "The remote of rclone leads to a folder of the host that runs the sync: ",
             folder,
-            ". nbkp does not know the volume it is on: it cannot mount it, nor skip the"
-            " sync while it is absent, nor have other syncs wait for this one.",
+            ". This hides from the config that the sync depends on the volume of that"
+            " folder. A sync endpoint shows it: nbkp then mounts the volume, skips the"
+            " sync while it is absent, and runs the syncs there in order.",
         ),
         *(
             [

@@ -847,8 +847,8 @@ the host.
 ##### What an rclone remote needs
 
 **It must not lead to a folder of the host that runs the sync**, be it a remote of type
-`local`, or an alias, `crypt` or `union` of a path. nbkp would not know the volume the
-folder is on, so it could not mount it, or skip the sync while it is absent.
+`local`, or an alias, `crypt` or `union` of a path. That would hide
+from the config which volume the sync depends on.
 `nbkp preflight check` and each run read rclone's configuration, and refuse such a
 remote. Make the folder a sync endpoint instead, and the sync an rsync one.
 
@@ -914,8 +914,8 @@ id. For one that exists, `nbkp preflight troubleshoot` prints the line to add.
   `rclone:<remote>:<path>` reaches any other storage, with the rclone and the
   configuration of the host that runs the sync.
 - **For a repository on a volume, give `sync-endpoint`** and no `repository`
-  ([example](#a-repository-on-a-volume)). A path in `repository` is refused, as nbkp
-  would not know that the backup needs the volume.
+  ([example](#a-repository-on-a-volume)). A path in `repository` is refused, so
+  that the config shows which volume the backup depends on.
 - **A password in the address is refused.** For a REST server, use
   `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`.
 - **Several syncs can share a repository**, also of several machines. Data they have in
@@ -1195,8 +1195,9 @@ syncs:
   `git.example.com/me/notes.git`. Those of a `source` keep their place below it:
   `work/app` becomes `work/app.git`. To restore one, `git clone` it.
 - **Repositories on a volume are given as a `source`.** A path or a `file://` address in
-  `repositories` is refused: nbkp would not know the volume it is on, so it could not
-  mount it, skip the sync while it is absent, or wait for the syncs that write there.
+  `repositories` is refused, so that the config shows which volume the sync depends
+  on. nbkp then mounts it, skips the sync while it is absent, and runs the syncs that
+  write there first.
 - **A `source` gives what is committed.** Changes that are not, and all stashes but the
   last, are left out: use an rsync sync if they matter. It finds the working copies, and
   the bare repositories whose name ends in `.git`. Linked worktrees and submodules are

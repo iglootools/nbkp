@@ -615,8 +615,9 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"{ctx['url']!r} is a directory of the host that runs the sync, and"
                 " 'repositories' is for those on a server. Replace 'repositories' with"
                 " 'source', the name of a sync endpoint that has the repository in it."
-                " nbkp then mounts the volume, skips the sync while it is absent, and"
-                " has it wait for the syncs that write there"
+                " The config then shows which volume the sync depends on: nbkp mounts"
+                " it, skips the sync while it is absent, and has it wait for the syncs"
+                " that write there"
             )
         case ConfigValidationErrorKind.GIT_URL_WITH_PASSWORD:
             return (
@@ -806,9 +807,10 @@ def _repository_problem(kind: _RepositoryErrorKind, ctx: Mapping[str, Any]) -> s
             return (
                 f"{ctx['repository']!r} is not the address of a remote repository. For"
                 " one on a volume of the host that runs the sync, replace 'repository'"
-                " with 'sync-endpoint', the name of a sync endpoint there. nbkp then"
-                " mounts the volume, skips the backup while it is absent, and has the"
-                " syncs that copy the repository wait for the backup. The repository"
+                " with 'sync-endpoint', the name of a sync endpoint there. The config"
+                " then shows which volume the backup depends on: nbkp mounts it, skips"
+                " the backup while it is absent, and has the syncs that copy the"
+                " repository wait for the backup. The repository"
                 f" is the directory '{REPOSITORY_DIR}' of that sync endpoint: move an"
                 " existing one there"
             )

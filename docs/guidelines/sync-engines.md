@@ -59,10 +59,16 @@ the tool takes: `/mnt/usb/docs`, `docs`, `local:/mnt/usb/docs`,
 error. `RepositoryService` in `nbkp/config/protocol/service.py` does this, and
 so does `parse_git_url` in `nbkp/config/protocol/git.py`.
 
-**Why:** nbkp knows nothing of the volume behind a path. It would not mount the
-drive, nor check its sentinels, nor skip the sync while the drive is absent, nor
-run what reads the folder after what writes it. The tool may even fill the empty
-directory where the drive goes, on the disk of the system.
+**Why:** the config describes the whole backup graph, and a path hides a part of
+it. A sync endpoint says which volume a sync depends on, so a reader sees it,
+and nbkp mounts the volume, checks its sentinels, skips the sync while it is
+absent, and runs what reads the folder after what writes it.
+
+nbkp could compare each path with those of the volumes, and add the dependencies
+that it finds. We refuse the path instead, because explicit is less error-prone
+than implicit. With a wrong path, or a volume that moved, such a dependency
+would disappear without a word. The name of an endpoint that does not exist is a
+config error.
 
 Where only the tool can tell that an address is a path, as for a remote of
 rclone that is an alias of a folder, have the check of the service find out, and

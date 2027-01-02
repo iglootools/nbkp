@@ -45,7 +45,7 @@ def parse_git_url(url: str) -> GitUrl:
     error.
     """
     if _LOCAL.fullmatch(url) and url.isprintable():
-        # nbkp would know nothing of the volume that directory is on.
+        # A source endpoint makes its volume a part of the backup graph.
         raise config_error(ConfigValidationErrorKind.GIT_LOCAL_PATH, url=url)
     if match := _URL.fullmatch(url):
         if match["password"] is not None:

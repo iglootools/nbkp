@@ -2428,7 +2428,7 @@ endpoint, through a script (`transfer.sh`). It needs rclone 1.46, the first with
   remote, which has a fix of its own (`RefusalKind`).
 
 - **A remote that leads to a folder of the host is refused**
-  (`SERVICE_LOCAL_FOLDER`), as nbkp would know nothing of its volume
+  (`SERVICE_LOCAL_FOLDER`), as it hides which volume the sync depends on
   ([the rule](guidelines/sync-engines.md#reach-data-on-a-volume-through-a-sync-endpoint-only)).
   Only rclone's configuration tells, so this is a check and not a config error.
   `check.sh` reads it with `rclone config dump`, and follows the `remote` and
@@ -2571,11 +2571,12 @@ wrong password. Why nbkp runs restic itself is in
   and `Config.destination_slug` says it is what the sync writes to. So nbkp
   mounts the drive, checks the sentinel and skips the sync without it, as for
   any other destination. A path in the service is refused
-  (`REPOSITORY_LOCAL_PATH`): nbkp would only see a repository that is missing,
-  and could advise creating one in the empty directory where the drive goes. The
-  repository is in the directory `repository` of the endpoint, as the endpoint
-  itself already holds the sentinel. Several syncs can write to it, and the
-  graph shows what reads it below the first of them.
+  (`REPOSITORY_LOCAL_PATH`), so that the config shows each volume a sync depends
+  on
+  ([why](guidelines/sync-engines.md#reach-data-on-a-volume-through-a-sync-endpoint-only)).
+  The repository is in the directory `repository` of the endpoint, as the
+  endpoint itself already holds the sentinel. Several syncs can write to it, and
+  the graph shows what reads it below the first of them.
 - **Secrets** go in the variables that restic and its storage read. Those that
   would replace the password or the repository (`RESTIC_PASSWORD_COMMAND` and
   such) are unset in the script, and refused in `credentials`.

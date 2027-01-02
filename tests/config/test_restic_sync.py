@@ -119,7 +119,7 @@ def test_an_address_is_one_line(repository: str) -> None:
     ],
 )
 def test_a_path_is_refused_for_a_sync_endpoint(repository: str) -> None:
-    """With a path, nbkp would not know that the backup needs the drive."""
+    """A path would hide that the backup depends on the drive."""
     kind, message = _problem(_raw(service={"repository": repository}))
     assert kind == ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH
     assert repository in message
