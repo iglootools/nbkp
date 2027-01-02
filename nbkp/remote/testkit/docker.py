@@ -53,12 +53,28 @@ timeout 60 systemctl is-system-running --wait || { systemctl --failed; exit 1; }
 
 SSH_PORT = "22/tcp"
 WEB_PORT = f"{FORGEJO_PORT}/tcp"
-ANY_PORT_ON_LOOPBACK = ("127.0.0.1", 0)
-"""Where the containers publish sshd and Forgejo: on loopback only, on a random port.
+_LOOPBACK = "127.0.0.1"
+"""The address that the containers publish their ports on.
 
-Docker picks the port for host port 0. The storage container is privileged with
-the host's /dev mounted, and the demo and the tests connect through 127.0.0.1
-anyway, so nothing on the LAN should reach it."""
+The storage container is privileged with the host's /dev mounted, and the demo and the
+tests connect through loopback anyway, so nothing on the LAN should reach it."""
+
+
+def free_ports_on_loopback(*container_ports: str) -> dict[str, tuple[str, int]]:
+    """
+    Return where to publish each of *container_ports*: on loopback, on a free port.
+
+    Docker Desktop does not know which ports the programs of the Mac use. Left to pick
+    one, it may take one of those, and run the container with nothing published.
+    """
+    with contextlib.ExitStack() as sockets:
+        # All open at once, so that no two get the same port.
+        return {
+            port: sockets.enter_context(
+                socket.create_server((_LOOPBACK, 0)),
+            ).getsockname()
+            for port in container_ports
+        }
 
 
 def _as_docker_error[**P, R](fn: Callable[P, R]) -> Callable[P, R]:
@@ -220,7 +236,7 @@ def _run_storage_container(image: str, name: str | None = None) -> Container:
         tmpfs={**dict.fromkeys(_TMPFS, ""), **DEVICE_LINKS_TMPFS},
         # In a /dev of its own, an unlocked device has no node.
         volumes={"/dev": {"bind": "/dev", "mode": "rw"}},
-        ports=dict.fromkeys((SSH_PORT, WEB_PORT), ANY_PORT_ON_LOOPBACK),
+        ports=free_ports_on_loopback(SSH_PORT, WEB_PORT),
     )
     # docker leaves run() unannotated; retire the cast when it annotates it.
     return cast("Container", container)
@@ -328,7 +344,7 @@ def start_unprivileged_storage_container(
         command=["bash", "/unprivileged-storage.sh", authorized_key],
         detach=True,
         name=name,
-        ports=dict.fromkeys((SSH_PORT, WEB_PORT), ANY_PORT_ON_LOOPBACK),
+        ports=free_ports_on_loopback(SSH_PORT, WEB_PORT),
     )
     client.networks.get(network_name).connect(container, aliases=["backup-server"])
     return _ssh_port_of(container)
@@ -348,7 +364,7 @@ def start_bastion_container(name: str, network_name: str, authorized_key: str) -
         command=["bash", "/bastion.sh", authorized_key],
         detach=True,
         name=name,
-        ports={SSH_PORT: ANY_PORT_ON_LOOPBACK},
+        ports=free_ports_on_loopback(SSH_PORT),
     )
     client.networks.get(network_name).connect(container)
     return _ssh_port_of(container)

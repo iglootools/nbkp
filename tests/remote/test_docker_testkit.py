@@ -1,3 +1,4 @@
+import socket
 import stat
 from collections.abc import Generator
 from pathlib import Path
@@ -38,6 +39,20 @@ def use_docker_client(docker_client: MagicMock) -> Generator[None]:
         yield
 
 
+def _assert_free_on_loopback(
+    ports: dict[str, tuple[str, int]],
+    *container_ports: str,
+) -> None:
+    """Check that each port is published on one that a program can listen on."""
+    assert ports.keys() == set(container_ports)
+    for binding in ports.values():
+        assert binding[0] == "127.0.0.1"
+        # Never 0, for which Docker picks one that may be taken.
+        assert binding[1] != 0
+        socket.create_server(binding).close()
+    assert len(set(ports.values())) == len(ports)
+
+
 class TestStartContainer:
     def test_storage_publishes_its_ports_on_loopback_only(
         self,
@@ -47,7 +62,7 @@ class TestStartContainer:
 
         assert port == 32768
         ports = docker_client.containers.run.call_args.kwargs["ports"]
-        assert ports == {"22/tcp": ("127.0.0.1", 0), "3000/tcp": ("127.0.0.1", 0)}
+        _assert_free_on_loopback(ports, "22/tcp", "3000/tcp")
 
     def test_unprivileged_storage_gets_no_special_right(
         self,
@@ -57,10 +72,7 @@ class TestStartContainer:
 
         assert port == 32768
         options = docker_client.containers.run.call_args.kwargs
-        assert options["ports"] == {
-            "22/tcp": ("127.0.0.1", 0),
-            "3000/tcp": ("127.0.0.1", 0),
-        }
+        _assert_free_on_loopback(options["ports"], "22/tcp", "3000/tcp")
         # Every other option is one that grants something.
         assert options.keys() == {"command", "detach", "name", "ports"}
 
@@ -72,7 +84,7 @@ class TestStartContainer:
 
         assert port == 32768
         ports = docker_client.containers.run.call_args.kwargs["ports"]
-        assert ports == {"22/tcp": ("127.0.0.1", 0)}
+        _assert_free_on_loopback(ports, "22/tcp")
 
     def test_a_failed_provisioning_reports_what_was_printed(
         self,
