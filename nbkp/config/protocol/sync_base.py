@@ -51,6 +51,11 @@ class BaseSyncConfig(ConfigModel):
         return ()
 
     @property
+    def keeps_history(self) -> bool:
+        """Return whether what the engine writes has the older versions in it."""
+        return False
+
+    @property
     def reads_in_place_snapshots(self) -> bool:
         """Return whether the engine can read a snapshot in the place of the source."""
         return True

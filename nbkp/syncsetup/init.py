@@ -125,7 +125,7 @@ def init_volumes(
 def _steps(config: Config, volume: VolumeSlug) -> list[Step]:
     syncs = [sync for sync in config.syncs.values() if sync.enabled]
     sources = {sync.source for sync in syncs}
-    destinations = {sync.destination for sync in syncs}
+    destinations = {config.destination_slug(sync) for sync in syncs}
     captured_by = {
         sync.source: config.sync_endpoints[sync.destination].snapshot_mode
         for sync in syncs

@@ -7,6 +7,7 @@ once every section has been parsed.
 """
 
 import enum
+import posixpath
 import re
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
@@ -38,10 +39,12 @@ from nbkp.config.protocol.in_place_snapshots import (
     resolve_in_place_snapshots,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.repository import REPOSITORY_DIR, RepositorySyncConfig
 from nbkp.config.protocol.service import (
     BaseService,
     ForgeService,
     RcloneService,
+    RepositoryService,
     SecretFallback,
     Service,
 )
@@ -70,6 +73,7 @@ from nbkp.config.protocol.volume import (
     image_location,
     in_same_place,
     on_volume_of,
+    resolve_endpoint_path,
 )
 
 
@@ -370,14 +374,26 @@ class Config(ConfigModel):
         return _default_type(v)
 
     def _endpoint_slug(self, end: SyncEndSlug | None) -> SyncEndpointSlug | None:
-        return None if end is None or end in self.services else SyncEndpointSlug(end)
+        if end is None:
+            return None
+        match self.services.get(ServiceSlug(end)):
+            case None:
+                return SyncEndpointSlug(end)
+            case RepositoryService(sync_endpoint=slug):
+                return slug
+            case _:
+                return None
 
     def source_slug(self, sync: BaseSyncConfig) -> SyncEndpointSlug | None:
         """Return the slug of the sync endpoint *sync* reads from, if it has one."""
         return self._endpoint_slug(sync.source)
 
     def destination_slug(self, sync: BaseSyncConfig) -> SyncEndpointSlug | None:
-        """Return the slug of the sync endpoint *sync* writes to, if it has one."""
+        """
+        Return the slug of the sync endpoint *sync* writes to, if it has one.
+
+        It may be the one that holds the repository of the service it writes to.
+        """
         return self._endpoint_slug(sync.destination)
 
     def service_slug(self, sync: BaseSyncConfig) -> ServiceSlug | None:
@@ -484,6 +500,23 @@ class Config(ConfigModel):
             raise TypeError(slug)
         return service
 
+    def repository_address(self, service: RepositoryService) -> str:
+        """
+        Return where the repository of *service* is: a path when it is on a volume.
+
+        Raises :class:`ValueError` for a volume that is not mounted, and whose path
+        nobody knows until then.
+        """
+        if service.repository is not None:
+            return service.repository
+        elif service.sync_endpoint is None:
+            raise ValueError(service.slug)
+        else:
+            endpoint = self.sync_endpoints[service.sync_endpoint]
+            volume = self.volumes[endpoint.volume]
+            directory = resolve_endpoint_path(volume, endpoint.subdir)
+            return posixpath.join(directory, REPOSITORY_DIR)
+
     def endpoints_of(self, sync: BaseSyncConfig) -> tuple[SyncEndpoint, ...]:
         """Return the sync endpoints *sync* uses, source first."""
         ends = (self.source_endpoint(sync), self.destination_endpoint(sync))
@@ -517,6 +550,7 @@ class Config(ConfigModel):
             {slug: volume.in_place_snapshots for slug, volume in self.volumes.items()},
             self.sync_endpoints,
             self.syncs,
+            self.destination_slug,
         )
 
     def endpoints_without_snapshots(self) -> list[SyncEndpoint]:
@@ -534,6 +568,7 @@ class Config(ConfigModel):
                 dict.fromkeys(self.volumes, anything),
                 self.sync_endpoints,
                 self.syncs,
+                self.destination_slug,
             )
             if snapshots.source.slug not in have_some
             and any(
@@ -544,6 +579,7 @@ class Config(ConfigModel):
 
     def _needs_snapshots_of(self, slug: SyncEndpointSlug, sync: BaseSyncConfig) -> bool:
         """Return whether *sync* copies *slug* further, or fills it from a service."""
+        # Not one that holds a repository, which has its own history.
         return (sync.source == slug and sync.reads_in_place_snapshots) or (
             sync.destination == slug and self.service_slug(sync) is not None
         )
@@ -601,8 +637,8 @@ class Config(ConfigModel):
         """
         selected = [self.syncs[slug] for slug in syncs]
         read = {sync.source for sync in selected}
-        written = {sync.destination for sync in selected}
-        written_by_any = {sync.destination for sync in self.syncs.values()}
+        written = {self.destination_slug(sync) for sync in selected}
+        written_by_any = {self.destination_slug(sync) for sync in self.syncs.values()}
         taking = [
             sync.slug
             for sync in self.syncs.values()
@@ -693,7 +729,9 @@ class Config(ConfigModel):
 
     def orphan_sync_endpoints(self) -> list[SyncEndpointSlug]:
         """Return the slugs of sync endpoints no sync reads or writes, sorted."""
-        used = {end for sync in self.syncs.values() for end in sync.ends}
+        used = {
+            ep.slug for sync in self.syncs.values() for ep in self.endpoints_of(sync)
+        }
         return sorted(set(self.sync_endpoints) - used)
 
     @model_validator(mode="after")
@@ -716,6 +754,7 @@ class Config(ConfigModel):
                 self._circular_image_errors,
                 self._sync_endpoint_location_errors,
                 self._shared_slug_errors,
+                self._service_reference_errors,
                 self._sync_reference_errors,
                 self._derived_sync_type_errors,
                 self._service_end_errors,
@@ -727,6 +766,7 @@ class Config(ConfigModel):
                 self._self_sync_errors,
                 self._shared_destination_errors,
                 self._shared_rclone_path_errors,
+                self._repository_errors,
                 self._cyclic_dependency_errors,
                 self._in_place_snapshot_errors,
                 self._cross_server_errors,
@@ -844,6 +884,15 @@ class Config(ConfigModel):
             config_error(ConfigValidationErrorKind.SHARED_SLUG, slug=slug)
             for slug in self.services
             if slug in self.sync_endpoints
+        )
+
+    def _service_reference_errors(self) -> Iterator[ValueError]:
+        return (
+            _unknown_reference(ReferenceKind.SYNC_ENDPOINT, slug, service.sync_endpoint)
+            for slug, service in self.services.items()
+            if isinstance(service, RepositoryService)
+            and service.sync_endpoint is not None
+            and service.sync_endpoint not in self.sync_endpoints
         )
 
     def _sync_reference_errors(self) -> Iterator[ValueError]:
@@ -1008,7 +1057,7 @@ class Config(ConfigModel):
                 endpoint=sync.source,
             )
             for sync_slug, sync in self.syncs.items()
-            if sync.source is not None and sync.source == sync.destination
+            if sync.source is not None and sync.source == self.destination_slug(sync)
         )
 
     def _shared_destination_errors(self) -> Iterator[ValueError]:
@@ -1023,7 +1072,13 @@ class Config(ConfigModel):
                 2,
             )
             if (destination := self.destination_slug(sync_a)) is not None
-            and destination == sync_b.destination
+            and destination == self.destination_slug(sync_b)
+            # Each adds its own snapshots to a repository, and deletes no other.
+            and not (
+                isinstance(sync_a, RepositorySyncConfig)
+                and isinstance(sync_b, RepositorySyncConfig)
+                and sync_a.destination == sync_b.destination
+            )
         )
 
     def _shared_rclone_path_errors(self) -> Iterator[ValueError]:
@@ -1050,6 +1105,19 @@ class Config(ConfigModel):
                 "/".join(sync_a.path_segments),
                 "/".join(sync_b.path_segments),
             )
+        )
+
+    def _repository_errors(self) -> Iterator[ValueError]:
+        return (
+            config_error(
+                ConfigValidationErrorKind.REPOSITORY_WITH_SNAPSHOTS,
+                service=service.slug,
+                endpoint=service.sync_endpoint,
+            )
+            for service in self.services.values()
+            if isinstance(service, RepositoryService)
+            and service.sync_endpoint is not None
+            and self.sync_endpoints[service.sync_endpoint].snapshot_mode != "none"
         )
 
     def _cyclic_dependency_errors(self) -> Iterator[ValueError]:

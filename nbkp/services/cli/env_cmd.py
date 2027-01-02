@@ -14,7 +14,6 @@ from nbkp.credentials import CredentialError, is_prefetchable
 from nbkp.credentials.output import credential_error_message
 from nbkp.services import (
     Shell,
-    build_variables,
     credential_ids_in,
     find_shell,
     previous_variables,
@@ -26,7 +25,7 @@ from nbkp.services.cli.common import (
     complete_services,
     fail,
     get_secret_command,
-    service_or_exit,
+    variables_or_exit,
 )
 from nbkp.services.output import (
     NO_SERVICE,
@@ -99,7 +98,7 @@ def _render_service(
     config_dir: Path | None,
 ) -> str:
     cfg = load_config_or_exit(runtime, config_dir, syncs=SyncsFile.OPTIONAL)
-    variables = build_variables(service_or_exit(cfg, name), runtime.home())
+    variables = variables_or_exit(runtime, cfg, name)
     if is_prefetchable(cfg.credential_provider):
         # A shell goes on after a `$(...)` that failed, with an empty secret. Found
         # here, nothing is printed, so nothing is set.

@@ -67,7 +67,9 @@ def empty_repository(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def repository(tmp_path: Path, empty_repository: Path) -> str:
-    return str(shutil.copytree(empty_repository, tmp_path / "repository"))
+    drive = tmp_path / "drive"
+    drive.mkdir()
+    return str(shutil.copytree(empty_repository, drive / "repository"))
 
 
 def _restic(repository: str, *args: str) -> str:
@@ -109,13 +111,21 @@ def _config(
 ) -> Config:
     return Config.model_validate(
         {
-            "volumes": {"v": LocalVolume(slug="v", path=str(tmp_path / "v"))},
+            "volumes": {
+                "v": LocalVolume(slug="v", path=str(tmp_path / "v")),
+                "drive": LocalVolume(slug="drive", path=str(tmp_path / "drive")),
+            },
             "services": {
                 "r": ResticService.model_validate(
                     {
                         "slug": "r",
                         "type": "restic",
-                        "repository": repository,
+                        # A path is where the sync endpoint has the repository.
+                        **(
+                            {"sync-endpoint": "drive"}
+                            if repository.startswith("/")
+                            else {"repository": repository}
+                        ),
                         "repository-id": repository_id,
                         "credential-id": "p",
                         "credentials": credentials or {},
@@ -131,6 +141,7 @@ def _config(
                     if snapshots
                     else None,
                 ),
+                "drive": SyncEndpoint(slug="drive", volume="drive"),
             },
             "syncs": {"s": sync},
         },
@@ -330,6 +341,22 @@ def test_excludes_ignore_the_parents_of_the_source(
     assert [Path(p).name for p in _files(repository)] == ["a", "b"]
 
 
+def test_several_syncs_share_a_repository(
+    tmp_path: Path,
+    data: Path,
+    repository: str,
+) -> None:
+    """Each deletes its own older snapshots, and no other."""
+    rules = {"retention_rules": ResticRetentionConfig(last=1)}
+    for name in ("a", "b"):
+        (data / name).touch()
+        for slug in ("s", "t"):
+            sync = _SYNC.model_copy(update={"slug": slug, **rules})
+            assert _run(tmp_path, repository, sync).returncode == 0
+
+    assert sorted(_tags(repository)) == [["nbkp:s"], ["nbkp:t"]]
+
+
 def test_old_snapshots_are_forgotten(
     tmp_path: Path,
     data: Path,
@@ -473,9 +500,10 @@ def test_a_wrong_password_is_refused(tmp_path: Path, repository: str) -> None:
 
 def test_a_missing_repository_is_not_created(tmp_path: Path) -> None:
     """Its address may be wrong, and its older snapshots somewhere else."""
-    answer = _check(tmp_path, str(tmp_path / "none"))
+    missing = tmp_path / "drive" / "repository"
+    answer = _check(tmp_path, str(missing))
     assert answer.refusal is RefusalKind.REPOSITORY_MISSING
-    assert not (tmp_path / "none").exists()
+    assert not missing.exists()
 
 
 def test_a_repository_on_a_remote_of_rclone(tmp_path: Path, data: Path) -> None:

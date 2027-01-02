@@ -59,6 +59,9 @@ class ConfigValidationErrorKind(StrEnum):
     INVALID_RCLONE_PATH = auto()
     INVALID_RCLONE_OPTION = auto()
     RESERVED_RCLONE_OPTION = auto()
+    REPOSITORY_PLACE = auto()
+    REPOSITORY_LOCAL_PATH = auto()
+    REPOSITORY_WITH_SNAPSHOTS = auto()
     RESTIC_URL_WITH_PASSWORD = auto()
     RESERVED_RESTIC_VARIABLE = auto()
     INVALID_RESTIC_OPTION = auto()
@@ -114,6 +117,8 @@ class ReferenceKind(StrEnum):
     """A sync endpoint's volume."""
     ON_VOLUME = auto()
     """The volume that a disk image is on."""
+    SYNC_ENDPOINT = auto()
+    """The sync endpoint that holds the repository of a service."""
     SOURCE = auto()
     """A sync's source, a sync endpoint or a service."""
     DESTINATION = auto()

@@ -10,7 +10,7 @@ from nbkp.cliwiring.config import require_known
 from nbkp.cliwiring.output_format import OutputFormat
 from nbkp.cliwiring.runtime import Runtime
 from nbkp.config import Config, Service, SyncsFile
-from nbkp.services import find_only_host
+from nbkp.services import Variables, build_variables, find_only_host, find_repository
 from nbkp.services.output import format_options_note, format_remote_only
 
 complete_services = complete_names(
@@ -42,6 +42,16 @@ def service_or_exit(config: Config, name: str) -> Service:
     if note is not None:
         typer.echo(f"Note: {note}", err=True)
     return service
+
+
+def variables_or_exit(runtime: Runtime, config: Config, name: str) -> Variables:
+    """Return what the tool of the service *name* needs, or exit as above."""
+    service = service_or_exit(config, name)
+    return build_variables(
+        service,
+        runtime.home(),
+        repository=find_repository(config, service.slug),
+    )
 
 
 def get_secret_command(runtime: Runtime, config_dir: Path | None) -> list[str]:

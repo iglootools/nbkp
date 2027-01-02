@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass
-from typing import Annotated, Literal, override
+from typing import Annotated, Literal, Self, override
 from urllib.parse import urlsplit
 
 from pydantic import AfterValidator, Field, model_validator
@@ -10,7 +10,7 @@ from pydantic import AfterValidator, Field, model_validator
 from nbkp.config.protocol.base import ConfigModel
 from nbkp.config.protocol.credentials import CredentialId, SecretVariables
 from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
-from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug
+from nbkp.config.protocol.slugs import SLUG_RULE, ServiceSlug, SyncEndpointSlug
 
 
 @dataclass(frozen=True)
@@ -251,6 +251,29 @@ class RcloneService(BaseService):
         return self
 
 
+def _require_remote_repository(repository: str) -> str:
+    """
+    Return *repository*, unless it is a directory of the host that runs the sync.
+
+    nbkp would know nothing of the volume that directory is on: whether it is mounted,
+    nor what reads the repository next. A sync endpoint tells it.
+    """
+    if not re.match(r"(?!local:|file:)[a-z0-9]+:", repository):
+        raise config_error(
+            ConfigValidationErrorKind.REPOSITORY_LOCAL_PATH,
+            repository=repository,
+        )
+    return repository
+
+
+RemoteRepository = Annotated[
+    str,
+    Field(pattern=r"^[^\r\n]+$"),
+    AfterValidator(_require_remote_repository),
+]
+"""The address of a repository that is not on the host that runs its sync."""
+
+
 class RepositoryService(BaseService):
     """
     An encrypted backup repository, and the secrets that reach and open it.
@@ -261,16 +284,35 @@ class RepositoryService(BaseService):
 
     - ``s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs``, in a bucket
     - ``rest:https://backup.example.com/docs``, on a server of restic's own
-    - ``/mnt/backup/docs``, in a directory of the host that runs the sync
+    - one in a sync endpoint, so on a volume of the host that runs the sync
 
     The same bucket as a remote of rclone is not one, as it holds plain files. Neither
     is a git repository of a forge.
     """
 
-    repository: str
+    repository: str | None = None
+    sync_endpoint: SyncEndpointSlug | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Sync endpoint that holds the repository, in its directory `repository`:"
+            " for one on a volume of the host that runs the sync, such as a drive. Give"
+            " this or `repository`. It has no `snapshots`"
+        ),
+    )
     repository_id: str | None = None
     credential_id: CredentialId
     credentials: SecretVariables
+
+    @model_validator(mode="after")
+    def _is_in_one_place(self) -> Self:
+        if (self.repository is None) == (self.sync_endpoint is None):
+            raise config_error(
+                ConfigValidationErrorKind.REPOSITORY_PLACE,
+                service=self.slug,
+                has_both=self.repository is not None,
+            )
+        return self
 
     @property
     def secret_variables(self) -> dict[str, CredentialId]:
@@ -287,9 +329,9 @@ class RepositoryService(BaseService):
         """
         Return whether only the host that runs the sync can tell where it is.
 
-        The address is then a path there, or a remote of that host's rclone.
+        It is then on a volume there, or a remote of that host's rclone.
         """
-        return self.repository.startswith(("/", "local:", "rclone:"))
+        return self.repository is None or self.repository.startswith("rclone:")
 
 
 def _check_repository(repository: str) -> str:
@@ -320,16 +362,18 @@ class ResticService(RepositoryService):
         ...,
         description="An encrypted restic repository",
     )
-    repository: Annotated[
-        str,
-        Field(pattern=r"^(/|[a-z0-9]+:)[^\r\n]+$"),
-        AfterValidator(_check_repository),
-    ] = Field(
-        ...,
+    repository: (
+        Annotated[
+            RemoteRepository,
+            AfterValidator(_check_repository),
+        ]
+        | None
+    ) = Field(
+        default=None,
         description=(
             "Address of the repository, as restic's `--repo` takes it, such as"
-            " `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`, or an"
-            " absolute path on the host that runs the sync"
+            " `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`. For one in a"
+            " directory of the host that runs the sync, give `sync-endpoint` instead"
         ),
     )
     repository_id: str | None = Field(

@@ -31,7 +31,7 @@ _SERVICES = Config(
         "restic": ResticService(
             slug="restic",
             type="restic",
-            repository="/r",
+            repository="sftp:nas:/r",
             credential_id="p",
         ),
     },

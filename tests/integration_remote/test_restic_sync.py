@@ -41,12 +41,13 @@ _SYNC = ResticSyncConfig(
 def remote_base(tmp_path: Path, storage_endpoint: SshEndpoint) -> str:
     """Create a repository and an empty source on the host, and return their folder."""
     base = f"{REMOTE_BACKUP_PATH}/{tmp_path.name}"
-    init = 'mkdir -p "$1/data"; RESTIC_PASSWORD=$2 restic -r "$1/repository" init'
+    init = 'mkdir -p "$1/data"; RESTIC_PASSWORD=$2 restic -r "$1/drive/repository" init'
     ssh_run(storage_endpoint, ["sh", "-c", init, "sh", base, _PASSWORD])
     return base
 
 
 def _config(server: SshEndpoint, volume: RemoteVolume, base: str) -> Config:
+    below = base.removeprefix(f"{REMOTE_BACKUP_PATH}/")
     return Config(
         ssh_endpoints={server.slug: server},
         volumes={volume.slug: volume},
@@ -54,7 +55,7 @@ def _config(server: SshEndpoint, volume: RemoteVolume, base: str) -> Config:
             "r": ResticService(
                 slug="r",
                 type="restic",
-                repository=f"{base}/repository",
+                sync_endpoint="drive",
                 credential_id="p",
             ),
         },
@@ -62,7 +63,12 @@ def _config(server: SshEndpoint, volume: RemoteVolume, base: str) -> Config:
             "data": SyncEndpoint(
                 slug="data",
                 volume=volume.slug,
-                subdir=f"{base.removeprefix(f'{REMOTE_BACKUP_PATH}/')}/data",
+                subdir=f"{below}/data",
+            ),
+            "drive": SyncEndpoint(
+                slug="drive",
+                volume=volume.slug,
+                subdir=f"{below}/drive",
             ),
         },
         syncs={"s": _SYNC},
@@ -93,7 +99,10 @@ def test_it_backs_up_there_and_forgets(
         assert result.returncode == 0, result.stdout
         assert _PASSWORD not in result.stdout
 
-    snapshots = ssh_run(storage_endpoint, ["ls", f"{remote_base}/repository/snapshots"])
+    snapshots = ssh_run(
+        storage_endpoint,
+        ["ls", f"{remote_base}/drive/repository/snapshots"],
+    )
     assert len(snapshots.stdout.split()) == 1
 
 

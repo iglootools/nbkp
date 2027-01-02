@@ -19,6 +19,8 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    ResticService,
+    ResticSyncConfig,
     RetentionConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
@@ -434,6 +436,75 @@ class TestBuildGraphJson:
         result = build_graph_json(_config_of_one_sync())
         assert result["services"] == [{"slug": "cloud", "type": "rclone"}]
         assert [e["service"] for e in result["edges"]] == ["cloud"]
+
+    def test_a_repository_on_a_volume_is_drawn_as_its_endpoint(self) -> None:
+        cfg = Config(
+            volumes={"vol": LocalVolume(slug="vol", path="/vol")},
+            services={
+                "repo": ResticService(
+                    slug="repo",
+                    type="restic",
+                    sync_endpoint="drive",
+                    credential_id="p",
+                ),
+            },
+            sync_endpoints={
+                "docs": SyncEndpoint(slug="docs", volume="vol", subdir="docs"),
+                "drive": SyncEndpoint(slug="drive", volume="vol", subdir="drive"),
+            },
+            syncs={
+                "s": ResticSyncConfig(
+                    slug="s",
+                    source="docs",
+                    destination="repo",
+                ),
+            },
+        )
+        graph = build_graph_json(cfg)
+        [edge] = graph["edges"]
+        assert (edge["destination"], edge["service"]) == ("drive", None)
+        assert graph["services"] == []
+        assert build_mermaid_graph(cfg).endswith("docs -->|s| drive")
+
+    def test_what_reads_a_repository_is_drawn_once(self) -> None:
+        """Below the first sync that writes it, however many others do."""
+        endpoints = ("docs", "photos", "drive", "copy")
+        cfg = Config(
+            volumes={"vol": LocalVolume(slug="vol", path="/vol")},
+            services={
+                "repo": ResticService(
+                    slug="repo",
+                    type="restic",
+                    sync_endpoint="drive",
+                    credential_id="p",
+                ),
+            },
+            sync_endpoints={
+                slug: SyncEndpoint(slug=slug, volume="vol", subdir=slug)
+                for slug in endpoints
+            },
+            syncs={
+                **{
+                    f"back-up-{source}": ResticSyncConfig(
+                        slug=f"back-up-{source}",
+                        source=source,
+                        destination="repo",
+                    )
+                    for source in ("docs", "photos")
+                },
+                "again": RsyncSyncConfig(
+                    slug="again",
+                    source="drive",
+                    destination="copy",
+                ),
+            },
+        )
+        assert build_mermaid_graph(cfg).splitlines() == [
+            "graph LR",
+            "    docs -->|back-up-docs| drive",
+            "    drive -->|again| copy",
+            "    photos -->|back-up-photos| drive",
+        ]
 
     def test_run_order_has_each_sync_after_those_it_depends_on(self) -> None:
         order = [str(slug) for slug in build_graph_json(_chain_config())["run_order"]]

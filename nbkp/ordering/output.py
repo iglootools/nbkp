@@ -21,6 +21,7 @@ from nbkp.config import (
     GocryptfsMountConfig,
     MountConfig,
     RemoteVolume,
+    ServiceSlug,
     SyncConfig,
     SyncEndpoint,
     SyncSlug,
@@ -62,11 +63,16 @@ def _sync_forest(config: Config) -> list[tuple[str, tuple[_Branch, ...]]]:
     """
     Return each root, sorted, with the branches out of it.
 
-    Config validation rejects self-syncs, shared destinations and dependency cycles,
-    so the endpoints form a forest: each one is reached once, from a single root. A
+    Config validation rejects self-syncs and dependency cycles, and shared destinations
+    but for a repository, whose branches are then only below the first sync that writes
+    it. So the endpoints form a forest: each one is left once, from a single root. A
     service ends its branch, and starts a tree of its own where a sync reads it.
     """
     children, roots = build_adjacency(config)
+    first_writers = {
+        config.destination_slug(sync): sync.slug
+        for sync in reversed(config.syncs.values())
+    }
 
     def branches(node: str) -> tuple[_Branch, ...]:
         return tuple(
@@ -74,6 +80,7 @@ def _sync_forest(config: Config) -> list[tuple[str, tuple[_Branch, ...]]]:
                 sync,
                 branches(slug)
                 if (slug := config.destination_slug(sync)) is not None
+                and first_writers[slug] == sync.slug
                 else (),
             )
             for sync in children.get(node, [])
@@ -91,8 +98,8 @@ def _depth_first(branches: tuple[_Branch, ...]) -> list[SyncConfig]:
     ]
 
 
-def _mermaid_edge(sync: SyncConfig) -> str:
-    return f"    {source_node(sync)} -->|{sync.slug}| {destination_node(sync)}"
+def _mermaid_edge(config: Config, sync: SyncConfig) -> str:
+    return f"    {source_node(sync)} -->|{sync.slug}| {destination_node(config, sync)}"
 
 
 def build_mermaid_graph(config: Config) -> str:
@@ -106,7 +113,7 @@ def build_mermaid_graph(config: Config) -> str:
         [
             "graph LR",
             *(
-                _mermaid_edge(sync)
+                _mermaid_edge(config, sync)
                 for _, branches in _sync_forest(config)
                 for sync in _depth_first(branches)
             ),
@@ -154,7 +161,7 @@ def build_rich_tree_sections(
                     else []
                 ),
                 (sync.slug, "bold"),
-                f" -> {destination_node(sync)}",
+                f" -> {destination_node(config, sync)}",
                 *([f" ({annotation})"] if annotation else []),
                 *([" (disabled)"] if not sync.enabled else []),
             )
@@ -217,7 +224,7 @@ def build_graph_json(config: Config) -> GraphJson:
     ]
     syncs = config.syncs.values()
     volume_slugs = {ep.volume for ep in nodes}
-    service_slugs = {config.service_slug(sync) for sync in syncs}
+    service_slugs = {_service_node(config, sync) for sync in syncs}
 
     return {
         "volumes": [
@@ -248,13 +255,19 @@ def build_graph_json(config: Config) -> GraphJson:
                 "type": sync.type,
                 "source": config.source_slug(sync),
                 "destination": config.destination_slug(sync),
-                "service": config.service_slug(sync),
+                "service": _service_node(config, sync),
                 "enabled": sync.enabled,
             }
             for sync in syncs
         ],
         "run_order": sort_syncs(config, config.syncs),
     }
+
+
+def _service_node(config: Config, sync: SyncConfig) -> ServiceSlug | None:
+    """Return the service that is one end of *sync*, if it is one."""
+    # One whose repository is in a sync endpoint is drawn as that endpoint.
+    return config.service_slug(sync) if len(config.endpoints_of(sync)) == 1 else None
 
 
 def _is_encrypted(mount: MountConfig | None) -> bool:

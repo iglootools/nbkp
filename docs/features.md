@@ -155,6 +155,8 @@ rsync only.
   - The config has the id of the repository (`repository-id`), and a run backs
     up to no other one
   - With any storage restic supports, or a remote of rclone
+  - On a drive that is not always there: nbkp mounts it for the backup, and
+    skips the sync without it
 - **Database syncs**: dump PostgreSQL, MySQL, MariaDB and SQLite databases with
   their own tools (`type: database`), each into a file of its own
   - Every database of a server, new ones included, or only those you list

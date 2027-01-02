@@ -17,6 +17,8 @@ from nbkp.config import (
     RcloneService,
     RcloneSyncConfig,
     RemoteVolume,
+    RepositoryService,
+    RepositorySyncConfig,
     ResticService,
     ResticSyncConfig,
     SyncSlug,
@@ -263,7 +265,8 @@ def _repository_not_confirmed_fix(
                 " it is the right one, from its snapshots. A new one has none:"
             )
     return [
-        format_line(FIX, service.repository, problem),
+        format_line(FIX, ctx.config.repository_address(service), problem),
+        *_mount_first(sync, ctx),
         format_command(_restic_command(sync, ctx, "snapshots")),
         format_line(FIX, f"Then write its id in the service {service.slug}:"),
         format_line(STEP, _repository_id_line(found_id)),
@@ -587,16 +590,37 @@ def _rclone_other_refusal_fix(
 def _restic_command(sync: ResticSyncConfig, ctx: TroubleshootContext, *cmd: str) -> str:
     """Return the command that runs restic on the repository of *sync* by hand."""
     service = ctx.config.service_of(sync, ResticService)
+    return _repository_command(
+        sync,
+        service,
+        ["restic", "--repo", ctx.config.repository_address(service), *cmd],
+        ["restic", *cmd],
+        ctx,
+    )
+
+
+def _repository_command(
+    sync: RepositorySyncConfig,
+    service: RepositoryService,
+    with_address: list[str],
+    without_address: list[str],
+    ctx: TroubleshootContext,
+) -> str:
+    """
+    Return the command that runs the tool of *service* by hand.
+
+    *with_address* names the repository, where the setup of nbkp may not.
+    """
     volume = host_volume(sync, ctx.config)
     return (
         # It asks for the password there, which nbkp only has here.
         wrap_cmd(
-            ["restic", "--repo", service.repository, *cmd],
+            with_address,
             volume,
             ctx.resolved_endpoints,
         )
         if service.is_on_host and isinstance(volume, RemoteVolume)
-        # After the options of nbkp, which would otherwise reach restic.
+        # After the options of nbkp, which would otherwise reach the tool.
         else " ".join(
             [
                 ctx.invocation.command(
@@ -604,10 +628,26 @@ def _restic_command(sync: ResticSyncConfig, ctx: TroubleshootContext, *cmd: str)
                     endpoint_flags=False,
                 ),
                 "--",
-                shell_join(["restic", *cmd]),
+                # nbkp may only learn the path of a volume when it mounts it.
+                shell_join(
+                    with_address if service.repository is None else without_address,
+                ),
             ],
         )
     )
+
+
+def _mount_first(sync: RepositorySyncConfig, ctx: TroubleshootContext) -> Lines:
+    """Return how to mount the volume of a repository, if nbkp mounts it."""
+    destination = ctx.config.destination_endpoint(sync)
+    if destination is None or ctx.config.volumes[destination.volume].mount is None:
+        return []
+    return [
+        format_line(STEP, "Mount its volume first, as nbkp umounts it after each use:"),
+        format_command(
+            ctx.invocation.command("disks", "mount", "--volume", destination.volume),
+        ),
+    ]
 
 
 def _restic_refused_fix(
@@ -623,10 +663,11 @@ def _restic_refused_fix(
                 format_line(
                     FIX,
                     "There is no restic repository at ",
-                    service.repository,
+                    ctx.config.repository_address(service),
                     ". If there was one, correct the address, or find out what became"
                     " of it. If it is new, create it once:",
                 ),
+                *_mount_first(sync, ctx),
                 format_command(_restic_command(sync, ctx, "init")),
                 format_line(
                     STEP,

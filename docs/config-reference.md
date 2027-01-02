@@ -879,7 +879,8 @@ host, nbkp learns whether it reaches MEGA by creating and deleting an empty fold
 |---|---|---|---|
 | `type` | `"restic"` | **required** | An encrypted restic repository |
 | `credential-id` | string | **required** | Id that the password of the repository has in the `credential-provider`. All the data is encrypted with it |
-| `repository` | string | **required** | Address of the repository, as restic's `--repo` takes it, such as `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`, or an absolute path on the host that runs the sync |
+| `repository` | string | `null` | Address of the repository, as restic's `--repo` takes it, such as `s3:https://s3.us-west-004.backblazeb2.com/my-bucket/docs`. For one in a directory of the host that runs the sync, give `sync-endpoint` instead |
+| `sync-endpoint` | string | `null` | Sync endpoint that holds the repository, in its directory `repository`: for one on a volume of the host that runs the sync, such as a drive. Give this or `repository`. It has no `snapshots` |
 | `repository-id` | string | `null` | Id of the repository, or its first 10 characters or more, as `restic init` prints it. Required before a sync runs: one that finds no id here, or another repository at the address, does not run. Keep the quotes, as YAML may take an id for a number |
 | `credentials` | object | {} | Secrets that open the storage, as the environment variables restic reads: the name of each, and the id its secret has in the `credential-provider`, such as `{AWS_ACCESS_KEY_ID: b2-key-id, AWS_SECRET_ACCESS_KEY: b2-key}` |
 
@@ -906,11 +907,50 @@ id. For one that exists, `nbkp preflight troubleshoot` prints the line to add.
   others, each with [the variables it reads](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html).
   `rclone:<remote>:<path>` reaches any other storage, with the rclone and the
   configuration of the host that runs the sync.
+- **For a repository on a volume, give `sync-endpoint`** and no `repository`
+  ([example](#a-repository-on-a-volume)). A path in `repository` is refused, as nbkp
+  would not know that the backup needs the volume.
 - **A password in the address is refused.** For a REST server, use
   `RESTIC_REST_USERNAME` and `RESTIC_REST_PASSWORD`.
 - **Several syncs can share a repository**, also of several machines. Data they have in
   common is stored once. Each only deletes its own snapshots, which restic finds by the
   slugs of the sync and of the volume: two machines must not have both in common.
+
+##### A repository on a volume
+
+The service names a sync endpoint, and the repository is the directory `repository`
+there. So nbkp mounts the drive for the backup, and skips the sync when it is absent:
+
+```yaml
+volumes:
+  usb-drive:
+    type: local
+    path: /mnt/usb-drive
+sync-endpoints:
+  docs:
+    volume: laptop
+    subdir: Documents
+  docs-on-usb:
+    volume: usb-drive
+    subdir: docs-history
+services:
+  docs-on-drive:
+    type: restic
+    sync-endpoint: docs-on-usb   # so it is in /mnt/usb-drive/docs-history/repository
+    repository-id: "90af9a3fe7"
+    credential-id: docs-restic
+syncs:
+  docs-to-drive:
+    type: restic
+    source: docs
+    destination: docs-on-drive
+```
+
+- **The endpoint is for this repository alone.** Several syncs can back up to it, and no
+  other sync writes there. One can read it, such as to copy the repository to a second
+  drive, and then waits for all those backups.
+- **It has no `snapshots`**, as the repository has its own history. The
+  `in-place-snapshots` of its volume leave it out too.
 
 ##### What the storage can see
 
@@ -1613,7 +1653,8 @@ that take some explaining; [Error Codes](#error-codes) lists every rule:
 
 - A sync's `source` and `destination` are not the same.
 
-- Each sync endpoint is the destination of at most one sync.
+- Each sync endpoint is the destination of at most one sync, but for one that
+  holds a repository: several syncs can back up to it.
 
 - Syncs must not depend on each other in a cycle (e.g. `a: x → y` and
   `b: y → x`): the backup graph must have a topological order.
@@ -1714,7 +1755,7 @@ Each failure nbkp reports itself carries a stable error code:
 | Code | Rule |
 |---|---|
 | `self-sync` | A sync's source and destination differ |
-| `shared-destination` | An endpoint is the destination of one sync at most |
+| `shared-destination` | An endpoint is the destination of one sync at most, but for a repository: several syncs can back up to it |
 | `cyclic-dependency` | Syncs do not depend on each other in a cycle |
 | `cross-server-sync` | The two volumes of a remote-to-remote sync have the same SSH endpoints, in the same order |
 | `sync-across-hosts` | Any sync but an rsync one has both of its endpoints on one host |
@@ -1770,6 +1811,14 @@ Each failure nbkp reports itself carries a stable error code:
 | `invalid-rclone-path` | A path has no `.` or `..` segment, and no character that cannot be shown |
 | `invalid-rclone-option` | An option is `--name` or `--name=value` |
 | `reserved-rclone-option` | No option is one that nbkp sets, or that could delete what nbkp needs |
+
+#### Repositories
+
+| Code | Rule |
+|---|---|
+| `repository-place` | A service has either a `repository` or a `sync-endpoint`, not both |
+| `repository-local-path` | A `repository` is a remote address: a `sync-endpoint` names the place of one on a volume |
+| `repository-with-snapshots` | The `sync-endpoint` of a repository has no `snapshots` |
 
 #### restic syncs
 

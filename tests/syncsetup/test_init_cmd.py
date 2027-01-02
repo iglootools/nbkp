@@ -17,6 +17,8 @@ from nbkp.config import (
     InPlaceSnapshotEngine,
     LocalVolume,
     RemoteVolume,
+    ResticService,
+    ResticSyncConfig,
     RsyncSyncConfig,
     SnapshotsConfig,
     SshEndpoint,
@@ -102,6 +104,28 @@ def _invoke(
 
 def _tree(root: Path) -> set[str]:
     return {str(p.relative_to(root)) for p in root.rglob("*")}
+
+
+def test_marks_where_a_repository_is(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    photos = tmp_path / "laptop/my photos"
+    photos.mkdir()
+    (photos / "a.jpg").touch()
+    service = ResticService(
+        slug="history",
+        type="restic",
+        sync_endpoint="relay",
+        credential_id="history",
+    )
+    backup = ResticSyncConfig(slug="one", source="photos", destination="history")
+    config = config.model_copy(
+        update={"services": {service.slug: service}, "syncs": {backup.slug: backup}},
+    )
+
+    result = _invoke(tmp_path / "c", config, "--apply", *_ALLOWED)
+
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "first/backups/photos/.nbkp-dst").exists()
 
 
 def test_shows_what_is_missing_then_creates_it(tmp_path: Path) -> None:

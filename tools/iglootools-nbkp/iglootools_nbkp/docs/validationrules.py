@@ -113,7 +113,10 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
     },
     "Syncs": {
         Kind.SELF_SYNC: "A sync's source and destination differ",
-        Kind.SHARED_DESTINATION: "An endpoint is the destination of one sync at most",
+        Kind.SHARED_DESTINATION: (
+            "An endpoint is the destination of one sync at most, but for a repository:"
+            " several syncs can back up to it"
+        ),
         Kind.CYCLIC_DEPENDENCY: "Syncs do not depend on each other in a cycle",
         Kind.CROSS_SERVER_SYNC: (
             "The two volumes of a remote-to-remote sync have the same SSH endpoints, in"
@@ -203,6 +206,18 @@ _RULES: Mapping[str, Mapping[Kind, str]] = {
         Kind.INVALID_RCLONE_OPTION: "An option is `--name` or `--name=value`",
         Kind.RESERVED_RCLONE_OPTION: (
             "No option is one that nbkp sets, or that could delete what nbkp needs"
+        ),
+    },
+    "Repositories": {
+        Kind.REPOSITORY_PLACE: (
+            "A service has either a `repository` or a `sync-endpoint`, not both"
+        ),
+        Kind.REPOSITORY_LOCAL_PATH: (
+            "A `repository` is a remote address: a `sync-endpoint` names the place of"
+            " one on a volume"
+        ),
+        Kind.REPOSITORY_WITH_SNAPSHOTS: (
+            "The `sync-endpoint` of a repository has no `snapshots`"
         ),
     },
     "restic syncs": {

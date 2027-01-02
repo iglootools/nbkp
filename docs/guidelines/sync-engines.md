@@ -11,6 +11,7 @@ what an existing one needs of a host. How the existing ones work is in
 - [Before writing it](#before-writing-it)
   - [Check whether a command sync is enough](#check-whether-a-command-sync-is-enough)
   - [Decide what the tool may do to the destination](#decide-what-the-tool-may-do-to-the-destination)
+  - [Reach data on a volume through a sync endpoint only](#reach-data-on-a-volume-through-a-sync-endpoint-only)
 - [Code](#code)
   - [Update every place a sync engine reaches](#update-every-place-a-sync-engine-reaches)
 - [Tests](#tests)
@@ -45,6 +46,25 @@ has to follow.
 | Does it need a configuration file of this machine? | Then pass it as one of the `files` of `run_on_host`, which deletes the copy afterwards. Refuse one that holds secrets in clear, and one that the tool changes, since the change is lost |
 
 **Why:** each of these loses backups or leaks a secret without an error.
+
+**Not checked:** judgement.
+
+### Reach data on a volume through a sync endpoint only
+
+When the address of a service can also be a path on the host that runs the sync,
+as that of a restic repository can, refuse the path in the config, in each form
+the tool takes: `/mnt/usb/docs`, `docs`, `local:/mnt/usb/docs`,
+`file:///mnt/usb/docs`. Have the service name a `sync-endpoint` instead, have
+`Config.source_slug` or `Config.destination_slug` return it, and say so in the
+error. `RepositoryService` in `nbkp/config/protocol/service.py` does this.
+
+**Why:** nbkp knows nothing of the volume behind a path. It would not mount the
+drive, nor check its sentinels, nor skip the sync while the drive is absent, nor
+run what reads the folder after what writes it. The tool may even fill the empty
+directory where the drive goes, on the disk of the system.
+
+An address can still hide a path where only the tool can tell, such as a remote
+of rclone that leads to a local folder.
 
 **Not checked:** judgement.
 

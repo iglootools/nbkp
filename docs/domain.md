@@ -201,7 +201,9 @@ as no service has the name of a sync endpoint.
 - `rclone` copies a sync endpoint to cloud storage, or cloud storage to a sync
   endpoint. The cloud storage is a service.
 - `restic` backs up its source to an encrypted restic repository, which keeps
-  the older versions. Its destination is a service, the repository.
+  the older versions. Its destination is a service, the repository. When the
+  repository is on a volume, the service says in which sync endpoint, and that
+  one is the destination in every rule below.
 - `database` dumps databases into its destination. Its source is a service, the
   server, or a sync endpoint with SQLite files.
 
@@ -214,7 +216,9 @@ fails a run, whatever the [strictness](#inactive-vs-broken).
 one sync. With rsync, a destination is a mirror of exactly one source
 (`rsync --delete`), so two writers would keep erasing each other's data. A
 service can be the destination of several syncs: each writes to a `path` of its
-own, or adds its own snapshots to a repository.
+own, or adds its own snapshots to a repository. So several syncs can also back
+up to one repository that is in a sync endpoint, and what reads that endpoint
+waits for all of them.
 
 #### Direction
 

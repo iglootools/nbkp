@@ -22,9 +22,9 @@ from nbkp.syncengine.service import (
 _REPOSITORY_ID = re.compile(r'"id":\s*"([0-9a-f]{64})"')
 
 
-def through_rclone(address: str) -> bool:
+def through_rclone(address: str | None) -> bool:
     """Return whether the tool of a repository starts rclone to reach *address*."""
-    return address.startswith("rclone:")
+    return address is not None and address.startswith("rclone:")
 
 
 def backed_up_directory(sync: RepositorySyncConfig, config: Config) -> str:

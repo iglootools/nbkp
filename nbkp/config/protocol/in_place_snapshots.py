@@ -10,7 +10,7 @@ the syncs, what a failure cancels, retention and the preflight checks need no ru
 their own.
 """
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, override
 
@@ -114,19 +114,22 @@ def resolve_in_place_snapshots(
     volume_settings: Mapping[VolumeSlug, VolumeInPlaceSnapshotsConfig | None],
     endpoints: Mapping[SyncEndpointSlug, SyncEndpoint],
     syncs: Mapping[SyncSlug, BaseSyncConfig],
+    destination_of: Callable[[BaseSyncConfig], SyncEndpointSlug | None],
 ) -> list[InPlaceSnapshots]:
     """
     Return the snapshots of each sync endpoint that asks for some, or whose volume does.
 
     Whether a sync writes the endpoint makes no difference. One with ``snapshots`` has a
     history already. What a volume asks for leaves out a folder that is only read by
-    syncs that need the original (see ``reads_in_place_snapshots``).
+    syncs that need the original (see ``reads_in_place_snapshots``), and one whose
+    content has a history of its own (see ``keeps_history``).
     """
     users = {
         slug: [
             sync
             for sync in syncs.values()
-            if slug in sync.ends and not isinstance(sync, InPlaceSnapshotSyncConfig)
+            if slug in (sync.source, destination_of(sync))
+            and not isinstance(sync, InPlaceSnapshotSyncConfig)
         ]
         for slug in endpoints
     }
@@ -135,13 +138,19 @@ def resolve_in_place_snapshots(
             source=endpoint,
             settings=settings,
             enabled=not users[slug] or any(sync.enabled for sync in users[slug]),
-            written=any(sync.destination == slug for sync in users[slug]),
+            written=any(destination_of(sync) == slug for sync in users[slug]),
         )
         for slug, endpoint in endpoints.items()
         if endpoint.snapshots is None
         and (
             endpoint.in_place_snapshots is not None
-            or not _only_original_read(slug, users[slug])
+            or not (
+                _only_original_read(slug, users[slug])
+                or any(
+                    sync.keeps_history and destination_of(sync) == slug
+                    for sync in users[slug]
+                )
+            )
         )
         if (settings := _settings_of(endpoint, volume_settings[endpoint.volume]))
         is not None
