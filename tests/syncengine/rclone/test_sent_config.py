@@ -26,7 +26,7 @@ _READY = completed(stdout=sentinel_of("s"))
 
 _SYNC = RcloneSyncConfig(
     slug="s",
-    service="cloud",
+    destination="cloud",
     source="data",
     path="bucket",
     allow_remote=True,

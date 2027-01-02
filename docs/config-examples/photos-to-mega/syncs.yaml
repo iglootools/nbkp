@@ -28,19 +28,19 @@ syncs:
     type: rclone
     source: photos
     source-subdir: family
-    service: mega
+    destination: mega
     path: family
 
   friends-to-mega:
     type: rclone
     source: photos
     source-subdir: friends
-    service: mega
+    destination: mega
     path: friends
 
   colleagues-to-mega:
     type: rclone
     source: photos
     source-subdir: colleagues
-    service: mega
+    destination: mega
     path: colleagues

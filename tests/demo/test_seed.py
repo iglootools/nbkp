@@ -525,7 +525,7 @@ class TestCommandsScript:
             syncs={
                 "dump": DatabaseSyncConfig(
                     slug="dump",
-                    service="db",
+                    source="db",
                     destination="dumps",
                 ),
             },

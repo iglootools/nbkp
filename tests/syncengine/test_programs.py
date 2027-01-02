@@ -39,11 +39,11 @@ _SERVICES = Config(
 # What each package with scripts is for: every kind of sync that needs other programs.
 _SYNCS: dict[str, list[SyncConfig]] = {
     "git": [GitSyncConfig(slug="s", destination="d", repositories=["git@h:a"])],
-    "rclone": [RcloneSyncConfig(slug="s", service="c", destination="d", path="p")],
-    "restic": [ResticSyncConfig(slug="s", service="restic", source="a")],
+    "rclone": [RcloneSyncConfig(slug="s", source="c", destination="d", path="p")],
+    "restic": [ResticSyncConfig(slug="s", destination="restic", source="a")],
     "database": [
         *(
-            DatabaseSyncConfig(slug="s", service=kind, destination="d")
+            DatabaseSyncConfig(slug="s", source=kind, destination="d")
             for kind in ("postgresql", "mysql", "mariadb")
         ),
         DatabaseSyncConfig(slug="s", source="a", destination="d", databases=["a.db"]),

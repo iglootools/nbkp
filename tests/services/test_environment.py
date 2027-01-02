@@ -175,13 +175,13 @@ def _config(service: Service, *volumes: str) -> Config:
             return DatabaseSyncConfig(
                 slug=slug,
                 type="database",
-                service="s",
+                source="s",
                 destination=slug,
             )
         return RcloneSyncConfig(
             slug=slug,
             type="rclone",
-            service="s",
+            destination="s",
             source=slug,
             path=slug,
             allow_remote=_sends_file(service),
@@ -259,7 +259,7 @@ def test_a_repository_in_a_bucket_is_the_same_from_every_host(
         syncs={
             "a": ResticSyncConfig(
                 slug="a",
-                service="s",
+                destination="s",
                 source="data",
                 allow_remote=True,
             ),

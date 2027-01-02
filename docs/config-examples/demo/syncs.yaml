@@ -141,16 +141,16 @@ syncs:
       - git://127.0.0.1/notes.git
       - git://127.0.0.1/website.git
   mirror-forge:
+    source: forge
     destination: ep-forge
-    service: forge
     type: forge
     owners:
       - demo
     layout: flat
   dump-database:
-    destination: ep-databases
     allow-remote: true
-    service: database-server
+    source: database-server
+    destination: ep-databases
     type: database
     databases:
       - notes
@@ -209,25 +209,25 @@ syncs:
         - --bwlimit=250
   upload-files-to-s3:
     source: ep-stage-remote-hl
-    service: s3
+    destination: s3
     type: rclone
     path: backups/files
   upload-databases-to-s3:
     source: ep-databases
-    service: s3
+    destination: s3
     type: rclone
     path: backups/databases
   back-up-files-to-restic:
     source: ep-stage-remote-hl
     allow-remote: true
-    service: restic
+    destination: restic
     type: restic
     retention-rules:
       last: 5
   back-up-databases-to-restic:
     source: ep-databases
     allow-remote: true
-    service: restic
+    destination: restic
     type: restic
     retention-rules:
       last: 5

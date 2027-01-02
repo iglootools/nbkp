@@ -25,6 +25,7 @@ from nbkp.config.protocol.in_place_snapshots import (
     VolumeInPlaceSnapshotsConfig,
 )
 from nbkp.config.protocol.rclone import RcloneSyncConfig
+from nbkp.config.protocol.repository import RepositorySyncConfig
 from nbkp.config.protocol.restic import ResticRetentionConfig, ResticSyncConfig
 from nbkp.config.protocol.retention import PeriodCount, RetentionConfig, RetentionRule
 from nbkp.config.protocol.service import (
@@ -35,6 +36,7 @@ from nbkp.config.protocol.service import (
     GithubService,
     GitlabService,
     RcloneService,
+    RepositoryService,
     ResticService,
     SecretFallback,
     Service,
@@ -44,6 +46,7 @@ from nbkp.config.protocol.slugs import (
     ServiceSlug,
     SshEndpointSlug,
     SyncEndpointSlug,
+    SyncEndSlug,
     SyncSlug,
     VolumeSlug,
 )
@@ -62,7 +65,6 @@ from nbkp.config.protocol.sync import (
     RsyncOptions,
     RsyncSyncConfig,
     SyncConfig,
-    sync_predecessors,
 )
 from nbkp.config.protocol.sync_base import ServiceSyncConfig
 from nbkp.config.protocol.sync_endpoint import (
@@ -165,6 +167,8 @@ __all__ = [
     "RcloneSyncConfig",
     "ReferenceKind",
     "RemoteVolume",
+    "RepositoryService",
+    "RepositorySyncConfig",
     "ResticRetentionConfig",
     "ResticService",
     "ResticSyncConfig",
@@ -183,6 +187,7 @@ __all__ = [
     "SshEndpoint",
     "SshEndpointSlug",
     "SyncConfig",
+    "SyncEndSlug",
     "SyncEndpoint",
     "SyncEndpointSlug",
     "SyncSlug",
@@ -208,7 +213,6 @@ __all__ = [
     "passphrase_env_var",
     "possible_holders",
     "resolve_endpoint_path",
-    "sync_predecessors",
     "system_files_anywhere",
     "system_files_at_root",
     "with_holders",

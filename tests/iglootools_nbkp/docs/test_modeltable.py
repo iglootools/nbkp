@@ -15,6 +15,8 @@ from nbkp.config import (
 from nbkp.config.protocol.base import ConfigModel
 
 _Name = NewType("_Name", str)
+_Title = NewType("_Title", str)
+type _Either = _Name | _Title
 
 
 class _Documented(ConfigModel):
@@ -23,6 +25,7 @@ class _Documented(ConfigModel):
     max_count: int = Field(default=3, ge=1, description="How | many")  # noqa: DC06 -- a documented field
     renamed: str = Field(alias="explicit-key", description="Aliased")  # noqa: DC06 -- a documented field
     named: _Name | None = Field(default=None, description="A string to the user")  # noqa: DC06 -- a documented field
+    either: _Either = Field(description="A string too")  # noqa: DC06 -- a documented field
 
 
 class TestGenerateTable:
@@ -34,6 +37,7 @@ class TestGenerateTable:
             "| `max-count` | integer (>= 1) | `3` | How \\| many |",
             "| `explicit-key` | string | **required** | Aliased |",
             "| `named` | string | `null` | A string to the user |",
+            "| `either` | string | **required** | A string too |",
         ]
 
 

@@ -183,25 +183,27 @@ sync or on another one. A server that holds the data itself is not one.
 
 ### Sync
 
-*A one-way transfer* from a source sync endpoint to a destination sync endpoint,
-done by the sync's **engine**, which its `type` names:
+*A one-way transfer* from a source to a destination, done by the sync's
+**engine**, which its `type` names. Each end is a sync endpoint, or a
+[service](#service) for the types that can use one. The name alone says which,
+as no service has the name of a sync endpoint.
 
 - `rsync`, the default, has its own flags and filter rules (which files to
   include or exclude).
 - `command` runs a command of the user's, for what rsync cannot do. It may have
-  only one endpoint: a source, when it sends the data somewhere nbkp does not
-  manage, or a destination, when it fetches the data from there.
-- `git` mirrors git repositories into its destination, from a list of URLs or
-  from the repositories below a source.
+  only one end: a source, when it sends the data somewhere nbkp does not manage,
+  or a destination, when it fetches the data from there.
+- `git` mirrors git repositories into its destination, from the repositories
+  below its source, or from a list of URLs, which then replaces the source.
 - `forge` mirrors every repository of a [forge](#glossary)'s accounts into its
-  destination. Its other end is a service, whose `type` says which forge it is,
+  destination. Its source is a service, whose `type` says which forge it is,
   such as `github`, `gitlab` or `forgejo`.
-- `rclone` copies a source to cloud storage, or cloud storage into a
-  destination. Its other end is a service.
-- `restic` backs up a source to an encrypted restic repository, which keeps the
-  older versions. Its other end is a service.
-- `database` dumps databases into its destination, those of a service or the
-  SQLite files of a source.
+- `rclone` copies a sync endpoint to cloud storage, or cloud storage to a sync
+  endpoint. The cloud storage is a service.
+- `restic` backs up its source to an encrypted restic repository, which keeps
+  the older versions. Its destination is a service, the repository.
+- `database` dumps databases into its destination. Its source is a service, the
+  server, or a sync endpoint with SQLite files.
 
 What each can do is in [Features](./features.md#sync-engines).
 
@@ -210,7 +212,9 @@ fails a run, whatever the [strictness](#inactive-vs-broken).
 
 **One writer per destination.** Each sync endpoint is the destination of at most
 one sync. With rsync, a destination is a mirror of exactly one source
-(`rsync --delete`), so two writers would keep erasing each other's data.
+(`rsync --delete`), so two writers would keep erasing each other's data. A
+service can be the destination of several syncs: each writes to a `path` of its
+own, or adds its own snapshots to a repository.
 
 #### Direction
 
@@ -228,9 +232,8 @@ credentials describe how *it* reaches each host, not how hosts reach each other.
 Two syncs through a local volume achieve the same result.
 
 A command runs on one host, so both endpoints of a command sync must be there.
-So it is for a git sync, and for forge, rclone and restic syncs, which have one
-endpoint: their other end is a service. A database sync has a service too, or a
-source endpoint for SQLite files.
+So it is for a git sync and for a dump of SQLite files. A sync with a service
+has one sync endpoint, and runs on its host.
 
 "Same host" is checked on routes, since an endpoint is a route rather than a
 machine. Both volumes must offer the same SSH endpoints in the same order. That
@@ -249,7 +252,8 @@ The syncs of one graph can use different engines: GitHub → drive with git, the
 drive → server with rsync and drive → cloud with rclone.
 
 Dependencies are derived from the shared endpoint slug; they are never declared.
-Two rules follow:
+A service makes none: a sync that reads from one does not wait for a sync that
+writes to it. Two rules follow:
 
 - **Execution order** — syncs run in topological order, so an upstream sync
   always finishes before its downstream syncs start.

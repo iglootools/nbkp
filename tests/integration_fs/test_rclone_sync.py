@@ -49,10 +49,15 @@ from nbkp.syncengine.rclone.mega import HEALTH_CHECK_FOLDER, MegaReachability
 from nbkp.syncengine.service import RefusalKind, ServiceAnswer, ServiceState
 from tests.rclone_config import PASSWORD, encrypt, mark, sentinel_of, write_config
 
-_EXPORT = RcloneSyncConfig(slug="s", service="cloud", source="data", path="bucket/a b")
+_EXPORT = RcloneSyncConfig(
+    slug="s",
+    destination="cloud",
+    source="data",
+    path="bucket/a b",
+)
 _IMPORT = RcloneSyncConfig(
     slug="s",
-    service="cloud",
+    source="cloud",
     destination="data",
     path="bucket/a b",
 )

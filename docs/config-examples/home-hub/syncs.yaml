@@ -343,17 +343,17 @@ syncs:
   # github
   github-robin-to-work-ssd:
     type: forge
-    service: github-robin
+    source: github-robin
+    destination: work-ssd-github-robin
     owners: [robin-example]
     layout: flat
-    destination: work-ssd-github-robin
 
   github-acme-to-work-ssd:
     type: forge
-    service: github-acme
+    source: github-acme
+    destination: work-ssd-github-acme
     owners: [acme-example]
     layout: flat
-    destination: work-ssd-github-acme
 
   # work-ssd
   work-ssd-projects-to-hub-relay:
@@ -446,13 +446,13 @@ syncs:
   documents-to-kdrive:
     type: rclone
     source: laptop-documents
-    service: kdrive-documents
+    destination: kdrive-documents
     path: "" # the whole remote, which is one folder of the drive
 
   documents-to-b2:
     type: restic
     source: laptop-documents
-    service: b2-documents
+    destination: b2-documents
     retention-rules:
       daily: 7
       weekly: 4
@@ -461,7 +461,7 @@ syncs:
   projects-to-mega:
     type: restic
     source: work-ssd-projects
-    service: mega-projects
+    destination: mega-projects
     retention-rules:
       daily: 7
       weekly: 4
@@ -472,19 +472,19 @@ syncs:
     type: rclone
     source: photo-ssd-photos
     source-subdir: family
-    service: mega-family
+    destination: mega-family
     path: ""
 
   friends-to-mega:
     type: rclone
     source: photo-ssd-photos
     source-subdir: friends
-    service: mega-friends
+    destination: mega-friends
     path: ""
 
   colleagues-to-mega:
     type: rclone
     source: photo-ssd-photos
     source-subdir: colleagues
-    service: mega-colleagues
+    destination: mega-colleagues
     path: ""

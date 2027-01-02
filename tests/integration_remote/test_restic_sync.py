@@ -30,7 +30,7 @@ from tests._storage_fixtures import ssh_run
 _PASSWORD = "correct horse"
 _SYNC = ResticSyncConfig(
     slug="s",
-    service="r",
+    destination="r",
     source="data",
     allow_remote=True,
     retention_rules=ResticRetentionConfig(last=1),

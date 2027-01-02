@@ -103,7 +103,7 @@ def _config(
             **{
                 slug: RcloneSyncConfig(
                     slug=slug,
-                    service="cloud",
+                    destination="cloud",
                     source="photos",
                     path=slug if filters is None else "shared",
                     filters=(filters or {}).get(slug, []),
@@ -113,7 +113,7 @@ def _config(
             },
             "import": RcloneSyncConfig(
                 slug="import",
-                service="cloud",
+                source="cloud",
                 destination="restored",
                 path="elsewhere",
             ),

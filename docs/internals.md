@@ -2516,7 +2516,7 @@ source, through a script (`backup.sh`), then `restic forget --prune` when it has
 wrong password. Why nbkp runs restic itself is in
 [ADR-007](architecture-decision-record.md#adr-007--run-restic-itself-and-not-a-wrapper-around-it).
 
-- **restic has the history.** The sync has no destination, so nbkp takes no
+- **restic has the history.** The destination is a service, so nbkp takes no
   snapshot and prunes none. `retention-rules` looks like that of a sync
   endpoint, but restic applies it, and keeps the last snapshot of a period where
   nbkp keeps the first. Its rules are a model of their own for that reason.

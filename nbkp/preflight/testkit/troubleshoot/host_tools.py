@@ -557,7 +557,7 @@ CONFIG_FILE_REFUSED = Scenario(
     syncs=(
         RcloneSyncConfig(
             slug="config-file-refused",
-            service="my-drive",
+            source="my-drive",
             destination="dst-config-file-refused",
             path="",
         ),
@@ -605,7 +605,7 @@ SERVICE_FOLDER_NOT_MARKED = Scenario(
     syncs=(
         RcloneSyncConfig(
             slug="service-folder-not-marked",
-            service="my-cloud",
+            destination="my-cloud",
             source="src-service-folder-not-marked",
             path="photos",
         ),
@@ -663,7 +663,7 @@ SERVICE_REPOSITORY_NOT_CONFIRMED = Scenario(
     syncs=(
         ResticSyncConfig(
             slug="service-repository-not-confirmed",
-            service="my-bucket",
+            destination="my-bucket",
             source="src-service-repository-not-confirmed",
         ),
     ),
@@ -680,7 +680,7 @@ SERVICE_REFUSED = Scenario(
     syncs=(
         ForgeSyncConfig(
             slug="service-refused",
-            service="github",
+            source="github",
             destination="dst-service-refused",
         ),
     ),
@@ -723,7 +723,7 @@ ENGINE_EXTRA_MISSING = Scenario(
     syncs=(
         ForgeSyncConfig(
             slug="engine-extra-missing",
-            service="github",
+            source="github",
             destination="dst-engine-extra-missing",
         ),
     ),

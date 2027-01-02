@@ -123,7 +123,7 @@ def _config(
 ) -> tuple[ForgeSyncConfig, Config]:
     sync = ForgeSyncConfig(
         slug="s",
-        service="forge",
+        source="forge",
         destination="mirrors",
         owners=list(owners),
         protocol="https",

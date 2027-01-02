@@ -25,6 +25,7 @@ from nbkp.syncengine.rclone.engine import (
     PACKAGE,
     PASSWORD_VARIABLE,
     config_argument,
+    is_export,
     sent_files,
     service_of,
 )
@@ -147,7 +148,7 @@ def check_folder(
     try:
         return (
             _check_export(asker)
-            if sync.source is not None
+            if is_export(sync, config)
             else FolderCheck(_listing_answer(asker, asker.list_folder(sync.path)))
         )
     except ssh_connection_errors():
@@ -385,7 +386,9 @@ def _listing_answer(asker: _Asker, listed: _Reply) -> ServiceAnswer:
     root = asker.list_folder("") if listed.is_missing and sync.path else listed
     if root.is_missing:
         return _refusal(root.messages, RefusalKind.REMOTE_FOLDER_MISSING)
-    elif listed.returncode == 0 or (listed.is_missing and sync.source is not None):
+    elif listed.returncode == 0 or (
+        listed.is_missing and is_export(sync, asker.config)
+    ):
         # Offline, MEGAcmd still lists what it remembers.
         return _CUT_OFF if asker.is_cut_off(root) else SERVICE_READY
     else:

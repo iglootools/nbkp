@@ -1,7 +1,6 @@
 """The config models of a sync and its rsync options and filter rules."""
 
 import re
-from collections.abc import Mapping
 from itertools import zip_longest
 from pathlib import Path
 from typing import Annotated, Any, Literal, override
@@ -18,7 +17,7 @@ from nbkp.config.protocol.git import GitSyncConfig
 from nbkp.config.protocol.in_place_snapshots import InPlaceSnapshotSyncConfig
 from nbkp.config.protocol.rclone import RcloneSyncConfig
 from nbkp.config.protocol.restic import ResticSyncConfig
-from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncSlug
+from nbkp.config.protocol.slugs import SyncEndpointSlug
 from nbkp.config.protocol.sync_base import BaseSyncConfig, HostSyncConfig
 from nbkp.config.protocol.system_files import SystemFilters, every_preset
 
@@ -358,7 +357,7 @@ class CommandSyncConfig(HostSyncConfig):
     @model_validator(mode="after")
     def validate_endpoints(self) -> CommandSyncConfig:
         """Check the endpoints that are needed, and that no variable is given twice."""
-        if not self.endpoint_slugs:
+        if not self.ends:
             raise config_error(
                 ConfigValidationErrorKind.SYNC_WITHOUT_ENDPOINT,
                 sync=self.slug,
@@ -396,24 +395,3 @@ SyncConfig = Annotated[
     Field(discriminator="type"),
 ]
 """Any sync, whichever engine moves its data."""
-
-
-def sync_predecessors(
-    syncs: Mapping[SyncSlug, SyncConfig],
-) -> dict[SyncSlug, set[SyncSlug]]:
-    """
-    Direct upstream syncs for each sync slug.
-
-    A sync B depends on sync A when A's destination endpoint
-    slug matches B's source endpoint slug.
-    """
-    return {
-        sync_slug: {
-            writer
-            for writer, upstream in syncs.items()
-            if upstream.destination is not None
-            and upstream.destination == sync.source
-            and writer != sync_slug
-        }
-        for sync_slug, sync in syncs.items()
-    }

@@ -33,7 +33,12 @@ def _fix(
     *,
     remote: bool = False,
 ) -> str:
-    sync = ResticSyncConfig(slug="s", service="r", source="data", allow_remote=remote)
+    sync = ResticSyncConfig(
+        slug="s",
+        destination="r",
+        source="data",
+        allow_remote=remote,
+    )
     config = Config(
         ssh_endpoints={"nas": SshEndpoint(slug="nas", host="nas.local")},
         volumes={

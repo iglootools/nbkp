@@ -51,7 +51,12 @@ def _config(tmp_path: Path, credential_id: str | None = None) -> Config:
             slug: SyncEndpoint(slug=slug, volume="v", subdir=slug) for slug in "ab"
         },
         syncs={
-            slug: RcloneSyncConfig(slug=slug, service="cloud", source=slug, path=slug)
+            slug: RcloneSyncConfig(
+                slug=slug,
+                destination="cloud",
+                source=slug,
+                path=slug,
+            )
             for slug in "ab"
         },
     )

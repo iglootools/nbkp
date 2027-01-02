@@ -33,7 +33,7 @@ def _raw(
         "syncs": {
             "s": {
                 "type": "forge",
-                "service": "hub",
+                "source": "hub",
                 "destination": "mirrors",
                 **(sync or {}),
             },
@@ -57,9 +57,9 @@ def test_the_credential_is_the_services() -> None:
 
 
 def test_an_unknown_service_is_refused() -> None:
-    kind, message = _problem(_raw({"service": "typo"}))
+    kind, message = _problem(_raw({"source": "typo"}))
     assert kind == ConfigValidationErrorKind.UNKNOWN_REFERENCE
-    assert "unknown service 'typo'" in message
+    assert "unknown source 'typo'" in message
 
 
 def test_without_a_token_the_owners_must_be_named() -> None:
@@ -93,7 +93,6 @@ def test_over_ssh_the_token_stays_here() -> None:
 @pytest.mark.parametrize(
     ("sync", "service"),
     [
-        ({"source": "mirrors"}, {}),
         ({"owners": ["../a"]}, {}),
         ({"owners": ["a/../b"]}, {"type": "gitlab"}),
         ({"protocol": "http"}, {}),

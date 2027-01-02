@@ -21,6 +21,9 @@ ServiceSlug = NewType("ServiceSlug", str)
 SyncEndpointSlug = NewType("SyncEndpointSlug", str)
 """Names an entry of ``sync-endpoints``."""
 
+type SyncEndSlug = SyncEndpointSlug | ServiceSlug
+"""Names one end of a sync. ``Config`` checks that only one entry has that slug."""
+
 SyncSlug = NewType("SyncSlug", str)
 """Names an entry of ``syncs``."""
 

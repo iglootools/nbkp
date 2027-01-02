@@ -68,7 +68,7 @@ def config_path(tmp_path: Path) -> Path:
                 "s": RcloneSyncConfig(
                     slug="s",
                     type="rclone",
-                    service="far",
+                    destination="far",
                     source="v",
                     path="p",
                 ),

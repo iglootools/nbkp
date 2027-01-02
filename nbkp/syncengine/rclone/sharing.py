@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from enum import StrEnum, auto
 
 from nbkp.config import Config, RcloneSyncConfig, SyncSlug
-from nbkp.syncengine.rclone.engine import filter_rules
+from nbkp.syncengine.rclone.engine import filter_rules, is_export
 from nbkp.syncengine.rclone.filters import (
     FilterRules,
     UnreadableFiltersError,
@@ -53,7 +53,10 @@ class Sharing:
 def compare_syncs(sync: RcloneSyncConfig, other: SyncSlug, config: Config) -> Sharing:
     """Return whether *sync* and *other* leave each other's files alone in a folder."""
     other_sync = config.syncs.get(other)
-    if not isinstance(other_sync, RcloneSyncConfig) or other_sync.source is None:
+    if not isinstance(other_sync, RcloneSyncConfig) or not is_export(
+        other_sync,
+        config,
+    ):
         return Sharing(SharingKind.NOT_IN_CONFIG)
     options = (*sync.options, *other_sync.options)
     changed = next((o for o in options if _CHANGES_NAMES.match(o)), None)

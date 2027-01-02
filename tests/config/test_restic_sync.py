@@ -37,7 +37,12 @@ def _raw(
         },
         "sync-endpoints": {"docs": {"volume": "here", "subdir": "docs"}},
         "syncs": {
-            "s": {"type": "restic", "service": "b2", "source": "docs", **(sync or {})},
+            "s": {
+                "type": "restic",
+                "source": "docs",
+                "destination": "b2",
+                **(sync or {}),
+            },
         },
     }
 
@@ -135,13 +140,16 @@ def test_the_sign_in_to_a_rest_server_is_not_reserved() -> None:
     Config.model_validate(_raw(service={"credentials": names}))
 
 
-def test_it_only_exports() -> None:
-    raw = _raw({"destination": "docs"})
-    assert _problem(raw)[0] == "none_required"
+def test_it_writes_to_a_service_only() -> None:
+    raw = _raw({"destination": "copy"})
+    raw["sync-endpoints"]["copy"] = {"volume": "here", "subdir": "copy"}
+    kind, message = _problem(raw)
+    assert kind == ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE
+    assert "destination has to be a service of type 'restic'" in message
 
 
 def test_it_needs_a_repository_and_not_another_service() -> None:
-    kind, _ = _problem(_raw({"service": "hub"}))
+    kind, _ = _problem(_raw({"destination": "hub"}))
     assert kind == ConfigValidationErrorKind.SERVICE_TYPE
 
 

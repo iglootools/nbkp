@@ -25,7 +25,6 @@ from nbkp.config import (
     ResticService,
     Service,
     ServiceSlug,
-    ServiceSyncConfig,
     SshEndpointSlug,
 )
 from nbkp.credentials import CredentialFn
@@ -198,7 +197,7 @@ def find_only_host(config: Config, slug: ServiceSlug) -> SshEndpointSlug | None:
     hosts = [
         volume.ssh_endpoint if isinstance(volume, RemoteVolume) else None
         for sync in config.syncs.values()
-        if isinstance(sync, ServiceSyncConfig) and sync.service == slug
+        if slug in sync.ends
         for volume in [config.volumes[config.endpoints_of(sync)[0].volume]]
     ]
     return hosts[0] if hosts and None not in hosts else None

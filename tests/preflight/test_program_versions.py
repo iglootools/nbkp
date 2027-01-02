@@ -35,11 +35,11 @@ _GIT = GitSyncConfig(
 )
 _GITHUB = ForgeSyncConfig(
     slug="github",
-    service="github",
+    source="github",
     destination="c",
     owners=["octocat"],
 )
-_RCLONE = RcloneSyncConfig(slug="rclone", service="cloud", source="a", path="x")
+_RCLONE = RcloneSyncConfig(slug="rclone", destination="cloud", source="a", path="x")
 _COMMAND = CommandSyncConfig(slug="command", source="a", command=["git", "gc"])
 _RSYNC = RsyncSyncConfig(slug="rsync", source="a", destination="b")
 

@@ -72,7 +72,7 @@ def tree(config: Config) -> str:
 
 
 def test_the_graph_is_that_of_the_demo(tree: str) -> None:
-    assert _the_block_with("database.dump-database") == tree
+    assert _the_block_with("command.list-packages") == tree
 
 
 def test_the_run_has_the_syncs_of_the_demo_and_skips_two_drives(tree: str) -> None:

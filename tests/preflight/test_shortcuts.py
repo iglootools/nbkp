@@ -117,7 +117,7 @@ def test_what_a_command_does_not_fix_has_none(issue: TroubleshootIssue) -> None:
     assert shortcuts_for([issue], _context()) == []
 
 
-_UPLOAD = RcloneSyncConfig(slug="upload", service="cloud", source="to", path="")
+_UPLOAD = RcloneSyncConfig(slug="upload", destination="cloud", source="to", path="")
 
 
 @pytest.mark.parametrize(

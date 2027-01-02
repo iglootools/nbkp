@@ -10,7 +10,7 @@ the syncs, what a failure cancels, retention and the preflight checks need no ru
 their own.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, override
 
@@ -126,8 +126,7 @@ def resolve_in_place_snapshots(
         slug: [
             sync
             for sync in syncs.values()
-            if slug in sync.endpoint_slugs
-            and not isinstance(sync, InPlaceSnapshotSyncConfig)
+            if slug in sync.ends and not isinstance(sync, InPlaceSnapshotSyncConfig)
         ]
         for slug in endpoints
     }
@@ -210,6 +209,7 @@ def derive_in_place_snapshots(
 def in_place_snapshot_errors(
     resolved: list[InPlaceSnapshots],
     endpoints: Mapping[SyncEndpointSlug, SyncEndpoint],
+    services: Collection[str],
     syncs: Mapping[SyncSlug, BaseSyncConfig],
 ) -> Iterator[ValueError]:
     """Yield what is wrong with where the in-place snapshots would go."""
@@ -235,6 +235,11 @@ def in_place_snapshot_errors(
                     "sync-endpoints",
                     snapshots.endpoint_slug,
                     snapshots.endpoint_slug in endpoints,
+                ),
+                (
+                    "services",
+                    snapshots.endpoint_slug,
+                    snapshots.endpoint_slug in services,
                 ),
             )
             if taken

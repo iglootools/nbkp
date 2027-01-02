@@ -2,35 +2,30 @@
 
 from typing import Annotated, Literal, override
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
-from nbkp.config.protocol.errors import ConfigValidationErrorKind, config_error
-from nbkp.config.protocol.slugs import ServiceSlug, SyncEndpointSlug
-from nbkp.config.protocol.sync_base import ServiceSyncConfig
+from nbkp.config.protocol.slugs import SyncEndpointSlug, SyncEndSlug
+from nbkp.config.protocol.sync_base import ServiceSyncConfig, SyncEnd
 
 
 class DatabaseSyncConfig(ServiceSyncConfig):
     """
     A sync that dumps databases, each into a file of its own.
 
-    They are those of a server, a service, or SQLite files below a source endpoint.
+    They are those of a server, a service, or SQLite files below a sync endpoint.
     """
 
     type: Literal["database"] = Field(
         default="database",
         description="What moves the data: the dump tools of the database",
     )
-    service: ServiceSlug | None = Field(
-        default=None,
+    source: SyncEndSlug = Field(
+        ...,
         min_length=1,
         description=(
-            "Slug of the `services` entry of the server. Give this or `source`"
+            "Service that is the database server, or sync endpoint that holds SQLite"
+            " files"
         ),
-    )
-    source: SyncEndpointSlug | None = Field(
-        default=None,
-        min_length=1,
-        description="Sync endpoint that holds SQLite files",
     )
     databases: list[Annotated[str, Field(pattern=r"^[^\x00-\x1f\x7f]+$")]] = Field(
         default_factory=list,
@@ -55,6 +50,16 @@ class DatabaseSyncConfig(ServiceSyncConfig):
 
     @property
     @override
+    def service_ends(self) -> tuple[SyncEnd, ...]:
+        return ("source",)
+
+    @property
+    @override
+    def needs_service(self) -> bool:
+        return False
+
+    @property
+    @override
     def service_types(self) -> tuple[str, ...]:
         return ("postgresql", "mysql", "mariadb")
 
@@ -68,27 +73,3 @@ class DatabaseSyncConfig(ServiceSyncConfig):
         whole database. And SQLite cannot open every database in a read-only snapshot.
         """
         return False
-
-    @model_validator(mode="after")
-    def validate_databases(self) -> DatabaseSyncConfig:
-        """Check that the sync says what to dump, and each dump stays in its place."""
-        if (self.source is None) == (self.service is None) or (
-            self.source is not None and not self.databases
-        ):
-            raise config_error(
-                ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP,
-                sync=self.slug,
-            )
-        for name in self.databases:
-            segments = name.split("/")
-            if (
-                {"", ".", ".."} & {*segments}
-                if self.source is not None
-                else len(segments) > 1 or name.startswith(".")
-            ):
-                raise config_error(
-                    ConfigValidationErrorKind.INVALID_DATABASE_NAME,
-                    name=name,
-                    is_file=self.source is not None,
-                )
-        return self

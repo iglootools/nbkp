@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from nbkp.config import Config, RcloneSyncConfig, SyncSlug, sync_predecessors
+from nbkp.config import Config, RcloneSyncConfig, SyncSlug
 from nbkp.credentials import (
     CredentialError,
     CredentialFn,
@@ -187,7 +187,7 @@ def _with_service_asked_again(
     Preflight asked before the first sync, which may be hours ago (docs/internals.md,
     "Asking a service again before its sync").
     """
-    if not has_service_check(status.config):
+    if not has_service_check(status.config, ctx.config):
         return status
     try:
         answer = check_service(
@@ -297,7 +297,7 @@ def run_all_syncs(
     """
     selected = select_syncs(sync_statuses, options)
     selected_syncs = {s: config.syncs[s] for s in selected}
-    predecessors = sync_predecessors(selected_syncs)
+    predecessors = config.sync_predecessors(selected_syncs)
     ctx = RunContext(
         config=config,
         progress=options.progress,
@@ -316,7 +316,7 @@ def run_all_syncs(
     # cancellation depends on the results of the syncs before it in
     # topological order, and the callbacks must fire in that order.
     results: dict[SyncSlug, SyncResult] = {}
-    for slug in sort_syncs(selected_syncs):
+    for slug in sort_syncs(config, selected_syncs):
         if on_sync_start:
             on_sync_start(slug)
         result = _execute_or_skip(

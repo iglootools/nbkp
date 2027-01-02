@@ -91,7 +91,7 @@ def test_a_folder_that_a_sync_writes_has_them_taken_before_it_is_read_again() ->
     raw["volumes"]["backup"]["in-place-snapshots"] = _REFLINK
     config = _derived(raw)
     assert list(_snapshots(config)) == ["copy"]
-    assert list(sort_syncs(config.syncs)) == ["near", "snapshot-copy", "far"]
+    assert list(sort_syncs(config, config.syncs)) == ["near", "snapshot-copy", "far"]
     assert config.syncs[SyncSlug("near")].destination == "copy"
     assert config.syncs[SyncSlug("far")].source == "copy-in-place-snapshots"
 
@@ -273,6 +273,7 @@ def test_an_endpoint_has_one_kind_of_snapshots() -> None:
     [
         {"syncs": {"snapshot-photos": {"source": "photos", "destination": "x"}}},
         {"endpoints": {"photos-in-place-snapshots": {"volume": "offsite"}}},
+        {"services": {"photos-in-place-snapshots": {"type": "github"}}},
     ],
 )
 def test_a_name_nbkp_gives_is_taken(more: dict[str, Any]) -> None:
@@ -284,6 +285,7 @@ def test_a_name_nbkp_gives_is_taken(more: dict[str, Any]) -> None:
         for slug, endpoint in more.get("endpoints", {}).items()
     }
     raw["syncs"] |= more.get("syncs", {})
+    raw["services"] = more.get("services", {})
     assert _problem(raw)[0] == ConfigValidationErrorKind.IN_PLACE_SNAPSHOTS_SLUG_TAKEN
 
 

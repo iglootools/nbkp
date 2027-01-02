@@ -15,7 +15,11 @@ from nbkp.config.output import format_validation_problem, sync_source_display
 
 
 def _raw(*syncs: dict[str, Any], **endpoint: object) -> dict[str, Any]:
-    """Return a config with *syncs*, named ``s0`` and on, and ``out``'s *endpoint*."""
+    """
+    Return a config with *syncs*, named ``s0`` and on, and ``out``'s *endpoint*.
+
+    The end that a sync leaves out is the service ``b2``.
+    """
     return {
         "ssh-endpoints": {"nas": {"host": "nas.local"}},
         "volumes": {
@@ -35,7 +39,12 @@ def _raw(*syncs: dict[str, Any], **endpoint: object) -> dict[str, Any]:
             "nas-in": {"volume": "there"},
         },
         "syncs": {
-            f"s{i}": {"type": "rclone", "service": "b2", "path": "bucket", **sync}
+            f"s{i}": {
+                "type": "rclone",
+                "path": "bucket",
+                ("source" if "source" not in sync else "destination"): "b2",
+                **sync,
+            }
             for i, sync in enumerate(syncs)
         },
     }
@@ -57,8 +66,14 @@ def test_it_exports_or_imports(sync: dict[str, Any]) -> None:
     assert config.credential_ids_of(config.syncs[SyncSlug("s0")]) == ("rclone",)
 
 
-@pytest.mark.parametrize("sync", [{}, {"source": "in", "destination": "out"}])
-def test_it_does_not_do_both_or_neither(sync: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    "sync",
+    [
+        {"source": "in", "destination": "out"},
+        {"source": "b2", "destination": "other"},
+    ],
+)
+def test_one_end_is_a_service_and_the_other_is_not(sync: dict[str, Any]) -> None:
     kind, message = _problem(_raw(sync))
     assert kind == ConfigValidationErrorKind.RCLONE_DIRECTION
     assert "'s0'" in message
@@ -66,7 +81,7 @@ def test_it_does_not_do_both_or_neither(sync: dict[str, Any]) -> None:
 
 @pytest.mark.parametrize("path", ["~/.config/nbkp/rclone.conf", "/etc/rclone.conf"])
 def test_a_service_may_have_a_configuration_of_its_own(path: str) -> None:
-    raw = _raw({"source": "in"}, {"source": "in2", "service": "same"})
+    raw = _raw({"source": "in"}, {"source": "in2", "destination": "same"})
     raw["services"]["same"]["config-file"] = path
     # The same name in another file is another remote.
     assert Config.model_validate(raw).syncs
@@ -110,7 +125,7 @@ def test_a_subdir_stays_in_the_source() -> None:
 
 def test_an_import_has_no_source_subdir() -> None:
     kind, message = _problem(_raw({"destination": "out", "source-subdir": "a"}))
-    assert kind == ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE
+    assert kind == ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE
     assert "'s0'" in message
 
 
@@ -132,7 +147,7 @@ def test_a_remote_is_only_a_name(remote: str) -> None:
 
 
 def test_the_service_must_be_of_the_syncs_type() -> None:
-    kind, message = _problem(_raw({"source": "in", "service": "hub"}))
+    kind, message = _problem(_raw({"source": "in", "destination": "hub"}))
     assert kind == ConfigValidationErrorKind.SERVICE_TYPE
     assert "'hub' has type 'github'" in message
 
@@ -146,7 +161,7 @@ def test_two_exports_cannot_overlap(first: str, second: str, service: str) -> No
     kind, message = _problem(
         _raw(
             {"source": "in", "path": first},
-            {"source": "in2", "path": second, "service": service},
+            {"source": "in2", "path": second, "destination": service},
         ),
     )
     assert kind == ConfigValidationErrorKind.RCLONE_SHARED_PATH
@@ -157,9 +172,9 @@ def test_two_exports_cannot_overlap(first: str, second: str, service: str) -> No
     "second",
     [
         {"source": "in2", "path": "bucket-2"},
-        {"source": "in2", "service": "other"},
+        {"source": "in2", "destination": "other"},
         # Whether the two can share it is found out when it is checked.
-        {"source": "in2", "path": "/bucket/", "service": "same"},
+        {"source": "in2", "path": "/bucket/", "destination": "same"},
         # Reading what another sync writes deletes nothing there.
         {"destination": "out"},
     ],
@@ -221,7 +236,7 @@ def test_the_password_reaches_a_remote_host_only_when_allowed() -> None:
     assert kind == ConfigValidationErrorKind.CREDENTIALS_ON_REMOTE
     Config.model_validate(_raw({"source": "nas-in", "allow-remote": True}))
     # The host opens its own configuration.
-    Config.model_validate(_raw({"source": "nas-in", "service": "same"}))
+    Config.model_validate(_raw({"source": "nas-in", "destination": "same"}))
 
 
 def _sending(**service: object) -> dict[str, Any]:

@@ -39,6 +39,8 @@ from nbkp.config import (
     SshEndpoint,
     SyncConfig,
     SyncEndpoint,
+    SyncEndpointSlug,
+    SyncEndSlug,
     VolumeSlug,
     is_short_uuid,
     join_subdir,
@@ -196,8 +198,8 @@ def sync_endpoint_display(endpoint: SyncEndpoint | None) -> str:
 
 
 def sync_source_display(sync: SyncConfig, config: Config) -> str:
-    """Return what a sync reads, as its endpoint and the directory of it."""
-    display = sync_endpoint_display(config.source_endpoint(sync))
+    """Return what a sync reads: an endpoint and the directory of it, or a service."""
+    display = _end_display(sync.source, config)
     match sync:
         case (
             RcloneSyncConfig(source_subdir=str(subdir))
@@ -207,6 +209,21 @@ def sync_source_display(sync: SyncConfig, config: Config) -> str:
             return f"{display}{separator}{subdir}"
         case _:
             return display
+
+
+def sync_destination_display(sync: SyncConfig, config: Config) -> str:
+    """Return what a sync writes: an endpoint or a service."""
+    return _end_display(sync.destination, config)
+
+
+def _end_display(end: SyncEndSlug | None, config: Config) -> str:
+    return (
+        end
+        if end is not None and end in config.services
+        else sync_endpoint_display(
+            config.sync_endpoints[SyncEndpointSlug(end)] if end is not None else None,
+        )
+    )
 
 
 def sync_options_summary(sync: SyncConfig, config: Config) -> str:
@@ -256,13 +273,13 @@ def _engine_summary(sync: SyncConfig) -> str:
         case GitSyncConfig():
             return "git"
         case ForgeSyncConfig():
-            return f"forge:{sync.service}"
+            return "forge"
         case RcloneSyncConfig():
-            return f"rclone:{sync.service}"
+            return "rclone"
         case ResticSyncConfig():
-            return f"restic:{sync.service}"
+            return "restic"
         case DatabaseSyncConfig():
-            return f"database:{sync.service or 'sqlite'}"
+            return "database"
         case RsyncSyncConfig(filters=[], filter_file=None):
             return ""
         case RsyncSyncConfig():
@@ -469,7 +486,7 @@ def _syncs_table(config: Config) -> Table:
         table.add_row(
             sync.slug,
             Text(sync_source_display(sync, config)),
-            Text(sync_endpoint_display(config.destination_endpoint(sync))),
+            Text(sync_destination_display(sync, config)),
             sync_options_summary(sync, config),
             enabled,
         )
@@ -502,9 +519,8 @@ _REFERENCES: dict[ReferenceKind, tuple[str, str]] = {
     ReferenceKind.SSH_ENDPOINT: ("Volume", "references unknown ssh-endpoint"),
     ReferenceKind.VOLUME: ("Sync endpoint", "references unknown volume"),
     ReferenceKind.ON_VOLUME: ("Volume", "has an on-volume that is not known:"),
-    ReferenceKind.SERVICE: ("Sync", "references unknown service"),
-    ReferenceKind.SOURCE: ("Sync", "references unknown source endpoint"),
-    ReferenceKind.DESTINATION: ("Sync", "references unknown destination endpoint"),
+    ReferenceKind.SOURCE: ("Sync", "references unknown source"),
+    ReferenceKind.DESTINATION: ("Sync", "references unknown destination"),
 }
 
 
@@ -633,8 +649,11 @@ def _git_sync_problem(kind: _GitSyncErrorKind, ctx: Mapping[str, Any]) -> str:
 
 type _ServiceErrorKind = Literal[
     ConfigValidationErrorKind.SERVICE_TYPE,
+    ConfigValidationErrorKind.SHARED_SLUG,
+    ConfigValidationErrorKind.SERVICE_AT_WRONG_END,
+    ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE,
     ConfigValidationErrorKind.RCLONE_DIRECTION,
-    ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE,
+    ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE,
     ConfigValidationErrorKind.RCLONE_SHARED_PATH,
     ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER,
     ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE,
@@ -658,15 +677,32 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
                 f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', but its service"
                 f" '{ctx['service']}' has type '{ctx['service_type']}'"
             )
+        case ConfigValidationErrorKind.SHARED_SLUG:
+            return (
+                f"'{ctx['slug']}' is the name of a service and of a sync endpoint. A"
+                " sync could mean either: rename one"
+            )
+        case ConfigValidationErrorKind.SERVICE_AT_WRONG_END:
+            return (
+                f"Sync '{ctx['sync']}' has the service '{ctx['service']}' as its"
+                f" {ctx['end']}, where type '{ctx['sync_type']}' needs a sync endpoint"
+            )
+        case ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE:
+            return (
+                f"Sync '{ctx['sync']}' has type '{ctx['sync_type']}', so its"
+                f" {ctx['end']} has to be a service of type"
+                f" {' or '.join(repr(t) for t in ctx['service_types'])}"
+            )
         case ConfigValidationErrorKind.RCLONE_DIRECTION:
             return (
-                f"Sync '{ctx['sync']}' needs either a 'source', to copy it to the"
-                " service, or a 'destination', to copy the service's files there"
+                f"Sync '{ctx['sync']}' needs a service at one end and a sync endpoint"
+                " at the other: the service as 'destination' to copy to it, or as"
+                " 'source' to copy from it"
             )
-        case ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE:
+        case ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE:
             return (
-                f"Sync '{ctx['sync']}' has a 'source-subdir' and no 'source': to copy"
-                " a part of the service only, set 'path'"
+                f"Sync '{ctx['sync']}' has a 'source-subdir', but its source is a"
+                " service: to copy a part of it only, set 'path'"
             )
         case ConfigValidationErrorKind.RCLONE_SHARED_PATH:
             return (
@@ -677,8 +713,7 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
         case ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER:
             return (
                 f"'unsafe-share-folder-with' of sync '{ctx['sync']}' has to name other"
-                " syncs, and is only for a sync with a 'source', which writes to the"
-                " service"
+                " syncs, and is only for a sync that writes to a service"
             )
         case ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE:
             return (
@@ -711,16 +746,19 @@ def _service_problem(kind: _ServiceErrorKind, ctx: Mapping[str, Any]) -> str:
             return _restic_problem(kind, ctx)
         case ConfigValidationErrorKind.DATABASE_WHAT_TO_DUMP:
             return (
-                f"Sync '{ctx['sync']}' needs either a 'service', to dump the databases"
-                " of a server, or a 'source' and the 'databases' to dump there, for"
-                " SQLite files"
+                f"Sync '{ctx['sync']}' reads SQLite files, and does not say which: list"
+                " their paths in 'databases'. To dump those of a server, name its"
+                " service as the 'source'"
             )
         case ConfigValidationErrorKind.INVALID_DATABASE_NAME:
             return (
-                f"{ctx['name']!r} is not the path of a file below the source endpoint"
-                if ctx["is_file"]
-                else f"{ctx['name']!r} cannot be the name of a dump: it has a '/' or"
-                " starts with a '.'"
+                f"Sync '{ctx['sync']}' has a wrong name in 'databases':"
+                f" {ctx['name']!r} "
+                + (
+                    "is not the path of a file below the source endpoint"
+                    if ctx["is_file"]
+                    else "cannot name a dump: it has a '/' or starts with a '.'"
+                )
             )
 
 
@@ -1065,8 +1103,11 @@ def format_validation_problem(
             return _git_sync_problem(kind, ctx)
         case (
             ConfigValidationErrorKind.SERVICE_TYPE
+            | ConfigValidationErrorKind.SHARED_SLUG
+            | ConfigValidationErrorKind.SERVICE_AT_WRONG_END
+            | ConfigValidationErrorKind.SYNC_WITHOUT_SERVICE
             | ConfigValidationErrorKind.RCLONE_DIRECTION
-            | ConfigValidationErrorKind.RCLONE_SUBDIR_WITHOUT_SOURCE
+            | ConfigValidationErrorKind.RCLONE_SUBDIR_OF_SERVICE
             | ConfigValidationErrorKind.RCLONE_SHARED_PATH
             | ConfigValidationErrorKind.RCLONE_SHARES_NO_FOLDER
             | ConfigValidationErrorKind.RCLONE_SEND_INCOMPLETE

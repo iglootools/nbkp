@@ -17,7 +17,7 @@ syncs:
   documents-to-b2:
     type: restic
     source: documents
-    service: b2-documents
+    destination: b2-documents
     retention-rules: # which snapshots restic keeps. It deletes the others
       daily: 7
       weekly: 4

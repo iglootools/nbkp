@@ -911,7 +911,7 @@ remote `my-drive` that works:
      documents-to-cloud:
        type: rclone
        source: documents
-       service: documents-cloud
+       destination: documents-cloud
        path: ""
    ```
 
@@ -967,7 +967,7 @@ bucket of Backblaze B2, or of any storage with an S3 API:
      docs-to-cloud:
        type: restic
        source: docs
-       service: docs-cloud
+       destination: docs-cloud
        retention-rules:
          daily: 30
          monthly: 12

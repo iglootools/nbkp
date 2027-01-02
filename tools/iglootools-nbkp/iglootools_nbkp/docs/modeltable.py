@@ -152,12 +152,14 @@ def _type_str(info: FieldInfo) -> str:
             return "object"
         case (typing.NewType(__supertype__=type() as base), _):
             return _type_str(_keeping_constraints(info, base))
+        case (typing.TypeAliasType(__value__=alias), _):
+            return _type_str(_keeping_constraints(info, alias))
         case (_, typing.Literal):
             return " | ".join(_literal_str(value) for value in args)
         case (_, types.UnionType):
-            return " | ".join(
-                _type_str(_keeping_constraints(info, member)) for member in non_none
-            )
+            # Two slugs of different kinds are both a string.
+            members = (_keeping_constraints(info, member) for member in non_none)
+            return " | ".join(dict.fromkeys(map(_type_str, members)))
         case (_, builtins.list):
             return (
                 f"list of {_type_str(FieldInfo(annotation=args[0]))}s"
