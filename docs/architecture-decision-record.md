@@ -47,6 +47,11 @@ entry supersedes an old one.
   - [Decision](#decision-7)
   - [Rationale](#rationale-7)
   - [Consequences](#consequences-7)
+- [ADR-009 — Make the lock a graph of UUIDs without loops, over every endpoint](#adr-009--make-the-lock-a-graph-of-uuids-without-loops-over-every-endpoint)
+  - [Context](#context-8)
+  - [Decision](#decision-8)
+  - [Rationale](#rationale-8)
+  - [Consequences](#consequences-8)
 <!-- tocstop -->
 
 ## ADR-001 — Support btrfs, ZFS, reflink and hard-link snapshots, and leave out bcachefs and LVM thin
@@ -755,3 +760,58 @@ Two backup tools have met the first mistake:
   catch the second.
 - **What would reopen it:** several people with one storage and no trust in each
   other, which needs signatures.
+
+## ADR-009 — Make the lock a graph of UUIDs without loops, over every endpoint
+
+**Date:** 2027-01-02
+
+**Status:** Accepted. Extends ADR-008, and replaces its rule that a repository
+keeps the id that it has.
+
+### Context
+
+Some places are both a source and a destination: a drive that is a relay, a
+cloud folder that one sync fills and another one reads, and the originals when a
+backup is restored. ADR-008 gives each one id, whatever its role, but left three
+gaps:
+
+- **A sync whose two ends are swapped was not a conflict.** The originals have
+  no source in the lock, so the backup was added as one. The missing `.nbkp-dst`
+  stops this only until the first restore gives them one.
+- **A cloud folder did not order the syncs that use it,** and a loop through one
+  passed, as only sync endpoints counted.
+- **A repository had the id of restic in the lock, and everything else a UUID.**
+  So nothing could be recorded as a copy of a repository.
+
+### Decision
+
+- **An endpoint is whatever a sync copies from or to,** on a volume or on a
+  service: a sync endpoint, a cloud folder, a repository, a server. The order of
+  the syncs, the loops that the config refuses, and the lock all use it.
+- **Every entry of the lock has a UUID of nbkp.** Where nbkp cannot write one,
+  it makes it up, and the lock has it next to what tells the place from another:
+  the `address` of a server, or the `repository-id` of a repository.
+  `nbkp lock --service` accepts another one, and the UUID stays.
+- **The lock never has a loop.** A new source that is already a copy of the
+  destination, directly or through others, is a conflict. `nbkp lock --sync`
+  accepts the new direction and removes the former one.
+- **Two syncs cannot use one cloud folder in opposite directions between the
+  same two places,** also with filters that share no file, as on a volume.
+
+### Rationale
+
+- **The direction is a part of what a backup is.** The same two places with the
+  copy going back would put an old state over the only new one.
+- **One direction at a time.** With both in the lock, each would pass from the
+  first restore on, and the mistake would never be noticed again.
+- **The role is not in the lock.** It follows from the syncs and the sources,
+  and one more field could only contradict them.
+- **A UUID for a repository too,** so that one could be a source later, such as
+  for a copy of a repository or a restore, without another format.
+
+### Consequences
+
+- **A restore through a sync takes one more command** each way.
+- **A sync that reads a cloud folder is cancelled when the one that fills it did
+  not run,** as it is for a relay on a volume.
+- **A config with a loop through a cloud folder does not load any more.**

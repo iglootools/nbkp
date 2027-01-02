@@ -51,6 +51,15 @@ def _config(source: str = "photos", *, enabled: bool = True) -> Config:
     )
 
 
+def _chain(*ways: tuple[str, str]) -> Config:
+    """Return the folders of :func:`_config`, with a sync for each of *ways*."""
+    syncs = {
+        f"s{i}": RsyncSyncConfig(slug=f"s{i}", source=source, destination=destination)
+        for i, (source, destination) in enumerate(ways)
+    }
+    return _config().model_copy(update={"syncs": syncs})
+
+
 _LOCK = (
     Lock()
     .with_volume(_USB, _D)
@@ -134,6 +143,52 @@ def test_another_source_is_only_accepted_by_the_name_of_the_sync() -> None:
 
     assert not accepted.has_conflicts
     assert accepted.lock.sync_endpoints[_COPY].sources == (_B,)
+
+
+def test_a_copy_goes_back_to_its_source_only_by_the_name_of_the_sync() -> None:
+    lock = _LOCK.with_sources(_COPY, [_A])
+    back = _chain(("copy", "photos"))
+
+    refused = _update(back, lock)
+
+    [conflict] = refused.sources
+    assert (conflict.destination, conflict.reversed_from) == ("photos", ("copy",))
+    assert refused.lock == lock
+
+    accepted = _update(back, lock, "s0")
+
+    assert not accepted.has_conflicts
+    [change] = accepted.changes
+    assert (change.kind, change.sources) == (ChangeKind.SOURCES_ACCEPTED, ("copy",))
+    # Only one way at a time, so the former one has to be accepted again too.
+    assert accepted.lock == _LOCK.with_sources(_PHOTOS, [_C])
+    assert _update(_config(), accepted.lock).has_conflicts
+    assert _update(_config(), accepted.lock, "s").lock == lock
+
+
+def test_a_copy_of_a_copy_goes_back_only_by_the_name_of_the_sync() -> None:
+    """The link that stays in the config stays in the lock."""
+    lock = _LOCK.with_sources(_MUSIC, [_A]).with_sources(_COPY, [_B])
+    restored = _chain(("music", "copy"), ("copy", "photos"))
+
+    [conflict] = _update(restored, lock).sources
+    assert (conflict.destination, conflict.reversed_from) == ("photos", ("copy",))
+
+    accepted = _update(restored, lock, "s1")
+
+    assert not accepted.has_conflicts
+    assert accepted.lock == _LOCK.with_sources(_COPY, [_B]).with_sources(_PHOTOS, [_C])
+
+
+def test_a_relay_that_gets_what_is_copied_from_it_is_a_conflict() -> None:
+    """It changes what the relay is a copy of, and the direction."""
+    lock = _LOCK.with_sources(_MUSIC, [_A]).with_sources(_COPY, [_B])
+    back = _chain(("copy", "music"))
+
+    [conflict] = _update(back, lock).sources
+    assert (conflict.locked, conflict.reversed_from) == (("photos",), ("copy",))
+    accepted = _update(back, lock, "s0")
+    assert accepted.lock == _LOCK.with_sources(_MUSIC, [_C])
 
 
 def test_a_source_that_was_never_seen_does_not_replace_another_unnoticed() -> None:

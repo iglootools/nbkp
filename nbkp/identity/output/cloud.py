@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from nbkp.fsprotocol import DESTINATION_SENTINEL, SOURCE_SENTINEL
 from nbkp.identity.cloud import FolderLook
 from nbkp.identity.places import PlaceStatus
 from nbkp.lockfile import LOCK_FILE
@@ -35,6 +36,12 @@ def folder_conflict(look: FolderLook) -> str:
                 f"{where} is not the one that the lock has: its id is"
                 f" {look.found.found_id}. Correct the config. If it is meant to be"
                 f" another one now, accept it with nbkp lock --sync {look.sync_slug}"
+            )
+        case PlaceStatus.TWO_IDS:
+            return (
+                f"{where} has one id in {SOURCE_SENTINEL} and another one in"
+                f" {DESTINATION_SENTINEL}: delete the one that was copied there from"
+                " elsewhere"
             )
         case _:
             return f"{where} could not be told from another folder"

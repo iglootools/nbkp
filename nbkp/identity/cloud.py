@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from nbkp.config import CloudFolder, Config, RcloneSyncConfig, SyncSlug
-from nbkp.identity.places import FoundPlace, identify
+from nbkp.identity.places import FoundPlace, PlaceStatus, identify
 from nbkp.lockfile import Lock
 from nbkp.syncengine.rclone.check import sentinel_name
 from nbkp.syncengine.rclone.engine import is_export, remote_path
@@ -94,7 +94,16 @@ def _next_to(
         **{other.folder: other.found.found_id for other in others},
     }
     unshareable = _unshareable(sync, look.folder, look.found.found_id, ids, config)
-    return replace(look, unshareable=unshareable)
+    # Each sync only reads the sentinel of its own direction.
+    has_two_ids = look.found.found_id is not None and any(
+        other.folder == look.folder
+        and other.found.found_id not in {None, look.found.found_id}
+        for other in others
+    )
+    found = (
+        replace(look.found, status=PlaceStatus.TWO_IDS) if has_two_ids else look.found
+    )
+    return replace(look, found=found, unshareable=unshareable)
 
 
 def _unshareable(

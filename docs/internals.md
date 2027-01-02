@@ -2227,6 +2227,16 @@ that the config now has, whether their syncs are enabled or not
 
 - **Only the name of the sync accepts another source.** The sources of the lock
   are then those of the config.
+- **The lock never has a loop** (`copies_among`). When a new source is itself a
+  copy of the destination, directly or through others, the sync goes the other
+  way than before, and would put an older state over what is newer. It is a
+  conflict, also for a destination that has no source yet, as the originals of a
+  restore have none.
+  - **`--sync` accepts the new direction and forgets the former one,** so going
+    back to it has to be accepted as well. What the syncs of the config still
+    copy stays.
+  - **The sentinels do not tell.** After one restore, both folders have both of
+    them, and either direction looks prepared.
 - **Most destinations have one source,** as the config refuses a second sync to
   an endpoint. Several are for repositories, also for one on a volume, and for
   [cloud folders that syncs can share](#sharing-a-folder-on-a-service).
@@ -2302,6 +2312,9 @@ Something was renamed or removed, or the file belongs to another config.
     when its syncs [can share it](#sharing-a-folder-on-a-service), so nbkp
     decides once it knows all the folders. If they cannot, it stops both, as
     nothing says whose files these are.
+  - **Each sync only reads the sentinel of its direction,** so nbkp compares
+    those of an export and an import of one folder. Two ids are a conflict that
+    no option accepts (`TWO_IDS`), as on a volume.
   - **The folder of an import is a source,** and its id is in the `sources` of
     the endpoint that it is copied to. `init` gives it an id only when it has
     files, or when another sync fills it.

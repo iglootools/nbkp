@@ -139,6 +139,23 @@ def test_a_source_that_becomes_a_destination_has_files(locked: PlacesSetup) -> N
     assert not (locked.root / "laptop/photos/.nbkp-dst").exists()
 
 
+def test_a_sync_that_is_reversed_has_to_be_accepted(locked: PlacesSetup) -> None:
+    """Also when both folders have both sentinels, as after a former restore."""
+    back = RsyncSyncConfig(slug="docs", source="docs-copy", destination="docs")
+    (locked.root / "usb/docs/a").touch()
+    locked.config = locked.config.model_copy(update={"syncs": {"docs": back}})
+    assert locked.init("--volume", "usb", "--sync", "docs").exit_code == 0
+
+    refused = locked.record()
+
+    assert refused.exit_code == 1
+    assert "docs-copy is a copy of docs, and docs would now copy it back" in " ".join(
+        refused.output.split(),
+    )
+    assert locked.record("--sync", "docs").exit_code == 0
+    assert locked.record().exit_code == 0
+
+
 def test_older_sentinels_get_an_id(setup: PlacesSetup) -> None:
     (setup.root / "usb/docs").mkdir()
     for path in ("laptop/.nbkp-vol", "usb/.nbkp-vol", "usb/docs/.nbkp-dst"):

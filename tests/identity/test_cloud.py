@@ -202,6 +202,25 @@ def test_two_syncs_that_cannot_share_a_folder_are_a_mistake(
     assert setup.lock.services == before
 
 
+def test_a_folder_with_another_id_for_each_direction_is_not_recorded(
+    setup: PlacesSetup,
+    cloud: FakeCloud,
+) -> None:
+    """One of the sentinels came from elsewhere, and nothing says which one."""
+    _change(setup, "photos", path="media")
+    cloud.folders["media"][".nbkp-src"] = sentinel_of()
+
+    shown = setup.record()
+
+    assert shown.exit_code == 1
+    assert "has one id in .nbkp-src and another one in .nbkp-dst" in shown.output
+    assert _MEDIA not in setup.lock.cloud_folders
+    assert _errors(setup) == {
+        "docs": ["service-id-conflict"],
+        "photos": ["service-id-conflict"],
+    }
+
+
 def test_a_folder_that_no_sync_has_any_more_is_pruned(
     setup: PlacesSetup,
     cloud: FakeCloud,

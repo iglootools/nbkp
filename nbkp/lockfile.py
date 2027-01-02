@@ -120,6 +120,13 @@ class Lock(BaseModel):
             and not isinstance(entry, LockedRepository)
         }
 
+    @property
+    def ends(self) -> dict[EndSlug, LockedPlace]:
+        """Return every entry but the volumes, which are all a graph of ids."""
+        servers = {GitServer(host): place for host, place in self.git_servers.items()}
+        commands = {Commands(): self.commands} if self.commands is not None else {}
+        return {**self._on_services, **servers, **commands, **self.sync_endpoints}
+
     def end(self, slug: EndSlug) -> LockedPlace | None:
         """Return the entry of what a sync copies from or to, if it has one."""
         match slug:

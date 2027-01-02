@@ -166,6 +166,14 @@ def place_conflict(conflict: PlaceConflict) -> str:
 def source_conflict(conflict: SourceConflict) -> str:
     """Return why a destination may not get another source, and what to do."""
     sync = conflict.syncs[-1]
+    if conflict.reversed_from:
+        copies = ", ".join(conflict.reversed_from)
+        return (
+            f"{copies} is a copy of {conflict.destination}, and {sync} would now copy"
+            f" it back, over what is newer in {conflict.destination}. Correct the"
+            " config. If it is meant, as to restore it, accept the new direction with"
+            f" nbkp lock --sync {sync}"
+        )
     return (
         f"{conflict.destination} is a copy of {', '.join(conflict.locked)}, and"
         f" {sync} would now make it the copy of something else. Correct the config. If"
@@ -233,6 +241,7 @@ def lock_json(result: LockResult, request: LockRequest) -> dict[str, object]:
                 "destination": str(c.destination),
                 "syncs": list(c.syncs),
                 "locked_sources": list(c.locked),
+                "reversed_from": list(c.reversed_from),
             }
             for c in result.update.sources
         ],

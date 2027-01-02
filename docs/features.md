@@ -370,8 +370,8 @@ not always be mounted.
 - **Sentinel files**: volumes require `.nbkp-vol`, sources require `.nbkp-src`,
   destinations require `.nbkp-dst`
 - **An id in each of them**: a sync stops when another drive or folder is in the
-  place of the one that it used before, or when a destination would become the
-  copy of something else
+  place of the one that it used before, when a destination would become the copy
+  of something else, or when a backup would be copied back over its source
 - **Removable drive awareness**: syncs only activate when both source and
   destination sentinels are present, preventing data loss from unmounted drives
 - **Remote reachability checks**: SSH connectivity verified before attempting

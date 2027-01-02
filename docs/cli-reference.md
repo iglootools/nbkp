@@ -90,10 +90,11 @@ Each run adds what is new for its syncs. This command does it without a backup, 
 the whole config, and is what accepts a change.
 
 It mounts the drives, and adds what is new. What conflicts with the lock is left as
-it is, and shown: another drive or folder than before, a service at another address,
-or a destination that gets another source. Correct the config or the drive. If it is
-meant, accept it by its name, with --volume, --sync or --service. A drive that is
-not there keeps what the lock has of it, until the next time.
+it is, and shown: another drive or folder than before, a service at another
+address, a destination that gets another source, or a copy that goes back to its
+source. Correct the config or the drive. If it is meant, accept it by its name,
+with --volume, --sync or --service. A drive that is not there keeps what the lock
+has of it, until the next time.
 
 When something was renamed in the config, or removed from it, run it with --prune
 first.
