@@ -39,7 +39,6 @@ class FilterRules:
     """Whether rclone gets ``--ignore-case``."""
 
 
-@lru_cache(maxsize=1024)
 def find_common_file(
     first: FilterRules,
     second: FilterRules,
@@ -54,6 +53,18 @@ def find_common_file(
     ``None`` is a proof for every name without a line break, which rclone's ``**`` does
     not match. Raises :class:`UnreadableFiltersError` when nbkp cannot tell.
     """
+    # One search for both orders, as each sync is compared with the other.
+    if (second.rules, second.ignores_case) < (first.rules, first.ignores_case):
+        found = _find_common_file(second, first)
+        return found and (found[1], found[0])
+    return _find_common_file(first, second)
+
+
+@lru_cache(maxsize=1024)
+def _find_common_file(
+    first: FilterRules,
+    second: FilterRules,
+) -> tuple[str, str] | None:
     filters = (_read_rules(first), _read_rules(second))
     texts = _same_texts([f.characters for f in filters])
     found = _search(*filters, texts)
@@ -228,9 +239,23 @@ def _lets_through(progress: _Progress) -> bool:
     return next((includes for includes, states in progress if _END in states), True)
 
 
-@lru_cache(maxsize=100_000)
 def _read(progress: _Progress, text: str) -> _Progress | None:
     """Return *progress* after *text*, ``None`` if no file below is let through."""
+    # What no rule names next leads to one place, which is then found once.
+    first = text[0] if text[0] in _named_next(progress) else _OTHER
+    return _read_text(progress, first + text[1:])
+
+
+@lru_cache(maxsize=100_000)
+def _named_next(progress: _Progress) -> frozenset[str]:
+    """Return the characters that some rule tells from the others, where it is."""
+    return frozenset[str]().union(
+        *(state.takes.listed for _, states in progress for state in states),
+    )
+
+
+@lru_cache(maxsize=100_000)
+def _read_text(progress: _Progress, text: str) -> _Progress | None:
     after = reduce(_read_character, text, progress)
     last = next(
         (

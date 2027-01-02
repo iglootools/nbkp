@@ -126,3 +126,9 @@ def test_filters_that_would_take_too_long_are_given_up() -> None:
     with pytest.raises(UnreadableFiltersError) as caught:
         _find((f"+ /**a{ends}b", "- **"), (f"+ /**c{ends}d", "- **"))
     assert caught.value.rule == ""
+
+
+def test_each_path_is_of_the_filters_at_its_place() -> None:
+    upper, lower = ("+ /A", "- **"), ("+ /a", "- **")
+    assert _find(upper, lower) == ("A", "a")
+    assert _find(lower, upper) == ("a", "A")
