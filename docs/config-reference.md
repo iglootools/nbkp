@@ -1700,7 +1700,6 @@ Each failure nbkp reports itself carries a stable error code:
 | `duplicate-endpoint-location` | Each sync endpoint has a `(volume, subdir)` of its own |
 | `nested-endpoint` | No sync endpoint is inside another one |
 | `invalid-subdir` | A `subdir` has no `..` segment |
-| `max-snapshots-replaced` | `retention-rules: {last: N}` says how many snapshots to keep, not the former `max-snapshots: N` |
 | `retention-without-rule` | `retention-rules` has at least one rule |
 | `two-kinds-of-snapshots` | A sync endpoint has one of `snapshots` and `in-place-snapshots` |
 | `in-place-snapshots-slug-taken` | No entry has the name that nbkp gives to the in-place snapshots of an endpoint |

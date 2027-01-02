@@ -2,10 +2,10 @@
 
 from typing import Annotated, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field
 
 from nbkp.config.protocol.base import ConfigModel
-from nbkp.config.protocol.retention import RetentionConfig, refuse_max_snapshots
+from nbkp.config.protocol.retention import RetentionConfig
 from nbkp.config.protocol.slugs import SLUG_RULE, SyncEndpointSlug, VolumeSlug
 from nbkp.config.protocol.subdir import Subdir
 
@@ -35,8 +35,6 @@ class SnapshotsConfig(ConfigModel):
         ),
     )
 
-    _refuse_max_snapshots = model_validator(mode="before")(refuse_max_snapshots)
-
 
 class InPlaceSnapshotsConfig(ConfigModel):
     """What takes the in-place snapshots of a folder, and which to keep."""
@@ -56,8 +54,6 @@ class InPlaceSnapshotsConfig(ConfigModel):
             " filesystem has. `false` keeps this one without a word"
         ),
     )
-
-    _refuse_max_snapshots = model_validator(mode="before")(refuse_max_snapshots)
 
 
 class SyncEndpoint(ConfigModel):

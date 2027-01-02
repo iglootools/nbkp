@@ -130,7 +130,7 @@ and it fails what nbkp
 - **On Linux, each has to be mounted before it can be read,** so `latest` would
   point to nothing after a reboot.
 - **Windows deletes the oldest by itself** when the space set aside for them is
-  full, whatever `max-snapshots` says.
+  full, whatever `retention-rules` says.
 
 Nothing foreseen would reopen this, since the reasons are in how VSS works.
 Reading a Windows drive from a shadow copy, so that files in use are copied
